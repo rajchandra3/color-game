@@ -54,7 +54,7 @@ export function FocusArenaOverlay({
     }
 
     const onKeyDown = (e) => {
-      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
+      if (e.key === 'Escape' && !document.querySelector('[role="dialog"], dialog[open]')) {
         e.preventDefault();
         onExit?.();
       }

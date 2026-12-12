@@ -12,7 +12,6 @@ import {
   User,
   Volume2,
   VolumeX,
-  X,
 } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme.js';
 import { AD_SLOTS, initAds } from '../services/adsManager.js';
@@ -24,6 +23,7 @@ import { OnboardingGuide } from './OnboardingGuide.jsx';
 import { PowerUpVaultModal, VaultRailCard } from './PowerUpVault.jsx';
 import { ProfileDrawer } from './ProfileDrawer.jsx';
 import { PromoCard } from './PromoCard.jsx';
+import { StudioDrawer } from './StudioDrawer.jsx';
 
 const NAV_ITEMS = [
   { href: '/', key: 'classic', label: 'Classic' },
@@ -50,7 +50,7 @@ export function AppShell({
   const [vault, setVault] = useState(() => readLocalVault());
 
   useEffect(() => {
-    initAnalytics({ contentGroup, appVersion: '2.5.0' });
+    initAnalytics({ contentGroup, appVersion: '2.6.0' });
     initH5AdsPlacement();
     initAds({ trigger: 'boot' });
     const stopMilestones = startSessionMilestones();
@@ -80,15 +80,6 @@ export function AppShell({
       window.removeEventListener('ct-open-onboarding', onOpenOnboarding);
     };
   }, [contentGroup, routeKey]);
-
-  useEffect(() => {
-    if (!mobileMenuOpen) return undefined;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') setMobileMenuOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mobileMenuOpen]);
 
   const handleToggleMute = () => {
     const next = !muted;
@@ -377,40 +368,22 @@ export function AppShell({
           <div className="flex items-center gap-3 font-mono tabular-nums">
             <a href="/how-to-play/" className="hover:underline">Color Lab</a>
             <a href="/leaderboard/" className="hover:underline">Leaderboard</a>
-            <span>v2.5.0</span>
+            <span>v2.6.0</span>
           </div>
         </div>
       </footer>
 
-      {/* Mobile Slide-Over Studio Menu Drawer */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end lg:hidden">
-          <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
-            onClick={() => setMobileMenuOpen(false)}
-            aria-hidden="true"
-          />
-          <aside
-            role="dialog"
-            aria-modal="true"
-            aria-label="Mobile Studio Menu"
-            data-testid="mobile-menu-drawer"
-            className="relative z-10 flex h-full w-[min(86vw,340px)] flex-col bg-paper-card dark:bg-graphite-card border-l border-paper-border dark:border-graphite-border shadow-2xl overflow-y-auto"
-          >
-            <div className="flex items-center justify-between border-b border-paper-border dark:border-graphite-border px-4 py-3.5">
-              <span className="font-display text-base font-bold">Studio Menu</span>
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                aria-label="Close Studio Menu"
-                data-testid="mobile-menu-close-btn"
-                className="rounded-lg p-1.5 text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 space-y-5 p-4">
+      {/* Mobile Studio Menu Drawer (StudioDrawer bottom sheet on mobile) */}
+      <StudioDrawer
+        open={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
+        title="Studio Menu"
+        titleId="mobile-menu-drawer-title"
+        testId="mobile-menu-drawer"
+        closeButtonTestId="mobile-menu-close-btn"
+        maxWidthClass="md:w-[min(86vw,340px)]"
+      >
+        <div className="space-y-5">
               {/* Modes */}
               <div className="space-y-1.5">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
@@ -577,10 +550,8 @@ export function AppShell({
                   ))}
                 </div>
               </div>
-            </div>
-          </aside>
         </div>
-      )}
+      </StudioDrawer>
 
       <ProfileDrawer
         open={profileOpen}

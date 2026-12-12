@@ -180,7 +180,7 @@ export function StudioCanvas3D({
       {/* Three.js WebGL Stage */}
       <div
         ref={containerRef}
-        className={`relative w-full rounded-2xl border border-paper-border dark:border-graphite-border overflow-hidden bg-paper-bg dark:bg-graphite-bg ${
+        className={`relative w-full rounded-2xl border border-paper-border dark:border-graphite-border overflow-hidden bg-white dark:bg-[#141414] ${
           focusMode ? 'flex-1 min-h-[260px]' : 'h-[240px] sm:h-[360px]'
         }`}
       />

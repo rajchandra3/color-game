@@ -63,7 +63,7 @@ export function Board2DLite({
     >
       {/* 2D Chromatic Orbs + Central Mystery Diamond (Zero Jargon) */}
       <div
-        className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-3 sm:p-4 space-y-3"
+        className="rounded-2xl border border-paper-border dark:border-graphite-border bg-white dark:bg-[#141414] p-3 sm:p-4 space-y-3"
         aria-label="RGB target mixture"
       >
         <div className="grid grid-cols-3 gap-2 sm:gap-4 items-center">
@@ -121,7 +121,7 @@ export function Board2DLite({
             data-testid="mystery-diamond"
             className="h-6 w-6 rotate-45 rounded-md border border-paper-border dark:border-graphite-border transition-colors duration-300 shadow-sm"
             style={{
-              backgroundColor: diamondColor || 'rgba(148, 163, 184, 0.25)',
+              backgroundColor: diamondColor || 'rgba(128, 128, 128, 0.25)',
             }}
           />
         </div>
@@ -153,7 +153,7 @@ export function Board2DLite({
                 ? `${isSelectedWrong ? 'ct-loss-shake border-pigment-red/70' : 'ct-loss-droop border-paper-border dark:border-graphite-border'} bg-paper-surface dark:bg-graphite-surface opacity-65 cursor-not-allowed`
                 : miss || isEliminated
                   ? `${isSelectedWrong ? 'ct-loss-shake ' : ''}border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface opacity-60 cursor-not-allowed`
-                  : `border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 shadow-sm ${skinFrameAccent}`;
+                  : `border-paper-border dark:border-graphite-border bg-white dark:bg-[#1a1a1a] hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 shadow-sm ${skinFrameAccent}`;
 
           return (
             <button

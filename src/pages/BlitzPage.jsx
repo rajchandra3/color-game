@@ -4,6 +4,7 @@ import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
 import { useAuth } from '../hooks/useAuth.js';
+import { useSwipeNextRound } from '../hooks/useSwipeNextRound.js';
 import { unlockActionAds } from '../services/adsManager.js';
 import { trackCgpaFunnelEngaged, trackCgpaFunnelFirstRound, trackEvent } from '../services/analytics.js';
 import { isForbiddenRoundError, startColorTileRound, submitColorTileGuess, claimColorTileReward } from '../services/api.js';
@@ -107,6 +108,12 @@ export function BlitzPage() {
     await dealNextRound(0);
   };
 
+  const swipeNextHandlers = useSwipeNextRound({
+    enabled: phase === 'summary',
+    onNextRound: startBlitz,
+    mode: 'blitz',
+  });
+
   useEffect(() => {
     prefetchedRef.current = null;
   }, [auth.isAuthenticated]);
@@ -134,7 +141,7 @@ export function BlitzPage() {
     const onKeyDown = (e) => {
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (document.querySelector('dialog[open]')) return;
+      if (document.querySelector('[role="dialog"], dialog[open]')) return;
 
       if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
@@ -398,6 +405,7 @@ export function BlitzPage() {
 
         {phase === 'summary' && (
           <div
+            {...swipeNextHandlers}
             data-testid="blitz-summary-card"
             className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-6 space-y-5"
           >
@@ -429,7 +437,7 @@ export function BlitzPage() {
               </div>
             </div>
 
-            <div className="flex justify-center">
+            <div className="flex flex-col items-center gap-2">
               <button
                 type="button"
                 onClick={startBlitz}
@@ -441,6 +449,12 @@ export function BlitzPage() {
                   N
                 </kbd>
               </button>
+              <span
+                data-testid="mobile-swipe-next-hint"
+                className="sm:hidden text-center text-[11px] font-medium text-paper-muted dark:text-graphite-muted"
+              >
+                Swipe ← or ↑ to play again
+              </span>
             </div>
           </div>
         )}

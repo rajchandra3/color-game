@@ -43,6 +43,7 @@ export default defineConfig({
         'src/services/analytics.js',
         'src/services/api.js',
         'src/services/sound.js',
+        'src/hooks/useSwipeNextRound.js',
         'src/hooks/useTheme.js',
         'src/components/Board2DLite.jsx',
         'src/components/LumiCoach.jsx',
@@ -50,6 +51,7 @@ export default defineConfig({
         'src/components/OnboardingGuide.jsx',
         'src/components/PowerUpVault.jsx',
         'src/components/Skeletons.jsx',
+        'src/components/StudioDrawer.jsx',
       ],
       thresholds: {
         statements: 90,

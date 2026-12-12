@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Check,
   Film,
@@ -7,9 +7,9 @@ import {
   Palette,
   Shield,
   Sparkles,
-  X,
   Zap,
 } from 'lucide-react';
+import { StudioDrawer } from './StudioDrawer.jsx';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { trackEvent } from '../services/analytics.js';
 import {
@@ -118,7 +118,6 @@ const DIRECT_PICKERS = [
 ];
 
 export function PowerUpVaultModal({ open = false, onClose, bestStreak = 0 }) {
-  const dialogRef = useRef(null);
   const rewarded = useRewardedShowcase();
   const [vault, setVault] = useState(() => readLocalVault());
   const [busy, setBusy] = useState(false);
@@ -135,19 +134,13 @@ export function PowerUpVaultModal({ open = false, onClose, bestStreak = 0 }) {
   }, []);
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open && !dialog.open) {
-      dialog.showModal?.();
-      setNotice('');
-      trackEvent('reward_vault_opened', {
-        videos_watched_today: vault.videosWatchedToday || 0,
-        active_skin: vault.activeSkin || 'classic',
-      });
-      loadVault({ syncRemote: true, bestStreak }).then(setVault).catch(() => {});
-    } else if (!open && dialog.open) {
-      dialog.close?.();
-    }
+    if (!open) return;
+    setNotice('');
+    trackEvent('reward_vault_opened', {
+      videos_watched_today: vault.videosWatchedToday || 0,
+      active_skin: vault.activeSkin || 'classic',
+    });
+    loadVault({ syncRemote: true, bestStreak }).then(setVault).catch(() => {});
   }, [open, bestStreak]);
 
   const remainingVideos = Math.max(0, (vault.dailyVideoCap || 10) - (vault.videosWatchedToday || 0));
@@ -234,37 +227,24 @@ export function PowerUpVaultModal({ open = false, onClose, bestStreak = 0 }) {
 
   return (
     <>
-      <dialog
-        ref={dialogRef}
+      <StudioDrawer
+        open={open}
         onClose={onClose}
-        aria-labelledby="powerup-vault-title"
-        data-testid="powerup-vault-modal"
-        className="m-auto w-[min(95vw,600px)] max-h-[88dvh] rounded-2xl border border-paper-border dark:border-graphite-border p-0 shadow-2xl overflow-hidden"
-      >
-        <div className="flex items-center justify-between border-b border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-5 py-4">
-          <div className="flex items-center gap-2">
+        title={
+          <span className="inline-flex items-center gap-2">
             <Gift className="h-5 w-5 text-amber-500" aria-hidden="true" />
-            <div>
-              <h1 id="powerup-vault-title" className="font-display text-base font-bold">
-                Power-Up Vault &amp; 3D Skins
-              </h1>
-              <p className="text-[11px] text-paper-muted dark:text-graphite-muted">
-                Opt-in rewarded showcases only · {remainingVideos}/{vault.dailyVideoCap || 10} video claims left today
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Power-Up Vault"
-            data-testid="close-vault-btn"
-            className="rounded-lg p-1.5 text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="max-h-[calc(88dvh-76px)] overflow-y-auto p-5 space-y-5">
+            <span>Power-Up Vault &amp; 3D Skins</span>
+          </span>
+        }
+        titleId="powerup-vault-title"
+        testId="powerup-vault-modal"
+        closeButtonTestId="close-vault-btn"
+        maxWidthClass="md:w-[min(95vw,600px)]"
+      >
+        <div className="space-y-5">
+          <p className="-mt-1 text-[11px] text-paper-muted dark:text-graphite-muted">
+            Opt-in rewarded showcases only · {remainingVideos}/{vault.dailyVideoCap || 10} video claims left today
+          </p>
           {/* Live Inventory Strip */}
           <div className="grid grid-cols-3 gap-2.5">
             <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-3 text-center">
@@ -477,7 +457,7 @@ export function PowerUpVaultModal({ open = false, onClose, bestStreak = 0 }) {
             </div>
           </div>
         </div>
-      </dialog>
+      </StudioDrawer>
 
       <RewardedVideoModal
         open={rewarded.modalState.open}

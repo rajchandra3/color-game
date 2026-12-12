@@ -6,12 +6,12 @@ import {
   Gift,
   Keyboard,
   Sparkles,
-  X,
 } from 'lucide-react';
 import { trackEvent } from '../services/analytics.js';
 import { markOnboardingSeen } from '../services/onboarding.js';
 import { playMissSound, playWinSound } from '../services/sound.js';
 import { LumiMascot } from './LumiMascot.jsx';
+import { StudioDrawer } from './StudioDrawer.jsx';
 
 const STEP_IDS = ['meet_lumi', 'practice_pick', 'modes_focus', 'streaks_vault'];
 
@@ -38,23 +38,20 @@ export function OnboardingGuide({
   source = 'manual',
   onClose,
 }) {
-  const dialogRef = useRef(null);
+  const prevOpenRef = useRef(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [practiceState, setPracticeState] = useState('idle'); // 'idle' | 'wrong' | 'solved'
   const [practiceChoice, setPracticeChoice] = useState(null);
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open && !dialog.open) {
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = Boolean(open);
+    if (open && !wasOpen) {
       setStepIndex(0);
       setPracticeState('idle');
       setPracticeChoice(null);
-      dialog.showModal?.();
       trackEvent('onboarding_started', { source, route: routeKey });
       trackEvent('onboarding_step_viewed', { step_index: 1, step_id: STEP_IDS[0] });
-    } else if (!open && dialog.open) {
-      dialog.close?.();
     }
   }, [open, source, routeKey]);
 
@@ -74,14 +71,12 @@ export function OnboardingGuide({
       step_id: STEP_IDS[stepIndex],
       reason,
     });
-    dialogRef.current?.close?.();
     onClose?.();
   };
 
   const handleComplete = () => {
     markOnboardingSeen();
     trackEvent('onboarding_completed', { step_id: STEP_IDS[stepIndex] });
-    dialogRef.current?.close?.();
     onClose?.();
   };
 
@@ -117,49 +112,87 @@ export function OnboardingGuide({
   const nextBlocked = stepIndex === 1 && practiceState !== 'solved';
 
   return (
-    <dialog
-      ref={dialogRef}
-      onCancel={(e) => {
-        e.preventDefault();
-        handleSkipOrClose('close');
-      }}
-      aria-labelledby="onboarding-guide-title"
-      data-testid="onboarding-modal"
-      className="m-auto w-[min(95vw,540px)] max-h-[90dvh] rounded-2xl border border-paper-border dark:border-graphite-border p-0 shadow-2xl overflow-hidden"
-    >
-      {/* Top Bar */}
-      <div className="flex items-center justify-between border-b border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-5 py-3.5">
-        <div className="flex items-center gap-2">
+    <StudioDrawer
+      open={open}
+      onClose={() => handleSkipOrClose('close')}
+      title={
+        <span className="inline-flex items-center gap-2">
           <span className="rounded-full bg-paper-ink dark:bg-graphite-ink px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums text-paper-card dark:text-graphite-bg">
             {stepIndex + 1}/{STEP_IDS.length}
           </span>
-          <h1 id="onboarding-guide-title" className="font-display text-sm sm:text-base font-bold">
-            Meet Lumi · RGB Studio Guide
-          </h1>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => handleSkipOrClose('skip')}
-            data-testid="onboarding-skip-btn"
-            className="rounded-lg px-2.5 py-1 text-xs font-semibold text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink"
-          >
-            Skip
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSkipOrClose('close')}
-            aria-label="Close onboarding guide"
-            data-testid="onboarding-close-btn"
-            className="rounded-lg p-1.5 text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
+          <span>Meet Lumi · RGB Studio Guide</span>
+        </span>
+      }
+      titleId="onboarding-guide-title"
+      headerExtra={
+        <button
+          type="button"
+          onClick={() => handleSkipOrClose('skip')}
+          data-testid="onboarding-skip-btn"
+          className="rounded-lg px-2.5 py-1 text-xs font-semibold text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink"
+        >
+          Skip
+        </button>
+      }
+      footer={
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5" aria-label="Onboarding progress">
+            {STEP_IDS.map((id, idx) => (
+              <span
+                key={id}
+                className={`h-2 rounded-full transition-all ${
+                  idx === stepIndex
+                    ? 'w-5 bg-paper-ink dark:bg-graphite-ink'
+                    : 'w-2 bg-paper-border dark:bg-graphite-border'
+                }`}
+              />
+            ))}
+          </div>
 
+          <div className="flex items-center gap-2">
+            {stepIndex > 0 && (
+              <button
+                type="button"
+                onClick={() => handleStepChange(stepIndex - 1)}
+                data-testid="onboarding-back-btn"
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-xs font-semibold"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Back</span>
+              </button>
+            )}
+
+            {isLastStep ? (
+              <button
+                type="button"
+                onClick={handleComplete}
+                data-testid="onboarding-complete-btn"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+              >
+                <span>Start Playing!</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={nextBlocked}
+                onClick={() => handleStepChange(stepIndex + 1)}
+                data-testid="onboarding-next-btn"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-1.5 text-xs font-semibold text-paper-card dark:text-graphite-bg disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                <span>{nextBlocked ? 'Pick the matching tile' : 'Next'}</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
+      }
+      testId="onboarding-modal"
+      closeButtonTestId="onboarding-close-btn"
+      maxWidthClass="md:w-[min(95vw,540px)]"
+    >
       {/* Step Content */}
-      <div className="max-h-[calc(90dvh-132px)] overflow-y-auto p-5 space-y-4">
+      <div className="space-y-4">
         <div className="flex items-center gap-4 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface/70 dark:bg-graphite-surface/70 p-4">
           <LumiMascot mood={lumiMood} size={76} />
           <div className="space-y-1">
@@ -364,59 +397,6 @@ export function OnboardingGuide({
           </div>
         )}
       </div>
-
-      {/* Footer Navigation */}
-      <div className="flex items-center justify-between border-t border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-5 py-3.5">
-        <div className="flex items-center gap-1.5" aria-label="Onboarding progress">
-          {STEP_IDS.map((id, idx) => (
-            <span
-              key={id}
-              className={`h-2 rounded-full transition-all ${
-                idx === stepIndex
-                  ? 'w-5 bg-paper-ink dark:bg-graphite-ink'
-                  : 'w-2 bg-paper-border dark:bg-graphite-border'
-              }`}
-            />
-          ))}
-        </div>
-
-        <div className="flex items-center gap-2">
-          {stepIndex > 0 && (
-            <button
-              type="button"
-              onClick={() => handleStepChange(stepIndex - 1)}
-              data-testid="onboarding-back-btn"
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-xs font-semibold"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Back</span>
-            </button>
-          )}
-
-          {isLastStep ? (
-            <button
-              type="button"
-              onClick={handleComplete}
-              data-testid="onboarding-complete-btn"
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
-            >
-              <span>Start Playing!</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={nextBlocked}
-              onClick={() => handleStepChange(stepIndex + 1)}
-              data-testid="onboarding-next-btn"
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-1.5 text-xs font-semibold text-paper-card dark:text-graphite-bg disabled:opacity-45 disabled:cursor-not-allowed"
-            >
-              <span>{nextBlocked ? 'Pick the matching tile' : 'Next'}</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
-        </div>
-      </div>
-    </dialog>
+    </StudioDrawer>
   );
 }

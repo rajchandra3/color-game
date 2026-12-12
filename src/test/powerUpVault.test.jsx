@@ -7,12 +7,6 @@ import { resetRewardsVaultForTest, writeLocalVault } from '../services/rewardsVa
 
 beforeEach(() => {
   resetRewardsVaultForTest();
-  HTMLDialogElement.prototype.showModal = HTMLDialogElement.prototype.showModal || function () {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = HTMLDialogElement.prototype.close || function () {
-    this.open = false;
-  };
 });
 
 afterEach(() => {
@@ -68,7 +62,7 @@ describe('PowerUpVault UI & 2D skin framing', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(screen.getByTestId('rewarded-video-modal')).toHaveAttribute('open');
+    expect(screen.getByTestId('rewarded-video-modal')).toHaveAttribute('data-drawer', 'true');
 
     act(() => {
       vi.advanceTimersByTime(8000);

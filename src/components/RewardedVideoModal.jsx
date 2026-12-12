@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, CheckCircle2, Gift, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, Gift, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { FIRST_PARTY_PROMOS, resolvePromoLinkRel } from '../services/promos.js';
 import { HOUSE_SHOWCASE_DURATION_SEC } from '../services/rewardedVideo.js';
+import { StudioDrawer } from './StudioDrawer.jsx';
 
 const PLACEMENT_COPY = {
   rewarded_hint: {
@@ -45,7 +46,6 @@ export function RewardedVideoModal({
   onComplete,
   onDismiss,
 }) {
-  const dialogRef = useRef(null);
   const canvasRef = useRef(null);
   const videoRef = useRef(null);
   const [secondsLeft, setSecondsLeft] = useState(HOUSE_SHOWCASE_DURATION_SEC);
@@ -62,16 +62,10 @@ export function RewardedVideoModal({
   const completed = isDirectVideo ? videoEnded : secondsLeft <= 0;
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return undefined;
-    if (open && !dialog.open) {
-      setSecondsLeft(HOUSE_SHOWCASE_DURATION_SEC);
-      setVideoProgressPct(0);
-      setVideoEnded(false);
-      dialog.showModal?.();
-    } else if (!open && dialog.open) {
-      dialog.close?.();
-    }
+    if (!open) return undefined;
+    setSecondsLeft(HOUSE_SHOWCASE_DURATION_SEC);
+    setVideoProgressPct(0);
+    setVideoEnded(false);
     return undefined;
   }, [open, videoUrl, mode]);
 
@@ -120,13 +114,11 @@ export function RewardedVideoModal({
   }, [open, isDirectVideo]);
 
   const handleCloseEarly = () => {
-    dialogRef.current?.close?.();
     onDismiss?.({ granted: false, reason: 'dismissed' });
   };
 
   const handleClaim = () => {
     if (!completed) return;
-    dialogRef.current?.close?.();
     onComplete?.({ granted: true, reason: 'completed' });
   };
 
@@ -136,39 +128,26 @@ export function RewardedVideoModal({
   const spinnerIdx = elapsedSec % CRATE_SPINNER_SLOTS.length;
 
   return (
-    <dialog
-      ref={dialogRef}
-      closedby="none"
-      aria-labelledby="rewarded-video-title"
-      data-testid="rewarded-video-modal"
-      className="m-auto w-[min(94vw,460px)] rounded-2xl border border-paper-border dark:border-graphite-border p-0 shadow-2xl overflow-hidden"
+    <StudioDrawer
+      open={open}
+      onClose={handleCloseEarly}
+      title={copy.title}
+      titleId="rewarded-video-title"
+      testId="rewarded-video-modal"
+      closeButtonTestId="rewarded-video-close-btn"
+      backdropDismiss={false}
+      headerExtra={
+        <button
+          type="button"
+          onClick={() => setMuted((m) => !m)}
+          aria-label={muted ? 'Unmute showcase' : 'Mute showcase'}
+          className="rounded-lg p-1.5 text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink"
+        >
+          {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+        </button>
+      }
     >
-      <div className="flex items-center justify-between border-b border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-3">
-        <h1 id="rewarded-video-title" className="font-display text-sm font-bold">
-          {copy.title}
-        </h1>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setMuted((m) => !m)}
-            aria-label={muted ? 'Unmute showcase' : 'Mute showcase'}
-            className="rounded-lg p-1.5 text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink"
-          >
-            {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-          </button>
-          <button
-            type="button"
-            onClick={handleCloseEarly}
-            aria-label="Close rewarded showcase"
-            data-testid="rewarded-video-close-btn"
-            className="rounded-lg p-1.5 text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-
-      <div className="p-4 space-y-4">
+      <div className="space-y-4">
         <div className="relative overflow-hidden rounded-xl border border-graphite-border bg-graphite-bg">
           {isDirectVideo ? (
             <video
@@ -189,7 +168,6 @@ export function RewardedVideoModal({
                 setVideoEnded(true);
               }}
               onError={() => {
-                dialogRef.current?.close?.();
                 onDismiss?.({ granted: false, reason: 'video_error' });
               }}
               className="block w-full h-[180px] object-cover bg-black"
@@ -302,6 +280,6 @@ export function RewardedVideoModal({
           </button>
         </div>
       </div>
-    </dialog>
+    </StudioDrawer>
   );
 }

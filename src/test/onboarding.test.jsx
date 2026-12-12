@@ -14,12 +14,6 @@ import {
 
 beforeEach(() => {
   resetOnboardingSeen();
-  HTMLDialogElement.prototype.showModal = HTMLDialogElement.prototype.showModal || function () {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = HTMLDialogElement.prototype.close || function () {
-    this.open = false;
-  };
 });
 
 afterEach(() => {
@@ -77,13 +71,13 @@ describe('LumiMascot, onboarding service & OnboardingGuide', () => {
     );
 
     // No blocking modal on boot; mobile header pill shows live score/streak; no mobile-top-horizontal ad above stage
-    expect(screen.getByTestId('onboarding-modal')).not.toHaveAttribute('open');
+    expect(screen.queryByTestId('onboarding-modal')).not.toBeInTheDocument();
     expect(screen.getByTestId('mobile-score-pill')).toHaveTextContent('80 pts');
     expect(document.querySelector('[data-ad-location="mobile-top-horizontal"]')).toBeNull();
 
     // Open on-demand via desktop Guide button & walk through 4-step tour
     fireEvent.click(screen.getByTestId('onboarding-guide-btn'));
-    expect(screen.getByTestId('onboarding-modal')).toHaveAttribute('open');
+    expect(screen.getByTestId('onboarding-modal')).toHaveAttribute('data-drawer', 'true');
     expect(screen.getByTestId('lumi-mascot')).toHaveAttribute('data-mood', 'wave');
 
     // Step 1 -> Step 2 (Practice pick)
@@ -112,16 +106,16 @@ describe('LumiMascot, onboarding service & OnboardingGuide', () => {
 
     fireEvent.click(screen.getByTestId('onboarding-complete-btn'));
     expect(hasSeenOnboarding()).toBe(true);
-    expect(screen.getByTestId('onboarding-modal')).not.toHaveAttribute('open');
+    expect(screen.queryByTestId('onboarding-modal')).not.toBeInTheDocument();
 
     // Mobile Menu Drawer opens & launches Lumi Guide + toggles theme
     fireEvent.click(screen.getByTestId('mobile-menu-btn'));
-    expect(screen.getByTestId('mobile-menu-drawer')).toBeInTheDocument();
+    expect(screen.getByTestId('mobile-menu-drawer')).toHaveAttribute('data-drawer', 'true');
     fireEvent.click(screen.getByTestId('mobile-theme-dark'));
     expect(document.documentElement.dataset.theme).toBe('dark');
     fireEvent.click(screen.getByTestId('mobile-theme-auto'));
     fireEvent.click(screen.getByTestId('mobile-guide-btn'));
-    expect(screen.getByTestId('onboarding-modal')).toHaveAttribute('open');
+    expect(screen.getByTestId('onboarding-modal')).toHaveAttribute('data-drawer', 'true');
   });
 
   it('renders live non-blocking LumiCoach in ClassicPage for 2 rounds and marks onboarding complete', async () => {
@@ -171,13 +165,13 @@ describe('LumiMascot, onboarding service & OnboardingGuide', () => {
     expect(screen.queryByTestId('lumi-coach')).not.toBeInTheDocument();
   });
 
-  it('handles Skip and Esc/Cancel close cleanly and marks seen', () => {
+  it('handles Skip and Escape close cleanly and marks seen', () => {
     const onClose = vi.fn();
     render(<OnboardingGuide open={true} routeKey="daily" source="manual" onClose={onClose} />);
     const modal = screen.getByTestId('onboarding-modal');
-    expect(modal).toHaveAttribute('open');
+    expect(modal).toHaveAttribute('data-drawer', 'true');
 
-    fireEvent(modal, new Event('cancel', { cancelable: true }));
+    fireEvent.keyDown(window, { key: 'Escape' });
     expect(hasSeenOnboarding()).toBe(true);
     expect(onClose).toHaveBeenCalledTimes(1);
 

@@ -24,10 +24,10 @@ function createBackfaceTexture(rgb, isDark) {
 
   const friendlyName = getFriendlyColorName(rgb);
 
-  ctx.fillStyle = isDark ? '#1F2229' : '#FFFFFF';
+  ctx.fillStyle = isDark ? '#1a1a1a' : '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  ctx.strokeStyle = isDark ? '#353A47' : '#D9D5C9';
+  ctx.strokeStyle = isDark ? '#333333' : '#e0e0e0';
   ctx.lineWidth = 10;
   ctx.strokeRect(14, 14, canvas.width - 28, canvas.height - 28);
 
@@ -36,7 +36,7 @@ function createBackfaceTexture(rgb, isDark) {
   ctx.fillRect(42, 42, canvas.width - 84, 72);
 
   // Friendly everyday color name (zero HEX/RGB jargon)
-  ctx.fillStyle = isDark ? '#F3F2EE' : '#18191D';
+  ctx.fillStyle = isDark ? '#f5f5f5' : '#171717';
   ctx.font = '700 32px "Space Grotesk", "DM Sans", sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText(friendlyName, canvas.width / 2, 168);
@@ -50,10 +50,10 @@ function createBackfaceTexture(rgb, isDark) {
   ctx.textAlign = 'left';
   ctx.font = '600 20px "DM Sans", sans-serif';
   for (const bar of bars) {
-    ctx.fillStyle = isDark ? '#9CA1AE' : '#5D606B';
+    ctx.fillStyle = isDark ? '#a3a3a3' : '#525252';
     ctx.fillText(bar.label, 48, bar.y + 18);
 
-    ctx.fillStyle = isDark ? '#2B303B' : '#E7E4DA';
+    ctx.fillStyle = isDark ? '#333333' : '#e0e0e0';
     ctx.fillRect(136, bar.y, 326, 20);
 
     ctx.fillStyle = bar.color;
@@ -94,8 +94,8 @@ function createRoundedTileGeometry(width, height, radius, depth) {
 
 export const SKIN_PRESETS = Object.freeze({
   classic: {
-    colorLight: 0xe2dfd5,
-    colorDark: 0x262933,
+    colorLight: 0xe6e6e6,
+    colorDark: 0x2e2e2e,
     roughness: 0.42,
     metalness: 0.08,
     emissive: 0x000000,
@@ -222,14 +222,14 @@ export class ColorStudioScene {
     this.keyLight.shadow.camera.bottom = -6;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xdbeafe, 0.45);
+    this.rimLight = new THREE.DirectionalLight(0xffffff, 0.45);
     this.rimLight.position.set(-5, 4, -5);
     this.scene.add(this.rimLight);
 
-    // Pedestal floor receiving shadows from beveled tile rims & vials
+    // Pure achromatic pedestal floor receiving neutral shadows
     const floorGeo = new THREE.PlaneGeometry(24, 18);
     this.floorMat = new THREE.MeshStandardMaterial({
-      color: 0xece9e0,
+      color: 0xf4f4f4,
       roughness: 0.92,
       metalness: 0.02,
     });
@@ -269,16 +269,16 @@ export class ColorStudioScene {
 
   _setupOpticalMixer() {
     const channels = [
-      { key: 'red', color: 0xe5484d, x: -1.95 },
-      { key: 'green', color: 0x2f9e66, x: 0 },
-      { key: 'blue', color: 0x2563eb, x: 1.95 },
+      { key: 'red', color: 0xff0000, x: -1.95 },
+      { key: 'green', color: 0x00ff00, x: 0 },
+      { key: 'blue', color: 0x0000ff, x: 1.95 },
     ];
 
     const crystalPos = new THREE.Vector3(0, 1.35, -1.05);
     const crystalShellGeo = new THREE.OctahedronGeometry(0.56, 0);
     const crystalCoreGeo = new THREE.OctahedronGeometry(0.38, 0);
     const crystalShellMat = new THREE.MeshStandardMaterial({
-      color: 0xe2e8f0,
+      color: 0xe5e5e5,
       transparent: true,
       opacity: 0.56,
       roughness: 0.14,
@@ -286,7 +286,7 @@ export class ColorStudioScene {
       depthWrite: false,
     });
     const crystalCoreMat = new THREE.MeshBasicMaterial({
-      color: 0xdbeafe,
+      color: 0xd4d4d4,
       transparent: true,
       opacity: 0.72,
     });
@@ -303,7 +303,7 @@ export class ColorStudioScene {
       core: crystalCore,
       coreMat: crystalCoreMat,
       baseY: crystalPos.y,
-      targetColor: new THREE.Color(0xdbeafe),
+      targetColor: new THREE.Color(0xd4d4d4),
       revealed: false,
     };
 
@@ -420,11 +420,16 @@ export class ColorStudioScene {
   }
 
   _applyTheme(isDark) {
-    const bgHex = isDark ? 0x121316 : 0xf6f5f1;
-    const floorHex = isDark ? 0x17191f : 0xedeae1;
+    const bgHex = isDark ? 0x141414 : 0xffffff;
+    const floorHex = isDark ? 0x1c1c1c : 0xf4f4f4;
     this.scene.background = new THREE.Color(bgHex);
     if (this.floorMat) {
       this.floorMat.color.setHex(floorHex);
+    }
+    if (this.crystal && !this.crystal.revealed) {
+      const neutralHex = isDark ? 0x666666 : 0xd4d4d4;
+      this.crystal.coreMat?.color.setHex(neutralHex);
+      this.crystal.targetColor?.setHex(neutralHex);
     }
     this._applyRimSkinToTiles();
   }
@@ -462,9 +467,9 @@ export class ColorStudioScene {
           const pct = Math.max(0.05, Math.min(1, (Number(ch.percentage) || 0) / 100));
           orb.targetStrength = pct;
           const rawByte = Math.max(56, Math.min(255, Number(ch.value) || Math.round(pct * 255)));
-          const r = ch.channel === 'red' ? rawByte / 255 : 0.04;
-          const g = ch.channel === 'green' ? rawByte / 255 : 0.04;
-          const b = ch.channel === 'blue' ? rawByte / 255 : 0.04;
+          const r = ch.channel === 'red' ? rawByte / 255 : 0;
+          const g = ch.channel === 'green' ? rawByte / 255 : 0;
+          const b = ch.channel === 'blue' ? rawByte / 255 : 0;
           orb.coreMat?.color.setRGB(r, g, b, THREE.SRGBColorSpace);
           orb.haloMat?.color.setRGB(r, g, b, THREE.SRGBColorSpace);
           orb.ringMat?.color.setRGB(r, g, b, THREE.SRGBColorSpace);
@@ -480,7 +485,7 @@ export class ColorStudioScene {
     }
     if (this.crystal) {
       this.crystal.revealed = false;
-      const neutralHex = this.isDark ? 0x64748b : 0xdbeafe;
+      const neutralHex = this.isDark ? 0x666666 : 0xd4d4d4;
       this.crystal.targetColor.setHex(neutralHex);
       this.crystal.coreMat.color.setHex(neutralHex);
       this.crystal.coreMat.opacity = 0.65;

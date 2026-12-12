@@ -8,6 +8,7 @@ import { StudioStageSkeleton } from '../components/Skeletons.jsx';
 import { StudioCanvas3D } from '../components/StudioCanvas3D.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
+import { useSwipeNextRound } from '../hooks/useSwipeNextRound.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { isWebGLAvailable } from '../scene/ColorStudioScene.js';
 import { unlockActionAds } from '../services/adsManager.js';
@@ -192,7 +193,7 @@ export function DailyPage() {
     const onKeyDown = (e) => {
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (document.querySelector('dialog[open]')) return;
+      if (document.querySelector('[role="dialog"], dialog[open]')) return;
       if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
         setFocusMode((p) => !p);
@@ -408,27 +409,37 @@ export function DailyPage() {
     ? [0, 1, 2, 3, 4].find((i) => !dailyMeta.completedIndices.includes(i))
     : undefined;
 
+  const handleNextPuzzle = useCallback(() => {
+    if (nextUnplayed === undefined) return;
+    setActiveIndex(nextUnplayed);
+    loadPuzzle(nextUnplayed, dailyMeta);
+  }, [nextUnplayed, dailyMeta, loadPuzzle]);
+
+  const swipeNextHandlers = useSwipeNextRound({
+    enabled: Boolean(roundResult && nextUnplayed !== undefined),
+    onNextRound: handleNextPuzzle,
+    mode: 'daily',
+  });
+
   useEffect(() => {
     const onKeyDown = (e) => {
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (document.querySelector('dialog[open]')) return;
+      if (document.querySelector('[role="dialog"], dialog[open]')) return;
 
       if ((e.key === 'n' || e.key === 'N') && roundResult && nextUnplayed !== undefined) {
         e.preventDefault();
-        setActiveIndex(nextUnplayed);
-        loadPuzzle(nextUnplayed, dailyMeta);
+        handleNextPuzzle();
       } else if ((e.key === 'Enter' || e.key === ' ') && roundResult && nextUnplayed !== undefined) {
         const isEnabledInteractive = (tag === 'BUTTON' && !e.target?.disabled) || tag === 'A';
         if (isEnabledInteractive) return;
         e.preventDefault();
-        setActiveIndex(nextUnplayed);
-        loadPuzzle(nextUnplayed, dailyMeta);
+        handleNextPuzzle();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [roundResult, nextUnplayed, dailyMeta, loadPuzzle]);
+  }, [roundResult, nextUnplayed, handleNextPuzzle]);
   const attemptsUsed = Object.keys(revealedMisses).length;
   const dailyOutcome = roundResult
     ? roundResult.correct
@@ -526,22 +537,27 @@ export function DailyPage() {
       </div>
 
       {roundResult && (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {nextUnplayed !== undefined ? (
-            <button
-              type="button"
-              onClick={() => {
-                setActiveIndex(nextUnplayed);
-                loadPuzzle(nextUnplayed, dailyMeta);
-              }}
-              data-testid="daily-next-puzzle-btn"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
-            >
-              <span>Next Puzzle (#{nextUnplayed + 1})</span>
-              <kbd className="hidden sm:inline-block rounded border border-current/25 px-1.5 py-0.5 font-mono text-[10px] leading-none">
-                N
-              </kbd>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={handleNextPuzzle}
+                data-testid="daily-next-puzzle-btn"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
+              >
+                <span>Next Puzzle (#{nextUnplayed + 1})</span>
+                <kbd className="hidden sm:inline-block rounded border border-current/25 px-1.5 py-0.5 font-mono text-[10px] leading-none">
+                  N
+                </kbd>
+              </button>
+              <span
+                data-testid="mobile-swipe-next-hint"
+                className="sm:hidden w-full text-center text-[11px] font-medium text-paper-muted dark:text-graphite-muted"
+              >
+                Swipe ← or ↑ for next puzzle
+              </span>
+            </>
           ) : (
             <button
               type="button"
@@ -685,7 +701,11 @@ export function DailyPage() {
         ) : loading ? (
           <StudioStageSkeleton tileCount={activeIndex === 0 ? 2 : activeIndex <= 2 ? 4 : 6} />
         ) : round && !focusMode ? (
-          <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
+          <div
+            {...swipeNextHandlers}
+            data-testid="daily-stage-card"
+            className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4"
+          >
             <div className="flex items-center justify-between text-xs text-paper-muted dark:text-graphite-muted pb-3 border-b border-paper-border dark:border-graphite-border">
               <span>
                 Puzzle {activeIndex + 1} of 5 · <strong className="capitalize text-paper-ink dark:text-graphite-ink">{round.difficulty}</strong>
@@ -733,7 +753,9 @@ export function DailyPage() {
         onExit={() => setFocusMode(false)}
         bottomBar={renderFooterActions()}
       >
-        {round && renderStage(true)}
+        <div {...swipeNextHandlers} className="flex-1 min-h-0 flex flex-col">
+          {round && renderStage(true)}
+        </div>
       </FocusArenaOverlay>
 
       <RewardedVideoModal

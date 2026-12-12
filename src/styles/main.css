@@ -64,38 +64,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Native <dialog> scroll containment & backdrop rules (modern-web-guidance) */
-dialog:modal {
-  overscroll-behavior: contain;
-  color: var(--ink-primary);
-  background-color: var(--bg-card);
-}
-
-dialog::backdrop {
-  overflow: hidden;
-  overscroll-behavior: contain;
-  background-color: rgba(18, 19, 22, 0.55);
-  backdrop-filter: blur(4px);
-}
-
-/* Top-layer dialog reveal animation gated on reduced motion */
-@media (prefers-reduced-motion: no-preference) {
-  dialog[open] {
-    animation: ct-dialog-enter 180ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
-}
-
-@keyframes ct-dialog-enter {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 /* Skeleton shimmer strictly under prefers-reduced-motion: no-preference */
 .ct-skeleton-block {
   position: relative;
@@ -270,6 +238,36 @@ ins.adsbygoogle iframe {
   .ct-lumi-blink {
     transform-origin: center;
     animation: ct-lumi-blink 4.5s ease-in-out infinite;
+  }
+  .ct-drawer-panel {
+    animation: ct-drawer-up 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @media (min-width: 768px) {
+    .ct-drawer-panel {
+      animation: ct-drawer-left 240ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+  }
+}
+
+@keyframes ct-drawer-up {
+  from {
+    opacity: 0.6;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ct-drawer-left {
+  from {
+    opacity: 0.6;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
   }
 }
 

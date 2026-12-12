@@ -18,6 +18,7 @@ import { StudioStageSkeleton } from '../components/Skeletons.jsx';
 import { StudioCanvas3D } from '../components/StudioCanvas3D.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
+import { useSwipeNextRound } from '../hooks/useSwipeNextRound.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { isWebGLAvailable } from '../scene/ColorStudioScene.js';
 import { unlockActionAds } from '../services/adsManager.js';
@@ -240,6 +241,12 @@ export function ClassicPage() {
     }
     startRound(difficulty);
   }, [coachVisible, coachRound, result, difficulty, startRound]);
+
+  const swipeNextHandlers = useSwipeNextRound({
+    enabled: Boolean(result),
+    onNextRound: handleNextRound,
+    mode: 'classic',
+  });
 
   const handleCoachSkip = () => {
     markOnboardingSeen();
@@ -490,7 +497,7 @@ export function ClassicPage() {
     const onKeyDown = (e) => {
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (document.querySelector('dialog[open]')) return;
+      if (document.querySelector('[role="dialog"], dialog[open]')) return;
 
       if (e.key >= '1' && e.key <= '6') {
         const idx = Number(e.key) - 1;
@@ -706,6 +713,13 @@ export function ClassicPage() {
             </kbd>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
+
+          <span
+            data-testid="mobile-swipe-next-hint"
+            className="sm:hidden w-full text-center text-[11px] font-medium text-paper-muted dark:text-graphite-muted"
+          >
+            Swipe ← or ↑ for next round
+          </span>
         </div>
       ) : (
         <span className="hidden sm:inline text-xs text-paper-muted dark:text-graphite-muted">
@@ -824,7 +838,11 @@ export function ClassicPage() {
         {loading || !round ? (
           <StudioStageSkeleton tileCount={DIFFICULTIES[difficulty]?.tileCount || 4} />
         ) : !focusMode ? (
-          <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
+          <div
+            {...swipeNextHandlers}
+            data-testid="classic-stage-card"
+            className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-paper-border dark:border-graphite-border">
               <div className="flex items-center gap-2 text-xs font-medium text-paper-muted dark:text-graphite-muted">
                 <span className="capitalize font-semibold text-paper-ink dark:text-graphite-ink">
@@ -873,7 +891,9 @@ export function ClassicPage() {
         onExit={() => setFocusMode(false)}
         bottomBar={renderActionFooter()}
       >
-        {round && renderStageContent(true)}
+        <div {...swipeNextHandlers} className="flex-1 min-h-0 flex flex-col">
+          {round && renderStageContent(true)}
+        </div>
       </FocusArenaOverlay>
 
       <RewardedVideoModal

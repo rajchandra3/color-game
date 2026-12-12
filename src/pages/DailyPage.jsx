@@ -28,7 +28,7 @@ import {
   requestLocalHint,
   submitLocalGuess,
 } from '../services/colorEngine.js';
-import { isSoundMuted, playClickSound, playHintSound, playMissSound, playWinSound, setSoundMuted } from '../services/sound.js';
+import { isSoundMuted, playClickSound, playHintSound, playLossSound, playMissSound, playWinSound, setSoundMuted } from '../services/sound.js';
 
 function getLocalDailyStorageKey(dateKey) {
   return `color_tile_daily_${dateKey}`;
@@ -87,6 +87,8 @@ export function DailyPage() {
   const [revealedMisses, setRevealedMisses] = useState({});
   const [hintUsed, setHintUsed] = useState(false);
   const [roundResult, setRoundResult] = useState(null);
+  const [selectedTileId, setSelectedTileId] = useState(null);
+  const [popupBanner, setPopupBanner] = useState(null);
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState('');
 
@@ -96,6 +98,8 @@ export function DailyPage() {
     setRevealedMisses({});
     setHintUsed(false);
     setRoundResult(null);
+    setSelectedTileId(null);
+    setPopupBanner(null);
     setNotice('');
 
     try {
@@ -192,6 +196,7 @@ export function DailyPage() {
     if (!round || roundResult || submitting) return;
     if (eliminatedIds.includes(tileId) || revealedMisses[tileId]) return;
     setSubmitting(true);
+    setSelectedTileId(tileId);
     playClickSound();
 
     try {
@@ -210,8 +215,25 @@ export function DailyPage() {
       }
 
       setRoundResult(res);
-      if (res.correct) playWinSound(activeIndex + 1);
-      else playMissSound();
+      if (res.correct) {
+        playWinSound(activeIndex + 1);
+        setPopupBanner({
+          id: Date.now(),
+          variant: 'win',
+          text: `+${res.scoreEarned ?? res.pointsAwarded ?? 0} pts`,
+        });
+      } else {
+        playLossSound();
+        if (res.guessedTile) {
+          setRevealedMisses((prev) => ({ ...prev, [tileId]: res.guessedTile }));
+        }
+        setPopupBanner({
+          id: Date.now(),
+          variant: 'loss',
+          text: 'Missed!',
+        });
+      }
+      window.setTimeout(() => setPopupBanner(null), 1100);
 
       trackEvent('daily_puzzle_completed', {
         puzzle_index: activeIndex,
@@ -347,30 +369,61 @@ export function DailyPage() {
   const nextUnplayed = dailyMeta
     ? [0, 1, 2, 3, 4].find((i) => !dailyMeta.completedIndices.includes(i))
     : undefined;
+  const attemptsUsed = Object.keys(revealedMisses).length;
+  const dailyOutcome = roundResult
+    ? roundResult.correct
+      ? 'win'
+      : 'loss'
+    : attemptsUsed > 0
+      ? 'miss'
+      : 'idle';
 
-  const renderStage = (isFocus) =>
-    viewMode === '3d' ? (
-      <StudioCanvas3D
-        round={round}
-        isDark={isDark}
-        eliminatedIds={eliminatedIds}
-        revealedMisses={revealedMisses}
-        winnerTileId={roundResult?.revealedAnswer?.tileId || null}
-        disabled={submitting || Boolean(roundResult)}
-        focusMode={isFocus}
-        onSelectTile={handleSelectTile}
-        onFallback2D={() => setViewMode('2d')}
-      />
-    ) : (
-      <Board2DLite
-        round={round}
-        eliminatedIds={eliminatedIds}
-        revealedMisses={revealedMisses}
-        winnerTileId={roundResult?.revealedAnswer?.tileId || null}
-        disabled={submitting || Boolean(roundResult)}
-        onSelectTile={handleSelectTile}
-      />
-    );
+  const renderStage = (isFocus) => (
+    <div className="relative space-y-3">
+      {popupBanner && (
+        <div
+          key={popupBanner.id}
+          data-testid="daily-score-popup"
+          className={`${
+            popupBanner.variant === 'loss'
+              ? 'ct-drop-down bg-pigment-red'
+              : 'ct-float-pop bg-emerald-600'
+          } pointer-events-none absolute right-4 top-2 z-20 rounded-full px-3 py-1 font-mono text-xs font-bold text-white shadow-lg`}
+        >
+          {popupBanner.text}
+        </div>
+      )}
+
+      {viewMode === '3d' ? (
+        <StudioCanvas3D
+          round={round}
+          isDark={isDark}
+          eliminatedIds={eliminatedIds}
+          revealedMisses={revealedMisses}
+          winnerTileId={roundResult?.revealedAnswer?.tileId || null}
+          outcome={dailyOutcome}
+          selectedTileId={selectedTileId}
+          streak={activeIndex + 1}
+          disabled={submitting || Boolean(roundResult)}
+          focusMode={isFocus}
+          onSelectTile={handleSelectTile}
+          onFallback2D={() => setViewMode('2d')}
+        />
+      ) : (
+        <Board2DLite
+          round={round}
+          eliminatedIds={eliminatedIds}
+          revealedMisses={revealedMisses}
+          winnerTileId={roundResult?.revealedAnswer?.tileId || null}
+          outcome={dailyOutcome}
+          selectedTileId={selectedTileId}
+          streak={activeIndex + 1}
+          disabled={submitting || Boolean(roundResult)}
+          onSelectTile={handleSelectTile}
+        />
+      )}
+    </div>
+  );
 
   const renderFooterActions = () => (
     <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">

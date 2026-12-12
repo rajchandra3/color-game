@@ -3,6 +3,7 @@ import {
   isSoundMuted,
   playClickSound,
   playHintSound,
+  playLossSound,
   playMissSound,
   playWinSound,
   resetAudioContextForTest,
@@ -13,7 +14,10 @@ function createMockAudioWin() {
   const store = new Map();
   const osc = {
     type: 'sine',
-    frequency: { setValueAtTime: vi.fn() },
+    frequency: {
+      setValueAtTime: vi.fn(),
+      exponentialRampToValueAtTime: vi.fn(),
+    },
     connect: vi.fn(),
     start: vi.fn(),
     stop: vi.fn(),
@@ -67,14 +71,18 @@ describe('sound service', () => {
 
     expect(isSoundMuted(win)).toBe(false);
     expect(playClickSound(win)).toBe(true);
+    expect(playWinSound(1, win)).toBe(true);
     expect(playWinSound(3, win)).toBe(true);
     expect(playMissSound(win)).toBe(true);
+    expect(playLossSound(win)).toBe(true);
     expect(playHintSound(win)).toBe(true);
     expect(osc.start).toHaveBeenCalled();
+    expect(osc.frequency.exponentialRampToValueAtTime).toHaveBeenCalled();
 
     setSoundMuted(true, win);
     expect(isSoundMuted(win)).toBe(true);
     expect(playClickSound(win)).toBe(false);
+    expect(playLossSound(win)).toBe(false);
 
     setSoundMuted(false, win);
     expect(isSoundMuted(win)).toBe(false);

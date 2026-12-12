@@ -306,4 +306,108 @@ describe('Multi-page routes smoke & interactive flows', () => {
 
     vi.unstubAllGlobals();
   });
+
+  it('renders distinct ClassicPage win vs loss outcome UI and suppresses win celebration on loss', async () => {
+    let guessShouldSucceed = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url) => {
+        const s = String(url);
+        if (s.includes('/color-tile/rounds/start')) {
+          return {
+            ok: true,
+            status: 201,
+            text: async () =>
+              JSON.stringify({
+                error: false,
+                data: {
+                  roundId: guessShouldSucceed ? 'classic-win' : 'classic-loss',
+                  mode: 'classic',
+                  difficulty: 'easy',
+                  maxAttempts: 1,
+                  clue: {
+                    channels: [
+                      { channel: 'red', value: 100, percentage: 39, showPercentage: true },
+                      { channel: 'green', value: 180, percentage: 71, showPercentage: true },
+                      { channel: 'blue', value: 70, percentage: 27, showPercentage: true },
+                    ],
+                  },
+                  tiles: [
+                    { id: 't1', rgb: { r: 100, g: 180, b: 70 } },
+                    { id: 't2', rgb: { r: 210, g: 50, b: 50 } },
+                  ],
+                },
+              }),
+          };
+        }
+        if (s.includes('/guess')) {
+          return {
+            ok: true,
+            status: 200,
+            text: async () =>
+              JSON.stringify({
+                error: false,
+                data: guessShouldSucceed
+                  ? {
+                      correct: true,
+                      gameOver: true,
+                      attemptsUsed: 1,
+                      pointsAwarded: 50,
+                      streak: 1,
+                      revealedAnswer: { tileId: 't1', rgb: { r: 100, g: 180, b: 70 }, hex: '#64B446', percentage: { r: 39, g: 71, b: 27 } },
+                    }
+                  : {
+                      correct: false,
+                      gameOver: true,
+                      attemptsUsed: 1,
+                      pointsAwarded: 0,
+                      streak: 0,
+                      guessedTile: { rgb: { r: 210, g: 50, b: 50 }, percentage: { r: 82, g: 20, b: 20 } },
+                      revealedAnswer: { tileId: 't1', rgb: { r: 100, g: 180, b: 70 }, hex: '#64B446', percentage: { r: 39, g: 71, b: 27 } },
+                    },
+              }),
+          };
+        }
+        return {
+          ok: false,
+          status: 401,
+          text: async () => JSON.stringify({ error: true, code: 'NO_TOKEN' }),
+        };
+      })
+    );
+
+    render(<ClassicPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId('board-2d-lite')).toHaveAttribute('data-outcome', 'idle');
+    });
+
+    // Trigger loss on wrong tile click
+    fireEvent.click(screen.getByTestId('tile-card-2'));
+    await waitFor(() => {
+      expect(screen.getByTestId('board-2d-lite')).toHaveAttribute('data-outcome', 'loss');
+    });
+    const lossPopup = screen.getByTestId('score-popup');
+    expect(lossPopup).toHaveClass('ct-drop-down');
+    expect(lossPopup).toHaveTextContent('Missed!');
+    expect(screen.getByLabelText('Tile 1 (Answer)')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Tile 1 (Winner)')).not.toBeInTheDocument();
+
+    // Play next round and win
+    guessShouldSucceed = true;
+    fireEvent.click(screen.getByTestId('next-round-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('board-2d-lite')).toHaveAttribute('data-outcome', 'idle');
+    });
+
+    fireEvent.click(screen.getByTestId('tile-card-1'));
+    await waitFor(() => {
+      expect(screen.getByTestId('board-2d-lite')).toHaveAttribute('data-outcome', 'win');
+    });
+    const winPopup = screen.getByTestId('score-popup');
+    expect(winPopup).toHaveClass('ct-float-pop');
+    expect(winPopup).toHaveTextContent('+50 pts');
+    expect(screen.getByLabelText('Tile 1 (Winner)')).toBeInTheDocument();
+
+    vi.unstubAllGlobals();
+  });
 });

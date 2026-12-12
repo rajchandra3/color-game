@@ -36,7 +36,7 @@ export function setSoundMuted(muted, win = typeof window !== 'undefined' ? windo
   return Boolean(muted);
 }
 
-function playTone({ freq = 440, duration = 0.08, type = 'sine', gain = 0.08, delay = 0 } = {}, win) {
+function playTone({ freq = 440, endFreq = null, duration = 0.08, type = 'sine', gain = 0.08, delay = 0 } = {}, win) {
   if (isSoundMuted(win)) return false;
   const ctx = getAudioContext(win);
   if (!ctx) return false;
@@ -50,6 +50,9 @@ function playTone({ freq = 440, duration = 0.08, type = 'sine', gain = 0.08, del
     const g = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
+    if (typeof endFreq === 'number' && typeof osc.frequency.exponentialRampToValueAtTime === 'function') {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+    }
     g.gain.setValueAtTime(0.0001, now);
     g.gain.exponentialRampToValueAtTime(gain, now + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
@@ -67,17 +70,37 @@ export function playClickSound(win = typeof window !== 'undefined' ? window : nu
   return playTone({ freq: 520, duration: 0.045, type: 'triangle', gain: 0.05 }, win);
 }
 
+/**
+ * Sparkling 4-note major arpeggio (+ octave sparkle chime at streak >= 3).
+ */
 export function playWinSound(streak = 1, win = typeof window !== 'undefined' ? window : null) {
-  const boost = Math.min(streak, 6) * 18;
-  const a = playTone({ freq: 523.25 + boost, duration: 0.11, type: 'sine', gain: 0.08, delay: 0 }, win);
-  playTone({ freq: 659.25 + boost, duration: 0.12, type: 'sine', gain: 0.08, delay: 0.06 }, win);
-  playTone({ freq: 783.99 + boost, duration: 0.18, type: 'triangle', gain: 0.07, delay: 0.12 }, win);
+  const boost = Math.min(streak, 6) * 16;
+  const a = playTone({ freq: 523.25 + boost, duration: 0.1, type: 'sine', gain: 0.08, delay: 0 }, win);
+  playTone({ freq: 659.25 + boost, duration: 0.1, type: 'sine', gain: 0.08, delay: 0.055 }, win);
+  playTone({ freq: 783.99 + boost, duration: 0.11, type: 'triangle', gain: 0.075, delay: 0.11 }, win);
+  playTone({ freq: 1046.5 + boost, duration: 0.2, type: 'sine', gain: 0.085, delay: 0.165 }, win);
+  if (streak >= 3) {
+    playTone({ freq: 1318.5 + boost, duration: 0.22, type: 'triangle', gain: 0.065, delay: 0.22 }, win);
+  }
   return a;
 }
 
+/**
+ * Non-fatal miss thud (remaining attempt available).
+ */
 export function playMissSound(win = typeof window !== 'undefined' ? window : null) {
-  const a = playTone({ freq: 240, duration: 0.11, type: 'sawtooth', gain: 0.045, delay: 0 }, win);
-  playTone({ freq: 185, duration: 0.15, type: 'sine', gain: 0.06, delay: 0.07 }, win);
+  const a = playTone({ freq: 240, duration: 0.1, type: 'sawtooth', gain: 0.045, delay: 0 }, win);
+  playTone({ freq: 185, duration: 0.13, type: 'sine', gain: 0.055, delay: 0.06 }, win);
+  return a;
+}
+
+/**
+ * Descending 3-note power-down glide (260Hz -> 196Hz -> 130.8Hz) on round loss.
+ */
+export function playLossSound(win = typeof window !== 'undefined' ? window : null) {
+  const a = playTone({ freq: 260, endFreq: 210, duration: 0.12, type: 'triangle', gain: 0.07, delay: 0 }, win);
+  playTone({ freq: 196, endFreq: 165, duration: 0.14, type: 'triangle', gain: 0.065, delay: 0.1 }, win);
+  playTone({ freq: 130.8, endFreq: 98, duration: 0.24, type: 'sine', gain: 0.075, delay: 0.2 }, win);
   return a;
 }
 

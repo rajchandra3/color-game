@@ -14,11 +14,15 @@ export function StudioCanvas3D({
   eliminatedIds = [],
   revealedMisses = {},
   winnerTileId = null,
+  outcome = undefined,
+  selectedTileId = null,
+  streak = 0,
   disabled = false,
   focusMode = false,
   onSelectTile,
   onFallback2D,
 }) {
+  const effectiveOutcome = outcome ?? (winnerTileId ? 'win' : 'idle');
   const containerRef = useRef(null);
   const sceneRef = useRef(null);
   const [webglFailed, setWebglFailed] = useState(() => !isWebGLAvailable());
@@ -56,6 +60,9 @@ export function StudioCanvas3D({
       eliminatedIds,
       revealedMissIds: Object.keys(revealedMisses),
       winnerTileId,
+      outcome: effectiveOutcome,
+      selectedTileId,
+      streak,
     });
   }, [round?.roundId]);
 
@@ -65,8 +72,11 @@ export function StudioCanvas3D({
       eliminatedIds,
       revealedMissIds: Object.keys(revealedMisses),
       winnerTileId,
+      outcome: effectiveOutcome,
+      selectedTileId,
+      streak,
     });
-  }, [eliminatedIds, revealedMisses, winnerTileId]);
+  }, [eliminatedIds, revealedMisses, winnerTileId, effectiveOutcome, selectedTileId, streak]);
 
   if (webglFailed) {
     return (
@@ -75,6 +85,9 @@ export function StudioCanvas3D({
         eliminatedIds={eliminatedIds}
         revealedMisses={revealedMisses}
         winnerTileId={winnerTileId}
+        outcome={effectiveOutcome}
+        selectedTileId={selectedTileId}
+        streak={streak}
         disabled={disabled}
         onSelectTile={onSelectTile}
       />
@@ -83,11 +96,18 @@ export function StudioCanvas3D({
 
   const channels = round?.clue?.channels || [];
   const tiles = round?.tiles || [];
+  const stageOutcomeClass =
+    effectiveOutcome === 'win'
+      ? 'ct-win-stage-glow rounded-2xl'
+      : effectiveOutcome === 'loss'
+        ? 'ct-loss-stage-flash rounded-2xl'
+        : '';
 
   return (
     <div
-      className={focusMode ? 'flex flex-1 flex-col gap-3 min-h-0' : 'space-y-3'}
+      className={`${focusMode ? 'flex flex-1 flex-col gap-3 min-h-0' : 'space-y-3'} ${stageOutcomeClass}`}
       data-testid="studio-3d-stage"
+      data-outcome={effectiveOutcome}
     >
       {/* Floating RGB Mixing Vial HUD Pills with actual-color intensity bars */}
       <div className="grid grid-cols-3 gap-2 sm:gap-3" aria-label="RGB target clue channels">

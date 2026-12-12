@@ -43,6 +43,7 @@ import {
   isSoundMuted,
   playClickSound,
   playHintSound,
+  playLossSound,
   playMissSound,
   playWinSound,
   setSoundMuted,
@@ -82,6 +83,7 @@ export function ClassicPage() {
   const [hintUsed, setHintUsed] = useState(false);
   const [doublePointsActive, setDoublePointsActive] = useState(false);
   const [result, setResult] = useState(null);
+  const [selectedTileId, setSelectedTileId] = useState(null);
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
   const [roundsCompleted, setRoundsCompleted] = useState(0);
@@ -110,6 +112,7 @@ export function ClassicPage() {
       setHintUsed(false);
       setDoublePointsActive(false);
       setResult(null);
+      setSelectedTileId(null);
       setReviveUsedForRound(false);
       setStatusNotice('');
 
@@ -185,6 +188,7 @@ export function ClassicPage() {
       if (eliminatedIds.includes(tileId) || revealedMisses[tileId]) return;
 
       setSubmitting(true);
+      setSelectedTileId(tileId);
       playClickSound();
       try {
         const res = round.isLocal
@@ -218,6 +222,7 @@ export function ClassicPage() {
           setStreak(nextStreak);
           setPopupBanner({
             id: Date.now(),
+            variant: 'win',
             text: `+${res.pointsAwarded || 0} pts${nextStreak > 1 ? ` · STREAK x${nextStreak}` : ''}`,
           });
           window.setTimeout(() => setPopupBanner(null), 1100);
@@ -235,11 +240,18 @@ export function ClassicPage() {
             points_awarded: res.pointsAwarded,
           });
         } else {
-          playMissSound();
+          playLossSound();
+          const lostStreak = streak > 0;
           if (res.guessedTile) {
             setRevealedMisses((prev) => ({ ...prev, [tileId]: res.guessedTile }));
           }
           setStreak(res.streak ?? 0);
+          setPopupBanner({
+            id: Date.now(),
+            variant: 'loss',
+            text: lostStreak ? 'Missed! Streak broken' : 'Missed!',
+          });
+          window.setTimeout(() => setPopupBanner(null), 1100);
           trackEvent('round_lost', {
             mode: 'classic',
             difficulty: round.difficulty,
@@ -389,6 +401,13 @@ export function ClassicPage() {
   const multiplier = Math.min(2.0, 1 + Math.max(0, streak) * 0.1).toFixed(1);
   const attemptsUsed = Object.keys(revealedMisses).length;
   const attemptsRemaining = round ? Math.max(0, round.maxAttempts - attemptsUsed) : 0;
+  const outcome = result
+    ? result.correct
+      ? 'win'
+      : 'loss'
+    : attemptsUsed > 0
+      ? 'miss'
+      : 'idle';
 
   const renderStageContent = (isFocus) => (
     <div className={isFocus ? 'relative flex flex-1 flex-col min-h-0 gap-3' : 'relative space-y-4'}>
@@ -396,7 +415,11 @@ export function ClassicPage() {
         <div
           key={popupBanner.id}
           data-testid="score-popup"
-          className="ct-float-pop pointer-events-none absolute right-4 top-2 z-20 rounded-full bg-emerald-600 px-3 py-1 font-mono text-xs font-bold text-white shadow-lg"
+          className={`${
+            popupBanner.variant === 'loss'
+              ? 'ct-drop-down bg-pigment-red'
+              : 'ct-float-pop bg-emerald-600'
+          } pointer-events-none absolute right-4 top-2 z-20 rounded-full px-3 py-1 font-mono text-xs font-bold text-white shadow-lg`}
         >
           {popupBanner.text}
         </div>
@@ -419,6 +442,9 @@ export function ClassicPage() {
           eliminatedIds={eliminatedIds}
           revealedMisses={revealedMisses}
           winnerTileId={result?.revealedAnswer?.tileId || null}
+          outcome={outcome}
+          selectedTileId={selectedTileId}
+          streak={streak}
           disabled={submitting || Boolean(result)}
           focusMode={isFocus}
           onSelectTile={handleSelectTile}
@@ -430,6 +456,9 @@ export function ClassicPage() {
           eliminatedIds={eliminatedIds}
           revealedMisses={revealedMisses}
           winnerTileId={result?.revealedAnswer?.tileId || null}
+          outcome={outcome}
+          selectedTileId={selectedTileId}
+          streak={streak}
           disabled={submitting || Boolean(result)}
           onSelectTile={handleSelectTile}
         />

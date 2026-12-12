@@ -13,15 +13,29 @@ export function Board2DLite({
   eliminatedIds = [],
   revealedMisses = {},
   winnerTileId = null,
+  outcome = undefined,
+  selectedTileId = null,
+  streak = 0,
   disabled = false,
   onSelectTile,
 }) {
+  const effectiveOutcome = outcome ?? (winnerTileId ? 'win' : 'idle');
   const channels = round?.clue?.channels || [];
   const tiles = round?.tiles || [];
   const gridCols = tiles.length === 6 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2';
+  const stageOutcomeClass =
+    effectiveOutcome === 'win'
+      ? 'ct-win-stage-glow rounded-2xl'
+      : effectiveOutcome === 'loss'
+        ? 'ct-loss-stage-flash rounded-2xl'
+        : '';
 
   return (
-    <div className="space-y-4" data-testid="board-2d-lite">
+    <div
+      className={`space-y-4 ${stageOutcomeClass}`}
+      data-testid="board-2d-lite"
+      data-outcome={effectiveOutcome}
+    >
       {/* 2D Mixing Vials / Meters + Horizontal Intensity Bars */}
       <div
         className="grid grid-cols-3 gap-2 sm:gap-3 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-3 sm:p-4"
@@ -70,9 +84,28 @@ export function Board2DLite({
         {tiles.map((tile, idx) => {
           const isEliminated = eliminatedIds.includes(tile.id);
           const miss = revealedMisses[tile.id];
-          const isWinner = winnerTileId === tile.id;
+          const isWinner = effectiveOutcome === 'win' && winnerTileId === tile.id;
+          const isAnswerReveal = effectiveOutcome === 'loss' && winnerTileId === tile.id;
+          const isSelectedWrong =
+            (effectiveOutcome === 'loss' || effectiveOutcome === 'miss') &&
+            selectedTileId === tile.id;
           const exactBg = `rgb(${tile.rgb.r}, ${tile.rgb.g}, ${tile.rgb.b})`;
-          const isDisabled = disabled || isEliminated || Boolean(miss) || Boolean(winnerTileId);
+          const isDisabled =
+            disabled || isEliminated || Boolean(miss) || Boolean(winnerTileId) || effectiveOutcome === 'loss';
+
+          const cardStateClass = isWinner
+            ? `ct-win-pop ${
+                streak >= 3
+                  ? 'border-amber-500 ring-2 ring-amber-400/50'
+                  : 'border-emerald-500 ring-2 ring-emerald-500/30'
+              } bg-paper-card dark:bg-graphite-card`
+            : isAnswerReveal
+              ? 'border-paper-ink/60 dark:border-graphite-ink/60 ring-2 ring-paper-ink/20 dark:ring-graphite-ink/25 bg-paper-card dark:bg-graphite-card'
+              : effectiveOutcome === 'loss'
+                ? `${isSelectedWrong ? 'ct-loss-shake border-pigment-red/70' : 'ct-loss-droop border-paper-border dark:border-graphite-border'} bg-paper-surface dark:bg-graphite-surface opacity-65 cursor-not-allowed`
+                : miss || isEliminated
+                  ? `${isSelectedWrong ? 'ct-loss-shake ' : ''}border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface opacity-60 cursor-not-allowed`
+                  : 'border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 shadow-sm';
 
           return (
             <button
@@ -81,14 +114,8 @@ export function Board2DLite({
               disabled={isDisabled}
               onClick={() => onSelectTile?.(tile.id)}
               data-testid={`tile-card-${idx + 1}`}
-              aria-label={`Tile ${idx + 1}${isWinner ? ' (Winner)' : miss ? ' (Wrong guess)' : isEliminated ? ' (Eliminated)' : ''}`}
-              className={`ct-card-flip group relative flex min-h-[48px] flex-col rounded-2xl border p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                isWinner
-                  ? 'border-emerald-500 ring-2 ring-emerald-500/30 bg-paper-card dark:bg-graphite-card'
-                  : miss || isEliminated
-                    ? 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface opacity-60 cursor-not-allowed'
-                    : 'border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 shadow-sm'
-              }`}
+              aria-label={`Tile ${idx + 1}${isWinner ? ' (Winner)' : isAnswerReveal ? ' (Answer)' : miss ? ' (Wrong guess)' : isEliminated ? ' (Eliminated)' : ''}`}
+              className={`ct-card-flip group relative flex min-h-[48px] flex-col rounded-2xl border p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${cardStateClass}`}
             >
               {miss ? (
                 <div className="flex h-24 sm:h-28 w-full flex-col items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-2 text-center">
@@ -110,6 +137,11 @@ export function Board2DLite({
                   {isWinner && (
                     <span className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-emerald-600 text-white shadow">
                       <Check className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                  )}
+                  {isAnswerReveal && (
+                    <span className="absolute right-2 top-2 rounded-full bg-paper-ink/85 dark:bg-graphite-ink/90 px-2 py-0.5 text-[11px] font-semibold text-white dark:text-graphite-bg shadow">
+                      Answer
                     </span>
                   )}
                   {isEliminated && !miss && (

@@ -96,12 +96,24 @@ export class ColorStudioScene {
     this.tiles = [];
     this.vials = [];
     this.confetti = [];
+    this.droplets = [];
+    this.shockwave = null;
     this.hoveredTileId = null;
     this.pressedTileId = null;
     this.pointerNdc = new THREE.Vector2(-99, -99);
     this.raycaster = new THREE.Raycaster();
+    this.outcome = 'idle';
+    this.outcomeTime = 0;
+    this.selectedTileId = null;
+    this.streak = 0;
     this.winActive = false;
     this.winTime = 0;
+    this.secondaryWavePending = false;
+    this.shakeTime = 0;
+    this.shakeDuration = 0;
+    this.shakeAmplitude = 0;
+    this.cameraBasePos = new THREE.Vector3(0, 6.2, 7.6);
+    this.cameraPop = 0;
     this.disposed = false;
     this.rafId = null;
     this.lastTime = performance.now();
@@ -173,6 +185,14 @@ export class ColorStudioScene {
     this.scene.add(this.floor);
   }
 
+  _prefersReducedMotion() {
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+  }
+
   _applyCameraForAspect(aspect) {
     if (!this.camera) return;
     this.camera.aspect = aspect;
@@ -180,11 +200,13 @@ export class ColorStudioScene {
       // Portrait mobile framing: widen FOV slightly and pull back so 2/4/6 tiles + vials stay centered
       const tightness = Math.max(0.7, Math.min(1.15, aspect));
       this.camera.fov = 44 + (1.15 - tightness) * 10;
-      this.camera.position.set(0, 6.8, 9.1 + (1.15 - tightness) * 1.6);
+      this.cameraBasePos.set(0, 6.8, 9.1 + (1.15 - tightness) * 1.6);
+      this.camera.position.copy(this.cameraBasePos);
       this.camera.lookAt(0, 0.35, 0.25);
     } else {
       this.camera.fov = 38;
-      this.camera.position.set(0, 6.2, 7.6);
+      this.cameraBasePos.set(0, 6.2, 7.6);
+      this.camera.position.copy(this.cameraBasePos);
       this.camera.lookAt(0, 0.4, 0.35);
     }
     this.camera.updateProjectionMatrix();
@@ -266,6 +288,8 @@ export class ColorStudioScene {
         coreMesh,
         coreMat,
         ringMat,
+        targetRingColor: new THREE.Color(ch.color),
+        flashTime: 0,
         currentLevel: 0.05,
         velocity: 0,
         targetLevel: 0.5,
@@ -285,18 +309,40 @@ export class ColorStudioScene {
     if (this.floorMat) {
       this.floorMat.color.setHex(floorHex);
     }
+    const baseRimHex = isDark ? 0x262933 : 0xe2dfd5;
     this.tiles.forEach((t) => {
-      if (t.rimMat) {
-        t.rimMat.color.setHex(isDark ? 0x262933 : 0xe2dfd5);
+      t.rimBaseColor?.setHex(baseRimHex);
+      if (t.rimMat && this.outcome === 'idle') {
+        t.rimMat.color.setHex(baseRimHex);
+        t.rimTargetColor?.setHex(baseRimHex);
       }
     });
   }
 
-  setRound({ tiles = [], clue = null, eliminatedIds = [], revealedMissIds = [], winnerTileId = null } = {}) {
+  setRound({
+    tiles = [],
+    clue = null,
+    eliminatedIds = [],
+    revealedMissIds = [],
+    winnerTileId = null,
+    outcome = undefined,
+    selectedTileId = null,
+    streak = 0,
+  } = {}) {
     this._clearTiles();
-    this._clearConfetti();
-    this.winActive = Boolean(winnerTileId);
+    this._clearEffects();
+    const effectiveOutcome = outcome ?? (winnerTileId ? 'win' : 'idle');
+    this.outcome = effectiveOutcome;
+    this.outcomeTime = 0;
+    this.selectedTileId = selectedTileId;
+    this.streak = Number(streak) || 0;
+    this.winActive = effectiveOutcome === 'win';
     this.winTime = 0;
+    this.secondaryWavePending = false;
+    this.shakeTime = 0;
+    this.shakeDuration = 0;
+    this.shakeAmplitude = 0;
+    this.cameraPop = 0;
 
     if (clue?.channels) {
       clue.channels.forEach((ch) => {
@@ -311,6 +357,8 @@ export class ColorStudioScene {
           const b = ch.channel === 'blue' ? rawByte / 255 : 0.04;
           vial.coreMat?.color.setRGB(r, g, b, THREE.SRGBColorSpace);
           vial.ringMat?.color.setRGB(r, g, b, THREE.SRGBColorSpace);
+          vial.targetRingColor?.setRGB(r, g, b, THREE.SRGBColorSpace);
+          vial.flashTime = 0;
         }
       });
     }
@@ -382,7 +430,9 @@ export class ColorStudioScene {
 
       const isEliminated = eliminatedIds.includes(tile.id);
       const isFlipped = revealedMissIds.includes(tile.id);
-      const isWinner = winnerTileId === tile.id;
+      const isWinner = effectiveOutcome === 'win' && winnerTileId === tile.id;
+      const isAnswerReveal = effectiveOutcome === 'loss' && winnerTileId === tile.id;
+      const baseRimColor = new THREE.Color(this.isDark ? 0x262933 : 0xe2dfd5);
 
       if (isFlipped) {
         group.rotation.x = Math.PI;
@@ -396,6 +446,8 @@ export class ColorStudioScene {
         group,
         rimMesh,
         rimMat,
+        rimBaseColor: baseRimColor,
+        rimTargetColor: baseRimColor.clone(),
         topFace,
         topMat,
         backFace,
@@ -408,73 +460,294 @@ export class ColorStudioScene {
         currentFlip: isFlipped ? Math.PI : 0,
         eliminated: isEliminated,
         isWinner,
+        isAnswerReveal,
         entranceElapsed: -idx * 0.045,
         entranceScale: 0.01,
         entranceVel: 0,
         tiltX: 0,
         tiltZ: 0,
+        winSpin: 0,
+        targetWinSpin: 0,
+        lossShake: 0,
+        droopTilt: 0,
       });
     });
 
-    if (winnerTileId) {
-      this._spawnConfetti(tiles.find((t) => t.id === winnerTileId)?.rgb);
+    if (effectiveOutcome !== 'idle') {
+      this.updateRoundState({
+        eliminatedIds,
+        revealedMissIds,
+        winnerTileId,
+        outcome: effectiveOutcome,
+        selectedTileId,
+        streak,
+        _forceTrigger: true,
+      });
     }
   }
 
-  updateRoundState({ eliminatedIds = [], revealedMissIds = [], winnerTileId = null } = {}) {
+  updateRoundState({
+    eliminatedIds = [],
+    revealedMissIds = [],
+    winnerTileId = null,
+    outcome = undefined,
+    selectedTileId = null,
+    streak = 0,
+    _forceTrigger = false,
+  } = {}) {
+    const prevOutcome = this.outcome;
+    const effectiveOutcome = outcome ?? (winnerTileId ? 'win' : 'idle');
+    const numericStreak = Number(streak) || 0;
+    const reducedMotion = this._prefersReducedMotion();
+
+    let newlyFlippedTile = null;
     this.tiles.forEach((t) => {
       t.eliminated = eliminatedIds.includes(t.id);
-      t.baseY = t.eliminated ? -0.14 : 0.02;
-      if (revealedMissIds.includes(t.id)) {
-        t.targetFlip = Math.PI;
+      const shouldFlip = revealedMissIds.includes(t.id);
+      if (shouldFlip && t.targetFlip === 0) {
+        newlyFlippedTile = t;
       }
-      if (winnerTileId === t.id) {
-        t.isWinner = true;
-        t.baseY = 0.22;
+      t.targetFlip = shouldFlip ? Math.PI : 0;
+      t.isWinner = effectiveOutcome === 'win' && winnerTileId === t.id;
+      t.isAnswerReveal = effectiveOutcome === 'loss' && winnerTileId === t.id;
+
+      if (effectiveOutcome === 'win') {
+        if (t.isWinner) {
+          t.baseY = 0.42;
+          t.droopTilt = 0;
+          t.rimTargetColor.setHex(numericStreak >= 3 ? 0xf59e0b : 0x10b981);
+          if (prevOutcome !== 'win' || _forceTrigger) {
+            t.winSpin = 0;
+            t.targetWinSpin = Math.PI * 2;
+          }
+        } else {
+          t.baseY = t.eliminated ? -0.16 : -0.06;
+          t.droopTilt = 0;
+          t.rimTargetColor.copy(t.rimBaseColor);
+        }
+      } else if (effectiveOutcome === 'loss') {
+        if (t.isAnswerReveal) {
+          // Calm neutral highlight for the real answer — NEVER win celebration or confetti
+          t.baseY = 0.10;
+          t.droopTilt = 0;
+          t.rimTargetColor.setHex(0xf8fafc);
+        } else {
+          t.baseY = -0.22;
+          t.droopTilt = 0.08;
+          const isClicked = selectedTileId ? t.id === selectedTileId : t === newlyFlippedTile;
+          t.rimTargetColor.setHex(isClicked ? 0xe5484d : 0x475569);
+          if ((prevOutcome !== 'loss' || _forceTrigger) && isClicked) {
+            t.lossShake = 1;
+          }
+        }
+      } else {
+        t.baseY = t.eliminated ? -0.14 : 0.02;
+        t.droopTilt = 0;
+        t.targetWinSpin = 0;
+        t.winSpin = 0;
+        if (effectiveOutcome === 'miss' && (selectedTileId === t.id || t === newlyFlippedTile)) {
+          t.rimTargetColor.setHex(0xe5484d);
+          t.lossShake = 1;
+        } else if (t.eliminated || t.targetFlip > 0) {
+          t.rimTargetColor.setHex(0x64748b);
+        } else {
+          t.rimTargetColor.copy(t.rimBaseColor);
+        }
       }
     });
 
-    if (winnerTileId && !this.winActive) {
+    this.outcome = effectiveOutcome;
+    this.selectedTileId = selectedTileId;
+    this.streak = numericStreak;
+
+    if (effectiveOutcome === 'win') {
       this.winActive = true;
-      this.winTime = 0;
-      const winTile = this.tiles.find((t) => t.id === winnerTileId);
-      this._spawnConfetti(winTile?.rgb);
+      if (prevOutcome !== 'win' || _forceTrigger) {
+        this.winTime = 0;
+        this.outcomeTime = 0;
+        this._clearDroplets();
+        const winTile = this.tiles.find((t) => t.id === winnerTileId);
+        if (!reducedMotion) {
+          this._spawnConfetti(winTile?.rgb, numericStreak, false);
+          this.secondaryWavePending = numericStreak >= 3;
+          this.cameraPop = 0.28;
+        } else {
+          this.secondaryWavePending = false;
+        }
+        this._spawnShockwave(winTile, numericStreak >= 3 ? 0xf59e0b : 0x10b981);
+        this.vials.forEach((v) => {
+          v.velocity += 2.6;
+        });
+      }
+    } else if (effectiveOutcome === 'loss') {
+      this.winActive = false;
+      this.secondaryWavePending = false;
+      this._clearConfetti();
+      if (prevOutcome !== 'loss' || _forceTrigger) {
+        this.outcomeTime = 0;
+        if (!reducedMotion) {
+          this.shakeTime = 0;
+          this.shakeDuration = 0.42;
+          this.shakeAmplitude = 0.16;
+        }
+        const missedTile =
+          this.tiles.find((t) => t.id === selectedTileId) ||
+          newlyFlippedTile ||
+          this.tiles.find((t) => t.targetFlip > 0);
+        if (!reducedMotion) {
+          this._spawnLossDroplets(missedTile);
+        }
+        this.vials.forEach((v) => {
+          v.velocity -= 2.2;
+          v.flashTime = 0.45;
+          v.ringMat?.color.setHex(0xe5484d);
+        });
+      }
+    } else if (effectiveOutcome === 'miss') {
+      this.winActive = false;
+      this.secondaryWavePending = false;
+      this._clearConfetti();
+      if (newlyFlippedTile || prevOutcome !== 'miss') {
+        this.outcomeTime = 0;
+        if (!reducedMotion) {
+          this.shakeTime = 0;
+          this.shakeDuration = 0.22;
+          this.shakeAmplitude = 0.09;
+        }
+        this.vials.forEach((v) => {
+          v.flashTime = 0.28;
+          v.ringMat?.color.setHex(0xe5484d);
+        });
+      }
+    } else {
+      this.winActive = false;
+      this.secondaryWavePending = false;
+      this._clearEffects();
     }
   }
 
-  _spawnConfetti(winRgb = { r: 47, g: 158, b: 102 }) {
-    this._clearConfetti();
+  _spawnConfetti(winRgb = { r: 47, g: 158, b: 102 }, streak = 0, append = false) {
+    if (!append) {
+      this._clearConfetti();
+    }
     const prismGeo = new THREE.OctahedronGeometry(0.08, 0);
     const palette = [
       new THREE.Color().setRGB(winRgb.r / 255, winRgb.g / 255, winRgb.b / 255, THREE.SRGBColorSpace),
-      new THREE.Color(0xe5484d),
-      new THREE.Color(0x2f9e66),
-      new THREE.Color(0x2563eb),
+      new THREE.Color(0x10b981),
       new THREE.Color(0xf59e0b),
+      new THREE.Color(0x2563eb),
+      new THREE.Color(0xe5484d),
     ];
+    if (streak >= 3) {
+      palette.unshift(new THREE.Color(0xfbbf24), new THREE.Color(0x10b981));
+    }
 
-    for (let i = 0; i < 36; i += 1) {
+    const count = append ? 24 : 56;
+    for (let i = 0; i < count; i += 1) {
       const mat = new THREE.MeshBasicMaterial({
         color: palette[i % palette.length],
       });
       const mesh = new THREE.Mesh(prismGeo, mat);
       mesh.position.set(
-        (Math.random() - 0.5) * 3.2,
-        0.5 + Math.random() * 0.8,
-        (Math.random() - 0.5) * 2.0 + 0.5
+        (Math.random() - 0.5) * 3.4,
+        0.5 + Math.random() * 0.9,
+        (Math.random() - 0.5) * 2.2 + 0.5
       );
       this.scene.add(mesh);
       this.confetti.push({
         mesh,
         mat,
         geo: prismGeo,
-        vx: (Math.random() - 0.5) * 3.4,
-        vy: 3.2 + Math.random() * 2.8,
-        vz: (Math.random() - 0.5) * 3.0,
-        rx: (Math.random() - 0.5) * 8,
-        ry: (Math.random() - 0.5) * 8,
+        vx: (Math.random() - 0.5) * 3.8,
+        vy: 3.4 + Math.random() * 3.0,
+        vz: (Math.random() - 0.5) * 3.2,
+        rx: (Math.random() - 0.5) * 9,
+        ry: (Math.random() - 0.5) * 9,
       });
     }
+  }
+
+  _spawnShockwave(winTile, hexColor = 0x10b981) {
+    this._clearShockwave();
+    const ringGeo = new THREE.RingGeometry(0.45, 0.68, 40);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: hexColor,
+      transparent: true,
+      opacity: 0.75,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(ringGeo, ringMat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(winTile ? winTile.baseX : 0, -0.32, winTile ? winTile.baseZ : 0.7);
+    this.scene.add(mesh);
+    this.shockwave = {
+      mesh,
+      geo: ringGeo,
+      mat: ringMat,
+      elapsed: 0,
+      duration: 0.65,
+    };
+  }
+
+  _spawnLossDroplets(missedTile) {
+    this._clearDroplets();
+    const dropGeo = new THREE.OctahedronGeometry(0.055, 0);
+    const palette = [new THREE.Color(0xe5484d), new THREE.Color(0x64748b), new THREE.Color(0x94a3b8)];
+    const originX = missedTile ? missedTile.baseX : 0;
+    const originZ = missedTile ? missedTile.baseZ : 0.7;
+
+    for (let i = 0; i < 14; i += 1) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: palette[i % palette.length],
+        transparent: true,
+        opacity: 0.9,
+      });
+      const mesh = new THREE.Mesh(dropGeo, mat);
+      mesh.position.set(
+        originX + (Math.random() - 0.5) * 1.4,
+        0.55 + Math.random() * 0.45,
+        originZ + (Math.random() - 0.5) * 1.1
+      );
+      this.scene.add(mesh);
+      this.droplets.push({
+        mesh,
+        mat,
+        geo: dropGeo,
+        vx: (Math.random() - 0.5) * 0.5,
+        vy: -0.6 - Math.random() * 1.2,
+        vz: (Math.random() - 0.5) * 0.5,
+        age: 0,
+        maxAge: 0.85,
+      });
+    }
+  }
+
+  _clearShockwave() {
+    if (!this.shockwave) return;
+    this.scene.remove(this.shockwave.mesh);
+    this.shockwave.mat.dispose();
+    this.shockwave.geo.dispose();
+    this.shockwave = null;
+  }
+
+  _clearDroplets() {
+    const disposedGeos = new Set();
+    this.droplets.forEach((d) => {
+      this.scene.remove(d.mesh);
+      d.mat.dispose();
+      if (!disposedGeos.has(d.geo)) {
+        d.geo.dispose();
+        disposedGeos.add(d.geo);
+      }
+    });
+    this.droplets = [];
+  }
+
+  _clearEffects() {
+    this._clearConfetti();
+    this._clearDroplets();
+    this._clearShockwave();
   }
 
   _clearConfetti() {
@@ -530,7 +803,7 @@ export class ColorStudioScene {
         const hitObj = intersects[0].object;
         const tileId = hitObj.userData?.tileId;
         const tileObj = this.tiles.find((t) => t.id === tileId);
-        if (tileObj && !tileObj.eliminated && tileObj.targetFlip === 0 && !this.winActive) {
+        if (tileObj && !tileObj.eliminated && tileObj.targetFlip === 0 && !this.winActive && this.outcome !== 'loss') {
           nextHover = tileId;
           const localHit = intersects[0].point;
           tileObj.tiltZ = Math.max(-0.1, Math.min(0.1, (tileObj.baseX - localHit.x) * 0.08));
@@ -556,7 +829,7 @@ export class ColorStudioScene {
       this.pressedTileId = null;
       if (targetId && this.hoveredTileId === targetId) {
         const tileObj = this.tiles.find((t) => t.id === targetId);
-        if (tileObj && !tileObj.eliminated && tileObj.targetFlip === 0 && !this.winActive) {
+        if (tileObj && !tileObj.eliminated && tileObj.targetFlip === 0 && !this.winActive && this.outcome !== 'loss') {
           this.onSelectTile?.(targetId);
         }
       }
@@ -620,7 +893,30 @@ export class ColorStudioScene {
   }
 
   _update(dt) {
-    // Spring-animated RGB mixing vials
+    this.outcomeTime += dt;
+
+    // Camera shake & subtle push-in pop
+    let shakeX = 0;
+    if (this.shakeDuration > 0 && this.shakeTime < this.shakeDuration) {
+      this.shakeTime += dt;
+      const progress = Math.min(1, this.shakeTime / this.shakeDuration);
+      shakeX = Math.sin(this.shakeTime * 46) * Math.exp(-progress * 4.2) * this.shakeAmplitude;
+      if (this.shakeTime >= this.shakeDuration) {
+        this.shakeDuration = 0;
+      }
+    }
+    if (this.cameraPop > 0.001) {
+      this.cameraPop *= Math.max(0, 1 - dt * 5.5);
+    } else {
+      this.cameraPop = 0;
+    }
+    this.camera.position.set(
+      this.cameraBasePos.x + shakeX,
+      this.cameraBasePos.y,
+      this.cameraBasePos.z - this.cameraPop
+    );
+
+    // Spring-animated RGB mixing vials + crimson flash recovery
     this.vials.forEach((v) => {
       const stiffness = 130;
       const damping = 16;
@@ -629,11 +925,37 @@ export class ColorStudioScene {
       v.currentLevel = Math.max(0.04, Math.min(1.04, v.coreMesh.scale.y + v.velocity * dt));
       v.coreMesh.scale.y = v.currentLevel;
       v.coreMesh.position.y = -0.69 + (v.currentLevel * 1.38) / 2;
+
+      if (v.flashTime > 0) {
+        v.flashTime = Math.max(0, v.flashTime - dt);
+        if (v.flashTime === 0 && v.ringMat && v.targetRingColor) {
+          v.ringMat.color.copy(v.targetRingColor);
+        }
+      }
     });
 
     if (this.winActive) {
       this.winTime += dt;
+      if (this.secondaryWavePending && this.winTime >= 0.18) {
+        this.secondaryWavePending = false;
+        const winTile = this.tiles.find((t) => t.isWinner);
+        this._spawnConfetti(winTile?.rgb, this.streak, true);
+      }
     }
+
+    // Expanding floor shockwave
+    if (this.shockwave) {
+      this.shockwave.elapsed += dt;
+      const t = Math.min(1, this.shockwave.elapsed / this.shockwave.duration);
+      const scale = 1 + t * 5.2;
+      this.shockwave.mesh.scale.setScalar(scale);
+      this.shockwave.mat.opacity = 0.75 * (1 - t);
+      if (t >= 1) {
+        this._clearShockwave();
+      }
+    }
+
+    const locked = this.winActive || this.outcome === 'loss';
 
     this.tiles.forEach((t, idx) => {
       // Spring tile-entrance wave
@@ -648,31 +970,57 @@ export class ColorStudioScene {
         t.group.scale.setScalar(1);
       }
 
-      const isHovered = this.hoveredTileId === t.id && !t.eliminated && !this.winActive;
-      const isPressed = this.pressedTileId === t.id && !t.eliminated && !this.winActive;
+      const isHovered = this.hoveredTileId === t.id && !t.eliminated && !locked;
+      const isPressed = this.pressedTileId === t.id && !t.eliminated && !locked;
 
       let targetY = t.baseY;
       if (isPressed) targetY = t.baseY - 0.06;
       else if (isHovered) targetY = t.baseY + 0.16;
 
       if (this.winActive && t.isWinner) {
-        targetY = 0.24 + Math.sin(this.winTime * 4 + idx * 0.7) * 0.06;
+        targetY = 0.42 + Math.sin(this.winTime * 4 + idx * 0.7) * 0.05;
       }
 
       t.group.position.y += (targetY - t.group.position.y) * Math.min(1, dt * 14);
 
+      // Horizontal shake on missed/loss tile before settling
+      if (t.lossShake > 0.01) {
+        t.lossShake = Math.max(0, t.lossShake - dt * 2.8);
+        t.group.position.x = t.baseX + Math.sin(this.outcomeTime * 48) * t.lossShake * 0.14;
+      } else if (t.group.position.x !== t.baseX) {
+        t.group.position.x = t.baseX;
+      }
+
+      // 360-deg spin on winning tile
+      if (t.targetWinSpin > t.winSpin) {
+        t.winSpin += (t.targetWinSpin - t.winSpin) * Math.min(1, dt * 7);
+        if (Math.abs(t.targetWinSpin - t.winSpin) < 0.01) {
+          t.winSpin = t.targetWinSpin;
+        }
+      }
+      t.group.rotation.y = t.winSpin;
+
       // 180-deg flip on miss
       t.currentFlip += (t.targetFlip - t.currentFlip) * Math.min(1, dt * 10);
 
-      // Magnetic hover tilt or wave morph on win
-      const goalTiltX = isHovered ? t.tiltX : 0;
-      const goalTiltZ = isHovered ? t.tiltZ : this.winActive && !t.eliminated ? Math.sin(this.winTime * 3.5 + idx) * 0.05 : 0;
+      // Magnetic hover tilt, wave morph on win, or deflated droop on loss
+      const goalTiltX = isHovered ? t.tiltX : t.droopTilt * 0.6;
+      const goalTiltZ = isHovered
+        ? t.tiltZ
+        : this.winActive && !t.eliminated
+          ? Math.sin(this.winTime * 3.5 + idx) * 0.05
+          : t.droopTilt * (idx % 2 === 0 ? 1 : -1);
 
       t.group.rotation.x += (t.currentFlip + goalTiltX - t.group.rotation.x) * Math.min(1, dt * 12);
       t.group.rotation.z += (goalTiltZ - t.group.rotation.z) * Math.min(1, dt * 12);
+
+      // Rim color highlight interpolation
+      if (t.rimMat && t.rimTargetColor) {
+        t.rimMat.color.lerp(t.rimTargetColor, Math.min(1, dt * 10));
+      }
     });
 
-    // Confetti physics
+    // Confetti physics (win only)
     this.confetti.forEach((p) => {
       p.vy -= 7.8 * dt;
       p.mesh.position.x += p.vx * dt;
@@ -687,6 +1035,26 @@ export class ColorStudioScene {
         p.vz *= 0.7;
       }
     });
+
+    // Subtle downward ember droplets on loss
+    for (let i = this.droplets.length - 1; i >= 0; i -= 1) {
+      const d = this.droplets[i];
+      d.age += dt;
+      d.vy -= 3.6 * dt;
+      d.mesh.position.x += d.vx * dt;
+      d.mesh.position.y += d.vy * dt;
+      d.mesh.position.z += d.vz * dt;
+      d.mat.opacity = Math.max(0, 0.9 * (1 - d.age / d.maxAge));
+      if (d.age >= d.maxAge || d.mesh.position.y < -0.35) {
+        this.scene.remove(d.mesh);
+        d.mat.dispose();
+        const geo = d.geo;
+        this.droplets.splice(i, 1);
+        if (this.droplets.length === 0 && geo) {
+          geo.dispose();
+        }
+      }
+    }
   }
 
   dispose() {
@@ -708,7 +1076,7 @@ export class ColorStudioScene {
     }
 
     this._clearTiles();
-    this._clearConfetti();
+    this._clearEffects();
 
     this.scene.traverse((obj) => {
       if (obj.geometry) obj.geometry.dispose();

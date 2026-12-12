@@ -71,7 +71,55 @@ describe('UI components', () => {
         onSelectTile={onSelect}
       />
     );
+    expect(screen.getByTestId('board-2d-lite')).toHaveAttribute('data-outcome', 'win');
+    expect(screen.getByTestId('board-2d-lite')).toHaveClass('ct-win-stage-glow');
     expect(screen.getByLabelText('Tile 1 (Winner)')).toBeDisabled();
+    expect(screen.getByLabelText('Tile 1 (Winner)')).toHaveClass('ct-win-pop');
+
+    // Streak >= 3 win gold ring
+    rerender(
+      <Board2DLite
+        round={round}
+        winnerTileId="tile-1"
+        outcome="win"
+        streak={3}
+        onSelectTile={onSelect}
+      />
+    );
+    expect(screen.getByLabelText('Tile 1 (Winner)')).toHaveClass('border-amber-500');
+
+    // Intermediate miss state
+    rerender(
+      <Board2DLite
+        round={round}
+        outcome="miss"
+        selectedTileId="tile-2"
+        revealedMisses={{ 'tile-2': { percentage: { r: 16, g: 71, b: 35 } } }}
+        onSelectTile={onSelect}
+      />
+    );
+    expect(screen.getByTestId('board-2d-lite')).toHaveAttribute('data-outcome', 'miss');
+    expect(screen.getByTestId('tile-card-2')).toHaveClass('ct-loss-shake');
+
+    // Loss state: NEVER renders win celebration even when winnerTileId is revealed
+    rerender(
+      <Board2DLite
+        round={round}
+        outcome="loss"
+        selectedTileId="tile-2"
+        winnerTileId="tile-1"
+        revealedMisses={{ 'tile-2': { percentage: { r: 16, g: 71, b: 35 } } }}
+        onSelectTile={onSelect}
+      />
+    );
+    const lossBoard = screen.getByTestId('board-2d-lite');
+    expect(lossBoard).toHaveAttribute('data-outcome', 'loss');
+    expect(lossBoard).toHaveClass('ct-loss-stage-flash');
+    expect(screen.queryByLabelText('Tile 1 (Winner)')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Tile 1 (Answer)')).toBeDisabled();
+    expect(screen.getByLabelText('Tile 1 (Answer)')).not.toHaveClass('ct-win-pop');
+    expect(screen.getByTestId('tile-card-2')).toHaveClass('ct-loss-shake');
+    expect(screen.getByTestId('tile-card-4')).toHaveClass('ct-loss-droop');
   });
 
   it('renders structurally matched Skeletons without crashing', () => {

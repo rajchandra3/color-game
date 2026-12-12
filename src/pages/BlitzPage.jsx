@@ -9,7 +9,7 @@ import { trackCgpaFunnelEngaged, trackCgpaFunnelFirstRound, trackEvent } from '.
 import { isForbiddenRoundError, startColorTileRound, submitColorTileGuess } from '../services/api.js';
 import { generateLocalRound, submitLocalGuess } from '../services/colorEngine.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
-import { isSoundMuted, playClickSound, playMissSound, playWinSound, setSoundMuted } from '../services/sound.js';
+import { isSoundMuted, playClickSound, playLossSound, playMissSound, playWinSound, setSoundMuted } from '../services/sound.js';
 
 const BLITZ_DURATION_SEC = 60;
 
@@ -28,11 +28,20 @@ export function BlitzPage() {
   const [roundsPlayed, setRoundsPlayed] = useState(0);
   const [roundsWon, setRoundsWon] = useState(0);
   const [bonusFlash, setBonusFlash] = useState('');
+  const [outcome, setOutcome] = useState('idle');
+  const [selectedTileId, setSelectedTileId] = useState(null);
   const [busy, setBusy] = useState(false);
 
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const prefetchedRef = useRef(null);
+  const outcomeTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (outcomeTimerRef.current) clearTimeout(outcomeTimerRef.current);
+    };
+  }, []);
 
   const queueNextBlitzPrefetch = useCallback((nextStreak) => {
     const difficulty = nextStreak >= 6 ? 'hard' : nextStreak >= 2 ? 'medium' : 'easy';
@@ -161,6 +170,13 @@ export function BlitzPage() {
       if (res.correct) {
         const nextStreak = streak + 1;
         playWinSound(nextStreak);
+        if (outcomeTimerRef.current) clearTimeout(outcomeTimerRef.current);
+        setSelectedTileId(tileId);
+        setOutcome('win');
+        outcomeTimerRef.current = setTimeout(() => {
+          setOutcome('idle');
+          setSelectedTileId(null);
+        }, 450);
         setScore((p) => p + (res.pointsAwarded || 0));
         setStreak(nextStreak);
         setBestStreak((b) => Math.max(b, nextStreak));
@@ -173,7 +189,14 @@ export function BlitzPage() {
         }
         await dealNextRound(nextStreak);
       } else {
-        playMissSound();
+        playLossSound();
+        if (outcomeTimerRef.current) clearTimeout(outcomeTimerRef.current);
+        setSelectedTileId(tileId);
+        setOutcome('loss');
+        outcomeTimerRef.current = setTimeout(() => {
+          setOutcome('idle');
+          setSelectedTileId(null);
+        }, 450);
         setStreak(0);
         setBonusFlash('Missed! Keep moving…');
         await dealNextRound(0);
@@ -285,13 +308,21 @@ export function BlitzPage() {
             <div className="flex items-center justify-between text-xs pb-2 border-b border-paper-border dark:border-graphite-border">
               <span className="font-semibold capitalize">{round.difficulty} · {round.tiles.length} tiles</span>
               {bonusFlash && (
-                <span className="font-mono font-semibold text-pigment-green" role="status">
+                <span
+                  className={`font-mono font-semibold ${
+                    outcome === 'loss' ? 'ct-drop-down text-pigment-red' : 'text-pigment-green'
+                  }`}
+                  role="status"
+                >
                   {bonusFlash}
                 </span>
               )}
             </div>
             <Board2DLite
               round={round}
+              outcome={outcome}
+              selectedTileId={selectedTileId}
+              streak={streak}
               disabled={busy}
               onSelectTile={handleSelectTile}
             />
@@ -362,13 +393,27 @@ export function BlitzPage() {
         onExit={() => setFocusMode(false)}
         bottomBar={
           bonusFlash ? (
-            <div className="text-center font-mono text-xs font-semibold text-pigment-green" role="status">
+            <div
+              className={`text-center font-mono text-xs font-semibold ${
+                outcome === 'loss' ? 'ct-drop-down text-pigment-red' : 'text-pigment-green'
+              }`}
+              role="status"
+            >
               {bonusFlash}
             </div>
           ) : null
         }
       >
-        {round && <Board2DLite round={round} disabled={busy} onSelectTile={handleSelectTile} />}
+        {round && (
+          <Board2DLite
+            round={round}
+            outcome={outcome}
+            selectedTileId={selectedTileId}
+            streak={streak}
+            disabled={busy}
+            onSelectTile={handleSelectTile}
+          />
+        )}
       </FocusArenaOverlay>
     </AppShell>
   );

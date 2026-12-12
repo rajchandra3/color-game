@@ -17,6 +17,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -44,6 +45,7 @@ describe('PowerUpVault UI & 2D skin framing', () => {
   });
 
   it('plays Studio Reel for Mystery Crate, claims Daily Quest 5/5 bonus, and equips unlocked 3D skins', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.05);
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     writeLocalVault({
       hints: 1,
@@ -93,6 +95,7 @@ describe('PowerUpVault UI & 2D skin framing', () => {
     });
 
     // Direct picker & close modal
+    const hintsBeforePack = Number(screen.getByTestId('modal-vault-hints').textContent);
     vi.useFakeTimers();
     fireEvent.click(screen.getByTestId('vault-picker-hint_pack'));
     await act(async () => {
@@ -105,7 +108,7 @@ describe('PowerUpVault UI & 2D skin framing', () => {
     vi.useRealTimers();
     fireEvent.click(screen.getByTestId('rewarded-video-claim-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('modal-vault-hints')).toHaveTextContent('6');
+      expect(Number(screen.getByTestId('modal-vault-hints').textContent)).toBe(hintsBeforePack + 2);
     });
 
     fireEvent.click(screen.getByTestId('close-vault-btn'));

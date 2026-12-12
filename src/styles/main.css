@@ -190,8 +190,16 @@ dialog::backdrop {
   min-width: 0;
 }
 
-.ad-slot[hidden] {
+.ad-slot[hidden],
+.ad-slot.is-unfilled,
+ins.adsbygoogle[data-ad-status="unfilled"] {
   display: none !important;
+}
+
+ins.adsbygoogle,
+ins.adsbygoogle iframe {
+  background: transparent;
+  color-scheme: light;
 }
 
 .ad-preview-box {

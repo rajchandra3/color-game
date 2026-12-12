@@ -158,10 +158,19 @@ function observeAdStatus(insEl, slotEl, meta, win, doc) {
     observeAdViewability(slotEl, meta, win, doc);
   };
 
-  if (insEl.getAttribute('data-ad-status') === 'filled') {
+  const initialStatus = insEl.getAttribute('data-ad-status');
+  if (initialStatus === 'filled') {
+    slotEl.hidden = false;
     slotEl.classList?.remove('is-loading', 'is-unfilled');
     trackEvent('ad_slot_filled', meta, { win, doc });
     startViewabilityOnce();
+    return;
+  }
+  if (initialStatus === 'unfilled') {
+    slotEl.classList?.remove('is-loading');
+    slotEl.classList?.add('is-unfilled');
+    slotEl.hidden = true;
+    trackEvent('ad_slot_unfilled', { ...meta, reason: 'no_fill' }, { win, doc });
     return;
   }
 
@@ -170,6 +179,7 @@ function observeAdStatus(insEl, slotEl, meta, win, doc) {
   const observer = new win.MutationObserver(() => {
     const status = insEl.getAttribute('data-ad-status');
     if (status === 'filled') {
+      slotEl.hidden = false;
       slotEl.classList?.remove('is-loading', 'is-unfilled');
       trackEvent('ad_slot_filled', meta, { win, doc });
       startViewabilityOnce();
@@ -177,6 +187,7 @@ function observeAdStatus(insEl, slotEl, meta, win, doc) {
     } else if (status === 'unfilled') {
       slotEl.classList?.remove('is-loading');
       slotEl.classList?.add('is-unfilled');
+      slotEl.hidden = true;
       trackEvent('ad_slot_unfilled', { ...meta, reason: 'no_fill' }, { win, doc });
       observer.disconnect();
     }

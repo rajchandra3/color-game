@@ -8,6 +8,19 @@ import {
   StudioStageSkeleton,
 } from '../components/Skeletons.jsx';
 import { ClassicPage } from '../pages/ClassicPage.jsx';
+import { useTheme } from '../hooks/useTheme.js';
+
+function ThemeSiblingProbe() {
+  const { isDark, toggleTheme } = useTheme();
+  return (
+    <div>
+      <span data-testid="probe-dark">{String(isDark)}</span>
+      <button type="button" data-testid="probe-toggle" onClick={toggleTheme}>
+        Toggle
+      </button>
+    </div>
+  );
+}
 
 describe('UI components', () => {
   it('renders Board2DLite tiles, handles clicks, misses, eliminations, and winner state', () => {
@@ -116,5 +129,28 @@ describe('UI components', () => {
     });
 
     vi.unstubAllGlobals();
+  });
+
+  it('syncs useTheme state across multiple components in the same tab', () => {
+    render(
+      <div>
+        <ThemeSiblingProbe />
+        <ThemeSiblingProbe />
+      </div>
+    );
+
+    const probes = screen.getAllByTestId('probe-dark');
+    expect(probes[0]).toHaveTextContent('false');
+    expect(probes[1]).toHaveTextContent('false');
+
+    fireEvent.click(screen.getAllByTestId('probe-toggle')[0]);
+    expect(probes[0]).toHaveTextContent('true');
+    expect(probes[1]).toHaveTextContent('true');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+
+    // Toggle back to light
+    fireEvent.click(screen.getAllByTestId('probe-toggle')[1]);
+    expect(probes[0]).toHaveTextContent('false');
+    expect(probes[1]).toHaveTextContent('false');
   });
 });

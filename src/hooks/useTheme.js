@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 
 const STORAGE_KEY = 'color-scheme';
+const THEME_EVENT = 'ct-theme-change';
+const listeners = new Set();
 
 function getSystemPrefersDark() {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -28,6 +30,23 @@ function applySchemeToDom(storedScheme, systemDark) {
   return resolved;
 }
 
+function notifySameTabListeners(nextStored, nextSystemDark) {
+  for (const cb of listeners) {
+    cb(nextStored, nextSystemDark);
+  }
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    try {
+      window.dispatchEvent(
+        new CustomEvent(THEME_EVENT, {
+          detail: { storedScheme: nextStored, systemDark: nextSystemDark },
+        })
+      );
+    } catch {
+      // Ignore environments without CustomEvent
+    }
+  }
+}
+
 export function useTheme() {
   const [storedScheme, setStoredScheme] = useState(() =>
     typeof window !== 'undefined' ? getStoredScheme() : null
@@ -44,6 +63,12 @@ export function useTheme() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
+
+    const syncListener = (nextStored, nextSystemDark) => {
+      setStoredScheme(nextStored);
+      setSystemDark(nextSystemDark);
+    };
+    listeners.add(syncListener);
 
     const mq =
       typeof window.matchMedia === 'function'
@@ -64,6 +89,7 @@ export function useTheme() {
     mq?.addEventListener?.('change', onMediaChange);
     window.addEventListener('storage', onStorage);
     return () => {
+      listeners.delete(syncListener);
       mq?.removeEventListener?.('change', onMediaChange);
       window.removeEventListener('storage', onStorage);
     };
@@ -88,6 +114,7 @@ export function useTheme() {
     setSystemDark(currentSystemDark);
     setStoredScheme(nextStored);
     applySchemeToDom(nextStored, currentSystemDark);
+    notifySameTabListeners(nextStored, currentSystemDark);
   }, [storedScheme]);
 
   return {

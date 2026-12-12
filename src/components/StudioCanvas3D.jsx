@@ -92,7 +92,7 @@ export function StudioCanvas3D({
           return (
             <div
               key={ch.channel}
-              className="flex items-center justify-between rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2"
+              className="flex items-center justify-between gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-2 sm:px-3"
             >
               <span className="flex items-center gap-1.5 text-xs font-medium text-paper-muted dark:text-graphite-muted">
                 <span className={`h-2.5 w-2.5 rounded-full ${meta.dotClass}`} aria-hidden="true" />

@@ -147,6 +147,7 @@ describe('adsManager', () => {
     railIns.setAttribute('data-ad-status', 'unfilled');
     moCallback();
     expect(rail.classList.contains('is-unfilled')).toBe(true);
+    expect(rail.hidden).toBe(true);
 
     // Filled + viewability dwell + leave viewport
     win.setTimeout = vi.fn(() => 99);

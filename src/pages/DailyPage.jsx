@@ -14,6 +14,7 @@ import { unlockActionAds } from '../services/adsManager.js';
 import { trackCgpaFunnelEngaged, trackCgpaFunnelFirstRound, trackEvent } from '../services/analytics.js';
 import {
   getDailyToday,
+  isForbiddenRoundError,
   requestColorTileHint,
   startColorTileRound,
   submitColorTileGuess,
@@ -118,6 +119,7 @@ export function DailyPage() {
   }, []);
 
   useEffect(() => {
+    if (auth.loading) return undefined;
     let active = true;
     const dateKey = getIstDateKey();
 
@@ -170,7 +172,7 @@ export function DailyPage() {
     return () => {
       active = false;
     };
-  }, [loadPuzzle]);
+  }, [auth.loading, auth.isAuthenticated, loadPuzzle]);
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -252,7 +254,12 @@ export function DailyPage() {
         return updated;
       });
     } catch (err) {
-      setNotice(err?.message || 'Could not submit guess');
+      if (isForbiddenRoundError(err)) {
+        await loadPuzzle(activeIndex, dailyMeta);
+        setNotice('Session refreshed — starting a fresh round.');
+      } else {
+        setNotice(err?.message || 'Could not submit guess');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -296,7 +303,12 @@ export function DailyPage() {
       }
       trackEvent('hint_used', { mode: 'daily', puzzle_index: activeIndex, source });
     } catch (err) {
-      setNotice(err?.message || 'Hint unavailable');
+      if (isForbiddenRoundError(err)) {
+        await loadPuzzle(activeIndex, dailyMeta);
+        setNotice('Session refreshed — starting a fresh round.');
+      } else {
+        setNotice(err?.message || 'Hint unavailable');
+      }
     } finally {
       setSubmitting(false);
     }

@@ -27,7 +27,7 @@ export function AppShell({
   const [profileOpen, setProfileOpen] = useState(false);
 
   useEffect(() => {
-    initAnalytics({ contentGroup, appVersion: '2.1.0' });
+    initAnalytics({ contentGroup, appVersion: '2.1.1' });
     initAds({ trigger: 'boot' });
     const stopMilestones = startSessionMilestones();
 
@@ -318,7 +318,7 @@ export function AppShell({
           <div className="flex items-center gap-3 font-mono tabular-nums">
             <a href="/how-to-play/" className="hover:underline">Color Lab</a>
             <a href="/leaderboard/" className="hover:underline">Leaderboard</a>
-            <span>v2.1.0</span>
+            <span>v2.1.1</span>
           </div>
         </div>
       </footer>

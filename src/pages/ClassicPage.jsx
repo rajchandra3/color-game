@@ -27,6 +27,7 @@ import {
 } from '../services/analytics.js';
 import {
   claimColorTileReward,
+  isForbiddenRoundError,
   requestColorTileHint,
   startColorTileRound,
   submitColorTileGuess,
@@ -148,6 +149,10 @@ export function ClassicPage() {
     startRound('easy');
   }, [startRound]);
 
+  useEffect(() => {
+    prefetchedRef.current = null;
+  }, [auth.isAuthenticated]);
+
   const handleDifficultyChange = (nextDiff) => {
     if (nextDiff === difficulty) return;
     playClickSound();
@@ -243,12 +248,18 @@ export function ClassicPage() {
         }
         unlockActionAds({ trigger: 'round_completed' });
       } catch (err) {
-        setStatusNotice(err?.message || 'Unable to submit guess');
+        if (isForbiddenRoundError(err)) {
+          prefetchedRef.current = null;
+          await startRound(difficultyRef.current);
+          setStatusNotice('Session refreshed — starting a fresh round.');
+        } else {
+          setStatusNotice(err?.message || 'Unable to submit guess');
+        }
       } finally {
         setSubmitting(false);
       }
     },
-    [round, result, submitting, eliminatedIds, revealedMisses, streak, roundsCompleted, prefetchNextRound]
+    [round, result, submitting, eliminatedIds, revealedMisses, streak, roundsCompleted, prefetchNextRound, startRound]
   );
 
   const handleHint = useCallback(
@@ -291,12 +302,18 @@ export function ClassicPage() {
         }
         trackEvent('hint_used', { mode: 'classic', difficulty: round.difficulty, source });
       } catch (err) {
-        setStatusNotice(err?.message || 'Hint unavailable');
+        if (isForbiddenRoundError(err)) {
+          prefetchedRef.current = null;
+          await startRound(difficultyRef.current);
+          setStatusNotice('Session refreshed — starting a fresh round.');
+        } else {
+          setStatusNotice(err?.message || 'Hint unavailable');
+        }
       } finally {
         setSubmitting(false);
       }
     },
-    [round, result, hintUsed, submitting, rewarded, streak]
+    [round, result, hintUsed, submitting, rewarded, streak, startRound]
   );
 
   const handleRewardedDoublePoints = async () => {
@@ -316,7 +333,13 @@ export function ClassicPage() {
       setDoublePointsActive(true);
       setStatusNotice('2x Points activated for this round!');
     } catch (err) {
-      setStatusNotice(err?.message || 'Unable to activate 2x points');
+      if (isForbiddenRoundError(err)) {
+        prefetchedRef.current = null;
+        await startRound(difficultyRef.current);
+        setStatusNotice('Session refreshed — starting a fresh round.');
+      } else {
+        setStatusNotice(err?.message || 'Unable to activate 2x points');
+      }
     } finally {
       setSubmitting(false);
     }

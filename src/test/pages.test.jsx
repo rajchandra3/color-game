@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { BlitzPage } from '../pages/BlitzPage.jsx';
+import { ClassicPage } from '../pages/ClassicPage.jsx';
 import { DailyPage } from '../pages/DailyPage.jsx';
 import { HowToPlayPage } from '../pages/HowToPlayPage.jsx';
 import { LeaderboardPage } from '../pages/LeaderboardPage.jsx';
@@ -239,6 +240,70 @@ describe('Multi-page routes smoke & interactive flows', () => {
     expect(screen.getByTestId('lab-preview-fallback')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Pure Cyan'));
     expect(screen.getByText('#00DCDC')).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it('recovers from 403 ROUND_FORBIDDEN in ClassicPage by starting a fresh round with notice', async () => {
+    let startCount = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url) => {
+        const s = String(url);
+        if (s.includes('/color-tile/rounds/start')) {
+          startCount += 1;
+          return {
+            ok: true,
+            status: 201,
+            text: async () =>
+              JSON.stringify({
+                error: false,
+                data: {
+                  roundId: `classic-r-${startCount}`,
+                  mode: 'classic',
+                  difficulty: 'easy',
+                  maxAttempts: 1,
+                  clue: {
+                    channels: [
+                      { channel: 'red', value: 100, percentage: 39, showPercentage: true },
+                      { channel: 'green', value: 180, percentage: 71, showPercentage: true },
+                      { channel: 'blue', value: 70, percentage: 27, showPercentage: true },
+                    ],
+                  },
+                  tiles: [
+                    { id: 't1', rgb: { r: 100, g: 180, b: 70 } },
+                    { id: 't2', rgb: { r: 210, g: 50, b: 50 } },
+                  ],
+                },
+              }),
+          };
+        }
+        if (s.includes('/guess')) {
+          return {
+            ok: false,
+            status: 403,
+            text: async () => JSON.stringify({ error: true, code: 'ROUND_FORBIDDEN', message: 'Round forbidden' }),
+          };
+        }
+        return {
+          ok: false,
+          status: 401,
+          text: async () => JSON.stringify({ error: true, code: 'NO_TOKEN' }),
+        };
+      })
+    );
+
+    render(<ClassicPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
+    });
+    expect(startCount).toBe(1);
+
+    fireEvent.click(screen.getByTestId('tile-card-1'));
+    await waitFor(() => {
+      expect(startCount).toBe(2);
+      expect(screen.getByRole('status')).toHaveTextContent('Session refreshed — starting a fresh round.');
+    });
+
     vi.unstubAllGlobals();
   });
 });

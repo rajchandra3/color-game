@@ -183,3 +183,7 @@ export function getLeaderboard(scope = 'all', opts = {}) {
 export function resetApiRefreshStateForTest() {
   inflightRefresh = null;
 }
+
+export function isForbiddenRoundError(err) {
+  return err?.status === 403 || err?.code === 'ROUND_FORBIDDEN';
+}

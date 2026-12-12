@@ -6,7 +6,7 @@ import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { unlockActionAds } from '../services/adsManager.js';
 import { trackCgpaFunnelEngaged, trackCgpaFunnelFirstRound, trackEvent } from '../services/analytics.js';
-import { startColorTileRound, submitColorTileGuess } from '../services/api.js';
+import { isForbiddenRoundError, startColorTileRound, submitColorTileGuess } from '../services/api.js';
 import { generateLocalRound, submitLocalGuess } from '../services/colorEngine.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import { isSoundMuted, playClickSound, playMissSound, playWinSound, setSoundMuted } from '../services/sound.js';
@@ -89,6 +89,10 @@ export function BlitzPage() {
     trackEvent('blitz_started', { duration_sec: BLITZ_DURATION_SEC });
     await dealNextRound(0);
   };
+
+  useEffect(() => {
+    prefetchedRef.current = null;
+  }, [auth.isAuthenticated]);
 
   useEffect(() => {
     if (phase !== 'playing') return undefined;
@@ -175,7 +179,11 @@ export function BlitzPage() {
         await dealNextRound(0);
       }
     } catch (err) {
-      if (err?.code === 'TOO_FAST' || err?.status === 422) {
+      if (isForbiddenRoundError(err)) {
+        prefetchedRef.current = null;
+        setBonusFlash('Session refreshed — starting a fresh round.');
+        await dealNextRound(streak);
+      } else if (err?.code === 'TOO_FAST' || err?.status === 422) {
         setBonusFlash('Hold on — too fast! Try again.');
       } else {
         setBonusFlash(err?.message || 'Unable to submit guess.');

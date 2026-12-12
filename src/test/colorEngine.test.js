@@ -9,6 +9,7 @@ import {
   getDailyDayNumber,
   getDailyDifficulty,
   getIstDateKey,
+  normalizeDailyResults,
   redmeanDistance,
   requestLocalHint,
   rgbKey,
@@ -157,16 +158,24 @@ describe('colorEngine', () => {
     expect(hintWin).toBeGreaterThanOrEqual(5);
   });
 
-  it('formats Wordle-style daily emoji grid share text', () => {
+  it('formats Wordle-style daily emoji grid share text for both array and keyed-object results', () => {
+    expect(normalizeDailyResults({ 0: { correct: true, attemptsUsed: 1 } })).toEqual([
+      { correct: true, attemptsUsed: 1 },
+      null,
+      null,
+      null,
+      null,
+    ]);
+    expect(normalizeDailyResults(null)).toEqual([null, null, null, null, null]);
+
     const txt = buildDailyShareText({
       dayNumber: 12,
       totalScore: 340,
-      results: [
-        { correct: true, attemptsUsed: 1 },
-        { correct: true, attemptsUsed: 2 },
-        { correct: false, attemptsUsed: 2 },
-        null,
-      ],
+      results: {
+        0: { correct: true, attemptsUsed: 1 },
+        1: { correct: true, attemptsUsed: 2 },
+        2: { correct: false, attemptsUsed: 2 },
+      },
     });
     expect(txt).toContain('Color Tile Daily #12 · 2/5 (340 pts)');
     expect(txt).toContain('🟩🟨🟥⬜⬜');

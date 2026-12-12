@@ -24,6 +24,99 @@ describe('Multi-page routes smoke & interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
+  it('handles keyed-object results ({}) from GET /color-tile/daily/today and completes Puzzle #1 without throwing', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url) => {
+        const s = String(url);
+        if (s.includes('/color-tile/daily/today')) {
+          return {
+            ok: true,
+            status: 200,
+            text: async () =>
+              JSON.stringify({
+                error: false,
+                data: {
+                  date: '2026-12-12',
+                  dayNumber: 11,
+                  puzzleCount: 5,
+                  completedIndices: [],
+                  results: {},
+                  totalScore: 0,
+                  completed: false,
+                },
+              }),
+          };
+        }
+        if (s.includes('/color-tile/rounds/start')) {
+          return {
+            ok: true,
+            status: 201,
+            text: async () =>
+              JSON.stringify({
+                error: false,
+                data: {
+                  roundId: 'daily-r1',
+                  mode: 'daily',
+                  difficulty: 'easy',
+                  dailyDate: '2026-12-12',
+                  dailyIndex: 0,
+                  maxAttempts: 1,
+                  clue: {
+                    channels: [
+                      { channel: 'red', value: 200, percentage: 78, showPercentage: true },
+                      { channel: 'green', value: 60, percentage: 24, showPercentage: true },
+                      { channel: 'blue', value: 80, percentage: 31, showPercentage: true },
+                    ],
+                  },
+                  tiles: [
+                    { id: 't1', rgb: { r: 200, g: 60, b: 80 } },
+                    { id: 't2', rgb: { r: 40, g: 200, b: 190 } },
+                  ],
+                },
+              }),
+          };
+        }
+        if (s.includes('/guess')) {
+          return {
+            ok: true,
+            status: 200,
+            text: async () =>
+              JSON.stringify({
+                error: false,
+                data: {
+                  correct: true,
+                  gameOver: true,
+                  attemptsUsed: 1,
+                  pointsAwarded: 65,
+                  streak: 1,
+                  revealedAnswer: { tileId: 't1', rgb: { r: 200, g: 60, b: 80 }, hex: '#C83C50', percentage: { r: 78, g: 24, b: 31 } },
+                },
+              }),
+          };
+        }
+        return {
+          ok: false,
+          status: 401,
+          text: async () => JSON.stringify({ error: true, code: 'NO_TOKEN' }),
+        };
+      })
+    );
+
+    render(<DailyPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('tile-card-1'));
+    await waitFor(() => {
+      expect(screen.getByTestId('daily-next-puzzle-btn')).toBeInTheDocument();
+    });
+    expect(screen.getByText('65')).toBeInTheDocument();
+
+    vi.unstubAllGlobals();
+  });
+
   it('renders BlitzPage, starts 60s run, and advances immediately on tile click', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<BlitzPage />);

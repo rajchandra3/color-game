@@ -382,10 +382,21 @@ export function clearLocalRounds() {
   localRounds.clear();
 }
 
+export function normalizeDailyResults(raw) {
+  if (Array.isArray(raw)) {
+    return [0, 1, 2, 3, 4].map((i) => raw[i] ?? null);
+  }
+  if (raw && typeof raw === 'object') {
+    return [0, 1, 2, 3, 4].map((i) => raw[String(i)] ?? raw[i] ?? null);
+  }
+  return [null, null, null, null, null];
+}
+
 export function buildDailyShareText({ dayNumber = 1, results = [], totalScore = 0 } = {}) {
+  const normalized = normalizeDailyResults(results);
   const cells = [];
   for (let i = 0; i < 5; i += 1) {
-    const item = results[i];
+    const item = normalized[i];
     if (!item) {
       cells.push('⬜');
     } else if (item.correct) {
@@ -394,7 +405,7 @@ export function buildDailyShareText({ dayNumber = 1, results = [], totalScore = 
       cells.push('🟥');
     }
   }
-  const solvedCount = results.filter((r) => r && r.correct).length;
+  const solvedCount = normalized.filter((r) => r && r.correct).length;
   return [
     `Color Tile Daily #${dayNumber} · ${solvedCount}/5 (${totalScore} pts)`,
     cells.join(''),

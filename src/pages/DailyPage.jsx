@@ -20,6 +20,7 @@ import {
   generateLocalRound,
   getDailyDayNumber,
   getIstDateKey,
+  normalizeDailyResults,
   requestLocalHint,
   submitLocalGuess,
 } from '../services/colorEngine.js';
@@ -29,10 +30,22 @@ function getLocalDailyStorageKey(dateKey) {
   return `color_tile_daily_${dateKey}`;
 }
 
+function normalizeCompletedIndices(raw) {
+  return Array.isArray(raw)
+    ? Array.from(new Set(raw.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < 5)))
+    : [];
+}
+
 function readLocalDaily(dateKey) {
   try {
     const raw = window.localStorage?.getItem(getLocalDailyStorageKey(dateKey));
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return {
+      ...parsed,
+      completedIndices: normalizeCompletedIndices(parsed?.completedIndices),
+      results: normalizeDailyResults(parsed?.results),
+    };
   } catch {
     return null;
   }
@@ -107,8 +120,8 @@ export function DailyPage() {
           date: data.date || dateKey,
           dayNumber: data.dayNumber || getDailyDayNumber(data.date || dateKey),
           puzzleCount: data.puzzleCount || 5,
-          completedIndices: data.completedIndices || [],
-          results: data.results || [],
+          completedIndices: normalizeCompletedIndices(data.completedIndices),
+          results: normalizeDailyResults(data.results),
           totalScore: data.totalScore || 0,
           completed: Boolean(data.completed),
         };
@@ -176,8 +189,12 @@ export function DailyPage() {
 
       setDailyMeta((prev) => {
         if (!prev) return prev;
-        const nextCompleted = Array.from(new Set([...prev.completedIndices, activeIndex]));
-        const nextResults = [...prev.results];
+        const nextCompleted = Array.from(
+          new Set([...normalizeCompletedIndices(prev.completedIndices), activeIndex])
+        );
+        const nextResults = Array.isArray(prev.results)
+          ? [...prev.results]
+          : normalizeDailyResults(prev.results);
         nextResults[activeIndex] = {
           correct: res.correct,
           attemptsUsed: res.attemptsUsed,

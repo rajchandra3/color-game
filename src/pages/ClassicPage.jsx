@@ -48,6 +48,11 @@ import {
   playWinSound,
   setSoundMuted,
 } from '../services/sound.js';
+import {
+  readLocalVault,
+  recordLocalBestStreak,
+  spendVaultPowerUp,
+} from '../services/rewardsVault.js';
 
 const STREAK_MILESTONES = new Set([3, 5, 10, 20]);
 
@@ -91,6 +96,15 @@ export function ClassicPage() {
   const [statusNotice, setStatusNotice] = useState('');
   const [popupBanner, setPopupBanner] = useState(null);
   const [milestoneToast, setMilestoneToast] = useState('');
+  const [vault, setVault] = useState(() => readLocalVault());
+
+  useEffect(() => {
+    const onVaultChange = (e) => {
+      if (e?.detail) setVault(e.detail);
+    };
+    window.addEventListener('ct-vault-change', onVaultChange);
+    return () => window.removeEventListener('ct-vault-change', onVaultChange);
+  }, []);
 
   const difficultyRef = useRef(difficulty);
   difficultyRef.current = difficulty;
@@ -218,6 +232,7 @@ export function ClassicPage() {
         if (res.correct) {
           const nextStreak = res.streak ?? streak + 1;
           playWinSound(nextStreak);
+          recordLocalBestStreak(nextStreak);
           setScore((prev) => prev + (res.pointsAwarded || 0));
           setStreak(nextStreak);
           setPopupBanner({
@@ -241,15 +256,22 @@ export function ClassicPage() {
           });
         } else {
           playLossSound();
-          const lostStreak = streak > 0;
+          const shieldSaved = streak > 0 && (vault.shields || 0) > 0 && !reviveUsedForRound && spendVaultPowerUp('shield');
           if (res.guessedTile) {
             setRevealedMisses((prev) => ({ ...prev, [tileId]: res.guessedTile }));
           }
-          setStreak(res.streak ?? 0);
+          if (shieldSaved) {
+            setStreak(streak);
+            setReviveUsedForRound(true);
+            setStatusNotice(`Streak Shield activated! Streak (${streak}) preserved.`);
+            trackEvent('powerup_used', { type: 'shield', mode: 'classic', preserved_streak: streak });
+          } else {
+            setStreak(res.streak ?? 0);
+          }
           setPopupBanner({
             id: Date.now(),
             variant: 'loss',
-            text: lostStreak ? 'Missed! Streak broken' : 'Missed!',
+            text: shieldSaved ? 'Shield Saved Streak!' : streak > 0 ? 'Missed! Streak broken' : 'Missed!',
           });
           window.setTimeout(() => setPopupBanner(null), 1100);
           trackEvent('round_lost', {
@@ -279,7 +301,15 @@ export function ClassicPage() {
       if (!round || result || hintUsed || submitting) return;
       setSubmitting(true);
       try {
-        if (source === 'rewarded_video') {
+        let effectiveSource = source;
+        if (source === 'vault') {
+          if (!spendVaultPowerUp('hint')) {
+            setSubmitting(false);
+            return;
+          }
+          effectiveSource = 'vault_hint';
+          trackEvent('powerup_used', { type: 'hint', mode: 'classic' });
+        } else if (source === 'rewarded_video') {
           const adRes = await rewarded.runRewardedVideo({ placement: 'rewarded_hint', streak });
           if (!adRes.granted) {
             setSubmitting(false);
@@ -287,8 +317,8 @@ export function ClassicPage() {
           }
         }
         const hintRes = round.isLocal
-          ? requestLocalHint(round.roundId, { source })
-          : await requestColorTileHint(round.roundId, { source });
+          ? requestLocalHint(round.roundId, { source: effectiveSource })
+          : await requestColorTileHint(round.roundId, { source: effectiveSource });
 
         playHintSound();
         setHintUsed(true);
@@ -327,6 +357,29 @@ export function ClassicPage() {
     },
     [round, result, hintUsed, submitting, rewarded, streak, startRound]
   );
+
+  const handleUseVaultBooster = async () => {
+    if (!round || result || doublePointsActive || submitting) return;
+    if (!spendVaultPowerUp('booster')) return;
+    setSubmitting(true);
+    try {
+      if (round.isLocal) {
+        claimLocalReward(round.roundId, { rewardType: 'double_points' });
+      } else {
+        await claimColorTileReward(round.roundId, {
+          rewardType: 'double_points',
+          provider: 'vault',
+        });
+      }
+      setDoublePointsActive(true);
+      setStatusNotice('Vault 2x Surge activated for this round!');
+      trackEvent('powerup_used', { type: 'booster', mode: 'classic' });
+    } catch (err) {
+      setStatusNotice(err?.message || 'Unable to activate 2x Surge');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleRewardedDoublePoints = async () => {
     if (!round || result || doublePointsActive || submitting) return;
@@ -480,6 +533,19 @@ export function ClassicPage() {
           <span>{hintUsed ? '50/50 Used' : '50/50 Hint (H)'}</span>
         </button>
 
+        {!result && !hintUsed && (vault.hints || 0) > 0 && (
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => handleHint('vault')}
+            data-testid="use-vault-hint-btn"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+          >
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Vault Hint ({vault.hints})</span>
+          </button>
+        )}
+
         {!result && !hintUsed && (
           <button
             type="button"
@@ -490,6 +556,19 @@ export function ClassicPage() {
           >
             <Film className="h-3.5 w-3.5" aria-hidden="true" />
             <span>0%-Penalty Hint</span>
+          </button>
+        )}
+
+        {!result && !doublePointsActive && (vault.boosters || 0) > 0 && (
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={handleUseVaultBooster}
+            data-testid="use-vault-2x-btn"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-blue-500/40 bg-blue-500/15 px-3 py-2 text-xs font-semibold text-blue-700 dark:text-blue-300"
+          >
+            <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Vault 2x ({vault.boosters})</span>
           </button>
         )}
 
@@ -712,6 +791,8 @@ export function ClassicPage() {
       <RewardedVideoModal
         open={rewarded.modalState.open}
         placement={rewarded.modalState.placement}
+        videoUrl={rewarded.modalState.videoUrl}
+        mode={rewarded.modalState.mode}
         onComplete={rewarded.handleComplete}
         onDismiss={rewarded.handleDismiss}
       />

@@ -1,6 +1,14 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { rgbToHex } from '../services/colorEngine.js';
+import { getEquippedSkinId } from '../services/rewardsVault.js';
+
+const SKIN_FRAME_ACCENTS = {
+  classic: '',
+  brass: 'ring-1 ring-amber-500/45 border-amber-500/50',
+  obsidian: 'ring-1 ring-slate-700/70 dark:ring-slate-400/35 border-slate-700/60',
+  prism: 'ring-1 ring-sky-400/50 border-sky-400/50',
+};
 
 const CHANNEL_STYLE = {
   red: { label: 'Red', short: 'R', bar: 'bg-pigment-red', text: 'text-pigment-red', rgb: (v) => `rgb(${v}, 0, 0)` },
@@ -16,10 +24,21 @@ export function Board2DLite({
   outcome = undefined,
   selectedTileId = null,
   streak = 0,
+  skinId,
   disabled = false,
   onSelectTile,
 }) {
   const effectiveOutcome = outcome ?? (winnerTileId ? 'win' : 'idle');
+  const [equippedSkin, setEquippedSkin] = useState(() => skinId || getEquippedSkinId());
+  const activeSkin = skinId || equippedSkin;
+  useEffect(() => {
+    const onSkinChange = (e) => {
+      if (e?.detail?.skinId) setEquippedSkin(e.detail.skinId);
+    };
+    window.addEventListener('ct-skin-change', onSkinChange);
+    return () => window.removeEventListener('ct-skin-change', onSkinChange);
+  }, []);
+  const skinFrameAccent = SKIN_FRAME_ACCENTS[activeSkin] || '';
   const channels = round?.clue?.channels || [];
   const tiles = round?.tiles || [];
   const gridCols = tiles.length === 6 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2';
@@ -35,6 +54,7 @@ export function Board2DLite({
       className={`space-y-4 ${stageOutcomeClass}`}
       data-testid="board-2d-lite"
       data-outcome={effectiveOutcome}
+      data-skin={activeSkin}
     >
       {/* 2D Mixing Vials / Meters + Horizontal Intensity Bars */}
       <div
@@ -105,7 +125,7 @@ export function Board2DLite({
                 ? `${isSelectedWrong ? 'ct-loss-shake border-pigment-red/70' : 'ct-loss-droop border-paper-border dark:border-graphite-border'} bg-paper-surface dark:bg-graphite-surface opacity-65 cursor-not-allowed`
                 : miss || isEliminated
                   ? `${isSelectedWrong ? 'ct-loss-shake ' : ''}border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface opacity-60 cursor-not-allowed`
-                  : 'border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 shadow-sm';
+                  : `border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 shadow-sm ${skinFrameAccent}`;
 
           return (
             <button

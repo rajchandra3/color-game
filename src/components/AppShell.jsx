@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Moon, Sun, User, Volume2, VolumeX } from 'lucide-react';
+import { Gift, Moon, Sun, User, Volume2, VolumeX } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme.js';
 import { AD_SLOTS, initAds } from '../services/adsManager.js';
 import { initAnalytics, startSessionMilestones, trackEvent } from '../services/analytics.js';
+import { configureH5Ads, initH5AdsPlacement } from '../services/h5Ads.js';
+import { loadVault, readLocalVault } from '../services/rewardsVault.js';
 import { isSoundMuted, setSoundMuted } from '../services/sound.js';
+import { PowerUpVaultModal, VaultRailCard } from './PowerUpVault.jsx';
 import { ProfileDrawer } from './ProfileDrawer.jsx';
 import { PromoCard } from './PromoCard.jsx';
 
@@ -25,17 +28,32 @@ export function AppShell({
   const { isDark, toggleTheme } = useTheme();
   const [muted, setMuted] = useState(() => isSoundMuted());
   const [profileOpen, setProfileOpen] = useState(false);
+  const [vaultOpen, setVaultOpen] = useState(false);
+  const [vault, setVault] = useState(() => readLocalVault());
 
   useEffect(() => {
-    initAnalytics({ contentGroup, appVersion: '2.2.0' });
+    initAnalytics({ contentGroup, appVersion: '2.3.0' });
     initAds({ trigger: 'boot' });
+    initH5AdsPlacement();
     const stopMilestones = startSessionMilestones();
+
+    const onVaultChange = (e) => {
+      if (e?.detail) setVault(e.detail);
+    };
+    const onOpenVault = () => setVaultOpen(true);
+    window.addEventListener('ct-vault-change', onVaultChange);
+    window.addEventListener('ct-open-vault', onOpenVault);
+    loadVault({ syncRemote: true, bestStreak: localSessionStats?.streak || 0 })
+      .then(setVault)
+      .catch(() => {});
 
     if ('serviceWorker' in navigator && window.location.hostname === 'color-tile.rajchandra.me') {
       navigator.serviceWorker.register('/serviceWorker.js').catch(() => {});
     }
     return () => {
       stopMilestones();
+      window.removeEventListener('ct-vault-change', onVaultChange);
+      window.removeEventListener('ct-open-vault', onOpenVault);
     };
   }, [contentGroup]);
 
@@ -43,6 +61,7 @@ export function AppShell({
     const next = !muted;
     setSoundMuted(next);
     setMuted(next);
+    configureH5Ads({ sound: next ? 'off' : 'on' });
   };
 
   const handleSignIn = () => {
@@ -72,6 +91,19 @@ export function AppShell({
             </a>
 
             <div className="flex items-center gap-1.5 lg:hidden">
+              <button
+                type="button"
+                onClick={() => setVaultOpen(true)}
+                aria-label="Open Power-Up Vault"
+                data-testid="mobile-header-vault-btn"
+                className="inline-flex h-11 items-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 text-xs font-semibold text-amber-700 dark:text-amber-300"
+              >
+                <Gift className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="font-mono tabular-nums">
+                  {(vault.hints || 0) + (vault.shields || 0) + (vault.boosters || 0)}
+                </span>
+              </button>
+
               <button
                 type="button"
                 onClick={handleToggleMute}
@@ -130,6 +162,20 @@ export function AppShell({
           </nav>
 
           <div className="hidden lg:flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setVaultOpen(true)}
+              data-testid="header-vault-btn"
+              aria-label="Open Power-Up Vault"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition-colors"
+            >
+              <Gift className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Vault</span>
+              <span className="rounded-full bg-paper-card dark:bg-graphite-card px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-paper-ink dark:text-graphite-ink">
+                {(vault.hints || 0) + (vault.shields || 0) + (vault.boosters || 0)}
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={handleToggleMute}
@@ -243,8 +289,9 @@ export function AppShell({
               </div>
             </div>
 
-            {/* Mobile (<1280px) Shuffled Promo Spotlight */}
-            <div className="xl:hidden">
+            {/* Mobile (<1280px) Power-Up Vault + Shuffled Promo Spotlight */}
+            <div className="xl:hidden space-y-4">
+              <VaultRailCard vault={vault} onOpen={() => setVaultOpen(true)} />
               <PromoCard route={routeKey} />
             </div>
 
@@ -263,8 +310,9 @@ export function AppShell({
             </div>
           </div>
 
-          {/* Desktop (>=1280px) Right Rail (300px): Shuffled PromoCard + Eager + Lazy */}
+          {/* Desktop (>=1280px) Right Rail (300px): VaultRailCard + Shuffled PromoCard + Eager + Lazy */}
           <div className="hidden xl:flex flex-col gap-5">
+            <VaultRailCard vault={vault} onOpen={() => setVaultOpen(true)} />
             <PromoCard route={routeKey} />
 
             <div
@@ -318,7 +366,7 @@ export function AppShell({
           <div className="flex items-center gap-3 font-mono tabular-nums">
             <a href="/how-to-play/" className="hover:underline">Color Lab</a>
             <a href="/leaderboard/" className="hover:underline">Leaderboard</a>
-            <span>v2.2.0</span>
+            <span>v2.3.0</span>
           </div>
         </div>
       </footer>
@@ -331,6 +379,12 @@ export function AppShell({
         onSignIn={handleSignIn}
         onSignOut={auth?.signOut}
         localSessionStats={localSessionStats}
+      />
+
+      <PowerUpVaultModal
+        open={vaultOpen}
+        onClose={() => setVaultOpen(false)}
+        bestStreak={localSessionStats?.streak || 0}
       />
     </div>
   );

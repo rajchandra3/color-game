@@ -1,7 +1,8 @@
-import React, { useEffect, useRef } from 'react';
-import { Eye, Layers, Minimize2, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Eye, Gift, Layers, Minimize2, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { trackEvent } from '../services/analytics.js';
 import { DIFFICULTIES } from '../services/colorEngine.js';
+import { readLocalVault } from '../services/rewardsVault.js';
 
 const FOCUS_MODES = [
   { key: 'classic', label: 'Classic', href: '/?focus=1' },
@@ -25,12 +26,22 @@ export function FocusArenaOverlay({
   hintUsed = false,
   canHint = false,
   onHint,
+  onOpenVault,
   onExit,
   bottomBar = null,
   children,
 }) {
   const containerRef = useRef(null);
   const enteredAtRef = useRef(null);
+  const [vault, setVault] = useState(() => readLocalVault());
+
+  useEffect(() => {
+    const onVaultChange = (e) => {
+      if (e?.detail) setVault(e.detail);
+    };
+    window.addEventListener('ct-vault-change', onVaultChange);
+    return () => window.removeEventListener('ct-vault-change', onVaultChange);
+  }, []);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -141,6 +152,19 @@ export function FocusArenaOverlay({
           <span className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 font-mono text-xs font-semibold tabular-nums">
             {streak}🔥 · {multiplier}x
           </span>
+
+          <button
+            type="button"
+            onClick={() => (onOpenVault ? onOpenVault() : window.dispatchEvent(new CustomEvent('ct-open-vault')))}
+            data-testid="focus-vault-btn"
+            aria-label="Open Power-Up Vault"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 text-xs font-semibold text-amber-700 dark:text-amber-300"
+          >
+            <Gift className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="font-mono tabular-nums">
+              {(vault.hints || 0) + (vault.shields || 0) + (vault.boosters || 0)}
+            </span>
+          </button>
 
           {canHint && (
             <button

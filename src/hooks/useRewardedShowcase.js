@@ -2,13 +2,18 @@ import { useCallback, useRef, useState } from 'react';
 import { startRewardedVideoWaterfall } from '../services/rewardedVideo.js';
 
 export function useRewardedShowcase() {
-  const [modalState, setModalState] = useState({ open: false, placement: 'rewarded_hint' });
+  const [modalState, setModalState] = useState({
+    open: false,
+    placement: 'rewarded_hint',
+    videoUrl: '',
+    mode: 'house_showcase',
+  });
   const resolverRef = useRef(null);
 
-  const openHouseShowcase = useCallback(({ placement }) => {
+  const openHouseShowcase = useCallback(({ placement, videoUrl = '', mode = 'house_showcase' }) => {
     return new Promise((resolve) => {
       resolverRef.current = resolve;
-      setModalState({ open: true, placement });
+      setModalState({ open: true, placement, videoUrl, mode });
     });
   }, []);
 

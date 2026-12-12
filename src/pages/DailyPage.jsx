@@ -29,6 +29,7 @@ import {
   submitLocalGuess,
 } from '../services/colorEngine.js';
 import { isSoundMuted, playClickSound, playHintSound, playLossSound, playMissSound, playWinSound, setSoundMuted } from '../services/sound.js';
+import { readLocalVault, spendVaultPowerUp } from '../services/rewardsVault.js';
 
 function getLocalDailyStorageKey(dateKey) {
   return `color_tile_daily_${dateKey}`;
@@ -91,6 +92,15 @@ export function DailyPage() {
   const [popupBanner, setPopupBanner] = useState(null);
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState('');
+  const [vault, setVault] = useState(() => readLocalVault());
+
+  useEffect(() => {
+    const onVaultChange = (e) => {
+      if (e?.detail) setVault(e.detail);
+    };
+    window.addEventListener('ct-vault-change', onVaultChange);
+    return () => window.removeEventListener('ct-vault-change', onVaultChange);
+  }, []);
 
   const loadPuzzle = useCallback(async (index, metaSnapshot) => {
     setLoading(true);
@@ -291,7 +301,15 @@ export function DailyPage() {
     if (!round || roundResult || hintUsed || submitting) return;
     setSubmitting(true);
     try {
-      if (source === 'rewarded_video') {
+      let effectiveSource = source;
+      if (source === 'vault') {
+        if (!spendVaultPowerUp('hint')) {
+          setSubmitting(false);
+          return;
+        }
+        effectiveSource = 'vault_hint';
+        trackEvent('powerup_used', { type: 'hint', mode: 'daily' });
+      } else if (source === 'rewarded_video') {
         const adRes = await rewarded.runRewardedVideo({ placement: 'rewarded_hint', streak: activeIndex });
         if (!adRes.granted) {
           setSubmitting(false);
@@ -299,8 +317,8 @@ export function DailyPage() {
         }
       }
       const hintRes = round.isLocal
-        ? requestLocalHint(round.roundId, { source })
-        : await requestColorTileHint(round.roundId, { source });
+        ? requestLocalHint(round.roundId, { source: effectiveSource })
+        : await requestColorTileHint(round.roundId, { source: effectiveSource });
       playHintSound();
       setHintUsed(true);
       if (hintRes.eliminatedTileIds?.length) {
@@ -437,6 +455,19 @@ export function DailyPage() {
           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
           <span>{hintUsed ? '50/50 Used' : '50/50 Hint'}</span>
         </button>
+
+        {!roundResult && !hintUsed && (vault.hints || 0) > 0 && (
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => handleHint('vault')}
+            data-testid="daily-use-vault-hint-btn"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+          >
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Vault Hint ({vault.hints})</span>
+          </button>
+        )}
 
         {!roundResult && !hintUsed && (
           <button
@@ -655,6 +686,8 @@ export function DailyPage() {
       <RewardedVideoModal
         open={rewarded.modalState.open}
         placement={rewarded.modalState.placement}
+        videoUrl={rewarded.modalState.videoUrl}
+        mode={rewarded.modalState.mode}
         onComplete={rewarded.handleComplete}
         onDismiss={rewarded.handleDismiss}
       />

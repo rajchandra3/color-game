@@ -340,7 +340,10 @@ export function computeLocalPoints({
   const clampedMs = Math.max(500, Math.min(5000, elapsedMs));
   const speedBonus = Math.round(((5000 - clampedMs) / 4500) * 25);
   const streakMult = Math.min(2.0, 1 + Math.max(0, streak - 1) * 0.1);
-  const waivePenalty = hintSource === 'rewarded_ad' || hintSource === 'rewarded_video';
+  const waivePenalty =
+    hintSource === 'rewarded_ad' ||
+    hintSource === 'rewarded_video' ||
+    hintSource === 'vault_hint';
   const hintMult = hintUsed && !waivePenalty ? 0.7 : 1.0;
   const doubleMult = doublePoints ? 2 : 1;
   return Math.max(

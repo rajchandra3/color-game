@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ColorStudioScene, isWebGLAvailable } from '../scene/ColorStudioScene.js';
+import { getEquippedSkinId } from '../services/rewardsVault.js';
 import { Board2DLite } from './Board2DLite.jsx';
 
 const CHANNEL_META = {
@@ -17,12 +18,15 @@ export function StudioCanvas3D({
   outcome = undefined,
   selectedTileId = null,
   streak = 0,
+  skinId,
   disabled = false,
   focusMode = false,
   onSelectTile,
   onFallback2D,
 }) {
   const effectiveOutcome = outcome ?? (winnerTileId ? 'win' : 'idle');
+  const [equippedSkin, setEquippedSkin] = useState(() => skinId || getEquippedSkinId());
+  const activeSkin = skinId || equippedSkin;
   const containerRef = useRef(null);
   const sceneRef = useRef(null);
   const [webglFailed, setWebglFailed] = useState(() => !isWebGLAvailable());
@@ -30,10 +34,19 @@ export function StudioCanvas3D({
   onSelectRef.current = onSelectTile;
 
   useEffect(() => {
+    const onSkinChange = (e) => {
+      if (e?.detail?.skinId) setEquippedSkin(e.detail.skinId);
+    };
+    window.addEventListener('ct-skin-change', onSkinChange);
+    return () => window.removeEventListener('ct-skin-change', onSkinChange);
+  }, []);
+
+  useEffect(() => {
     if (webglFailed || !containerRef.current) return undefined;
     try {
       const studio = new ColorStudioScene(containerRef.current, {
         isDark,
+        skinId: activeSkin,
         onSelectTile: (tileId) => onSelectRef.current?.(tileId),
       });
       sceneRef.current = studio;
@@ -51,6 +64,10 @@ export function StudioCanvas3D({
   useEffect(() => {
     sceneRef.current?.setTheme(isDark);
   }, [isDark]);
+
+  useEffect(() => {
+    sceneRef.current?.setSkin?.(activeSkin);
+  }, [activeSkin]);
 
   useEffect(() => {
     if (!sceneRef.current || !round) return;
@@ -88,6 +105,7 @@ export function StudioCanvas3D({
         outcome={effectiveOutcome}
         selectedTileId={selectedTileId}
         streak={streak}
+        skinId={activeSkin}
         disabled={disabled}
         onSelectTile={onSelectTile}
       />
@@ -108,6 +126,7 @@ export function StudioCanvas3D({
       className={`${focusMode ? 'flex flex-1 flex-col gap-3 min-h-0' : 'space-y-3'} ${stageOutcomeClass}`}
       data-testid="studio-3d-stage"
       data-outcome={effectiveOutcome}
+      data-skin={activeSkin}
     >
       {/* Floating RGB Mixing Vial HUD Pills with actual-color intensity bars */}
       <div className="grid grid-cols-3 gap-2 sm:gap-3" aria-label="RGB target clue channels">

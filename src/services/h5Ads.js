@@ -1,7 +1,11 @@
 import { trackEvent } from './analytics.js';
+import { isSoundMuted } from './sound.js';
 
 export const INTER_RUN_COOLDOWN_MS = 180_000;
 export const REVIVE_MIN_STREAK = 3;
+export const H5_ADS_SCRIPT_SRC =
+  'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8598751574376549';
+const PROD_HOST = 'color-tile.rajchandra.me';
 
 let lastInterRunBreakAt = 0;
 
@@ -11,6 +15,50 @@ export function isH5AdsEnabled(env = import.meta.env) {
 
 export function hasAdBreakApi(win = typeof window !== 'undefined' ? window : null) {
   return typeof win?.adBreak === 'function';
+}
+
+export function initH5AdsPlacement({
+  doc = typeof document !== 'undefined' ? document : null,
+  win = typeof window !== 'undefined' ? window : null,
+  env = import.meta.env,
+} = {}) {
+  if (!isH5AdsEnabled(env) || !doc || !win) return false;
+
+  try {
+    win.adsbygoogle = win.adsbygoogle || [];
+    if (typeof win.adBreak !== 'function') {
+      win.adBreak = (o) => {
+        win.adsbygoogle.push(o);
+      };
+    }
+    if (typeof win.adConfig !== 'function') {
+      win.adConfig = (o) => {
+        win.adsbygoogle.push(o);
+      };
+    }
+
+    const existing = doc.querySelector?.('script[src*="pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"]');
+    if (!existing) {
+      const script = doc.createElement('script');
+      script.async = true;
+      script.src = H5_ADS_SCRIPT_SRC;
+      script.crossOrigin = 'anonymous';
+      script.setAttribute('data-ad-frequency-hint', '30s');
+      const host = String(win.location?.hostname || '');
+      if (host && host !== PROD_HOST) {
+        script.setAttribute('data-adbreak-test', 'on');
+      }
+      (doc.head || doc.body || doc.documentElement)?.appendChild?.(script);
+    }
+
+    win.adConfig({
+      sound: isSoundMuted(win) ? 'off' : 'on',
+      preloadAdBreaks: 'on',
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function configureH5Ads({

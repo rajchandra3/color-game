@@ -1,6 +1,6 @@
 {
   "name": "color-tile",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "type": "module",
   "description": "3D RGB Color Studio & Daily Color Challenge — mix Red, Green, and Blue light to match the exact target tile.",

@@ -3,7 +3,9 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import {
+  getDirectRewardedVideoUrl,
   getGamRewardedUnitPath,
+  isDirectRewardedVideoConfigured,
   isGamRewardedConfigured,
   requestGamRewardedVideo,
   startRewardedVideoWaterfall,
@@ -208,5 +210,82 @@ describe('rewardedVideo 3-tier waterfall & RewardedVideoModal', () => {
 
     fireEvent.click(screen.getByTestId('rewarded-video-close-btn'));
     expect(onDismiss).toHaveBeenCalledWith({ granted: false, reason: 'dismissed' });
+  });
+
+  it('supports Tier 3 Direct <video> Sponsor Feed, video_error fallback to Tier 4 Studio Reel, and Mystery Crate spinner', async () => {
+    expect(getDirectRewardedVideoUrl({ VITE_REWARDED_VIDEO_URL: ' https://cdn.example.com/ad.mp4 ' })).toBe(
+      'https://cdn.example.com/ad.mp4'
+    );
+    expect(isDirectRewardedVideoConfigured('https://cdn.example.com/ad.mp4')).toBe(true);
+    expect(isDirectRewardedVideoConfigured('')).toBe(false);
+
+    const win = { location: { hostname: 'localhost', search: '' }, navigator: { webdriver: false } };
+    const directGranted = await startRewardedVideoWaterfall({
+      placement: 'mystery_crate',
+      openDirectVideo: async ({ videoUrl }) => {
+        expect(videoUrl).toBe('https://cdn.example.com/ad.mp4');
+        return { granted: true, reason: 'completed' };
+      },
+      openHouseShowcase: async () => ({ granted: false, reason: 'should_not_run' }),
+      win,
+      doc: document,
+      env: { VITE_H5_ADS_ENABLED: 'false', VITE_REWARDED_VIDEO_URL: 'https://cdn.example.com/ad.mp4' },
+    });
+    expect(directGranted).toEqual({ granted: true, provider: 'direct_video', reason: 'completed' });
+
+    const directDismissed = await startRewardedVideoWaterfall({
+      placement: 'hint_pack',
+      openDirectVideo: async () => ({ granted: false, reason: 'dismissed' }),
+      win,
+      doc: document,
+      env: { VITE_H5_ADS_ENABLED: 'false', VITE_REWARDED_VIDEO_URL: 'https://cdn.example.com/ad.mp4' },
+    });
+    expect(directDismissed).toEqual({ granted: false, provider: 'direct_video', reason: 'dismissed' });
+
+    const fallbackReel = await startRewardedVideoWaterfall({
+      placement: 'mystery_crate',
+      openDirectVideo: async () => ({ granted: false, reason: 'video_error' }),
+      openHouseShowcase: async () => ({ granted: true, reason: 'completed' }),
+      win,
+      doc: document,
+      env: { VITE_H5_ADS_ENABLED: 'false', VITE_REWARDED_VIDEO_URL: 'https://cdn.example.com/ad.mp4' },
+    });
+    expect(fallbackReel).toEqual({ granted: true, provider: 'house_showcase', reason: 'completed' });
+
+    // Modal UI for direct_video and mystery_crate preview
+    HTMLDialogElement.prototype.showModal = HTMLDialogElement.prototype.showModal || function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = HTMLDialogElement.prototype.close || function () {
+      this.open = false;
+    };
+    const onComplete = vi.fn();
+    const onDismiss = vi.fn();
+    const { rerender } = render(
+      <RewardedVideoModal
+        open={true}
+        placement="mystery_crate"
+        mode="house_showcase"
+        onComplete={onComplete}
+        onDismiss={onDismiss}
+      />
+    );
+    expect(screen.getByTestId('mystery-crate-preview')).toBeInTheDocument();
+
+    rerender(
+      <RewardedVideoModal
+        open={true}
+        placement="mystery_crate"
+        mode="direct_video"
+        videoUrl="https://cdn.example.com/ad.mp4"
+        onComplete={onComplete}
+        onDismiss={onDismiss}
+      />
+    );
+    const videoEl = screen.getByTestId('rewarded-direct-video');
+    expect(videoEl).toHaveAttribute('src', 'https://cdn.example.com/ad.mp4');
+    fireEvent.ended(videoEl);
+    fireEvent.click(screen.getByTestId('rewarded-video-claim-btn'));
+    expect(onComplete).toHaveBeenCalledWith({ granted: true, reason: 'completed' });
   });
 });

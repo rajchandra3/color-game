@@ -12,6 +12,16 @@ export function isGamRewardedConfigured(unitPath = getGamRewardedUnitPath()) {
   return typeof unitPath === 'string' && /^\/\d+\/.+/.test(unitPath.trim());
 }
 
+export function getDirectRewardedVideoUrl(env = import.meta.env) {
+  return String(env?.VITE_REWARDED_VIDEO_URL || '').trim();
+}
+
+export function isDirectRewardedVideoConfigured(url = getDirectRewardedVideoUrl()) {
+  if (typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  return /^https?:\/\/.+/.test(trimmed) || /^\/[^/].+/.test(trimmed);
+}
+
 export function requestGamRewardedVideo({
   unitPath = getGamRewardedUnitPath(),
   doc = typeof document !== 'undefined' ? document : null,
@@ -77,15 +87,17 @@ export function requestGamRewardedVideo({
 }
 
 /**
- * 3-tier waterfall:
+ * 4-tier waterfall:
  * 1) Google H5 Games adBreak (when VITE_H5_ADS_ENABLED=true)
  * 2) GAM GPT Rewarded OutOfPage (when VITE_GAM_REWARDED_UNIT_PATH is configured)
- * 3) Interactive House/Sponsor Showcase Video Modal (8s countdown)
+ * 3) Direct <video> Sponsor Feed (when VITE_REWARDED_VIDEO_URL is configured)
+ * 4) Interactive Multi-Scene Studio Reel Modal (8s countdown + Mystery Crate spinner)
  */
 export async function startRewardedVideoWaterfall({
   placement = 'rewarded_hint',
   streak = 0,
   openHouseShowcase,
+  openDirectVideo,
   win = typeof window !== 'undefined' ? window : null,
   doc = typeof document !== 'undefined' ? document : null,
   env = import.meta.env,
@@ -119,13 +131,35 @@ export async function startRewardedVideoWaterfall({
     }
   }
 
-  // Tier 3: House/Sponsor Showcase Video Modal
+  // Tier 3: Direct <video> Sponsor Feed
+  const directVideoUrl = getDirectRewardedVideoUrl(env);
+  const directHandler = openDirectVideo || openHouseShowcase;
+  if (isDirectRewardedVideoConfigured(directVideoUrl) && typeof directHandler === 'function') {
+    trackEvent('rewarded_video_started', { placement, provider: 'direct_video' }, { win, doc });
+    const directRes = await directHandler({
+      placement,
+      streak,
+      videoUrl: directVideoUrl,
+      mode: 'direct_video',
+    });
+    if (directRes?.granted) {
+      trackEvent('rewarded_video_completed', { placement, provider: 'direct_video' }, { win, doc });
+      trackEvent('rewarded_video_reward_granted', { placement, provider: 'direct_video' }, { win, doc });
+      return { granted: true, provider: 'direct_video', reason: 'completed' };
+    }
+    if (directRes?.reason !== 'video_error') {
+      trackEvent('rewarded_video_dismissed', { placement, provider: 'direct_video' }, { win, doc });
+      return { granted: false, provider: 'direct_video', reason: directRes?.reason || 'dismissed' };
+    }
+  }
+
+  // Tier 4: Interactive Multi-Scene Studio Reel Modal
   if (typeof openHouseShowcase !== 'function') {
     return { granted: false, provider: 'none', reason: 'no_showcase_handler' };
   }
 
   trackEvent('rewarded_video_started', { placement, provider: 'house_showcase' }, { win, doc });
-  const showcaseRes = await openHouseShowcase({ placement, streak });
+  const showcaseRes = await openHouseShowcase({ placement, streak, mode: 'house_showcase' });
   if (showcaseRes?.granted) {
     trackEvent('rewarded_video_completed', { placement, provider: 'house_showcase' }, { win, doc });
     trackEvent('rewarded_video_reward_granted', { placement, provider: 'house_showcase' }, { win, doc });

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   INTER_RUN_COOLDOWN_MS,
   configureH5Ads,
+  initH5AdsPlacement,
   isH5AdsEnabled,
   requestInterRunBreak,
   requestRewardedHint,
@@ -151,5 +152,28 @@ describe('h5Ads service', () => {
       shown: false,
       reason: 'error',
     });
+  });
+
+  it('bootstraps Google H5 Ads script and adBreak/adConfig stubs when enabled', () => {
+    document.head.innerHTML = '';
+    expect(initH5AdsPlacement({ doc: document, win: window, env: { VITE_H5_ADS_ENABLED: 'false' } })).toBe(false);
+
+    const mockWin = {
+      location: { hostname: 'localhost' },
+      localStorage: { getItem: () => null },
+    };
+    expect(initH5AdsPlacement({ doc: document, win: mockWin, env: { VITE_H5_ADS_ENABLED: 'true' } })).toBe(true);
+    const script = document.querySelector('script[src*="adsbygoogle.js"]');
+    expect(script).toBeTruthy();
+    expect(script.getAttribute('data-ad-frequency-hint')).toBe('30s');
+    expect(script.getAttribute('data-adbreak-test')).toBe('on');
+    expect(typeof mockWin.adBreak).toBe('function');
+    expect(typeof mockWin.adConfig).toBe('function');
+    mockWin.adBreak({ type: 'reward', name: 'test' });
+    expect(mockWin.adsbygoogle.length).toBeGreaterThanOrEqual(2);
+
+    // Idempotent second call does not inject duplicate script
+    expect(initH5AdsPlacement({ doc: document, win: mockWin, env: { VITE_H5_ADS_ENABLED: 'true' } })).toBe(true);
+    expect(document.querySelectorAll('script[src*="adsbygoogle.js"]')).toHaveLength(1);
   });
 });

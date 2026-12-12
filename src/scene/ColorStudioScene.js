@@ -85,10 +85,58 @@ function createRoundedTileGeometry(width, height, radius, depth) {
   return geo;
 }
 
+export const SKIN_PRESETS = Object.freeze({
+  classic: {
+    colorLight: 0xe2dfd5,
+    colorDark: 0x262933,
+    roughness: 0.42,
+    metalness: 0.08,
+    emissive: 0x000000,
+    emissiveIntensity: 0,
+  },
+  brass: {
+    colorLight: 0xc9a24b,
+    colorDark: 0xb68d36,
+    roughness: 0.28,
+    metalness: 0.65,
+    emissive: 0x000000,
+    emissiveIntensity: 0,
+  },
+  obsidian: {
+    colorLight: 0x16181f,
+    colorDark: 0x101218,
+    roughness: 0.22,
+    metalness: 0.55,
+    emissive: 0x334155,
+    emissiveIntensity: 0.25,
+  },
+  prism: {
+    colorLight: 0xe0f2fe,
+    colorDark: 0x7dd3fc,
+    roughness: 0.15,
+    metalness: 0.18,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.14,
+  },
+});
+
+export function getSkinMaterialSpec(skinId = 'classic', isDark = false) {
+  const preset = SKIN_PRESETS[skinId] || SKIN_PRESETS.classic;
+  return {
+    skinId: SKIN_PRESETS[skinId] ? skinId : 'classic',
+    color: isDark ? preset.colorDark : preset.colorLight,
+    roughness: preset.roughness,
+    metalness: preset.metalness,
+    emissive: preset.emissive,
+    emissiveIntensity: preset.emissiveIntensity,
+  };
+}
+
 export class ColorStudioScene {
-  constructor(container, { isDark = false, onSelectTile, onHoverTile } = {}) {
+  constructor(container, { isDark = false, skinId = 'classic', onSelectTile, onHoverTile } = {}) {
     this.container = container;
     this.isDark = isDark;
+    this.skinId = SKIN_PRESETS[skinId] ? skinId : 'classic';
     this.onSelectTile = onSelectTile;
     this.onHoverTile = onHoverTile;
 
@@ -302,6 +350,28 @@ export class ColorStudioScene {
     this._applyTheme(this.isDark);
   }
 
+  setSkin(skinId) {
+    this.skinId = SKIN_PRESETS[skinId] ? skinId : 'classic';
+    this._applyRimSkinToTiles();
+  }
+
+  _applyRimSkinToTiles() {
+    const spec = getSkinMaterialSpec(this.skinId, this.isDark);
+    this.tiles.forEach((t) => {
+      t.rimBaseColor?.setHex(spec.color);
+      if (t.rimMat) {
+        t.rimMat.roughness = spec.roughness;
+        t.rimMat.metalness = spec.metalness;
+        t.rimMat.emissive?.setHex(spec.emissive);
+        t.rimMat.emissiveIntensity = spec.emissiveIntensity;
+        if (this.outcome === 'idle') {
+          t.rimMat.color.setHex(spec.color);
+          t.rimTargetColor?.setHex(spec.color);
+        }
+      }
+    });
+  }
+
   _applyTheme(isDark) {
     const bgHex = isDark ? 0x121316 : 0xf6f5f1;
     const floorHex = isDark ? 0x17191f : 0xedeae1;
@@ -309,14 +379,7 @@ export class ColorStudioScene {
     if (this.floorMat) {
       this.floorMat.color.setHex(floorHex);
     }
-    const baseRimHex = isDark ? 0x262933 : 0xe2dfd5;
-    this.tiles.forEach((t) => {
-      t.rimBaseColor?.setHex(baseRimHex);
-      if (t.rimMat && this.outcome === 'idle') {
-        t.rimMat.color.setHex(baseRimHex);
-        t.rimTargetColor?.setHex(baseRimHex);
-      }
-    });
+    this._applyRimSkinToTiles();
   }
 
   setRound({
@@ -385,10 +448,13 @@ export class ColorStudioScene {
       group.scale.setScalar(0.01);
 
       // Beveled rim/pedestal uses MeshStandardMaterial for studio lighting + shadows
+      const rimSpec = getSkinMaterialSpec(this.skinId, this.isDark);
       const rimMat = new THREE.MeshStandardMaterial({
-        color: this.isDark ? 0x262933 : 0xe2dfd5,
-        roughness: 0.42,
-        metalness: 0.08,
+        color: rimSpec.color,
+        roughness: rimSpec.roughness,
+        metalness: rimSpec.metalness,
+        emissive: rimSpec.emissive,
+        emissiveIntensity: rimSpec.emissiveIntensity,
       });
       const rimMesh = new THREE.Mesh(rimGeo, rimMat);
       rimMesh.rotation.x = -Math.PI / 2;
@@ -432,7 +498,7 @@ export class ColorStudioScene {
       const isFlipped = revealedMissIds.includes(tile.id);
       const isWinner = effectiveOutcome === 'win' && winnerTileId === tile.id;
       const isAnswerReveal = effectiveOutcome === 'loss' && winnerTileId === tile.id;
-      const baseRimColor = new THREE.Color(this.isDark ? 0x262933 : 0xe2dfd5);
+      const baseRimColor = new THREE.Color(rimSpec.color);
 
       if (isFlipped) {
         group.rotation.x = Math.PI;

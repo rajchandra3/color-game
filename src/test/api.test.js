@@ -4,10 +4,13 @@ import {
   apiRequest,
   buildLoginUrl,
   claimColorTileReward,
+  claimVideoReward,
+  equipRewardSkin,
   getDailyToday,
   getIdentityMe,
   getLeaderboard,
   getMyStats,
+  getRewardsVault,
   logoutIdentity,
   requestColorTileHint,
   resetApiRefreshStateForTest,
@@ -87,6 +90,9 @@ describe('api client', () => {
     await getDailyToday(opts);
     await getMyStats(opts);
     await getLeaderboard('blitz', opts);
+    await getRewardsVault(opts);
+    await claimVideoReward({ rewardType: 'mystery_crate', provider: 'direct_video' }, opts);
+    await equipRewardSkin({ skinId: 'brass' }, opts);
     await logoutIdentity(opts);
 
     expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
@@ -97,6 +103,9 @@ describe('api client', () => {
       'https://api.rajchandra.me/color-tile/daily/today',
       'https://api.rajchandra.me/color-tile/stats/me',
       'https://api.rajchandra.me/color-tile/leaderboard?scope=blitz',
+      'https://api.rajchandra.me/color-tile/rewards/vault',
+      'https://api.rajchandra.me/color-tile/rewards/claim',
+      'https://api.rajchandra.me/color-tile/rewards/equip-skin',
       'https://api.rajchandra.me/identity/auth/logout',
     ]);
   });

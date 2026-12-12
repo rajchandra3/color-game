@@ -180,6 +180,26 @@ export function getLeaderboard(scope = 'all', opts = {}) {
   return apiRequest(`/color-tile/leaderboard?scope=${encodeURIComponent(scope)}`, opts);
 }
 
+export function getRewardsVault(opts = {}) {
+  return apiRequest('/color-tile/rewards/vault', opts);
+}
+
+export function claimVideoReward({ rewardType, provider = 'house_showcase' } = {}, opts = {}) {
+  return apiRequest('/color-tile/rewards/claim', {
+    method: 'POST',
+    body: { rewardType, provider },
+    ...opts,
+  });
+}
+
+export function equipRewardSkin({ skinId }, opts = {}) {
+  return apiRequest('/color-tile/rewards/equip-skin', {
+    method: 'POST',
+    body: { skinId },
+    ...opts,
+  });
+}
+
 export function resetApiRefreshStateForTest() {
   inflightRefresh = null;
 }

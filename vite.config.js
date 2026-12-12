@@ -37,11 +37,13 @@ export default defineConfig({
         'src/services/adsManager.js',
         'src/services/h5Ads.js',
         'src/services/rewardedVideo.js',
+        'src/services/rewardsVault.js',
         'src/services/promos.js',
         'src/services/analytics.js',
         'src/services/api.js',
         'src/services/sound.js',
         'src/components/Board2DLite.jsx',
+        'src/components/PowerUpVault.jsx',
         'src/components/Skeletons.jsx',
       ],
       thresholds: {

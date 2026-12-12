@@ -6,9 +6,10 @@ import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { unlockActionAds } from '../services/adsManager.js';
 import { trackCgpaFunnelEngaged, trackCgpaFunnelFirstRound, trackEvent } from '../services/analytics.js';
-import { isForbiddenRoundError, startColorTileRound, submitColorTileGuess } from '../services/api.js';
-import { generateLocalRound, submitLocalGuess } from '../services/colorEngine.js';
+import { isForbiddenRoundError, startColorTileRound, submitColorTileGuess, claimColorTileReward } from '../services/api.js';
+import { claimLocalReward, generateLocalRound, submitLocalGuess } from '../services/colorEngine.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
+import { readLocalVault, recordLocalBestStreak, spendVaultPowerUp } from '../services/rewardsVault.js';
 import { isSoundMuted, playClickSound, playLossSound, playMissSound, playWinSound, setSoundMuted } from '../services/sound.js';
 
 const BLITZ_DURATION_SEC = 60;
@@ -30,6 +31,8 @@ export function BlitzPage() {
   const [bonusFlash, setBonusFlash] = useState('');
   const [outcome, setOutcome] = useState('idle');
   const [selectedTileId, setSelectedTileId] = useState(null);
+  const [doublePointsActive, setDoublePointsActive] = useState(false);
+  const [vault, setVault] = useState(() => readLocalVault());
   const [busy, setBusy] = useState(false);
 
   const phaseRef = useRef(phase);
@@ -38,7 +41,12 @@ export function BlitzPage() {
   const outcomeTimerRef = useRef(null);
 
   useEffect(() => {
+    const onVaultChange = (e) => {
+      if (e?.detail) setVault(e.detail);
+    };
+    window.addEventListener('ct-vault-change', onVaultChange);
     return () => {
+      window.removeEventListener('ct-vault-change', onVaultChange);
       if (outcomeTimerRef.current) clearTimeout(outcomeTimerRef.current);
     };
   }, []);
@@ -170,6 +178,8 @@ export function BlitzPage() {
       if (res.correct) {
         const nextStreak = streak + 1;
         playWinSound(nextStreak);
+        recordLocalBestStreak(nextStreak);
+        setDoublePointsActive(false);
         if (outcomeTimerRef.current) clearTimeout(outcomeTimerRef.current);
         setSelectedTileId(tileId);
         setOutcome('win');
@@ -190,6 +200,8 @@ export function BlitzPage() {
         await dealNextRound(nextStreak);
       } else {
         playLossSound();
+        setDoublePointsActive(false);
+        const shieldSaved = streak > 0 && (vault.shields || 0) > 0 && spendVaultPowerUp('shield');
         if (outcomeTimerRef.current) clearTimeout(outcomeTimerRef.current);
         setSelectedTileId(tileId);
         setOutcome('loss');
@@ -197,9 +209,15 @@ export function BlitzPage() {
           setOutcome('idle');
           setSelectedTileId(null);
         }, 450);
-        setStreak(0);
-        setBonusFlash('Missed! Keep moving…');
-        await dealNextRound(0);
+        const nextStreak = shieldSaved ? streak : 0;
+        setStreak(nextStreak);
+        if (shieldSaved) {
+          trackEvent('powerup_used', { type: 'shield', mode: 'blitz', preserved_streak: streak });
+          setBonusFlash('Shield saved streak! Keep moving…');
+        } else {
+          setBonusFlash('Missed! Keep moving…');
+        }
+        await dealNextRound(nextStreak);
       }
     } catch (err) {
       if (isForbiddenRoundError(err)) {
@@ -305,8 +323,39 @@ export function BlitzPage() {
 
         {phase === 'playing' && round && !focusMode && (
           <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between text-xs pb-2 border-b border-paper-border dark:border-graphite-border">
-              <span className="font-semibold capitalize">{round.difficulty} · {round.tiles.length} tiles</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-2 border-b border-paper-border dark:border-graphite-border">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold capitalize">{round.difficulty} · {round.tiles.length} tiles</span>
+                {!doublePointsActive && (vault.boosters || 0) > 0 && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    data-testid="blitz-vault-2x-btn"
+                    onClick={async () => {
+                      if (busy || doublePointsActive || !spendVaultPowerUp('booster')) return;
+                      try {
+                        if (round.isLocal) {
+                          claimLocalReward(round.roundId, { rewardType: 'double_points' });
+                        } else {
+                          await claimColorTileReward(round.roundId, {
+                            rewardType: 'double_points',
+                            provider: 'vault',
+                          });
+                        }
+                        setDoublePointsActive(true);
+                        setBonusFlash('Vault 2x Surge active!');
+                        trackEvent('powerup_used', { type: 'booster', mode: 'blitz' });
+                      } catch {
+                        // Ignore race
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-blue-500/40 bg-blue-500/15 px-2 py-0.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300"
+                  >
+                    <Zap className="h-3 w-3" aria-hidden="true" />
+                    <span>Vault 2x ({vault.boosters})</span>
+                  </button>
+                )}
+              </div>
               {bonusFlash && (
                 <span
                   className={`font-mono font-semibold ${

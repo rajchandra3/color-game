@@ -1,4 +1,4 @@
-import{c as E,u as X,g as ee,r as l,s as te,h as re,j as t,A as ae,S as se,t as L,p as de,b as ne,d as O,e as le,a as oe,i as ie,k as ce,f as pe,R as ue}from"./useAuth-CFhtdagd.js";import{C as Y,B as xe}from"./Board2DLite-BYABlGsg.js";import{L as me,E as be,S as he,a as ge}from"./StudioCanvas3D-DfbZld9j.js";import{i as ye}from"./ColorStudioScene-D7kAymJt.js";import{a as R,g as fe,b as J,c as V,s as ke,r as je}from"./colorEngine-B4PJ9l8Y.js";import"./react-C8w-UNLI.js";import"./three-062AyMbN.js";/**
+import{c as E,u as X,g as ee,r as l,s as te,h as re,j as t,A as ae,S as se,t as L,p as de,b as ne,d as O,e as le,a as oe,i as ie,k as ce,f as pe,R as ue}from"./useAuth-xsjHruRt.js";import{C as Y,B as xe}from"./Board2DLite-CTomSV4w.js";import{L as me,E as be,S as he,a as ge}from"./StudioCanvas3D-Ce7Hh83H.js";import{i as ye}from"./ColorStudioScene-D7kAymJt.js";import{a as R,g as fe,b as J,c as V,s as ke,r as je}from"./colorEngine-B4PJ9l8Y.js";import"./react-C8w-UNLI.js";import"./three-062AyMbN.js";/**
  * @license lucide-react v0.475.0 - ISC
  *
  * This source code is licensed under the ISC license.

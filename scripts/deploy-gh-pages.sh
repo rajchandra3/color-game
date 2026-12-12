@@ -32,7 +32,10 @@ if git -C "$ROOT_DIR" show-ref --verify --quiet refs/remotes/origin/gh-pages; th
   git -C "$ROOT_DIR" worktree add --detach "$WORKTREE_DIR" origin/gh-pages
   git -C "$WORKTREE_DIR" checkout -B gh-pages
 else
-  git -C "$ROOT_DIR" worktree add --orphan -b gh-pages "$WORKTREE_DIR"
+  git -C "$ROOT_DIR" worktree add --detach "$WORKTREE_DIR"
+  git -C "$WORKTREE_DIR" branch -D gh-pages >/dev/null 2>&1 || true
+  git -C "$WORKTREE_DIR" checkout --orphan gh-pages
+  git -C "$WORKTREE_DIR" rm -rf . >/dev/null 2>&1 || true
 fi
 
 # Clear old tracked/untracked files inside worktree except .git

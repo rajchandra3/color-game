@@ -1,0 +1,100 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ApiError,
+  apiRequest,
+  buildLoginUrl,
+  getDailyToday,
+  getIdentityMe,
+  getLeaderboard,
+  getMyStats,
+  logoutIdentity,
+  requestColorTileHint,
+  resetApiRefreshStateForTest,
+  startColorTileRound,
+  submitColorTileGuess,
+} from '../services/api.js';
+
+function jsonResponse(status, body) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => (body === null ? '' : typeof body === 'string' ? body : JSON.stringify(body)),
+  };
+}
+
+beforeEach(() => {
+  resetApiRefreshStateForTest();
+});
+
+describe('api client', () => {
+  it('builds auth login URL with returnTo', () => {
+    const url = buildLoginUrl('https://color-tile.rajchandra.me/daily/');
+    expect(url).toBe(
+      'https://auth.rajchandra.me/login?returnTo=https%3A%2F%2Fcolor-tile.rajchandra.me%2Fdaily%2F'
+    );
+  });
+
+  it('silently refreshes on 401 TOKEN_EXPIRED / NO_TOKEN and handles refresh failure', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(401, { error: true, code: 'TOKEN_EXPIRED', message: 'Expired' }))
+      .mockResolvedValueOnce(jsonResponse(200, { error: false }))
+      .mockResolvedValueOnce(jsonResponse(200, { error: false, data: { id: 'u1' } }));
+
+    const data = await getIdentityMe({ fetchImpl: fetchMock, baseUrl: 'https://api.rajchandra.me' });
+    expect(data).toEqual({ id: 'u1' });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[1][0]).toBe('https://api.rajchandra.me/identity/auth/refresh');
+    expect(fetchMock.mock.calls[0][1].credentials).toBe('include');
+
+    // Failed refresh throws ApiError without infinite loop
+    const fetchFailRefresh = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(401, { error: true, code: 'NO_TOKEN', message: 'No token' }))
+      .mockResolvedValueOnce(jsonResponse(401, { error: true }));
+    await expect(
+      getMyStats({ fetchImpl: fetchFailRefresh, baseUrl: 'https://api.rajchandra.me' })
+    ).rejects.toMatchObject({ status: 401, code: 'NO_TOKEN' });
+
+    // Non-JSON / empty body fallback
+    const fetchEmpty = vi.fn().mockResolvedValueOnce(jsonResponse(200, null));
+    expect(await apiRequest('ping', { fetchImpl: fetchEmpty, baseUrl: 'https://api.rajchandra.me' })).toBeNull();
+  });
+
+  it('NEVER retries on 5xx errors or network failures', async () => {
+    const fetch500 = vi.fn().mockResolvedValue(jsonResponse(503, { message: 'Unavailable' }));
+    await expect(
+      apiRequest('/color-tile/daily/today', { fetchImpl: fetch500, baseUrl: 'https://api.rajchandra.me' })
+    ).rejects.toBeInstanceOf(ApiError);
+    expect(fetch500).toHaveBeenCalledTimes(1);
+
+    const fetchNetErr = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(
+      apiRequest('/color-tile/daily/today', { fetchImpl: fetchNetErr, baseUrl: 'https://api.rajchandra.me' })
+    ).rejects.toMatchObject({ code: 'NETWORK_ERROR', status: 0 });
+    expect(fetchNetErr).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls all 6 color-tile endpoints and logout cleanly', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => jsonResponse(200, { error: false, data: { ok: true } }));
+    const opts = { fetchImpl: fetchMock, baseUrl: 'https://api.rajchandra.me' };
+
+    await startColorTileRound({ mode: 'daily', dailyIndex: 2 }, opts);
+    await requestColorTileHint('r1', { source: 'free' }, opts);
+    await submitColorTileGuess('r1', { tileId: 'tile-1' }, opts);
+    await getDailyToday(opts);
+    await getMyStats(opts);
+    await getLeaderboard('blitz', opts);
+    await logoutIdentity(opts);
+
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
+      'https://api.rajchandra.me/color-tile/rounds/start',
+      'https://api.rajchandra.me/color-tile/rounds/r1/hint',
+      'https://api.rajchandra.me/color-tile/rounds/r1/guess',
+      'https://api.rajchandra.me/color-tile/daily/today',
+      'https://api.rajchandra.me/color-tile/stats/me',
+      'https://api.rajchandra.me/color-tile/leaderboard?scope=blitz',
+      'https://api.rajchandra.me/identity/auth/logout',
+    ]);
+  });
+});

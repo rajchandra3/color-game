@@ -1,0 +1,177 @@
+export const DEFAULT_API_URL = 'https://api.rajchandra.me';
+export const AUTH_LOGIN_URL = 'https://auth.rajchandra.me/login';
+
+let inflightRefresh = null;
+
+export function getApiBaseUrl() {
+  return (import.meta.env?.VITE_API_URL || DEFAULT_API_URL).replace(/\/+$/, '');
+}
+
+export function buildLoginUrl(returnTo = typeof window !== 'undefined' ? window.location.href : 'https://color-tile.rajchandra.me/') {
+  const url = new URL(AUTH_LOGIN_URL);
+  url.searchParams.set('returnTo', returnTo);
+  return url.toString();
+}
+
+export class ApiError extends Error {
+  constructor(message, { status = 0, code = 'API_ERROR', data = null } = {}) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.data = data;
+  }
+}
+
+async function parseJsonSafe(res) {
+  const text = await res.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function shouldAttemptSilentRefresh(status, body) {
+  if (status !== 401) return false;
+  const code = String(body?.code || body?.errorCode || body?.message || '').toUpperCase();
+  if (!code) return true;
+  return code.includes('TOKEN_EXPIRED') || code.includes('NO_TOKEN') || code === 'UNAUTHORIZED';
+}
+
+export async function refreshSession({ fetchImpl = fetch, baseUrl = getApiBaseUrl() } = {}) {
+  if (!inflightRefresh) {
+    inflightRefresh = (async () => {
+      try {
+        const res = await fetchImpl(`${baseUrl}/identity/auth/refresh`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+        });
+        return res.ok;
+      } catch {
+        return false;
+      } finally {
+        inflightRefresh = null;
+      }
+    })();
+  }
+  return inflightRefresh;
+}
+
+export async function apiRequest(
+  path,
+  {
+    method = 'GET',
+    body,
+    signal,
+    retryOn401 = true,
+    fetchImpl = fetch,
+    baseUrl = getApiBaseUrl(),
+  } = {}
+) {
+  const url = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
+  const headers = {};
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  let res;
+  try {
+    res = await fetchImpl(url, {
+      method,
+      credentials: 'include',
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal,
+    });
+  } catch (err) {
+    // NEVER retry on network errors
+    throw new ApiError(err?.message || 'Network error', {
+      status: 0,
+      code: 'NETWORK_ERROR',
+    });
+  }
+
+  const parsed = await parseJsonSafe(res);
+
+  // Silent 401 refresh ONLY on 401 TOKEN_EXPIRED / NO_TOKEN — never on 5xx
+  if (res.status === 401 && retryOn401 && shouldAttemptSilentRefresh(res.status, parsed)) {
+    const refreshed = await refreshSession({ fetchImpl, baseUrl });
+    if (refreshed) {
+      return apiRequest(path, {
+        method,
+        body,
+        signal,
+        retryOn401: false,
+        fetchImpl,
+        baseUrl,
+      });
+    }
+  }
+
+  if (!res.ok || parsed?.error === true) {
+    throw new ApiError(
+      parsed?.message || `Request failed with status ${res.status}`,
+      {
+        status: res.status,
+        code: parsed?.code || parsed?.errorCode || `HTTP_${res.status}`,
+        data: parsed,
+      }
+    );
+  }
+
+  return parsed?.data !== undefined ? parsed.data : parsed;
+}
+
+export function getIdentityMe(opts = {}) {
+  return apiRequest('/identity/auth/me', opts);
+}
+
+export function logoutIdentity(opts = {}) {
+  return apiRequest('/identity/auth/logout', { method: 'POST', retryOn401: false, ...opts });
+}
+
+export function startColorTileRound({ mode = 'classic', difficulty, dailyIndex }, opts = {}) {
+  const payload = { mode };
+  if (difficulty) payload.difficulty = difficulty;
+  if (typeof dailyIndex === 'number') payload.dailyIndex = dailyIndex;
+  return apiRequest('/color-tile/rounds/start', {
+    method: 'POST',
+    body: payload,
+    ...opts,
+  });
+}
+
+export function requestColorTileHint(roundId, { source = 'free' } = {}, opts = {}) {
+  return apiRequest(`/color-tile/rounds/${encodeURIComponent(roundId)}/hint`, {
+    method: 'POST',
+    body: { source },
+    ...opts,
+  });
+}
+
+export function submitColorTileGuess(roundId, { tileId }, opts = {}) {
+  return apiRequest(`/color-tile/rounds/${encodeURIComponent(roundId)}/guess`, {
+    method: 'POST',
+    body: { tileId },
+    ...opts,
+  });
+}
+
+export function getDailyToday(opts = {}) {
+  return apiRequest('/color-tile/daily/today', opts);
+}
+
+export function getMyStats(opts = {}) {
+  return apiRequest('/color-tile/stats/me', opts);
+}
+
+export function getLeaderboard(scope = 'all', opts = {}) {
+  return apiRequest(`/color-tile/leaderboard?scope=${encodeURIComponent(scope)}`, opts);
+}
+
+export function resetApiRefreshStateForTest() {
+  inflightRefresh = null;
+}

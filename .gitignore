@@ -1,4 +1,9 @@
+node_modules
+dist
+coverage
+.env
+.env.local
+.DS_Store
+.vscode
 playstore
 archieve
-.vscode
-.DS_Store

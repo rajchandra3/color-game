@@ -1,0 +1,120 @@
+import React from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { Board2DLite } from '../components/Board2DLite.jsx';
+import {
+  LeaderboardSkeleton,
+  ProfileDrawerSkeleton,
+  StudioStageSkeleton,
+} from '../components/Skeletons.jsx';
+import { ClassicPage } from '../pages/ClassicPage.jsx';
+
+describe('UI components', () => {
+  it('renders Board2DLite tiles, handles clicks, misses, eliminations, and winner state', () => {
+    const onSelect = vi.fn();
+    const round = {
+      roundId: 'r-1',
+      difficulty: 'medium',
+      clue: {
+        channels: [
+          { channel: 'red', value: 200, percentage: 78, showPercentage: true },
+          { channel: 'green', value: 50, percentage: 20, showPercentage: false },
+          { channel: 'blue', value: 100, percentage: 39, showPercentage: false },
+        ],
+      },
+      tiles: [
+        { id: 'tile-1', rgb: { r: 200, g: 50, b: 100 } },
+        { id: 'tile-2', rgb: { r: 40, g: 180, b: 90 } },
+        { id: 'tile-3', rgb: { r: 120, g: 80, b: 220 } },
+        { id: 'tile-4', rgb: { r: 220, g: 210, b: 30 } },
+      ],
+    };
+
+    const { rerender } = render(
+      <Board2DLite
+        round={round}
+        eliminatedIds={['tile-3']}
+        revealedMisses={{ 'tile-2': { percentage: { r: 16, g: 71, b: 35 } } }}
+        onSelectTile={onSelect}
+      />
+    );
+
+    expect(screen.getByText('78%')).toBeInTheDocument();
+    expect(screen.getByText('50/255')).toBeInTheDocument();
+    expect(screen.getByText('Eliminated')).toBeInTheDocument();
+    expect(screen.getByText(/R 16% · G 71% · B 35%/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('tile-card-1'));
+    expect(onSelect).toHaveBeenCalledWith('tile-1');
+
+    expect(screen.getByTestId('tile-card-2')).toBeDisabled();
+    expect(screen.getByTestId('tile-card-3')).toBeDisabled();
+
+    rerender(
+      <Board2DLite
+        round={round}
+        winnerTileId="tile-1"
+        onSelectTile={onSelect}
+      />
+    );
+    expect(screen.getByLabelText('Tile 1 (Winner)')).toBeDisabled();
+  });
+
+  it('renders structurally matched Skeletons without crashing', () => {
+    render(
+      <div>
+        <StudioStageSkeleton tileCount={2} />
+        <StudioStageSkeleton tileCount={6} />
+        <LeaderboardSkeleton rows={4} />
+        <ProfileDrawerSkeleton />
+      </div>
+    );
+
+    expect(screen.getAllByTestId('studio-stage-skeleton')).toHaveLength(2);
+    expect(screen.getByTestId('leaderboard-skeleton')).toBeInTheDocument();
+    expect(screen.getByTestId('profile-drawer-skeleton')).toBeInTheDocument();
+  });
+
+  it('plays ClassicPage in 2D fallback with zero-reload difficulty switch and Next Round', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockRejectedValue(new Error('offline in unit test'))
+    );
+
+    render(<ClassicPage />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('board-2d-lite')).toBeInTheDocument();
+    });
+
+    // Switch to medium (4 tiles) without page reload
+    fireEvent.click(screen.getByTestId('difficulty-medium'));
+    await waitFor(() => {
+      expect(screen.getByTestId('tile-card-4')).toBeInTheDocument();
+    });
+
+    // Use 50/50 hint
+    fireEvent.click(screen.getByTestId('hint-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('hint-btn')).toHaveTextContent('50/50 Used');
+    });
+
+    // Pick easy -> play a round -> click Next Round
+    fireEvent.click(screen.getByTestId('difficulty-easy'));
+    await waitFor(() => {
+      expect(screen.getByTestId('tile-card-2')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('tile-card-1'));
+    await waitFor(() => {
+      expect(screen.getByTestId('next-round-btn')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('next-round-btn'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('next-round-btn')).not.toBeInTheDocument();
+    });
+
+    vi.unstubAllGlobals();
+  });
+});

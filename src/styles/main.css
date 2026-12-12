@@ -1,0 +1,230 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light dark;
+  --bg-canvas: #F6F5F1;
+  --bg-surface: #FCFBF8;
+  --bg-card: #FFFFFF;
+  --border-hairline: #E4E1D8;
+  --ink-primary: #18191D;
+  --ink-muted: #5D606B;
+  --ring-focus: #2563EB;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+  --bg-canvas: #121316;
+  --bg-surface: #191B20;
+  --bg-card: #1F2229;
+  --border-hairline: #2D313B;
+  --ink-primary: #F3F2EE;
+  --ink-muted: #9CA1AE;
+  --ring-focus: #60A5FA;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:has(> head > meta[name="color-scheme"][content="light dark"]) {
+    --bg-canvas: #121316;
+    --bg-surface: #191B20;
+    --bg-card: #1F2229;
+    --border-hairline: #2D313B;
+    --ink-primary: #F3F2EE;
+    --ink-muted: #9CA1AE;
+    --ring-focus: #60A5FA;
+  }
+}
+
+/* Fallback for browsers or jsdom without :has() */
+[data-theme="dark"] {
+  --bg-canvas: #121316;
+  --bg-surface: #191B20;
+  --bg-card: #1F2229;
+  --border-hairline: #2D313B;
+  --ink-primary: #F3F2EE;
+  --ink-muted: #9CA1AE;
+  --ring-focus: #60A5FA;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Native <dialog> scroll containment & backdrop rules (modern-web-guidance) */
+dialog:modal {
+  overscroll-behavior: contain;
+  color: var(--ink-primary);
+  background-color: var(--bg-card);
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(18, 19, 22, 0.55);
+  backdrop-filter: blur(4px);
+}
+
+/* Top-layer dialog reveal animation gated on reduced motion */
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    animation: ct-dialog-enter 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+@keyframes ct-dialog-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Skeleton shimmer strictly under prefers-reduced-motion: no-preference */
+.ct-skeleton-block {
+  position: relative;
+  overflow: hidden;
+  background-color: color-mix(in srgb, var(--border-hairline) 70%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ct-skeleton-block::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--bg-card) 45%, transparent),
+      transparent
+    );
+    animation: ct-shimmer 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes ct-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* Responsive data table with @container query */
+.ct-table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+}
+
+.ct-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.ct-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background-color: var(--bg-surface);
+}
+
+@container (width < 580px) {
+  .ct-table,
+  .ct-table thead,
+  .ct-table tbody,
+  .ct-table tr,
+  .ct-table th,
+  .ct-table td {
+    display: block;
+  }
+
+  .ct-table thead {
+    display: none;
+  }
+
+  .ct-table tbody tr {
+    margin-block-end: 0.75rem;
+    border: 1px solid var(--border-hairline);
+    border-radius: 0.75rem;
+    padding: 0.75rem;
+    background-color: var(--bg-card);
+  }
+
+  .ct-table td[data-label] {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.25rem 0;
+    border: none;
+  }
+
+  .ct-table td[data-label]::before {
+    content: attr(data-label);
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--ink-muted);
+  }
+}
+
+/* AdSense managed slots & preview box */
+.ad-slot {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.ad-slot[hidden] {
+  display: none !important;
+}
+
+.ad-preview-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.875rem 1rem;
+  border: 1.5px dashed var(--border-hairline);
+  border-radius: 0.75rem;
+  background-color: var(--bg-surface);
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.ad-preview-box strong {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+/* 3D flip card utility for 2D Lite miss reveal */
+.ct-card-flip {
+  transition: border-color 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ct-card-flip {
+    transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+  }
+  .ct-card-flip:hover:not(:disabled) {
+    transform: translateY(-3px);
+  }
+  .ct-card-flip:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+}

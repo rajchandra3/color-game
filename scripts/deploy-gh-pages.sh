@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+export VITE_GA_MEASUREMENT_ID="${VITE_GA_MEASUREMENT_ID:-G-MCNWDRV68J}"
+export VITE_H5_ADS_ENABLED="${VITE_H5_ADS_ENABLED:-false}"
+export VITE_API_URL="${VITE_API_URL:-https://api.rajchandra.me}"
+
+echo "[deploy-gh-pages] Building dist/ (GA=${VITE_GA_MEASUREMENT_ID}, H5_ADS=${VITE_H5_ADS_ENABLED}, API=${VITE_API_URL})..."
+npm run build
+
+for required in CNAME ads.txt version.json .nojekyll index.html daily/index.html blitz/index.html leaderboard/index.html how-to-play/index.html; do
+  if [[ ! -e "dist/${required}" ]]; then
+    echo "[deploy-gh-pages] ERROR: missing dist/${required}" >&2
+    exit 1
+  fi
+done
+
+echo "[deploy-gh-pages] Verified required dist/ artifacts."
+
+WORKTREE_DIR="$(mktemp -d /tmp/color-tile-gh-pages.XXXXXX)"
+cleanup() {
+  git -C "$ROOT_DIR" worktree remove --force "$WORKTREE_DIR" >/dev/null 2>&1 || rm -rf "$WORKTREE_DIR"
+}
+trap cleanup EXIT
+
+git -C "$ROOT_DIR" fetch origin gh-pages >/dev/null 2>&1 || true
+
+if git -C "$ROOT_DIR" show-ref --verify --quiet refs/remotes/origin/gh-pages; then
+  git -C "$ROOT_DIR" worktree add --detach "$WORKTREE_DIR" origin/gh-pages
+  git -C "$WORKTREE_DIR" checkout -B gh-pages
+else
+  git -C "$ROOT_DIR" worktree add --orphan -b gh-pages "$WORKTREE_DIR"
+fi
+
+# Clear old tracked/untracked files inside worktree except .git
+find "$WORKTREE_DIR" -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
+cp -a "$ROOT_DIR/dist/." "$WORKTREE_DIR/"
+
+git -C "$WORKTREE_DIR" add -A
+if git -C "$WORKTREE_DIR" diff --cached --quiet; then
+  echo "[deploy-gh-pages] No changes to publish to gh-pages."
+else
+  VERSION_STR="$(node -e "console.log(JSON.parse(require('fs').readFileSync('dist/version.json','utf8')).version)")"
+  git -C "$WORKTREE_DIR" commit -m "deploy: Color Tile v${VERSION_STR}"
+fi
+
+git -C "$WORKTREE_DIR" push -f origin gh-pages
+echo "[deploy-gh-pages] Published dist/ to origin gh-pages."

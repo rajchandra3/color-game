@@ -1,0 +1,403 @@
+export const DIFFICULTIES = Object.freeze({
+  easy: Object.freeze({
+    key: 'easy',
+    label: 'Easy',
+    tileCount: 2,
+    maxAttempts: 1,
+    minDist: 110,
+    maxDist: 450,
+    basePoints: 50,
+    visibleChannels: 3,
+  }),
+  medium: Object.freeze({
+    key: 'medium',
+    label: 'Medium',
+    tileCount: 4,
+    maxAttempts: 2,
+    minDist: 60,
+    maxDist: 165,
+    basePoints: 100,
+    visibleChannels: 1,
+  }),
+  hard: Object.freeze({
+    key: 'hard',
+    label: 'Hard',
+    tileCount: 6,
+    maxAttempts: 2,
+    minDist: 32,
+    maxDist: 115,
+    basePoints: 160,
+    visibleChannels: 0,
+  }),
+});
+
+const DAILY_EPOCH_MS = Date.UTC(2026, 11, 1); // 2026-12-01
+const localRounds = new Map();
+
+export function redmeanDistance(c1, c2) {
+  const rMean = (c1.r + c2.r) / 2;
+  const dr = c1.r - c2.r;
+  const dg = c1.g - c2.g;
+  const db = c1.b - c2.b;
+  return Math.sqrt(
+    (2 + rMean / 256) * dr * dr +
+      4 * dg * dg +
+      (2 + (255 - rMean) / 256) * db * db
+  );
+}
+
+export function rgbToPercentage(rgb) {
+  return {
+    r: Math.round((rgb.r / 255) * 100),
+    g: Math.round((rgb.g / 255) * 100),
+    b: Math.round((rgb.b / 255) * 100),
+  };
+}
+
+export function rgbToHex(rgb) {
+  const toHex = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0').toUpperCase();
+  return `#${toHex(rgb.r)}${toHex(rgb.g)}${toHex(rgb.b)}`;
+}
+
+export function rgbKey(rgb) {
+  return `${rgb.r},${rgb.g},${rgb.b}`;
+}
+
+export function getIstDateKey(date = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(date);
+}
+
+export function getDailyDayNumber(dateKey = getIstDateKey()) {
+  const [y, m, d] = String(dateKey).split('-').map(Number);
+  if (!y || !m || !d) return 1;
+  const targetMs = Date.UTC(y, m - 1, d);
+  return Math.max(1, Math.floor((targetMs - DAILY_EPOCH_MS) / 86400000) + 1);
+}
+
+export function getDailyDifficulty(dailyIndex = 0) {
+  if (dailyIndex === 0) return 'easy';
+  if (dailyIndex <= 2) return 'medium';
+  return 'hard';
+}
+
+export function createSeededRng(seedStr) {
+  let h = 2166136261;
+  const str = String(seedStr || 'color-tile');
+  for (let i = 0; i < str.length; i += 1) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  let state = h >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function randomChannelValue(rng, min = 24, max = 236) {
+  return Math.floor(rng() * (max - min + 1)) + min;
+}
+
+function randomRgb(rng) {
+  return {
+    r: randomChannelValue(rng),
+    g: randomChannelValue(rng),
+    b: randomChannelValue(rng),
+  };
+}
+
+function clampByte(v) {
+  return Math.max(0, Math.min(255, Math.round(v)));
+}
+
+function generateDistractor(target, existingKeys, cfg, rng) {
+  for (let attempt = 0; attempt < 240; attempt += 1) {
+    const candidate =
+      attempt < 160 && cfg.maxDist < 220
+        ? {
+            r: clampByte(target.r + (rng() * 2 - 1) * (cfg.maxDist * 0.72)),
+            g: clampByte(target.g + (rng() * 2 - 1) * (cfg.maxDist * 0.62)),
+            b: clampByte(target.b + (rng() * 2 - 1) * (cfg.maxDist * 0.72)),
+          }
+        : randomRgb(rng);
+
+    const key = rgbKey(candidate);
+    if (existingKeys.has(key)) continue;
+    const dist = redmeanDistance(target, candidate);
+    if (dist >= cfg.minDist && dist <= cfg.maxDist) {
+      return candidate;
+    }
+  }
+
+  // Bounded deterministic fallback so generation never loops infinitely
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    const offset = 28 + attempt * 3;
+    const candidate = {
+      r: clampByte((target.r + (attempt % 2 === 0 ? offset : -offset)) % 256),
+      g: clampByte((target.g + (attempt % 3 === 0 ? -offset : offset)) % 256),
+      b: clampByte((target.b + (attempt % 5 === 0 ? offset : -Math.round(offset / 2))) % 256),
+    };
+    const key = rgbKey(candidate);
+    if (!existingKeys.has(key) && redmeanDistance(target, candidate) >= 18) {
+      return candidate;
+    }
+  }
+
+  // Final deterministic unique guarantee
+  for (let r = 20; r <= 240; r += 30) {
+    const candidate = { r, g: (target.g + 60) % 250, b: (target.b + 90) % 250 };
+    if (!existingKeys.has(rgbKey(candidate))) return candidate;
+  }
+  return { r: 255 - target.r, g: 255 - target.g, b: 255 - target.b };
+}
+
+function shuffleWithRng(items, rng) {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+export function generateLocalRound({
+  mode = 'classic',
+  difficulty = 'easy',
+  dailyIndex = 0,
+  dateKey = getIstDateKey(),
+  rng: customRng,
+} = {}) {
+  const effectiveDifficulty = mode === 'daily' ? getDailyDifficulty(dailyIndex) : difficulty;
+  const cfg = DIFFICULTIES[effectiveDifficulty] || DIFFICULTIES.easy;
+  const rng =
+    customRng ||
+    (mode === 'daily' ? createSeededRng(`${dateKey}:puzzle:${dailyIndex}`) : Math.random);
+
+  const target = randomRgb(rng);
+  const existingKeys = new Set([rgbKey(target)]);
+  const rawTiles = [{ rgb: target, isTarget: true }];
+
+  for (let i = 1; i < cfg.tileCount; i += 1) {
+    const distractor = generateDistractor(target, existingKeys, cfg, rng);
+    existingKeys.add(rgbKey(distractor));
+    rawTiles.push({ rgb: distractor, isTarget: false });
+  }
+
+  const shuffled = shuffleWithRng(rawTiles, rng);
+  const tiles = shuffled.map((item, idx) => ({
+    id: `tile-${idx + 1}`,
+    rgb: item.rgb,
+  }));
+  const correctIndex = shuffled.findIndex((item) => item.isTarget);
+  const correctTileId = tiles[correctIndex].id;
+
+  const pct = rgbToPercentage(target);
+  const channelOrder = ['red', 'green', 'blue'];
+  const visibleSet = new Set();
+  if (cfg.visibleChannels >= 3) {
+    channelOrder.forEach((c) => visibleSet.add(c));
+  } else if (cfg.visibleChannels === 1) {
+    const picked = channelOrder[Math.floor(rng() * channelOrder.length)];
+    visibleSet.add(picked);
+  }
+
+  const clue = {
+    channels: [
+      { channel: 'red', value: target.r, percentage: pct.r, showPercentage: visibleSet.has('red') },
+      { channel: 'green', value: target.g, percentage: pct.g, showPercentage: visibleSet.has('green') },
+      { channel: 'blue', value: target.b, percentage: pct.b, showPercentage: visibleSet.has('blue') },
+    ],
+  };
+
+  const roundId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const issuedAt = Date.now();
+
+  localRounds.set(roundId, {
+    roundId,
+    mode,
+    difficulty: cfg.key,
+    dailyDate: mode === 'daily' ? dateKey : null,
+    dailyIndex: mode === 'daily' ? dailyIndex : null,
+    maxAttempts: cfg.maxAttempts,
+    attemptsUsed: 0,
+    hintUsed: false,
+    completed: false,
+    eliminatedTileIds: [],
+    correctTileId,
+    targetRgb: target,
+    clue,
+    tiles,
+    issuedAt,
+  });
+
+  return {
+    roundId,
+    mode,
+    difficulty: cfg.key,
+    dailyDate: mode === 'daily' ? dateKey : null,
+    dailyIndex: mode === 'daily' ? dailyIndex : null,
+    maxAttempts: cfg.maxAttempts,
+    clue,
+    tiles,
+    issuedAt,
+    isLocal: true,
+  };
+}
+
+export function requestLocalHint(roundId) {
+  const round = localRounds.get(roundId);
+  if (!round) {
+    const err = new Error('Round not found');
+    err.code = 'ROUND_NOT_FOUND';
+    throw err;
+  }
+  if (round.completed) {
+    const err = new Error('Round already completed');
+    err.code = 'ROUND_ALREADY_COMPLETED';
+    throw err;
+  }
+  if (round.hintUsed) {
+    const err = new Error('Hint already used');
+    err.code = 'HINT_ALREADY_USED';
+    throw err;
+  }
+
+  round.hintUsed = true;
+
+  if (round.tiles.length <= 2) {
+    const hidden = round.clue.channels.find((c) => !c.showPercentage) || round.clue.channels[0];
+    return {
+      roundId,
+      eliminatedTileIds: [],
+      revealedChannel: {
+        channel: hidden.channel,
+        percentage: hidden.percentage,
+      },
+    };
+  }
+
+  const eliminateCount = Math.max(1, Math.floor((round.tiles.length - 1) / 2));
+  const candidates = round.tiles.filter(
+    (t) => t.id !== round.correctTileId && !round.eliminatedTileIds.includes(t.id)
+  );
+  const newlyEliminated = candidates.slice(0, eliminateCount).map((t) => t.id);
+  round.eliminatedTileIds.push(...newlyEliminated);
+
+  return {
+    roundId,
+    eliminatedTileIds: newlyEliminated,
+    revealedChannel: null,
+  };
+}
+
+export function computeLocalPoints({
+  difficulty = 'easy',
+  attemptsUsed = 1,
+  elapsedMs = 2000,
+  streak = 1,
+  hintUsed = false,
+}) {
+  const cfg = DIFFICULTIES[difficulty] || DIFFICULTIES.easy;
+  const attemptMult = attemptsUsed <= 1 ? 1.0 : 0.6;
+  const clampedMs = Math.max(500, Math.min(5000, elapsedMs));
+  const speedBonus = Math.round(((5000 - clampedMs) / 4500) * 25);
+  const streakMult = Math.min(2.0, 1 + Math.max(0, streak - 1) * 0.1);
+  const hintMult = hintUsed ? 0.7 : 1.0;
+  return Math.max(5, Math.round((cfg.basePoints * attemptMult + speedBonus) * streakMult * hintMult));
+}
+
+export function submitLocalGuess(roundId, tileId, { streak = 0, now = Date.now() } = {}) {
+  const round = localRounds.get(roundId);
+  if (!round) {
+    const err = new Error('Round not found');
+    err.code = 'ROUND_NOT_FOUND';
+    throw err;
+  }
+  if (round.completed) {
+    const err = new Error('Round already completed');
+    err.code = 'ROUND_ALREADY_COMPLETED';
+    throw err;
+  }
+  const tile = round.tiles.find((t) => t.id === tileId);
+  if (!tile || round.eliminatedTileIds.includes(tileId)) {
+    const err = new Error('Invalid tile selection');
+    err.code = 'INVALID_TILE';
+    throw err;
+  }
+
+  round.attemptsUsed += 1;
+  const correct = tileId === round.correctTileId;
+
+  if (!correct && round.attemptsUsed < round.maxAttempts) {
+    round.eliminatedTileIds.push(tileId);
+    return {
+      correct: false,
+      gameOver: false,
+      attemptsUsed: round.attemptsUsed,
+      attemptsRemaining: round.maxAttempts - round.attemptsUsed,
+      guessedTile: {
+        id: tile.id,
+        rgb: tile.rgb,
+        percentage: rgbToPercentage(tile.rgb),
+      },
+    };
+  }
+
+  round.completed = true;
+  const nextStreak = correct ? streak + 1 : 0;
+  const pointsAwarded = correct
+    ? computeLocalPoints({
+        difficulty: round.difficulty,
+        attemptsUsed: round.attemptsUsed,
+        elapsedMs: now - round.issuedAt,
+        streak: nextStreak,
+        hintUsed: round.hintUsed,
+      })
+    : 0;
+
+  return {
+    correct,
+    gameOver: true,
+    attemptsUsed: round.attemptsUsed,
+    pointsAwarded,
+    streak: nextStreak,
+    guessedTile: {
+      id: tile.id,
+      rgb: tile.rgb,
+      percentage: rgbToPercentage(tile.rgb),
+    },
+    revealedAnswer: {
+      tileId: round.correctTileId,
+      rgb: round.targetRgb,
+      hex: rgbToHex(round.targetRgb),
+      percentage: rgbToPercentage(round.targetRgb),
+    },
+    stats: null,
+  };
+}
+
+export function clearLocalRounds() {
+  localRounds.clear();
+}
+
+export function buildDailyShareText({ dayNumber = 1, results = [], totalScore = 0 } = {}) {
+  const cells = [];
+  for (let i = 0; i < 5; i += 1) {
+    const item = results[i];
+    if (!item) {
+      cells.push('⬜');
+    } else if (item.correct) {
+      cells.push(item.attemptsUsed <= 1 ? '🟩' : '🟨');
+    } else {
+      cells.push('🟥');
+    }
+  }
+  const solvedCount = results.filter((r) => r && r.correct).length;
+  return [
+    `Color Tile Daily #${dayNumber} · ${solvedCount}/5 (${totalScore} pts)`,
+    cells.join(''),
+    'https://color-tile.rajchandra.me/daily/',
+  ].join('\n');
+}

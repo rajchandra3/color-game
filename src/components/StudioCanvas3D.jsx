@@ -1,0 +1,160 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { ColorStudioScene, isWebGLAvailable } from '../scene/ColorStudioScene.js';
+import { Board2DLite } from './Board2DLite.jsx';
+
+const CHANNEL_META = {
+  red: { label: 'R', name: 'Red', dotClass: 'bg-pigment-red' },
+  green: { label: 'G', name: 'Green', dotClass: 'bg-pigment-green' },
+  blue: { label: 'B', name: 'Blue', dotClass: 'bg-pigment-blue' },
+};
+
+export function StudioCanvas3D({
+  round,
+  isDark = false,
+  eliminatedIds = [],
+  revealedMisses = {},
+  winnerTileId = null,
+  disabled = false,
+  onSelectTile,
+  onFallback2D,
+}) {
+  const containerRef = useRef(null);
+  const sceneRef = useRef(null);
+  const [webglFailed, setWebglFailed] = useState(() => !isWebGLAvailable());
+  const onSelectRef = useRef(onSelectTile);
+  onSelectRef.current = onSelectTile;
+
+  useEffect(() => {
+    if (webglFailed || !containerRef.current) return undefined;
+    try {
+      const studio = new ColorStudioScene(containerRef.current, {
+        isDark,
+        onSelectTile: (tileId) => onSelectRef.current?.(tileId),
+      });
+      sceneRef.current = studio;
+      return () => {
+        studio.dispose();
+        sceneRef.current = null;
+      };
+    } catch {
+      setWebglFailed(true);
+      onFallback2D?.('webgl_init_failed');
+      return undefined;
+    }
+  }, [webglFailed]);
+
+  useEffect(() => {
+    sceneRef.current?.setTheme(isDark);
+  }, [isDark]);
+
+  useEffect(() => {
+    if (!sceneRef.current || !round) return;
+    sceneRef.current.setRound({
+      tiles: round.tiles || [],
+      clue: round.clue,
+      eliminatedIds,
+      revealedMissIds: Object.keys(revealedMisses),
+      winnerTileId,
+    });
+  }, [round?.roundId]);
+
+  useEffect(() => {
+    if (!sceneRef.current) return;
+    sceneRef.current.updateRoundState({
+      eliminatedIds,
+      revealedMissIds: Object.keys(revealedMisses),
+      winnerTileId,
+    });
+  }, [eliminatedIds, revealedMisses, winnerTileId]);
+
+  if (webglFailed) {
+    return (
+      <Board2DLite
+        round={round}
+        eliminatedIds={eliminatedIds}
+        revealedMisses={revealedMisses}
+        winnerTileId={winnerTileId}
+        disabled={disabled}
+        onSelectTile={onSelectTile}
+      />
+    );
+  }
+
+  const channels = round?.clue?.channels || [];
+  const tiles = round?.tiles || [];
+
+  return (
+    <div className="space-y-3" data-testid="studio-3d-stage">
+      {/* Floating RGB Mixing Vial HUD Pills */}
+      <div className="grid grid-cols-3 gap-2 sm:gap-3" aria-label="RGB target clue channels">
+        {channels.map((ch) => {
+          const meta = CHANNEL_META[ch.channel] || CHANNEL_META.red;
+          return (
+            <div
+              key={ch.channel}
+              className="flex items-center justify-between rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2"
+            >
+              <span className="flex items-center gap-1.5 text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                <span className={`h-2.5 w-2.5 rounded-full ${meta.dotClass}`} aria-hidden="true" />
+                {meta.name}
+              </span>
+              <span className="font-mono text-sm font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
+                {ch.showPercentage ? `${ch.percentage}%` : `${ch.value}/255`}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Three.js WebGL Stage */}
+      <div
+        ref={containerRef}
+        className="relative w-full h-[300px] sm:h-[360px] rounded-2xl border border-paper-border dark:border-graphite-border overflow-hidden bg-paper-bg dark:bg-graphite-bg"
+      />
+
+      {/* Accessible Tile Selection Strip (Keyboard 1-6 + screen reader + direct click parity) */}
+      <div
+        className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2"
+        role="group"
+        aria-label="Color tile choices"
+      >
+        {tiles.map((tile, idx) => {
+          const isEliminated = eliminatedIds.includes(tile.id);
+          const miss = revealedMisses[tile.id];
+          const isWinner = winnerTileId === tile.id;
+          return (
+            <button
+              key={tile.id}
+              type="button"
+              disabled={disabled || isEliminated || Boolean(miss) || Boolean(winnerTileId)}
+              onClick={() => onSelectTile?.(tile.id)}
+              data-testid={`tile-btn-${idx + 1}`}
+              aria-label={`Tile ${idx + 1}${isWinner ? ' (Correct match)' : miss ? ' (Incorrect)' : isEliminated ? ' (Eliminated)' : ''}`}
+              className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                isWinner
+                  ? 'border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  : miss || isEliminated
+                    ? 'border-paper-border dark:border-graphite-border opacity-45 cursor-not-allowed bg-paper-surface dark:bg-graphite-surface'
+                    : 'border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card hover:border-paper-ink/40 dark:hover:border-graphite-ink/40'
+              }`}
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <span
+                  className="h-4 w-4 rounded border border-black/15 shrink-0"
+                  style={{ backgroundColor: `rgb(${tile.rgb.r}, ${tile.rgb.g}, ${tile.rgb.b})` }}
+                  aria-hidden="true"
+                />
+                <span className="truncate font-mono tabular-nums">
+                  {miss ? `${miss.percentage.r}%/${miss.percentage.g}%/${miss.percentage.b}%` : `Tile ${idx + 1}`}
+                </span>
+              </span>
+              <kbd className="rounded border border-paper-border dark:border-graphite-border px-1.5 py-0.5 font-mono text-[10px] text-paper-muted dark:text-graphite-muted">
+                {idx + 1}
+              </kbd>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

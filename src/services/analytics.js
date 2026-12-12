@@ -1,0 +1,484 @@
+export const DEFAULT_GA_MEASUREMENT_ID = 'G-MCNWDRV68J';
+export const PRODUCTION_HOST = 'color-tile.rajchandra.me';
+
+const LAUNCH_SOURCE_STORAGE_KEY = 'color_tile_launch_source';
+const LAUNCH_SHORTCUT_STORAGE_KEY = 'color_tile_launch_shortcut';
+const MAX_PARAMS = 25;
+const MAX_KEY_LEN = 40;
+const MAX_VAL_LEN = 100;
+
+const PII_KEY_DENYLIST = new Set([
+  'email',
+  'user_email',
+  'mail',
+  'full_name',
+  'fullname',
+  'name',
+  'first_name',
+  'last_name',
+  'avatar',
+  'avatar_url',
+  'photo',
+  'token',
+  'access_token',
+  'refresh_token',
+  'password',
+  'ip',
+  'ip_address',
+  'address',
+  'phone',
+]);
+
+const BEACON_EVENTS = new Set([
+  'select_promotion',
+  'outbound_link_clicked',
+  'sign_in_clicked',
+]);
+
+let initialized = false;
+let lastSuppressedState = false;
+
+export function getMeasurementId() {
+  return import.meta.env?.VITE_GA_MEASUREMENT_ID || DEFAULT_GA_MEASUREMENT_ID;
+}
+
+export function toSnakeCase(raw, maxLen = MAX_KEY_LEN) {
+  let str = String(raw || '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  if (maxLen && str.length > maxLen) {
+    str = str.slice(0, maxLen).replace(/_+$/g, '');
+  }
+  return str;
+}
+
+export function toGa4EventName(rawName) {
+  let name = toSnakeCase(rawName, MAX_KEY_LEN);
+  if (!name) return '';
+  if (!/^[a-z]/.test(name)) {
+    name = `e_${name}`.slice(0, MAX_KEY_LEN).replace(/_+$/g, '');
+  }
+  return name;
+}
+
+export function isTestUserEmail(email) {
+  if (typeof email !== 'string' || !email.trim()) return false;
+  const normalized = email.trim().toLowerCase();
+  if (normalized === 'agent-test@rajchandra.me') return true;
+  if (/^agent-test/i.test(normalized)) return true;
+  if (/@example\.com$/i.test(normalized)) return true;
+  return false;
+}
+
+export function looksLikeEmailValue(value) {
+  return typeof value === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+}
+
+export function sanitizeParams(rawParams = {}) {
+  const out = {};
+  if (!rawParams || typeof rawParams !== 'object') return out;
+  let count = 0;
+
+  for (const [rawKey, rawVal] of Object.entries(rawParams)) {
+    if (count >= MAX_PARAMS) break;
+    const key = toSnakeCase(rawKey, MAX_KEY_LEN);
+    if (!key || Object.hasOwn(out, key) || PII_KEY_DENYLIST.has(key)) continue;
+
+    if (key === 'items' && Array.isArray(rawVal)) {
+      const items = rawVal.slice(0, 20).map((item) => {
+        if (!item || typeof item !== 'object') return null;
+        const cleanItem = {};
+        for (const [ik, iv] of Object.entries(item)) {
+          const sk = toSnakeCase(ik, MAX_KEY_LEN);
+          if (!sk || PII_KEY_DENYLIST.has(sk)) continue;
+          if (typeof iv === 'string' && !looksLikeEmailValue(iv)) {
+            cleanItem[sk] = iv.trim().slice(0, MAX_VAL_LEN);
+          } else if (typeof iv === 'number' && Number.isFinite(iv)) {
+            cleanItem[sk] = iv;
+          } else if (typeof iv === 'boolean') {
+            cleanItem[sk] = iv;
+          }
+        }
+        return Object.keys(cleanItem).length > 0 ? cleanItem : null;
+      }).filter(Boolean);
+      if (items.length > 0) {
+        out.items = items;
+        count += 1;
+      }
+      continue;
+    }
+
+    if (typeof rawVal === 'string') {
+      const trimmed = rawVal.trim();
+      if (!trimmed || looksLikeEmailValue(trimmed)) continue;
+      out[key] = trimmed.slice(0, MAX_VAL_LEN);
+      count += 1;
+    } else if (typeof rawVal === 'number' && Number.isFinite(rawVal)) {
+      out[key] = rawVal;
+      count += 1;
+    } else if (typeof rawVal === 'boolean') {
+      out[key] = rawVal;
+      count += 1;
+    }
+  }
+
+  return out;
+}
+
+export function isNonProductionHost(win = typeof window !== 'undefined' ? window : null) {
+  const host = String(win?.location?.hostname || '').toLowerCase();
+  if (!host) return true;
+  if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.workers.dev')) {
+    return true;
+  }
+  return host !== PRODUCTION_HOST;
+}
+
+export function readQueryParam(key, win = typeof window !== 'undefined' ? window : null) {
+  try {
+    const search = win?.location?.search || '';
+    if (!search) return '';
+    return new URLSearchParams(search).get(key) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function hasQueryParam(key, win = typeof window !== 'undefined' ? window : null) {
+  try {
+    const search = win?.location?.search || '';
+    if (!search) return false;
+    return new URLSearchParams(search).has(key);
+  } catch {
+    return false;
+  }
+}
+
+export function hasOptOutCookie(doc = typeof document !== 'undefined' ? document : null) {
+  try {
+    return /(?:^|;\s*)rc_analytics_optout=1(?:;|$)/.test(doc?.cookie || '');
+  } catch {
+    return false;
+  }
+}
+
+export function isGaDebugEnabled({
+  win = typeof window !== 'undefined' ? window : null,
+  doc = typeof document !== 'undefined' ? document : null,
+  user = null,
+} = {}) {
+  if (win?.navigator?.webdriver === true) return false;
+  if (hasQueryParam('agent_bypass', win) || hasOptOutCookie(doc)) return false;
+  if (user && isTestUserEmail(user.email)) return false;
+  return readQueryParam('ga_debug', win) === '1';
+}
+
+export function isAnalyticsSuppressed({
+  win = typeof window !== 'undefined' ? window : null,
+  doc = typeof document !== 'undefined' ? document : null,
+  user = null,
+  measurementId = getMeasurementId(),
+} = {}) {
+  if (!win) return true;
+  if (win[`ga-disable-${measurementId}`] === true) return true;
+  if (win.navigator?.webdriver === true) return true;
+  if (hasQueryParam('agent_bypass', win) || hasOptOutCookie(doc)) return true;
+  if (user && isTestUserEmail(user.email)) return true;
+
+  const nonProd = isNonProductionHost(win);
+  if (nonProd && !isGaDebugEnabled({ win, doc, user })) return true;
+  return false;
+}
+
+export function detectDisplayMode(
+  win = typeof window !== 'undefined' ? window : null,
+  doc = typeof document !== 'undefined' ? document : null
+) {
+  try {
+    if ((doc?.referrer || '').startsWith('android-app://')) return 'twa';
+    if (win?.matchMedia?.('(display-mode: window-controls-overlay)')?.matches) return 'pwa_wco';
+    if (
+      win?.navigator?.standalone === true ||
+      win?.matchMedia?.('(display-mode: standalone)')?.matches ||
+      win?.matchMedia?.('(display-mode: fullscreen)')?.matches
+    ) {
+      return 'pwa_standalone';
+    }
+    if (win?.matchMedia?.('(display-mode: minimal-ui)')?.matches) return 'pwa_minimal_ui';
+  } catch {
+    // Fallback to browser
+  }
+  return 'browser';
+}
+
+export function resolveLaunchSource({
+  win = typeof window !== 'undefined' ? window : null,
+  displayMode = 'browser',
+} = {}) {
+  const isPwa = displayMode !== 'browser';
+  let launchSource = isPwa ? 'homescreen' : 'web';
+  let shortcutSlug = '';
+
+  try {
+    const search = win?.location?.search || '';
+    const qs = new URLSearchParams(search);
+    const rawLaunch = qs.get('pwa_launch') || '';
+
+    if (rawLaunch) {
+      if (rawLaunch.startsWith('shortcut')) {
+        launchSource = 'shortcut';
+        shortcutSlug = rawLaunch.startsWith('shortcut_') ? rawLaunch.slice(9) : '';
+      } else if (rawLaunch === 'homescreen') {
+        launchSource = 'homescreen';
+      }
+
+      try {
+        win?.sessionStorage?.setItem(LAUNCH_SOURCE_STORAGE_KEY, launchSource);
+        if (shortcutSlug) {
+          win?.sessionStorage?.setItem(LAUNCH_SHORTCUT_STORAGE_KEY, shortcutSlug);
+        }
+      } catch {
+        // Ignore blocked sessionStorage
+      }
+
+      try {
+        qs.delete('pwa_launch');
+        const rest = qs.toString();
+        const nextUrl = `${win.location.pathname || '/'}${rest ? `?${rest}` : ''}${win.location.hash || ''}`;
+        win?.history?.replaceState?.(null, '', nextUrl);
+      } catch {
+        // Ignore history restrictions
+      }
+    } else {
+      try {
+        const cached = win?.sessionStorage?.getItem(LAUNCH_SOURCE_STORAGE_KEY);
+        if (cached === 'homescreen' || cached === 'shortcut') {
+          launchSource = cached;
+        }
+        shortcutSlug = win?.sessionStorage?.getItem(LAUNCH_SHORTCUT_STORAGE_KEY) || '';
+      } catch {
+        // Ignore blocked sessionStorage
+      }
+    }
+  } catch {
+    // Fallback cleanly
+  }
+
+  return { launchSource, shortcutSlug, isPwa };
+}
+
+export async function hashUserId(opaqueId, win = typeof window !== 'undefined' ? window : null) {
+  if (!opaqueId) return '';
+  const raw = String(opaqueId);
+  try {
+    const subtle = win?.crypto?.subtle || globalThis?.crypto?.subtle;
+    if (subtle && typeof TextEncoder !== 'undefined') {
+      const bytes = new TextEncoder().encode(raw);
+      const digest = await subtle.digest('SHA-256', bytes);
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+  } catch {
+    // Fallback deterministic non-reversible hash
+  }
+  let h1 = 0x811c9dc5;
+  for (let i = 0; i < raw.length; i += 1) {
+    h1 ^= raw.charCodeAt(i);
+    h1 = Math.imul(h1, 0x01000193);
+  }
+  return `h_${(h1 >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+function ensureGtagStub(win) {
+  win.dataLayer = win.dataLayer || [];
+  if (typeof win.gtag !== 'function') {
+    win.gtag = function gtag() {
+      win.dataLayer.push(arguments);
+    };
+  }
+  return win.gtag;
+}
+
+function injectGtagScript(doc, measurementId) {
+  if (!doc) return;
+  const selector = `script[src*="googletagmanager.com/gtag/js?id=${measurementId}"]`;
+  if (doc.querySelector?.(selector)) return;
+  const script = doc.createElement('script');
+  script.async = true;
+  script.fetchPriority = 'low';
+  script.src = `https://www.googletagmanager.com/gtag/js?id=${measurementId}`;
+  (doc.head || doc.body || doc.documentElement)?.appendChild?.(script);
+}
+
+export function initAnalytics({
+  contentGroup = 'color_tile_classic',
+  appVersion = '2.0.0',
+  user = null,
+  win = typeof window !== 'undefined' ? window : null,
+  doc = typeof document !== 'undefined' ? document : null,
+} = {}) {
+  const measurementId = getMeasurementId();
+  if (!win || !doc) return { suppressed: true, measurementId };
+
+  const displayMode = detectDisplayMode(win, doc);
+  const { launchSource, shortcutSlug, isPwa } = resolveLaunchSource({ win, displayMode });
+
+  const suppressed = isAnalyticsSuppressed({ win, doc, user, measurementId });
+  lastSuppressedState = suppressed;
+
+  if (suppressed) {
+    win[`ga-disable-${measurementId}`] = true;
+    return {
+      suppressed: true,
+      measurementId,
+      displayMode,
+      isPwa,
+      launchSource,
+      shortcutSlug,
+      contentGroup,
+    };
+  }
+
+  const gtag = ensureGtagStub(win);
+  injectGtagScript(doc, measurementId);
+
+  gtag('js', new Date());
+  gtag(
+    'set',
+    sanitizeParams({
+      app_surface: 'app',
+      display_mode: displayMode,
+      is_pwa: isPwa,
+      launch_source: launchSource,
+      content_group: contentGroup,
+      app_version: appVersion,
+    })
+  );
+
+  const cfg = { content_group: contentGroup };
+  if (isGaDebugEnabled({ win, doc, user })) {
+    cfg.debug_mode = true;
+    cfg.traffic_type = 'internal';
+  }
+  gtag('config', measurementId, cfg);
+  initialized = true;
+
+  return {
+    suppressed: false,
+    measurementId,
+    displayMode,
+    isPwa,
+    launchSource,
+    shortcutSlug,
+    contentGroup,
+  };
+}
+
+export async function applyAnalyticsUser(
+  user,
+  {
+    win = typeof window !== 'undefined' ? window : null,
+    doc = typeof document !== 'undefined' ? document : null,
+  } = {}
+) {
+  const measurementId = getMeasurementId();
+  if (!win) return { suppressed: true, userId: '' };
+
+  const suppressed = isAnalyticsSuppressed({ win, doc, user, measurementId });
+  lastSuppressedState = suppressed;
+  if (suppressed) {
+    win[`ga-disable-${measurementId}`] = true;
+    return { suppressed: true, userId: '' };
+  }
+
+  const opaqueId = user?.id || user?._id || '';
+  if (!opaqueId) return { suppressed: false, userId: '' };
+
+  const hashed = await hashUserId(opaqueId, win);
+  if (hashed && typeof win.gtag === 'function') {
+    win.gtag('set', { user_id: hashed });
+  }
+  return { suppressed: false, userId: hashed };
+}
+
+export function trackEvent(
+  eventName,
+  params = {},
+  {
+    win = typeof window !== 'undefined' ? window : null,
+    doc = typeof document !== 'undefined' ? document : null,
+    user = null,
+  } = {}
+) {
+  const measurementId = getMeasurementId();
+  if (!win || lastSuppressedState || isAnalyticsSuppressed({ win, doc, user, measurementId })) {
+    return false;
+  }
+  const gaName = toGa4EventName(eventName);
+  if (!gaName) return false;
+
+  const clean = sanitizeParams(params);
+  if (BEACON_EVENTS.has(gaName)) {
+    clean.transport_type = 'beacon';
+  }
+  ensureGtagStub(win)('event', gaName, clean);
+  return true;
+}
+
+export function trackPromotionViewed(promo, context = {}, env = {}) {
+  if (!promo?.id) return false;
+  return trackEvent(
+    'view_promotion',
+    {
+      promotion_id: promo.id,
+      promotion_name: promo.title || promo.id,
+      creative_name: promo.badge || promo.title || promo.id,
+      creative_slot: context.slot || 'cross_promo_card',
+      affiliation: promo.affiliation || 'raj_chandra',
+      items: [
+        {
+          item_id: promo.id,
+          item_name: promo.title || promo.id,
+          affiliation: promo.affiliation || 'raj_chandra',
+          item_list_name: context.route || 'color_tile',
+        },
+      ],
+    },
+    env
+  );
+}
+
+export function trackPromotionSelected(promo, context = {}, env = {}) {
+  if (!promo?.id) return false;
+  return trackEvent(
+    'select_promotion',
+    {
+      promotion_id: promo.id,
+      promotion_name: promo.title || promo.id,
+      creative_name: promo.badge || promo.title || promo.id,
+      creative_slot: context.slot || 'cross_promo_card',
+      affiliation: promo.affiliation || 'raj_chandra',
+      items: [
+        {
+          item_id: promo.id,
+          item_name: promo.title || promo.id,
+          affiliation: promo.affiliation || 'raj_chandra',
+          item_list_name: context.route || 'color_tile',
+        },
+      ],
+    },
+    env
+  );
+}
+
+export function resetAnalyticsForTest() {
+  initialized = false;
+  lastSuppressedState = false;
+}
+
+export function isAnalyticsInitialized() {
+  return initialized;
+}

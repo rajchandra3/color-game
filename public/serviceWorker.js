@@ -1,0 +1,101 @@
+const CACHE_NAME = 'color-tile-v2.0.0';
+
+const PRECACHE_URLS = [
+  '/',
+  '/daily/',
+  '/blitz/',
+  '/leaderboard/',
+  '/how-to-play/',
+  '/manifest.json',
+  '/images/favicon.png',
+  '/images/icons/icon-96x96.png',
+  '/images/icons/icon-192x192.png',
+  '/images/icons/icon-512x512.png',
+];
+
+const BYPASS_HOSTS = new Set([
+  'api.rajchandra.me',
+  'auth.rajchandra.me',
+  'pagead2.googlesyndication.com',
+  'googleads.g.doubleclick.net',
+  'securepubads.g.doubleclick.net',
+  'www.googletagmanager.com',
+  'www.google-analytics.com',
+]);
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith('color-tile-') && key !== CACHE_NAME)
+            .map((key) => caches.delete(key))
+        )
+      )
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+
+  let requestUrl;
+  try {
+    requestUrl = new URL(event.request.url);
+  } catch {
+    return;
+  }
+
+  // Bypass API, identity, AdSense, Google Analytics, and all cross-origin requests
+  if (requestUrl.origin !== self.location.origin || BYPASS_HOSTS.has(requestUrl.hostname)) {
+    return;
+  }
+
+  // Always network-only for version probe
+  if (requestUrl.pathname === '/version.json') {
+    return;
+  }
+
+  const isHashedAsset = requestUrl.pathname.startsWith('/assets/');
+  if (isHashedAsset) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then((cache) =>
+        cache.match(event.request).then((cachedResponse) => {
+          if (cachedResponse) return cachedResponse;
+          return fetch(event.request).then((networkResponse) => {
+            if (networkResponse && networkResponse.ok && networkResponse.type === 'basic') {
+              cache.put(event.request, networkResponse.clone());
+            }
+            return networkResponse;
+          });
+        })
+      )
+    );
+    return;
+  }
+
+  // Network-first HTML and static routes with query-stripped cache key
+  event.respondWith(
+    fetch(event.request)
+      .then((networkResponse) => {
+        if (networkResponse && networkResponse.ok && networkResponse.type === 'basic') {
+          const responseToCache = networkResponse.clone();
+          const normalizedKey = `${requestUrl.origin}${requestUrl.pathname}`;
+          caches.open(CACHE_NAME).then((cache) => cache.put(normalizedKey, responseToCache));
+        }
+        return networkResponse;
+      })
+      .catch(() => caches.match(`${requestUrl.origin}${requestUrl.pathname}`))
+  );
+});

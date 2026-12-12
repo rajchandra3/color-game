@@ -1,0 +1,124 @@
+import React from 'react';
+import { Check, X } from 'lucide-react';
+import { rgbToHex } from '../services/colorEngine.js';
+
+const CHANNEL_STYLE = {
+  red: { label: 'Red', short: 'R', bar: 'bg-pigment-red', text: 'text-pigment-red' },
+  green: { label: 'Green', short: 'G', bar: 'bg-pigment-green', text: 'text-pigment-green' },
+  blue: { label: 'Blue', short: 'B', bar: 'bg-pigment-blue', text: 'text-pigment-blue' },
+};
+
+export function Board2DLite({
+  round,
+  eliminatedIds = [],
+  revealedMisses = {},
+  winnerTileId = null,
+  disabled = false,
+  onSelectTile,
+}) {
+  const channels = round?.clue?.channels || [];
+  const tiles = round?.tiles || [];
+  const gridCols = tiles.length === 6 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2';
+
+  return (
+    <div className="space-y-4" data-testid="board-2d-lite">
+      {/* 2D Mixing Vials / Meters */}
+      <div
+        className="grid grid-cols-3 gap-3 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-3 sm:p-4"
+        aria-label="RGB target mixture"
+      >
+        {channels.map((ch) => {
+          const style = CHANNEL_STYLE[ch.channel] || CHANNEL_STYLE.red;
+          const pct = Math.max(0, Math.min(100, Number(ch.percentage) || 0));
+          return (
+            <div key={ch.channel} className="flex flex-col items-center gap-2">
+              <div
+                className="relative h-20 w-8 rounded-full border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card overflow-hidden flex items-end p-1"
+                aria-hidden="true"
+              >
+                <div
+                  className={`w-full rounded-full ${style.bar} transition-[height] duration-300`}
+                  style={{ height: `${Math.max(8, pct)}%` }}
+                />
+              </div>
+              <div className="text-center">
+                <div className={`text-xs font-semibold ${style.text}`}>{style.label}</div>
+                <div className="font-mono text-sm font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
+                  {ch.showPercentage ? `${ch.percentage}%` : `${ch.value}/255`}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Tactile 2D Color Swatch Grid */}
+      <div className={`grid ${gridCols} gap-3 sm:gap-4`} role="group" aria-label="Color tile choices">
+        {tiles.map((tile, idx) => {
+          const isEliminated = eliminatedIds.includes(tile.id);
+          const miss = revealedMisses[tile.id];
+          const isWinner = winnerTileId === tile.id;
+          const exactBg = `rgb(${tile.rgb.r}, ${tile.rgb.g}, ${tile.rgb.b})`;
+          const isDisabled = disabled || isEliminated || Boolean(miss) || Boolean(winnerTileId);
+
+          return (
+            <button
+              key={tile.id}
+              type="button"
+              disabled={isDisabled}
+              onClick={() => onSelectTile?.(tile.id)}
+              data-testid={`tile-card-${idx + 1}`}
+              aria-label={`Tile ${idx + 1}${isWinner ? ' (Winner)' : miss ? ' (Wrong guess)' : isEliminated ? ' (Eliminated)' : ''}`}
+              className={`ct-card-flip group relative flex flex-col rounded-2xl border p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                isWinner
+                  ? 'border-emerald-500 ring-2 ring-emerald-500/30 bg-paper-card dark:bg-graphite-card'
+                  : miss || isEliminated
+                    ? 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface opacity-60 cursor-not-allowed'
+                    : 'border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 shadow-sm'
+              }`}
+            >
+              {miss ? (
+                <div className="flex h-24 sm:h-28 w-full flex-col items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-2 text-center">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-pigment-red mb-1">
+                    <X className="h-3.5 w-3.5" aria-hidden="true" /> Not this one
+                  </span>
+                  <span className="font-mono text-xs font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
+                    R {miss.percentage.r}% · G {miss.percentage.g}% · B {miss.percentage.b}%
+                  </span>
+                  <span className="mt-1 font-mono text-[11px] tabular-nums text-paper-muted dark:text-graphite-muted">
+                    {rgbToHex(tile.rgb)}
+                  </span>
+                </div>
+              ) : (
+                <div
+                  className="relative h-24 sm:h-28 w-full rounded-xl border border-black/10"
+                  style={{ backgroundColor: exactBg }}
+                >
+                  {isWinner && (
+                    <span className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-emerald-600 text-white shadow">
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                  )}
+                  {isEliminated && !miss && (
+                    <span className="absolute inset-0 flex items-center justify-center rounded-xl bg-black/35 text-xs font-semibold text-white">
+                      Eliminated
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div className="mt-2 flex items-center justify-between px-1">
+                <span className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                  Tile {idx + 1}
+                </span>
+                <kbd className="rounded border border-paper-border dark:border-graphite-border px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-paper-muted dark:text-graphite-muted">
+                  {idx + 1}
+                </kbd>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

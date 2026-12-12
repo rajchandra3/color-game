@@ -1,0 +1,82 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  isSoundMuted,
+  playClickSound,
+  playHintSound,
+  playMissSound,
+  playWinSound,
+  resetAudioContextForTest,
+  setSoundMuted,
+} from '../services/sound.js';
+
+function createMockAudioWin() {
+  const store = new Map();
+  const osc = {
+    type: 'sine',
+    frequency: { setValueAtTime: vi.fn() },
+    connect: vi.fn(),
+    start: vi.fn(),
+    stop: vi.fn(),
+  };
+  const gain = {
+    gain: {
+      setValueAtTime: vi.fn(),
+      exponentialRampToValueAtTime: vi.fn(),
+    },
+    connect: vi.fn(),
+  };
+  class MockAudioContext {
+    constructor() {
+      this.state = 'suspended';
+      this.currentTime = 0;
+      this.destination = {};
+    }
+    resume() {
+      return Promise.resolve();
+    }
+    createOscillator() {
+      return osc;
+    }
+    createGain() {
+      return gain;
+    }
+  }
+  return {
+    win: {
+      AudioContext: MockAudioContext,
+      localStorage: {
+        getItem: (k) => (store.has(k) ? store.get(k) : null),
+        setItem: (k, v) => store.set(k, String(v)),
+        removeItem: (k) => store.delete(k),
+      },
+    },
+    osc,
+  };
+}
+
+beforeEach(() => {
+  resetAudioContextForTest();
+});
+
+describe('sound service', () => {
+  it('plays synth tones when unmuted, suppresses when muted, and handles missing AudioContext', () => {
+    expect(playClickSound(null)).toBe(false);
+    expect(playClickSound({})).toBe(false);
+
+    const { win, osc } = createMockAudioWin();
+
+    expect(isSoundMuted(win)).toBe(false);
+    expect(playClickSound(win)).toBe(true);
+    expect(playWinSound(3, win)).toBe(true);
+    expect(playMissSound(win)).toBe(true);
+    expect(playHintSound(win)).toBe(true);
+    expect(osc.start).toHaveBeenCalled();
+
+    setSoundMuted(true, win);
+    expect(isSoundMuted(win)).toBe(true);
+    expect(playClickSound(win)).toBe(false);
+
+    setSoundMuted(false, win);
+    expect(isSoundMuted(win)).toBe(false);
+  });
+});

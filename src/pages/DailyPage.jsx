@@ -1,0 +1,467 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Calendar, Check, Copy, Eye, Layers, Share2, Sparkles } from 'lucide-react';
+import { AppShell } from '../components/AppShell.jsx';
+import { Board2DLite } from '../components/Board2DLite.jsx';
+import { StudioStageSkeleton } from '../components/Skeletons.jsx';
+import { StudioCanvas3D } from '../components/StudioCanvas3D.jsx';
+import { useAuth } from '../hooks/useAuth.js';
+import { useTheme } from '../hooks/useTheme.js';
+import { isWebGLAvailable } from '../scene/ColorStudioScene.js';
+import { unlockActionAds } from '../services/adsManager.js';
+import { trackEvent } from '../services/analytics.js';
+import {
+  getDailyToday,
+  requestColorTileHint,
+  startColorTileRound,
+  submitColorTileGuess,
+} from '../services/api.js';
+import {
+  buildDailyShareText,
+  generateLocalRound,
+  getDailyDayNumber,
+  getIstDateKey,
+  requestLocalHint,
+  submitLocalGuess,
+} from '../services/colorEngine.js';
+import { playClickSound, playHintSound, playMissSound, playWinSound } from '../services/sound.js';
+
+function getLocalDailyStorageKey(dateKey) {
+  return `color_tile_daily_${dateKey}`;
+}
+
+function readLocalDaily(dateKey) {
+  try {
+    const raw = window.localStorage?.getItem(getLocalDailyStorageKey(dateKey));
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveLocalDaily(dateKey, payload) {
+  try {
+    window.localStorage?.setItem(getLocalDailyStorageKey(dateKey), JSON.stringify(payload));
+  } catch {
+    // Ignore storage issues
+  }
+}
+
+export function DailyPage() {
+  const auth = useAuth();
+  const { isDark } = useTheme();
+  const [viewMode, setViewMode] = useState(() =>
+    typeof window !== 'undefined' &&
+    !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches &&
+    isWebGLAvailable()
+      ? '3d'
+      : '2d'
+  );
+  const [dailyMeta, setDailyMeta] = useState(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [round, setRound] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [eliminatedIds, setEliminatedIds] = useState([]);
+  const [revealedMisses, setRevealedMisses] = useState({});
+  const [hintUsed, setHintUsed] = useState(false);
+  const [roundResult, setRoundResult] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const [notice, setNotice] = useState('');
+
+  const loadPuzzle = useCallback(async (index, metaSnapshot) => {
+    setLoading(true);
+    setEliminatedIds([]);
+    setRevealedMisses({});
+    setHintUsed(false);
+    setRoundResult(null);
+    setNotice('');
+
+    try {
+      const serverRound = await startColorTileRound({ mode: 'daily', dailyIndex: index });
+      setRound(serverRound);
+    } catch (err) {
+      if (err?.code === 'DAILY_PUZZLE_ALREADY_PLAYED' || err?.status === 409) {
+        const existing = metaSnapshot?.results?.[index];
+        setRound(null);
+        setRoundResult(
+          existing || { correct: true, gameOver: true, pointsAwarded: 0, alreadyPlayed: true }
+        );
+      } else {
+        const dateKey = metaSnapshot?.date || getIstDateKey();
+        const localRound = generateLocalRound({ mode: 'daily', dailyIndex: index, dateKey });
+        setRound(localRound);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const dateKey = getIstDateKey();
+
+    getDailyToday()
+      .then((data) => {
+        if (!active) return;
+        const normalized = {
+          date: data.date || dateKey,
+          dayNumber: data.dayNumber || getDailyDayNumber(data.date || dateKey),
+          puzzleCount: data.puzzleCount || 5,
+          completedIndices: data.completedIndices || [],
+          results: data.results || [],
+          totalScore: data.totalScore || 0,
+          completed: Boolean(data.completed),
+        };
+        setDailyMeta(normalized);
+        const nextIdx = [0, 1, 2, 3, 4].find((i) => !normalized.completedIndices.includes(i));
+        const startIdx = nextIdx !== undefined ? nextIdx : 0;
+        setActiveIndex(startIdx);
+        if (!normalized.completed) {
+          loadPuzzle(startIdx, normalized);
+        } else {
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        const localSaved = readLocalDaily(dateKey) || {
+          date: dateKey,
+          dayNumber: getDailyDayNumber(dateKey),
+          puzzleCount: 5,
+          completedIndices: [],
+          results: [],
+          totalScore: 0,
+          completed: false,
+        };
+        setDailyMeta(localSaved);
+        const nextIdx = [0, 1, 2, 3, 4].find((i) => !localSaved.completedIndices.includes(i));
+        const startIdx = nextIdx !== undefined ? nextIdx : 0;
+        setActiveIndex(startIdx);
+        if (!localSaved.completed) {
+          loadPuzzle(startIdx, localSaved);
+        } else {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [loadPuzzle]);
+
+  const handleSelectTile = async (tileId) => {
+    if (!round || roundResult || submitting) return;
+    if (eliminatedIds.includes(tileId) || revealedMisses[tileId]) return;
+    setSubmitting(true);
+    playClickSound();
+
+    try {
+      const res = round.isLocal
+        ? submitLocalGuess(round.roundId, tileId, { streak: 0 })
+        : await submitColorTileGuess(round.roundId, { tileId });
+
+      if (!res.gameOver) {
+        playMissSound();
+        setEliminatedIds((prev) => [...prev, tileId]);
+        if (res.guessedTile) {
+          setRevealedMisses((prev) => ({ ...prev, [tileId]: res.guessedTile }));
+        }
+        setNotice(`${res.attemptsRemaining} attempt left.`);
+        return;
+      }
+
+      setRoundResult(res);
+      if (res.correct) playWinSound(activeIndex + 1);
+      else playMissSound();
+
+      setDailyMeta((prev) => {
+        if (!prev) return prev;
+        const nextCompleted = Array.from(new Set([...prev.completedIndices, activeIndex]));
+        const nextResults = [...prev.results];
+        nextResults[activeIndex] = {
+          correct: res.correct,
+          attemptsUsed: res.attemptsUsed,
+          pointsAwarded: res.pointsAwarded || 0,
+          revealedAnswer: res.revealedAnswer,
+        };
+        const nextTotal = nextResults.reduce((acc, r) => acc + (r?.pointsAwarded || 0), 0);
+        const updated = {
+          ...prev,
+          completedIndices: nextCompleted,
+          results: nextResults,
+          totalScore: nextTotal,
+          completed: nextCompleted.length >= 5,
+        };
+        saveLocalDaily(prev.date, updated);
+        if (updated.completed) {
+          unlockActionAds({ trigger: 'daily_completed' });
+          trackEvent('daily_completed', { total_score: nextTotal, day_number: prev.dayNumber });
+        }
+        return updated;
+      });
+    } catch (err) {
+      setNotice(err?.message || 'Could not submit guess');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleHint = async () => {
+    if (!round || roundResult || hintUsed || submitting) return;
+    setSubmitting(true);
+    try {
+      const hintRes = round.isLocal
+        ? requestLocalHint(round.roundId)
+        : await requestColorTileHint(round.roundId, { source: 'free' });
+      playHintSound();
+      setHintUsed(true);
+      if (hintRes.eliminatedTileIds?.length) {
+        setEliminatedIds((prev) => Array.from(new Set([...prev, ...hintRes.eliminatedTileIds])));
+      }
+      if (hintRes.revealedChannel) {
+        setRound((prev) =>
+          prev
+            ? {
+                ...prev,
+                clue: {
+                  ...prev.clue,
+                  channels: prev.clue.channels.map((c) =>
+                    c.channel === hintRes.revealedChannel.channel
+                      ? { ...c, showPercentage: true, percentage: hintRes.revealedChannel.percentage }
+                      : c
+                  ),
+                },
+              }
+            : prev
+        );
+      }
+    } catch (err) {
+      setNotice(err?.message || 'Hint unavailable');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleShare = async () => {
+    if (!dailyMeta) return;
+    const text = buildDailyShareText({
+      dayNumber: dailyMeta.dayNumber,
+      results: dailyMeta.results,
+      totalScore: dailyMeta.totalScore,
+    });
+    try {
+      if (typeof navigator.share === 'function') {
+        await navigator.share({
+          title: `Color Tile Daily #${dailyMeta.dayNumber}`,
+          text,
+        });
+        trackEvent('daily_shared', { method: 'web_share' });
+        return;
+      }
+    } catch {
+      // Fall back to clipboard copy
+    }
+
+    try {
+      await navigator.clipboard?.writeText?.(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+      trackEvent('daily_shared', { method: 'clipboard' });
+    } catch {
+      setNotice(text);
+    }
+  };
+
+  const nextUnplayed = dailyMeta
+    ? [0, 1, 2, 3, 4].find((i) => !dailyMeta.completedIndices.includes(i))
+    : undefined;
+
+  return (
+    <AppShell routeKey="daily" contentGroup="color_tile_daily" auth={auth}>
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
+              <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                Daily #{dailyMeta?.dayNumber || 1} · {dailyMeta?.date || getIstDateKey()} IST
+              </span>
+            </div>
+            <h1 className="font-display text-2xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
+              Daily Color Challenge
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-center">
+              <div className="text-[10px] uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
+                Daily Score
+              </div>
+              <div className="font-mono text-sm font-bold tabular-nums">
+                {dailyMeta?.totalScore || 0}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setViewMode((m) => (m === '3d' ? '2d' : '3d'))}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-2 text-xs font-medium"
+            >
+              {viewMode === '3d' ? <Layers className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              <span>{viewMode === '3d' ? '2D Lite' : '3D Studio'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 5 Deterministic Puzzle Pips */}
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3">
+          {[0, 1, 2, 3, 4].map((idx) => {
+            const res = dailyMeta?.results?.[idx];
+            const isPlayed = dailyMeta?.completedIndices?.includes(idx);
+            const active = activeIndex === idx;
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => {
+                  setActiveIndex(idx);
+                  loadPuzzle(idx, dailyMeta);
+                }}
+                data-testid={`daily-pip-${idx + 1}`}
+                aria-label={`Puzzle ${idx + 1}${isPlayed ? (res?.correct ? ' solved' : ' missed') : ' pending'}`}
+                className={`flex-1 min-w-[54px] rounded-xl border px-3 py-2 text-xs font-semibold tabular-nums transition-colors ${
+                  active
+                    ? 'border-paper-ink dark:border-graphite-ink ring-1 ring-paper-ink/20 dark:ring-graphite-ink/20'
+                    : 'border-paper-border dark:border-graphite-border'
+                } ${
+                  isPlayed
+                    ? res?.correct
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-pigment-red/15 text-pigment-red'
+                    : 'bg-paper-surface dark:bg-graphite-surface'
+                }`}
+              >
+                #{idx + 1}
+              </button>
+            );
+          })}
+        </div>
+
+        {dailyMeta?.completed && !round ? (
+          <div
+            data-testid="daily-summary-card"
+            className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-6 text-center space-y-4"
+          >
+            <h2 className="font-display text-xl font-bold">
+              Daily #{dailyMeta.dayNumber} Complete
+            </h2>
+            <p className="font-mono text-sm text-paper-muted dark:text-graphite-muted">
+              {buildDailyShareText({
+                dayNumber: dailyMeta.dayNumber,
+                results: dailyMeta.results,
+                totalScore: dailyMeta.totalScore,
+              })
+                .split('\n')[1]}
+            </p>
+            <div className="font-mono text-2xl font-bold tabular-nums">
+              {dailyMeta.totalScore} pts
+            </div>
+            <button
+              type="button"
+              onClick={handleShare}
+              data-testid="daily-share-btn"
+              className="inline-flex items-center gap-2 rounded-xl bg-paper-ink dark:bg-graphite-ink px-5 py-2.5 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90"
+            >
+              {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
+              <span>{copied ? 'Copied Grid!' : 'Share Result'}</span>
+            </button>
+          </div>
+        ) : loading ? (
+          <StudioStageSkeleton tileCount={activeIndex === 0 ? 2 : activeIndex <= 2 ? 4 : 6} />
+        ) : round ? (
+          <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between text-xs text-paper-muted dark:text-graphite-muted pb-3 border-b border-paper-border dark:border-graphite-border">
+              <span>
+                Puzzle {activeIndex + 1} of 5 · <strong className="capitalize text-paper-ink dark:text-graphite-ink">{round.difficulty}</strong>
+              </span>
+              {notice && <span className="text-amber-600 dark:text-amber-400">{notice}</span>}
+            </div>
+
+            {viewMode === '3d' ? (
+              <StudioCanvas3D
+                round={round}
+                isDark={isDark}
+                eliminatedIds={eliminatedIds}
+                revealedMisses={revealedMisses}
+                winnerTileId={roundResult?.revealedAnswer?.tileId || null}
+                disabled={submitting || Boolean(roundResult)}
+                onSelectTile={handleSelectTile}
+                onFallback2D={() => setViewMode('2d')}
+              />
+            ) : (
+              <Board2DLite
+                round={round}
+                eliminatedIds={eliminatedIds}
+                revealedMisses={revealedMisses}
+                winnerTileId={roundResult?.revealedAnswer?.tileId || null}
+                disabled={submitting || Boolean(roundResult)}
+                onSelectTile={handleSelectTile}
+              />
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-paper-border dark:border-graphite-border">
+              <button
+                type="button"
+                disabled={Boolean(roundResult) || hintUsed || submitting}
+                onClick={handleHint}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-semibold disabled:opacity-45"
+              >
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{hintUsed ? '50/50 Used' : '50/50 Hint'}</span>
+              </button>
+
+              {roundResult && (
+                <div className="flex items-center gap-2">
+                  {nextUnplayed !== undefined ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveIndex(nextUnplayed);
+                        loadPuzzle(nextUnplayed, dailyMeta);
+                      }}
+                      data-testid="daily-next-puzzle-btn"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
+                    >
+                      Next Puzzle (#{nextUnplayed + 1})
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleShare}
+                      data-testid="daily-share-btn"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
+                    >
+                      {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      <span>{copied ? 'Copied!' : 'Share Daily Grid'}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-6 text-center space-y-3">
+            <p className="text-sm font-semibold">Puzzle #{activeIndex + 1} already completed today.</p>
+            <button
+              type="button"
+              onClick={handleShare}
+              className="inline-flex items-center gap-2 rounded-xl border border-paper-border dark:border-graphite-border px-4 py-2 text-xs font-semibold"
+            >
+              <Share2 className="h-3.5 w-3.5" /> Share Daily Progress
+            </button>
+          </div>
+        )}
+      </section>
+    </AppShell>
+  );
+}

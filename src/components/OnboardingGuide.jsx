@@ -155,7 +155,7 @@ export function OnboardingGuide({
                 type="button"
                 onClick={() => handleStepChange(stepIndex - 1)}
                 data-testid="onboarding-back-btn"
-                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-xs font-semibold"
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-xs font-semibold"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Back</span>
@@ -167,7 +167,7 @@ export function OnboardingGuide({
                 type="button"
                 onClick={handleComplete}
                 data-testid="onboarding-complete-btn"
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
               >
                 <span>Start Playing!</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -178,7 +178,7 @@ export function OnboardingGuide({
                 disabled={nextBlocked}
                 onClick={() => handleStepChange(stepIndex + 1)}
                 data-testid="onboarding-next-btn"
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-1.5 text-xs font-semibold text-paper-card dark:text-graphite-bg disabled:opacity-45 disabled:cursor-not-allowed"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-1.5 text-xs font-semibold text-paper-card dark:text-graphite-bg disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 <span>{nextBlocked ? 'Pick the matching tile' : 'Next'}</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -189,7 +189,7 @@ export function OnboardingGuide({
       }
       testId="onboarding-modal"
       closeButtonTestId="onboarding-close-btn"
-      maxWidthClass="md:w-[min(95vw,540px)]"
+      maxWidthClass="md:w-[min(90vw,420px)]"
     >
       {/* Step Content */}
       <div className="space-y-4">
@@ -346,7 +346,7 @@ export function OnboardingGuide({
 
         {/* Step 3: Modes & Keyboard Shortcuts */}
         {stepIndex === 2 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3">
             <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3.5 space-y-2">
               <div className="flex items-center gap-1.5 text-xs font-bold">
                 <Sparkles className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />

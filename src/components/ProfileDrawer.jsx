@@ -63,7 +63,7 @@ export function ProfileDrawer({
               <button
                 type="button"
                 onClick={onSignIn}
-                className="mt-3 inline-flex items-center gap-2 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
+                className="mt-3 inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
               >
                 <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
                 Sign In to Sync Stats
@@ -112,7 +112,7 @@ export function ProfileDrawer({
               <button
                 type="button"
                 onClick={onSignOut}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1.5 text-xs font-medium text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1.5 text-xs font-medium text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink"
               >
                 <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                 Sign Out

@@ -136,6 +136,7 @@ export function RewardedVideoModal({
       testId="rewarded-video-modal"
       closeButtonTestId="rewarded-video-close-btn"
       backdropDismiss={false}
+      maxWidthClass="md:w-[min(90vw,420px)]"
       headerExtra={
         <button
           type="button"
@@ -145,6 +146,42 @@ export function RewardedVideoModal({
         >
           {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
         </button>
+      }
+      footer={
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {!isDirectVideo ? (
+            <a
+              href={promo.ctaUrl}
+              target="_blank"
+              rel={resolvePromoLinkRel(promo.ctaUrl)}
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border px-3 py-2 text-xs font-semibold hover:border-paper-ink/40"
+            >
+              <span>{promo.ctaLabel}</span>
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+          ) : (
+            <span className="text-xs text-paper-muted dark:text-graphite-muted">
+              Sponsored Video Feed
+            </span>
+          )}
+
+          <button
+            type="button"
+            disabled={!completed}
+            onClick={handleClaim}
+            data-testid="rewarded-video-claim-btn"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-45 disabled:cursor-not-allowed hover:bg-emerald-500 transition-colors"
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>
+              {completed
+                ? copy.rewardLabel
+                : isDirectVideo
+                  ? 'Watching video…'
+                  : `Wait ${secondsLeft}s…`}
+            </span>
+          </button>
+        </div>
       }
     >
       <div className="space-y-4">
@@ -243,41 +280,6 @@ export function RewardedVideoModal({
             className="h-full bg-pigment-green transition-[width] duration-300"
             style={{ width: `${progressPct}%` }}
           />
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {!isDirectVideo ? (
-            <a
-              href={promo.ctaUrl}
-              target="_blank"
-              rel={resolvePromoLinkRel(promo.ctaUrl)}
-              className="inline-flex items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border px-3 py-2 text-xs font-semibold hover:border-paper-ink/40"
-            >
-              <span>{promo.ctaLabel}</span>
-              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </a>
-          ) : (
-            <span className="text-xs text-paper-muted dark:text-graphite-muted">
-              Sponsored Video Feed
-            </span>
-          )}
-
-          <button
-            type="button"
-            disabled={!completed}
-            onClick={handleClaim}
-            data-testid="rewarded-video-claim-btn"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-45 disabled:cursor-not-allowed hover:bg-emerald-500 transition-colors"
-          >
-            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>
-              {completed
-                ? copy.rewardLabel
-                : isDirectVideo
-                  ? 'Watching video…'
-                  : `Wait ${secondsLeft}s…`}
-            </span>
-          </button>
         </div>
       </div>
     </StudioDrawer>

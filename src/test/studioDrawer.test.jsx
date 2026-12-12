@@ -8,9 +8,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('StudioDrawer unified bottom-sheet / slide-in drawer', () => {
-  it('renders nothing when closed and locks body scroll when open', () => {
-    const { rerender, unmount } = render(
+describe('StudioDrawer portal, nested stack, scroll-gesture lock, and responsive sheet', () => {
+  it('renders nothing when closed, portals into document.body, wraps title in h2, and locks body scroll when open', () => {
+    const { container, rerender, unmount } = render(
       <StudioDrawer open={false} onClose={vi.fn()} title="Test Drawer" testId="sample-drawer">
         <div>Body</div>
       </StudioDrawer>
@@ -32,11 +32,23 @@ describe('StudioDrawer unified bottom-sheet / slide-in drawer', () => {
       </StudioDrawer>
     );
 
+    const backdrop = screen.getByTestId('sample-drawer-backdrop');
+    expect(backdrop.parentElement).toBe(document.body);
+    expect(container.querySelector('[data-testid="sample-drawer"]')).toBeNull();
+    expect(backdrop.style.zIndex).toBe('70');
+
     const drawer = screen.getByTestId('sample-drawer');
     expect(drawer).toHaveAttribute('role', 'dialog');
     expect(drawer).toHaveAttribute('aria-modal', 'true');
     expect(drawer).toHaveAttribute('data-drawer', 'true');
-    expect(screen.getByText('Test Drawer')).toBeInTheDocument();
+
+    const heading = document.getElementById('sample-drawer-title');
+    expect(heading?.tagName).toBe('H2');
+    expect(heading).toHaveTextContent('Test Drawer');
+
+    const bodyEl = screen.getByTestId('sample-drawer-body');
+    expect(bodyEl).toHaveClass('ct-drawer-body', 'px-5', 'py-4', 'overflow-y-auto');
+
     expect(screen.getByTestId('drawer-extra')).toBeInTheDocument();
     expect(screen.getByTestId('drawer-footer')).toBeInTheDocument();
     expect(document.body.style.overflow).toBe('hidden');
@@ -45,13 +57,14 @@ describe('StudioDrawer unified bottom-sheet / slide-in drawer', () => {
     expect(document.body.style.overflow).toBe('');
   });
 
-  it('supports close button, Escape key, and backdrop dismiss toggle', () => {
+  it('wraps node titles in h2 and supports close button, Escape key, and backdrop dismiss toggle', () => {
     const onClose = vi.fn();
     const { rerender } = render(
       <StudioDrawer
         open={true}
         onClose={onClose}
         title={<span>Custom Title Node</span>}
+        titleId="node-drawer-title"
         testId="sample-drawer"
         closeButtonTestId="sample-close"
         backdropDismiss={true}
@@ -59,6 +72,8 @@ describe('StudioDrawer unified bottom-sheet / slide-in drawer', () => {
         <div>Body</div>
       </StudioDrawer>
     );
+
+    expect(document.getElementById('node-drawer-title')?.tagName).toBe('H2');
 
     // Click inside drawer panel -> does not trigger backdrop dismiss
     fireEvent.click(screen.getByTestId('sample-drawer'));
@@ -93,7 +108,7 @@ describe('StudioDrawer unified bottom-sheet / slide-in drawer', () => {
     expect(onClose).toHaveBeenCalledTimes(3);
   });
 
-  it('supports mobile swipe-down drag on handle, header, and top of body while ignoring upward/short drags and scrolled body', () => {
+  it('locks body gesture to scroll when scrolling up or horizontally first, while allowing downward drag from scrollTop === 0 and chrome handle/header drags', () => {
     const onClose = vi.fn();
     render(
       <StudioDrawer open={true} onClose={onClose} title="Swipe Drawer" testId="sample-drawer">
@@ -103,9 +118,10 @@ describe('StudioDrawer unified bottom-sheet / slide-in drawer', () => {
 
     const handle = screen.getByTestId('drawer-drag-handle');
     const drawer = screen.getByTestId('sample-drawer');
-
-    // Short slow drag < 80px should snap back without closing
+    const bodyScrollContainer = screen.getByTestId('sample-drawer-body');
     const nowSpy = vi.spyOn(Date, 'now');
+
+    // Short slow drag < 80px on handle snaps back without closing
     nowSpy.mockReturnValue(1000);
     fireEvent.touchStart(handle, { touches: [{ clientY: 100 }] });
     nowSpy.mockReturnValue(1500);
@@ -115,14 +131,14 @@ describe('StudioDrawer unified bottom-sheet / slide-in drawer', () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(drawer.style.transform).toBe('');
 
-    // Upward drag resets dragY to 0 and does not close
+    // Upward drag on handle resets dragY and does not close
     nowSpy.mockReturnValue(2000);
     fireEvent.touchStart(handle, { touches: [{ clientY: 200 }] });
     fireEvent.touchMove(handle, { touches: [{ clientY: 160 }] });
     expect(drawer.style.transform).toBe('');
     fireEvent.touchCancel(handle);
 
-    // Drag >= 80px via touch closes drawer
+    // Drag >= 80px via touch on handle closes drawer
     nowSpy.mockReturnValue(3000);
     fireEvent.touchStart(handle, { touches: [{ clientY: 100 }] });
     nowSpy.mockReturnValue(3250);
@@ -130,7 +146,7 @@ describe('StudioDrawer unified bottom-sheet / slide-in drawer', () => {
     fireEvent.touchEnd(handle);
     expect(onClose).toHaveBeenCalledTimes(1);
 
-    // Fast flick > 24px via mouse pointer events also closes drawer
+    // Fast flick > 24px via mouse pointer events on handle closes drawer
     nowSpy.mockReturnValue(4000);
     fireEvent(
       handle,
@@ -153,25 +169,49 @@ describe('StudioDrawer unified bottom-sheet / slide-in drawer', () => {
     );
     expect(onClose).toHaveBeenCalledTimes(2);
 
-    // Body drag works when scrollTop === 0, skipped when scrollTop > 0
-    const bodyInner = screen.getByTestId('drawer-body-inner');
-    const bodyScrollContainer = bodyInner.parentElement;
-    Object.defineProperty(bodyScrollContainer, 'scrollTop', { value: 40, writable: true });
+    // Scroll-first gesture lock on body: upward move (-12px) locks mode='scroll', then +120px downward does NOT close
+    Object.defineProperty(bodyScrollContainer, 'scrollTop', { value: 0, writable: true });
     nowSpy.mockReturnValue(5000);
-    fireEvent.touchStart(bodyScrollContainer, { touches: [{ clientY: 100 }] });
-    fireEvent.touchMove(bodyScrollContainer, { touches: [{ clientY: 220 }] });
+    fireEvent.touchStart(bodyScrollContainer, { touches: [{ clientX: 150, clientY: 200 }] });
+    nowSpy.mockReturnValue(5060);
+    fireEvent.touchMove(bodyScrollContainer, { touches: [{ clientX: 150, clientY: 188 }] });
+    nowSpy.mockReturnValue(5140);
+    fireEvent.touchMove(bodyScrollContainer, { touches: [{ clientX: 150, clientY: 320 }] });
     fireEvent.touchEnd(bodyScrollContainer);
     expect(onClose).toHaveBeenCalledTimes(2);
 
-    Object.defineProperty(bodyScrollContainer, 'scrollTop', { value: 0, writable: true });
+    // Horizontal move on body locks mode='scroll' and does NOT close
+    nowSpy.mockReturnValue(5300);
+    fireEvent.touchStart(bodyScrollContainer, { touches: [{ clientX: 150, clientY: 200 }] });
+    fireEvent.touchMove(bodyScrollContainer, { touches: [{ clientX: 190, clientY: 202 }] });
+    fireEvent.touchMove(bodyScrollContainer, { touches: [{ clientX: 190, clientY: 340 }] });
+    fireEvent.touchEnd(bodyScrollContainer);
+    expect(onClose).toHaveBeenCalledTimes(2);
+
+    // Body drag skipped when scrollTop > 0
+    bodyScrollContainer.scrollTop = 40;
+    nowSpy.mockReturnValue(5500);
+    fireEvent.touchStart(bodyScrollContainer, { touches: [{ clientX: 150, clientY: 100 }] });
+    fireEvent.touchMove(bodyScrollContainer, { touches: [{ clientX: 150, clientY: 220 }] });
+    fireEvent.touchEnd(bodyScrollContainer);
+    expect(onClose).toHaveBeenCalledTimes(2);
+
+    // Downward body drag from scrollTop === 0 (>= 10px threshold + >= 80px pull -> +110px) closes drawer
+    bodyScrollContainer.scrollTop = 0;
     nowSpy.mockReturnValue(6000);
-    fireEvent.touchStart(bodyScrollContainer, { touches: [{ clientY: 100 }] });
+    fireEvent.touchStart(bodyScrollContainer, { touches: [{ clientX: 150, clientY: 100 }] });
     nowSpy.mockReturnValue(6200);
-    fireEvent.touchMove(bodyScrollContainer, { touches: [{ clientY: 200 }] });
+    fireEvent.touchMove(bodyScrollContainer, { touches: [{ clientX: 150, clientY: 210 }] });
     fireEvent.touchEnd(bodyScrollContainer);
     expect(onClose).toHaveBeenCalledTimes(3);
 
-    // Touch starting on close button should be ignored by drag handler
+    // Cancel body touch resets dragY cleanly
+    fireEvent.touchStart(bodyScrollContainer, { touches: [{ clientX: 150, clientY: 100 }] });
+    fireEvent.touchMove(bodyScrollContainer, { touches: [{ clientX: 150, clientY: 130 }] });
+    fireEvent.touchCancel(bodyScrollContainer);
+    expect(drawer.style.transform).toBe('');
+
+    // Touch starting on close button is ignored
     const closeBtn = screen.getByTestId('drawer-close-btn');
     fireEvent.touchStart(closeBtn, { touches: [{ clientY: 100 }] });
     fireEvent.touchMove(closeBtn, { touches: [{ clientY: 220 }] });
@@ -186,5 +226,62 @@ describe('StudioDrawer unified bottom-sheet / slide-in drawer', () => {
     fireEvent.touchMove(headerTitle, { touches: [{ clientY: 200 }] });
     fireEvent.touchEnd(headerTitle);
     expect(onClose).toHaveBeenCalledTimes(4);
+  });
+
+  it('manages nested drawer stack: incremental z-index, Escape closes topmost only, and restores overflow only when last closes', () => {
+    const onCloseOuter = vi.fn();
+    const onCloseInner = vi.fn();
+
+    document.body.style.overflow = 'auto';
+
+    const { rerender } = render(
+      <>
+        <StudioDrawer open={true} onClose={onCloseOuter} title="Outer" testId="outer-drawer">
+          <div>Outer Body</div>
+        </StudioDrawer>
+        <StudioDrawer open={true} onClose={onCloseInner} title="Inner" testId="inner-drawer">
+          <div>Inner Body</div>
+        </StudioDrawer>
+      </>
+    );
+
+    expect(screen.getByTestId('outer-drawer-backdrop').style.zIndex).toBe('70');
+    expect(screen.getByTestId('inner-drawer-backdrop').style.zIndex).toBe('80');
+    expect(document.body.style.overflow).toBe('hidden');
+
+    // Escape closes ONLY topmost (inner) drawer
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onCloseInner).toHaveBeenCalledTimes(1);
+    expect(onCloseOuter).not.toHaveBeenCalled();
+
+    // Closing inner while outer stays open preserves body.style.overflow = 'hidden'
+    rerender(
+      <>
+        <StudioDrawer open={true} onClose={onCloseOuter} title="Outer" testId="outer-drawer">
+          <div>Outer Body</div>
+        </StudioDrawer>
+        <StudioDrawer open={false} onClose={onCloseInner} title="Inner" testId="inner-drawer">
+          <div>Inner Body</div>
+        </StudioDrawer>
+      </>
+    );
+    expect(document.body.style.overflow).toBe('hidden');
+
+    // Escape now closes outer
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onCloseOuter).toHaveBeenCalledTimes(1);
+
+    // Closing last drawer restores saved body overflow ('auto')
+    rerender(
+      <>
+        <StudioDrawer open={false} onClose={onCloseOuter} title="Outer" testId="outer-drawer">
+          <div>Outer Body</div>
+        </StudioDrawer>
+        <StudioDrawer open={false} onClose={onCloseInner} title="Inner" testId="inner-drawer">
+          <div>Inner Body</div>
+        </StudioDrawer>
+      </>
+    );
+    expect(document.body.style.overflow).toBe('auto');
   });
 });

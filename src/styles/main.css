@@ -249,6 +249,26 @@ ins.adsbygoogle iframe {
   }
 }
 
+.ct-drawer-panel {
+  max-height: 85vh;
+  max-height: 85dvh;
+}
+
+@media (min-width: 768px) {
+  .ct-drawer-panel {
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100vh;
+    max-height: 100dvh;
+  }
+}
+
+.ct-drawer-body {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
 @keyframes ct-drawer-up {
   from {
     opacity: 0.6;

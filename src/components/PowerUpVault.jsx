@@ -239,10 +239,10 @@ export function PowerUpVaultModal({ open = false, onClose, bestStreak = 0 }) {
         titleId="powerup-vault-title"
         testId="powerup-vault-modal"
         closeButtonTestId="close-vault-btn"
-        maxWidthClass="md:w-[min(95vw,600px)]"
+        maxWidthClass="md:w-[min(90vw,440px)]"
       >
         <div className="space-y-5">
-          <p className="-mt-1 text-[11px] text-paper-muted dark:text-graphite-muted">
+          <p className="text-xs text-paper-muted dark:text-graphite-muted">
             Opt-in rewarded showcases only · {remainingVideos}/{vault.dailyVideoCap || 10} video claims left today
           </p>
           {/* Live Inventory Strip */}
@@ -315,24 +315,22 @@ export function PowerUpVaultModal({ open = false, onClose, bestStreak = 0 }) {
 
           {/* Mystery Crate 3-Slot Spinner */}
           <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="font-display text-sm font-bold">Mystery Reward Crate</h2>
-                <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                  Watch a short showcase to spin for Hints, Streak Shields, or 2x Surges.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={busy || remainingVideos <= 0}
-                onClick={() => handleWatchAndClaim('mystery_crate')}
-                data-testid="vault-mystery-crate-btn"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg disabled:opacity-45"
-              >
-                <Film className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{remainingVideos > 0 ? 'Watch Video → Open Crate' : 'Daily Cap Reached'}</span>
-              </button>
+            <div>
+              <h2 className="font-display text-sm font-bold">Mystery Reward Crate</h2>
+              <p className="text-xs text-paper-muted dark:text-graphite-muted">
+                Watch a short showcase to spin for Hints, Streak Shields, or 2x Surges.
+              </p>
             </div>
+            <button
+              type="button"
+              disabled={busy || remainingVideos <= 0}
+              onClick={() => handleWatchAndClaim('mystery_crate')}
+              data-testid="vault-mystery-crate-btn"
+              className="inline-flex w-full min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg disabled:opacity-45"
+            >
+              <Film className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{remainingVideos > 0 ? 'Watch Video → Open Crate' : 'Daily Cap Reached'}</span>
+            </button>
 
             <div className="grid grid-cols-3 gap-2" data-testid="crate-prize-spinner">
               {CRATE_REWARD_OPTIONS.slice(0, 3).map((opt) => {
@@ -363,7 +361,7 @@ export function PowerUpVaultModal({ open = false, onClose, bestStreak = 0 }) {
           {/* Direct Video Pickers */}
           <div className="space-y-2">
             <h2 className="font-display text-sm font-bold">Direct Power-Up Video Pickers</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 gap-2">
               {DIRECT_PICKERS.map((picker) => {
                 const Icon = picker.icon;
                 return (
@@ -373,15 +371,17 @@ export function PowerUpVaultModal({ open = false, onClose, bestStreak = 0 }) {
                     disabled={busy || remainingVideos <= 0}
                     onClick={() => handleWatchAndClaim(picker.rewardType)}
                     data-testid={`vault-picker-${picker.rewardType}`}
-                    className="flex flex-col items-start gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-3 text-left hover:border-paper-ink/40 disabled:opacity-45 transition-colors"
+                    className="flex min-h-[52px] items-center justify-between gap-3 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2.5 text-left hover:border-paper-ink/40 disabled:opacity-45 transition-colors"
                   >
-                    <div className="flex items-center gap-1.5 text-xs font-bold">
-                      <Icon className={`h-4 w-4 ${picker.accent}`} aria-hidden="true" />
-                      <span>{picker.title}</span>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Icon className={`h-4 w-4 shrink-0 ${picker.accent}`} aria-hidden="true" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-paper-ink dark:text-graphite-ink">{picker.title}</div>
+                        <div className="text-[11px] text-paper-muted dark:text-graphite-muted truncate">{picker.subtitle}</div>
+                      </div>
                     </div>
-                    <span className="text-[11px] text-paper-muted dark:text-graphite-muted">{picker.subtitle}</span>
-                    <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-paper-ink dark:text-graphite-ink">
-                      <Film className="h-3 w-3" aria-hidden="true" /> Watch Video
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 text-[11px] font-semibold text-paper-ink dark:text-graphite-ink">
+                      <Film className="h-3 w-3" aria-hidden="true" /> Watch
                     </span>
                   </button>
                 );

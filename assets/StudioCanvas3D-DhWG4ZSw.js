@@ -1,4 +1,4 @@
-import{c as f,r as s,j as r}from"./useAuth-xsjHruRt.js";import{i as E,C}from"./ColorStudioScene-D7kAymJt.js";import{B as L}from"./Board2DLite-CTomSV4w.js";/**
+import{c as f,r as s,j as r}from"./useAuth-xsjHruRt.js";import{i as E,C}from"./ColorStudioScene-BdpJ3ee2.js";import{B as L}from"./Board2DLite-C7BEC2Bn.js";/**
  * @license lucide-react v0.475.0 - ISC
  *
  * This source code is licensed under the ISC license.

@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Gift, Moon, Sun, User, Volume2, VolumeX } from 'lucide-react';
+import { Gift, HelpCircle, Moon, Sun, User, Volume2, VolumeX } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme.js';
 import { AD_SLOTS, initAds } from '../services/adsManager.js';
 import { initAnalytics, startSessionMilestones, trackEvent } from '../services/analytics.js';
 import { configureH5Ads, initH5AdsPlacement } from '../services/h5Ads.js';
+import { shouldAutoShowOnboarding } from '../services/onboarding.js';
 import { loadVault, readLocalVault } from '../services/rewardsVault.js';
 import { isSoundMuted, setSoundMuted } from '../services/sound.js';
+import { OnboardingGuide } from './OnboardingGuide.jsx';
 import { PowerUpVaultModal, VaultRailCard } from './PowerUpVault.jsx';
 import { ProfileDrawer } from './ProfileDrawer.jsx';
 import { PromoCard } from './PromoCard.jsx';
@@ -29,10 +31,12 @@ export function AppShell({
   const [muted, setMuted] = useState(() => isSoundMuted());
   const [profileOpen, setProfileOpen] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [onboardingSource, setOnboardingSource] = useState('manual');
   const [vault, setVault] = useState(() => readLocalVault());
 
   useEffect(() => {
-    initAnalytics({ contentGroup, appVersion: '2.3.0' });
+    initAnalytics({ contentGroup, appVersion: '2.4.0' });
     initAds({ trigger: 'boot' });
     initH5AdsPlacement();
     const stopMilestones = startSessionMilestones();
@@ -41,21 +45,36 @@ export function AppShell({
       if (e?.detail) setVault(e.detail);
     };
     const onOpenVault = () => setVaultOpen(true);
+    const onOpenOnboarding = () => {
+      setOnboardingSource('manual');
+      setOnboardingOpen(true);
+    };
     window.addEventListener('ct-vault-change', onVaultChange);
     window.addEventListener('ct-open-vault', onOpenVault);
+    window.addEventListener('ct-open-onboarding', onOpenOnboarding);
     loadVault({ syncRemote: true, bestStreak: localSessionStats?.streak || 0 })
       .then(setVault)
       .catch(() => {});
+
+    let onboardingTimer = null;
+    if (shouldAutoShowOnboarding({ routeKey })) {
+      onboardingTimer = window.setTimeout(() => {
+        setOnboardingSource('auto');
+        setOnboardingOpen(true);
+      }, 350);
+    }
 
     if ('serviceWorker' in navigator && window.location.hostname === 'color-tile.rajchandra.me') {
       navigator.serviceWorker.register('/serviceWorker.js').catch(() => {});
     }
     return () => {
       stopMilestones();
+      if (onboardingTimer !== null) window.clearTimeout(onboardingTimer);
       window.removeEventListener('ct-vault-change', onVaultChange);
       window.removeEventListener('ct-open-vault', onOpenVault);
+      window.removeEventListener('ct-open-onboarding', onOpenOnboarding);
     };
-  }, [contentGroup]);
+  }, [contentGroup, routeKey]);
 
   const handleToggleMute = () => {
     const next = !muted;
@@ -71,72 +90,88 @@ export function AppShell({
 
   return (
     <div className="min-h-dvh flex flex-col bg-paper-bg text-paper-ink dark:bg-graphite-bg dark:text-graphite-ink">
-      {/* Studio Top Bar: single-row mobile header + horizontally scrollable >=44px mode tabs */}
+      {/* Studio Top Bar: single-row responsive header + >=44px mode tabs */}
       <header className="border-b border-paper-border dark:border-graphite-border bg-paper-surface/95 dark:bg-graphite-surface/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1520px] flex-col gap-2 px-3 py-2.5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <a
-              href="/"
-              className="flex min-h-[44px] items-center gap-2 font-display text-base font-bold tracking-tight text-paper-ink dark:text-graphite-ink shrink-0"
+        <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-y-2 gap-x-2 px-3 py-2.5 sm:px-6 lg:flex-nowrap">
+          <a
+            href="/"
+            className="order-1 flex min-h-[40px] items-center gap-1.5 sm:gap-2 font-display text-sm sm:text-base font-bold tracking-tight text-paper-ink dark:text-graphite-ink shrink-0"
+          >
+            <span className="grid grid-cols-3 gap-0.5 rounded-md border border-paper-border dark:border-graphite-border p-1" aria-hidden="true">
+              <span className="h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-sm bg-pigment-red" />
+              <span className="h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-sm bg-pigment-green" />
+              <span className="h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-sm bg-pigment-blue" />
+            </span>
+            <span>Color Tile</span>
+            <span className="hidden sm:inline-flex rounded border border-paper-border dark:border-graphite-border px-1.5 py-0.5 font-mono text-[10px] font-medium text-paper-muted dark:text-graphite-muted">
+              3D
+            </span>
+          </a>
+
+          <div className="order-2 lg:order-3 flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setOnboardingSource('manual');
+                setOnboardingOpen(true);
+              }}
+              data-testid="onboarding-guide-btn"
+              aria-label="Open Lumi Interactive Guide"
+              className="inline-flex h-9 w-8 sm:w-auto sm:px-2.5 items-center justify-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-xs font-semibold text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink transition-colors"
             >
-              <span className="grid grid-cols-3 gap-0.5 rounded-md border border-paper-border dark:border-graphite-border p-1" aria-hidden="true">
-                <span className="h-2.5 w-2.5 rounded-sm bg-pigment-red" />
-                <span className="h-2.5 w-2.5 rounded-sm bg-pigment-green" />
-                <span className="h-2.5 w-2.5 rounded-sm bg-pigment-blue" />
+              <HelpCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Guide</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setVaultOpen(true)}
+              data-testid="header-vault-btn"
+              aria-label="Open Power-Up Vault"
+              className="inline-flex h-9 items-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/10 px-1.5 sm:px-2.5 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition-colors shrink-0"
+            >
+              <Gift className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Vault</span>
+              <span className="rounded-full bg-paper-card dark:bg-graphite-card px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-paper-ink dark:text-graphite-ink">
+                {(vault.hints || 0) + (vault.shields || 0) + (vault.boosters || 0)}
               </span>
-              <span>Color Tile</span>
-              <span className="rounded border border-paper-border dark:border-graphite-border px-1.5 py-0.5 font-mono text-[10px] font-medium text-paper-muted dark:text-graphite-muted">
-                3D
-              </span>
-            </a>
+            </button>
 
-            <div className="flex items-center gap-1.5 lg:hidden">
-              <button
-                type="button"
-                onClick={() => setVaultOpen(true)}
-                aria-label="Open Power-Up Vault"
-                data-testid="mobile-header-vault-btn"
-                className="inline-flex h-11 items-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 text-xs font-semibold text-amber-700 dark:text-amber-300"
-              >
-                <Gift className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="font-mono tabular-nums">
-                  {(vault.hints || 0) + (vault.shields || 0) + (vault.boosters || 0)}
-                </span>
-              </button>
+            <button
+              type="button"
+              onClick={handleToggleMute}
+              aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
+              aria-pressed={muted}
+              data-testid="sound-toggle-btn"
+              className="inline-flex h-9 w-8 sm:w-9 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink transition-colors"
+            >
+              {muted ? <VolumeX className="h-4 w-4" aria-hidden="true" /> : <Volume2 className="h-4 w-4" aria-hidden="true" />}
+            </button>
 
-              <button
-                type="button"
-                onClick={handleToggleMute}
-                aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
-                aria-pressed={muted}
-                className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink"
-              >
-                {muted ? <VolumeX className="h-4 w-4" aria-hidden="true" /> : <Volume2 className="h-4 w-4" aria-hidden="true" />}
-              </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Switch to Warm Paper light theme' : 'Switch to Graphite dark theme'}
+              data-testid="theme-toggle-btn"
+              className="inline-flex h-9 w-8 sm:w-9 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink transition-colors"
+            >
+              {isDark ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+            </button>
 
-              <button
-                type="button"
-                onClick={toggleTheme}
-                aria-label={isDark ? 'Switch to Warm Paper light theme' : 'Switch to Graphite dark theme'}
-                className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink"
-              >
-                {isDark ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setProfileOpen(true)}
-                className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink"
-              >
-                <User className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{auth?.isAuthenticated ? 'Profile' : 'Sign In'}</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setProfileOpen(true)}
+              data-testid="profile-drawer-btn"
+              className="inline-flex h-9 items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 sm:px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors shrink-0 whitespace-nowrap"
+            >
+              <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{auth?.isAuthenticated ? 'Profile' : 'Sign In'}</span>
+            </button>
           </div>
 
           <nav
             aria-label="Primary navigation"
-            className="w-full overflow-x-auto scroll-px-3 lg:w-auto"
+            className="order-3 w-full overflow-x-auto scroll-px-3 lg:order-2 lg:w-auto"
             style={{ scrollSnapType: 'inline proximity' }}
           >
             <ul className="flex flex-nowrap items-center gap-1">
@@ -160,53 +195,6 @@ export function AppShell({
               })}
             </ul>
           </nav>
-
-          <div className="hidden lg:flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setVaultOpen(true)}
-              data-testid="header-vault-btn"
-              aria-label="Open Power-Up Vault"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition-colors"
-            >
-              <Gift className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Vault</span>
-              <span className="rounded-full bg-paper-card dark:bg-graphite-card px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-paper-ink dark:text-graphite-ink">
-                {(vault.hints || 0) + (vault.shields || 0) + (vault.boosters || 0)}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleToggleMute}
-              aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
-              aria-pressed={muted}
-              data-testid="sound-toggle-btn"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink transition-colors"
-            >
-              {muted ? <VolumeX className="h-4 w-4" aria-hidden="true" /> : <Volume2 className="h-4 w-4" aria-hidden="true" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={isDark ? 'Switch to Warm Paper light theme' : 'Switch to Graphite dark theme'}
-              data-testid="theme-toggle-btn"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink transition-colors"
-            >
-              {isDark ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setProfileOpen(true)}
-              data-testid="profile-drawer-btn"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
-            >
-              <User className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{auth?.isAuthenticated ? 'Profile' : 'Sign In'}</span>
-            </button>
-          </div>
         </div>
       </header>
 
@@ -366,7 +354,7 @@ export function AppShell({
           <div className="flex items-center gap-3 font-mono tabular-nums">
             <a href="/how-to-play/" className="hover:underline">Color Lab</a>
             <a href="/leaderboard/" className="hover:underline">Leaderboard</a>
-            <span>v2.3.0</span>
+            <span>v2.4.0</span>
           </div>
         </div>
       </footer>
@@ -385,6 +373,13 @@ export function AppShell({
         open={vaultOpen}
         onClose={() => setVaultOpen(false)}
         bestStreak={localSessionStats?.streak || 0}
+      />
+
+      <OnboardingGuide
+        open={onboardingOpen}
+        routeKey={routeKey}
+        source={onboardingSource}
+        onClose={() => setOnboardingOpen(false)}
       />
     </div>
   );

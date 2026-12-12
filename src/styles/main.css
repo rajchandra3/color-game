@@ -258,6 +258,49 @@ ins.adsbygoogle iframe {
   .ct-drop-down {
     animation: ct-drop-down 950ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
+  .ct-lumi-bob {
+    animation: ct-lumi-bob 3.2s ease-in-out infinite;
+  }
+  .ct-lumi-cheer {
+    animation: ct-lumi-cheer 620ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .ct-lumi-oops {
+    animation: ct-loss-shake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+  }
+  .ct-lumi-blink {
+    transform-origin: center;
+    animation: ct-lumi-blink 4.5s ease-in-out infinite;
+  }
+}
+
+@keyframes ct-lumi-bob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes ct-lumi-cheer {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  40% {
+    transform: translateY(-8px) scale(1.08);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ct-lumi-blink {
+  0%, 92%, 100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.12);
+  }
 }
 
 @keyframes ct-float-up {

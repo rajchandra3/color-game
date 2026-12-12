@@ -134,9 +134,19 @@ export function BlitzPage() {
     const onKeyDown = (e) => {
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (document.querySelector('dialog[open]')) return;
+
       if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
         setFocusMode((p) => !p);
+      } else if (phaseRef.current !== 'playing' && (e.key === 'n' || e.key === 'N')) {
+        e.preventDefault();
+        startBlitz();
+      } else if (phaseRef.current !== 'playing' && (e.key === 'Enter' || e.key === ' ')) {
+        const isEnabledInteractive = (tag === 'BUTTON' && !e.target?.disabled) || tag === 'A';
+        if (isEnabledInteractive) return;
+        e.preventDefault();
+        startBlitz();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -317,6 +327,9 @@ export function BlitzPage() {
             >
               <Play className="h-4 w-4" aria-hidden="true" />
               <span>Start 60s Blitz</span>
+              <kbd className="hidden sm:inline-block rounded border border-current/25 px-1.5 py-0.5 font-mono text-[10px] leading-none">
+                N
+              </kbd>
             </button>
           </div>
         )}
@@ -419,6 +432,9 @@ export function BlitzPage() {
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Play Blitz Again</span>
+                <kbd className="hidden sm:inline-block rounded border border-current/25 px-1.5 py-0.5 font-mono text-[10px] leading-none">
+                  N
+                </kbd>
               </button>
             </div>
           </div>

@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import {
   LeaderboardSkeleton,
@@ -10,6 +10,11 @@ import {
 import { ClassicPage } from '../pages/ClassicPage.jsx';
 import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
 import { useTheme } from '../hooks/useTheme.js';
+import { markOnboardingSeen } from '../services/onboarding.js';
+
+beforeEach(() => {
+  markOnboardingSeen();
+});
 
 function ThemeSiblingProbe() {
   const { isDark, toggleTheme } = useTheme();

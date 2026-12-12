@@ -1,11 +1,17 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BlitzPage } from '../pages/BlitzPage.jsx';
 import { ClassicPage } from '../pages/ClassicPage.jsx';
 import { DailyPage } from '../pages/DailyPage.jsx';
 import { HowToPlayPage } from '../pages/HowToPlayPage.jsx';
 import { LeaderboardPage } from '../pages/LeaderboardPage.jsx';
+import { markOnboardingSeen } from '../services/onboarding.js';
+
+beforeEach(() => {
+  window.localStorage?.clear?.();
+  markOnboardingSeen();
+});
 
 describe('Multi-page routes smoke & interactive flows', () => {
   it('renders DailyPage offline fallback and copies Wordle-style share text', async () => {
@@ -407,6 +413,77 @@ describe('Multi-page routes smoke & interactive flows', () => {
     expect(winPopup).toHaveClass('ct-float-pop');
     expect(winPopup).toHaveTextContent('+50 pts');
     expect(screen.getByLabelText('Tile 1 (Winner)')).toBeInTheDocument();
+
+    vi.unstubAllGlobals();
+  });
+
+  it('advances Next Round with N, Space, and Enter keys on ClassicPage (even after clicking tile) and N on Daily/Blitz', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+
+    // ClassicPage: Space and N advance Next Round cleanly
+    const { unmount: unmountClassic } = render(<ClassicPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
+    });
+
+    const tile1 = screen.getByTestId('tile-card-1');
+    tile1.focus();
+    fireEvent.click(tile1);
+    await waitFor(() => {
+      expect(screen.getByTestId('next-round-btn')).toBeInTheDocument();
+    });
+
+    // Space advances cleanly because active tile button is blurred on round completion
+    expect(document.activeElement).not.toBe(tile1);
+    fireEvent.keyDown(window, { key: ' ' });
+    await waitFor(() => {
+      expect(screen.queryByTestId('next-round-btn')).not.toBeInTheDocument();
+    });
+
+    // Enter advances when focus is not on an enabled button
+    fireEvent.click(screen.getByTestId('tile-card-1'));
+    await waitFor(() => {
+      expect(screen.getByTestId('next-round-btn')).toBeInTheDocument();
+    });
+    fireEvent.keyDown(window, { key: 'Enter' });
+    await waitFor(() => {
+      expect(screen.queryByTestId('next-round-btn')).not.toBeInTheDocument();
+    });
+
+    // Next round via N key even while an enabled button holds focus
+    fireEvent.click(screen.getByTestId('tile-card-1'));
+    await waitFor(() => {
+      expect(screen.getByTestId('next-round-btn')).toBeInTheDocument();
+    });
+    const nextBtn = screen.getByTestId('next-round-btn');
+    fireEvent.keyDown(nextBtn, { key: 'n' });
+    await waitFor(() => {
+      expect(screen.queryByTestId('next-round-btn')).not.toBeInTheDocument();
+    });
+    unmountClassic();
+
+    // DailyPage: N advances to Next Puzzle
+    const { unmount: unmountDaily } = render(<DailyPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('tile-card-1'));
+    await waitFor(() => {
+      expect(screen.getByTestId('daily-next-puzzle-btn')).toBeInTheDocument();
+    });
+    fireEvent.keyDown(window, { key: 'N' });
+    await waitFor(() => {
+      expect(screen.getByText(/Puzzle 2 of 5/i)).toBeInTheDocument();
+    });
+    unmountDaily();
+
+    // BlitzPage: N starts Blitz from idle
+    render(<BlitzPage />);
+    expect(screen.getByTestId('start-blitz-btn')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'n' });
+    await waitFor(() => {
+      expect(screen.getByTestId('board-2d-lite')).toBeInTheDocument();
+    });
 
     vi.unstubAllGlobals();
   });

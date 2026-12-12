@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { Play } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
+import { LumiMascot } from '../components/LumiMascot.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { isWebGLAvailable } from '../scene/ColorStudioScene.js';
@@ -117,13 +119,27 @@ export function HowToPlayPage() {
   return (
     <AppShell routeKey="how-to-play" contentGroup="color_tile_guide" auth={auth}>
       <section className="space-y-6">
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
-            Interactive 3D RGB Color Mixing Lab
-          </h1>
-          <p className="mt-1 text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
-            Unlike paint (subtractive), screens mix Red, Green, and Blue light additively. Slide the channels below to see how percentages create every tile.
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4">
+          <div className="flex items-center gap-3">
+            <LumiMascot mood="wave" size={54} />
+            <div>
+              <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
+                Interactive 3D RGB Color Mixing Lab
+              </h1>
+              <p className="mt-0.5 text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
+                Unlike paint (subtractive), screens mix Red, Green, and Blue light additively. Slide the channels below to see how percentages create every tile.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('ct-open-onboarding'))}
+            data-testid="replay-lumi-tour-btn"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 shrink-0"
+          >
+            <Play className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Replay Lumi&apos;s Interactive Tour</span>
+          </button>
         </div>
 
         {/* Interactive Lab */}

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Eye, Gift, Layers, Minimize2, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { Eye, Gift, HelpCircle, Layers, Minimize2, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { trackEvent } from '../services/analytics.js';
 import { DIFFICULTIES } from '../services/colorEngine.js';
 import { readLocalVault } from '../services/rewardsVault.js';
@@ -152,6 +152,16 @@ export function FocusArenaOverlay({
           <span className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 font-mono text-xs font-semibold tabular-nums">
             {streak}🔥 · {multiplier}x
           </span>
+
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('ct-open-onboarding'))}
+            data-testid="focus-guide-btn"
+            aria-label="Open Lumi Guide"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card"
+          >
+            <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
 
           <button
             type="button"

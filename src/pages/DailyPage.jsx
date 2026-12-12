@@ -225,6 +225,9 @@ export function DailyPage() {
       }
 
       setRoundResult(res);
+      if (typeof document !== 'undefined' && document.activeElement?.tagName === 'BUTTON') {
+        document.activeElement.blur();
+      }
       if (res.correct) {
         playWinSound(activeIndex + 1);
         setPopupBanner({
@@ -387,6 +390,28 @@ export function DailyPage() {
   const nextUnplayed = dailyMeta
     ? [0, 1, 2, 3, 4].find((i) => !dailyMeta.completedIndices.includes(i))
     : undefined;
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (document.querySelector('dialog[open]')) return;
+
+      if ((e.key === 'n' || e.key === 'N') && roundResult && nextUnplayed !== undefined) {
+        e.preventDefault();
+        setActiveIndex(nextUnplayed);
+        loadPuzzle(nextUnplayed, dailyMeta);
+      } else if ((e.key === 'Enter' || e.key === ' ') && roundResult && nextUnplayed !== undefined) {
+        const isEnabledInteractive = (tag === 'BUTTON' && !e.target?.disabled) || tag === 'A';
+        if (isEnabledInteractive) return;
+        e.preventDefault();
+        setActiveIndex(nextUnplayed);
+        loadPuzzle(nextUnplayed, dailyMeta);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [roundResult, nextUnplayed, dailyMeta, loadPuzzle]);
   const attemptsUsed = Object.keys(revealedMisses).length;
   const dailyOutcome = roundResult
     ? roundResult.correct
@@ -495,7 +520,10 @@ export function DailyPage() {
               data-testid="daily-next-puzzle-btn"
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
             >
-              Next Puzzle (#{nextUnplayed + 1})
+              <span>Next Puzzle (#{nextUnplayed + 1})</span>
+              <kbd className="hidden sm:inline-block rounded border border-current/25 px-1.5 py-0.5 font-mono text-[10px] leading-none">
+                N
+              </kbd>
             </button>
           ) : (
             <button

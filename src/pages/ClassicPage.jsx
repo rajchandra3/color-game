@@ -220,6 +220,9 @@ export function ClassicPage() {
         }
 
         setResult(res);
+        if (typeof document !== 'undefined' && document.activeElement?.tagName === 'BUTTON') {
+          document.activeElement.blur();
+        }
         const nextCount = roundsCompleted + 1;
         setRoundsCompleted(nextCount);
         if (nextCount === 1) trackCgpaFunnelFirstRound({ mode: 'classic' });
@@ -441,8 +444,12 @@ export function ClassicPage() {
       } else if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
         handleToggleFocus();
+      } else if ((e.key === 'n' || e.key === 'N') && result) {
+        e.preventDefault();
+        startRound(difficulty);
       } else if ((e.key === 'Enter' || e.key === ' ') && result) {
-        if (tag === 'BUTTON') return;
+        const isEnabledInteractive = (tag === 'BUTTON' && !e.target?.disabled) || tag === 'A';
+        if (isEnabledInteractive) return;
         e.preventDefault();
         startRound(difficulty);
       }
@@ -626,12 +633,15 @@ export function ClassicPage() {
             className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
           >
             <span>Next Round</span>
+            <kbd className="hidden sm:inline-block rounded border border-current/25 px-1.5 py-0.5 font-mono text-[10px] leading-none">
+              N
+            </kbd>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
       ) : (
         <span className="hidden sm:inline text-xs text-paper-muted dark:text-graphite-muted">
-          Keys <kbd className="font-mono">1-{round?.tiles?.length || 2}</kbd> · <kbd className="font-mono">H</kbd> hint · <kbd className="font-mono">F</kbd> focus
+          Keys <kbd className="font-mono">1-{round?.tiles?.length || 2}</kbd> · <kbd className="font-mono">H</kbd> hint · <kbd className="font-mono">F</kbd> focus · <kbd className="font-mono">N</kbd>/<kbd className="font-mono">Space</kbd> next
         </span>
       )}
     </div>

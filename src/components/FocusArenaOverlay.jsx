@@ -1,0 +1,206 @@
+import React, { useEffect, useRef } from 'react';
+import { Eye, Layers, Minimize2, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { trackEvent } from '../services/analytics.js';
+import { DIFFICULTIES } from '../services/colorEngine.js';
+
+const FOCUS_MODES = [
+  { key: 'classic', label: 'Classic', href: '/?focus=1' },
+  { key: 'daily', label: 'Daily', href: '/daily/?focus=1' },
+  { key: 'blitz', label: 'Blitz', href: '/blitz/?focus=1' },
+];
+
+export function FocusArenaOverlay({
+  open = false,
+  activeMode = 'classic',
+  difficulty,
+  onDifficultyChange,
+  score = 0,
+  streak = 0,
+  multiplier = '1.0',
+  timeLeft = null,
+  viewMode,
+  onToggleViewMode,
+  muted = false,
+  onToggleMute,
+  hintUsed = false,
+  canHint = false,
+  onHint,
+  onExit,
+  bottomBar = null,
+  children,
+}) {
+  const containerRef = useRef(null);
+  const enteredAtRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    enteredAtRef.current = Date.now();
+    trackEvent('focus_mode_entered', { mode: activeMode });
+
+    const el = containerRef.current;
+    if (el && typeof el.requestFullscreen === 'function' && !document.fullscreenElement) {
+      el.requestFullscreen().catch(() => {});
+    }
+
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
+        e.preventDefault();
+        onExit?.();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+        document.exitFullscreen().catch(() => {});
+      }
+      if (enteredAtRef.current) {
+        const durationSec = Math.max(1, Math.round((Date.now() - enteredAtRef.current) / 1000));
+        trackEvent('focus_mode_exited', { mode: activeMode, duration_sec: durationSec });
+      }
+    };
+  }, [open, activeMode]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      ref={containerRef}
+      data-testid="focus-arena-overlay"
+      role="region"
+      aria-label="Full-screen Focus Arena"
+      className="fixed inset-0 z-50 flex flex-col h-dvh w-screen bg-paper-bg text-paper-ink dark:bg-graphite-bg dark:text-graphite-ink overflow-hidden"
+    >
+      {/* Floating Translucent Top HUD */}
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/90 dark:bg-graphite-surface/90 backdrop-blur px-3 py-2 sm:px-5">
+        <div className="flex items-center gap-2 overflow-x-auto">
+          <div
+            className="inline-flex rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-0.5"
+            role="navigation"
+            aria-label="Focus mode switcher"
+          >
+            {FOCUS_MODES.map((m) => {
+              const active = m.key === activeMode;
+              return (
+                <a
+                  key={m.key}
+                  href={m.href}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => {
+                    if (!active) {
+                      trackEvent('mode_switched', {
+                        from_mode: activeMode,
+                        to_mode: m.key,
+                        via: 'focus_hud',
+                      });
+                    }
+                  }}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    active
+                      ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
+                      : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
+                  }`}
+                >
+                  {m.label}
+                </a>
+              );
+            })}
+          </div>
+
+          {activeMode === 'classic' && difficulty && onDifficultyChange && (
+            <div className="hidden sm:flex items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-0.5">
+              {Object.values(DIFFICULTIES).map((d) => (
+                <button
+                  key={d.key}
+                  type="button"
+                  onClick={() => onDifficultyChange(d.key)}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                    difficulty === d.key
+                      ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
+                      : 'text-paper-muted dark:text-graphite-muted'
+                  }`}
+                >
+                  {d.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Center/Right HUD Metrics & Controls */}
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          {timeLeft !== null && (
+            <span className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 font-mono text-xs font-bold tabular-nums">
+              {timeLeft}s
+            </span>
+          )}
+          <span className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 font-mono text-xs font-bold tabular-nums">
+            {score} pts
+          </span>
+          <span className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 font-mono text-xs font-semibold tabular-nums">
+            {streak}🔥 · {multiplier}x
+          </span>
+
+          {canHint && (
+            <button
+              type="button"
+              disabled={hintUsed}
+              onClick={onHint}
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 text-xs font-semibold disabled:opacity-45"
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{hintUsed ? 'Used' : 'Hint'}</span>
+            </button>
+          )}
+
+          {onToggleViewMode && (
+            <button
+              type="button"
+              onClick={onToggleViewMode}
+              aria-label="Toggle 3D or 2D mode"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 text-xs font-medium"
+            >
+              {viewMode === '3d' ? <Layers className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              <span className="hidden md:inline">{viewMode === '3d' ? '2D' : '3D'}</span>
+            </button>
+          )}
+
+          {onToggleMute && (
+            <button
+              type="button"
+              onClick={onToggleMute}
+              aria-label={muted ? 'Unmute' : 'Mute'}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card"
+            >
+              {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onExit}
+            data-testid="exit-focus-mode-btn"
+            aria-label="Exit Focus Mode"
+            className="inline-flex h-8 items-center gap-1 rounded-lg bg-paper-ink dark:bg-graphite-ink px-3 text-xs font-semibold text-paper-card dark:text-graphite-bg"
+          >
+            <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Exit</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Full-bleed responsive stage */}
+      <main className="flex-1 min-h-0 flex flex-col p-3 sm:p-5 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-[1100px] flex-1 min-h-0 flex-col justify-between gap-3">
+          {children}
+          {bottomBar && (
+            <div className="shrink-0 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur px-4 py-3">
+              {bottomBar}
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

@@ -36,6 +36,7 @@ export default defineConfig({
         'src/services/colorEngine.js',
         'src/services/adsManager.js',
         'src/services/h5Ads.js',
+        'src/services/rewardedVideo.js',
         'src/services/promos.js',
         'src/services/analytics.js',
         'src/services/api.js',

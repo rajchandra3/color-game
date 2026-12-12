@@ -4,6 +4,7 @@ import { AppShell } from '../components/AppShell.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { isWebGLAvailable } from '../scene/ColorStudioScene.js';
+import { trackEvent } from '../services/analytics.js';
 import { rgbToHex, rgbToPercentage } from '../services/colorEngine.js';
 
 const PRESETS = [
@@ -157,7 +158,11 @@ export function HowToPlayPage() {
                     min={0}
                     max={255}
                     value={rgb[ch.key]}
-                    onChange={(e) => setRgb((prev) => ({ ...prev, [ch.key]: Number(e.target.value) }))}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setRgb((prev) => ({ ...prev, [ch.key]: val }));
+                      trackEvent('color_lab_slider_used', { channel: ch.key, value: val });
+                    }}
                     aria-label={ch.label}
                     className={`w-full cursor-pointer ${ch.accent}`}
                   />

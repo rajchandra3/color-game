@@ -13,24 +13,29 @@ import {
 
 function createAdDom({ width = 1440, hostname = 'color-tile.rajchandra.me', search = '' } = {}) {
   document.body.innerHTML = `
-    <div id="rail" class="ad-slot" data-ad-managed="true" data-ad-load="eager" data-ad-location="desktop-right-rail" data-ad-slot="${AD_SLOTS.desktopRail}" data-ad-min-width="1200" data-ad-format="vertical">
+    <div id="rail" class="ad-slot" data-ad-managed="true" data-ad-load="eager" data-ad-location="desktop-right-rail" data-ad-slot="${AD_SLOTS.desktopRail}" data-ad-min-width="1280" data-ad-format="vertical">
       <div class="ad-frame"></div>
     </div>
     <div id="horiz" class="ad-slot" data-ad-managed="true" data-ad-load="eager" data-ad-location="below-stage-horizontal" data-ad-slot-desktop="${AD_SLOTS.horizontal}" data-ad-slot-mobile="9999999" data-ad-format-desktop="horizontal" data-ad-format-mobile="auto">
       <div class="ad-frame"></div>
     </div>
-    <div id="mobile-action" class="ad-slot" data-ad-managed="true" data-ad-load="action" data-ad-location="mobile-post-run" data-ad-slot="${AD_SLOTS.horizontal}" data-ad-max-width="1199" data-ad-format="horizontal">
+    <div id="lazy-footer" class="ad-slot" data-ad-managed="true" data-ad-load="lazy" data-ad-location="footer-lazy-horizontal" data-ad-slot="${AD_SLOTS.horizontal}" data-ad-format="horizontal">
+      <div class="ad-frame"></div>
+    </div>
+    <div id="mobile-action" class="ad-slot" data-ad-managed="true" data-ad-load="action" data-ad-location="mobile-post-run" data-ad-slot="${AD_SLOTS.horizontal}" data-ad-max-width="1279" data-ad-format="horizontal">
       <div class="ad-frame"></div>
     </div>
   `;
 
   const rail = document.getElementById('rail');
   const horiz = document.getElementById('horiz');
+  const lazyFooter = document.getElementById('lazy-footer');
   const mobileAction = document.getElementById('mobile-action');
 
-  Object.defineProperty(rail, 'offsetWidth', { configurable: true, value: width >= 1200 ? 300 : 0 });
+  Object.defineProperty(rail, 'offsetWidth', { configurable: true, value: width >= 1280 ? 300 : 0 });
   Object.defineProperty(horiz, 'offsetWidth', { configurable: true, value: 640 });
-  Object.defineProperty(mobileAction, 'offsetWidth', { configurable: true, value: width < 1200 ? 340 : 0 });
+  Object.defineProperty(lazyFooter, 'offsetWidth', { configurable: true, value: 640 });
+  Object.defineProperty(mobileAction, 'offsetWidth', { configurable: true, value: width < 1280 ? 340 : 0 });
 
   const win = {
     innerWidth: width,
@@ -44,13 +49,14 @@ function createAdDom({ width = 1440, hostname = 'color-tile.rajchandra.me', sear
     clearTimeout: vi.fn(),
   };
 
-  return { rail, horiz, mobileAction, win };
+  return { rail, horiz, lazyFooter, mobileAction, win };
 }
 
 describe('adsManager', () => {
   it('computes viewport buckets, slot resolution, format resolution, and preview mode', () => {
     expect(getViewportBucket(1440)).toBe('desktop');
-    expect(getViewportBucket(1200)).toBe('desktop');
+    expect(getViewportBucket(1280)).toBe('desktop');
+    expect(getViewportBucket(1200)).toBe('tablet');
     expect(getViewportBucket(900)).toBe('tablet');
     expect(getViewportBucket(375)).toBe('mobile');
     expect(isPreviewMode('?ads=preview')).toBe(true);
@@ -65,12 +71,27 @@ describe('adsManager', () => {
     expect(resolveAdFormat(null, 1440)).toBe('auto');
   });
 
-  it('enforces desktop >= 1200px visibility guard and WeakSet idempotency', () => {
-    const { rail, horiz, win } = createAdDom({ width: 1440 });
+  it('enforces desktop >= 1280px visibility guard, lazy IntersectionObserver, and WeakSet idempotency', () => {
+    const { rail, horiz, lazyFooter, win } = createAdDom({ width: 1440 });
+    let lazyCb = null;
+    win.IntersectionObserver = class {
+      constructor(cb) {
+        lazyCb = cb;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+
     const res = initAds({ doc: document, win });
     expect(res.mountedCount).toBe(2);
+    expect(res.lazyCount).toBe(1);
     expect(res.slots).toEqual([AD_SLOTS.desktopRail, AD_SLOTS.horizontal]);
     expect(win.adsbygoogle).toHaveLength(2);
+
+    // Trigger lazy slot intersection
+    lazyCb([{ isIntersecting: true, target: lazyFooter }]);
+    expect(win.adsbygoogle).toHaveLength(3);
 
     const railIns = rail.querySelector('ins.adsbygoogle');
     expect(railIns.getAttribute('data-ad-client')).toBe(AD_CLIENT);
@@ -79,7 +100,7 @@ describe('adsManager', () => {
     // WeakSet idempotency: second mount does NOT re-push
     const second = mountAdSlot(horiz, { doc: document, win });
     expect(second.reused).toBe(true);
-    expect(win.adsbygoogle).toHaveLength(2);
+    expect(win.adsbygoogle).toHaveLength(3);
 
     expect(mountAdSlot(null, { doc: document, win }).activated).toBe(false);
     expect(initAds({ doc: null, win }).mountedCount).toBe(0);
@@ -93,7 +114,7 @@ describe('adsManager', () => {
     expect(rail.hidden).toBe(true);
     expect(mobileAction.hidden).toBe(true);
     expect(res.actionCount).toBe(1);
-    expect(res.mountedCount).toBe(1);
+    expect(res.mountedCount).toBe(2);
 
     const horizIns = document.querySelector('#horiz ins.adsbygoogle');
     expect(horizIns.getAttribute('data-adtest')).toBe('on');
@@ -158,6 +179,19 @@ describe('adsManager', () => {
     ioCallback([{ isIntersecting: true, intersectionRatio: 0.8 }]);
     ioCallback([{ isIntersecting: false, intersectionRatio: 0 }]);
     expect(win.clearTimeout).toHaveBeenCalledWith(99);
+
+    // Trigger immediate timeout callback to cover viewable tracking
+    win.setTimeout = vi.fn((cb) => {
+      cb();
+      return 100;
+    });
+    ioCallback([{ isIntersecting: true, intersectionRatio: 0.8 }]);
+
+    // Fallback: lazy slots mount eagerly when IntersectionObserver is unavailable
+    const { lazyFooter, win: noIoWin } = createAdDom({ width: 1440 });
+    const noIoRes = initAds({ doc: document, win: noIoWin });
+    expect(noIoRes.lazyCount).toBe(0);
+    expect(lazyFooter.querySelector('ins.adsbygoogle')).toBeTruthy();
 
     // Script error blocks subsequent slot
     const script = document.querySelector('script[src*="adsbygoogle.js"]');

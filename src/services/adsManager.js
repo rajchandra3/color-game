@@ -10,9 +10,10 @@ export const AD_SLOTS = Object.freeze({
   horizontal: '5996761391',
 });
 
-export const DESKTOP_BREAKPOINT = 1200;
+export const DESKTOP_BREAKPOINT = 1280;
 
 const mountedSlots = new WeakSet();
+const lazyObservers = new WeakMap();
 const scriptLoadStates = new WeakMap();
 const scriptErrorListeners = new WeakMap();
 
@@ -302,13 +303,21 @@ export function initAds({
   doc = typeof document !== 'undefined' ? document : null,
   win = typeof window !== 'undefined' ? window : null,
 } = {}) {
-  if (!doc || !win) return { preview: false, mountedCount: 0, actionCount: 0, slots: [] };
+  if (!doc || !win) return { preview: false, mountedCount: 0, lazyCount: 0, actionCount: 0, slots: [] };
 
   const preview = isPreviewMode(win?.location?.search || '');
   const viewportWidth = Number(win?.innerWidth || doc?.documentElement?.clientWidth || 0);
+
+  const priorObserver = lazyObservers.get(doc);
+  if (priorObserver) {
+    priorObserver.disconnect();
+    lazyObservers.delete(doc);
+  }
+
   const candidates = Array.from(doc.querySelectorAll?.('.ad-slot[data-ad-managed="true"]') || []);
 
   const slots = [];
+  const lazyQueue = [];
   let actionCount = 0;
 
   for (const slotEl of candidates) {
@@ -325,15 +334,56 @@ export function initAds({
       continue;
     }
 
+    if (loadMode === 'lazy' && !preview) {
+      slotEl.hidden = false;
+      if (typeof slotEl.offsetWidth === 'number' && slotEl.offsetWidth <= 0) {
+        slotEl.hidden = true;
+        continue;
+      }
+      if (!mountedSlots.has(slotEl)) {
+        slotEl.classList?.add('is-loading');
+      }
+      lazyQueue.push(slotEl);
+      continue;
+    }
+
     const res = mountAdSlot(slotEl, { trigger: preview ? 'preview' : trigger, doc, win });
     if (res.activated) {
       slots.push(res.slot);
     }
   }
 
+  let lazyCount = 0;
+  if (lazyQueue.length > 0 && typeof win?.IntersectionObserver === 'function') {
+    const observer = new win.IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry?.isIntersecting) continue;
+          const target = entry.target;
+          observer.unobserve?.(target);
+          mountAdSlot(target, { trigger: 'scroll_lazy', doc, win });
+        }
+      },
+      { rootMargin: '250px 0px' }
+    );
+    lazyObservers.set(doc, observer);
+    for (const slotEl of lazyQueue) {
+      observer.observe(slotEl);
+      lazyCount += 1;
+    }
+  } else {
+    for (const slotEl of lazyQueue) {
+      const res = mountAdSlot(slotEl, { trigger, doc, win });
+      if (res.activated) {
+        slots.push(res.slot);
+      }
+    }
+  }
+
   return {
     preview,
     mountedCount: slots.length,
+    lazyCount,
     actionCount,
     slots,
   };

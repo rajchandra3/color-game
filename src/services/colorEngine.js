@@ -223,6 +223,9 @@ export function generateLocalRound({
     maxAttempts: cfg.maxAttempts,
     attemptsUsed: 0,
     hintUsed: false,
+    hintSource: 'free',
+    doublePoints: false,
+    rewardClaimed: false,
     completed: false,
     eliminatedTileIds: [],
     correctTileId,
@@ -246,7 +249,7 @@ export function generateLocalRound({
   };
 }
 
-export function requestLocalHint(roundId) {
+export function requestLocalHint(roundId, { source = 'free' } = {}) {
   const round = localRounds.get(roundId);
   if (!round) {
     const err = new Error('Round not found');
@@ -265,6 +268,7 @@ export function requestLocalHint(roundId) {
   }
 
   round.hintUsed = true;
+  round.hintSource = source;
 
   if (round.tiles.length <= 2) {
     const hidden = round.clue.channels.find((c) => !c.showPercentage) || round.clue.channels[0];
@@ -292,20 +296,57 @@ export function requestLocalHint(roundId) {
   };
 }
 
+export function claimLocalReward(roundId, { rewardType = 'double_points', streak = 0 } = {}) {
+  if (rewardType === 'streak_revive') {
+    if (streak < 3) {
+      const err = new Error('Streak must be at least 3 to revive');
+      err.code = 'STREAK_TOO_LOW';
+      throw err;
+    }
+    return { granted: true, rewardType, restoredStreak: streak };
+  }
+  const round = localRounds.get(roundId);
+  if (!round) {
+    const err = new Error('Round not found');
+    err.code = 'ROUND_NOT_FOUND';
+    throw err;
+  }
+  if (round.completed) {
+    const err = new Error('Round already completed');
+    err.code = 'ROUND_ALREADY_COMPLETED';
+    throw err;
+  }
+  if (round.rewardClaimed) {
+    const err = new Error('Reward already claimed');
+    err.code = 'REWARD_ALREADY_CLAIMED';
+    throw err;
+  }
+  round.rewardClaimed = true;
+  round.doublePoints = true;
+  return { granted: true, rewardType: 'double_points', doublePoints: true };
+}
+
 export function computeLocalPoints({
   difficulty = 'easy',
   attemptsUsed = 1,
   elapsedMs = 2000,
   streak = 1,
   hintUsed = false,
+  hintSource = 'free',
+  doublePoints = false,
 }) {
   const cfg = DIFFICULTIES[difficulty] || DIFFICULTIES.easy;
   const attemptMult = attemptsUsed <= 1 ? 1.0 : 0.6;
   const clampedMs = Math.max(500, Math.min(5000, elapsedMs));
   const speedBonus = Math.round(((5000 - clampedMs) / 4500) * 25);
   const streakMult = Math.min(2.0, 1 + Math.max(0, streak - 1) * 0.1);
-  const hintMult = hintUsed ? 0.7 : 1.0;
-  return Math.max(5, Math.round((cfg.basePoints * attemptMult + speedBonus) * streakMult * hintMult));
+  const waivePenalty = hintSource === 'rewarded_ad' || hintSource === 'rewarded_video';
+  const hintMult = hintUsed && !waivePenalty ? 0.7 : 1.0;
+  const doubleMult = doublePoints ? 2 : 1;
+  return Math.max(
+    5,
+    Math.round((cfg.basePoints * attemptMult + speedBonus) * streakMult * hintMult * doubleMult)
+  );
 }
 
 export function submitLocalGuess(roundId, tileId, { streak = 0, now = Date.now() } = {}) {
@@ -354,6 +395,8 @@ export function submitLocalGuess(roundId, tileId, { streak = 0, now = Date.now()
         elapsedMs: now - round.issuedAt,
         streak: nextStreak,
         hintUsed: round.hintUsed,
+        hintSource: round.hintSource,
+        doublePoints: round.doublePoints,
       })
     : 0;
 

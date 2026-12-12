@@ -3,6 +3,7 @@ import {
   ApiError,
   apiRequest,
   buildLoginUrl,
+  claimColorTileReward,
   getDailyToday,
   getIdentityMe,
   getLeaderboard,
@@ -80,7 +81,8 @@ describe('api client', () => {
     const opts = { fetchImpl: fetchMock, baseUrl: 'https://api.rajchandra.me' };
 
     await startColorTileRound({ mode: 'daily', dailyIndex: 2 }, opts);
-    await requestColorTileHint('r1', { source: 'free' }, opts);
+    await requestColorTileHint('r1', { source: 'rewarded_video' }, opts);
+    await claimColorTileReward('r1', { rewardType: 'double_points', provider: 'house_showcase' }, opts);
     await submitColorTileGuess('r1', { tileId: 'tile-1' }, opts);
     await getDailyToday(opts);
     await getMyStats(opts);
@@ -90,6 +92,7 @@ describe('api client', () => {
     expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
       'https://api.rajchandra.me/color-tile/rounds/start',
       'https://api.rajchandra.me/color-tile/rounds/r1/hint',
+      'https://api.rajchandra.me/color-tile/rounds/r1/reward',
       'https://api.rajchandra.me/color-tile/rounds/r1/guess',
       'https://api.rajchandra.me/color-tile/daily/today',
       'https://api.rajchandra.me/color-tile/stats/me',

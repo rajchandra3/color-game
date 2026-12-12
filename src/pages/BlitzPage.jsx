@@ -1,20 +1,25 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Flame, Play, RotateCcw, Timer, Zap } from 'lucide-react';
+import { Flame, Maximize2, Play, RotateCcw, Timer, Zap } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
+import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { unlockActionAds } from '../services/adsManager.js';
-import { trackEvent } from '../services/analytics.js';
+import { trackCgpaFunnelEngaged, trackCgpaFunnelFirstRound, trackEvent } from '../services/analytics.js';
 import { startColorTileRound, submitColorTileGuess } from '../services/api.js';
 import { generateLocalRound, submitLocalGuess } from '../services/colorEngine.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
-import { playClickSound, playMissSound, playWinSound } from '../services/sound.js';
+import { isSoundMuted, playClickSound, playMissSound, playWinSound, setSoundMuted } from '../services/sound.js';
 
 const BLITZ_DURATION_SEC = 60;
 
 export function BlitzPage() {
   const auth = useAuth();
   const [phase, setPhase] = useState('idle'); // 'idle' | 'playing' | 'summary'
+  const [focusMode, setFocusMode] = useState(() =>
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('focus') === '1' : false
+  );
+  const [muted, setMuted] = useState(() => isSoundMuted());
   const [timeLeft, setTimeLeft] = useState(BLITZ_DURATION_SEC);
   const [round, setRound] = useState(null);
   const [score, setScore] = useState(0);
@@ -27,20 +32,51 @@ export function BlitzPage() {
 
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
+  const prefetchedRef = useRef(null);
 
-  const dealNextRound = useCallback(async (currentStreak) => {
-    const difficulty = currentStreak >= 6 ? 'hard' : currentStreak >= 2 ? 'medium' : 'easy';
-    try {
-      const apiRound = await startColorTileRound({ mode: 'blitz', difficulty });
-      if (phaseRef.current === 'playing') setRound(apiRound);
-    } catch {
-      const local = generateLocalRound({ mode: 'blitz', difficulty });
-      if (phaseRef.current === 'playing') setRound(local);
-    }
+  const queueNextBlitzPrefetch = useCallback((nextStreak) => {
+    const difficulty = nextStreak >= 6 ? 'hard' : nextStreak >= 2 ? 'medium' : 'easy';
+    prefetchedRef.current = {
+      difficulty,
+      promise: startColorTileRound({ mode: 'blitz', difficulty }).catch(() =>
+        generateLocalRound({ mode: 'blitz', difficulty })
+      ),
+    };
   }, []);
+
+  const dealNextRound = useCallback(
+    async (currentStreak) => {
+      const difficulty = currentStreak >= 6 ? 'hard' : currentStreak >= 2 ? 'medium' : 'easy';
+      const cached = prefetchedRef.current;
+      if (cached && cached.difficulty === difficulty) {
+        prefetchedRef.current = null;
+        const prefetched = await cached.promise;
+        if (phaseRef.current === 'playing') {
+          setRound(prefetched);
+          queueNextBlitzPrefetch(currentStreak);
+        }
+        return;
+      }
+      try {
+        const apiRound = await startColorTileRound({ mode: 'blitz', difficulty });
+        if (phaseRef.current === 'playing') {
+          setRound(apiRound);
+          queueNextBlitzPrefetch(currentStreak);
+        }
+      } catch {
+        const local = generateLocalRound({ mode: 'blitz', difficulty });
+        if (phaseRef.current === 'playing') {
+          setRound(local);
+          queueNextBlitzPrefetch(currentStreak);
+        }
+      }
+    },
+    [queueNextBlitzPrefetch]
+  );
 
   const startBlitz = async () => {
     playClickSound();
+    prefetchedRef.current = null;
     setScore(0);
     setStreak(0);
     setBestStreak(0);
@@ -64,6 +100,7 @@ export function BlitzPage() {
           phaseRef.current = 'summary';
           unlockActionAds({ trigger: 'blitz_completed' });
           requestInterRunBreak();
+          window.dispatchEvent(new CustomEvent('ct-round-completed', { detail: { mode: 'blitz' } }));
           return 0;
         }
         return prev - 1;
@@ -71,6 +108,19 @@ export function BlitzPage() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [phase]);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
+        setFocusMode((p) => !p);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     if (phase === 'summary') {
@@ -91,16 +141,19 @@ export function BlitzPage() {
         ? submitLocalGuess(round.roundId, tileId, { streak })
         : await submitColorTileGuess(round.roundId, { tileId });
 
+      const nextCount = roundsPlayed + 1;
+      setRoundsPlayed(nextCount);
+      if (nextCount === 1) trackCgpaFunnelFirstRound({ mode: 'blitz' });
+      if (nextCount >= 2) trackCgpaFunnelEngaged({ trigger: 'blitz_rounds' });
+
       if (!res.gameOver) {
         playMissSound();
-        setRoundsPlayed((p) => p + 1);
         setStreak(0);
         setBonusFlash('Miss! Next round…');
         await dealNextRound(0);
         return;
       }
 
-      setRoundsPlayed((p) => p + 1);
       if (res.correct) {
         const nextStreak = streak + 1;
         playWinSound(nextStreak);
@@ -133,6 +186,7 @@ export function BlitzPage() {
   };
 
   const accuracy = roundsPlayed > 0 ? Math.round((roundsWon / roundsPlayed) * 100) : 0;
+  const multiplier = Math.min(2.0, 1 + Math.max(0, streak) * 0.1).toFixed(1);
 
   return (
     <AppShell
@@ -144,7 +198,7 @@ export function BlitzPage() {
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="font-display text-2xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
+            <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
               60s Blitz Time Attack
             </h1>
             <p className="text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
@@ -152,7 +206,7 @@ export function BlitzPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-center">
               <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
                 <Timer className="h-3 w-3" aria-hidden="true" /> Clock
@@ -182,11 +236,23 @@ export function BlitzPage() {
               </div>
               <div className="font-mono text-base font-bold tabular-nums">{streak}</div>
             </div>
+
+            {phase === 'playing' && (
+              <button
+                type="button"
+                onClick={() => setFocusMode(true)}
+                data-testid="focus-mode-btn"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
+              >
+                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Focus</span>
+              </button>
+            )}
           </div>
         </div>
 
         {phase === 'idle' && (
-          <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-8 text-center space-y-4">
+          <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-6 sm:p-8 text-center space-y-4">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-paper-surface dark:bg-graphite-surface border border-paper-border dark:border-graphite-border">
               <Zap className="h-6 w-6 text-amber-500" aria-hidden="true" />
             </div>
@@ -198,7 +264,7 @@ export function BlitzPage() {
               type="button"
               onClick={startBlitz}
               data-testid="start-blitz-btn"
-              className="inline-flex items-center gap-2 rounded-xl bg-paper-ink dark:bg-graphite-ink px-6 py-3 text-sm font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90"
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-paper-ink dark:bg-graphite-ink px-6 py-3 text-sm font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90"
             >
               <Play className="h-4 w-4" aria-hidden="true" />
               <span>Start 60s Blitz</span>
@@ -206,8 +272,8 @@ export function BlitzPage() {
           </div>
         )}
 
-        {phase === 'playing' && round && (
-          <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-6 space-y-4">
+        {phase === 'playing' && round && !focusMode && (
+          <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
             <div className="flex items-center justify-between text-xs pb-2 border-b border-paper-border dark:border-graphite-border">
               <span className="font-semibold capitalize">{round.difficulty} · {round.tiles.length} tiles</span>
               {bonusFlash && (
@@ -261,7 +327,7 @@ export function BlitzPage() {
               <button
                 type="button"
                 onClick={startBlitz}
-                className="inline-flex items-center gap-2 rounded-xl bg-paper-ink dark:bg-graphite-ink px-5 py-2.5 text-xs font-semibold text-paper-card dark:text-graphite-bg"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-paper-ink dark:bg-graphite-ink px-5 py-2.5 text-xs font-semibold text-paper-card dark:text-graphite-bg"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Play Blitz Again</span>
@@ -270,6 +336,32 @@ export function BlitzPage() {
           </div>
         )}
       </section>
+
+      <FocusArenaOverlay
+        open={focusMode && phase === 'playing' && Boolean(round)}
+        activeMode="blitz"
+        score={score}
+        streak={streak}
+        multiplier={multiplier}
+        timeLeft={timeLeft}
+        muted={muted}
+        onToggleMute={() => {
+          const next = !muted;
+          setSoundMuted(next);
+          setMuted(next);
+        }}
+        canHint={false}
+        onExit={() => setFocusMode(false)}
+        bottomBar={
+          bonusFlash ? (
+            <div className="text-center font-mono text-xs font-semibold text-pigment-green" role="status">
+              {bonusFlash}
+            </div>
+          ) : null
+        }
+      >
+        {round && <Board2DLite round={round} disabled={busy} onSelectTile={handleSelectTile} />}
+      </FocusArenaOverlay>
     </AppShell>
   );
 }

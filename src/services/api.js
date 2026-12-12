@@ -152,6 +152,14 @@ export function requestColorTileHint(roundId, { source = 'free' } = {}, opts = {
   });
 }
 
+export function claimColorTileReward(roundId, { rewardType, provider = 'house_showcase' } = {}, opts = {}) {
+  return apiRequest(`/color-tile/rounds/${encodeURIComponent(roundId)}/reward`, {
+    method: 'POST',
+    body: { rewardType, provider },
+    ...opts,
+  });
+}
+
 export function submitColorTileGuess(roundId, { tileId }, opts = {}) {
   return apiRequest(`/color-tile/rounds/${encodeURIComponent(roundId)}/guess`, {
     method: 'POST',

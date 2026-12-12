@@ -15,6 +15,12 @@ beforeEach(() => {
 
 describe('h5Ads service', () => {
   it('stays disabled when VITE_H5_ADS_ENABLED is not true or adBreak unavailable', async () => {
+    expect(isH5AdsEnabled()).toBe(false);
+    expect(configureH5Ads()).toBe(false);
+    expect((await requestRewardedHint()).reason).toBe('disabled');
+    expect((await requestRewardedRevive()).reason).toBe('disabled');
+    expect((await requestInterRunBreak()).reason).toBe('disabled');
+
     expect(isH5AdsEnabled({ VITE_H5_ADS_ENABLED: 'false' })).toBe(false);
     expect(configureH5Ads({ env: { VITE_H5_ADS_ENABLED: 'false' } })).toBe(false);
     expect(await requestRewardedHint({ env: { VITE_H5_ADS_ENABLED: 'false' } })).toEqual({
@@ -77,13 +83,13 @@ describe('h5Ads service', () => {
       reason: 'viewed',
     });
 
-    expect(await requestRewardedRevive({ streak: 3, win, env })).toEqual({
+    expect(await requestRewardedRevive({ streak: 2, win, env })).toEqual({
       supported: true,
       granted: false,
       reason: 'streak_too_low',
     });
 
-    expect(await requestRewardedRevive({ streak: 5, win, env })).toEqual({
+    expect(await requestRewardedRevive({ streak: 3, win, env })).toEqual({
       supported: true,
       granted: true,
       reason: 'viewed',

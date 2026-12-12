@@ -78,5 +78,19 @@ describe('sound service', () => {
 
     setSoundMuted(false, win);
     expect(isSoundMuted(win)).toBe(false);
+
+    // Storage and AudioContext error fallbacks
+    resetAudioContextForTest();
+    const badWin = {
+      get localStorage() {
+        throw new Error('blocked');
+      },
+      AudioContext: function BadAudioContext() {
+        throw new Error('audio disabled');
+      },
+    };
+    expect(isSoundMuted(badWin)).toBe(false);
+    expect(setSoundMuted(true, badWin)).toBe(true);
+    expect(playClickSound(badWin)).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import { trackEvent } from './analytics.js';
 
 export const INTER_RUN_COOLDOWN_MS = 180_000;
-export const REVIVE_MIN_STREAK = 5;
+export const REVIVE_MIN_STREAK = 3;
 
 let lastInterRunBreakAt = 0;
 
@@ -28,12 +28,17 @@ export function configureH5Ads({
   }
 }
 
-export function requestRewardedHint({
+export function requestH5RewardedVideo({
+  placement = 'rewarded_hint',
+  streak = 0,
   win = typeof window !== 'undefined' ? window : null,
   env = import.meta.env,
 } = {}) {
   if (!isH5AdsEnabled(env)) {
     return Promise.resolve({ supported: false, granted: false, reason: 'disabled' });
+  }
+  if (placement === 'streak_revive' && streak < REVIVE_MIN_STREAK) {
+    return Promise.resolve({ supported: true, granted: false, reason: 'streak_too_low' });
   }
   if (!hasAdBreakApi(win)) {
     return Promise.resolve({ supported: false, granted: false, reason: 'unavailable' });
@@ -50,13 +55,13 @@ export function requestRewardedHint({
     try {
       win.adBreak({
         type: 'reward',
-        name: 'color_tile_rewarded_hint',
+        name: `color_tile_${placement}`,
         beforeReward: (showAdFn) => {
-          trackEvent('h5_ad_offer', { placement: 'rewarded_hint' }, { win });
+          trackEvent('h5_ad_offer', { placement, streak }, { win });
           showAdFn();
         },
         adViewed: () => {
-          trackEvent('h5_ad_rewarded', { placement: 'rewarded_hint' }, { win });
+          trackEvent('h5_ad_rewarded', { placement, streak }, { win });
           finish({ supported: true, granted: true, reason: 'viewed' });
         },
         adDismissed: () => {
@@ -76,56 +81,19 @@ export function requestRewardedHint({
   });
 }
 
+export function requestRewardedHint({
+  win = typeof window !== 'undefined' ? window : null,
+  env = import.meta.env,
+} = {}) {
+  return requestH5RewardedVideo({ placement: 'rewarded_hint', win, env });
+}
+
 export function requestRewardedRevive({
   streak = 0,
   win = typeof window !== 'undefined' ? window : null,
   env = import.meta.env,
 } = {}) {
-  if (!isH5AdsEnabled(env)) {
-    return Promise.resolve({ supported: false, granted: false, reason: 'disabled' });
-  }
-  if (streak < REVIVE_MIN_STREAK) {
-    return Promise.resolve({ supported: true, granted: false, reason: 'streak_too_low' });
-  }
-  if (!hasAdBreakApi(win)) {
-    return Promise.resolve({ supported: false, granted: false, reason: 'unavailable' });
-  }
-
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (payload) => {
-      if (settled) return;
-      settled = true;
-      resolve(payload);
-    };
-
-    try {
-      win.adBreak({
-        type: 'reward',
-        name: 'color_tile_streak_revive',
-        beforeReward: (showAdFn) => {
-          trackEvent('h5_ad_offer', { placement: 'streak_revive', streak }, { win });
-          showAdFn();
-        },
-        adViewed: () => {
-          trackEvent('h5_ad_rewarded', { placement: 'streak_revive', streak }, { win });
-          finish({ supported: true, granted: true, reason: 'viewed' });
-        },
-        adDismissed: () => {
-          finish({ supported: true, granted: false, reason: 'dismissed' });
-        },
-        adBreakDone: (placementInfo) => {
-          finish({
-            supported: true,
-            granted: false,
-            reason: placementInfo?.breakStatus || 'done',
-          });
-        },
-      });
-    } catch {
-      finish({ supported: true, granted: false, reason: 'error' });
-    }
-  });
+  return requestH5RewardedVideo({ placement: 'streak_revive', streak, win, env });
 }
 
 export function requestInterRunBreak({

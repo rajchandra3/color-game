@@ -3,9 +3,13 @@ export const PRODUCTION_HOST = 'color-tile.rajchandra.me';
 
 const LAUNCH_SOURCE_STORAGE_KEY = 'color_tile_launch_source';
 const LAUNCH_SHORTCUT_STORAGE_KEY = 'color_tile_launch_shortcut';
+const FUNNEL_STORAGE_KEY = 'ct_funnel_attribution';
+const FUNNEL_SENT_KEY = 'ct_funnel_sent_flags';
 const MAX_PARAMS = 25;
 const MAX_KEY_LEN = 40;
 const MAX_VAL_LEN = 100;
+const SESSION_MILESTONES_SEC = [60, 180, 300];
+let activeMilestoneTimers = [];
 
 const PII_KEY_DENYLIST = new Set([
   'email',
@@ -366,6 +370,8 @@ export function initAnalytics({
   gtag('config', measurementId, cfg);
   initialized = true;
 
+  const funnel = detectAndPersistCgpaFunnel({ win, doc, contentGroup });
+
   return {
     suppressed: false,
     measurementId,
@@ -374,7 +380,114 @@ export function initAnalytics({
     launchSource,
     shortcutSlug,
     contentGroup,
+    funnel,
   };
+}
+
+export function getCgpaFunnelAttribution(win = typeof window !== 'undefined' ? window : null) {
+  try {
+    const raw = win?.sessionStorage?.getItem(FUNNEL_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function markFunnelFlagSent(flag, win) {
+  try {
+    const raw = win?.sessionStorage?.getItem(FUNNEL_SENT_KEY);
+    const flags = raw ? JSON.parse(raw) : {};
+    if (flags[flag]) return false;
+    flags[flag] = true;
+    win?.sessionStorage?.setItem(FUNNEL_SENT_KEY, JSON.stringify(flags));
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+export function detectAndPersistCgpaFunnel({
+  win = typeof window !== 'undefined' ? window : null,
+  doc = typeof document !== 'undefined' ? document : null,
+  contentGroup = 'color_tile_classic',
+} = {}) {
+  if (!win) return null;
+  try {
+    const qs = new URLSearchParams(win.location?.search || '');
+    const utmSource = (qs.get('utm_source') || '').toLowerCase();
+    const ref = (doc?.referrer || '').toLowerCase();
+    const isCgpaEntry =
+      utmSource === 'cgpa-calculator' || ref.includes('cgpa-calculator.rajchandra.me');
+
+    let attribution = getCgpaFunnelAttribution(win);
+    if (isCgpaEntry) {
+      attribution = {
+        source: 'cgpa-calculator',
+        medium: qs.get('utm_medium') || 'referrer',
+        campaign: qs.get('utm_campaign') || 'study_break',
+        content: qs.get('utm_content') || '',
+        ref_uni: qs.get('ref_uni') || '',
+        ref_page: qs.get('ref_page') || '',
+        landing_group: contentGroup,
+      };
+      win.sessionStorage?.setItem(FUNNEL_STORAGE_KEY, JSON.stringify(attribution));
+    }
+
+    if (attribution && markFunnelFlagSent('landing', win)) {
+      trackEvent('cgpa_funnel_landing', attribution, { win, doc });
+    }
+    return attribution;
+  } catch {
+    return null;
+  }
+}
+
+export function trackCgpaFunnelFirstRound(
+  extra = {},
+  {
+    win = typeof window !== 'undefined' ? window : null,
+    doc = typeof document !== 'undefined' ? document : null,
+  } = {}
+) {
+  const attribution = getCgpaFunnelAttribution(win);
+  if (!attribution) return false;
+  if (!markFunnelFlagSent('first_round', win)) return false;
+  return trackEvent('cgpa_funnel_first_round', { ...attribution, ...extra }, { win, doc });
+}
+
+export function trackCgpaFunnelEngaged(
+  extra = {},
+  {
+    win = typeof window !== 'undefined' ? window : null,
+    doc = typeof document !== 'undefined' ? document : null,
+  } = {}
+) {
+  const attribution = getCgpaFunnelAttribution(win);
+  if (!attribution) return false;
+  if (!markFunnelFlagSent('engaged', win)) return false;
+  return trackEvent('cgpa_funnel_engaged', { ...attribution, ...extra }, { win, doc });
+}
+
+export function clearSessionMilestones(win = typeof window !== 'undefined' ? window : null) {
+  for (const id of activeMilestoneTimers) {
+    win?.clearTimeout?.(id);
+  }
+  activeMilestoneTimers = [];
+}
+
+export function startSessionMilestones({
+  win = typeof window !== 'undefined' ? window : null,
+  doc = typeof document !== 'undefined' ? document : null,
+} = {}) {
+  clearSessionMilestones(win);
+  if (!win || typeof win.setTimeout !== 'function') return () => {};
+  for (const sec of SESSION_MILESTONES_SEC) {
+    const id = win.setTimeout(() => {
+      trackEvent('session_milestone', { milestone_sec: sec }, { win, doc });
+    }, sec * 1000);
+    activeMilestoneTimers.push(id);
+  }
+  return () => clearSessionMilestones(win);
 }
 
 export async function applyAnalyticsUser(
@@ -475,6 +588,7 @@ export function trackPromotionSelected(promo, context = {}, env = {}) {
 }
 
 export function resetAnalyticsForTest() {
+  clearSessionMilestones();
   initialized = false;
   lastSuppressedState = false;
 }

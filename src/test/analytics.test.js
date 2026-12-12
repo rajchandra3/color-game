@@ -9,8 +9,11 @@ import {
   isAnalyticsSuppressed,
   resetAnalyticsForTest,
   sanitizeParams,
+  startSessionMilestones,
   toGa4EventName,
   toSnakeCase,
+  trackCgpaFunnelEngaged,
+  trackCgpaFunnelFirstRound,
   trackEvent,
   trackPromotionSelected,
   trackPromotionViewed,
@@ -235,5 +238,55 @@ describe('analytics service', () => {
     const localEnv = createMockEnv({ hostname: 'localhost' });
     expect(initAnalytics({ win: localEnv.win, doc: localEnv.doc }).suppressed).toBe(true);
     expect(trackEvent('round_won', {}, { win: localEnv.win, doc: localEnv.doc })).toBe(false);
+  });
+
+  it('tracks CGPA Calculator funnel attribution and session milestones', () => {
+    vi.useFakeTimers();
+    const { win, doc } = createMockEnv({
+      search: '?utm_source=cgpa-calculator&utm_medium=funnel_sidebar&ref_uni=vit',
+    });
+    win.setTimeout = window.setTimeout.bind(window);
+    win.clearTimeout = window.clearTimeout.bind(window);
+
+    initAnalytics({ contentGroup: 'color_tile_daily', win, doc });
+    expect(trackCgpaFunnelFirstRound({ mode: 'daily' }, { win, doc })).toBe(true);
+    expect(trackCgpaFunnelFirstRound({ mode: 'daily' }, { win, doc })).toBe(false);
+    expect(trackCgpaFunnelEngaged({ trigger: 'daily_puzzles' }, { win, doc })).toBe(true);
+    expect(trackCgpaFunnelEngaged({ trigger: 'daily_puzzles' }, { win, doc })).toBe(false);
+
+    // Referrer-based funnel detection without utm_source + no-attribution guard
+    const refEnv = createMockEnv({ referrer: 'https://cgpa-calculator.rajchandra.me/quick-cgpa/' });
+    initAnalytics({ contentGroup: 'color_tile_classic', win: refEnv.win, doc: refEnv.doc });
+    expect(trackCgpaFunnelFirstRound({}, { win: refEnv.win, doc: refEnv.doc })).toBe(true);
+
+    const plainEnv = createMockEnv();
+    expect(trackCgpaFunnelFirstRound({}, { win: plainEnv.win, doc: plainEnv.doc })).toBe(false);
+    expect(trackCgpaFunnelEngaged({}, { win: plainEnv.win, doc: plainEnv.doc })).toBe(false);
+
+    const stop = startSessionMilestones({ win, doc });
+    vi.advanceTimersByTime(300_000);
+    stop();
+
+    const names = win.dataLayer.filter((args) => args[0] === 'event').map((args) => args[1]);
+    expect(names).toContain('cgpa_funnel_landing');
+    expect(names).toContain('cgpa_funnel_first_round');
+    expect(names).toContain('cgpa_funnel_engaged');
+    expect(names.filter((n) => n === 'session_milestone')).toHaveLength(3);
+    vi.useRealTimers();
+
+    // Blocked sessionStorage + default global env branches
+    const blockedEnv = createMockEnv({ search: '?pwa_launch=shortcut' });
+    blockedEnv.win.sessionStorage.setItem = () => {
+      throw new Error('blocked');
+    };
+    blockedEnv.win.sessionStorage.getItem = () => {
+      throw new Error('blocked');
+    };
+    blockedEnv.win.history.replaceState = () => {
+      throw new Error('blocked');
+    };
+    expect(initAnalytics({ win: blockedEnv.win, doc: blockedEnv.doc }).launchSource).toBe('shortcut');
+    expect(detectDisplayMode()).toBe('browser');
+    expect(isAnalyticsSuppressed()).toBe(true);
   });
 });

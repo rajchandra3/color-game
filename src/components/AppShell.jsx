@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Moon, Sun, User, Volume2, VolumeX } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme.js';
 import { AD_SLOTS, initAds } from '../services/adsManager.js';
-import { initAnalytics } from '../services/analytics.js';
+import { initAnalytics, startSessionMilestones, trackEvent } from '../services/analytics.js';
 import { isSoundMuted, setSoundMuted } from '../services/sound.js';
 import { ProfileDrawer } from './ProfileDrawer.jsx';
 import { PromoCard } from './PromoCard.jsx';
@@ -27,12 +27,16 @@ export function AppShell({
   const [profileOpen, setProfileOpen] = useState(false);
 
   useEffect(() => {
-    initAnalytics({ contentGroup, appVersion: '2.0.0' });
+    initAnalytics({ contentGroup, appVersion: '2.1.0' });
     initAds({ trigger: 'boot' });
+    const stopMilestones = startSessionMilestones();
 
     if ('serviceWorker' in navigator && window.location.hostname === 'color-tile.rajchandra.me') {
       navigator.serviceWorker.register('/serviceWorker.js').catch(() => {});
     }
+    return () => {
+      stopMilestones();
+    };
   }, [contentGroup]);
 
   const handleToggleMute = () => {
@@ -41,36 +45,77 @@ export function AppShell({
     setMuted(next);
   };
 
+  const handleSignIn = () => {
+    trackEvent('sign_in_clicked', { route: routeKey });
+    auth?.signIn?.();
+  };
+
   return (
     <div className="min-h-dvh flex flex-col bg-paper-bg text-paper-ink dark:bg-graphite-bg dark:text-graphite-ink">
-      {/* Studio Top Bar */}
+      {/* Studio Top Bar: single-row mobile header + horizontally scrollable >=44px mode tabs */}
       <header className="border-b border-paper-border dark:border-graphite-border bg-paper-surface/95 dark:bg-graphite-surface/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <a
-            href="/"
-            className="flex items-center gap-2.5 font-display text-base font-bold tracking-tight text-paper-ink dark:text-graphite-ink"
-          >
-            <span className="grid grid-cols-3 gap-0.5 rounded-md border border-paper-border dark:border-graphite-border p-1" aria-hidden="true">
-              <span className="h-2.5 w-2.5 rounded-sm bg-pigment-red" />
-              <span className="h-2.5 w-2.5 rounded-sm bg-pigment-green" />
-              <span className="h-2.5 w-2.5 rounded-sm bg-pigment-blue" />
-            </span>
-            <span>Color Tile</span>
-            <span className="rounded border border-paper-border dark:border-graphite-border px-1.5 py-0.5 font-mono text-[10px] font-medium text-paper-muted dark:text-graphite-muted">
-              3D
-            </span>
-          </a>
+        <div className="mx-auto flex max-w-[1520px] flex-col gap-2 px-3 py-2.5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center justify-between gap-2">
+            <a
+              href="/"
+              className="flex min-h-[44px] items-center gap-2 font-display text-base font-bold tracking-tight text-paper-ink dark:text-graphite-ink shrink-0"
+            >
+              <span className="grid grid-cols-3 gap-0.5 rounded-md border border-paper-border dark:border-graphite-border p-1" aria-hidden="true">
+                <span className="h-2.5 w-2.5 rounded-sm bg-pigment-red" />
+                <span className="h-2.5 w-2.5 rounded-sm bg-pigment-green" />
+                <span className="h-2.5 w-2.5 rounded-sm bg-pigment-blue" />
+              </span>
+              <span>Color Tile</span>
+              <span className="rounded border border-paper-border dark:border-graphite-border px-1.5 py-0.5 font-mono text-[10px] font-medium text-paper-muted dark:text-graphite-muted">
+                3D
+              </span>
+            </a>
 
-          <nav aria-label="Primary navigation" className="order-3 w-full overflow-x-auto pb-1 sm:order-2 sm:w-auto sm:pb-0">
-            <ul className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5 lg:hidden">
+              <button
+                type="button"
+                onClick={handleToggleMute}
+                aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
+                aria-pressed={muted}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink"
+              >
+                {muted ? <VolumeX className="h-4 w-4" aria-hidden="true" /> : <Volume2 className="h-4 w-4" aria-hidden="true" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={isDark ? 'Switch to Warm Paper light theme' : 'Switch to Graphite dark theme'}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink"
+              >
+                {isDark ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setProfileOpen(true)}
+                className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink"
+              >
+                <User className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{auth?.isAuthenticated ? 'Profile' : 'Sign In'}</span>
+              </button>
+            </div>
+          </div>
+
+          <nav
+            aria-label="Primary navigation"
+            className="w-full overflow-x-auto scroll-px-3 lg:w-auto"
+            style={{ scrollSnapType: 'inline proximity' }}
+          >
+            <ul className="flex flex-nowrap items-center gap-1">
               {NAV_ITEMS.map((item) => {
                 const active = item.key === routeKey;
                 return (
-                  <li key={item.key} className="shrink-0">
+                  <li key={item.key} className="flex-none" style={{ scrollSnapAlign: 'start' }}>
                     <a
                       href={item.href}
                       aria-current={active ? 'page' : undefined}
-                      className={`inline-flex items-center rounded-lg px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors ${
+                      className={`inline-flex min-h-[44px] lg:min-h-[36px] items-center whitespace-nowrap rounded-lg px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors ${
                         active
                           ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
                           : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
@@ -84,7 +129,7 @@ export function AppShell({
             </ul>
           </nav>
 
-          <div className="order-2 flex items-center gap-1.5 sm:order-3">
+          <div className="hidden lg:flex items-center gap-1.5">
             <button
               type="button"
               onClick={handleToggleMute}
@@ -119,13 +164,71 @@ export function AppShell({
         </div>
       </header>
 
-      {/* Main Layout: Stage + Desktop (>=1200px) 300px Non-Sticky Rail */}
-      <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-6 sm:px-6">
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start">
+      {/* Main Layout: Desktop (>=1280px) 3-column [260px | Stage | 300px]; Mobile (<1280px) single-column */}
+      <main className="mx-auto w-full max-w-[1520px] flex-1 px-3 py-4 sm:px-6 sm:py-6">
+        {/* Desktop (>=1280px) Top Horizontal Leaderboard */}
+        <div className="hidden xl:block mb-5">
+          <div
+            className="ad-slot"
+            data-ad-managed="true"
+            data-ad-load="eager"
+            data-ad-location="desktop-top-leaderboard"
+            data-ad-slot={AD_SLOTS.horizontal}
+            data-ad-min-width="1280"
+            data-ad-format="horizontal"
+          >
+            <div className="ad-frame" />
+          </div>
+        </div>
+
+        {/* Mobile (<1280px) Compact Top Horizontal (>=16px above stage) */}
+        <div className="xl:hidden mb-4">
+          <div
+            className="ad-slot"
+            data-ad-managed="true"
+            data-ad-load="eager"
+            data-ad-location="mobile-top-horizontal"
+            data-ad-slot={AD_SLOTS.horizontal}
+            data-ad-max-width="1279"
+            data-ad-format="horizontal"
+          >
+            <div className="ad-frame" />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[260px_minmax(0,1fr)_300px] xl:items-start">
+          {/* Desktop (>=1280px) Left Rail (260px): Eager + Lazy */}
+          <aside className="hidden xl:flex flex-col gap-5" aria-label="Left studio rail">
+            <div
+              className="ad-slot"
+              data-ad-managed="true"
+              data-ad-load="eager"
+              data-ad-location="desktop-left-rail-primary"
+              data-ad-slot={AD_SLOTS.desktopRail}
+              data-ad-min-width="1280"
+              data-ad-format="vertical"
+            >
+              <div className="ad-frame" />
+            </div>
+
+            <div
+              className="ad-slot"
+              data-ad-managed="true"
+              data-ad-load="lazy"
+              data-ad-location="desktop-left-rail-lazy"
+              data-ad-slot={AD_SLOTS.desktopRail}
+              data-ad-min-width="1280"
+              data-ad-format="vertical"
+            >
+              <div className="ad-frame" />
+            </div>
+          </aside>
+
+          {/* Center Stage */}
           <div className="min-w-0 space-y-6">
             {children}
 
-            {/* Mobile (<1200px) Padded Action-Unlocked Post-Run Slot (>=24px below controls, zero overlap) */}
+            {/* Mobile (<1280px) Padded Action-Unlocked Post-Run Slot (>=24px below controls, zero overlap) */}
             <div className="xl:hidden mt-6 pt-6 border-t border-paper-border dark:border-graphite-border">
               <div
                 className="ad-slot"
@@ -133,11 +236,16 @@ export function AppShell({
                 data-ad-load="action"
                 data-ad-location="mobile-post-run"
                 data-ad-slot={AD_SLOTS.horizontal}
-                data-ad-max-width="1199"
+                data-ad-max-width="1279"
                 data-ad-format="horizontal"
               >
                 <div className="ad-frame" />
               </div>
+            </div>
+
+            {/* Mobile (<1280px) Shuffled Promo Spotlight */}
+            <div className="xl:hidden">
+              <PromoCard route={routeKey} />
             </div>
 
             {/* Below-stage Horizontal Ad Unit */}
@@ -155,29 +263,53 @@ export function AppShell({
             </div>
           </div>
 
-          {/* Non-sticky 300px Desktop Rail (>= 1200px) */}
-          <div className="space-y-4">
+          {/* Desktop (>=1280px) Right Rail (300px): Shuffled PromoCard + Eager + Lazy */}
+          <div className="hidden xl:flex flex-col gap-5">
             <PromoCard route={routeKey} />
 
-            <div className="hidden xl:block">
-              <div
-                className="ad-slot"
-                data-ad-managed="true"
-                data-ad-load="eager"
-                data-ad-location="desktop-right-rail"
-                data-ad-slot={AD_SLOTS.desktopRail}
-                data-ad-min-width="1200"
-                data-ad-format="vertical"
-              >
-                <div className="ad-frame" />
-              </div>
+            <div
+              className="ad-slot"
+              data-ad-managed="true"
+              data-ad-load="eager"
+              data-ad-location="desktop-right-rail"
+              data-ad-slot={AD_SLOTS.desktopRail}
+              data-ad-min-width="1280"
+              data-ad-format="vertical"
+            >
+              <div className="ad-frame" />
             </div>
+
+            <div
+              className="ad-slot"
+              data-ad-managed="true"
+              data-ad-load="lazy"
+              data-ad-location="desktop-right-rail-lazy"
+              data-ad-slot={AD_SLOTS.desktopRail}
+              data-ad-min-width="1280"
+              data-ad-format="vertical"
+            >
+              <div className="ad-frame" />
+            </div>
+          </div>
+        </div>
+
+        {/* Footer Lazy Horizontal Ad Unit */}
+        <div className="mt-6 pt-6 border-t border-paper-border dark:border-graphite-border">
+          <div
+            className="ad-slot"
+            data-ad-managed="true"
+            data-ad-load="lazy"
+            data-ad-location="footer-lazy-horizontal"
+            data-ad-slot={AD_SLOTS.horizontal}
+            data-ad-format="horizontal"
+          >
+            <div className="ad-frame" />
           </div>
         </div>
       </main>
 
       <footer className="border-t border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface">
-        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-paper-muted dark:text-graphite-muted sm:px-6">
+        <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-paper-muted dark:text-graphite-muted sm:px-6">
           <div className="flex items-center gap-3">
             <span>Color Tile 3D Studio</span>
             <span aria-hidden="true">·</span>
@@ -186,7 +318,7 @@ export function AppShell({
           <div className="flex items-center gap-3 font-mono tabular-nums">
             <a href="/how-to-play/" className="hover:underline">Color Lab</a>
             <a href="/leaderboard/" className="hover:underline">Leaderboard</a>
-            <span>v2.0.0</span>
+            <span>v2.1.0</span>
           </div>
         </div>
       </footer>
@@ -196,7 +328,7 @@ export function AppShell({
         onClose={() => setProfileOpen(false)}
         user={auth?.user}
         isAuthenticated={auth?.isAuthenticated}
-        onSignIn={auth?.signIn}
+        onSignIn={handleSignIn}
         onSignOut={auth?.signOut}
         localSessionStats={localSessionStats}
       />

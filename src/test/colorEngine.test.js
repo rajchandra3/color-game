@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DIFFICULTIES,
   buildDailyShareText,
+  claimLocalReward,
   clearLocalRounds,
   computeLocalPoints,
   createSeededRng,
@@ -151,11 +152,26 @@ describe('colorEngine', () => {
     expect(() => submitLocalGuess('missing', 'tile-1')).toThrow(/Round not found/);
   });
 
-  it('computes local points with streak, attempt, speed, and hint modifiers', () => {
+  it('computes local points with streak, attempt, speed, rewarded_video hint waiver, and double_points', () => {
     const fastWin = computeLocalPoints({ difficulty: 'hard', attemptsUsed: 1, elapsedMs: 600, streak: 3, hintUsed: false });
     const hintWin = computeLocalPoints({ difficulty: 'hard', attemptsUsed: 2, elapsedMs: 5000, streak: 1, hintUsed: true });
+    const waivedHint = computeLocalPoints({ difficulty: 'hard', attemptsUsed: 1, elapsedMs: 600, streak: 3, hintUsed: true, hintSource: 'rewarded_video' });
+    const doubled = computeLocalPoints({ difficulty: 'hard', attemptsUsed: 1, elapsedMs: 600, streak: 3, doublePoints: true });
     expect(fastWin).toBeGreaterThan(hintWin);
+    expect(waivedHint).toBe(fastWin);
+    expect(doubled).toBe(fastWin * 2);
     expect(hintWin).toBeGreaterThanOrEqual(5);
+
+    const r = generateLocalRound({ mode: 'classic', difficulty: 'medium', rng: createSeededRng('rew-1') });
+    expect(claimLocalReward(r.roundId, { rewardType: 'double_points' }).doublePoints).toBe(true);
+    expect(() => claimLocalReward(r.roundId, { rewardType: 'double_points' })).toThrow(/already claimed/);
+    expect(() => claimLocalReward('missing-round', { rewardType: 'double_points' })).toThrow(/not found/);
+    expect(claimLocalReward(r.roundId, { rewardType: 'streak_revive', streak: 4 }).restoredStreak).toBe(4);
+    expect(() => claimLocalReward(r.roundId, { rewardType: 'streak_revive', streak: 1 })).toThrow(/at least 3/);
+
+    const rDone = generateLocalRound({ mode: 'classic', difficulty: 'easy', rng: createSeededRng('rew-2') });
+    submitLocalGuess(rDone.roundId, rDone.tiles[0].id);
+    expect(() => claimLocalReward(rDone.roundId, { rewardType: 'double_points' })).toThrow(/already completed/);
   });
 
   it('formats Wordle-style daily emoji grid share text for both array and keyed-object results', () => {

@@ -235,4 +235,22 @@ ins.adsbygoogle iframe {
   .ct-card-flip:active:not(:disabled) {
     transform: translateY(1px);
   }
+  .ct-float-pop {
+    animation: ct-float-up 950ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+}
+
+@keyframes ct-float-up {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.92);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-18px) scale(1.02);
+  }
 }

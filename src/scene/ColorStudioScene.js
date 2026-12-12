@@ -110,8 +110,7 @@ export class ColorStudioScene {
     const height = Math.max(container.clientHeight || 400, 260);
 
     this.camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
-    this.camera.position.set(0, 6.2, 7.6);
-    this.camera.lookAt(0, 0.4, 0.35);
+    this._applyCameraForAspect(width / height);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -174,6 +173,23 @@ export class ColorStudioScene {
     this.scene.add(this.floor);
   }
 
+  _applyCameraForAspect(aspect) {
+    if (!this.camera) return;
+    this.camera.aspect = aspect;
+    if (aspect < 1.15) {
+      // Portrait mobile framing: widen FOV slightly and pull back so 2/4/6 tiles + vials stay centered
+      const tightness = Math.max(0.7, Math.min(1.15, aspect));
+      this.camera.fov = 44 + (1.15 - tightness) * 10;
+      this.camera.position.set(0, 6.8, 9.1 + (1.15 - tightness) * 1.6);
+      this.camera.lookAt(0, 0.35, 0.25);
+    } else {
+      this.camera.fov = 38;
+      this.camera.position.set(0, 6.2, 7.6);
+      this.camera.lookAt(0, 0.4, 0.35);
+    }
+    this.camera.updateProjectionMatrix();
+  }
+
   _setupVials() {
     const channels = [
       { key: 'red', color: 0xe5484d, x: -1.65 },
@@ -184,6 +200,8 @@ export class ColorStudioScene {
     const glassGeo = new THREE.CylinderGeometry(0.32, 0.32, 1.6, 28, 1, false);
     const capGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.1, 28);
     const coreGeo = new THREE.CylinderGeometry(0.22, 0.22, 1.38, 24);
+    const ringGeo = new THREE.TorusGeometry(0.37, 0.035, 12, 32);
+    const highlightGeo = new THREE.PlaneGeometry(0.07, 1.32);
 
     channels.forEach((ch) => {
       const group = new THREE.Group();
@@ -193,13 +211,24 @@ export class ColorStudioScene {
         color: 0xffffff,
         transparent: true,
         opacity: 0.22,
-        roughness: 0.12,
-        metalness: 0.08,
+        roughness: 0.08,
+        metalness: 0.1,
         depthWrite: false,
       });
       const glassMesh = new THREE.Mesh(glassGeo, glassMat);
       glassMesh.castShadow = true;
       group.add(glassMesh);
+
+      const highlightMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+      });
+      const highlightMesh = new THREE.Mesh(highlightGeo, highlightMat);
+      highlightMesh.position.set(-0.16, 0, 0.29);
+      highlightMesh.rotation.y = -0.35;
+      group.add(highlightMesh);
 
       const capMat = new THREE.MeshStandardMaterial({
         color: 0x3f434e,
@@ -211,6 +240,16 @@ export class ColorStudioScene {
       const botCap = new THREE.Mesh(capGeo, capMat);
       botCap.position.y = -0.84;
       group.add(topCap, botCap);
+
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: ch.color,
+        transparent: true,
+        opacity: 0.85,
+      });
+      const baseRing = new THREE.Mesh(ringGeo, ringMat);
+      baseRing.rotation.x = Math.PI / 2;
+      baseRing.position.y = -0.78;
+      group.add(baseRing);
 
       const coreMat = new THREE.MeshBasicMaterial({
         color: ch.color,
@@ -225,6 +264,8 @@ export class ColorStudioScene {
         key: ch.key,
         group,
         coreMesh,
+        coreMat,
+        ringMat,
         currentLevel: 0.05,
         velocity: 0,
         targetLevel: 0.5,
@@ -261,7 +302,15 @@ export class ColorStudioScene {
       clue.channels.forEach((ch) => {
         const vial = this.vials.find((v) => v.key === ch.channel);
         if (vial) {
-          vial.targetLevel = Math.max(0.06, Math.min(1, (Number(ch.percentage) || 0) / 100));
+          const pct = Math.max(0.06, Math.min(1, (Number(ch.percentage) || 0) / 100));
+          vial.targetLevel = pct;
+          // Glow with actual target channel intensity (floor 0.22 so 0% still shows channel hue)
+          const rawByte = Math.max(56, Math.min(255, Number(ch.value) || Math.round(pct * 255)));
+          const r = ch.channel === 'red' ? rawByte / 255 : 0.04;
+          const g = ch.channel === 'green' ? rawByte / 255 : 0.04;
+          const b = ch.channel === 'blue' ? rawByte / 255 : 0.04;
+          vial.coreMat?.color.setRGB(r, g, b, THREE.SRGBColorSpace);
+          vial.ringMat?.color.setRGB(r, g, b, THREE.SRGBColorSpace);
         }
       });
     }
@@ -285,6 +334,7 @@ export class ColorStudioScene {
 
       const group = new THREE.Group();
       group.position.set(x, 0.02, z);
+      group.scale.setScalar(0.01);
 
       // Beveled rim/pedestal uses MeshStandardMaterial for studio lighting + shadows
       const rimMat = new THREE.MeshStandardMaterial({
@@ -358,6 +408,9 @@ export class ColorStudioScene {
         currentFlip: isFlipped ? Math.PI : 0,
         eliminated: isEliminated,
         isWinner,
+        entranceElapsed: -idx * 0.045,
+        entranceScale: 0.01,
+        entranceVel: 0,
         tiltX: 0,
         tiltZ: 0,
       });
@@ -517,10 +570,9 @@ export class ColorStudioScene {
 
     this._onResize = () => {
       if (this.disposed) return;
-      const w = Math.max(this.container.clientWidth || 640, 300);
-      const h = Math.max(this.container.clientHeight || 400, 260);
-      this.camera.aspect = w / h;
-      this.camera.updateProjectionMatrix();
+      const w = Math.max(this.container.clientWidth || 640, 280);
+      const h = Math.max(this.container.clientHeight || 400, 220);
+      this._applyCameraForAspect(w / h);
       this.renderer.setSize(w, h);
     };
 
@@ -584,6 +636,18 @@ export class ColorStudioScene {
     }
 
     this.tiles.forEach((t, idx) => {
+      // Spring tile-entrance wave
+      t.entranceElapsed += dt;
+      if (t.entranceElapsed >= 0 && t.entranceScale < 0.999) {
+        const force = (1 - t.entranceScale) * 210;
+        t.entranceVel = (t.entranceVel + force * dt) * Math.max(0, 1 - 18 * dt);
+        t.entranceScale = Math.max(0.01, Math.min(1.12, t.entranceScale + t.entranceVel * dt));
+        t.group.scale.setScalar(t.entranceScale);
+      } else if (t.entranceElapsed >= 0 && t.group.scale.x !== 1) {
+        t.entranceScale = 1;
+        t.group.scale.setScalar(1);
+      }
+
       const isHovered = this.hoveredTileId === t.id && !t.eliminated && !this.winActive;
       const isPressed = this.pressedTileId === t.id && !t.eliminated && !this.winActive;
 

@@ -1,23 +1,53 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Eye, Layers, Sparkles, ArrowRight, RotateCcw } from 'lucide-react';
+import {
+  ArrowRight,
+  Eye,
+  Film,
+  Layers,
+  Maximize2,
+  RotateCcw,
+  Sparkles,
+  Zap,
+} from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
+import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
+import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { StudioStageSkeleton } from '../components/Skeletons.jsx';
 import { StudioCanvas3D } from '../components/StudioCanvas3D.jsx';
 import { useAuth } from '../hooks/useAuth.js';
+import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { isWebGLAvailable } from '../scene/ColorStudioScene.js';
 import { unlockActionAds } from '../services/adsManager.js';
-import { trackEvent } from '../services/analytics.js';
-import { requestColorTileHint, startColorTileRound, submitColorTileGuess } from '../services/api.js';
+import {
+  trackCgpaFunnelEngaged,
+  trackCgpaFunnelFirstRound,
+  trackEvent,
+} from '../services/analytics.js';
+import {
+  claimColorTileReward,
+  requestColorTileHint,
+  startColorTileRound,
+  submitColorTileGuess,
+} from '../services/api.js';
 import {
   DIFFICULTIES,
+  claimLocalReward,
   generateLocalRound,
   requestLocalHint,
   submitLocalGuess,
 } from '../services/colorEngine.js';
-import { isH5AdsEnabled, requestRewardedHint, requestRewardedRevive } from '../services/h5Ads.js';
-import { playClickSound, playHintSound, playMissSound, playWinSound } from '../services/sound.js';
+import {
+  isSoundMuted,
+  playClickSound,
+  playHintSound,
+  playMissSound,
+  playWinSound,
+  setSoundMuted,
+} from '../services/sound.js';
+
+const STREAK_MILESTONES = new Set([3, 5, 10, 20]);
 
 function getInitialViewMode() {
   if (typeof window === 'undefined') return '2d';
@@ -26,49 +56,93 @@ function getInitialViewMode() {
   return '3d';
 }
 
+function getInitialFocusMode() {
+  if (typeof window === 'undefined') return false;
+  try {
+    return new URLSearchParams(window.location.search).get('focus') === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function ClassicPage() {
   const auth = useAuth();
   const { isDark } = useTheme();
+  const rewarded = useRewardedShowcase();
   const [difficulty, setDifficulty] = useState('easy');
   const [viewMode, setViewMode] = useState(getInitialViewMode);
+  const [focusMode, setFocusMode] = useState(getInitialFocusMode);
+  const [muted, setMuted] = useState(() => isSoundMuted());
   const [round, setRound] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [eliminatedIds, setEliminatedIds] = useState([]);
   const [revealedMisses, setRevealedMisses] = useState({});
   const [hintUsed, setHintUsed] = useState(false);
+  const [doublePointsActive, setDoublePointsActive] = useState(false);
   const [result, setResult] = useState(null);
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
+  const [roundsCompleted, setRoundsCompleted] = useState(0);
   const [reviveUsedForRound, setReviveUsedForRound] = useState(false);
   const [statusNotice, setStatusNotice] = useState('');
+  const [popupBanner, setPopupBanner] = useState(null);
+  const [milestoneToast, setMilestoneToast] = useState('');
 
   const difficultyRef = useRef(difficulty);
   difficultyRef.current = difficulty;
+  const prefetchedRef = useRef(null);
 
-  const startRound = useCallback(async (nextDifficulty = difficultyRef.current) => {
-    setLoading(true);
-    setEliminatedIds([]);
-    setRevealedMisses({});
-    setHintUsed(false);
-    setResult(null);
-    setReviveUsedForRound(false);
-    setStatusNotice('');
-
-    let nextRound;
-    try {
-      nextRound = await startColorTileRound({ mode: 'classic', difficulty: nextDifficulty });
-    } catch {
-      nextRound = generateLocalRound({ mode: 'classic', difficulty: nextDifficulty });
-    }
-    setRound(nextRound);
-    setLoading(false);
-    trackEvent('round_started', {
-      mode: 'classic',
-      difficulty: nextDifficulty,
-      source: nextRound.isLocal ? 'local' : 'api',
-    });
+  const prefetchNextRound = useCallback((targetDiff) => {
+    prefetchedRef.current = {
+      difficulty: targetDiff,
+      promise: startColorTileRound({ mode: 'classic', difficulty: targetDiff }).catch(() =>
+        generateLocalRound({ mode: 'classic', difficulty: targetDiff })
+      ),
+    };
   }, []);
+
+  const startRound = useCallback(
+    async (nextDifficulty = difficultyRef.current) => {
+      setEliminatedIds([]);
+      setRevealedMisses({});
+      setHintUsed(false);
+      setDoublePointsActive(false);
+      setResult(null);
+      setReviveUsedForRound(false);
+      setStatusNotice('');
+
+      const cached = prefetchedRef.current;
+      if (cached && cached.difficulty === nextDifficulty) {
+        prefetchedRef.current = null;
+        const nextRound = await cached.promise;
+        setRound(nextRound);
+        setLoading(false);
+        trackEvent('round_started', {
+          mode: 'classic',
+          difficulty: nextDifficulty,
+          source: nextRound.isLocal ? 'local' : 'api',
+        });
+        return;
+      }
+
+      setLoading(true);
+      let nextRound;
+      try {
+        nextRound = await startColorTileRound({ mode: 'classic', difficulty: nextDifficulty });
+      } catch {
+        nextRound = generateLocalRound({ mode: 'classic', difficulty: nextDifficulty });
+      }
+      setRound(nextRound);
+      setLoading(false);
+      trackEvent('round_started', {
+        mode: 'classic',
+        difficulty: nextDifficulty,
+        source: nextRound.isLocal ? 'local' : 'api',
+      });
+    },
+    []
+  );
 
   useEffect(() => {
     startRound('easy');
@@ -77,8 +151,27 @@ export function ClassicPage() {
   const handleDifficultyChange = (nextDiff) => {
     if (nextDiff === difficulty) return;
     playClickSound();
+    prefetchedRef.current = null;
     setDifficulty(nextDiff);
     startRound(nextDiff);
+  };
+
+  const handleToggleViewMode = () => {
+    setViewMode((prev) => {
+      const next = prev === '3d' ? '2d' : '3d';
+      trackEvent('view_mode_toggled', { mode: 'classic', view_mode: next });
+      return next;
+    });
+  };
+
+  const handleToggleFocus = () => {
+    setFocusMode((prev) => {
+      const next = !prev;
+      if (next) {
+        trackCgpaFunnelEngaged({ trigger: 'focus_mode' });
+      }
+      return next;
+    });
   };
 
   const handleSelectTile = useCallback(
@@ -104,10 +197,32 @@ export function ClassicPage() {
         }
 
         setResult(res);
+        const nextCount = roundsCompleted + 1;
+        setRoundsCompleted(nextCount);
+        if (nextCount === 1) trackCgpaFunnelFirstRound({ mode: 'classic' });
+        if (nextCount >= 2) trackCgpaFunnelEngaged({ trigger: 'classic_rounds' });
+
+        // Prefetch next round immediately in background for 0ms Next Round transition
+        prefetchNextRound(difficultyRef.current);
+        window.dispatchEvent(new CustomEvent('ct-round-completed', { detail: { mode: 'classic' } }));
+
         if (res.correct) {
-          playWinSound(res.streak || streak + 1);
+          const nextStreak = res.streak ?? streak + 1;
+          playWinSound(nextStreak);
           setScore((prev) => prev + (res.pointsAwarded || 0));
-          setStreak(res.streak ?? streak + 1);
+          setStreak(nextStreak);
+          setPopupBanner({
+            id: Date.now(),
+            text: `+${res.pointsAwarded || 0} pts${nextStreak > 1 ? ` · STREAK x${nextStreak}` : ''}`,
+          });
+          window.setTimeout(() => setPopupBanner(null), 1100);
+
+          if (STREAK_MILESTONES.has(nextStreak)) {
+            setMilestoneToast(`Milestone! ${nextStreak}-round win streak`);
+            trackEvent('streak_milestone', { streak: nextStreak, mode: 'classic' });
+            window.setTimeout(() => setMilestoneToast(''), 2600);
+          }
+
           trackEvent('round_won', {
             mode: 'classic',
             difficulty: round.difficulty,
@@ -133,7 +248,7 @@ export function ClassicPage() {
         setSubmitting(false);
       }
     },
-    [round, result, submitting, eliminatedIds, revealedMisses, streak]
+    [round, result, submitting, eliminatedIds, revealedMisses, streak, roundsCompleted, prefetchNextRound]
   );
 
   const handleHint = useCallback(
@@ -141,15 +256,15 @@ export function ClassicPage() {
       if (!round || result || hintUsed || submitting) return;
       setSubmitting(true);
       try {
-        if (source === 'rewarded_ad') {
-          const adRes = await requestRewardedHint();
+        if (source === 'rewarded_video') {
+          const adRes = await rewarded.runRewardedVideo({ placement: 'rewarded_hint', streak });
           if (!adRes.granted) {
             setSubmitting(false);
             return;
           }
         }
         const hintRes = round.isLocal
-          ? requestLocalHint(round.roundId)
+          ? requestLocalHint(round.roundId, { source })
           : await requestColorTileHint(round.roundId, { source });
 
         playHintSound();
@@ -158,20 +273,21 @@ export function ClassicPage() {
           setEliminatedIds((prev) => Array.from(new Set([...prev, ...hintRes.eliminatedTileIds])));
         }
         if (hintRes.revealedChannel) {
-          setRound((prev) => {
-            if (!prev) return prev;
-            return {
-              ...prev,
-              clue: {
-                ...prev.clue,
-                channels: prev.clue.channels.map((c) =>
-                  c.channel === hintRes.revealedChannel.channel
-                    ? { ...c, showPercentage: true, percentage: hintRes.revealedChannel.percentage }
-                    : c
-                ),
-              },
-            };
-          });
+          setRound((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  clue: {
+                    ...prev.clue,
+                    channels: prev.clue.channels.map((c) =>
+                      c.channel === hintRes.revealedChannel.channel
+                        ? { ...c, showPercentage: true, percentage: hintRes.revealedChannel.percentage }
+                        : c
+                    ),
+                  },
+                }
+              : prev
+          );
         }
         trackEvent('hint_used', { mode: 'classic', difficulty: round.difficulty, source });
       } catch (err) {
@@ -180,15 +296,44 @@ export function ClassicPage() {
         setSubmitting(false);
       }
     },
-    [round, result, hintUsed, submitting]
+    [round, result, hintUsed, submitting, rewarded, streak]
   );
 
+  const handleRewardedDoublePoints = async () => {
+    if (!round || result || doublePointsActive || submitting) return;
+    setSubmitting(true);
+    try {
+      const adRes = await rewarded.runRewardedVideo({ placement: 'double_points', streak });
+      if (!adRes.granted) return;
+      if (round.isLocal) {
+        claimLocalReward(round.roundId, { rewardType: 'double_points' });
+      } else {
+        await claimColorTileReward(round.roundId, {
+          rewardType: 'double_points',
+          provider: adRes.provider,
+        });
+      }
+      setDoublePointsActive(true);
+      setStatusNotice('2x Points activated for this round!');
+    } catch (err) {
+      setStatusNotice(err?.message || 'Unable to activate 2x points');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleRewardedRevive = async () => {
-    if (!result || result.correct || reviveUsedForRound || streak < 5) return;
-    const adRes = await requestRewardedRevive({ streak });
+    if (!result || result.correct || reviveUsedForRound || streak < 3) return;
+    const adRes = await rewarded.runRewardedVideo({ placement: 'streak_revive', streak });
     if (adRes.granted) {
+      if (!round?.isLocal && round?.roundId) {
+        await claimColorTileReward(round.roundId, {
+          rewardType: 'streak_revive',
+          provider: adRes.provider,
+        }).catch(() => {});
+      }
       setReviveUsedForRound(true);
-      setStreak((prev) => Math.max(prev, 5));
+      setStreak((prev) => Math.max(prev, 3));
       setStatusNotice('Streak revived! Play the next round to keep climbing.');
     }
   };
@@ -205,6 +350,9 @@ export function ClassicPage() {
         if (tile) handleSelectTile(tile.id);
       } else if (e.key === 'h' || e.key === 'H') {
         handleHint('free');
+      } else if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
+        handleToggleFocus();
       } else if ((e.key === 'Enter' || e.key === ' ') && result) {
         if (tag === 'BUTTON') return;
         e.preventDefault();
@@ -219,6 +367,145 @@ export function ClassicPage() {
   const attemptsUsed = Object.keys(revealedMisses).length;
   const attemptsRemaining = round ? Math.max(0, round.maxAttempts - attemptsUsed) : 0;
 
+  const renderStageContent = (isFocus) => (
+    <div className={isFocus ? 'relative flex flex-1 flex-col min-h-0 gap-3' : 'relative space-y-4'}>
+      {popupBanner && (
+        <div
+          key={popupBanner.id}
+          data-testid="score-popup"
+          className="ct-float-pop pointer-events-none absolute right-4 top-2 z-20 rounded-full bg-emerald-600 px-3 py-1 font-mono text-xs font-bold text-white shadow-lg"
+        >
+          {popupBanner.text}
+        </div>
+      )}
+
+      {milestoneToast && (
+        <div
+          role="status"
+          data-testid="streak-milestone-toast"
+          className="rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
+        >
+          {milestoneToast}
+        </div>
+      )}
+
+      {viewMode === '3d' ? (
+        <StudioCanvas3D
+          round={round}
+          isDark={isDark}
+          eliminatedIds={eliminatedIds}
+          revealedMisses={revealedMisses}
+          winnerTileId={result?.revealedAnswer?.tileId || null}
+          disabled={submitting || Boolean(result)}
+          focusMode={isFocus}
+          onSelectTile={handleSelectTile}
+          onFallback2D={() => setViewMode('2d')}
+        />
+      ) : (
+        <Board2DLite
+          round={round}
+          eliminatedIds={eliminatedIds}
+          revealedMisses={revealedMisses}
+          winnerTileId={result?.revealedAnswer?.tileId || null}
+          disabled={submitting || Boolean(result)}
+          onSelectTile={handleSelectTile}
+        />
+      )}
+    </div>
+  );
+
+  const renderActionFooter = () => (
+    <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={Boolean(result) || hintUsed || submitting}
+          onClick={() => handleHint('free')}
+          data-testid="hint-btn"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink disabled:opacity-45 disabled:cursor-not-allowed hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
+        >
+          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{hintUsed ? '50/50 Used' : '50/50 Hint (H)'}</span>
+        </button>
+
+        {!result && !hintUsed && (
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => handleHint('rewarded_video')}
+            data-testid="rewarded-hint-btn"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
+          >
+            <Film className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>0%-Penalty Hint</span>
+          </button>
+        )}
+
+        {!result && !doublePointsActive && (
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={handleRewardedDoublePoints}
+            data-testid="rewarded-2x-btn"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-blue-500/40 bg-blue-500/10 px-3 py-2 text-xs font-semibold text-blue-700 dark:text-blue-300"
+          >
+            <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>2x Points</span>
+          </button>
+        )}
+
+        {doublePointsActive && !result && (
+          <span className="rounded-full bg-blue-500/15 px-2.5 py-1 font-mono text-xs font-semibold text-blue-700 dark:text-blue-300">
+            2x Active
+          </span>
+        )}
+      </div>
+
+      {result ? (
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <div
+            data-testid="round-result-banner"
+            className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${
+              result.correct
+                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                : 'bg-pigment-red/15 text-pigment-red'
+            }`}
+          >
+            {result.correct
+              ? `Matched! +${result.pointsAwarded} pts (${result.revealedAnswer?.hex})`
+              : `Missed — target was ${result.revealedAnswer?.hex} (${result.revealedAnswer?.percentage?.r}%/${result.revealedAnswer?.percentage?.g}%/${result.revealedAnswer?.percentage?.b}%)`}
+          </div>
+
+          {!result.correct && streak >= 3 && !reviveUsedForRound && (
+            <button
+              type="button"
+              onClick={handleRewardedRevive}
+              data-testid="rewarded-revive-btn"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Revive Streak</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => startRound(difficulty)}
+            data-testid="next-round-btn"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
+          >
+            <span>Next Round</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      ) : (
+        <span className="hidden sm:inline text-xs text-paper-muted dark:text-graphite-muted">
+          Keys <kbd className="font-mono">1-{round?.tiles?.length || 2}</kbd> · <kbd className="font-mono">H</kbd> hint · <kbd className="font-mono">F</kbd> focus
+        </span>
+      )}
+    </div>
+  );
+
   return (
     <AppShell
       routeKey="classic"
@@ -230,7 +517,7 @@ export function ClassicPage() {
         {/* Arena Header & Controls */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="font-display text-2xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
+            <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
               3D Color Studio
             </h1>
             <p className="text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
@@ -238,7 +525,6 @@ export function ClassicPage() {
             </p>
           </div>
 
-          {/* Score & Streak HUD */}
           <div className="flex items-center gap-2">
             <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-center">
               <div className="text-[10px] uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
@@ -250,7 +536,7 @@ export function ClassicPage() {
             </div>
             <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-center">
               <div className="text-[10px] uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
-                Streak ({multiplier}x)
+                Combo ({multiplier}x)
               </div>
               <div className="font-mono text-sm font-bold tabular-nums" data-testid="classic-streak">
                 {streak}
@@ -259,9 +545,9 @@ export function ClassicPage() {
           </div>
         </div>
 
-        {/* Difficulty + 3D/2D Mode Switcher */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3">
-          <div className="flex items-center gap-1.5" role="group" aria-label="Difficulty level">
+        {/* Difficulty + Focus Mode + 3D/2D Mode Switcher */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-2.5 sm:p-3">
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Difficulty level">
             {Object.values(DIFFICULTIES).map((d) => {
               const active = difficulty === d.key;
               return (
@@ -271,7 +557,7 @@ export function ClassicPage() {
                   onClick={() => handleDifficultyChange(d.key)}
                   data-testid={`difficulty-${d.key}`}
                   aria-pressed={active}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`min-h-[40px] rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
                     active
                       ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
                       : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
@@ -286,9 +572,19 @@ export function ClassicPage() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setViewMode((m) => (m === '3d' ? '2d' : '3d'))}
+              onClick={handleToggleFocus}
+              data-testid="focus-mode-btn"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3 py-1.5 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90"
+            >
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Focus Mode</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleViewMode}
               data-testid="view-mode-toggle"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-medium text-paper-ink dark:text-graphite-ink"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-medium text-paper-ink dark:text-graphite-ink"
             >
               {viewMode === '3d' ? (
                 <>
@@ -308,8 +604,8 @@ export function ClassicPage() {
         {/* Stage */}
         {loading || !round ? (
           <StudioStageSkeleton tileCount={DIFFICULTIES[difficulty]?.tileCount || 4} />
-        ) : (
-          <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-6 space-y-4">
+        ) : !focusMode ? (
+          <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-paper-border dark:border-graphite-border">
               <div className="flex items-center gap-2 text-xs font-medium text-paper-muted dark:text-graphite-muted">
                 <span className="capitalize font-semibold text-paper-ink dark:text-graphite-ink">
@@ -327,99 +623,46 @@ export function ClassicPage() {
               )}
             </div>
 
-            {viewMode === '3d' ? (
-              <StudioCanvas3D
-                round={round}
-                isDark={isDark}
-                eliminatedIds={eliminatedIds}
-                revealedMisses={revealedMisses}
-                winnerTileId={result?.revealedAnswer?.tileId || null}
-                disabled={submitting || Boolean(result)}
-                onSelectTile={handleSelectTile}
-                onFallback2D={() => setViewMode('2d')}
-              />
-            ) : (
-              <Board2DLite
-                round={round}
-                eliminatedIds={eliminatedIds}
-                revealedMisses={revealedMisses}
-                winnerTileId={result?.revealedAnswer?.tileId || null}
-                disabled={submitting || Boolean(result)}
-                onSelectTile={handleSelectTile}
-              />
-            )}
+            {renderStageContent(false)}
 
-            {/* Action Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-paper-border dark:border-graphite-border">
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={Boolean(result) || hintUsed || submitting}
-                  onClick={() => handleHint('free')}
-                  data-testid="hint-btn"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink disabled:opacity-45 disabled:cursor-not-allowed hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
-                >
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{hintUsed ? '50/50 Used' : '50/50 Hint (H)'}</span>
-                </button>
-
-                {isH5AdsEnabled() && !result && !hintUsed && (
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => handleHint('rewarded_ad')}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
-                  >
-                    Watch Ad for Hint
-                  </button>
-                )}
-              </div>
-
-              {result ? (
-                <div className="flex flex-wrap items-center gap-3">
-                  <div
-                    data-testid="round-result-banner"
-                    className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${
-                      result.correct
-                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-pigment-red/15 text-pigment-red'
-                    }`}
-                  >
-                    {result.correct
-                      ? `Matched! +${result.pointsAwarded} pts (${result.revealedAnswer?.hex})`
-                      : `Missed — target was ${result.revealedAnswer?.hex} (${result.revealedAnswer?.percentage?.r}%/${result.revealedAnswer?.percentage?.g}%/${result.revealedAnswer?.percentage?.b}%)`}
-                  </div>
-
-                  {isH5AdsEnabled() && !result.correct && streak >= 5 && !reviveUsedForRound && (
-                    <button
-                      type="button"
-                      onClick={handleRewardedRevive}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      Revive Streak
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => startRound(difficulty)}
-                    data-testid="next-round-btn"
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
-                  >
-                    <span>Next Round</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              ) : (
-                <span className="text-xs text-paper-muted dark:text-graphite-muted">
-                  Keys <kbd className="font-mono">1-{round.tiles.length}</kbd> to pick · <kbd className="font-mono">H</kbd> hint
-                </span>
-              )}
+            <div className="pt-2 border-t border-paper-border dark:border-graphite-border">
+              {renderActionFooter()}
             </div>
           </div>
-        )}
+        ) : null}
       </section>
+
+      <FocusArenaOverlay
+        open={focusMode && !loading && Boolean(round)}
+        activeMode="classic"
+        difficulty={difficulty}
+        onDifficultyChange={handleDifficultyChange}
+        score={score}
+        streak={streak}
+        multiplier={multiplier}
+        viewMode={viewMode}
+        onToggleViewMode={handleToggleViewMode}
+        muted={muted}
+        onToggleMute={() => {
+          const next = !muted;
+          setSoundMuted(next);
+          setMuted(next);
+        }}
+        hintUsed={hintUsed}
+        canHint={!result}
+        onHint={() => handleHint('free')}
+        onExit={() => setFocusMode(false)}
+        bottomBar={renderActionFooter()}
+      >
+        {round && renderStageContent(true)}
+      </FocusArenaOverlay>
+
+      <RewardedVideoModal
+        open={rewarded.modalState.open}
+        placement={rewarded.modalState.placement}
+        onComplete={rewarded.handleComplete}
+        onDismiss={rewarded.handleDismiss}
+      />
     </AppShell>
   );
 }

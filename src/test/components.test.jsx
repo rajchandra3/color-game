@@ -8,6 +8,7 @@ import {
   StudioStageSkeleton,
 } from '../components/Skeletons.jsx';
 import { ClassicPage } from '../pages/ClassicPage.jsx';
+import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
 import { useTheme } from '../hooks/useTheme.js';
 
 function ThemeSiblingProbe() {
@@ -152,5 +153,32 @@ describe('UI components', () => {
     fireEvent.click(screen.getAllByTestId('probe-toggle')[1]);
     expect(probes[0]).toHaveTextContent('false');
     expect(probes[1]).toHaveTextContent('false');
+  });
+
+  it('renders FocusArenaOverlay with mode switcher (?focus=1) and exits on Escape or Exit button', () => {
+    const onExit = vi.fn();
+    render(
+      <FocusArenaOverlay
+        open={true}
+        activeMode="classic"
+        score={120}
+        streak={3}
+        multiplier="1.3"
+        onExit={onExit}
+      >
+        <div>Stage Body</div>
+      </FocusArenaOverlay>
+    );
+
+    const overlay = screen.getByTestId('focus-arena-overlay');
+    expect(overlay).toBeInTheDocument();
+    expect(screen.getByText('Daily').closest('a')).toHaveAttribute('href', '/daily/?focus=1');
+    expect(screen.getByText('Blitz').closest('a')).toHaveAttribute('href', '/blitz/?focus=1');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onExit).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('exit-focus-mode-btn'));
+    expect(onExit).toHaveBeenCalledTimes(2);
   });
 });

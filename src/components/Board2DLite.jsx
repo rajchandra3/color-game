@@ -3,9 +3,9 @@ import { Check, X } from 'lucide-react';
 import { rgbToHex } from '../services/colorEngine.js';
 
 const CHANNEL_STYLE = {
-  red: { label: 'Red', short: 'R', bar: 'bg-pigment-red', text: 'text-pigment-red' },
-  green: { label: 'Green', short: 'G', bar: 'bg-pigment-green', text: 'text-pigment-green' },
-  blue: { label: 'Blue', short: 'B', bar: 'bg-pigment-blue', text: 'text-pigment-blue' },
+  red: { label: 'Red', short: 'R', bar: 'bg-pigment-red', text: 'text-pigment-red', rgb: (v) => `rgb(${v}, 0, 0)` },
+  green: { label: 'Green', short: 'G', bar: 'bg-pigment-green', text: 'text-pigment-green', rgb: (v) => `rgb(0, ${v}, 0)` },
+  blue: { label: 'Blue', short: 'B', bar: 'bg-pigment-blue', text: 'text-pigment-blue', rgb: (v) => `rgb(0, 0, ${v})` },
 };
 
 export function Board2DLite({
@@ -22,18 +22,19 @@ export function Board2DLite({
 
   return (
     <div className="space-y-4" data-testid="board-2d-lite">
-      {/* 2D Mixing Vials / Meters */}
+      {/* 2D Mixing Vials / Meters + Horizontal Intensity Bars */}
       <div
-        className="grid grid-cols-3 gap-3 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-3 sm:p-4"
+        className="grid grid-cols-3 gap-2 sm:gap-3 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-3 sm:p-4"
         aria-label="RGB target mixture"
       >
         {channels.map((ch) => {
           const style = CHANNEL_STYLE[ch.channel] || CHANNEL_STYLE.red;
           const pct = Math.max(0, Math.min(100, Number(ch.percentage) || 0));
+          const byteVal = Math.max(60, Math.min(255, Number(ch.value) || Math.round((pct / 100) * 255)));
           return (
             <div key={ch.channel} className="flex flex-col items-center gap-2">
               <div
-                className="relative h-20 w-8 rounded-full border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card overflow-hidden flex items-end p-1"
+                className="relative h-16 sm:h-20 w-7 sm:w-8 rounded-full border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card overflow-hidden flex items-end p-1"
                 aria-hidden="true"
               >
                 <div
@@ -41,10 +42,22 @@ export function Board2DLite({
                   style={{ height: `${Math.max(8, pct)}%` }}
                 />
               </div>
-              <div className="text-center">
+              <div className="w-full text-center space-y-1">
                 <div className={`text-xs font-semibold ${style.text}`}>{style.label}</div>
-                <div className="font-mono text-sm font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
+                <div className="font-mono text-xs sm:text-sm font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
                   {ch.showPercentage ? `${ch.percentage}%` : `${ch.value}/255`}
+                </div>
+                <div
+                  className="h-1.5 w-full rounded-full bg-paper-border/60 dark:bg-graphite-border/60 overflow-hidden"
+                  aria-hidden="true"
+                >
+                  <div
+                    className="h-full rounded-full transition-[width] duration-300"
+                    style={{
+                      width: `${Math.max(4, pct)}%`,
+                      backgroundColor: style.rgb(byteVal),
+                    }}
+                  />
                 </div>
               </div>
             </div>
@@ -69,7 +82,7 @@ export function Board2DLite({
               onClick={() => onSelectTile?.(tile.id)}
               data-testid={`tile-card-${idx + 1}`}
               aria-label={`Tile ${idx + 1}${isWinner ? ' (Winner)' : miss ? ' (Wrong guess)' : isEliminated ? ' (Eliminated)' : ''}`}
-              className={`ct-card-flip group relative flex flex-col rounded-2xl border p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              className={`ct-card-flip group relative flex min-h-[48px] flex-col rounded-2xl border p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                 isWinner
                   ? 'border-emerald-500 ring-2 ring-emerald-500/30 bg-paper-card dark:bg-graphite-card'
                   : miss || isEliminated
@@ -111,7 +124,7 @@ export function Board2DLite({
                 <span className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
                   Tile {idx + 1}
                 </span>
-                <kbd className="rounded border border-paper-border dark:border-graphite-border px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-paper-muted dark:text-graphite-muted">
+                <kbd className="hidden sm:inline-block rounded border border-paper-border dark:border-graphite-border px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-paper-muted dark:text-graphite-muted">
                   {idx + 1}
                 </kbd>
               </div>

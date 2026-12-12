@@ -3,9 +3,9 @@ import { ColorStudioScene, isWebGLAvailable } from '../scene/ColorStudioScene.js
 import { Board2DLite } from './Board2DLite.jsx';
 
 const CHANNEL_META = {
-  red: { label: 'R', name: 'Red', dotClass: 'bg-pigment-red' },
-  green: { label: 'G', name: 'Green', dotClass: 'bg-pigment-green' },
-  blue: { label: 'B', name: 'Blue', dotClass: 'bg-pigment-blue' },
+  red: { label: 'R', name: 'Red', dotClass: 'bg-pigment-red', rgb: (v) => `rgb(${v}, 0, 0)` },
+  green: { label: 'G', name: 'Green', dotClass: 'bg-pigment-green', rgb: (v) => `rgb(0, ${v}, 0)` },
+  blue: { label: 'B', name: 'Blue', dotClass: 'bg-pigment-blue', rgb: (v) => `rgb(0, 0, ${v})` },
 };
 
 export function StudioCanvas3D({
@@ -15,6 +15,7 @@ export function StudioCanvas3D({
   revealedMisses = {},
   winnerTileId = null,
   disabled = false,
+  focusMode = false,
   onSelectTile,
   onFallback2D,
 }) {
@@ -84,23 +85,42 @@ export function StudioCanvas3D({
   const tiles = round?.tiles || [];
 
   return (
-    <div className="space-y-3" data-testid="studio-3d-stage">
-      {/* Floating RGB Mixing Vial HUD Pills */}
+    <div
+      className={focusMode ? 'flex flex-1 flex-col gap-3 min-h-0' : 'space-y-3'}
+      data-testid="studio-3d-stage"
+    >
+      {/* Floating RGB Mixing Vial HUD Pills with actual-color intensity bars */}
       <div className="grid grid-cols-3 gap-2 sm:gap-3" aria-label="RGB target clue channels">
         {channels.map((ch) => {
           const meta = CHANNEL_META[ch.channel] || CHANNEL_META.red;
+          const pct = Math.max(0, Math.min(100, Number(ch.percentage) || 0));
+          const byteVal = Math.max(60, Math.min(255, Number(ch.value) || Math.round((pct / 100) * 255)));
           return (
             <div
               key={ch.channel}
-              className="flex items-center justify-between gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-2 sm:px-3"
+              className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-2 sm:px-3 space-y-1.5"
             >
-              <span className="flex items-center gap-1.5 text-xs font-medium text-paper-muted dark:text-graphite-muted">
-                <span className={`h-2.5 w-2.5 rounded-full ${meta.dotClass}`} aria-hidden="true" />
-                {meta.name}
-              </span>
-              <span className="font-mono text-sm font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
-                {ch.showPercentage ? `${ch.percentage}%` : `${ch.value}/255`}
-              </span>
+              <div className="flex items-center justify-between gap-1">
+                <span className="flex items-center gap-1.5 text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                  <span className={`h-2.5 w-2.5 rounded-full ${meta.dotClass}`} aria-hidden="true" />
+                  {meta.name}
+                </span>
+                <span className="font-mono text-xs sm:text-sm font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
+                  {ch.showPercentage ? `${ch.percentage}%` : `${ch.value}/255`}
+                </span>
+              </div>
+              <div
+                className="h-1.5 w-full rounded-full bg-paper-border/60 dark:bg-graphite-border/60 overflow-hidden"
+                aria-hidden="true"
+              >
+                <div
+                  className="h-full rounded-full transition-[width] duration-300"
+                  style={{
+                    width: `${Math.max(4, pct)}%`,
+                    backgroundColor: meta.rgb(byteVal),
+                  }}
+                />
+              </div>
             </div>
           );
         })}
@@ -109,10 +129,12 @@ export function StudioCanvas3D({
       {/* Three.js WebGL Stage */}
       <div
         ref={containerRef}
-        className="relative w-full h-[300px] sm:h-[360px] rounded-2xl border border-paper-border dark:border-graphite-border overflow-hidden bg-paper-bg dark:bg-graphite-bg"
+        className={`relative w-full rounded-2xl border border-paper-border dark:border-graphite-border overflow-hidden bg-paper-bg dark:bg-graphite-bg ${
+          focusMode ? 'flex-1 min-h-[260px]' : 'h-[240px] sm:h-[360px]'
+        }`}
       />
 
-      {/* Accessible Tile Selection Strip (Keyboard 1-6 + screen reader + direct click parity) */}
+      {/* Accessible Tile Selection Strip (Thumb-friendly >=48px on mobile, keyboard 1-6 on desktop) */}
       <div
         className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2"
         role="group"
@@ -130,7 +152,7 @@ export function StudioCanvas3D({
               onClick={() => onSelectTile?.(tile.id)}
               data-testid={`tile-btn-${idx + 1}`}
               aria-label={`Tile ${idx + 1}${isWinner ? ' (Correct match)' : miss ? ' (Incorrect)' : isEliminated ? ' (Eliminated)' : ''}`}
-              className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              className={`min-h-[48px] flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                 isWinner
                   ? 'border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                   : miss || isEliminated
@@ -140,7 +162,7 @@ export function StudioCanvas3D({
             >
               <span className="flex items-center gap-2 min-w-0">
                 <span
-                  className="h-4 w-4 rounded border border-black/15 shrink-0"
+                  className="h-5 w-5 sm:h-4 sm:w-4 rounded border border-black/15 shrink-0"
                   style={{ backgroundColor: `rgb(${tile.rgb.r}, ${tile.rgb.g}, ${tile.rgb.b})` }}
                   aria-hidden="true"
                 />
@@ -148,7 +170,7 @@ export function StudioCanvas3D({
                   {miss ? `${miss.percentage.r}%/${miss.percentage.g}%/${miss.percentage.b}%` : `Tile ${idx + 1}`}
                 </span>
               </span>
-              <kbd className="rounded border border-paper-border dark:border-graphite-border px-1.5 py-0.5 font-mono text-[10px] text-paper-muted dark:text-graphite-muted">
+              <kbd className="hidden sm:inline-block rounded border border-paper-border dark:border-graphite-border px-1.5 py-0.5 font-mono text-[10px] text-paper-muted dark:text-graphite-muted">
                 {idx + 1}
               </kbd>
             </button>

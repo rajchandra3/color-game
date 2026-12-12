@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 export VITE_GA_MEASUREMENT_ID="${VITE_GA_MEASUREMENT_ID:-G-MCNWDRV68J}"
-export VITE_H5_ADS_ENABLED="${VITE_H5_ADS_ENABLED:-false}"
+export VITE_H5_ADS_ENABLED="${VITE_H5_ADS_ENABLED:-true}"
 export VITE_API_URL="${VITE_API_URL:-https://api.rajchandra.me}"
 
 echo "[deploy-gh-pages] Building dist/ (GA=${VITE_GA_MEASUREMENT_ID}, H5_ADS=${VITE_H5_ADS_ENABLED}, API=${VITE_API_URL})..."

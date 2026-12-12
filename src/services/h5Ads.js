@@ -1,13 +1,40 @@
 import { trackEvent } from './analytics.js';
-import { isSoundMuted } from './sound.js';
+import { isSoundMuted, setSoundMuted } from './sound.js';
 
 export const INTER_RUN_COOLDOWN_MS = 180_000;
 export const REVIVE_MIN_STREAK = 3;
+export const H5_AD_TIMEOUT_MS = 1500;
 export const H5_ADS_SCRIPT_SRC =
   'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8598751574376549';
 const PROD_HOST = 'color-tile.rajchandra.me';
 
 let lastInterRunBreakAt = 0;
+
+function createAdAudioHandlers(win) {
+  let wasMuted = false;
+  const emit = (name) => {
+    try {
+      if (typeof win?.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        win.dispatchEvent(new CustomEvent(name));
+      }
+    } catch {
+      // Ignore event dispatch issues on mock windows
+    }
+  };
+  return {
+    beforeAd: () => {
+      wasMuted = isSoundMuted(win);
+      if (!wasMuted) {
+        setSoundMuted(true, win);
+      }
+      emit('ct-ad-pause');
+    },
+    afterAd: () => {
+      setSoundMuted(wasMuted, win);
+      emit('ct-ad-resume');
+    },
+  };
+}
 
 export function isH5AdsEnabled(env = import.meta.env) {
   return String(env?.VITE_H5_ADS_ENABLED || '').toLowerCase() === 'true';
@@ -38,16 +65,18 @@ export function initH5AdsPlacement({
     }
 
     const existing = doc.querySelector?.('script[src*="pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"]');
+    const script = existing || doc.createElement('script');
     if (!existing) {
-      const script = doc.createElement('script');
       script.async = true;
       script.src = H5_ADS_SCRIPT_SRC;
       script.crossOrigin = 'anonymous';
-      script.setAttribute('data-ad-frequency-hint', '30s');
-      const host = String(win.location?.hostname || '');
-      if (host && host !== PROD_HOST) {
-        script.setAttribute('data-adbreak-test', 'on');
-      }
+    }
+    script.setAttribute('data-ad-frequency-hint', '30s');
+    const host = String(win.location?.hostname || '');
+    if (host && host !== PROD_HOST) {
+      script.setAttribute('data-adbreak-test', 'on');
+    }
+    if (!existing) {
       (doc.head || doc.body || doc.documentElement)?.appendChild?.(script);
     }
 
@@ -81,6 +110,7 @@ export function requestH5RewardedVideo({
   streak = 0,
   win = typeof window !== 'undefined' ? window : null,
   env = import.meta.env,
+  timeoutMs = H5_AD_TIMEOUT_MS,
 } = {}) {
   if (!isH5AdsEnabled(env)) {
     return Promise.resolve({ supported: false, granted: false, reason: 'disabled' });
@@ -94,17 +124,36 @@ export function requestH5RewardedVideo({
 
   return new Promise((resolve) => {
     let settled = false;
+    let timeoutId = null;
+    const clearSafetyTimeout = () => {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+    };
     const finish = (payload) => {
       if (settled) return;
       settled = true;
+      clearSafetyTimeout();
       resolve(payload);
     };
+
+    if (timeoutMs > 0) {
+      timeoutId = setTimeout(() => {
+        finish({ supported: false, granted: false, reason: 'timeout' });
+      }, timeoutMs);
+    }
+
+    const audioHandlers = createAdAudioHandlers(win);
 
     try {
       win.adBreak({
         type: 'reward',
         name: `color_tile_${placement}`,
+        beforeAd: audioHandlers.beforeAd,
+        afterAd: audioHandlers.afterAd,
         beforeReward: (showAdFn) => {
+          clearSafetyTimeout();
           trackEvent('h5_ad_offer', { placement, streak }, { win });
           showAdFn();
         },
@@ -167,10 +216,14 @@ export function requestInterRunBreak({
       resolve(payload);
     };
 
+    const audioHandlers = createAdAudioHandlers(win);
+
     try {
       win.adBreak({
         type: 'next',
         name: 'color_tile_inter_run',
+        beforeAd: audioHandlers.beforeAd,
+        afterAd: audioHandlers.afterAd,
         adBreakDone: (placementInfo) => {
           const shown = placementInfo?.breakStatus === 'viewed';
           if (shown) {

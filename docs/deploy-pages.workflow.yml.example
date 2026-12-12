@@ -36,7 +36,7 @@ jobs:
       - name: Build multi-page app
         env:
           VITE_GA_MEASUREMENT_ID: ${{ vars.VITE_GA_MEASUREMENT_ID || 'G-MCNWDRV68J' }}
-          VITE_H5_ADS_ENABLED: ${{ vars.VITE_H5_ADS_ENABLED || 'false' }}
+          VITE_H5_ADS_ENABLED: ${{ vars.VITE_H5_ADS_ENABLED || 'true' }}
           VITE_API_URL: https://api.rajchandra.me
         run: npm run build
 

@@ -1,14 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  H5_AD_TIMEOUT_MS,
   INTER_RUN_COOLDOWN_MS,
   configureH5Ads,
   initH5AdsPlacement,
   isH5AdsEnabled,
+  requestH5RewardedVideo,
   requestInterRunBreak,
   requestRewardedHint,
   requestRewardedRevive,
   resetH5AdsStateForTest,
 } from '../services/h5Ads.js';
+import { startRewardedVideoWaterfall } from '../services/rewardedVideo.js';
+import { isSoundMuted, setSoundMuted } from '../services/sound.js';
 
 beforeEach(() => {
   resetH5AdsStateForTest();
@@ -172,8 +176,71 @@ describe('h5Ads service', () => {
     mockWin.adBreak({ type: 'reward', name: 'test' });
     expect(mockWin.adsbygoogle.length).toBeGreaterThanOrEqual(2);
 
-    // Idempotent second call does not inject duplicate script
+    // Idempotent second call does not inject duplicate script, enriches existing tag, and omits data-adbreak-test on prod
     expect(initH5AdsPlacement({ doc: document, win: mockWin, env: { VITE_H5_ADS_ENABLED: 'true' } })).toBe(true);
     expect(document.querySelectorAll('script[src*="adsbygoogle.js"]')).toHaveLength(1);
+
+    document.head.innerHTML = '<script src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8598751574376549"></script>';
+    const prodWin = { location: { hostname: 'color-tile.rajchandra.me' }, localStorage: { getItem: () => null } };
+    expect(initH5AdsPlacement({ doc: document, win: prodWin, env: { VITE_H5_ADS_ENABLED: 'true' } })).toBe(true);
+    const prodScript = document.querySelector('script[src*="adsbygoogle.js"]');
+    expect(prodScript.getAttribute('data-ad-frequency-hint')).toBe('30s');
+    expect(prodScript.hasAttribute('data-adbreak-test')).toBe(false);
+  });
+
+  it('mutes/restores audio on beforeAd/afterAd, clears timeout on beforeReward, and falls back after 1500ms timeout', async () => {
+    const store = new Map();
+    const events = [];
+    const ls = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+    };
+    setSoundMuted(false, { localStorage: ls });
+
+    // 1) beforeAd mutes, afterAd restores, beforeReward cancels safety timeout
+    let duringAdMuted = null;
+    const rewardWin = {
+      location: { hostname: 'color-tile.rajchandra.me' },
+      localStorage: ls,
+      dispatchEvent: (e) => events.push(e.type),
+      adBreak: (cfg) => {
+        cfg.beforeReward(() => {
+          cfg.beforeAd();
+          duringAdMuted = isSoundMuted({ localStorage: ls });
+          cfg.adViewed();
+          cfg.afterAd();
+        });
+      },
+    };
+    const res = await requestH5RewardedVideo({
+      placement: 'mystery_crate',
+      win: rewardWin,
+      env: { VITE_H5_ADS_ENABLED: 'true' },
+      timeoutMs: 10,
+    });
+    expect(res).toEqual({ supported: true, granted: true, reason: 'viewed' });
+    expect(duringAdMuted).toBe(true);
+    expect(isSoundMuted({ localStorage: ls })).toBe(false);
+    expect(events).toEqual(['ct-ad-pause', 'ct-ad-resume']);
+
+    // 2) Timeout fallback when adBreak never responds -> waterfall falls through to Tier 4 Showcase
+    vi.useFakeTimers();
+    const silentWin = {
+      location: { hostname: 'color-tile.rajchandra.me', search: '' },
+      navigator: { webdriver: false },
+      adBreak: vi.fn(),
+    };
+    const waterfallPromise = startRewardedVideoWaterfall({
+      placement: 'mystery_crate',
+      openHouseShowcase: async () => ({ granted: true, reason: 'completed' }),
+      win: silentWin,
+      doc: document,
+      env: { VITE_H5_ADS_ENABLED: 'true' },
+    });
+    await vi.advanceTimersByTimeAsync(H5_AD_TIMEOUT_MS + 10);
+    const waterfallRes = await waterfallPromise;
+    expect(waterfallRes).toEqual({ granted: true, provider: 'house_showcase', reason: 'completed' });
+    vi.useRealTimers();
   });
 });

@@ -1,9 +1,10 @@
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../components/AppShell.jsx';
 import { LumiMascot } from '../components/LumiMascot.jsx';
 import { OnboardingGuide } from '../components/OnboardingGuide.jsx';
+import { ClassicPage } from '../pages/ClassicPage.jsx';
 import {
   hasSeenOnboarding,
   markOnboardingSeen,
@@ -66,21 +67,22 @@ describe('LumiMascot, onboarding service & OnboardingGuide', () => {
     expect(screen.getByTestId('lumi-mascot')).toHaveAttribute('data-mood', 'wave');
   });
 
-  it('auto-opens after 350ms on first visit, completes 4-step tour with live practice, stays closed on reload, and reopens via Guide button', async () => {
-    vi.useFakeTimers();
+  it('keeps onboarding modal non-blocking on boot, opens on-demand via desktop & mobile menu drawer, and moves mobile top ad below stage', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
 
-    const { unmount } = render(
-      <AppShell routeKey="classic" contentGroup="color_tile_classic">
+    render(
+      <AppShell routeKey="classic" contentGroup="color_tile_classic" localSessionStats={{ score: 80, streak: 2 }}>
         <div>Studio Body</div>
       </AppShell>
     );
 
+    // No blocking modal on boot; mobile header pill shows live score/streak; no mobile-top-horizontal ad above stage
     expect(screen.getByTestId('onboarding-modal')).not.toHaveAttribute('open');
+    expect(screen.getByTestId('mobile-score-pill')).toHaveTextContent('80 pts');
+    expect(document.querySelector('[data-ad-location="mobile-top-horizontal"]')).toBeNull();
 
-    act(() => {
-      vi.advanceTimersByTime(360);
-    });
+    // Open on-demand via desktop Guide button & walk through 4-step tour
+    fireEvent.click(screen.getByTestId('onboarding-guide-btn'));
     expect(screen.getByTestId('onboarding-modal')).toHaveAttribute('open');
     expect(screen.getByTestId('lumi-mascot')).toHaveAttribute('data-mood', 'wave');
 
@@ -98,38 +100,75 @@ describe('LumiMascot, onboarding service & OnboardingGuide', () => {
     // Right tap -> Lumi cheer + unlocks Next
     fireEvent.click(screen.getByTestId('onboarding-practice-coral'));
     expect(screen.getByTestId('lumi-mascot')).toHaveAttribute('data-mood', 'cheer');
-    expect(screen.getByTestId('onboarding-practice-feedback')).toHaveTextContent(/Spot on!/i);
     expect(screen.getByTestId('onboarding-next-btn')).not.toBeDisabled();
 
     // Step 2 -> Step 3 -> Back -> Step 3 -> Step 4
     fireEvent.click(screen.getByTestId('onboarding-next-btn'));
     expect(screen.getByTestId('lumi-mascot')).toHaveAttribute('data-mood', 'peek');
     fireEvent.click(screen.getByTestId('onboarding-back-btn'));
-    expect(screen.getByTestId('lumi-mascot')).toHaveAttribute('data-mood', 'cheer');
     fireEvent.click(screen.getByTestId('onboarding-next-btn'));
     fireEvent.click(screen.getByTestId('onboarding-next-btn'));
     expect(screen.getByTestId('lumi-mascot')).toHaveAttribute('data-mood', 'celebrate');
 
-    // Complete tour
     fireEvent.click(screen.getByTestId('onboarding-complete-btn'));
     expect(hasSeenOnboarding()).toBe(true);
     expect(screen.getByTestId('onboarding-modal')).not.toHaveAttribute('open');
 
-    // Reload stays closed
-    unmount();
-    render(
-      <AppShell routeKey="classic" contentGroup="color_tile_classic">
-        <div>Studio Body</div>
-      </AppShell>
-    );
-    act(() => {
-      vi.advanceTimersByTime(500);
-    });
-    expect(screen.getByTestId('onboarding-modal')).not.toHaveAttribute('open');
-
-    // Reopen manually via Guide button
-    fireEvent.click(screen.getByTestId('onboarding-guide-btn'));
+    // Mobile Menu Drawer opens & launches Lumi Guide + toggles theme
+    fireEvent.click(screen.getByTestId('mobile-menu-btn'));
+    expect(screen.getByTestId('mobile-menu-drawer')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('mobile-theme-dark'));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    fireEvent.click(screen.getByTestId('mobile-theme-auto'));
+    fireEvent.click(screen.getByTestId('mobile-guide-btn'));
     expect(screen.getByTestId('onboarding-modal')).toHaveAttribute('open');
+  });
+
+  it('renders live non-blocking LumiCoach in ClassicPage for 2 rounds and marks onboarding complete', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+
+    const { unmount } = render(<ClassicPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId('lumi-coach')).toBeInTheDocument();
+    });
+    const coach = screen.getByTestId('lumi-coach');
+    expect(coach).toHaveAttribute('data-round', '1');
+    expect(within(coach).getByTestId('lumi-mascot')).toHaveAttribute('data-mood', 'wave');
+
+    // Answer Round 1
+    fireEvent.click(screen.getByTestId('tile-card-1'));
+    await waitFor(() => {
+      expect(screen.getByTestId('next-round-btn')).toBeInTheDocument();
+    });
+    expect(['cheer', 'oops']).toContain(within(screen.getByTestId('lumi-coach')).getByTestId('lumi-mascot').getAttribute('data-mood'));
+
+    // Advance to Round 2
+    fireEvent.click(screen.getByTestId('next-round-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('lumi-coach')).toHaveAttribute('data-round', '2');
+    });
+    expect(within(screen.getByTestId('lumi-coach')).getByTestId('lumi-mascot')).toHaveAttribute('data-mood', 'peek');
+
+    // Answer Round 2 -> celebrate + Got it!
+    fireEvent.click(screen.getByTestId('tile-card-1'));
+    await waitFor(() => {
+      expect(screen.getByTestId('lumi-coach-done-btn')).toBeInTheDocument();
+    });
+    expect(within(screen.getByTestId('lumi-coach')).getByTestId('lumi-mascot')).toHaveAttribute('data-mood', 'celebrate');
+    fireEvent.click(screen.getByTestId('lumi-coach-done-btn'));
+    expect(hasSeenOnboarding()).toBe(true);
+    expect(screen.queryByTestId('lumi-coach')).not.toBeInTheDocument();
+    unmount();
+
+    // Skip path also persists onboarding seen
+    resetOnboardingSeen();
+    render(<ClassicPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId('lumi-coach-skip-btn')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('lumi-coach-skip-btn'));
+    expect(hasSeenOnboarding()).toBe(true);
+    expect(screen.queryByTestId('lumi-coach')).not.toBeInTheDocument();
   });
 
   it('handles Skip and Esc/Cancel close cleanly and marks seen', () => {

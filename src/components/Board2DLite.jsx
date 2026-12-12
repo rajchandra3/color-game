@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
-import { rgbToHex } from '../services/colorEngine.js';
+import { getChannelStrengthMeta, getFriendlyColorName } from '../services/colorEngine.js';
 import { getEquippedSkinId } from '../services/rewardsVault.js';
 
 const SKIN_FRAME_ACCENTS = {
@@ -49,6 +49,11 @@ export function Board2DLite({
         ? 'ct-loss-stage-flash rounded-2xl'
         : '';
 
+  const diamondTile = winnerTileId ? tiles.find((t) => t.id === winnerTileId) : null;
+  const diamondColor = diamondTile
+    ? `rgb(${diamondTile.rgb.r}, ${diamondTile.rgb.g}, ${diamondTile.rgb.b})`
+    : null;
+
   return (
     <div
       className={`space-y-4 ${stageOutcomeClass}`}
@@ -56,47 +61,70 @@ export function Board2DLite({
       data-outcome={effectiveOutcome}
       data-skin={activeSkin}
     >
-      {/* 2D Mixing Vials / Meters + Horizontal Intensity Bars */}
+      {/* 2D Chromatic Orbs + Central Mystery Diamond (Zero Jargon) */}
       <div
-        className="grid grid-cols-3 gap-2 sm:gap-3 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-3 sm:p-4"
+        className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-3 sm:p-4 space-y-3"
         aria-label="RGB target mixture"
       >
-        {channels.map((ch) => {
-          const style = CHANNEL_STYLE[ch.channel] || CHANNEL_STYLE.red;
-          const pct = Math.max(0, Math.min(100, Number(ch.percentage) || 0));
-          const byteVal = Math.max(60, Math.min(255, Number(ch.value) || Math.round((pct / 100) * 255)));
-          return (
-            <div key={ch.channel} className="flex flex-col items-center gap-2">
-              <div
-                className="relative h-16 sm:h-20 w-7 sm:w-8 rounded-full border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card overflow-hidden flex items-end p-1"
-                aria-hidden="true"
-              >
-                <div
-                  className={`w-full rounded-full ${style.bar} transition-[height] duration-300`}
-                  style={{ height: `${Math.max(8, pct)}%` }}
-                />
-              </div>
-              <div className="w-full text-center space-y-1">
-                <div className={`text-xs font-semibold ${style.text}`}>{style.label}</div>
-                <div className="font-mono text-xs sm:text-sm font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
-                  {ch.showPercentage ? `${ch.percentage}%` : `${ch.value}/255`}
-                </div>
-                <div
-                  className="h-1.5 w-full rounded-full bg-paper-border/60 dark:bg-graphite-border/60 overflow-hidden"
-                  aria-hidden="true"
-                >
+        <div className="grid grid-cols-3 gap-2 sm:gap-4 items-center">
+          {channels.map((ch) => {
+            const style = CHANNEL_STYLE[ch.channel] || CHANNEL_STYLE.red;
+            const pct = Math.max(0, Math.min(100, Number(ch.percentage) || 0));
+            const byteVal = Math.max(24, Math.min(255, Number(ch.value) || Math.round((pct / 100) * 255)));
+            const strength = getChannelStrengthMeta(byteVal);
+            const orbPx = Math.round(24 + (pct / 100) * 24);
+            const glowColor = style.rgb(Math.max(80, byteVal));
+            return (
+              <div key={ch.channel} className="flex flex-col items-center gap-2">
+                <div className="flex h-14 items-center justify-center" aria-hidden="true">
                   <div
-                    className="h-full rounded-full transition-[width] duration-300"
+                    data-testid={`clue-orb-${ch.channel}`}
+                    className="rounded-full transition-all duration-300 border border-white/30"
                     style={{
-                      width: `${Math.max(4, pct)}%`,
-                      backgroundColor: style.rgb(byteVal),
+                      width: `${orbPx}px`,
+                      height: `${orbPx}px`,
+                      backgroundColor: glowColor,
+                      boxShadow: `0 0 ${Math.round(8 + (pct / 100) * 14)}px ${glowColor}`,
                     }}
                   />
                 </div>
+                <div className="flex flex-col items-center gap-1">
+                  <div className={`text-xs font-semibold ${style.text}`}>{style.label}</div>
+                  <div
+                    className="flex items-center gap-1"
+                    data-testid={`clue-pips-${ch.channel}`}
+                    aria-label={`${style.label} strength: ${strength.label}`}
+                  >
+                    {[1, 2, 3, 4, 5].map((pip) => (
+                      <span
+                        key={pip}
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          pip <= strength.pips ? style.bar : 'bg-paper-border dark:bg-graphite-border'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
+
+        {/* Converging beam connectors + Mystery Diamond */}
+        <div className="flex flex-col items-center gap-1" aria-hidden="true">
+          <div className="flex items-center justify-center gap-6 opacity-45">
+            <span className="h-3 w-0.5 rotate-[-24deg] rounded-full bg-pigment-red" />
+            <span className="h-3 w-0.5 rounded-full bg-pigment-green" />
+            <span className="h-3 w-0.5 rotate-[24deg] rounded-full bg-pigment-blue" />
+          </div>
+          <div
+            data-testid="mystery-diamond"
+            className="h-6 w-6 rotate-45 rounded-md border border-paper-border dark:border-graphite-border transition-colors duration-300 shadow-sm"
+            style={{
+              backgroundColor: diamondColor || 'rgba(148, 163, 184, 0.25)',
+            }}
+          />
+        </div>
       </div>
 
       {/* Tactile 2D Color Swatch Grid */}
@@ -138,16 +166,24 @@ export function Board2DLite({
               className={`ct-card-flip group relative flex min-h-[48px] flex-col rounded-2xl border p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${cardStateClass}`}
             >
               {miss ? (
-                <div className="flex h-24 sm:h-28 w-full flex-col items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-2 text-center">
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-pigment-red mb-1">
+                <div className="flex h-24 sm:h-28 w-full flex-col items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-2 text-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-pigment-red">
                     <X className="h-3.5 w-3.5" aria-hidden="true" /> Not this one
                   </span>
-                  <span className="font-mono text-xs font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
-                    R {miss.percentage.r}% · G {miss.percentage.g}% · B {miss.percentage.b}%
+                  <span className="text-xs font-bold text-paper-ink dark:text-graphite-ink">
+                    {getFriendlyColorName(tile.rgb)}
                   </span>
-                  <span className="mt-1 font-mono text-[11px] tabular-nums text-paper-muted dark:text-graphite-muted">
-                    {rgbToHex(tile.rgb)}
-                  </span>
+                  <div className="w-full max-w-[110px] space-y-1" aria-hidden="true">
+                    {[
+                      { cls: 'bg-pigment-red', w: Math.max(8, Math.round(((tile.rgb?.r || 0) / 255) * 100)) },
+                      { cls: 'bg-pigment-green', w: Math.max(8, Math.round(((tile.rgb?.g || 0) / 255) * 100)) },
+                      { cls: 'bg-pigment-blue', w: Math.max(8, Math.round(((tile.rgb?.b || 0) / 255) * 100)) },
+                    ].map((b, bIdx) => (
+                      <div key={bIdx} className="h-1 w-full rounded-full bg-paper-border/60 dark:bg-graphite-border/60 overflow-hidden">
+                        <div className={`h-full rounded-full ${b.cls}`} style={{ width: `${b.w}%` }} />
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ) : (
                 <div

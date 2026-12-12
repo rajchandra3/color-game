@@ -149,8 +149,13 @@ export function BlitzPage() {
         startBlitz();
       }
     };
+    const onToggleFocus = () => setFocusMode((p) => !p);
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('ct-toggle-focus', onToggleFocus);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('ct-toggle-focus', onToggleFocus);
+    };
   }, []);
 
   useEffect(() => {
@@ -254,9 +259,9 @@ export function BlitzPage() {
       auth={auth}
       localSessionStats={{ score, streak: bestStreak }}
     >
-      <section className="space-y-4">
+      <section className="space-y-3 sm:space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+          <div className="hidden sm:block">
             <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
               60s Blitz Time Attack
             </h1>
@@ -301,7 +306,7 @@ export function BlitzPage() {
                 type="button"
                 onClick={() => setFocusMode(true)}
                 data-testid="focus-mode-btn"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
+                className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
               >
                 <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Focus</span>

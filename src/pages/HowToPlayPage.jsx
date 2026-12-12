@@ -7,7 +7,7 @@ import { useAuth } from '../hooks/useAuth.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { isWebGLAvailable } from '../scene/ColorStudioScene.js';
 import { trackEvent } from '../services/analytics.js';
-import { rgbToHex, rgbToPercentage } from '../services/colorEngine.js';
+import { getFriendlyColorName, rgbToHex, rgbToPercentage } from '../services/colorEngine.js';
 
 const PRESETS = [
   { name: 'Pure Cyan', r: 0, g: 220, b: 220 },
@@ -146,9 +146,13 @@ export function HowToPlayPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5">
           <div className="space-y-3">
             <MixingCube3D rgb={rgb} isDark={isDark} />
-            <div className="flex items-center justify-between rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-2.5 font-mono text-xs sm:text-sm tabular-nums">
-              <span>rgb({rgb.r}, {rgb.g}, {rgb.b})</span>
-              <span className="font-bold">{hex}</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-2.5 text-xs sm:text-sm">
+              <span className="font-display font-bold text-paper-ink dark:text-graphite-ink" data-testid="lab-friendly-name">
+                {getFriendlyColorName(rgb)}
+              </span>
+              <span className="font-mono text-xs tabular-nums text-paper-muted dark:text-graphite-muted">
+                rgb({rgb.r}, {rgb.g}, {rgb.b}) · {hex}
+              </span>
             </div>
           </div>
 

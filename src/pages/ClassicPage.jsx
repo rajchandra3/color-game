@@ -12,6 +12,7 @@ import {
 import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
+import { LumiCoach } from '../components/LumiCoach.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { StudioStageSkeleton } from '../components/Skeletons.jsx';
 import { StudioCanvas3D } from '../components/StudioCanvas3D.jsx';
@@ -36,9 +37,11 @@ import {
   DIFFICULTIES,
   claimLocalReward,
   generateLocalRound,
+  getFriendlyColorName,
   requestLocalHint,
   submitLocalGuess,
 } from '../services/colorEngine.js';
+import { hasSeenOnboarding, markOnboardingSeen } from '../services/onboarding.js';
 import {
   isSoundMuted,
   playClickSound,
@@ -72,11 +75,21 @@ function getInitialFocusMode() {
   }
 }
 
+function getInitialDifficulty() {
+  if (typeof window === 'undefined') return 'easy';
+  try {
+    const d = new URLSearchParams(window.location.search).get('difficulty');
+    return d && DIFFICULTIES[d] ? d : 'easy';
+  } catch {
+    return 'easy';
+  }
+}
+
 export function ClassicPage() {
   const auth = useAuth();
   const { isDark } = useTheme();
   const rewarded = useRewardedShowcase();
-  const [difficulty, setDifficulty] = useState('easy');
+  const [difficulty, setDifficulty] = useState(getInitialDifficulty);
   const [viewMode, setViewMode] = useState(getInitialViewMode);
   const [focusMode, setFocusMode] = useState(getInitialFocusMode);
   const [muted, setMuted] = useState(() => isSoundMuted());
@@ -97,6 +110,8 @@ export function ClassicPage() {
   const [popupBanner, setPopupBanner] = useState(null);
   const [milestoneToast, setMilestoneToast] = useState('');
   const [vault, setVault] = useState(() => readLocalVault());
+  const [coachVisible, setCoachVisible] = useState(() => !hasSeenOnboarding());
+  const [coachRound, setCoachRound] = useState(1);
 
   useEffect(() => {
     const onVaultChange = (e) => {
@@ -163,30 +178,33 @@ export function ClassicPage() {
   );
 
   useEffect(() => {
-    startRound('easy');
+    startRound(difficultyRef.current);
   }, [startRound]);
 
   useEffect(() => {
     prefetchedRef.current = null;
   }, [auth.isAuthenticated]);
 
-  const handleDifficultyChange = (nextDiff) => {
-    if (nextDiff === difficulty) return;
-    playClickSound();
-    prefetchedRef.current = null;
-    setDifficulty(nextDiff);
-    startRound(nextDiff);
-  };
+  const handleDifficultyChange = useCallback(
+    (nextDiff) => {
+      if (!DIFFICULTIES[nextDiff] || nextDiff === difficultyRef.current) return;
+      playClickSound();
+      prefetchedRef.current = null;
+      setDifficulty(nextDiff);
+      startRound(nextDiff);
+    },
+    [startRound]
+  );
 
-  const handleToggleViewMode = () => {
+  const handleToggleViewMode = useCallback(() => {
     setViewMode((prev) => {
       const next = prev === '3d' ? '2d' : '3d';
       trackEvent('view_mode_toggled', { mode: 'classic', view_mode: next });
       return next;
     });
-  };
+  }, []);
 
-  const handleToggleFocus = () => {
+  const handleToggleFocus = useCallback(() => {
     setFocusMode((prev) => {
       const next = !prev;
       if (next) {
@@ -194,6 +212,45 @@ export function ClassicPage() {
       }
       return next;
     });
+  }, []);
+
+  useEffect(() => {
+    const onSetDifficulty = (e) => handleDifficultyChange(e?.detail?.difficulty);
+    const onToggleFocus = () => handleToggleFocus();
+    const onToggleView = () => handleToggleViewMode();
+    window.addEventListener('ct-set-difficulty', onSetDifficulty);
+    window.addEventListener('ct-toggle-focus', onToggleFocus);
+    window.addEventListener('ct-toggle-view-mode', onToggleView);
+    return () => {
+      window.removeEventListener('ct-set-difficulty', onSetDifficulty);
+      window.removeEventListener('ct-toggle-focus', onToggleFocus);
+      window.removeEventListener('ct-toggle-view-mode', onToggleView);
+    };
+  }, [handleDifficultyChange, handleToggleFocus, handleToggleViewMode]);
+
+  const handleNextRound = useCallback(() => {
+    if (coachVisible && result) {
+      if (coachRound >= 2) {
+        markOnboardingSeen();
+        trackEvent('onboarding_completed', { source: 'live_coach' });
+        setCoachVisible(false);
+      } else {
+        setCoachRound(2);
+      }
+    }
+    startRound(difficulty);
+  }, [coachVisible, coachRound, result, difficulty, startRound]);
+
+  const handleCoachSkip = () => {
+    markOnboardingSeen();
+    trackEvent('onboarding_skipped', { step_index: coachRound, source: 'live_coach' });
+    setCoachVisible(false);
+  };
+
+  const handleCoachDone = () => {
+    markOnboardingSeen();
+    trackEvent('onboarding_completed', { source: 'live_coach' });
+    setCoachVisible(false);
   };
 
   const handleSelectTile = useCallback(
@@ -446,17 +503,17 @@ export function ClassicPage() {
         handleToggleFocus();
       } else if ((e.key === 'n' || e.key === 'N') && result) {
         e.preventDefault();
-        startRound(difficulty);
+        handleNextRound();
       } else if ((e.key === 'Enter' || e.key === ' ') && result) {
         const isEnabledInteractive = (tag === 'BUTTON' && !e.target?.disabled) || tag === 'A';
         if (isEnabledInteractive) return;
         e.preventDefault();
-        startRound(difficulty);
+        handleNextRound();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [round, result, difficulty, handleSelectTile, handleHint, startRound]);
+  }, [round, result, handleSelectTile, handleHint, handleNextRound, handleToggleFocus]);
 
   const multiplier = Math.min(2.0, 1 + Math.max(0, streak) * 0.1).toFixed(1);
   const attemptsUsed = Object.keys(revealedMisses).length;
@@ -559,7 +616,7 @@ export function ClassicPage() {
             disabled={submitting}
             onClick={() => handleHint('rewarded_video')}
             data-testid="rewarded-hint-btn"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
+            className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
           >
             <Film className="h-3.5 w-3.5" aria-hidden="true" />
             <span>0%-Penalty Hint</span>
@@ -572,7 +629,7 @@ export function ClassicPage() {
             disabled={submitting}
             onClick={handleUseVaultBooster}
             data-testid="use-vault-2x-btn"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-blue-500/40 bg-blue-500/15 px-3 py-2 text-xs font-semibold text-blue-700 dark:text-blue-300"
+            className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-blue-500/40 bg-blue-500/15 px-3 py-2 text-xs font-semibold text-blue-700 dark:text-blue-300"
           >
             <Zap className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Vault 2x ({vault.boosters})</span>
@@ -585,7 +642,7 @@ export function ClassicPage() {
             disabled={submitting}
             onClick={handleRewardedDoublePoints}
             data-testid="rewarded-2x-btn"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-blue-500/40 bg-blue-500/10 px-3 py-2 text-xs font-semibold text-blue-700 dark:text-blue-300"
+            className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-blue-500/40 bg-blue-500/10 px-3 py-2 text-xs font-semibold text-blue-700 dark:text-blue-300"
           >
             <Zap className="h-3.5 w-3.5" aria-hidden="true" />
             <span>2x Points</span>
@@ -603,15 +660,26 @@ export function ClassicPage() {
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <div
             data-testid="round-result-banner"
-            className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${
+            className={`inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-semibold ${
               result.correct
                 ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                 : 'bg-pigment-red/15 text-pigment-red'
             }`}
           >
-            {result.correct
-              ? `Matched! +${result.pointsAwarded} pts (${result.revealedAnswer?.hex})`
-              : `Missed — target was ${result.revealedAnswer?.hex} (${result.revealedAnswer?.percentage?.r}%/${result.revealedAnswer?.percentage?.g}%/${result.revealedAnswer?.percentage?.b}%)`}
+            {result.revealedAnswer?.rgb && (
+              <span
+                className="h-3.5 w-3.5 rounded-full border border-black/15 shrink-0"
+                style={{
+                  backgroundColor: `rgb(${result.revealedAnswer.rgb.r}, ${result.revealedAnswer.rgb.g}, ${result.revealedAnswer.rgb.b})`,
+                }}
+                aria-hidden="true"
+              />
+            )}
+            <span>
+              {result.correct
+                ? `Spot on! ${getFriendlyColorName(result.revealedAnswer?.rgb)} (+${result.pointsAwarded} pts)`
+                : `Missed — target was ${getFriendlyColorName(result.revealedAnswer?.rgb)}`}
+            </span>
           </div>
 
           {!result.correct && streak >= 3 && !reviveUsedForRound && (
@@ -628,7 +696,7 @@ export function ClassicPage() {
 
           <button
             type="button"
-            onClick={() => startRound(difficulty)}
+            onClick={handleNextRound}
             data-testid="next-round-btn"
             className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
           >
@@ -654,9 +722,9 @@ export function ClassicPage() {
       auth={auth}
       localSessionStats={{ score, streak }}
     >
-      <section className="space-y-4">
-        {/* Arena Header & Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <section className="space-y-3 sm:space-y-4">
+        {/* Desktop Arena Header & Controls (hidden on < sm for zero-clutter above-the-fold mobile play) */}
+        <div className="hidden sm:flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
               3D Color Studio
@@ -686,8 +754,8 @@ export function ClassicPage() {
           </div>
         </div>
 
-        {/* Difficulty + Focus Mode + 3D/2D Mode Switcher */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-2.5 sm:p-3">
+        {/* Difficulty + Focus Mode + 3D/2D Mode Switcher (desktop/tablet; moved to mobile Menu drawer on < sm) */}
+        <div className="hidden sm:flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-2.5 sm:p-3">
           <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Difficulty level">
             {Object.values(DIFFICULTIES).map((d) => {
               const active = difficulty === d.key;
@@ -741,6 +809,16 @@ export function ClassicPage() {
             </button>
           </div>
         </div>
+
+        {/* Live In-Game Lumi Coaching (new users only, non-blocking) */}
+        {coachVisible && !focusMode && (
+          <LumiCoach
+            roundNumber={coachRound}
+            result={result}
+            onSkip={handleCoachSkip}
+            onComplete={handleCoachDone}
+          />
+        )}
 
         {/* Stage */}
         {loading || !round ? (

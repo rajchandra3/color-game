@@ -9,20 +9,28 @@ import {
 } from '../components/Skeletons.jsx';
 import { ClassicPage } from '../pages/ClassicPage.jsx';
 import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
-import { useTheme } from '../hooks/useTheme.js';
+import { useTheme, getTimeBasedScheme } from '../hooks/useTheme.js';
 import { markOnboardingSeen } from '../services/onboarding.js';
 
 beforeEach(() => {
+  window.localStorage?.clear?.();
   markOnboardingSeen();
 });
 
 function ThemeSiblingProbe() {
-  const { isDark, toggleTheme } = useTheme();
+  const { isDark, isOverride, toggleTheme, setThemeScheme, resetToAutoTheme } = useTheme();
   return (
     <div>
       <span data-testid="probe-dark">{String(isDark)}</span>
+      <span data-testid="probe-override">{String(isOverride)}</span>
       <button type="button" data-testid="probe-toggle" onClick={toggleTheme}>
         Toggle
+      </button>
+      <button type="button" data-testid="probe-auto" onClick={resetToAutoTheme}>
+        Auto
+      </button>
+      <button type="button" data-testid="probe-dark-btn" onClick={() => setThemeScheme('dark')}>
+        Dark
       </button>
     </div>
   );
@@ -58,10 +66,16 @@ describe('UI components', () => {
       />
     );
 
-    expect(screen.getByText('78%')).toBeInTheDocument();
-    expect(screen.getByText('50/255')).toBeInTheDocument();
+    const board = screen.getByTestId('board-2d-lite');
+    expect(screen.getByTestId('clue-orb-red')).toBeInTheDocument();
+    expect(screen.getByTestId('clue-orb-green')).toBeInTheDocument();
+    expect(screen.getByTestId('clue-orb-blue')).toBeInTheDocument();
+    expect(screen.getByTestId('clue-pips-red')).toHaveAttribute('aria-label', 'Red strength: Rich');
+    expect(screen.getByTestId('mystery-diamond')).toBeInTheDocument();
     expect(screen.getByText('Eliminated')).toBeInTheDocument();
-    expect(screen.getByText(/R 16% · G 71% · B 35%/)).toBeInTheDocument();
+    expect(screen.getByText('Mint Leaf')).toBeInTheDocument();
+    // Zero technical jargon (no %, #, or /255)
+    expect(board.textContent).not.toMatch(/[%#]|\/255/);
 
     fireEvent.click(screen.getByTestId('tile-card-1'));
     expect(onSelect).toHaveBeenCalledWith('tile-1');
@@ -185,7 +199,15 @@ describe('UI components', () => {
     vi.unstubAllGlobals();
   });
 
-  it('syncs useTheme state across multiple components in the same tab', () => {
+  it('uses time-of-day auto-theme (6am-7pm light, 7pm-6am dark), syncs across siblings, and resets to auto', () => {
+    expect(getTimeBasedScheme(new Date('2026-12-12T06:00:00'))).toBe('light');
+    expect(getTimeBasedScheme(new Date('2026-12-12T18:59:00'))).toBe('light');
+    expect(getTimeBasedScheme(new Date('2026-12-12T19:00:00'))).toBe('dark');
+    expect(getTimeBasedScheme(new Date('2026-12-12T02:00:00'))).toBe('dark');
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-12T12:00:00'));
+
     render(
       <div>
         <ThemeSiblingProbe />
@@ -194,18 +216,24 @@ describe('UI components', () => {
     );
 
     const probes = screen.getAllByTestId('probe-dark');
+    const overrides = screen.getAllByTestId('probe-override');
     expect(probes[0]).toHaveTextContent('false');
     expect(probes[1]).toHaveTextContent('false');
+    expect(overrides[0]).toHaveTextContent('false');
 
     fireEvent.click(screen.getAllByTestId('probe-toggle')[0]);
     expect(probes[0]).toHaveTextContent('true');
     expect(probes[1]).toHaveTextContent('true');
+    expect(overrides[0]).toHaveTextContent('true');
     expect(document.documentElement.dataset.theme).toBe('dark');
 
-    // Toggle back to light
-    fireEvent.click(screen.getAllByTestId('probe-toggle')[1]);
+    // Reset back to time-of-day auto (noon -> light)
+    fireEvent.click(screen.getAllByTestId('probe-auto')[1]);
     expect(probes[0]).toHaveTextContent('false');
     expect(probes[1]).toHaveTextContent('false');
+    expect(overrides[0]).toHaveTextContent('false');
+
+    vi.useRealTimers();
   });
 
   it('renders FocusArenaOverlay with mode switcher (?focus=1) and exits on Escape or Exit button', () => {

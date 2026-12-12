@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <script>try{var s=localStorage.getItem('color-scheme');if(s==='light'||s==='dark'){document.querySelector('meta[name="color-scheme"]').content=s;document.documentElement.dataset.theme=s;}else{var d=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.dataset.theme=d?'dark':'light';}}catch(e){}</script>
+    <script>try{var s=localStorage.getItem('color-scheme');if(s==='light'||s==='dark'){document.querySelector('meta[name="color-scheme"]').content=s;document.documentElement.dataset.theme=s;}else{var h=new Date().getHours();var t=(h>=6&&h<19)?'light':'dark';document.documentElement.dataset.theme=t;}}catch(e){}</script>
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="google-adsense-account" content="ca-pub-8598751574376549" />
     <title>60s Blitz Time Attack — Color Tile 3D Studio</title>

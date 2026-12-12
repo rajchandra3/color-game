@@ -24,15 +24,18 @@ export function StudioStageSkeleton({ tileCount = 4 }) {
         </div>
       </div>
 
-      {/* 3D Mixing vials stage placeholder (matches 320px/360px studio height) */}
+      {/* 3D Chromatic Orbs + Mystery Crystal stage placeholder */}
       <div className="mt-4 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-4 sm:p-5">
-        <div className="grid grid-cols-3 gap-4 max-w-sm mx-auto py-2">
-          {['R', 'G', 'B'].map((ch) => (
-            <div key={ch} className="flex flex-col items-center gap-2">
-              <div className="ct-skeleton-block h-20 w-8 rounded-full" />
-              <div className="ct-skeleton-block h-5 w-14 rounded-full" />
-            </div>
-          ))}
+        <div className="flex flex-col items-center gap-3 py-2">
+          <div className="grid grid-cols-3 gap-6 max-w-xs mx-auto">
+            {['R', 'G', 'B'].map((ch) => (
+              <div key={ch} className="flex flex-col items-center gap-2">
+                <div className="ct-skeleton-block h-11 w-11 rounded-full" />
+                <div className="ct-skeleton-block h-3.5 w-14 rounded-full" />
+              </div>
+            ))}
+          </div>
+          <div className="ct-skeleton-block h-8 w-8 rotate-45 rounded-md" />
         </div>
 
         {/* Tile grid matching 2 / 4 / 6 layout */}

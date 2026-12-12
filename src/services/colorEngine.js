@@ -54,6 +54,59 @@ export function rgbToPercentage(rgb) {
   };
 }
 
+export function getChannelStrengthMeta(value = 0) {
+  const ratio = Math.max(0, Math.min(1, Number(value || 0) / 255));
+  if (ratio >= 0.82) return { pips: 5, label: 'Full' };
+  if (ratio >= 0.62) return { pips: 4, label: 'Rich' };
+  if (ratio >= 0.38) return { pips: 3, label: 'Medium' };
+  if (ratio >= 0.16) return { pips: 2, label: 'Light' };
+  return { pips: 1, label: 'Trace' };
+}
+
+export function getFriendlyColorName(rgb = { r: 128, g: 128, b: 128 }) {
+  const r = Math.max(0, Math.min(255, Number(rgb?.r) || 0)) / 255;
+  const g = Math.max(0, Math.min(255, Number(rgb?.g) || 0)) / 255;
+  const b = Math.max(0, Math.min(255, Number(rgb?.b) || 0)) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+
+  if (d === 0 || d / (1 - Math.abs(2 * l - 1) || 1) < 0.14) {
+    if (l >= 0.82) return 'Pearl Mist';
+    if (l <= 0.24) return 'Deep Slate';
+    return l >= 0.56 ? 'Warm Sand' : 'Deep Slate';
+  }
+
+  let h = 0;
+  if (max === r) {
+    h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+  } else if (max === g) {
+    h = ((b - r) / d + 2) * 60;
+  } else {
+    h = ((r - g) / d + 4) * 60;
+  }
+  const s = d / (1 - Math.abs(2 * l - 1) || 1);
+
+  if (s < 0.42 && h >= 20 && h <= 58 && l >= 0.5) return 'Warm Sand';
+  if (h >= 335) {
+    return l >= 0.64 ? 'Blush Pink' : 'Ruby Glow';
+  }
+  if (h < 14) {
+    return l >= 0.56 ? 'Warm Coral' : 'Ruby Glow';
+  }
+  if (h < 32) return 'Warm Coral';
+  if (h < 46) return 'Sunset Amber';
+  if (h < 68) return 'Golden Lemon';
+  if (h < 115) return 'Meadow Lime';
+  if (h < 162) return 'Mint Leaf';
+  if (h < 194) return 'Ocean Teal';
+  if (h < 224) return 'Sky Blue';
+  if (h < 258) return 'Cobalt Indigo';
+  if (h < 296) return 'Soft Violet';
+  return 'Berry Rose';
+}
+
 export function rgbToHex(rgb) {
   const toHex = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0').toUpperCase();
   return `#${toHex(rgb.r)}${toHex(rgb.g)}${toHex(rgb.b)}`;

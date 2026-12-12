@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { rgbToHex, rgbToPercentage } from '../services/colorEngine.js';
+import { getFriendlyColorName } from '../services/colorEngine.js';
 
 export function isWebGLAvailable() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return false;
@@ -22,8 +22,7 @@ function createBackfaceTexture(rgb, isDark) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  const pct = rgbToPercentage(rgb);
-  const hex = rgbToHex(rgb);
+  const friendlyName = getFriendlyColorName(rgb);
 
   ctx.fillStyle = isDark ? '#1F2229' : '#FFFFFF';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -32,26 +31,34 @@ function createBackfaceTexture(rgb, isDark) {
   ctx.lineWidth = 10;
   ctx.strokeRect(14, 14, canvas.width - 28, canvas.height - 28);
 
-  // Small swatch bar
+  // Swatch preview bar
   ctx.fillStyle = `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`;
   ctx.fillRect(42, 42, canvas.width - 84, 72);
 
+  // Friendly everyday color name (zero HEX/RGB jargon)
   ctx.fillStyle = isDark ? '#F3F2EE' : '#18191D';
-  ctx.font = '600 32px "JetBrains Mono", monospace';
+  ctx.font = '700 32px "Space Grotesk", "DM Sans", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(hex, canvas.width / 2, 168);
+  ctx.fillText(friendlyName, canvas.width / 2, 168);
 
-  ctx.font = '600 30px "JetBrains Mono", monospace';
-  ctx.fillStyle = '#E5484D';
-  ctx.fillText(`R ${pct.r}%`, 115, 250);
-  ctx.fillStyle = '#2F9E66';
-  ctx.fillText(`G ${pct.g}%`, 256, 250);
-  ctx.fillStyle = '#2563EB';
-  ctx.fillText(`B ${pct.b}%`, 397, 250);
+  // Three visual colored light strength bars
+  const bars = [
+    { label: 'Red', ratio: Math.max(0.08, (Number(rgb.r) || 0) / 255), color: '#E5484D', y: 208 },
+    { label: 'Green', ratio: Math.max(0.08, (Number(rgb.g) || 0) / 255), color: '#2F9E66', y: 256 },
+    { label: 'Blue', ratio: Math.max(0.08, (Number(rgb.b) || 0) / 255), color: '#2563EB', y: 304 },
+  ];
+  ctx.textAlign = 'left';
+  ctx.font = '600 20px "DM Sans", sans-serif';
+  for (const bar of bars) {
+    ctx.fillStyle = isDark ? '#9CA1AE' : '#5D606B';
+    ctx.fillText(bar.label, 48, bar.y + 18);
 
-  ctx.fillStyle = isDark ? '#9CA1AE' : '#5D606B';
-  ctx.font = '500 22px "DM Sans", sans-serif';
-  ctx.fillText(`rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`, canvas.width / 2, 316);
+    ctx.fillStyle = isDark ? '#2B303B' : '#E7E4DA';
+    ctx.fillRect(136, bar.y, 326, 20);
+
+    ctx.fillStyle = bar.color;
+    ctx.fillRect(136, bar.y, Math.round(326 * bar.ratio), 20);
+  }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -192,7 +199,7 @@ export class ColorStudioScene {
     container.appendChild(this.renderer.domElement);
 
     this._setupLightingAndStage();
-    this._setupVials();
+    this._setupOpticalMixer();
     this._applyTheme(isDark);
     this._bindEvents();
     this._startLoop();
@@ -260,87 +267,127 @@ export class ColorStudioScene {
     this.camera.updateProjectionMatrix();
   }
 
-  _setupVials() {
+  _setupOpticalMixer() {
     const channels = [
-      { key: 'red', color: 0xe5484d, x: -1.65 },
+      { key: 'red', color: 0xe5484d, x: -1.95 },
       { key: 'green', color: 0x2f9e66, x: 0 },
-      { key: 'blue', color: 0x2563eb, x: 1.65 },
+      { key: 'blue', color: 0x2563eb, x: 1.95 },
     ];
 
-    const glassGeo = new THREE.CylinderGeometry(0.32, 0.32, 1.6, 28, 1, false);
-    const capGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.1, 28);
-    const coreGeo = new THREE.CylinderGeometry(0.22, 0.22, 1.38, 24);
-    const ringGeo = new THREE.TorusGeometry(0.37, 0.035, 12, 32);
-    const highlightGeo = new THREE.PlaneGeometry(0.07, 1.32);
+    const crystalPos = new THREE.Vector3(0, 1.35, -1.05);
+    const crystalShellGeo = new THREE.OctahedronGeometry(0.56, 0);
+    const crystalCoreGeo = new THREE.OctahedronGeometry(0.38, 0);
+    const crystalShellMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      transparent: true,
+      opacity: 0.56,
+      roughness: 0.14,
+      metalness: 0.25,
+      depthWrite: false,
+    });
+    const crystalCoreMat = new THREE.MeshBasicMaterial({
+      color: 0xdbeafe,
+      transparent: true,
+      opacity: 0.72,
+    });
+    const crystalGroup = new THREE.Group();
+    crystalGroup.position.copy(crystalPos);
+    const crystalShell = new THREE.Mesh(crystalShellGeo, crystalShellMat);
+    const crystalCore = new THREE.Mesh(crystalCoreGeo, crystalCoreMat);
+    crystalGroup.add(crystalCore, crystalShell);
+    this.scene.add(crystalGroup);
+    this.crystal = {
+      group: crystalGroup,
+      shell: crystalShell,
+      shellMat: crystalShellMat,
+      core: crystalCore,
+      coreMat: crystalCoreMat,
+      baseY: crystalPos.y,
+      targetColor: new THREE.Color(0xdbeafe),
+      revealed: false,
+    };
 
-    channels.forEach((ch) => {
+    const coreGeo = new THREE.SphereGeometry(1, 24, 24);
+    const haloGeo = new THREE.SphereGeometry(1.42, 24, 24);
+    const orbitGeo = new THREE.TorusGeometry(0.68, 0.022, 10, 36);
+    const upVec = new THREE.Vector3(0, 1, 0);
+
+    this.orbs = [];
+    this.beams = [];
+
+    channels.forEach((ch, idx) => {
+      const orbPos = new THREE.Vector3(ch.x, 1.55, -2.25);
       const group = new THREE.Group();
-      group.position.set(ch.x, 1.35, -2.35);
-
-      const glassMat = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.22,
-        roughness: 0.08,
-        metalness: 0.1,
-        depthWrite: false,
-      });
-      const glassMesh = new THREE.Mesh(glassGeo, glassMat);
-      glassMesh.castShadow = true;
-      group.add(glassMesh);
-
-      const highlightMat = new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.28,
-        depthWrite: false,
-      });
-      const highlightMesh = new THREE.Mesh(highlightGeo, highlightMat);
-      highlightMesh.position.set(-0.16, 0, 0.29);
-      highlightMesh.rotation.y = -0.35;
-      group.add(highlightMesh);
-
-      const capMat = new THREE.MeshStandardMaterial({
-        color: 0x3f434e,
-        roughness: 0.45,
-        metalness: 0.35,
-      });
-      const topCap = new THREE.Mesh(capGeo, capMat);
-      topCap.position.y = 0.84;
-      const botCap = new THREE.Mesh(capGeo, capMat);
-      botCap.position.y = -0.84;
-      group.add(topCap, botCap);
-
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: ch.color,
-        transparent: true,
-        opacity: 0.85,
-      });
-      const baseRing = new THREE.Mesh(ringGeo, ringMat);
-      baseRing.rotation.x = Math.PI / 2;
-      baseRing.position.y = -0.78;
-      group.add(baseRing);
+      group.position.copy(orbPos);
 
       const coreMat = new THREE.MeshBasicMaterial({
         color: ch.color,
       });
       const coreMesh = new THREE.Mesh(coreGeo, coreMat);
-      coreMesh.position.y = -0.69;
-      coreMesh.scale.y = 0.05;
+      coreMesh.scale.setScalar(0.36);
       group.add(coreMesh);
 
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: ch.color,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+      });
+      const haloMesh = new THREE.Mesh(haloGeo, haloMat);
+      haloMesh.scale.setScalar(0.36);
+      group.add(haloMesh);
+
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: ch.color,
+        transparent: true,
+        opacity: 0.55,
+      });
+      const orbitRing = new THREE.Mesh(orbitGeo, ringMat);
+      orbitRing.rotation.x = Math.PI / 3 + idx * 0.25;
+      group.add(orbitRing);
+
       this.scene.add(group);
-      this.vials.push({
+
+      // Converging volumetric light beam from orb -> central crystal
+      const delta = new THREE.Vector3().subVectors(crystalPos, orbPos);
+      const len = delta.length();
+      const beamGeo = new THREE.CylinderGeometry(0.055, 0.13, len, 14, 1, true);
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: ch.color,
+        transparent: true,
+        opacity: 0.32,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const beamMesh = new THREE.Mesh(beamGeo, beamMat);
+      beamMesh.position.copy(orbPos).addScaledVector(delta, 0.5);
+      beamMesh.quaternion.setFromUnitVectors(upVec, delta.clone().normalize());
+      this.scene.add(beamMesh);
+
+      const orbState = {
         key: ch.key,
         group,
+        baseY: orbPos.y,
         coreMesh,
         coreMat,
+        haloMesh,
+        haloMat,
+        orbitRing,
         ringMat,
         targetRingColor: new THREE.Color(ch.color),
         flashTime: 0,
-        currentLevel: 0.05,
+        currentStrength: 0.45,
         velocity: 0,
-        targetLevel: 0.5,
+        targetStrength: 0.5,
+      };
+      this.orbs.push(orbState);
+      this.beams.push({
+        key: ch.key,
+        mesh: beamMesh,
+        mat: beamMat,
+        baseOpacity: 0.32,
+        flareBoost: 0,
       });
     });
   }
@@ -409,21 +456,34 @@ export class ColorStudioScene {
 
     if (clue?.channels) {
       clue.channels.forEach((ch) => {
-        const vial = this.vials.find((v) => v.key === ch.channel);
-        if (vial) {
-          const pct = Math.max(0.06, Math.min(1, (Number(ch.percentage) || 0) / 100));
-          vial.targetLevel = pct;
-          // Glow with actual target channel intensity (floor 0.22 so 0% still shows channel hue)
+        const orb = this.orbs.find((v) => v.key === ch.channel);
+        const beam = this.beams.find((b) => b.key === ch.channel);
+        if (orb) {
+          const pct = Math.max(0.05, Math.min(1, (Number(ch.percentage) || 0) / 100));
+          orb.targetStrength = pct;
           const rawByte = Math.max(56, Math.min(255, Number(ch.value) || Math.round(pct * 255)));
           const r = ch.channel === 'red' ? rawByte / 255 : 0.04;
           const g = ch.channel === 'green' ? rawByte / 255 : 0.04;
           const b = ch.channel === 'blue' ? rawByte / 255 : 0.04;
-          vial.coreMat?.color.setRGB(r, g, b, THREE.SRGBColorSpace);
-          vial.ringMat?.color.setRGB(r, g, b, THREE.SRGBColorSpace);
-          vial.targetRingColor?.setRGB(r, g, b, THREE.SRGBColorSpace);
-          vial.flashTime = 0;
+          orb.coreMat?.color.setRGB(r, g, b, THREE.SRGBColorSpace);
+          orb.haloMat?.color.setRGB(r, g, b, THREE.SRGBColorSpace);
+          orb.ringMat?.color.setRGB(r, g, b, THREE.SRGBColorSpace);
+          orb.targetRingColor?.setRGB(r, g, b, THREE.SRGBColorSpace);
+          orb.flashTime = 0;
+          if (beam) {
+            beam.mat.color.setRGB(r, g, b, THREE.SRGBColorSpace);
+            beam.baseOpacity = 0.14 + pct * 0.54;
+            beam.flareBoost = 0;
+          }
         }
       });
+    }
+    if (this.crystal) {
+      this.crystal.revealed = false;
+      const neutralHex = this.isDark ? 0x64748b : 0xdbeafe;
+      this.crystal.targetColor.setHex(neutralHex);
+      this.crystal.coreMat.color.setHex(neutralHex);
+      this.crystal.coreMat.opacity = 0.65;
     }
 
     const count = tiles.length;
@@ -641,9 +701,22 @@ export class ColorStudioScene {
           this.secondaryWavePending = false;
         }
         this._spawnShockwave(winTile, numericStreak >= 3 ? 0xf59e0b : 0x10b981);
-        this.vials.forEach((v) => {
-          v.velocity += 2.6;
+        this.orbs.forEach((v) => {
+          v.velocity += 2.2;
         });
+        this.beams.forEach((b) => {
+          b.flareBoost = 0.35;
+        });
+        if (this.crystal && winTile?.rgb) {
+          this.crystal.revealed = true;
+          this.crystal.targetColor.setRGB(
+            winTile.rgb.r / 255,
+            winTile.rgb.g / 255,
+            winTile.rgb.b / 255,
+            THREE.SRGBColorSpace
+          );
+          this.crystal.coreMat.opacity = 1.0;
+        }
       }
     } else if (effectiveOutcome === 'loss') {
       this.winActive = false;
@@ -663,11 +736,25 @@ export class ColorStudioScene {
         if (!reducedMotion) {
           this._spawnLossDroplets(missedTile);
         }
-        this.vials.forEach((v) => {
-          v.velocity -= 2.2;
+        this.orbs.forEach((v) => {
+          v.velocity -= 1.6;
           v.flashTime = 0.45;
           v.ringMat?.color.setHex(0xe5484d);
         });
+        this.beams.forEach((b) => {
+          b.flareBoost = -0.22;
+        });
+        const answerTile = this.tiles.find((t) => t.isAnswerReveal || t.id === winnerTileId);
+        if (this.crystal && answerTile?.rgb) {
+          this.crystal.revealed = true;
+          this.crystal.targetColor.setRGB(
+            answerTile.rgb.r / 255,
+            answerTile.rgb.g / 255,
+            answerTile.rgb.b / 255,
+            THREE.SRGBColorSpace
+          );
+          this.crystal.coreMat.opacity = 0.85;
+        }
       }
     } else if (effectiveOutcome === 'miss') {
       this.winActive = false;
@@ -680,7 +767,7 @@ export class ColorStudioScene {
           this.shakeDuration = 0.22;
           this.shakeAmplitude = 0.09;
         }
-        this.vials.forEach((v) => {
+        this.orbs.forEach((v) => {
           v.flashTime = 0.28;
           v.ringMat?.color.setHex(0xe5484d);
         });
@@ -982,15 +1069,21 @@ export class ColorStudioScene {
       this.cameraBasePos.z - this.cameraPop
     );
 
-    // Spring-animated RGB mixing vials + crimson flash recovery
-    this.vials.forEach((v) => {
+    // Spring-animated Chromatic Orbs + Converging Beams + Mystery Crystal
+    this.orbs.forEach((v, idx) => {
       const stiffness = 130;
       const damping = 16;
-      const force = (v.targetLevel - v.coreMesh.scale.y) * stiffness;
+      const force = (v.targetStrength - v.currentStrength) * stiffness;
       v.velocity = (v.velocity + force * dt) * Math.max(0, 1 - damping * dt);
-      v.currentLevel = Math.max(0.04, Math.min(1.04, v.coreMesh.scale.y + v.velocity * dt));
-      v.coreMesh.scale.y = v.currentLevel;
-      v.coreMesh.position.y = -0.69 + (v.currentLevel * 1.38) / 2;
+      v.currentStrength = Math.max(0.04, Math.min(1.15, v.currentStrength + v.velocity * dt));
+
+      // Orb 3D radius scales smoothly from 0.24 (tiny) to 0.62 (radiant)
+      const orbScale = 0.24 + v.currentStrength * 0.38;
+      v.coreMesh.scale.setScalar(orbScale);
+      v.haloMesh.scale.setScalar(orbScale * 1.12);
+      v.orbitRing.rotation.z += dt * (0.9 + v.currentStrength * 1.1);
+      v.orbitRing.rotation.y += dt * 0.5;
+      v.group.position.y = v.baseY + Math.sin(this.outcomeTime * 1.8 + idx * 1.4) * 0.06;
 
       if (v.flashTime > 0) {
         v.flashTime = Math.max(0, v.flashTime - dt);
@@ -998,7 +1091,27 @@ export class ColorStudioScene {
           v.ringMat.color.copy(v.targetRingColor);
         }
       }
+
+      const beam = this.beams[idx];
+      if (beam) {
+        const beamWidth = 0.45 + v.currentStrength * 0.95;
+        beam.mesh.scale.set(beamWidth, 1, beamWidth);
+        beam.flareBoost *= Math.max(0, 1 - dt * 2.5);
+        beam.mat.opacity = Math.max(0.08, Math.min(0.95, beam.baseOpacity + beam.flareBoost));
+      }
     });
+
+    if (this.crystal) {
+      const targetCrystalY =
+        this.winActive
+          ? this.crystal.baseY + 0.18 + Math.sin(this.winTime * 3.5) * 0.05
+          : this.outcome === 'loss'
+            ? this.crystal.baseY - 0.12
+            : this.crystal.baseY + Math.sin(this.outcomeTime * 1.6) * 0.05;
+      this.crystal.group.position.y += (targetCrystalY - this.crystal.group.position.y) * Math.min(1, dt * 8);
+      this.crystal.group.rotation.y += dt * (this.winActive ? 2.6 : 0.75);
+      this.crystal.coreMat.color.lerp(this.crystal.targetColor, Math.min(1, dt * 8));
+    }
 
     if (this.winActive) {
       this.winTime += dt;

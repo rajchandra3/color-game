@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ColorStudioScene, isWebGLAvailable } from '../scene/ColorStudioScene.js';
+import { getChannelStrengthMeta, getFriendlyColorName } from '../services/colorEngine.js';
 import { getEquippedSkinId } from '../services/rewardsVault.js';
 import { Board2DLite } from './Board2DLite.jsx';
 
@@ -128,12 +129,13 @@ export function StudioCanvas3D({
       data-outcome={effectiveOutcome}
       data-skin={activeSkin}
     >
-      {/* Floating RGB Mixing Vial HUD Pills with actual-color intensity bars */}
+      {/* Floating Chromatic Strength Meters (Zero Jargon: colored dots + intensity bars) */}
       <div className="grid grid-cols-3 gap-2 sm:gap-3" aria-label="RGB target clue channels">
         {channels.map((ch) => {
           const meta = CHANNEL_META[ch.channel] || CHANNEL_META.red;
           const pct = Math.max(0, Math.min(100, Number(ch.percentage) || 0));
-          const byteVal = Math.max(60, Math.min(255, Number(ch.value) || Math.round((pct / 100) * 255)));
+          const byteVal = Math.max(24, Math.min(255, Number(ch.value) || Math.round((pct / 100) * 255)));
+          const strength = getChannelStrengthMeta(byteVal);
           return (
             <div
               key={ch.channel}
@@ -144,9 +146,19 @@ export function StudioCanvas3D({
                   <span className={`h-2.5 w-2.5 rounded-full ${meta.dotClass}`} aria-hidden="true" />
                   {meta.name}
                 </span>
-                <span className="font-mono text-xs sm:text-sm font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
-                  {ch.showPercentage ? `${ch.percentage}%` : `${ch.value}/255`}
-                </span>
+                <div
+                  className="flex items-center gap-0.5"
+                  aria-label={`${meta.name} strength: ${strength.label}`}
+                >
+                  {[1, 2, 3, 4, 5].map((dot) => (
+                    <span
+                      key={dot}
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        dot <= strength.pips ? meta.dotClass : 'bg-paper-border dark:bg-graphite-border'
+                      }`}
+                    />
+                  ))}
+                </div>
               </div>
               <div
                 className="h-1.5 w-full rounded-full bg-paper-border/60 dark:bg-graphite-border/60 overflow-hidden"
@@ -156,7 +168,7 @@ export function StudioCanvas3D({
                   className="h-full rounded-full transition-[width] duration-300"
                   style={{
                     width: `${Math.max(4, pct)}%`,
-                    backgroundColor: meta.rgb(byteVal),
+                    backgroundColor: meta.rgb(Math.max(60, byteVal)),
                   }}
                 />
               </div>
@@ -205,8 +217,8 @@ export function StudioCanvas3D({
                   style={{ backgroundColor: `rgb(${tile.rgb.r}, ${tile.rgb.g}, ${tile.rgb.b})` }}
                   aria-hidden="true"
                 />
-                <span className="truncate font-mono tabular-nums">
-                  {miss ? `${miss.percentage.r}%/${miss.percentage.g}%/${miss.percentage.b}%` : `Tile ${idx + 1}`}
+                <span className="truncate font-medium">
+                  {miss ? getFriendlyColorName(miss.rgb || tile.rgb) : `Tile ${idx + 1}`}
                 </span>
               </span>
               <kbd className="hidden sm:inline-block rounded border border-paper-border dark:border-graphite-border px-1.5 py-0.5 font-mono text-[10px] text-paper-muted dark:text-graphite-muted">

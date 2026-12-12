@@ -387,6 +387,23 @@ export function DailyPage() {
     }
   };
 
+  useEffect(() => {
+    const onToggleFocus = () => setFocusMode((p) => !p);
+    const onToggleView = () => {
+      setViewMode((prev) => {
+        const next = prev === '3d' ? '2d' : '3d';
+        trackEvent('view_mode_toggled', { mode: 'daily', view_mode: next });
+        return next;
+      });
+    };
+    window.addEventListener('ct-toggle-focus', onToggleFocus);
+    window.addEventListener('ct-toggle-view-mode', onToggleView);
+    return () => {
+      window.removeEventListener('ct-toggle-focus', onToggleFocus);
+      window.removeEventListener('ct-toggle-view-mode', onToggleView);
+    };
+  }, []);
+
   const nextUnplayed = dailyMeta
     ? [0, 1, 2, 3, 4].find((i) => !dailyMeta.completedIndices.includes(i))
     : undefined;
@@ -500,7 +517,7 @@ export function DailyPage() {
             disabled={submitting}
             onClick={() => handleHint('rewarded_video')}
             data-testid="daily-rewarded-hint-btn"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
+            className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
           >
             <Film className="h-3.5 w-3.5" aria-hidden="true" />
             <span>0%-Penalty Hint</span>
@@ -542,9 +559,17 @@ export function DailyPage() {
   );
 
   return (
-    <AppShell routeKey="daily" contentGroup="color_tile_daily" auth={auth}>
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <AppShell
+      routeKey="daily"
+      contentGroup="color_tile_daily"
+      auth={auth}
+      localSessionStats={{
+        score: dailyMeta?.totalScore || 0,
+        streak: dailyMeta?.completedIndices?.length || 0,
+      }}
+    >
+      <section className="space-y-3 sm:space-y-4">
+        <div className="hidden sm:flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
               <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
@@ -572,7 +597,7 @@ export function DailyPage() {
                 type="button"
                 onClick={() => setFocusMode(true)}
                 data-testid="focus-mode-btn"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
+                className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
               >
                 <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Focus</span>
@@ -586,7 +611,7 @@ export function DailyPage() {
                 setViewMode(next);
                 trackEvent('view_mode_toggled', { mode: 'daily', view_mode: next });
               }}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-2 text-xs font-medium"
+              className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-2 text-xs font-medium"
             >
               {viewMode === '3d' ? <Layers className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
               <span>{viewMode === '3d' ? '2D Lite' : '3D Studio'}</span>

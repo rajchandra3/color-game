@@ -9,6 +9,8 @@ import {
   generateLocalRound,
   getDailyDayNumber,
   getDailyDifficulty,
+  getFriendlyColorName,
+  getChannelStrengthMeta,
   getIstDateKey,
   normalizeDailyResults,
   redmeanDistance,
@@ -196,5 +198,29 @@ describe('colorEngine', () => {
     expect(txt).toContain('Color Tile Daily #12 · 2/5 (340 pts)');
     expect(txt).toContain('🟩🟨🟥⬜⬜');
     expect(txt).toContain('https://color-tile.rajchandra.me/daily/');
+  });
+
+  it('maps RGB values to everyday friendly color names and 5-pip channel strength metadata', () => {
+    expect(getChannelStrengthMeta(230)).toEqual({ pips: 5, label: 'Full' });
+    expect(getChannelStrengthMeta(175)).toEqual({ pips: 4, label: 'Rich' });
+    expect(getChannelStrengthMeta(115)).toEqual({ pips: 3, label: 'Medium' });
+    expect(getChannelStrengthMeta(55)).toEqual({ pips: 2, label: 'Light' });
+    expect(getChannelStrengthMeta(10)).toEqual({ pips: 1, label: 'Trace' });
+
+    expect(getFriendlyColorName({ r: 245, g: 245, b: 245 })).toBe('Pearl Mist');
+    expect(getFriendlyColorName({ r: 20, g: 22, b: 25 })).toBe('Deep Slate');
+    expect(getFriendlyColorName({ r: 215, g: 195, b: 165 })).toBe('Warm Sand');
+    expect(getFriendlyColorName({ r: 210, g: 30, b: 35 })).toBe('Ruby Glow');
+    expect(getFriendlyColorName({ r: 242, g: 100, b: 68 })).toBe('Warm Coral');
+    expect(getFriendlyColorName({ r: 235, g: 155, b: 35 })).toBe('Sunset Amber');
+    expect(getFriendlyColorName({ r: 240, g: 220, b: 40 })).toBe('Golden Lemon');
+    expect(getFriendlyColorName({ r: 130, g: 210, b: 45 })).toBe('Meadow Lime');
+    expect(getFriendlyColorName({ r: 40, g: 180, b: 90 })).toBe('Mint Leaf');
+    expect(getFriendlyColorName({ r: 30, g: 170, b: 175 })).toBe('Ocean Teal');
+    expect(getFriendlyColorName({ r: 45, g: 145, b: 235 })).toBe('Sky Blue');
+    expect(getFriendlyColorName({ r: 55, g: 75, b: 215 })).toBe('Cobalt Indigo');
+    expect(getFriendlyColorName({ r: 150, g: 65, b: 225 })).toBe('Soft Violet');
+    expect(getFriendlyColorName({ r: 210, g: 50, b: 135 })).toBe('Berry Rose');
+    expect(getFriendlyColorName({ r: 248, g: 170, b: 195 })).toBe('Blush Pink');
   });
 });

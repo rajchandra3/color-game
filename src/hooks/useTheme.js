@@ -4,11 +4,9 @@ const STORAGE_KEY = 'color-scheme';
 const THEME_EVENT = 'ct-theme-change';
 const listeners = new Set();
 
-function getSystemPrefersDark() {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return false;
-  }
-  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+export function getTimeBasedScheme(date = new Date()) {
+  const hour = date.getHours();
+  return hour >= 6 && hour < 19 ? 'light' : 'dark';
 }
 
 function getStoredScheme() {
@@ -20,25 +18,25 @@ function getStoredScheme() {
   }
 }
 
-function applySchemeToDom(storedScheme, systemDark) {
+function applySchemeToDom(storedScheme, autoScheme) {
+  const resolved = storedScheme || autoScheme || getTimeBasedScheme();
   const meta = document.querySelector('meta[name="color-scheme"]');
   if (meta) {
-    meta.setAttribute('content', storedScheme || 'light dark');
+    meta.setAttribute('content', resolved);
   }
-  const resolved = storedScheme || (systemDark ? 'dark' : 'light');
   document.documentElement.dataset.theme = resolved;
   return resolved;
 }
 
-function notifySameTabListeners(nextStored, nextSystemDark) {
+function notifySameTabListeners(nextStored, nextAutoScheme) {
   for (const cb of listeners) {
-    cb(nextStored, nextSystemDark);
+    cb(nextStored, nextAutoScheme);
   }
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
     try {
       window.dispatchEvent(
         new CustomEvent(THEME_EVENT, {
-          detail: { storedScheme: nextStored, systemDark: nextSystemDark },
+          detail: { storedScheme: nextStored, autoScheme: nextAutoScheme },
         })
       );
     } catch {
@@ -51,76 +49,86 @@ export function useTheme() {
   const [storedScheme, setStoredScheme] = useState(() =>
     typeof window !== 'undefined' ? getStoredScheme() : null
   );
-  const [systemDark, setSystemDark] = useState(() =>
-    typeof window !== 'undefined' ? getSystemPrefersDark() : false
-  );
+  const [autoScheme, setAutoScheme] = useState(() => getTimeBasedScheme());
 
-  const resolvedTheme = storedScheme || (systemDark ? 'dark' : 'light');
+  const resolvedTheme = storedScheme || autoScheme;
 
   useEffect(() => {
-    applySchemeToDom(storedScheme, systemDark);
-  }, [storedScheme, systemDark]);
+    applySchemeToDom(storedScheme, autoScheme);
+  }, [storedScheme, autoScheme]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
 
-    const syncListener = (nextStored, nextSystemDark) => {
+    const syncListener = (nextStored, nextAuto) => {
       setStoredScheme(nextStored);
-      setSystemDark(nextSystemDark);
+      setAutoScheme(nextAuto);
     };
     listeners.add(syncListener);
 
-    const mq =
-      typeof window.matchMedia === 'function'
-        ? window.matchMedia('(prefers-color-scheme: dark)')
-        : null;
-
-    const onMediaChange = (e) => {
-      // Never retroactively erase a user's stored pin when OS changes to match
-      setSystemDark(Boolean(e.matches));
+    const refreshAutoScheme = () => {
+      setAutoScheme(getTimeBasedScheme());
     };
 
+    const intervalId = window.setInterval(refreshAutoScheme, 60_000);
     const onStorage = (e) => {
       if (e.key === STORAGE_KEY) {
         setStoredScheme(e.newValue === 'light' || e.newValue === 'dark' ? e.newValue : null);
       }
     };
 
-    mq?.addEventListener?.('change', onMediaChange);
     window.addEventListener('storage', onStorage);
+    document.addEventListener('visibilitychange', refreshAutoScheme);
     return () => {
       listeners.delete(syncListener);
-      mq?.removeEventListener?.('change', onMediaChange);
+      window.clearInterval(intervalId);
       window.removeEventListener('storage', onStorage);
+      document.removeEventListener('visibilitychange', refreshAutoScheme);
     };
   }, []);
 
-  const toggleTheme = useCallback(() => {
-    const currentSystemDark = getSystemPrefersDark();
-    const systemScheme = currentSystemDark ? 'dark' : 'light';
-    const currentRendered = storedScheme || systemScheme;
-    const targetScheme = currentRendered === 'dark' ? 'light' : 'dark';
-
-    const nextStored = targetScheme === systemScheme ? null : targetScheme;
-    try {
-      if (nextStored) {
-        window.localStorage?.setItem(STORAGE_KEY, nextStored);
-      } else {
+  const setThemeScheme = useCallback((targetScheme) => {
+    const currentAuto = getTimeBasedScheme();
+    if (targetScheme !== 'light' && targetScheme !== 'dark') {
+      try {
         window.localStorage?.removeItem(STORAGE_KEY);
+      } catch {
+        // Ignore blocked storage
       }
+      setAutoScheme(currentAuto);
+      setStoredScheme(null);
+      applySchemeToDom(null, currentAuto);
+      notifySameTabListeners(null, currentAuto);
+      return;
+    }
+    try {
+      window.localStorage?.setItem(STORAGE_KEY, targetScheme);
     } catch {
       // Ignore blocked storage
     }
-    setSystemDark(currentSystemDark);
-    setStoredScheme(nextStored);
-    applySchemeToDom(nextStored, currentSystemDark);
-    notifySameTabListeners(nextStored, currentSystemDark);
-  }, [storedScheme]);
+    setAutoScheme(currentAuto);
+    setStoredScheme(targetScheme);
+    applySchemeToDom(targetScheme, currentAuto);
+    notifySameTabListeners(targetScheme, currentAuto);
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    const currentAuto = getTimeBasedScheme();
+    const currentRendered = storedScheme || currentAuto;
+    const targetScheme = currentRendered === 'dark' ? 'light' : 'dark';
+    setThemeScheme(targetScheme);
+  }, [storedScheme, setThemeScheme]);
+
+  const resetToAutoTheme = useCallback(() => {
+    setThemeScheme('auto');
+  }, [setThemeScheme]);
 
   return {
     theme: resolvedTheme,
     isDark: resolvedTheme === 'dark',
     isOverride: storedScheme !== null,
     toggleTheme,
+    setThemeScheme,
+    resetToAutoTheme,
   };
 }

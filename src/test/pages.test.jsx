@@ -119,7 +119,8 @@ describe('Multi-page routes smoke & interactive flows', () => {
     await waitFor(() => {
       expect(screen.getByTestId('daily-next-puzzle-btn')).toBeInTheDocument();
     });
-    expect(screen.getByText('65')).toBeInTheDocument();
+    expect(screen.getByTestId('mobile-score-pill')).toHaveTextContent('65 pts');
+    expect(screen.getAllByText('65').length).toBeGreaterThanOrEqual(1);
 
     vi.unstubAllGlobals();
   });
@@ -245,7 +246,8 @@ describe('Multi-page routes smoke & interactive flows', () => {
 
     expect(screen.getByTestId('lab-preview-fallback')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Pure Cyan'));
-    expect(screen.getByText('#00DCDC')).toBeInTheDocument();
+    expect(screen.getByText(/#00DCDC/)).toBeInTheDocument();
+    expect(screen.getByTestId('lab-friendly-name')).toHaveTextContent('Ocean Teal');
     vi.unstubAllGlobals();
   });
 
@@ -413,6 +415,9 @@ describe('Multi-page routes smoke & interactive flows', () => {
     expect(winPopup).toHaveClass('ct-float-pop');
     expect(winPopup).toHaveTextContent('+50 pts');
     expect(screen.getByLabelText('Tile 1 (Winner)')).toBeInTheDocument();
+    const banner = screen.getByTestId('round-result-banner');
+    expect(banner).toHaveTextContent(/Spot on! Meadow Lime/i);
+    expect(banner.textContent).not.toMatch(/[%#]|\/255/);
 
     vi.unstubAllGlobals();
   });

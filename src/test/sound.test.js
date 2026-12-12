@@ -5,6 +5,7 @@ import {
   playHintSound,
   playLossSound,
   playMissSound,
+  playTilePressSound,
   playWinSound,
   resetAudioContextForTest,
   setSoundMuted,
@@ -45,9 +46,11 @@ function createMockAudioWin() {
       return gain;
     }
   }
+  const vibrate = vi.fn();
   return {
     win: {
       AudioContext: MockAudioContext,
+      navigator: { vibrate },
       localStorage: {
         getItem: (k) => (store.has(k) ? store.get(k) : null),
         setItem: (k, v) => store.set(k, String(v)),
@@ -55,6 +58,7 @@ function createMockAudioWin() {
       },
     },
     osc,
+    vibrate,
   };
 }
 
@@ -66,11 +70,16 @@ describe('sound service', () => {
   it('plays synth tones when unmuted, suppresses when muted, and handles missing AudioContext', () => {
     expect(playClickSound(null)).toBe(false);
     expect(playClickSound({})).toBe(false);
+    expect(playTilePressSound(0, null)).toBe(false);
+    expect(playTilePressSound(2, {})).toBe(false);
 
-    const { win, osc } = createMockAudioWin();
+    const { win, osc, vibrate } = createMockAudioWin();
 
     expect(isSoundMuted(win)).toBe(false);
     expect(playClickSound(win)).toBe(true);
+    expect(playTilePressSound(0, win)).toBe(true);
+    expect(playTilePressSound(5, win)).toBe(true);
+    expect(vibrate).toHaveBeenCalledWith(10);
     expect(playWinSound(1, win)).toBe(true);
     expect(playWinSound(3, win)).toBe(true);
     expect(playMissSound(win)).toBe(true);
@@ -82,7 +91,9 @@ describe('sound service', () => {
     setSoundMuted(true, win);
     expect(isSoundMuted(win)).toBe(true);
     expect(playClickSound(win)).toBe(false);
+    expect(playTilePressSound(1, win)).toBe(false);
     expect(playLossSound(win)).toBe(false);
+    expect(vibrate).toHaveBeenCalledTimes(2);
 
     setSoundMuted(false, win);
     expect(isSoundMuted(win)).toBe(false);
@@ -100,5 +111,9 @@ describe('sound service', () => {
     expect(isSoundMuted(badWin)).toBe(false);
     expect(setSoundMuted(true, badWin)).toBe(true);
     expect(playClickSound(badWin)).toBe(false);
+    expect(playTilePressSound(0, {
+      AudioContext: createMockAudioWin().win.AudioContext,
+      navigator: { vibrate: () => { throw new Error('vibrate blocked'); } },
+    })).toBe(true);
   });
 });

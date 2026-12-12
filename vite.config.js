@@ -45,6 +45,7 @@ export default defineConfig({
         'src/services/sound.js',
         'src/hooks/useSwipeNextRound.js',
         'src/hooks/useTheme.js',
+        'src/hooks/useTilePress.js',
         'src/components/Board2DLite.jsx',
         'src/components/LumiCoach.jsx',
         'src/components/LumiMascot.jsx',

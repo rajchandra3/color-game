@@ -155,6 +155,8 @@ export class ColorStudioScene {
     this.shockwave = null;
     this.hoveredTileId = null;
     this.pressedTileId = null;
+    this.keyPressedTileId = null;
+    this.keyPressTimer = 0;
     this.pointerNdc = new THREE.Vector2(-99, -99);
     this.raycaster = new THREE.Raycaster();
     this.outcome = 'idle';
@@ -402,6 +404,11 @@ export class ColorStudioScene {
     this._applyRimSkinToTiles();
   }
 
+  pressTile(tileId) {
+    this.keyPressedTileId = tileId || null;
+    this.keyPressTimer = tileId ? 0.16 : 0;
+  }
+
   _applyRimSkinToTiles() {
     const spec = getSkinMaterialSpec(this.skinId, this.isDark);
     this.tiles.forEach((t) => {
@@ -450,6 +457,8 @@ export class ColorStudioScene {
     this.outcome = effectiveOutcome;
     this.outcomeTime = 0;
     this.selectedTileId = selectedTileId;
+    this.keyPressedTileId = null;
+    this.keyPressTimer = 0;
     this.streak = Number(streak) || 0;
     this.winActive = effectiveOutcome === 'win';
     this.winTime = 0;
@@ -689,6 +698,8 @@ export class ColorStudioScene {
 
     this.outcome = effectiveOutcome;
     this.selectedTileId = selectedTileId;
+    this.keyPressedTileId = null;
+    this.keyPressTimer = 0;
     this.streak = numericStreak;
 
     if (effectiveOutcome === 'win') {
@@ -941,6 +952,8 @@ export class ColorStudioScene {
     this.tiles = [];
     this.hoveredTileId = null;
     this.pressedTileId = null;
+    this.keyPressedTileId = null;
+    this.keyPressTimer = 0;
   }
 
   _bindEvents() {
@@ -1141,6 +1154,13 @@ export class ColorStudioScene {
 
     const locked = this.winActive || this.outcome === 'loss';
 
+    if (this.keyPressTimer > 0) {
+      this.keyPressTimer = Math.max(0, this.keyPressTimer - dt);
+      if (this.keyPressTimer === 0) {
+        this.keyPressedTileId = null;
+      }
+    }
+
     this.tiles.forEach((t, idx) => {
       // Spring tile-entrance wave
       t.entranceElapsed += dt;
@@ -1155,17 +1175,20 @@ export class ColorStudioScene {
       }
 
       const isHovered = this.hoveredTileId === t.id && !t.eliminated && !locked;
-      const isPressed = this.pressedTileId === t.id && !t.eliminated && !locked;
+      const isPressed =
+        (this.pressedTileId === t.id || (this.keyPressTimer > 0 && this.keyPressedTileId === t.id)) &&
+        !t.eliminated &&
+        !locked;
 
       let targetY = t.baseY;
-      if (isPressed) targetY = t.baseY - 0.06;
+      if (isPressed) targetY = t.baseY - 0.16;
       else if (isHovered) targetY = t.baseY + 0.16;
 
       if (this.winActive && t.isWinner) {
         targetY = 0.42 + Math.sin(this.winTime * 4 + idx * 0.7) * 0.05;
       }
 
-      t.group.position.y += (targetY - t.group.position.y) * Math.min(1, dt * 14);
+      t.group.position.y += (targetY - t.group.position.y) * Math.min(1, dt * (isPressed ? 28 : 14));
 
       // Horizontal shake on missed/loss tile before settling
       if (t.lossShake > 0.01) {

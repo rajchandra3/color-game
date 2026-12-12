@@ -18,6 +18,7 @@ export function StudioCanvas3D({
   winnerTileId = null,
   outcome = undefined,
   selectedTileId = null,
+  pressedTileId = null,
   streak = 0,
   skinId,
   disabled = false,
@@ -96,6 +97,12 @@ export function StudioCanvas3D({
     });
   }, [eliminatedIds, revealedMisses, winnerTileId, effectiveOutcome, selectedTileId, streak]);
 
+  useEffect(() => {
+    if (pressedTileId) {
+      sceneRef.current?.pressTile?.(pressedTileId);
+    }
+  }, [pressedTileId]);
+
   if (webglFailed) {
     return (
       <Board2DLite
@@ -105,6 +112,7 @@ export function StudioCanvas3D({
         winnerTileId={winnerTileId}
         outcome={effectiveOutcome}
         selectedTileId={selectedTileId}
+        pressedTileId={pressedTileId}
         streak={streak}
         skinId={activeSkin}
         disabled={disabled}
@@ -195,6 +203,7 @@ export function StudioCanvas3D({
           const isEliminated = eliminatedIds.includes(tile.id);
           const miss = revealedMisses[tile.id];
           const isWinner = winnerTileId === tile.id;
+          const isPressed = pressedTileId === tile.id;
           return (
             <button
               key={tile.id}
@@ -202,13 +211,16 @@ export function StudioCanvas3D({
               disabled={disabled || isEliminated || Boolean(miss) || Boolean(winnerTileId)}
               onClick={() => onSelectTile?.(tile.id)}
               data-testid={`tile-btn-${idx + 1}`}
+              data-pressed={isPressed ? 'true' : 'false'}
               aria-label={`Tile ${idx + 1}${isWinner ? ' (Correct match)' : miss ? ' (Incorrect)' : isEliminated ? ' (Eliminated)' : ''}`}
-              className={`min-h-[48px] flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              className={`min-h-[48px] flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-[transform,box-shadow,background-color,border-color] duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                 isWinner
                   ? 'border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                   : miss || isEliminated
                     ? 'border-paper-border dark:border-graphite-border opacity-45 cursor-not-allowed bg-paper-surface dark:bg-graphite-surface'
-                    : 'border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card hover:border-paper-ink/40 dark:hover:border-graphite-ink/40'
+                    : isPressed
+                      ? 'translate-y-[2px] scale-[0.98] shadow-none border-paper-ink dark:border-graphite-ink ring-2 ring-paper-ink/35 dark:ring-graphite-ink/40 bg-paper-surface dark:bg-graphite-surface'
+                      : 'border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 shadow-[0_3px_0_0_rgba(24,25,29,0.16)] dark:shadow-[0_3px_0_0_rgba(0,0,0,0.55)] active:translate-y-[2px] active:scale-[0.98] active:shadow-none'
               }`}
             >
               <span className="flex items-center gap-2 min-w-0">
@@ -221,7 +233,13 @@ export function StudioCanvas3D({
                   {miss ? getFriendlyColorName(miss.rgb || tile.rgb) : `Tile ${idx + 1}`}
                 </span>
               </span>
-              <kbd className="hidden sm:inline-block rounded border border-paper-border dark:border-graphite-border px-1.5 py-0.5 font-mono text-[10px] text-paper-muted dark:text-graphite-muted">
+              <kbd
+                className={`inline-flex items-center justify-center min-w-[22px] rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none transition-colors ${
+                  isPressed
+                    ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg border-transparent'
+                    : 'border-paper-border dark:border-graphite-border text-paper-muted dark:text-graphite-muted'
+                }`}
+              >
                 {idx + 1}
               </kbd>
             </button>

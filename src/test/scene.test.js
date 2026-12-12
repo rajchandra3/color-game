@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SKIN_PRESETS, getSkinMaterialSpec, isWebGLAvailable } from '../scene/ColorStudioScene.js';
+import { ColorStudioScene, SKIN_PRESETS, getSkinMaterialSpec, isWebGLAvailable } from '../scene/ColorStudioScene.js';
 
 const ROOT = resolve(__dirname, '../..');
 const SRC_DIR = resolve(ROOT, 'src');
@@ -78,5 +78,61 @@ describe('ColorStudioScene neutral lighting, pure RGB orbs & zero-<dialog> codeb
       }
     }
     expect(offenders).toEqual([]);
+  });
+
+  it('supports pressTile() 3D depression and automatic 0.16s release inside _update()', () => {
+    const stubScene = Object.create(ColorStudioScene.prototype);
+    stubScene.keyPressedTileId = null;
+    stubScene.keyPressTimer = 0;
+    stubScene.outcomeTime = 0;
+    stubScene.shakeDuration = 0;
+    stubScene.shakeTime = 0;
+    stubScene.shakeAmplitude = 0;
+    stubScene.cameraPop = 0;
+    stubScene.cameraBasePos = { x: 0, y: 6.2, z: 7.6 };
+    stubScene.camera = { position: { set() {} } };
+    stubScene.orbs = [];
+    stubScene.beams = [];
+    stubScene.crystal = null;
+    stubScene.winActive = false;
+    stubScene.outcome = 'idle';
+    stubScene.shockwave = null;
+    stubScene.hoveredTileId = null;
+    stubScene.pressedTileId = null;
+    stubScene.confetti = [];
+    stubScene.droplets = [];
+    stubScene.tiles = [
+      {
+        id: 'tile-1',
+        baseX: -1,
+        baseY: 0.02,
+        eliminated: false,
+        entranceElapsed: 1,
+        entranceScale: 1,
+        lossShake: 0,
+        targetWinSpin: 0,
+        winSpin: 0,
+        currentFlip: 0,
+        targetFlip: 0,
+        droopTilt: 0,
+        tiltX: 0,
+        tiltZ: 0,
+        group: { position: { x: -1, y: 0.02 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, setScalar() {} } },
+      },
+    ];
+
+    stubScene.pressTile('tile-1');
+    expect(stubScene.keyPressedTileId).toBe('tile-1');
+    expect(stubScene.keyPressTimer).toBe(0.16);
+
+    // Mid-press frame: depresses below baseY toward baseY - 0.16
+    stubScene._update(0.05);
+    expect(stubScene.keyPressTimer).toBeCloseTo(0.11, 5);
+    expect(stubScene.tiles[0].group.position.y).toBeLessThan(0.02);
+
+    // Elapsed >= 0.16s: clears keyPressedTileId and begins returning to baseY
+    stubScene._update(0.12);
+    expect(stubScene.keyPressTimer).toBe(0);
+    expect(stubScene.keyPressedTileId).toBeNull();
   });
 });

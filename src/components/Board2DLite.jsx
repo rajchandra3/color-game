@@ -23,6 +23,7 @@ export function Board2DLite({
   winnerTileId = null,
   outcome = undefined,
   selectedTileId = null,
+  pressedTileId = null,
   streak = 0,
   skinId,
   disabled = false,
@@ -140,6 +141,7 @@ export function Board2DLite({
           const exactBg = `rgb(${tile.rgb.r}, ${tile.rgb.g}, ${tile.rgb.b})`;
           const isDisabled =
             disabled || isEliminated || Boolean(miss) || Boolean(winnerTileId) || effectiveOutcome === 'loss';
+          const isPressed = pressedTileId === tile.id;
 
           const cardStateClass = isWinner
             ? `ct-win-pop ${
@@ -153,7 +155,9 @@ export function Board2DLite({
                 ? `${isSelectedWrong ? 'ct-loss-shake border-pigment-red/70' : 'ct-loss-droop border-paper-border dark:border-graphite-border'} bg-paper-surface dark:bg-graphite-surface opacity-65 cursor-not-allowed`
                 : miss || isEliminated
                   ? `${isSelectedWrong ? 'ct-loss-shake ' : ''}border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface opacity-60 cursor-not-allowed`
-                  : `border-paper-border dark:border-graphite-border bg-white dark:bg-[#1a1a1a] hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 shadow-sm ${skinFrameAccent}`;
+                  : isPressed
+                    ? 'translate-y-[2px] scale-[0.98] shadow-none border-paper-ink dark:border-graphite-ink ring-2 ring-paper-ink/35 dark:ring-graphite-ink/40 bg-paper-surface dark:bg-graphite-surface transition-[transform,box-shadow,border-color,background-color] duration-75'
+                    : `border-paper-border dark:border-graphite-border bg-white dark:bg-[#1a1a1a] hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 shadow-[0_3px_0_0_rgba(24,25,29,0.12)] dark:shadow-[0_3px_0_0_rgba(0,0,0,0.45)] active:translate-y-[2px] active:scale-[0.98] active:shadow-none transition-[transform,box-shadow,border-color,background-color] duration-75 ${skinFrameAccent}`;
 
           return (
             <button
@@ -162,6 +166,7 @@ export function Board2DLite({
               disabled={isDisabled}
               onClick={() => onSelectTile?.(tile.id)}
               data-testid={`tile-card-${idx + 1}`}
+              data-pressed={isPressed ? 'true' : 'false'}
               aria-label={`Tile ${idx + 1}${isWinner ? ' (Winner)' : isAnswerReveal ? ' (Answer)' : miss ? ' (Wrong guess)' : isEliminated ? ' (Eliminated)' : ''}`}
               className={`ct-card-flip group relative flex min-h-[48px] flex-col rounded-2xl border p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${cardStateClass}`}
             >
@@ -212,7 +217,13 @@ export function Board2DLite({
                 <span className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
                   Tile {idx + 1}
                 </span>
-                <kbd className="hidden sm:inline-block rounded border border-paper-border dark:border-graphite-border px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-paper-muted dark:text-graphite-muted">
+                <kbd
+                  className={`inline-flex items-center justify-center min-w-[20px] rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums leading-none transition-colors ${
+                    isPressed
+                      ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg border-transparent'
+                      : 'border-paper-border dark:border-graphite-border text-paper-muted dark:text-graphite-muted'
+                  }`}
+                >
                   {idx + 1}
                 </kbd>
               </div>

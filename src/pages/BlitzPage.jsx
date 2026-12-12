@@ -5,6 +5,7 @@ import { Board2DLite } from '../components/Board2DLite.jsx';
 import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useSwipeNextRound } from '../hooks/useSwipeNextRound.js';
+import { useTilePress } from '../hooks/useTilePress.js';
 import { unlockActionAds } from '../services/adsManager.js';
 import { trackCgpaFunnelEngaged, trackCgpaFunnelFirstRound, trackEvent } from '../services/analytics.js';
 import { isForbiddenRoundError, startColorTileRound, submitColorTileGuess, claimColorTileReward } from '../services/api.js';
@@ -36,8 +37,13 @@ export function BlitzPage() {
   const [vault, setVault] = useState(() => readLocalVault());
   const [busy, setBusy] = useState(false);
 
+  const { pressedTileId, triggerTilePress } = useTilePress();
+
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
+  const roundRef = useRef(round);
+  roundRef.current = round;
+  const handleSelectTileRef = useRef(null);
   const prefetchedRef = useRef(null);
   const outcomeTimerRef = useRef(null);
 
@@ -143,7 +149,15 @@ export function BlitzPage() {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
 
-      if (e.key === 'f' || e.key === 'F') {
+      if (phaseRef.current === 'playing' && e.key >= '1' && e.key <= '6') {
+        if (e.repeat) return;
+        const idx = Number(e.key) - 1;
+        const tile = roundRef.current?.tiles?.[idx];
+        if (tile) {
+          e.preventDefault();
+          handleSelectTileRef.current?.(tile.id);
+        }
+      } else if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
         setFocusMode((p) => !p);
       } else if (phaseRef.current !== 'playing' && (e.key === 'n' || e.key === 'N')) {
@@ -178,6 +192,8 @@ export function BlitzPage() {
 
   const handleSelectTile = async (tileId) => {
     if (phase !== 'playing' || !round || busy) return;
+    const tileIdx = (round.tiles || []).findIndex((t) => t.id === tileId);
+    triggerTilePress(tileId, Math.max(0, tileIdx));
     setBusy(true);
     try {
       const res = round.isLocal
@@ -255,6 +271,7 @@ export function BlitzPage() {
       setBusy(false);
     }
   };
+  handleSelectTileRef.current = handleSelectTile;
 
   const accuracy = roundsPlayed > 0 ? Math.round((roundsWon / roundsPlayed) * 100) : 0;
   const multiplier = Math.min(2.0, 1 + Math.max(0, streak) * 0.1).toFixed(1);
@@ -396,6 +413,7 @@ export function BlitzPage() {
               round={round}
               outcome={outcome}
               selectedTileId={selectedTileId}
+              pressedTileId={pressedTileId}
               streak={streak}
               disabled={busy}
               onSelectTile={handleSelectTile}
@@ -493,6 +511,7 @@ export function BlitzPage() {
             round={round}
             outcome={outcome}
             selectedTileId={selectedTileId}
+            pressedTileId={pressedTileId}
             streak={streak}
             disabled={busy}
             onSelectTile={handleSelectTile}

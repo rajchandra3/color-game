@@ -19,6 +19,7 @@ import { StudioCanvas3D } from '../components/StudioCanvas3D.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { useSwipeNextRound } from '../hooks/useSwipeNextRound.js';
+import { useTilePress } from '../hooks/useTilePress.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { isWebGLAvailable } from '../scene/ColorStudioScene.js';
 import { unlockActionAds } from '../services/adsManager.js';
@@ -260,14 +261,17 @@ export function ClassicPage() {
     setCoachVisible(false);
   };
 
+  const { pressedTileId, triggerTilePress } = useTilePress();
+
   const handleSelectTile = useCallback(
     async (tileId) => {
       if (!round || result || submitting) return;
       if (eliminatedIds.includes(tileId) || revealedMisses[tileId]) return;
 
+      const tileIdx = (round.tiles || []).findIndex((t) => t.id === tileId);
       setSubmitting(true);
       setSelectedTileId(tileId);
-      playClickSound();
+      triggerTilePress(tileId, Math.max(0, tileIdx));
       try {
         const res = round.isLocal
           ? submitLocalGuess(round.roundId, tileId, { streak })
@@ -500,9 +504,13 @@ export function ClassicPage() {
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
 
       if (e.key >= '1' && e.key <= '6') {
+        if (e.repeat) return;
         const idx = Number(e.key) - 1;
         const tile = round?.tiles?.[idx];
-        if (tile) handleSelectTile(tile.id);
+        if (tile) {
+          e.preventDefault();
+          handleSelectTile(tile.id);
+        }
       } else if (e.key === 'h' || e.key === 'H') {
         handleHint('free');
       } else if (e.key === 'f' || e.key === 'F') {
@@ -568,6 +576,7 @@ export function ClassicPage() {
           winnerTileId={result?.revealedAnswer?.tileId || null}
           outcome={outcome}
           selectedTileId={selectedTileId}
+          pressedTileId={pressedTileId}
           streak={streak}
           disabled={submitting || Boolean(result)}
           focusMode={isFocus}
@@ -582,6 +591,7 @@ export function ClassicPage() {
           winnerTileId={result?.revealedAnswer?.tileId || null}
           outcome={outcome}
           selectedTileId={selectedTileId}
+          pressedTileId={pressedTileId}
           streak={streak}
           disabled={submitting || Boolean(result)}
           onSelectTile={handleSelectTile}

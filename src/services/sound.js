@@ -71,6 +71,28 @@ export function playClickSound(win = typeof window !== 'undefined' ? window : nu
 }
 
 /**
+ * Crisp 2-layer mechanical switch sound + subtle 10ms haptic pulse on tile selection.
+ */
+export function playTilePressSound(tileIndex = 0, win = typeof window !== 'undefined' ? window : null) {
+  if (isSoundMuted(win)) return false;
+  const idx = Math.max(0, Math.min(5, Number(tileIndex) || 0));
+  const played = playTone(
+    { freq: 210 + idx * 10, endFreq: 92, duration: 0.055, type: 'sine', gain: 0.085, delay: 0 },
+    win
+  );
+  playTone(
+    { freq: 920 + idx * 48, endFreq: 420, duration: 0.032, type: 'triangle', gain: 0.06, delay: 0.004 },
+    win
+  );
+  try {
+    win?.navigator?.vibrate?.(10);
+  } catch {
+    // Ignore vibration errors
+  }
+  return played;
+}
+
+/**
  * Sparkling 4-note major arpeggio (+ octave sparkle chime at streak >= 3).
  */
 export function playWinSound(streak = 1, win = typeof window !== 'undefined' ? window : null) {

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Calendar, Check, Copy, Eye, Film, Layers, Maximize2, Share2, Sparkles } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
@@ -9,6 +9,7 @@ import { StudioCanvas3D } from '../components/StudioCanvas3D.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { useSwipeNextRound } from '../hooks/useSwipeNextRound.js';
+import { useTilePress } from '../hooks/useTilePress.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { isWebGLAvailable } from '../scene/ColorStudioScene.js';
 import { unlockActionAds } from '../services/adsManager.js';
@@ -29,7 +30,7 @@ import {
   requestLocalHint,
   submitLocalGuess,
 } from '../services/colorEngine.js';
-import { isSoundMuted, playClickSound, playHintSound, playLossSound, playMissSound, playWinSound, setSoundMuted } from '../services/sound.js';
+import { isSoundMuted, playHintSound, playLossSound, playMissSound, playWinSound, setSoundMuted } from '../services/sound.js';
 import { readLocalVault, spendVaultPowerUp } from '../services/rewardsVault.js';
 
 function getLocalDailyStorageKey(dateKey) {
@@ -203,12 +204,15 @@ export function DailyPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const { pressedTileId, triggerTilePress } = useTilePress();
+
   const handleSelectTile = async (tileId) => {
     if (!round || roundResult || submitting) return;
     if (eliminatedIds.includes(tileId) || revealedMisses[tileId]) return;
+    const tileIdx = (round.tiles || []).findIndex((t) => t.id === tileId);
     setSubmitting(true);
     setSelectedTileId(tileId);
-    playClickSound();
+    triggerTilePress(tileId, Math.max(0, tileIdx));
 
     try {
       const res = round.isLocal
@@ -421,13 +425,26 @@ export function DailyPage() {
     mode: 'daily',
   });
 
+  const roundRef = useRef(round);
+  roundRef.current = round;
+  const selectTileRef = useRef(handleSelectTile);
+  selectTileRef.current = handleSelectTile;
+
   useEffect(() => {
     const onKeyDown = (e) => {
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
 
-      if ((e.key === 'n' || e.key === 'N') && roundResult && nextUnplayed !== undefined) {
+      if (e.key >= '1' && e.key <= '6') {
+        if (e.repeat) return;
+        const idx = Number(e.key) - 1;
+        const tile = roundRef.current?.tiles?.[idx];
+        if (tile && !roundResult && !submitting) {
+          e.preventDefault();
+          selectTileRef.current?.(tile.id);
+        }
+      } else if ((e.key === 'n' || e.key === 'N') && roundResult && nextUnplayed !== undefined) {
         e.preventDefault();
         handleNextPuzzle();
       } else if ((e.key === 'Enter' || e.key === ' ') && roundResult && nextUnplayed !== undefined) {
@@ -439,7 +456,7 @@ export function DailyPage() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [roundResult, nextUnplayed, handleNextPuzzle]);
+  }, [roundResult, submitting, nextUnplayed, handleNextPuzzle]);
   const attemptsUsed = Object.keys(revealedMisses).length;
   const dailyOutcome = roundResult
     ? roundResult.correct
@@ -474,6 +491,7 @@ export function DailyPage() {
           winnerTileId={roundResult?.revealedAnswer?.tileId || null}
           outcome={dailyOutcome}
           selectedTileId={selectedTileId}
+          pressedTileId={pressedTileId}
           streak={activeIndex + 1}
           disabled={submitting || Boolean(roundResult)}
           focusMode={isFocus}
@@ -488,6 +506,7 @@ export function DailyPage() {
           winnerTileId={roundResult?.revealedAnswer?.tileId || null}
           outcome={dailyOutcome}
           selectedTileId={selectedTileId}
+          pressedTileId={pressedTileId}
           streak={activeIndex + 1}
           disabled={submitting || Boolean(roundResult)}
           onSelectTile={handleSelectTile}

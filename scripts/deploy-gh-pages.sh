@@ -11,7 +11,7 @@ export VITE_API_URL="${VITE_API_URL:-https://api.rajchandra.me}"
 echo "[deploy-gh-pages] Building dist/ (GA=${VITE_GA_MEASUREMENT_ID}, H5_ADS=${VITE_H5_ADS_ENABLED}, API=${VITE_API_URL})..."
 npm run build
 
-for required in CNAME ads.txt version.json .nojekyll index.html daily/index.html blitz/index.html leaderboard/index.html how-to-play/index.html; do
+for required in CNAME ads.txt version.json .nojekyll index.html color-tile/index.html daily/index.html blitz/index.html leaderboard/index.html how-to-play/index.html games/2048/index.html games/memory-pulse/index.html games/tile-match/index.html games/reaction-tap/index.html; do
   if [[ ! -e "dist/${required}" ]]; then
     echo "[deploy-gh-pages] ERROR: missing dist/${required}" >&2
     exit 1
@@ -47,7 +47,7 @@ if git -C "$WORKTREE_DIR" diff --cached --quiet; then
   echo "[deploy-gh-pages] No changes to publish to gh-pages."
 else
   VERSION_STR="$(node -e "console.log(JSON.parse(require('fs').readFileSync('dist/version.json','utf8')).version)")"
-  git -C "$WORKTREE_DIR" commit -m "deploy: Color Tile v${VERSION_STR}"
+  git -C "$WORKTREE_DIR" commit -m "deploy: Study Break v${VERSION_STR}"
 fi
 
 git -C "$WORKTREE_DIR" push -f origin gh-pages

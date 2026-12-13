@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Flame, Maximize2, Play, RotateCcw, Timer, Zap } from 'lucide-react';
+import { Flame, Maximize2, Play, RotateCcw, Timer, Trophy, Zap } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
@@ -13,6 +13,7 @@ import { claimLocalReward, generateLocalRound, submitLocalGuess } from '../servi
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import { readLocalVault, recordLocalBestStreak, spendVaultPowerUp } from '../services/rewardsVault.js';
 import { isSoundMuted, playClickSound, playLossSound, playMissSound, playWinSound, setSoundMuted } from '../services/sound.js';
+import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
 
 const BLITZ_DURATION_SEC = 60;
 
@@ -36,6 +37,11 @@ export function BlitzPage() {
   const [doublePointsActive, setDoublePointsActive] = useState(false);
   const [vault, setVault] = useState(() => readLocalVault());
   const [busy, setBusy] = useState(false);
+  const [bestScore, setBestScore] = useState(
+    () => readStudyBreakProfile()?.bestScores?.['color-tile']?.score || 0
+  );
+  const [isNewBest, setIsNewBest] = useState(false);
+  const summaryRecordedRef = useRef(false);
 
   const { pressedTileId, triggerTilePress } = useTilePress();
 
@@ -101,6 +107,8 @@ export function BlitzPage() {
   const startBlitz = async () => {
     playClickSound();
     prefetchedRef.current = null;
+    summaryRecordedRef.current = false;
+    setIsNewBest(false);
     setScore(0);
     setStreak(0);
     setBestStreak(0);
@@ -181,6 +189,22 @@ export function BlitzPage() {
 
   useEffect(() => {
     if (phase === 'summary') {
+      if (!summaryRecordedRef.current) {
+        summaryRecordedRef.current = true;
+        const res = recordGameResult({
+          gameId: 'color-tile',
+          score,
+          label: `${score} pts`,
+          xpEarned: 18,
+        });
+        const nextBest = res?.profile?.bestScores?.['color-tile']?.score;
+        if (typeof nextBest === 'number') {
+          setBestScore(nextBest);
+        }
+        if (res?.isNewBest && score > 0) {
+          setIsNewBest(true);
+        }
+      }
       trackEvent('blitz_completed', {
         score,
         rounds_played: roundsPlayed,
@@ -325,6 +349,15 @@ export function BlitzPage() {
               <div className="font-mono text-base font-bold tabular-nums">{streak}</div>
             </div>
 
+            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-center">
+              <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
+                <Trophy className="h-3 w-3 text-amber-500" aria-hidden="true" /> Best
+              </div>
+              <div className="font-mono text-base font-bold tabular-nums" data-testid="blitz-best-score">
+                {bestScore}
+              </div>
+            </div>
+
             {phase === 'playing' && (
               <button
                 type="button"
@@ -427,10 +460,20 @@ export function BlitzPage() {
             data-testid="blitz-summary-card"
             className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-6 space-y-5"
           >
-            <div className="text-center space-y-1">
-              <h2 className="font-display text-2xl font-bold">Time&apos;s Up — Blitz Summary</h2>
+            <div className="text-center space-y-1.5">
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <h2 className="font-display text-2xl font-bold">Time&apos;s Up — Blitz Summary</h2>
+                {isNewBest && (
+                  <span
+                    data-testid="blitz-new-best-pill"
+                    className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 font-mono text-xs font-bold text-amber-700 dark:text-amber-300"
+                  >
+                    NEW BEST!
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                Instant-transition speed run results
+                Instant-transition speed run results · Personal Best: {bestScore} pts
               </p>
             </div>
 
@@ -473,6 +516,29 @@ export function BlitzPage() {
               >
                 Swipe ← or ↑ to play again
               </span>
+            </div>
+
+            <div className="pt-4 border-t border-paper-border dark:border-graphite-border text-center space-y-2">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
+                More Study Break Games
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {[
+                  { href: '/color-tile/', label: 'Color Tile 3D' },
+                  { href: '/games/2048/', label: '2048 Chill' },
+                  { href: '/games/memory-pulse/', label: 'Memory Pulse' },
+                  { href: '/games/tile-match/', label: 'Tile Match' },
+                  { href: '/games/reaction-tap/', label: 'Reaction Tap' },
+                ].map((g) => (
+                  <a
+                    key={g.href}
+                    href={g.href}
+                    className="inline-flex min-h-[34px] items-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
+                  >
+                    {g.label}
+                  </a>
+                ))}
+              </div>
             </div>
           </div>
         )}

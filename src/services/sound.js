@@ -130,6 +130,76 @@ export function playHintSound(win = typeof window !== 'undefined' ? window : nul
   return playTone({ freq: 698.46, duration: 0.1, type: 'sine', gain: 0.06 }, win);
 }
 
+const PENTATONIC_NOTES = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99];
+
+/**
+ * Warm C-major pentatonic synth pad note for Memory Pulse (0..8).
+ */
+export function playNoteSound(padIndex = 0, win = typeof window !== 'undefined' ? window : null) {
+  const rawIdx = Math.floor(Number(padIndex) || 0);
+  const idx = ((rawIdx % PENTATONIC_NOTES.length) + PENTATONIC_NOTES.length) % PENTATONIC_NOTES.length;
+  const freq = PENTATONIC_NOTES[idx];
+  const played = playTone({ freq, duration: 0.22, type: 'sine', gain: 0.075, delay: 0 }, win);
+  playTone({ freq: freq * 2, duration: 0.12, type: 'triangle', gain: 0.025, delay: 0.01 }, win);
+  return played;
+}
+
+/**
+ * Soft ceramic slide or tier-scaled harmonic merge chime for 2048 Chill.
+ */
+export function playSlideSound(
+  merged = false,
+  tier = 1,
+  win = typeof window !== 'undefined' ? window : null
+) {
+  if (!merged) {
+    return playTone({ freq: 240, endFreq: 175, duration: 0.045, type: 'sine', gain: 0.045 }, win);
+  }
+  const safeTier = Math.max(1, Math.min(11, Number(tier) || 1));
+  const baseFreq = 329.63 * Math.pow(1.06, safeTier - 1);
+  const played = playTone({ freq: baseFreq, duration: 0.12, type: 'sine', gain: 0.07, delay: 0 }, win);
+  playTone({ freq: baseFreq * 1.5, duration: 0.14, type: 'triangle', gain: 0.05, delay: 0.04 }, win);
+  return played;
+}
+
+/**
+ * Tactile paper card flip tick or rising harmonic match chime for Tile Match.
+ */
+export function playCardFlipSound(
+  matched = false,
+  combo = 1,
+  win = typeof window !== 'undefined' ? window : null
+) {
+  if (!matched) {
+    return playTone({ freq: 420, endFreq: 610, duration: 0.036, type: 'triangle', gain: 0.045 }, win);
+  }
+  const boost = Math.min(Math.max(1, Number(combo) || 1), 8) * 32;
+  const played = playTone({ freq: 523.25 + boost, duration: 0.11, type: 'sine', gain: 0.07, delay: 0 }, win);
+  playTone({ freq: 659.25 + boost, duration: 0.14, type: 'triangle', gain: 0.06, delay: 0.045 }, win);
+  return played;
+}
+
+/**
+ * Reaction / Pulse Ring feedback tone ('perfect' | 'good' | 'miss').
+ */
+export function playPulseHitSound(
+  quality = 'good',
+  streak = 1,
+  win = typeof window !== 'undefined' ? window : null
+) {
+  const safeStreak = Math.min(Math.max(0, Number(streak) || 0), 8);
+  if (quality === 'miss') {
+    return playTone({ freq: 196, endFreq: 130.8, duration: 0.15, type: 'sawtooth', gain: 0.045 }, win);
+  }
+  if (quality === 'perfect') {
+    const base = 783.99 + safeStreak * 18;
+    const played = playTone({ freq: base, duration: 0.12, type: 'sine', gain: 0.075, delay: 0 }, win);
+    playTone({ freq: base * 1.334, duration: 0.15, type: 'triangle', gain: 0.055, delay: 0.035 }, win);
+    return played;
+  }
+  return playTone({ freq: 523.25 + safeStreak * 14, duration: 0.085, type: 'sine', gain: 0.065 }, win);
+}
+
 export function resetAudioContextForTest() {
   audioCtx = null;
 }

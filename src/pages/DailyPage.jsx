@@ -31,7 +31,9 @@ import {
   submitLocalGuess,
 } from '../services/colorEngine.js';
 import { isSoundMuted, playHintSound, playLossSound, playMissSound, playWinSound, setSoundMuted } from '../services/sound.js';
+import { requestInterRunBreak } from '../services/h5Ads.js';
 import { readLocalVault, spendVaultPowerUp } from '../services/rewardsVault.js';
+import { recordGameResult } from '../services/studyBreakProfile.js';
 
 function getLocalDailyStorageKey(dateKey) {
   return `color_tile_daily_${dateKey}`;
@@ -95,6 +97,7 @@ export function DailyPage() {
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState('');
   const [vault, setVault] = useState(() => readLocalVault());
+  const dailyCompletionRecordedRef = useRef(false);
 
   useEffect(() => {
     const onVaultChange = (e) => {
@@ -287,10 +290,6 @@ export function DailyPage() {
         if (nextCompleted.length >= 2) {
           trackCgpaFunnelEngaged({ trigger: 'daily_puzzles' });
         }
-        if (updated.completed) {
-          unlockActionAds({ trigger: 'daily_completed' });
-          trackEvent('daily_completed', { total_score: nextTotal, day_number: prev.dayNumber });
-        }
         return updated;
       });
     } catch (err) {
@@ -362,6 +361,24 @@ export function DailyPage() {
     }
   };
 
+  useEffect(() => {
+    if (!dailyMeta?.completed || dailyCompletionRecordedRef.current) return;
+    if ((dailyMeta.completedIndices?.length || 0) < 5) return;
+    dailyCompletionRecordedRef.current = true;
+    unlockActionAds({ trigger: 'daily_completed' });
+    requestInterRunBreak();
+    recordGameResult({
+      gameId: 'color-tile',
+      score: dailyMeta.totalScore || 0,
+      label: `${dailyMeta.totalScore || 0} pts`,
+      xpEarned: 25,
+    });
+    trackEvent('daily_completed', {
+      total_score: dailyMeta.totalScore || 0,
+      day_number: dailyMeta.dayNumber,
+    });
+  }, [dailyMeta]);
+
   const handleShare = async () => {
     if (!dailyMeta) return;
     const text = buildDailyShareText({
@@ -372,7 +389,7 @@ export function DailyPage() {
     try {
       if (typeof navigator.share === 'function') {
         await navigator.share({
-          title: `Color Tile Daily #${dailyMeta.dayNumber}`,
+          title: `Study Break · Color Tile Daily #${dailyMeta.dayNumber}`,
           text,
         });
         trackEvent('daily_shared', { method: 'web_share' });
@@ -718,6 +735,29 @@ export function DailyPage() {
               {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
               <span>{copied ? 'Copied Grid!' : 'Share Result'}</span>
             </button>
+
+            <div className="pt-4 border-t border-paper-border dark:border-graphite-border space-y-2">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
+                More Study Break Games
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {[
+                  { href: '/color-tile/', label: 'Color Tile 3D' },
+                  { href: '/games/2048/', label: '2048 Chill' },
+                  { href: '/games/memory-pulse/', label: 'Memory Pulse' },
+                  { href: '/games/tile-match/', label: 'Tile Match' },
+                  { href: '/games/reaction-tap/', label: 'Reaction Tap' },
+                ].map((g) => (
+                  <a
+                    key={g.href}
+                    href={g.href}
+                    className="inline-flex min-h-[34px] items-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
+                  >
+                    {g.label}
+                  </a>
+                ))}
+              </div>
+            </div>
           </div>
         ) : loading ? (
           <StudioStageSkeleton tileCount={activeIndex === 0 ? 2 : activeIndex <= 2 ? 4 : 6} />

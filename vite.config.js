@@ -11,10 +11,15 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'index.html'),
+        'color-tile': resolve(__dirname, 'color-tile/index.html'),
         daily: resolve(__dirname, 'daily/index.html'),
         blitz: resolve(__dirname, 'blitz/index.html'),
         leaderboard: resolve(__dirname, 'leaderboard/index.html'),
         'how-to-play': resolve(__dirname, 'how-to-play/index.html'),
+        'game-2048': resolve(__dirname, 'games/2048/index.html'),
+        'game-memory-pulse': resolve(__dirname, 'games/memory-pulse/index.html'),
+        'game-tile-match': resolve(__dirname, 'games/tile-match/index.html'),
+        'game-reaction-tap': resolve(__dirname, 'games/reaction-tap/index.html'),
       },
       output: {
         manualChunks: {
@@ -33,7 +38,10 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'json-summary', 'html'],
       include: [
+        'src/config/gamesCatalog.js',
         'src/services/colorEngine.js',
+        'src/services/studyBreakProfile.js',
+        'src/services/games/*.js',
         'src/services/adsManager.js',
         'src/services/h5Ads.js',
         'src/services/onboarding.js',

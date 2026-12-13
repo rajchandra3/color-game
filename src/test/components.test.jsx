@@ -3,7 +3,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import {
+  HubPageSkeleton,
   LeaderboardSkeleton,
+  MiniGameStageSkeleton,
   ProfileDrawerSkeleton,
   StudioStageSkeleton,
 } from '../components/Skeletons.jsx';
@@ -148,12 +150,16 @@ describe('UI components', () => {
         <StudioStageSkeleton tileCount={6} />
         <LeaderboardSkeleton rows={4} />
         <ProfileDrawerSkeleton />
+        <HubPageSkeleton />
+        <MiniGameStageSkeleton cells={9} />
       </div>
     );
 
     expect(screen.getAllByTestId('studio-stage-skeleton')).toHaveLength(2);
     expect(screen.getByTestId('leaderboard-skeleton')).toBeInTheDocument();
     expect(screen.getByTestId('profile-drawer-skeleton')).toBeInTheDocument();
+    expect(screen.getByTestId('hub-page-skeleton')).toBeInTheDocument();
+    expect(screen.getByTestId('mini-game-stage-skeleton')).toBeInTheDocument();
   });
 
   it('plays ClassicPage in 2D fallback with zero-reload difficulty switch and Next Round', async () => {
@@ -253,6 +259,7 @@ describe('UI components', () => {
 
     const overlay = screen.getByTestId('focus-arena-overlay');
     expect(overlay).toBeInTheDocument();
+    expect(screen.getByText('Classic').closest('a')).toHaveAttribute('href', '/color-tile/?focus=1');
     expect(screen.getByText('Daily').closest('a')).toHaveAttribute('href', '/daily/?focus=1');
     expect(screen.getByText('Blitz').closest('a')).toHaveAttribute('href', '/blitz/?focus=1');
 

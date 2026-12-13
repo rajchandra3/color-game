@@ -3,10 +3,12 @@ import {
   ArrowRight,
   Eye,
   Film,
+  Flame,
   Layers,
   Maximize2,
   RotateCcw,
   Sparkles,
+  Trophy,
   Zap,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
@@ -39,12 +41,15 @@ import {
 import {
   DIFFICULTIES,
   claimLocalReward,
+  computeColorProximity,
   generateLocalRound,
   getFriendlyColorName,
   requestLocalHint,
   submitLocalGuess,
 } from '../services/colorEngine.js';
+import { requestInterRunBreak } from '../services/h5Ads.js';
 import { hasSeenOnboarding, markOnboardingSeen } from '../services/onboarding.js';
+import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
 import {
   isSoundMuted,
   playClickSound,
@@ -61,6 +66,24 @@ import {
 } from '../services/rewardsVault.js';
 
 const STREAK_MILESTONES = new Set([3, 5, 10, 20]);
+const CLASSIC_DIFFICULTY_ORDER = ['easy', 'medium', 'hard', 'flow'];
+const DIFFICULTY_PILLS = [
+  { key: 'easy', label: 'Easy (2)' },
+  { key: 'medium', label: 'Med (4)' },
+  { key: 'hard', label: 'Hard (6)' },
+  { key: 'flow', label: 'Flow' },
+];
+
+export function getFlowDifficulty(streak = 0) {
+  if (streak >= 5) return 'hard';
+  if (streak >= 2) return 'medium';
+  return 'easy';
+}
+
+function resolveRoundDifficulty(mode, streak = 0) {
+  if (mode === 'flow') return getFlowDifficulty(streak);
+  return DIFFICULTIES[mode] ? mode : 'easy';
+}
 
 function getInitialViewMode() {
   if (typeof window === 'undefined') return '2d';
@@ -82,7 +105,7 @@ function getInitialDifficulty() {
   if (typeof window === 'undefined') return 'easy';
   try {
     const d = new URLSearchParams(window.location.search).get('difficulty');
-    return d && DIFFICULTIES[d] ? d : 'easy';
+    return d === 'flow' || DIFFICULTIES[d] ? d : 'easy';
   } catch {
     return 'easy';
   }
@@ -107,6 +130,12 @@ export function ClassicPage() {
   const [selectedTileId, setSelectedTileId] = useState(null);
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
+  const [bestScore, setBestScore] = useState(
+    () => readStudyBreakProfile()?.bestScores?.['color-tile']?.score || 0
+  );
+  const [isNewBest, setIsNewBest] = useState(false);
+  const [lastSpeedCallout, setLastSpeedCallout] = useState('');
+  const [lossWarmthTip, setLossWarmthTip] = useState('');
   const [roundsCompleted, setRoundsCompleted] = useState(0);
   const [reviveUsedForRound, setReviveUsedForRound] = useState(false);
   const [statusNotice, setStatusNotice] = useState('');
@@ -116,6 +145,8 @@ export function ClassicPage() {
   const { autoNext, toggleAutoNext } = useAutoNext();
   const [autoNextPending, setAutoNextPending] = useState(false);
   const autoNextTimerRef = useRef(null);
+  const roundStartedAtRef = useRef(Date.now());
+  const roundsSinceBreakRef = useRef(0);
   const [coachVisible, setCoachVisible] = useState(() => !hasSeenOnboarding());
   const [coachRound, setCoachRound] = useState(1);
 
@@ -123,12 +154,26 @@ export function ClassicPage() {
     const onVaultChange = (e) => {
       if (e?.detail) setVault(e.detail);
     };
+    const onProfileChange = (e) => {
+      const nextBest = e?.detail?.bestScores?.['color-tile']?.score;
+      if (typeof nextBest === 'number') {
+        setBestScore(nextBest);
+      }
+    };
     window.addEventListener('ct-vault-change', onVaultChange);
-    return () => window.removeEventListener('ct-vault-change', onVaultChange);
+    window.addEventListener('sb-profile-change', onProfileChange);
+    return () => {
+      window.removeEventListener('ct-vault-change', onVaultChange);
+      window.removeEventListener('sb-profile-change', onProfileChange);
+    };
   }, []);
 
   const difficultyRef = useRef(difficulty);
   difficultyRef.current = difficulty;
+  const streakRef = useRef(streak);
+  streakRef.current = streak;
+  const scoreRef = useRef(score);
+  scoreRef.current = score;
   const prefetchedRef = useRef(null);
 
   const prefetchNextRound = useCallback((targetDiff) => {
@@ -140,26 +185,33 @@ export function ClassicPage() {
     };
   }, []);
 
-  const startRound = useCallback(
-    async (nextDifficulty = difficultyRef.current) => {
-      setEliminatedIds([]);
-      setRevealedMisses({});
-      setHintUsed(false);
-      setDoublePointsActive(false);
-      setResult(null);
-      setSelectedTileId(null);
-      setReviveUsedForRound(false);
-      setStatusNotice('');
+  const resetRoundBoardState = useCallback(() => {
+    setEliminatedIds([]);
+    setRevealedMisses({});
+    setHintUsed(false);
+    setDoublePointsActive(false);
+    setResult(null);
+    setSelectedTileId(null);
+    setReviveUsedForRound(false);
+    setStatusNotice('');
+    setLastSpeedCallout('');
+    setLossWarmthTip('');
+  }, []);
 
+  const startRound = useCallback(
+    async (nextDifficulty = difficultyRef.current, targetStreak = streakRef.current) => {
+      const effectiveDiff = resolveRoundDifficulty(nextDifficulty, targetStreak);
       const cached = prefetchedRef.current;
-      if (cached && cached.difficulty === nextDifficulty) {
+      if (cached && cached.difficulty === effectiveDiff) {
         prefetchedRef.current = null;
         const nextRound = await cached.promise;
+        resetRoundBoardState();
+        roundStartedAtRef.current = Date.now();
         setRound(nextRound);
         setLoading(false);
         trackEvent('round_started', {
           mode: 'classic',
-          difficulty: nextDifficulty,
+          difficulty: effectiveDiff,
           source: nextRound.isLocal ? 'local' : 'api',
         });
         return;
@@ -168,23 +220,25 @@ export function ClassicPage() {
       setLoading(true);
       let nextRound;
       try {
-        nextRound = await startColorTileRound({ mode: 'classic', difficulty: nextDifficulty });
+        nextRound = await startColorTileRound({ mode: 'classic', difficulty: effectiveDiff });
       } catch {
-        nextRound = generateLocalRound({ mode: 'classic', difficulty: nextDifficulty });
+        nextRound = generateLocalRound({ mode: 'classic', difficulty: effectiveDiff });
       }
+      resetRoundBoardState();
+      roundStartedAtRef.current = Date.now();
       setRound(nextRound);
       setLoading(false);
       trackEvent('round_started', {
         mode: 'classic',
-        difficulty: nextDifficulty,
+        difficulty: effectiveDiff,
         source: nextRound.isLocal ? 'local' : 'api',
       });
     },
-    []
+    [resetRoundBoardState]
   );
 
   useEffect(() => {
-    startRound(difficultyRef.current);
+    startRound(difficultyRef.current, 0);
   }, [startRound]);
 
   useEffect(() => {
@@ -193,11 +247,11 @@ export function ClassicPage() {
 
   const handleDifficultyChange = useCallback(
     (nextDiff) => {
-      if (!DIFFICULTIES[nextDiff] || nextDiff === difficultyRef.current) return;
+      if ((nextDiff !== 'flow' && !DIFFICULTIES[nextDiff]) || nextDiff === difficultyRef.current) return;
       playClickSound();
       prefetchedRef.current = null;
       setDifficulty(nextDiff);
-      startRound(nextDiff);
+      startRound(nextDiff, streakRef.current);
     },
     [startRound]
   );
@@ -249,8 +303,8 @@ export function ClassicPage() {
         setCoachRound(2);
       }
     }
-    startRound(difficulty);
-  }, [coachVisible, coachRound, result, difficulty, startRound]);
+    startRound(difficultyRef.current, streakRef.current);
+  }, [coachVisible, coachRound, result, startRound]);
 
   useEffect(() => {
     if (!autoNext || !result?.correct || coachVisible || loading) {
@@ -270,7 +324,7 @@ export function ClassicPage() {
         return;
       }
       handleNextRound();
-    }, 1200);
+    }, 950);
 
     return () => {
       if (autoNextTimerRef.current) {
@@ -303,7 +357,7 @@ export function ClassicPage() {
 
   const handleSelectTile = useCallback(
     async (tileId) => {
-      if (!round || result || submitting) return;
+      if (!round || result || submitting || loading) return;
       if (eliminatedIds.includes(tileId) || revealedMisses[tileId]) return;
 
       const tileIdx = (round.tiles || []).findIndex((t) => t.id === tileId);
@@ -331,23 +385,43 @@ export function ClassicPage() {
         }
         const nextCount = roundsCompleted + 1;
         setRoundsCompleted(nextCount);
+        roundsSinceBreakRef.current += 1;
         if (nextCount === 1) trackCgpaFunnelFirstRound({ mode: 'classic' });
         if (nextCount >= 2) trackCgpaFunnelEngaged({ trigger: 'classic_rounds' });
 
-        // Prefetch next round immediately in background for 0ms Next Round transition
-        prefetchNextRound(difficultyRef.current);
         window.dispatchEvent(new CustomEvent('ct-round-completed', { detail: { mode: 'classic' } }));
 
         if (res.correct) {
           const nextStreak = res.streak ?? streak + 1;
+          const pts = res.pointsAwarded || 0;
+          const elapsedMs = Math.max(0, Date.now() - roundStartedAtRef.current);
+          const speedTag = elapsedMs < 2500 ? 'BLAZING!' : elapsedMs < 4500 ? 'SNAP!' : '';
+          const speedCallout = speedTag ? `${speedTag} +${pts}` : '';
+          setLastSpeedCallout(speedCallout);
+
           playWinSound(nextStreak);
           recordLocalBestStreak(nextStreak);
-          setScore((prev) => prev + (res.pointsAwarded || 0));
+          const nextScore = scoreRef.current + pts;
+          setScore(nextScore);
           setStreak(nextStreak);
+          const profileRes = recordGameResult({
+            gameId: 'color-tile',
+            score: nextScore,
+            label: `${nextScore} pts`,
+            xpEarned: 12,
+          });
+          setBestScore(
+            profileRes?.profile?.bestScores?.['color-tile']?.score ?? Math.max(bestScore, nextScore)
+          );
+          if (profileRes?.isNewBest) {
+            setIsNewBest(true);
+          }
+
+          prefetchNextRound(resolveRoundDifficulty(difficultyRef.current, nextStreak));
           setPopupBanner({
             id: Date.now(),
             variant: 'win',
-            text: `+${res.pointsAwarded || 0} pts${nextStreak > 1 ? ` · STREAK x${nextStreak}` : ''}`,
+            text: `${speedTag ? `${speedTag} ` : ''}+${pts} pts${nextStreak > 1 ? ` · STREAK x${nextStreak}` : ''}`,
           });
           window.setTimeout(() => setPopupBanner(null), 1100);
 
@@ -369,14 +443,36 @@ export function ClassicPage() {
           if (res.guessedTile) {
             setRevealedMisses((prev) => ({ ...prev, [tileId]: res.guessedTile }));
           }
+          const guessedRgb = res.guessedTile?.rgb || round.tiles?.find((t) => t.id === tileId)?.rgb;
+          const proximity =
+            guessedRgb && res.revealedAnswer?.rgb
+              ? computeColorProximity(guessedRgb, res.revealedAnswer.rgb)
+              : null;
+          const warmthTip = proximity?.tip || '';
+          setLossWarmthTip(warmthTip);
+
+          const nextStreakAfterLoss = shieldSaved ? streak : res.streak ?? 0;
           if (shieldSaved) {
             setStreak(streak);
             setReviveUsedForRound(true);
-            setStatusNotice(`Streak Shield activated! Streak (${streak}) preserved.`);
+            setStatusNotice(
+              `Streak Shield activated! Streak (${streak}) preserved.${warmthTip ? ` · ${warmthTip}` : ''}`
+            );
             trackEvent('powerup_used', { type: 'shield', mode: 'classic', preserved_streak: streak });
           } else {
-            setStreak(res.streak ?? 0);
+            setStreak(nextStreakAfterLoss);
+            if (warmthTip) {
+              setStatusNotice(warmthTip);
+            }
           }
+
+          prefetchNextRound(resolveRoundDifficulty(difficultyRef.current, nextStreakAfterLoss));
+
+          if (!shieldSaved && roundsSinceBreakRef.current >= 8) {
+            roundsSinceBreakRef.current = 0;
+            requestInterRunBreak();
+          }
+
           setPopupBanner({
             id: Date.now(),
             variant: 'loss',
@@ -393,7 +489,7 @@ export function ClassicPage() {
       } catch (err) {
         if (isForbiddenRoundError(err)) {
           prefetchedRef.current = null;
-          await startRound(difficultyRef.current);
+          await startRound(difficultyRef.current, streakRef.current);
           setStatusNotice('Session refreshed — starting a fresh round.');
         } else {
           setStatusNotice(err?.message || 'Unable to submit guess');
@@ -402,7 +498,7 @@ export function ClassicPage() {
         setSubmitting(false);
       }
     },
-    [round, result, submitting, eliminatedIds, revealedMisses, streak, roundsCompleted, prefetchNextRound, startRound]
+    [round, result, submitting, loading, eliminatedIds, revealedMisses, streak, bestScore, roundsCompleted, vault.shields, reviveUsedForRound, prefetchNextRound, startRound]
   );
 
   const handleHint = useCallback(
@@ -616,7 +712,7 @@ export function ClassicPage() {
           selectedTileId={selectedTileId}
           pressedTileId={pressedTileId}
           streak={streak}
-          disabled={submitting || Boolean(result)}
+          disabled={loading || submitting || Boolean(result)}
           focusMode={isFocus}
           onSelectTile={handleSelectTile}
           onFallback2D={() => setViewMode('2d')}
@@ -631,7 +727,7 @@ export function ClassicPage() {
           selectedTileId={selectedTileId}
           pressedTileId={pressedTileId}
           streak={streak}
-          disabled={submitting || Boolean(result)}
+          disabled={loading || submitting || Boolean(result)}
           onSelectTile={handleSelectTile}
         />
       )}
@@ -736,16 +832,28 @@ export function ClassicPage() {
               <span>
                 {result.correct
                   ? `Spot on! ${getFriendlyColorName(result.revealedAnswer?.rgb)} (+${result.pointsAwarded} pts)`
-                  : `Missed — target was ${getFriendlyColorName(result.revealedAnswer?.rgb)}`}
+                  : `Missed — target was ${getFriendlyColorName(result.revealedAnswer?.rgb)}${lossWarmthTip ? ` · ${lossWarmthTip}` : ''}`}
               </span>
             </div>
+
+            {lastSpeedCallout && result.correct && (
+              <span
+                data-testid="speed-callout"
+                className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 font-mono text-[11px] font-bold text-amber-700 dark:text-amber-300"
+              >
+                {lastSpeedCallout}
+              </span>
+            )}
 
             {autoNextPending && (
               <span
                 data-testid="auto-next-indicator"
-                className="rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
+                className="inline-flex flex-col gap-1 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
               >
-                Auto-next…
+                <span>Auto-next…</span>
+                <span className="h-1 w-14 overflow-hidden rounded-full bg-emerald-500/20" aria-hidden="true">
+                  <span className="sb-autonext-bar block h-full w-full rounded-full bg-emerald-500" />
+                </span>
               </span>
             )}
           </div>
@@ -799,105 +907,119 @@ export function ClassicPage() {
       auth={auth}
       localSessionStats={{ score, streak }}
     >
-      <section className="space-y-3 sm:space-y-4">
-        {/* Desktop Arena Header & Controls (hidden on < sm for zero-clutter above-the-fold mobile play) */}
-        <div className="hidden sm:flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
+      <section className="space-y-3">
+        {/* Compact Above-the-Fold Studio Header & Controls */}
+        <div className="hidden sm:flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <h1 className="font-display text-base sm:text-lg font-bold tracking-tight text-paper-ink dark:text-graphite-ink whitespace-nowrap">
               3D Color Studio
             </h1>
-            <p className="text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
-              Read the Red, Green, and Blue mixture and pick the exact matching tile.
-            </p>
-          </div>
 
-          <div className="flex items-center gap-2">
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-center">
-              <div className="text-[10px] uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
-                Score
-              </div>
-              <div className="font-mono text-sm font-bold tabular-nums" data-testid="classic-score">
-                {score}
-              </div>
-            </div>
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-center">
-              <div className="text-[10px] uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
-                Combo ({multiplier}x)
-              </div>
-              <div className="font-mono text-sm font-bold tabular-nums" data-testid="classic-streak">
-                {streak}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Difficulty + Focus Mode + 3D/2D Mode Switcher (desktop/tablet; moved to mobile Menu drawer on < sm) */}
-        <div className="hidden sm:flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-2.5 sm:p-3">
-          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Difficulty level">
-            {Object.values(DIFFICULTIES).map((d) => {
-              const active = difficulty === d.key;
-              return (
-                <button
-                  key={d.key}
-                  type="button"
-                  onClick={() => handleDifficultyChange(d.key)}
-                  data-testid={`difficulty-${d.key}`}
-                  aria-pressed={active}
-                  className={`min-h-[40px] rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    active
-                      ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                      : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
-                  }`}
+            <div className="flex items-center gap-1.5 font-mono text-xs tabular-nums">
+              <span className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-1 font-bold">
+                Score <span data-testid="classic-score">{score}</span>
+              </span>
+              <span className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-1 font-bold">
+                Combo <span data-testid="classic-streak">{streak}</span> ({multiplier}x)
+              </span>
+              <span
+                data-testid="classic-best"
+                className="inline-flex items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-1 font-semibold text-paper-muted dark:text-graphite-muted"
+              >
+                <Trophy className="h-3 w-3 text-amber-500" aria-hidden="true" />
+                <span>Best {bestScore}</span>
+              </span>
+              {isNewBest && (
+                <span
+                  data-testid="new-best-pill"
+                  className="rounded-full bg-amber-500/15 border border-amber-500/40 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300"
                 >
-                  {d.label} ({d.tileCount})
-                </button>
-              );
-            })}
+                  NEW BEST!
+                </span>
+              )}
+              {streak >= 3 && (
+                <span
+                  data-testid="fever-meter"
+                  className="sb-fever-glow inline-flex items-center gap-1 rounded-full border border-amber-500/50 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300"
+                >
+                  <Flame className="h-3 w-3 text-amber-500" aria-hidden="true" />
+                  <span>FEVER x{multiplier}</span>
+                </span>
+              )}
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={toggleAutoNext}
-              data-testid="desktop-auto-next-toggle"
-              aria-pressed={autoNext}
-              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                autoNext
-                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                  : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-muted dark:text-graphite-muted hover:text-paper-ink dark:hover:text-graphite-ink'
-              }`}
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              className="flex items-center gap-0.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-0.5"
+              role="group"
+              aria-label="Difficulty level"
             >
-              <span>Auto-Next: {autoNext ? 'On' : 'Off'}</span>
-            </button>
+              {DIFFICULTY_PILLS.map((d) => {
+                const active = difficulty === d.key;
+                return (
+                  <button
+                    key={d.key}
+                    type="button"
+                    onClick={() => handleDifficultyChange(d.key)}
+                    data-testid={`difficulty-${d.key}`}
+                    aria-pressed={active}
+                    className={`min-h-[32px] whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      active
+                        ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
+                        : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
+                    }`}
+                  >
+                    {d.label}
+                  </button>
+                );
+              })}
+            </div>
 
-            <button
-              type="button"
-              onClick={handleToggleFocus}
-              data-testid="focus-mode-btn"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3 py-1.5 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90"
-            >
-              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Focus Mode</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={toggleAutoNext}
+                data-testid="desktop-auto-next-toggle"
+                aria-pressed={autoNext}
+                className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  autoNext
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                    : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-muted dark:text-graphite-muted hover:text-paper-ink dark:hover:text-graphite-ink'
+                }`}
+              >
+                <span>Auto-Next: {autoNext ? 'On' : 'Off'}</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={handleToggleViewMode}
-              data-testid="view-mode-toggle"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-medium text-paper-ink dark:text-graphite-ink"
-            >
-              {viewMode === '3d' ? (
-                <>
-                  <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>2D Lite</span>
-                </>
-              ) : (
-                <>
-                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>3D Studio</span>
-                </>
-              )}
-            </button>
+              <button
+                type="button"
+                onClick={handleToggleFocus}
+                data-testid="focus-mode-btn"
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-paper-ink dark:bg-graphite-ink px-2.5 py-1 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 whitespace-nowrap"
+              >
+                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Focus</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleViewMode}
+                data-testid="view-mode-toggle"
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-medium text-paper-ink dark:text-graphite-ink whitespace-nowrap"
+              >
+                {viewMode === '3d' ? (
+                  <>
+                    <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>2D Lite</span>
+                  </>
+                ) : (
+                  <>
+                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>3D Studio</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -912,38 +1034,62 @@ export function ClassicPage() {
         )}
 
         {/* Stage */}
-        {loading || !round ? (
-          <StudioStageSkeleton tileCount={DIFFICULTIES[difficulty]?.tileCount || 4} />
+        {!round ? (
+          <StudioStageSkeleton
+            tileCount={DIFFICULTIES[resolveRoundDifficulty(difficulty, streak)]?.tileCount || 4}
+          />
         ) : !focusMode ? (
           <div
             {...swipeNextHandlers}
             data-testid="classic-stage-card"
-            className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4"
+            className={`rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-3 ${
+              streak >= 3 ? 'sb-fever-glow' : ''
+            }`}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-paper-border dark:border-graphite-border">
-              <div className="flex items-center gap-2 text-xs font-medium text-paper-muted dark:text-graphite-muted">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-paper-border dark:border-graphite-border">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-paper-muted dark:text-graphite-muted">
                 <button
                   type="button"
                   onClick={() => {
-                    const order = ['easy', 'medium', 'hard'];
-                    const nextDiff = order[(order.indexOf(difficulty) + 1) % order.length];
+                    const nextDiff =
+                      CLASSIC_DIFFICULTY_ORDER[
+                        (CLASSIC_DIFFICULTY_ORDER.indexOf(difficulty) + 1) %
+                          CLASSIC_DIFFICULTY_ORDER.length
+                      ];
                     handleDifficultyChange(nextDiff);
                   }}
                   data-testid="mobile-stage-difficulty-btn"
-                  aria-label={`Difficulty ${DIFFICULTIES[difficulty]?.label || difficulty}. Tap to cycle difficulty`}
+                  aria-label={`Difficulty ${
+                    difficulty === 'flow' ? 'Flow' : DIFFICULTIES[difficulty]?.label || difficulty
+                  }. Tap to cycle difficulty`}
                   className="sm:hidden inline-flex items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-semibold text-paper-ink dark:text-graphite-ink"
                 >
                   <span>
-                    {DIFFICULTIES[difficulty]?.label || 'Easy'} ({round?.tiles?.length || 2}) ↻
+                    {difficulty === 'flow' ? 'Flow' : DIFFICULTIES[difficulty]?.label || 'Easy'} (
+                    {round?.tiles?.length || 2}) ↻
                   </span>
                 </button>
                 <span className="hidden sm:inline capitalize font-semibold text-paper-ink dark:text-graphite-ink">
-                  {round.difficulty} Mode
+                  {difficulty === 'flow' ? `Flow (${round.difficulty})` : `${round.difficulty} Mode`}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono tabular-nums">
                   {result ? 'Round complete' : `${attemptsRemaining} attempt${attemptsRemaining === 1 ? '' : 's'} remaining`}
                 </span>
+                {streak >= 3 && (
+                  <span className="sm:hidden inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                    <Flame className="h-3 w-3 text-amber-500" aria-hidden="true" />
+                    FEVER
+                  </span>
+                )}
+                {loading && (
+                  <span
+                    data-testid="stage-loading-pill"
+                    className="rounded-full border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-0.5 text-[11px] font-medium"
+                  >
+                    Loading…
+                  </span>
+                )}
               </div>
               {statusNotice && (
                 <span className="text-xs font-medium text-amber-600 dark:text-amber-400" role="status">
@@ -959,6 +1105,35 @@ export function ClassicPage() {
             </div>
           </div>
         ) : null}
+
+        {/* Cross-Game Chill Bar (below stage card, separated from ad slots) */}
+        {!focusMode && (
+          <nav
+            aria-label="Take a different break"
+            data-testid="cross-game-chill-bar"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3.5 py-2.5 text-xs"
+          >
+            <span className="font-semibold text-paper-muted dark:text-graphite-muted">
+              Take a different break →
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { href: '/games/2048/', label: '2048 Chill' },
+                { href: '/games/memory-pulse/', label: 'Memory Pulse' },
+                { href: '/games/tile-match/', label: 'Tile Match' },
+                { href: '/games/reaction-tap/', label: 'Reaction Tap' },
+              ].map((g) => (
+                <a
+                  key={g.href}
+                  href={g.href}
+                  className="inline-flex min-h-[32px] items-center rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
+                >
+                  {g.label}
+                </a>
+              ))}
+            </div>
+          </nav>
+        )}
       </section>
 
       <FocusArenaOverlay

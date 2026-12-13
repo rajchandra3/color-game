@@ -4,6 +4,7 @@ import {
   buildDailyShareText,
   claimLocalReward,
   clearLocalRounds,
+  computeColorProximity,
   computeLocalPoints,
   createSeededRng,
   generateLocalRound,
@@ -195,9 +196,26 @@ describe('colorEngine', () => {
         2: { correct: false, attemptsUsed: 2 },
       },
     });
-    expect(txt).toContain('Color Tile Daily #12 · 2/5 (340 pts)');
+    expect(txt).toContain('Study Break · Color Tile Daily #12 · 2/5 (340 pts)');
     expect(txt).toContain('🟩🟨🟥⬜⬜');
     expect(txt).toContain('https://color-tile.rajchandra.me/daily/');
+  });
+
+  it('computes perceptual color proximity and directional channel warmth tips', () => {
+    const moreBlue = computeColorProximity({ r: 100, g: 100, b: 100 }, { r: 100, g: 100, b: 190 });
+    expect(moreBlue.matchPct).toBeGreaterThan(70);
+    expect(moreBlue.matchPct).toBeLessThanOrEqual(99);
+    expect(moreBlue.tip).toBe(`${moreBlue.matchPct}% close — needed more Blue`);
+
+    const tooMuchRed = computeColorProximity({ r: 230, g: 90, b: 90 }, { r: 110, g: 90, b: 90 });
+    expect(tooMuchRed.matchPct).toBeGreaterThan(50);
+    expect(tooMuchRed.matchPct).toBeLessThanOrEqual(99);
+    expect(tooMuchRed.tip).toBe(`${tooMuchRed.matchPct}% close — too much Red`);
+
+    const exact = computeColorProximity({ r: 50, g: 120, b: 200 }, { r: 50, g: 120, b: 200 });
+    expect(exact).toEqual({ matchPct: 99, tip: '99% close — almost identical!' });
+
+    expect(computeColorProximity(null, { r: 0, g: 0, b: 0 })).toEqual({ matchPct: 0, tip: '' });
   });
 
   it('maps RGB values to everyday friendly color names and 5-pip channel strength metadata', () => {

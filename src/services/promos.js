@@ -1,5 +1,7 @@
 import { trackPromotionSelected, trackPromotionViewed } from './analytics.js';
 
+export const PERSONAL_PROMOS_ENABLED = false;
+
 export const FIRST_PARTY_PROMOS = Object.freeze([
   Object.freeze({
     id: 'promo-day20',

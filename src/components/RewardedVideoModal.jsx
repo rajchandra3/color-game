@@ -1,6 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, CheckCircle2, Gift, Sparkles, Volume2, VolumeX } from 'lucide-react';
-import { FIRST_PARTY_PROMOS, resolvePromoLinkRel } from '../services/promos.js';
+import {
+  FIRST_PARTY_PROMOS,
+  PERSONAL_PROMOS_ENABLED,
+  resolvePromoLinkRel,
+} from '../services/promos.js';
 import { HOUSE_SHOWCASE_DURATION_SEC } from '../services/rewardedVideo.js';
 import { StudioDrawer } from './StudioDrawer.jsx';
 
@@ -33,16 +37,35 @@ const PLACEMENT_COPY = {
     title: 'Watch Showcase for +2 Chromatic 2x Surges',
     rewardLabel: 'Claim +2 2x Surges',
   },
+  extra_undo: {
+    title: 'Watch Showcase for Extra Undo',
+    rewardLabel: 'Unlock Extra Undo',
+  },
+  peek_replay: {
+    title: 'Watch Showcase to Peek Sequence',
+    rewardLabel: 'Replay Sequence',
+  },
+  second_chance: {
+    title: 'Watch Showcase for Second Chance',
+    rewardLabel: 'Continue Run',
+  },
+  tile_peek: {
+    title: 'Watch Showcase for 2s Board Peek',
+    rewardLabel: 'Activate 2s Peek',
+  },
 };
 
 const STUDIO_REEL_APPS = FIRST_PARTY_PROMOS.slice(0, 5);
 const CRATE_SPINNER_SLOTS = ['+2 Prism Hints', '+1 Streak Shield', '+2 2x Surges', 'Hint + Surge'];
+const RECHARGE_DOT_COLORS = ['#E5484D', '#2F9E66', '#2563EB', '#F59E0B'];
 
 export function RewardedVideoModal({
   open = false,
   placement = 'rewarded_hint',
   videoUrl = '',
   mode = 'house_showcase',
+  title,
+  rewardLabel,
   onComplete,
   onDismiss,
 }) {
@@ -58,7 +81,11 @@ export function RewardedVideoModal({
   const elapsedSec = HOUSE_SHOWCASE_DURATION_SEC - secondsLeft;
   const sceneIndex = (startOffset + Math.floor(elapsedSec / 2)) % STUDIO_REEL_APPS.length;
   const promo = STUDIO_REEL_APPS[sceneIndex];
-  const copy = PLACEMENT_COPY[placement] || PLACEMENT_COPY.rewarded_hint;
+  const baseCopy = PLACEMENT_COPY[placement] || PLACEMENT_COPY.rewarded_hint;
+  const copy = {
+    title: title || baseCopy.title,
+    rewardLabel: rewardLabel || baseCopy.rewardLabel,
+  };
   const completed = isDirectVideo ? videoEnded : secondsLeft <= 0;
 
   useEffect(() => {
@@ -150,15 +177,21 @@ export function RewardedVideoModal({
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
           {!isDirectVideo ? (
-            <a
-              href={promo.ctaUrl}
-              target="_blank"
-              rel={resolvePromoLinkRel(promo.ctaUrl)}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border px-3 py-2 text-xs font-semibold hover:border-paper-ink/40"
-            >
-              <span>{promo.ctaLabel}</span>
-              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </a>
+            PERSONAL_PROMOS_ENABLED ? (
+              <a
+                href={promo.ctaUrl}
+                target="_blank"
+                rel={resolvePromoLinkRel(promo.ctaUrl)}
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border px-3 py-2 text-xs font-semibold hover:border-paper-ink/40"
+              >
+                <span>{promo.ctaLabel}</span>
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+            ) : (
+              <span className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                Study Break Recharge
+              </span>
+            )
           ) : (
             <span className="text-xs text-paper-muted dark:text-graphite-muted">
               Sponsored Video Feed
@@ -212,28 +245,60 @@ export function RewardedVideoModal({
           ) : (
             <>
               <canvas ref={canvasRef} width={420} height={190} className="block w-full h-[176px]" />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent p-3 text-white space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/80">
-                    <Sparkles className="h-3 w-3 text-amber-400" aria-hidden="true" />
-                    Studio Reel · {promo.name}
-                  </span>
-                  <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white">
-                    {promo.badge}
-                  </span>
+              {PERSONAL_PROMOS_ENABLED ? (
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent p-3 text-white space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/80">
+                      <Sparkles className="h-3 w-3 text-amber-400" aria-hidden="true" />
+                      Studio Reel · {promo.name}
+                    </span>
+                    <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white">
+                      {promo.badge}
+                    </span>
+                  </div>
+                  <div className="font-display text-sm font-bold">{promo.title}</div>
+                  <div className="flex items-center gap-1" aria-hidden="true">
+                    {STUDIO_REEL_APPS.map((item, idx) => (
+                      <span
+                        key={item.id}
+                        className={`h-1 rounded-full transition-all ${
+                          idx === sceneIndex ? 'w-5 bg-white' : 'w-2 bg-white/30'
+                        }`}
+                      />
+                    ))}
+                  </div>
                 </div>
-                <div className="font-display text-sm font-bold">{promo.title}</div>
-                <div className="flex items-center gap-1" aria-hidden="true">
-                  {STUDIO_REEL_APPS.map((item, idx) => (
-                    <span
-                      key={item.id}
-                      className={`h-1 rounded-full transition-all ${
-                        idx === sceneIndex ? 'w-5 bg-white' : 'w-2 bg-white/30'
-                      }`}
-                    />
-                  ))}
+              ) : (
+                <div
+                  data-testid="study-break-recharge-overlay"
+                  className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent p-3 text-white space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/80">
+                      <Sparkles className="h-3 w-3 text-amber-400" aria-hidden="true" />
+                      Study Break Recharge
+                    </span>
+                    <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white">
+                      Focus Reset
+                    </span>
+                  </div>
+                  <div className="font-display text-sm font-bold">
+                    Take a quick breather — charging your next boost
+                  </div>
+                  <div className="flex items-center gap-1.5" aria-hidden="true">
+                    {RECHARGE_DOT_COLORS.map((hex, idx) => {
+                      const active = elapsedSec % RECHARGE_DOT_COLORS.length === idx;
+                      return (
+                        <span
+                          key={hex}
+                          className={`h-1.5 rounded-full transition-all ${active ? 'w-5' : 'w-2 opacity-50'}`}
+                          style={{ backgroundColor: hex }}
+                        />
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
             </>
           )}
           <div className="absolute right-2.5 top-2.5 rounded-full bg-black/75 px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-white">

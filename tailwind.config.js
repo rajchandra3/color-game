@@ -2,10 +2,15 @@
 export default {
   content: [
     './index.html',
+    './color-tile/index.html',
     './daily/index.html',
     './blitz/index.html',
     './leaderboard/index.html',
     './how-to-play/index.html',
+    './games/2048/index.html',
+    './games/memory-pulse/index.html',
+    './games/tile-match/index.html',
+    './games/reaction-tap/index.html',
     './src/**/*.{js,jsx,ts,tsx}',
   ],
   darkMode: ['selector', '[data-theme="dark"]'],

@@ -1,9 +1,9 @@
 {
   "name": "color-tile",
-  "version": "2.7.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
-  "description": "3D RGB Color Studio & Daily Color Challenge — mix Red, Green, and Blue light to match the exact target tile.",
+  "description": "Study Break — Quick chill mini-games & Color Tile 3D Studio: mix RGB light, 2048 Chill, Memory Pulse, Tile Match, and Reaction Tap.",
   "scripts": {
     "dev": "vite",
     "prebuild": "node scripts/generate-version.mjs",

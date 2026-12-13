@@ -123,6 +123,12 @@ export function StudioCanvas3D({
 
   const channels = round?.clue?.channels || [];
   const tiles = round?.tiles || [];
+  const tileGridCols =
+    tiles.length <= 2
+      ? 'grid-cols-2'
+      : tiles.length <= 4
+        ? 'grid-cols-2 sm:grid-cols-4'
+        : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-6';
   const stageOutcomeClass =
     effectiveOutcome === 'win'
       ? 'ct-win-stage-glow rounded-2xl'
@@ -187,13 +193,14 @@ export function StudioCanvas3D({
       <div
         ref={containerRef}
         className={`relative w-full rounded-2xl border border-paper-border dark:border-graphite-border overflow-hidden bg-[#f7f7f7] dark:bg-[#161616] ${
-          focusMode ? 'flex-1 min-h-[260px]' : 'h-[240px] sm:h-[360px]'
+          focusMode ? 'flex-1 min-h-[260px]' : 'h-[220px] sm:h-[310px]'
         }`}
       />
 
       {/* Accessible Tile Selection Strip (Thumb-friendly >=48px on mobile, keyboard 1-6 on desktop) */}
       <div
-        className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2"
+        data-testid="studio-tile-strip"
+        className={`grid ${tileGridCols} gap-2`}
         role="group"
         aria-label="Color tile choices"
       >
@@ -211,7 +218,7 @@ export function StudioCanvas3D({
               data-testid={`tile-btn-${idx + 1}`}
               data-pressed={isPressed ? 'true' : 'false'}
               aria-label={`Tile ${idx + 1}${isWinner ? ' (Correct match)' : miss ? ' (Incorrect)' : isEliminated ? ' (Eliminated)' : ''}`}
-              className={`min-h-[48px] flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-[transform,box-shadow,background-color,border-color] duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              className={`min-h-[48px] flex items-center justify-between gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-medium transition-[transform,box-shadow,background-color,border-color] duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                 isWinner
                   ? 'border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                   : miss || isEliminated
@@ -221,13 +228,13 @@ export function StudioCanvas3D({
                       : 'border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 shadow-[0_3px_0_0_rgba(24,25,29,0.16)] dark:shadow-[0_3px_0_0_rgba(0,0,0,0.55)] active:translate-y-[2px] active:scale-[0.98] active:shadow-none'
               }`}
             >
-              <span className="flex items-center gap-2 min-w-0">
+              <span className="flex items-center gap-1.5 min-w-0">
                 <span
                   className="h-5 w-5 sm:h-4 sm:w-4 rounded border border-black/15 shrink-0"
                   style={{ backgroundColor: `rgb(${tile.rgb.r}, ${tile.rgb.g}, ${tile.rgb.b})` }}
                   aria-hidden="true"
                 />
-                <span className="truncate font-medium">
+                <span className={miss ? 'truncate font-medium' : 'whitespace-nowrap font-medium'}>
                   {miss ? getFriendlyColorName(miss.rgb || tile.rgb) : `Tile ${idx + 1}`}
                 </span>
               </span>

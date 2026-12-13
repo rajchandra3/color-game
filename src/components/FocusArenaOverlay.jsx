@@ -6,7 +6,7 @@ import { DIFFICULTIES } from '../services/colorEngine.js';
 import { readLocalVault } from '../services/rewardsVault.js';
 
 const FOCUS_MODES = [
-  { key: 'classic', label: 'Classic', href: '/?focus=1' },
+  { key: 'classic', label: 'Classic', href: '/color-tile/?focus=1' },
   { key: 'daily', label: 'Daily', href: '/daily/?focus=1' },
   { key: 'blitz', label: 'Blitz', href: '/blitz/?focus=1' },
 ];
@@ -126,7 +126,7 @@ export function FocusArenaOverlay({
 
           {activeMode === 'classic' && difficulty && onDifficultyChange && (
             <div className="hidden sm:flex items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-0.5">
-              {Object.values(DIFFICULTIES).map((d) => (
+              {[...Object.values(DIFFICULTIES), { key: 'flow', label: 'Flow' }].map((d) => (
                 <button
                   key={d.key}
                   type="button"

@@ -5,20 +5,16 @@ const AUTO_NEXT_EVENT = 'ct-auto-next-change';
 
 export function readAutoNextPreference(win = typeof window !== 'undefined' ? window : null) {
   try {
-    return win?.localStorage?.getItem(AUTO_NEXT_STORAGE_KEY) === '1';
+    return win?.localStorage?.getItem(AUTO_NEXT_STORAGE_KEY) !== '0';
   } catch {
-    return false;
+    return true;
   }
 }
 
 export function writeAutoNextPreference(enabled, win = typeof window !== 'undefined' ? window : null) {
   const next = Boolean(enabled);
   try {
-    if (next) {
-      win?.localStorage?.setItem(AUTO_NEXT_STORAGE_KEY, '1');
-    } else {
-      win?.localStorage?.removeItem(AUTO_NEXT_STORAGE_KEY);
-    }
+    win?.localStorage?.setItem(AUTO_NEXT_STORAGE_KEY, next ? '1' : '0');
   } catch {
     // Ignore storage errors
   }

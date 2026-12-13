@@ -46,6 +46,52 @@ export function redmeanDistance(c1, c2) {
   );
 }
 
+const MAX_REDMEAN_DISTANCE = redmeanDistance({ r: 0, g: 0, b: 0 }, { r: 255, g: 255, b: 255 });
+
+/**
+ * Computes perceptual proximity percentage (0..99) and directional channel tip
+ * comparing a player's guessed RGB color against the target RGB color.
+ */
+export function computeColorProximity(guessRgb, targetRgb) {
+  if (!guessRgb || !targetRgb) {
+    return { matchPct: 0, tip: '' };
+  }
+  const g = {
+    r: Number(guessRgb.r) || 0,
+    g: Number(guessRgb.g) || 0,
+    b: Number(guessRgb.b) || 0,
+  };
+  const t = {
+    r: Number(targetRgb.r) || 0,
+    g: Number(targetRgb.g) || 0,
+    b: Number(targetRgb.b) || 0,
+  };
+  const dist = redmeanDistance(g, t);
+  const rawPct = Math.round((1 - dist / MAX_REDMEAN_DISTANCE) * 100);
+  const matchPct = Math.max(0, Math.min(99, rawPct));
+
+  const deltas = [
+    { name: 'Red', delta: t.r - g.r },
+    { name: 'Green', delta: t.g - g.g },
+    { name: 'Blue', delta: t.b - g.b },
+  ];
+  let primary = deltas[0];
+  for (let i = 1; i < deltas.length; i += 1) {
+    if (Math.abs(deltas[i].delta) > Math.abs(primary.delta)) {
+      primary = deltas[i];
+    }
+  }
+
+  if (primary.delta === 0) {
+    return { matchPct, tip: `${matchPct}% close — almost identical!` };
+  }
+  const direction = primary.delta > 0 ? `needed more ${primary.name}` : `too much ${primary.name}`;
+  return {
+    matchPct,
+    tip: `${matchPct}% close — ${direction}`,
+  };
+}
+
 export function rgbToPercentage(rgb) {
   return {
     r: Math.round((rgb.r / 255) * 100),
@@ -506,7 +552,7 @@ export function buildDailyShareText({ dayNumber = 1, results = [], totalScore = 
   }
   const solvedCount = normalized.filter((r) => r && r.correct).length;
   return [
-    `Color Tile Daily #${dayNumber} · ${solvedCount}/5 (${totalScore} pts)`,
+    `Study Break · Color Tile Daily #${dayNumber} · ${solvedCount}/5 (${totalScore} pts)`,
     cells.join(''),
     'https://color-tile.rajchandra.me/daily/',
   ].join('\n');

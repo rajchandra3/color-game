@@ -155,3 +155,105 @@ export function ProfileDrawerSkeleton() {
     </div>
   );
 }
+
+export function HubPageSkeleton() {
+  return (
+    <div
+      data-testid="hub-page-skeleton"
+      aria-busy="true"
+      aria-label="Loading Study Break games hub"
+      className="space-y-6"
+    >
+      {/* Top welcome strip placeholder */}
+      <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-2 flex-1 min-w-[200px]">
+          <div className="ct-skeleton-block h-7 w-44 rounded-lg" />
+          <div className="ct-skeleton-block h-4 w-72 max-w-full rounded" />
+          <div className="ct-skeleton-block h-2.5 w-52 rounded-full" />
+        </div>
+        <div className="ct-skeleton-block h-10 w-36 rounded-xl shrink-0" />
+      </div>
+
+      {/* Featured Color Tile hero card placeholder */}
+      <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5 sm:p-6 grid grid-cols-1 md:grid-cols-[1fr_220px] gap-5 items-center min-h-[220px]">
+        <div className="space-y-3">
+          <div className="ct-skeleton-block h-5 w-32 rounded-full" />
+          <div className="ct-skeleton-block h-7 w-56 rounded-lg" />
+          <div className="ct-skeleton-block h-4 w-80 max-w-full rounded" />
+          <div className="flex flex-wrap gap-2 pt-2">
+            <div className="ct-skeleton-block h-10 w-40 rounded-xl" />
+            <div className="ct-skeleton-block h-10 w-24 rounded-xl" />
+            <div className="ct-skeleton-block h-10 w-24 rounded-xl" />
+          </div>
+        </div>
+        <div className="ct-skeleton-block h-36 w-full rounded-2xl" />
+      </div>
+
+      {/* Category filter tabs + arcade cards grid */}
+      <div className="space-y-4">
+        <div className="flex items-center gap-2">
+          {['all', 'puzzle', 'zen', 'reflex'].map((tab) => (
+            <div key={tab} className="ct-skeleton-block h-9 w-20 rounded-xl" />
+          ))}
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {Array.from({ length: 5 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 space-y-3"
+            >
+              <div className="ct-skeleton-block h-28 w-full rounded-xl" />
+              <div className="flex items-center justify-between">
+                <div className="ct-skeleton-block h-5 w-28 rounded" />
+                <div className="ct-skeleton-block h-5 w-14 rounded-full" />
+              </div>
+              <div className="ct-skeleton-block h-4 w-full rounded" />
+              <div className="ct-skeleton-block h-10 w-full rounded-xl" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function MiniGameStageSkeleton({ cells = 16 }) {
+  const safeCells = cells === 9 ? 9 : 16;
+  const colsClass = safeCells === 9 ? 'grid-cols-3 max-w-[300px]' : 'grid-cols-4 max-w-[360px]';
+
+  return (
+    <div
+      data-testid="mini-game-stage-skeleton"
+      aria-busy="true"
+      aria-label="Loading mini-game stage"
+      className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-6 space-y-5"
+    >
+      {/* Compact HUD header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-paper-border dark:border-graphite-border">
+        <div className="flex items-center gap-2">
+          <div className="ct-skeleton-block h-6 w-32 rounded-lg" />
+          <div className="ct-skeleton-block h-7 w-20 rounded-full" />
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="ct-skeleton-block h-8 w-20 rounded-xl" />
+          <div className="ct-skeleton-block h-8 w-20 rounded-xl" />
+        </div>
+      </div>
+
+      {/* Centered board placeholder */}
+      <div className="min-h-[300px] sm:min-h-[340px] flex items-center justify-center rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-4">
+        <div className={`grid ${colsClass} gap-2.5 w-full`}>
+          {Array.from({ length: safeCells }).map((_, idx) => (
+            <div key={idx} className="ct-skeleton-block aspect-square rounded-xl" />
+          ))}
+        </div>
+      </div>
+
+      {/* Bottom action bar */}
+      <div className="pt-2 border-t border-paper-border dark:border-graphite-border flex flex-wrap items-center justify-between gap-2">
+        <div className="ct-skeleton-block h-10 w-28 rounded-xl" />
+        <div className="ct-skeleton-block h-10 w-32 rounded-xl" />
+      </div>
+    </div>
+  );
+}

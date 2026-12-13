@@ -2,6 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
+import { PERSONAL_PROMOS_ENABLED } from '../services/promos.js';
 import {
   getDirectRewardedVideoUrl,
   getGamRewardedUnitPath,
@@ -287,5 +288,45 @@ describe('rewardedVideo 3-tier waterfall & RewardedVideoModal', () => {
     fireEvent.ended(videoEl);
     fireEvent.click(screen.getByTestId('rewarded-video-claim-btn'));
     expect(onComplete).toHaveBeenCalledWith({ granted: true, reason: 'completed' });
+  });
+
+  it('renders neutral Study Break Recharge canvas with zero personal promos when PERSONAL_PROMOS_ENABLED is false', () => {
+    expect(PERSONAL_PROMOS_ENABLED).toBe(false);
+
+    HTMLDialogElement.prototype.showModal = HTMLDialogElement.prototype.showModal || function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = HTMLDialogElement.prototype.close || function () {
+      this.open = false;
+    };
+
+    const { rerender } = render(
+      <RewardedVideoModal
+        open={true}
+        placement="tile_peek"
+        mode="house_showcase"
+        onComplete={vi.fn()}
+        onDismiss={vi.fn()}
+      />
+    );
+
+    const modal = screen.getByTestId('rewarded-video-modal');
+    expect(modal).toHaveTextContent('Watch Showcase for 2s Board Peek');
+    expect(screen.getByTestId('study-break-recharge-overlay')).toHaveTextContent('Study Break Recharge');
+    expect(modal.textContent).not.toMatch(/Day20|ForkFolio|CGPA Calculator|Lia|Interact|rajchandra\.me/i);
+    expect(modal.querySelectorAll('a[href]')).toHaveLength(0);
+
+    rerender(
+      <RewardedVideoModal
+        open={true}
+        placement="extra_undo"
+        title="Custom Study Break Recharge"
+        rewardLabel="Claim Bonus"
+        mode="house_showcase"
+        onComplete={vi.fn()}
+        onDismiss={vi.fn()}
+      />
+    );
+    expect(modal).toHaveTextContent('Custom Study Break Recharge');
   });
 });

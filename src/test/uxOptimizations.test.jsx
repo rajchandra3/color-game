@@ -10,12 +10,29 @@ import {
   useAutoNext,
   writeAutoNextPreference,
 } from '../hooks/useAutoNext.js';
-import { ClassicPage } from '../pages/ClassicPage.jsx';
+import { BlitzPage } from '../pages/BlitzPage.jsx';
+import { ClassicPage, getFlowDifficulty } from '../pages/ClassicPage.jsx';
+import { DailyPage } from '../pages/DailyPage.jsx';
 import * as colorEngine from '../services/colorEngine.js';
+import * as h5Ads from '../services/h5Ads.js';
 import { markOnboardingSeen, resetOnboardingSeen } from '../services/onboarding.js';
+import { readStudyBreakProfile, resetStudyBreakProfileForTest } from '../services/studyBreakProfile.js';
+import * as studioSceneModule from '../scene/ColorStudioScene.js';
+
+vi.mock('../scene/ColorStudioScene.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    isWebGLAvailable: vi.fn(() => actual.isWebGLAvailable()),
+    ColorStudioScene: vi.fn(function ColorStudioSceneProxy(...args) {
+      return new actual.ColorStudioScene(...args);
+    }),
+  };
+});
 
 beforeEach(() => {
   localStorage.removeItem(AUTO_NEXT_STORAGE_KEY);
+  resetStudyBreakProfileForTest();
   document.body.style.overflow = '';
   markOnboardingSeen();
 });
@@ -25,41 +42,45 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   localStorage.removeItem(AUTO_NEXT_STORAGE_KEY);
+  resetStudyBreakProfileForTest();
   document.body.style.overflow = '';
   resetOnboardingSeen();
 });
 
-describe('Color Tile v2.7.0 UX optimizations', () => {
-  it('persists useAutoNext preference, handles storage errors, and syncs across AppShell and ClassicPage', () => {
-    expect(readAutoNextPreference()).toBe(false);
-    expect(writeAutoNextPreference(true)).toBe(true);
+describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
+  it('defaults useAutoNext to true, persists 1/0, handles storage errors, and syncs across hooks', () => {
     expect(readAutoNextPreference()).toBe(true);
     expect(writeAutoNextPreference(false)).toBe(false);
+    expect(localStorage.getItem(AUTO_NEXT_STORAGE_KEY)).toBe('0');
     expect(readAutoNextPreference()).toBe(false);
+    expect(writeAutoNextPreference(true)).toBe(true);
+    expect(localStorage.getItem(AUTO_NEXT_STORAGE_KEY)).toBe('1');
+    expect(readAutoNextPreference()).toBe(true);
 
+    localStorage.removeItem(AUTO_NEXT_STORAGE_KEY);
     const brokenWin = {
       get localStorage() {
         throw new Error('blocked');
       },
     };
-    expect(readAutoNextPreference(brokenWin)).toBe(false);
+    expect(readAutoNextPreference(brokenWin)).toBe(true);
     expect(writeAutoNextPreference(true, brokenWin)).toBe(true);
 
     const { result } = renderHook(() => useAutoNext());
-    expect(result.current.autoNext).toBe(false);
+    expect(result.current.autoNext).toBe(true);
 
     act(() => {
       result.current.toggleAutoNext();
     });
-    expect(result.current.autoNext).toBe(true);
+    expect(result.current.autoNext).toBe(false);
 
     act(() => {
-      writeAutoNextPreference(false);
+      writeAutoNextPreference(true);
     });
-    expect(result.current.autoNext).toBe(false);
+    expect(result.current.autoNext).toBe(true);
   });
 
-  it('renders FocusArenaOverlay via document.body portal with z-[60], body scroll lock, and 2-row HUD', () => {
+  it('renders FocusArenaOverlay via document.body portal with z-[60], body scroll lock, and /color-tile/?focus=1', () => {
     const onExit = vi.fn();
     document.body.style.overflow = 'auto';
 
@@ -74,6 +95,7 @@ describe('Color Tile v2.7.0 UX optimizations', () => {
     expect(container.querySelector('[data-testid="focus-arena-overlay"]')).toBeNull();
     expect(overlay).toHaveClass('z-[60]');
     expect(screen.getByTestId('focus-hud-row-2')).toBeInTheDocument();
+    expect(screen.getByText('Classic').closest('a')).toHaveAttribute('href', '/color-tile/?focus=1');
     expect(document.body.style.overflow).toBe('hidden');
 
     rerender(
@@ -86,9 +108,9 @@ describe('Color Tile v2.7.0 UX optimizations', () => {
     unmount();
   });
 
-  it('renders proportional 5-segment clue bars in StudioCanvas3D when WebGL is available (mocked canvas)', () => {
-    const round = {
-      roundId: 'seg-r1',
+  it('falls back to 2D when WebGL fails and uses dynamic grid columns without truncating Tile 1 in 3D mode', () => {
+    const makeRound = (count) => ({
+      roundId: `seg-r-${count}`,
       clue: {
         channels: [
           { channel: 'red', value: 255, percentage: 100 },
@@ -96,30 +118,63 @@ describe('Color Tile v2.7.0 UX optimizations', () => {
           { channel: 'blue', value: 0, percentage: 0 },
         ],
       },
-      tiles: [
-        { id: 't1', rgb: { r: 255, g: 128, b: 0 } },
-        { id: 't2', rgb: { r: 0, g: 128, b: 255 } },
-      ],
-    };
+      tiles: Array.from({ length: count }, (_, i) => ({
+        id: `t${i + 1}`,
+        rgb: { r: 20 * (i + 1), g: 128, b: 40 },
+      })),
+    });
 
-    // Spy canvas context fallback off -> StudioCanvas3D stays in 3D wrapper if constructor throws gracefully or falls back; test 5-segment logic cleanly
     const origGetContext = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = vi.fn((type) => {
       if (type === 'webgl2' || type === 'webgl') {
-        return {}; // pretend WebGL exists so StudioCanvas3D mounts 3D layout header before constructor tries THREE.WebGLRenderer
+        return {};
       }
       return origGetContext ? origGetContext.call(this, type) : null;
     });
     window.WebGLRenderingContext = window.WebGLRenderingContext || function () {};
 
-    // Because Three's WebGLRenderer throws in jsdom without full GL methods, it catches cleanly and triggers onFallback2D!
     const onFallback2D = vi.fn();
-    render(<StudioCanvas3D round={round} onFallback2D={onFallback2D} />);
+    const { unmount } = render(<StudioCanvas3D round={makeRound(2)} onFallback2D={onFallback2D} />);
     expect(onFallback2D).toHaveBeenCalledWith('webgl_init_failed');
+    unmount();
     HTMLCanvasElement.prototype.getContext = origGetContext;
+
+    vi.mocked(studioSceneModule.isWebGLAvailable).mockReturnValue(true);
+    vi.mocked(studioSceneModule.ColorStudioScene).mockImplementation(function MockStudio() {
+      return {
+        setTheme: vi.fn(),
+        setSkin: vi.fn(),
+        setRound: vi.fn(),
+        updateRoundState: vi.fn(),
+        pressTile: vi.fn(),
+        dispose: vi.fn(),
+      };
+    });
+
+    const { rerender } = render(<StudioCanvas3D round={makeRound(2)} />);
+    expect(screen.getByTestId('studio-tile-strip')).toHaveClass('grid-cols-2');
+    expect(screen.getByTestId('studio-tile-strip')).not.toHaveClass('sm:grid-cols-4');
+    expect(screen.getByTestId('tile-btn-1')).toHaveTextContent('Tile 1');
+    expect(screen.getByTestId('tile-btn-1').querySelector('.whitespace-nowrap')).toHaveTextContent('Tile 1');
+
+    rerender(<StudioCanvas3D round={makeRound(4)} />);
+    expect(screen.getByTestId('studio-tile-strip')).toHaveClass('grid-cols-2', 'sm:grid-cols-4');
+
+    rerender(<StudioCanvas3D round={makeRound(6)} />);
+    expect(screen.getByTestId('studio-tile-strip')).toHaveClass(
+      'grid-cols-2',
+      'sm:grid-cols-3',
+      'md:grid-cols-6'
+    );
   });
 
-  it('cycles Classic difficulty on 1-tap mobile stage header button and hides pre-guess Hint buttons post-round', async () => {
+  it('cycles Easy/Med/Hard/Flow without skeleton flash, renders Cross-Game Chill Bar, and ramps Flow difficulty', async () => {
+    expect(getFlowDifficulty(0)).toBe('easy');
+    expect(getFlowDifficulty(1)).toBe('easy');
+    expect(getFlowDifficulty(2)).toBe('medium');
+    expect(getFlowDifficulty(4)).toBe('medium');
+    expect(getFlowDifficulty(5)).toBe('hard');
+
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
 
     render(<ClassicPage />);
@@ -131,6 +186,7 @@ describe('Color Tile v2.7.0 UX optimizations', () => {
     expect(diffBtn).toHaveTextContent('Easy (2)');
 
     fireEvent.click(diffBtn);
+    expect(screen.queryByTestId('studio-stage-skeleton')).not.toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByTestId('mobile-stage-difficulty-btn')).toHaveTextContent('Medium (4)');
     });
@@ -142,10 +198,21 @@ describe('Color Tile v2.7.0 UX optimizations', () => {
 
     fireEvent.click(screen.getByTestId('mobile-stage-difficulty-btn'));
     await waitFor(() => {
+      expect(screen.getByTestId('mobile-stage-difficulty-btn')).toHaveTextContent('Flow (2)');
+    });
+
+    fireEvent.click(screen.getByTestId('mobile-stage-difficulty-btn'));
+    await waitFor(() => {
       expect(screen.getByTestId('mobile-stage-difficulty-btn')).toHaveTextContent('Easy (2)');
     });
 
-    // Before guess: hint-btn visible; after round finishes: hint-btn hidden
+    const chillBar = screen.getByTestId('cross-game-chill-bar');
+    expect(chillBar).toHaveTextContent('Take a different break');
+    expect(chillBar.querySelector('a[href="/games/2048/"]')).toBeInTheDocument();
+    expect(chillBar.querySelector('a[href="/games/memory-pulse/"]')).toBeInTheDocument();
+    expect(chillBar.querySelector('a[href="/games/tile-match/"]')).toBeInTheDocument();
+    expect(chillBar.querySelector('a[href="/games/reaction-tap/"]')).toBeInTheDocument();
+
     expect(screen.getByTestId('hint-btn')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('tile-card-1'));
     await waitFor(() => {
@@ -154,11 +221,9 @@ describe('Color Tile v2.7.0 UX optimizations', () => {
     expect(screen.queryByTestId('hint-btn')).not.toBeInTheDocument();
   });
 
-  it('triggers Auto-Next after 1.2s on win when enabled and cancels when a dialog opens or toggled off', async () => {
+  it('triggers 950ms Auto-Next on win, shows BLAZING/FEVER/NEW BEST, and warmth tip on miss', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
-    writeAutoNextPreference(true);
 
-    // Deterministic winning guess
     vi.spyOn(colorEngine, 'generateLocalRound').mockImplementation(({ mode, difficulty }) => ({
       roundId: `auto-round-${Math.random().toString(36).slice(2, 7)}`,
       mode,
@@ -177,13 +242,23 @@ describe('Color Tile v2.7.0 UX optimizations', () => {
         { id: 'lose-tile', rgb: { r: 40, g: 40, b: 240 } },
       ],
     }));
-    vi.spyOn(colorEngine, 'submitLocalGuess').mockImplementation((_rid, tileId) => ({
-      gameOver: true,
-      correct: tileId === 'win-tile',
-      pointsAwarded: 20,
-      streak: tileId === 'win-tile' ? 1 : 0,
-      revealedAnswer: { tileId: 'win-tile', rgb: { r: 240, g: 40, b: 40 } },
-    }));
+
+    vi.spyOn(colorEngine, 'submitLocalGuess').mockImplementation((_rid, tileId, { streak }) => {
+      const correct = tileId === 'win-tile';
+      return {
+        gameOver: true,
+        correct,
+        pointsAwarded: correct ? 50 : 0,
+        streak: correct ? streak + 1 : 0,
+        guessedTile: {
+          id: tileId,
+          rgb: correct ? { r: 240, g: 40, b: 40 } : { r: 40, g: 40, b: 240 },
+        },
+        revealedAnswer: { tileId: 'win-tile', rgb: { r: 240, g: 40, b: 40 } },
+      };
+    });
+
+    const breakSpy = vi.spyOn(h5Ads, 'requestInterRunBreak').mockResolvedValue({ supported: false, shown: false });
 
     render(<ClassicPage />);
     await waitFor(() => {
@@ -193,19 +268,58 @@ describe('Color Tile v2.7.0 UX optimizations', () => {
 
     vi.useFakeTimers();
 
-    // Win a round -> Auto-next indicator appears -> advances after 1200ms
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('tile-card-1'));
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(screen.getByTestId('auto-next-indicator')).toHaveTextContent('Auto-next…');
+    // Win rounds 1..3 to trigger BLAZING!, NEW BEST!, FEVER meter, and 950ms auto-next
+    for (let i = 0; i < 3; i += 1) {
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('tile-card-1'));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getByTestId('speed-callout')).toHaveTextContent('BLAZING! +50');
+      expect(screen.getByTestId('new-best-pill')).toHaveTextContent('NEW BEST!');
+      expect(screen.getByTestId('auto-next-indicator')).toHaveTextContent('Auto-next…');
+
+      if (i < 2) {
+        await act(async () => {
+          vi.advanceTimersByTime(960);
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+      }
+    }
+
+    expect(screen.getByTestId('fever-meter')).toHaveTextContent('FEVER');
+    expect(readStudyBreakProfile().bestScores['color-tile'].score).toBe(150);
+
+    // Advance into round 4, win rounds 4..7, then lose round 8 to trigger requestInterRunBreak
+    for (let i = 3; i < 7; i += 1) {
+      await act(async () => {
+        vi.advanceTimersByTime(960);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('tile-card-1'));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+    }
 
     await act(async () => {
-      vi.advanceTimersByTime(1250);
+      vi.advanceTimersByTime(960);
+      await Promise.resolve();
       await Promise.resolve();
     });
-    expect(screen.queryByTestId('next-round-btn')).not.toBeInTheDocument();
+
+    // Lose round 8 -> warmth tip + inter-run break
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('tile-card-2'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('round-result-banner')).toHaveTextContent(/% close —/);
+    expect(breakSpy).toHaveBeenCalledTimes(1);
 
     // Toggle auto-next off on Mobile Menu button inside AppShell
     fireEvent.click(screen.getByTestId('mobile-menu-btn'));
@@ -213,6 +327,169 @@ describe('Color Tile v2.7.0 UX optimizations', () => {
     fireEvent.click(screen.getByTestId('auto-next-toggle'));
     expect(screen.getByTestId('auto-next-toggle')).toHaveAttribute('aria-pressed', 'false');
     expect(readAutoNextPreference()).toBe(false);
+  });
+
+  it('ramps ClassicPage Flow mode tiles (2 -> 4 -> 6) and shows SNAP! callout for 2.5s-4.5s wins', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    writeAutoNextPreference(false);
+
+    vi.spyOn(colorEngine, 'generateLocalRound').mockImplementation(({ mode, difficulty }) => {
+      const count = difficulty === 'hard' ? 6 : difficulty === 'medium' ? 4 : 2;
+      return {
+        roundId: `flow-${difficulty}-${Math.random().toString(36).slice(2, 7)}`,
+        mode,
+        difficulty,
+        maxAttempts: 1,
+        isLocal: true,
+        clue: {
+          channels: [
+            { channel: 'red', value: 240, percentage: 94 },
+            { channel: 'green', value: 40, percentage: 16 },
+            { channel: 'blue', value: 40, percentage: 16 },
+          ],
+        },
+        tiles: Array.from({ length: count }, (_, i) => ({
+          id: i === 0 ? 'win-tile' : `lose-${i}`,
+          rgb: { r: 240 - i * 30, g: 40, b: 40 },
+        })),
+      };
+    });
+
+    vi.spyOn(colorEngine, 'submitLocalGuess').mockImplementation((_rid, tileId, { streak }) => ({
+      gameOver: true,
+      correct: tileId === 'win-tile',
+      pointsAwarded: 45,
+      streak: streak + 1,
+      revealedAnswer: { tileId: 'win-tile', rgb: { r: 240, g: 40, b: 40 } },
+    }));
+
+    render(<ClassicPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId('difficulty-flow')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('difficulty-flow'));
+    await waitFor(() => {
+      expect(screen.getByTestId('difficulty-flow')).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    vi.useFakeTimers();
+    // Streak 0 -> 1 (Easy 2 tiles), advance 3000ms for SNAP! callout
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+      fireEvent.click(screen.getByTestId('tile-card-1'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('speed-callout')).toHaveTextContent('SNAP! +45');
+
+    // Streak 1 -> 2 (still Easy 2 tiles before round 2, then ramps to Medium 4 tiles on round 3)
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('next-round-btn'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.queryByTestId('tile-card-4')).not.toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('tile-card-1'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('next-round-btn'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('tile-card-4')).toBeInTheDocument();
+    expect(screen.queryByTestId('tile-card-6')).not.toBeInTheDocument();
+
+    // Win streaks 3, 4, 5 -> ramps to Hard 6 tiles
+    for (let s = 2; s < 5; s += 1) {
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('tile-card-1'));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('next-round-btn'));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+    }
+    expect(screen.getByTestId('tile-card-6')).toBeInTheDocument();
+  });
+
+  it('records BlitzPage personal best, shows NEW BEST! and More Study Break Games links on summary', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    vi.spyOn(colorEngine, 'submitLocalGuess').mockReturnValue({
+      gameOver: true,
+      correct: true,
+      pointsAwarded: 75,
+      streak: 1,
+      revealedAnswer: { tileId: 'tile-1', rgb: { r: 200, g: 50, b: 50 } },
+    });
+
+    render(<BlitzPage />);
+    expect(screen.getByTestId('blitz-best-score')).toHaveTextContent('0');
+
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('start-blitz-btn'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('tile-card-1'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      vi.advanceTimersByTime(60000);
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('blitz-summary-card')).toBeInTheDocument();
+    expect(screen.getByTestId('blitz-new-best-pill')).toHaveTextContent('NEW BEST!');
+    expect(screen.getByText('More Study Break Games')).toBeInTheDocument();
+    expect(readStudyBreakProfile().bestScores['color-tile'].score).toBe(75);
+  });
+
+  it('records DailyPage completion to Study Break profile and calls requestInterRunBreak', async () => {
+    const breakSpy = vi.spyOn(h5Ads, 'requestInterRunBreak').mockResolvedValue({ supported: false, shown: false });
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    vi.spyOn(colorEngine, 'submitLocalGuess').mockReturnValue({
+      gameOver: true,
+      correct: true,
+      pointsAwarded: 60,
+      streak: 1,
+      revealedAnswer: { tileId: 'tile-1', rgb: { r: 100, g: 180, b: 70 } },
+    });
+
+    render(<DailyPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
+    });
+
+    for (let i = 0; i < 5; i += 1) {
+      fireEvent.click(screen.getByTestId('tile-card-1'));
+      if (i < 4) {
+        await waitFor(() => {
+          expect(screen.getByTestId('daily-next-puzzle-btn')).toBeInTheDocument();
+        });
+        fireEvent.click(screen.getByTestId('daily-next-puzzle-btn'));
+        await waitFor(() => {
+          expect(screen.getByText(new RegExp(`Puzzle ${i + 2} of 5`, 'i'))).toBeInTheDocument();
+        });
+      }
+    }
+
+    await waitFor(() => {
+      expect(breakSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(readStudyBreakProfile().bestScores['color-tile'].score).toBe(300);
   });
 
   it('renders AppShell non-classic mobile menu without Classic-only Auto-Next toggle', () => {

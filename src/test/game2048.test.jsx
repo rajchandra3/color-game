@@ -1,0 +1,365 @@
+import React from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  cloneBoard,
+  createInitialBoard,
+  getEmptyCells,
+  getHighestTile,
+  getTileClassName,
+  getTileTier,
+  hasMovesRemaining,
+  moveBoard,
+  spawnTile,
+} from '../services/games/game2048Engine.js';
+import * as adsManager from '../services/adsManager.js';
+import * as analytics from '../services/analytics.js';
+import * as h5Ads from '../services/h5Ads.js';
+import * as sound from '../services/sound.js';
+import * as profileSvc from '../services/studyBreakProfile.js';
+import * as game2048Engine from '../services/games/game2048Engine.js';
+import { Game2048Page } from '../pages/Game2048Page.jsx';
+
+describe('game2048Engine', () => {
+  it('cloneBoard deep copies valid boards and normalizes invalid ones', () => {
+    const board = [
+      [2, 0, 0, 0],
+      [0, 4, 0, 0],
+      [0, 0, 8, 0],
+      [0, 0, 0, 16],
+    ];
+    const cloned = cloneBoard(board);
+    expect(cloned).toEqual(board);
+    cloned[0][0] = 999;
+    expect(board[0][0]).toBe(2);
+
+    expect(cloneBoard(null)).toEqual([
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+    ]);
+    expect(cloneBoard([[1], [2], [3], ['bad']])).toEqual([
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+    ]);
+  });
+
+  it('createInitialBoard and spawnTile deterministically spawn 2 or 4', () => {
+    const calls = [0.0, 0.2, 0.5, 0.95];
+    let idx = 0;
+    const rng = () => calls[idx++ % calls.length];
+    const board = createInitialBoard(rng);
+    const nonZero = board.flat().filter((v) => v > 0);
+    expect(nonZero).toHaveLength(2);
+    expect(nonZero).toContain(2);
+    expect(nonZero).toContain(4);
+
+    const fullBoard = [
+      [2, 4, 2, 4],
+      [4, 2, 4, 2],
+      [2, 4, 2, 4],
+      [4, 2, 4, 2],
+    ];
+    expect(getEmptyCells(fullBoard)).toHaveLength(0);
+    expect(spawnTile(fullBoard, () => 0)).toEqual(fullBoard);
+  });
+
+  it('moveBoard handles left, right, up, down, single-merge rules, and no-op moves', () => {
+    const b1 = [
+      [2, 2, 2, 0],
+      [2, 2, 4, 0],
+      [2, 2, 2, 2],
+      [0, 0, 0, 0],
+    ];
+    const leftRes = moveBoard(b1, 'left');
+    expect(leftRes.moved).toBe(true);
+    expect(leftRes.board).toEqual([
+      [4, 2, 0, 0],
+      [4, 4, 0, 0],
+      [4, 4, 0, 0],
+      [0, 0, 0, 0],
+    ]);
+    expect(leftRes.scoreDelta).toBe(4 + 4 + 8);
+    expect(leftRes.mergedCells).toEqual([
+      { row: 0, col: 0, value: 4 },
+      { row: 1, col: 0, value: 4 },
+      { row: 2, col: 0, value: 4 },
+      { row: 2, col: 1, value: 4 },
+    ]);
+
+    const rightRes = moveBoard(
+      [
+        [0, 2, 2, 2],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+      ],
+      'right'
+    );
+    expect(rightRes.board[0]).toEqual([0, 0, 2, 4]);
+    expect(rightRes.mergedCells).toEqual([{ row: 0, col: 3, value: 4 }]);
+
+    const upRes = moveBoard(
+      [
+        [4, 0, 0, 0],
+        [4, 0, 0, 0],
+        [8, 0, 0, 0],
+        [0, 0, 0, 0],
+      ],
+      'up'
+    );
+    expect(upRes.board.map((r) => r[0])).toEqual([8, 8, 0, 0]);
+    expect(upRes.mergedCells).toEqual([{ row: 0, col: 0, value: 8 }]);
+
+    const downRes = moveBoard(
+      [
+        [0, 0, 0, 0],
+        [0, 0, 0, 4],
+        [0, 0, 0, 4],
+        [0, 0, 0, 2],
+      ],
+      'down'
+    );
+    expect(downRes.board.map((r) => r[3])).toEqual([0, 0, 8, 2]);
+    expect(downRes.mergedCells).toEqual([{ row: 2, col: 3, value: 8 }]);
+
+    const staticBoard = [
+      [2, 4, 8, 16],
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+    ];
+    expect(moveBoard(staticBoard, 'up').moved).toBe(false);
+    expect(moveBoard(staticBoard, 'invalid').moved).toBe(false);
+  });
+
+  it('hasMovesRemaining, getHighestTile, getTileTier, and getTileClassName handle all edge cases', () => {
+    expect(
+      hasMovesRemaining([
+        [2, 4, 2, 4],
+        [4, 2, 4, 2],
+        [2, 4, 2, 4],
+        [4, 2, 4, 2],
+      ])
+    ).toBe(false);
+
+    expect(
+      hasMovesRemaining([
+        [2, 4, 2, 4],
+        [4, 2, 4, 2],
+        [2, 4, 2, 4],
+        [4, 2, 4, 4],
+      ])
+    ).toBe(true);
+
+    expect(
+      hasMovesRemaining([
+        [2, 4, 2, 4],
+        [4, 2, 4, 2],
+        [2, 4, 2, 4],
+        [4, 2, 4, 0],
+      ])
+    ).toBe(true);
+
+    expect(
+      hasMovesRemaining([
+        [2, 4, 2, 4],
+        [4, 2, 4, 4],
+        [2, 8, 16, 4],
+        [4, 16, 32, 8],
+      ])
+    ).toBe(true);
+
+    expect(getHighestTile([[2, 64], [128, 2048]])).toBe(2048);
+    expect(getHighestTile(null)).toBe(0);
+    expect(getTileTier(0)).toBe(0);
+    expect(getTileTier(2048)).toBe(11);
+    expect(getTileClassName(2048)).toContain('ring-amber-400');
+    expect(getTileClassName(4096)).toContain('bg-[#6D28D9]');
+  });
+});
+
+describe('Game2048Page interactive flows', () => {
+  beforeEach(() => {
+    window.localStorage?.clear?.();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('renders 4x4 board, supports keyboard/D-pad/swipe moves, and tracks 1 Free Undo + New Run', async () => {
+    vi.spyOn(game2048Engine, 'createInitialBoard').mockReturnValue([
+      [2, 2, 0, 0],
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+    ]);
+    vi.spyOn(game2048Engine, 'spawnTile').mockImplementation((b) => {
+      const next = cloneBoard(b);
+      next[3][3] = 2;
+      return next;
+    });
+
+    const slideSpy = vi.spyOn(sound, 'playSlideSound').mockReturnValue(true);
+
+    await act(async () => {
+      render(<Game2048Page />);
+    });
+    const grid = screen.getByTestId('board-2048-grid');
+    expect(grid.style.touchAction).toBe('none');
+    expect(screen.getByTestId('tile-2048-0-0')).toHaveTextContent('2');
+    expect(screen.getByTestId('undo-2048-btn')).toBeDisabled();
+
+    // Move left via ArrowLeft
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(screen.getByTestId('score-2048-badge')).toHaveTextContent('4');
+    expect(screen.getByTestId('max-tile-2048-badge')).toHaveTextContent('4');
+    expect(slideSpy).toHaveBeenCalledWith(true, 2);
+    expect(screen.getByTestId('undo-2048-btn')).toBeEnabled();
+
+    // Free Undo restores board & score, then switches to Extra Undo
+    fireEvent.click(screen.getByTestId('undo-2048-btn'));
+    expect(screen.getByTestId('score-2048-badge')).toHaveTextContent('0');
+    expect(screen.getByTestId('rewarded-undo-2048-btn')).toBeInTheDocument();
+
+    // Move via D-pad buttons, WASD, and Touch Swipe
+    fireEvent.click(screen.getByTestId('dpad-right'));
+    expect(screen.getByTestId('score-2048-badge')).toHaveTextContent('4');
+    fireEvent.click(screen.getByTestId('dpad-up'));
+    fireEvent.click(screen.getByTestId('dpad-down'));
+    fireEvent.click(screen.getByTestId('dpad-left'));
+
+    fireEvent.keyDown(window, { key: 's' });
+    fireEvent.keyDown(window, { key: 'w' });
+    fireEvent.keyDown(window, { key: 'a' });
+    fireEvent.keyDown(window, { key: 'd' });
+
+    // Ignore keydown on input
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    fireEvent.keyDown(input, { key: 'ArrowLeft' });
+    document.body.removeChild(input);
+
+    // Touch swipe (short swipe ignored, long swipe triggers move)
+    fireEvent.touchStart(grid, { changedTouches: [{ clientX: 100, clientY: 100 }] });
+    fireEvent.touchEnd(grid, { changedTouches: [{ clientX: 105, clientY: 105 }] });
+
+    fireEvent.touchStart(grid, { changedTouches: [{ clientX: 200, clientY: 100 }] });
+    fireEvent.touchEnd(grid, { changedTouches: [{ clientX: 100, clientY: 105 }] });
+
+    fireEvent.touchStart(grid, { changedTouches: [{ clientX: 100, clientY: 200 }] });
+    fireEvent.touchEnd(grid, { changedTouches: [{ clientX: 102, clientY: 100 }] });
+
+    // New Run resets score
+    fireEvent.click(screen.getByTestId('new-run-2048-btn'));
+    expect(screen.getByTestId('score-2048-badge')).toHaveTextContent('0');
+  });
+
+  it('shows Keep Playing overlay on reaching 2048 and triggers Game Over + Rewarded Extra Undo', async () => {
+    vi.useFakeTimers();
+
+    // Board one move away from 2048, and after another move can lock
+    vi.spyOn(game2048Engine, 'createInitialBoard').mockReturnValue([
+      [1024, 1024, 0, 0],
+      [4, 8, 16, 32],
+      [64, 128, 256, 512],
+      [2, 4, 8, 16],
+    ]);
+
+    let spawnStep = 0;
+    vi.spyOn(game2048Engine, 'spawnTile').mockImplementation((b) => {
+      spawnStep += 1;
+      const next = cloneBoard(b);
+      if (spawnStep === 1) {
+        next[0][1] = 2;
+        next[0][2] = 4;
+        next[0][3] = 8;
+      } else {
+        // Fill remaining zero to trigger Game Over (no equal neighbors)
+        for (let r = 0; r < 4; r += 1) {
+          for (let c = 0; c < 4; c += 1) {
+            if (next[r][c] === 0) next[r][c] = 128;
+          }
+        }
+        return [
+          [2, 4, 8, 16],
+          [32, 64, 128, 256],
+          [512, 1024, 2, 4],
+          [8, 16, 32, 64],
+        ];
+      }
+      return next;
+    });
+
+    const unlockSpy = vi.spyOn(adsManager, 'unlockActionAds');
+    const interRunSpy = vi.spyOn(h5Ads, 'requestInterRunBreak').mockResolvedValue({ supported: false, shown: false });
+    const recordSpy = vi.spyOn(profileSvc, 'recordGameResult');
+    const winSoundSpy = vi.spyOn(sound, 'playWinSound').mockReturnValue(true);
+    const lossSoundSpy = vi.spyOn(sound, 'playLossSound').mockReturnValue(true);
+    const trackSpy = vi.spyOn(analytics, 'trackEvent');
+
+    await act(async () => {
+      render(<Game2048Page />);
+    });
+
+    // First move: 1024 + 1024 -> 2048
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(screen.getByTestId('win-2048-overlay')).toBeInTheDocument();
+    expect(winSoundSpy).toHaveBeenCalled();
+
+    // Keep Playing dismisses milestone overlay
+    fireEvent.click(screen.getByTestId('keep-playing-btn'));
+    expect(screen.queryByTestId('win-2048-overlay')).not.toBeInTheDocument();
+
+    // Use Free Undo so next undo is Rewarded Extra Undo
+    fireEvent.click(screen.getByTestId('undo-2048-btn'));
+    expect(screen.getByTestId('rewarded-undo-2048-btn')).toBeInTheDocument();
+
+    // Move right to force locked board -> Game Over
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(screen.getByTestId('game-2048-over')).toBeInTheDocument();
+    expect(lossSoundSpy).toHaveBeenCalled();
+    expect(unlockSpy).toHaveBeenCalledWith({ trigger: 'game_2048_over' });
+    expect(interRunSpy).toHaveBeenCalled();
+    expect(recordSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        gameId: '2048',
+        score: expect.any(Number),
+        label: expect.stringContaining('pts'),
+      })
+    );
+    expect(trackSpy).toHaveBeenCalledWith(
+      'game_completed',
+      expect.objectContaining({ game: '2048' })
+    );
+
+    // Click Extra Undo on Game Over -> opens RewardedVideoModal
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('gameover-undo-2048-btn'));
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('rewarded-video-modal')).toBeInTheDocument();
+
+    // Advance 8s countdown
+    for (let i = 0; i < 8; i += 1) {
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+    }
+
+    const claimBtn = screen.getByTestId('rewarded-video-claim-btn');
+    expect(claimBtn).toBeEnabled();
+    await act(async () => {
+      fireEvent.click(claimBtn);
+    });
+
+    expect(screen.queryByTestId('game-2048-over')).not.toBeInTheDocument();
+  });
+});

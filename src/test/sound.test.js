@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   isSoundMuted,
+  playCardFlipSound,
   playClickSound,
   playHintSound,
   playLossSound,
   playMissSound,
+  playNoteSound,
+  playPulseHitSound,
+  playSlideSound,
   playTilePressSound,
   playWinSound,
   resetAudioContextForTest,
@@ -115,5 +119,41 @@ describe('sound service', () => {
       AudioContext: createMockAudioWin().win.AudioContext,
       navigator: { vibrate: () => { throw new Error('vibrate blocked'); } },
     })).toBe(true);
+  });
+
+  it('plays Study Break mini-game synth sounds (notes, slides, flips, pulse hits) and respects mute', () => {
+    expect(playNoteSound(0, null)).toBe(false);
+    expect(playSlideSound(false, 1, null)).toBe(false);
+    expect(playCardFlipSound(false, 1, null)).toBe(false);
+    expect(playPulseHitSound('good', 1, null)).toBe(false);
+
+    const { win, osc } = createMockAudioWin();
+
+    // Pentatonic notes (0..8 + wrapping)
+    expect(playNoteSound(0, win)).toBe(true);
+    expect(osc.frequency.setValueAtTime).toHaveBeenCalledWith(261.63, expect.any(Number));
+    expect(playNoteSound(8, win)).toBe(true);
+    expect(osc.frequency.setValueAtTime).toHaveBeenCalledWith(783.99, expect.any(Number));
+    expect(playNoteSound(-1, win)).toBe(true);
+    expect(osc.frequency.setValueAtTime).toHaveBeenCalledWith(783.99, expect.any(Number));
+
+    // 2048 slides & merges
+    expect(playSlideSound(false, 1, win)).toBe(true);
+    expect(playSlideSound(true, 4, win)).toBe(true);
+
+    // Tile match flips & combo chimes
+    expect(playCardFlipSound(false, 1, win)).toBe(true);
+    expect(playCardFlipSound(true, 3, win)).toBe(true);
+
+    // Reaction & Pulse Ring hit tones
+    expect(playPulseHitSound('perfect', 5, win)).toBe(true);
+    expect(playPulseHitSound('good', 2, win)).toBe(true);
+    expect(playPulseHitSound('miss', 0, win)).toBe(true);
+
+    setSoundMuted(true, win);
+    expect(playNoteSound(2, win)).toBe(false);
+    expect(playSlideSound(true, 2, win)).toBe(false);
+    expect(playCardFlipSound(true, 2, win)).toBe(false);
+    expect(playPulseHitSound('perfect', 2, win)).toBe(false);
   });
 });

@@ -6,12 +6,29 @@ const ROOT = resolve(__dirname, '../..');
 const PUBLIC_DIR = resolve(ROOT, 'public');
 const DIST_DIR = resolve(ROOT, 'dist');
 
+const ALL_ROUTES = [
+  'index.html',
+  'color-tile/index.html',
+  'daily/index.html',
+  'blitz/index.html',
+  'leaderboard/index.html',
+  'how-to-play/index.html',
+  'games/2048/index.html',
+  'games/memory-pulse/index.html',
+  'games/tile-match/index.html',
+  'games/reaction-tap/index.html',
+];
+
 describe('static & built artifacts compliance', () => {
   it('validates public static files, gh-pages deploy script, workflow example, and absence of .github/workflows', () => {
     expect(existsSync(resolve(ROOT, '.github/workflows'))).toBe(false);
     expect(existsSync(resolve(ROOT, 'docs/deploy-pages.workflow.yml.example'))).toBe(true);
     expect(existsSync(resolve(ROOT, 'scripts/deploy-gh-pages.sh'))).toBe(true);
     expect(existsSync(resolve(PUBLIC_DIR, '.nojekyll'))).toBe(true);
+
+    const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
+    expect(pkg.version).toBe('3.0.0');
+    expect(pkg.description).toContain('Study Break');
 
     const deployScript = readFileSync(resolve(ROOT, 'scripts/deploy-gh-pages.sh'), 'utf8');
     expect(deployScript).toContain('G-MCNWDRV68J');
@@ -20,6 +37,10 @@ describe('static & built artifacts compliance', () => {
     expect(deployScript).toContain('gh-pages');
     expect(deployScript).toContain('.nojekyll');
     expect(deployScript).toContain('dist/${required}');
+    expect(deployScript).toContain('deploy: Study Break v${VERSION_STR}');
+    for (const r of ALL_ROUTES) {
+      expect(deployScript).toContain(r);
+    }
 
     expect(readFileSync(resolve(PUBLIC_DIR, 'CNAME'), 'utf8').trim()).toBe('color-tile.rajchandra.me');
     expect(readFileSync(resolve(PUBLIC_DIR, 'ads.txt'), 'utf8').trim()).toBe(
@@ -27,32 +48,47 @@ describe('static & built artifacts compliance', () => {
     );
 
     const manifest = JSON.parse(readFileSync(resolve(PUBLIC_DIR, 'manifest.json'), 'utf8'));
+    expect(manifest.name).toBe('Study Break');
+    expect(manifest.short_name).toBe('Study Break');
     expect(manifest.start_url).toBe('/?pwa_launch=homescreen');
     expect(manifest.shortcuts.map((s) => s.url)).toEqual([
+      '/color-tile/?pwa_launch=shortcut_color_tile',
       '/daily/?pwa_launch=shortcut_daily',
-      '/blitz/?pwa_launch=shortcut_blitz',
+      '/games/2048/?pwa_launch=shortcut_2048',
+      '/games/memory-pulse/?pwa_launch=shortcut_memory_pulse',
     ]);
     expect(JSON.stringify(manifest)).not.toMatch(/utm_/i);
 
     const sw = readFileSync(resolve(PUBLIC_DIR, 'serviceWorker.js'), 'utf8');
-    expect(sw).toContain("const CACHE_NAME = 'color-tile-v2.7.0'");
+    expect(sw).toContain("const CACHE_NAME = 'study-break-v3.0.0'");
     expect(sw).toContain("key.startsWith('color-tile-')");
+    expect(sw).toContain("key.startsWith('study-break-')");
+    expect(sw).toContain('/color-tile/');
+    expect(sw).toContain('/games/2048/');
+    expect(sw).toContain('/games/memory-pulse/');
+    expect(sw).toContain('/games/tile-match/');
+    expect(sw).toContain('/games/reaction-tap/');
     expect(sw).toContain('api.rajchandra.me');
+
+    const sitemap = readFileSync(resolve(PUBLIC_DIR, 'sitemap.xml'), 'utf8');
+    expect(sitemap).toContain('https://color-tile.rajchandra.me/');
+    expect(sitemap).toContain('https://color-tile.rajchandra.me/color-tile/');
+    expect(sitemap).toContain('https://color-tile.rajchandra.me/daily/');
+    expect(sitemap).toContain('https://color-tile.rajchandra.me/blitz/');
+    expect(sitemap).toContain('https://color-tile.rajchandra.me/leaderboard/');
+    expect(sitemap).toContain('https://color-tile.rajchandra.me/how-to-play/');
+    expect(sitemap).toContain('https://color-tile.rajchandra.me/games/2048/');
+    expect(sitemap).toContain('https://color-tile.rajchandra.me/games/memory-pulse/');
+    expect(sitemap).toContain('https://color-tile.rajchandra.me/games/tile-match/');
+    expect(sitemap).toContain('https://color-tile.rajchandra.me/games/reaction-tap/');
   });
 
-  it('validates all 5 built routes and bundle hygiene when dist/ exists', () => {
+  it('validates all 10 built routes and bundle hygiene when dist/ exists', () => {
     if (!existsSync(resolve(DIST_DIR, 'index.html'))) {
       return;
     }
 
-    const routes = [
-      'index.html',
-      'daily/index.html',
-      'blitz/index.html',
-      'leaderboard/index.html',
-      'how-to-play/index.html',
-    ];
-    for (const r of routes) {
+    for (const r of ALL_ROUTES) {
       const html = readFileSync(resolve(DIST_DIR, r), 'utf8');
       expect(html).toContain('https://api.rajchandra.me');
       expect(html).not.toContain('UA-99147431-10');
@@ -65,7 +101,7 @@ describe('static & built artifacts compliance', () => {
     expect(readFileSync(resolve(DIST_DIR, 'ads.txt'), 'utf8').trim()).toContain('pub-8598751574376549');
 
     const version = JSON.parse(readFileSync(resolve(DIST_DIR, 'version.json'), 'utf8'));
-    expect(version.version).toBe('2.7.0');
+    expect(version.version).toBe('3.0.0');
 
     const assetFiles = readdirSync(resolve(DIST_DIR, 'assets')).filter((f) => f.endsWith('.js'));
     const allJs = assetFiles.map((f) => readFileSync(resolve(DIST_DIR, 'assets', f), 'utf8')).join('\n');

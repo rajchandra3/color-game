@@ -1,15 +1,20 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cloneBoard,
+  cloneTileState,
   createInitialBoard,
+  createTileState,
+  createTileStateFromBoard,
+  getBoardFromTiles,
   getEmptyCells,
   getHighestTile,
   getTileClassName,
   getTileTier,
   hasMovesRemaining,
   moveBoard,
+  moveTileState,
   spawnTile,
 } from '../services/games/game2048Engine.js';
 import * as adsManager from '../services/adsManager.js';
@@ -136,6 +141,50 @@ describe('game2048Engine', () => {
     expect(moveBoard(staticBoard, 'invalid').moved).toBe(false);
   });
 
+  it('entity tile state helpers track persistent IDs, merges, spawns, and no-op moves', () => {
+    const initial = createTileState(() => 0);
+    expect(initial.tiles).toHaveLength(2);
+    expect(initial.tiles[0]).toMatchObject({ id: 1, value: 2, isNew: true, mergedFrom: null });
+    expect(initial.tiles[1]).toMatchObject({ id: 2, value: 2, isNew: true, mergedFrom: null });
+
+    const fromBoard = createTileStateFromBoard([
+      [2, 0, 2, 8],
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+    ]);
+    expect(fromBoard.tiles).toHaveLength(3);
+    expect(getBoardFromTiles(fromBoard.tiles)[0]).toEqual([2, 0, 2, 8]);
+    expect(getBoardFromTiles(fromBoard)[0]).toEqual([2, 0, 2, 8]);
+
+    const res = moveTileState(fromBoard, 'left', () => 0.95);
+    expect(res.moved).toBe(true);
+    expect(res.scoreDelta).toBe(4);
+    expect(res.mergedCells).toEqual([{ row: 0, col: 0, value: 4 }]);
+
+    // Unmerged 8 keeps its original persistent id (3) and slides from col 3 -> col 1
+    const slidEight = res.state.tiles.find((t) => t.value === 8);
+    expect(slidEight).toMatchObject({ id: 3, row: 0, col: 1, mergedFrom: null, isNew: false });
+
+    // Merged 4 has mergedFrom: [1, 2]
+    const mergedFour = res.state.tiles.find((t) => t.value === 4 && t.row === 0 && t.col === 0);
+    expect(mergedFour.mergedFrom).toEqual([1, 2]);
+
+    // Newly spawned tile has isNew: true
+    const spawned = res.state.tiles.find((t) => t.isNew);
+    expect(spawned).toBeTruthy();
+
+    // Blocked up move & invalid direction do not mutate or spawn
+    const blocked = moveTileState(fromBoard, 'up', () => 0);
+    expect(blocked.moved).toBe(false);
+    expect(blocked.state.tiles).toHaveLength(3);
+    expect(moveTileState(fromBoard, 'diagonal', () => 0).moved).toBe(false);
+
+    const cloned = cloneTileState(res.state);
+    expect(cloned).toEqual(res.state);
+    expect(cloneTileState(null)).toEqual({ tiles: [], nextId: 1 });
+  });
+
   it('hasMovesRemaining, getHighestTile, getTileTier, and getTileClassName handle all edge cases', () => {
     expect(
       hasMovesRemaining([
@@ -194,34 +243,57 @@ describe('Game2048Page interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders 4x4 board, supports keyboard/D-pad/swipe moves, and tracks 1 Free Undo + New Run', async () => {
-    vi.spyOn(game2048Engine, 'createInitialBoard').mockReturnValue([
-      [2, 2, 0, 0],
-      [0, 0, 0, 0],
-      [0, 0, 0, 0],
-      [0, 0, 0, 0],
-    ]);
-    vi.spyOn(game2048Engine, 'spawnTile').mockImplementation((b) => {
-      const next = cloneBoard(b);
-      next[3][3] = 2;
-      return next;
-    });
+  it('renders GPU-translated 4x4 board, syncs mid-run personal best, nudges on blocked move, and tracks Free Undo + New Run', async () => {
+    vi.spyOn(game2048Engine, 'createTileState').mockReturnValue(
+      createTileStateFromBoard([
+        [2, 2, 0, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+      ])
+    );
 
     const slideSpy = vi.spyOn(sound, 'playSlideSound').mockReturnValue(true);
+    const recordSpy = vi.spyOn(profileSvc, 'recordGameResult');
+    const trackUsageSpy = vi.spyOn(analytics, 'trackUsageAction');
+    const trackStartSpy = vi.spyOn(analytics, 'trackGameStarted');
 
     await act(async () => {
       render(<Game2048Page />);
     });
+
+    expect(trackStartSpy).toHaveBeenCalledWith({
+      gameId: '2048',
+      mode: 'standard',
+      restart: false,
+    });
+
     const grid = screen.getByTestId('board-2048-grid');
     expect(grid.style.touchAction).toBe('none');
-    expect(screen.getByTestId('tile-2048-0-0')).toHaveTextContent('2');
+    const tile00 = screen.getByTestId('tile-2048-0-0');
+    expect(tile00).toHaveTextContent('2');
+    expect(tile00.parentElement.style.transform).toContain('translate3d(0%, 0%, 0)');
     expect(screen.getByTestId('undo-2048-btn')).toBeDisabled();
 
-    // Move left via ArrowLeft
+    // Blocked move up nudges board
+    fireEvent.keyDown(window, { key: 'ArrowUp' });
+    expect(grid.className).toContain('sb-nudge-up');
+
+    // Move left via ArrowLeft -> merges 2+2=4, syncs mid-run personal best (incrementSession: false)
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
     expect(screen.getByTestId('score-2048-badge')).toHaveTextContent('4');
+    expect(screen.getByTestId('best-2048-badge')).toHaveTextContent('4');
+    expect(screen.getByTestId('score-delta-2048')).toHaveTextContent('+4');
     expect(screen.getByTestId('max-tile-2048-badge')).toHaveTextContent('4');
     expect(slideSpy).toHaveBeenCalledWith(true, 2);
+    expect(recordSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        gameId: '2048',
+        score: 4,
+        xpEarned: 0,
+        incrementSession: false,
+      })
+    );
     expect(screen.getByTestId('undo-2048-btn')).toBeEnabled();
 
     // Free Undo restores board & score, then switches to Extra Undo
@@ -257,45 +329,51 @@ describe('Game2048Page interactive flows', () => {
     fireEvent.touchStart(grid, { changedTouches: [{ clientX: 100, clientY: 200 }] });
     fireEvent.touchEnd(grid, { changedTouches: [{ clientX: 102, clientY: 100 }] });
 
+    // Cross-game link tracks usage action
+    const blockFitLink = screen.getByRole('link', { name: 'Block Fit' });
+    blockFitLink.addEventListener('click', (e) => e.preventDefault());
+    fireEvent.click(blockFitLink);
+    expect(trackUsageSpy).toHaveBeenCalledWith('cross_game_clicked', {
+      from_game: '2048',
+      to_game: 'block-fit',
+    });
+
     // New Run resets score
     fireEvent.click(screen.getByTestId('new-run-2048-btn'));
     expect(screen.getByTestId('score-2048-badge')).toHaveTextContent('0');
   });
 
-  it('shows Keep Playing overlay on reaching 2048 and triggers Game Over + Rewarded Extra Undo', async () => {
+  it('shows CelebrationBurst & Keep Playing on reaching 2048 and triggers Game Over + Rewarded Extra Undo', async () => {
     vi.useFakeTimers();
 
-    // Board one move away from 2048, and after another move can lock
-    vi.spyOn(game2048Engine, 'createInitialBoard').mockReturnValue([
+    const initialState = createTileStateFromBoard([
       [1024, 1024, 0, 0],
       [4, 8, 16, 32],
       [64, 128, 256, 512],
       [2, 4, 8, 16],
     ]);
+    vi.spyOn(game2048Engine, 'createTileState').mockReturnValue(initialState);
 
-    let spawnStep = 0;
-    vi.spyOn(game2048Engine, 'spawnTile').mockImplementation((b) => {
-      spawnStep += 1;
-      const next = cloneBoard(b);
-      if (spawnStep === 1) {
-        next[0][1] = 2;
-        next[0][2] = 4;
-        next[0][3] = 8;
-      } else {
-        // Fill remaining zero to trigger Game Over (no equal neighbors)
-        for (let r = 0; r < 4; r += 1) {
-          for (let c = 0; c < 4; c += 1) {
-            if (next[r][c] === 0) next[r][c] = 128;
-          }
-        }
-        return [
-          [2, 4, 8, 16],
-          [32, 64, 128, 256],
-          [512, 1024, 2, 4],
-          [8, 16, 32, 64],
-        ];
+    let step = 0;
+    const realMoveTileState = moveTileState;
+    vi.spyOn(game2048Engine, 'moveTileState').mockImplementation((state, dir) => {
+      step += 1;
+      if (step === 1) {
+        return realMoveTileState(state, dir, () => 0);
       }
-      return next;
+      const lockedState = createTileStateFromBoard([
+        [2, 4, 8, 16],
+        [32, 64, 128, 256],
+        [512, 1024, 2, 4],
+        [8, 16, 32, 64],
+      ]);
+      return {
+        state: lockedState,
+        board: getBoardFromTiles(lockedState.tiles),
+        moved: true,
+        scoreDelta: 8,
+        mergedCells: [{ row: 0, col: 0, value: 8 }],
+      };
     });
 
     const unlockSpy = vi.spyOn(adsManager, 'unlockActionAds');
@@ -303,7 +381,7 @@ describe('Game2048Page interactive flows', () => {
     const recordSpy = vi.spyOn(profileSvc, 'recordGameResult');
     const winSoundSpy = vi.spyOn(sound, 'playWinSound').mockReturnValue(true);
     const lossSoundSpy = vi.spyOn(sound, 'playLossSound').mockReturnValue(true);
-    const trackSpy = vi.spyOn(analytics, 'trackEvent');
+    const trackCompleteSpy = vi.spyOn(analytics, 'trackGameCompleted');
 
     await act(async () => {
       render(<Game2048Page />);
@@ -312,6 +390,7 @@ describe('Game2048Page interactive flows', () => {
     // First move: 1024 + 1024 -> 2048
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
     expect(screen.getByTestId('win-2048-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('celebration-burst')).toBeInTheDocument();
     expect(winSoundSpy).toHaveBeenCalled();
 
     // Keep Playing dismisses milestone overlay
@@ -333,11 +412,15 @@ describe('Game2048Page interactive flows', () => {
         gameId: '2048',
         score: expect.any(Number),
         label: expect.stringContaining('pts'),
+        xpEarned: 15,
+        incrementSession: true,
       })
     );
-    expect(trackSpy).toHaveBeenCalledWith(
-      'game_completed',
-      expect.objectContaining({ game: '2048' })
+    expect(trackCompleteSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        gameId: '2048',
+        isNewBest: true,
+      })
     );
 
     // Click Extra Undo on Game Over -> opens RewardedVideoModal
@@ -347,7 +430,6 @@ describe('Game2048Page interactive flows', () => {
     });
     expect(screen.getByTestId('rewarded-video-modal')).toBeInTheDocument();
 
-    // Advance 8s countdown
     for (let i = 0; i < 8; i += 1) {
       await act(async () => {
         vi.advanceTimersByTime(1000);

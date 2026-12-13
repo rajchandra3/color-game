@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   SYMBOL_DECK,
@@ -38,12 +38,20 @@ vi.mock('../services/analytics.js', async (importOriginal) => {
     ...actual,
     initAnalytics: vi.fn(),
     startSessionMilestones: vi.fn(() => () => {}),
+    startGameUsageTracker: vi.fn(() => () => {}),
     trackEvent: vi.fn(),
+    trackGameStarted: vi.fn(),
+    trackGameCompleted: vi.fn(),
+    trackUsageAction: vi.fn(),
   };
 });
 
 import { unlockActionAds } from '../services/adsManager.js';
-import { trackEvent } from '../services/analytics.js';
+import {
+  trackGameCompleted,
+  trackGameStarted,
+  trackUsageAction,
+} from '../services/analytics.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 
 beforeEach(() => {
@@ -109,7 +117,6 @@ describe('tileMatchEngine', () => {
     expect(hit1.matchedPairs).toBe(1);
     expect(hit1.isWin).toBe(false);
 
-    // Already matched guard
     expect(evaluateMatchPair(hit1.cards, 'sun-a', 'sun-b').matched).toBe(false);
 
     const hit2 = evaluateMatchPair(hit1.cards, 'moon-a', 'moon-b');
@@ -131,11 +138,16 @@ describe('tileMatchEngine', () => {
 });
 
 describe('GameTileMatchPage', () => {
-  it('renders 4x4 Classic by default and switches between 4x3 Chill and 6x4 Flow', () => {
+  it('renders 4x4 Classic with 3D perspective card flip markup and switches modes + cross-game links', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<GameTileMatchPage />);
 
-    expect(screen.getAllByTestId(/^tile-match-card-/)).toHaveLength(16);
+    const cards = screen.getAllByTestId(/^tile-match-card-/);
+    expect(cards).toHaveLength(16);
+    expect(cards[0]).toHaveClass('sb-3d-scene');
+    expect(cards[0].querySelector('.sb-3d-card')).toBeTruthy();
+    expect(cards[0].querySelector('.sb-3d-face')).toBeTruthy();
+    expect(cards[0].querySelector('.sb-3d-face-back')).toBeTruthy();
     expect(screen.getByTestId('tile-match-pairs')).toHaveTextContent('0 / 8');
 
     fireEvent.click(screen.getByTestId('tile-match-mode-relaxed'));
@@ -145,9 +157,20 @@ describe('GameTileMatchPage', () => {
     fireEvent.click(screen.getByTestId('tile-match-mode-flow'));
     expect(screen.getAllByTestId(/^tile-match-card-/)).toHaveLength(24);
     expect(screen.getByTestId('tile-match-pairs')).toHaveTextContent('0 / 12');
+
+    // Cross-game links include new v3.1.0 games and trackUsageAction
+    const blockFitLink = screen.getByRole('link', { name: 'Block Fit' });
+    expect(blockFitLink).toHaveAttribute('href', '/games/block-fit/');
+    expect(screen.getByRole('link', { name: 'Word Sprint' })).toHaveAttribute('href', '/games/word-sprint/');
+    expect(screen.getByRole('link', { name: 'Snake Zen' })).toHaveAttribute('href', '/games/snake-zen/');
+    fireEvent.click(blockFitLink);
+    expect(trackUsageAction).toHaveBeenCalledWith('cross_game_clicked', {
+      from_game: 'tile_match',
+      to_game: 'block-fit',
+    });
   });
 
-  it('handles mismatch cooldown, combo chaining, win celebration, ads, and Study Break XP', async () => {
+  it('handles 3D flip, mismatch ct-loss-shake, combo popup, CelebrationBurst, ads, and GA4', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
 
@@ -162,13 +185,14 @@ describe('GameTileMatchPage', () => {
 
     // Mismatch pair: card 0 (sun-a) and card 1 (moon-a)
     fireEvent.click(screen.getByTestId('tile-match-card-0'));
-    // Clicking same card again should be ignored
-    fireEvent.click(screen.getByTestId('tile-match-card-0'));
+    fireEvent.click(screen.getByTestId('tile-match-card-0')); // duplicate click ignored
     fireEvent.click(screen.getByTestId('tile-match-card-1'));
 
     expect(screen.getByTestId('tile-match-moves')).toHaveTextContent('1');
     expect(screen.getByTestId('tile-match-card-0')).toHaveAttribute('data-revealed', 'true');
-    expect(screen.getByTestId('tile-match-card-1')).toHaveAttribute('data-revealed', 'true');
+    expect(screen.getByTestId('tile-match-card-0').querySelector('.sb-3d-card')).toHaveClass('is-flipped');
+    expect(screen.getByTestId('tile-match-card-0')).toHaveClass('ct-loss-shake');
+    expect(screen.getByTestId('tile-match-card-1')).toHaveClass('ct-loss-shake');
 
     // 3rd click while resolving mismatch is ignored
     fireEvent.click(screen.getByTestId('tile-match-card-2'));
@@ -179,29 +203,44 @@ describe('GameTileMatchPage', () => {
       vi.advanceTimersByTime(1000);
     });
     expect(screen.getByTestId('tile-match-card-0')).toHaveAttribute('data-revealed', 'false');
+    expect(screen.getByTestId('tile-match-card-0').querySelector('.sb-3d-card')).not.toHaveClass('is-flipped');
     expect(screen.getByTestId('tile-match-timer')).toHaveTextContent('1s');
 
     // Match pair 1: sun-a + sun-b
     fireEvent.click(screen.getByTestId('tile-match-card-0'));
     fireEvent.click(screen.getByTestId('tile-match-card-2'));
     expect(screen.getByTestId('tile-match-combo')).toHaveTextContent('1x');
+    expect(screen.getByTestId('tile-match-card-0')).toHaveClass('sb-merge-spring');
 
-    // Match pair 2: moon-a + moon-b (2x streak + win)
+    // Match pair 2: moon-a + moon-b (2x combo popup + CelebrationBurst + win)
     fireEvent.click(screen.getByTestId('tile-match-card-1'));
     fireEvent.click(screen.getByTestId('tile-match-card-3'));
 
+    expect(screen.getByTestId('tile-match-combo-popup')).toHaveTextContent('2x COMBO!');
+    expect(screen.getByTestId('celebration-burst')).toBeInTheDocument();
     expect(screen.getByTestId('tile-match-win-card')).toBeInTheDocument();
     expect(screen.getByTestId('tile-match-stars')).toHaveAttribute('aria-label', '3 out of 3 stars');
     expect(screen.getByTestId('tile-match-new-best')).toBeInTheDocument();
     expect(unlockActionAds).toHaveBeenCalledWith({ trigger: 'tile_match_won' });
     expect(requestInterRunBreak).toHaveBeenCalledTimes(1);
-    expect(trackEvent).toHaveBeenCalledWith('game_started', expect.objectContaining({ game_id: 'tile-match' }));
-    expect(trackEvent).toHaveBeenCalledWith('game_completed', expect.objectContaining({ game_id: 'tile-match' }));
+    expect(trackGameStarted).toHaveBeenCalledWith({ gameId: 'tile-match', mode: 'relaxed', restart: false });
+    expect(trackGameCompleted).toHaveBeenCalledWith(
+      expect.objectContaining({
+        gameId: 'tile-match',
+        mode: 'relaxed',
+        won: true,
+        isNewBest: true,
+      })
+    );
 
-    // Play Again resets board
+    // Let match/combo timers expire cleanly, then Play Again emits restart: true
+    await act(async () => {
+      vi.advanceTimersByTime(1100);
+    });
     fireEvent.click(screen.getByTestId('tile-match-play-again-btn'));
     expect(screen.queryByTestId('tile-match-win-card')).not.toBeInTheDocument();
     expect(screen.getByTestId('tile-match-moves')).toHaveTextContent('0');
+    expect(trackGameStarted).toHaveBeenCalledWith({ gameId: 'tile-match', mode: 'relaxed', restart: true });
   });
 
   it('supports Opt-in Rewarded Video 2s Peek and modal dismiss', async () => {
@@ -209,7 +248,6 @@ describe('GameTileMatchPage', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<GameTileMatchPage initialMode="relaxed" />);
 
-    // Open rewarded modal and dismiss
     fireEvent.click(screen.getByTestId('tile-match-peek-btn'));
     await act(async () => {
       await Promise.resolve();
@@ -221,7 +259,6 @@ describe('GameTileMatchPage', () => {
     });
     expect(screen.getByTestId('tile-match-card-0')).toHaveAttribute('data-revealed', 'false');
 
-    // Open again, wait 8s showcase countdown, claim reward -> 2s peek reveals all cards
     fireEvent.click(screen.getByTestId('tile-match-peek-btn'));
     await act(async () => {
       await Promise.resolve();
@@ -242,11 +279,9 @@ describe('GameTileMatchPage', () => {
     });
     expect(screen.getByTestId('tile-match-card-0')).toHaveAttribute('data-revealed', 'false');
 
-    // Restart and trigger mismatch + restart mid-resolve to exercise resolveTimer cleanup
     fireEvent.click(screen.getByTestId('tile-match-restart-btn'));
     expect(screen.getByTestId('tile-match-peek-btn')).not.toBeDisabled();
 
-    // Trigger mismatch then restart mid-resolve to exercise resolveTimer cleanup
     const firstKey = screen.getByTestId('tile-match-card-0').getAttribute('data-pair-key');
     const diffIdx = [1, 2, 3, 4].find(
       (i) => screen.getByTestId(`tile-match-card-${i}`).getAttribute('data-pair-key') !== firstKey
@@ -270,7 +305,6 @@ describe('GameTileMatchPage', () => {
 
     render(<GameTileMatchPage initialMode="relaxed" initialDeck={deck} />);
 
-    // Do 12 mismatches first so total moves > 2.0 * pairs (6 pairs -> >12 moves => 1 star)
     for (let i = 0; i < 11; i += 1) {
       fireEvent.click(screen.getByTestId('tile-match-card-0'));
       fireEvent.click(screen.getByTestId('tile-match-card-1'));

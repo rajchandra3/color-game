@@ -11,7 +11,7 @@ export VITE_API_URL="${VITE_API_URL:-https://api.rajchandra.me}"
 echo "[deploy-gh-pages] Building dist/ (GA=${VITE_GA_MEASUREMENT_ID}, H5_ADS=${VITE_H5_ADS_ENABLED}, API=${VITE_API_URL})..."
 npm run build
 
-for required in CNAME ads.txt version.json .nojekyll index.html color-tile/index.html daily/index.html blitz/index.html leaderboard/index.html how-to-play/index.html games/2048/index.html games/memory-pulse/index.html games/tile-match/index.html games/reaction-tap/index.html; do
+for required in CNAME ads.txt version.json .nojekyll index.html color-tile/index.html daily/index.html blitz/index.html leaderboard/index.html how-to-play/index.html games/2048/index.html games/block-fit/index.html games/word-sprint/index.html games/memory-pulse/index.html games/tile-match/index.html games/reaction-tap/index.html games/snake-zen/index.html; do
   if [[ ! -e "dist/${required}" ]]; then
     echo "[deploy-gh-pages] ERROR: missing dist/${required}" >&2
     exit 1

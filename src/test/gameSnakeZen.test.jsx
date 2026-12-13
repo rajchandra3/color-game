@@ -1,0 +1,472 @@
+import React from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  BONUS_FRUIT_INTERVAL,
+  SNAKE_GRID_SIZE,
+  SNAKE_MODES,
+  createSnakeState,
+  getSnakeMode,
+  getTickIntervalMs,
+  isOppositeDirection,
+  queueDirection,
+  reviveSnakeState,
+  spawnFoodCell,
+  stepSnake,
+} from '../services/games/snakeZenEngine.js';
+import * as adsManager from '../services/adsManager.js';
+import * as analytics from '../services/analytics.js';
+import * as h5Ads from '../services/h5Ads.js';
+import * as sound from '../services/sound.js';
+import * as profileSvc from '../services/studyBreakProfile.js';
+import { markOnboardingSeen } from '../services/onboarding.js';
+import { GameSnakeZenPage } from '../pages/GameSnakeZenPage.jsx';
+
+describe('snakeZenEngine', () => {
+  it('initializes 16x16 board with food strictly outside snake body', () => {
+    expect(SNAKE_GRID_SIZE).toBe(16);
+    expect(SNAKE_MODES.classic.scoreMultiplier).toBe(1.5);
+    expect(getSnakeMode('unknown').key).toBe('zen');
+    expect(isOppositeDirection('left', 'right')).toBe(true);
+    expect(isOppositeDirection('left', 'up')).toBe(false);
+
+    const state = createSnakeState('zen', () => 0);
+    expect(state.snake).toHaveLength(3);
+    expect(state.direction).toBe('right');
+    const occupied = new Set(state.snake.map((s) => `${s.x},${s.y}`));
+    expect(occupied.has(`${state.food.x},${state.food.y}`)).toBe(false);
+
+    // Full board returns null for spawnFoodCell
+    const fullSnake = [];
+    for (let y = 0; y < 4; y += 1) {
+      for (let x = 0; x < 4; x += 1) {
+        fullSnake.push({ x, y });
+      }
+    }
+    expect(spawnFoodCell(fullSnake, [], Math.random, 4)).toBeNull();
+  });
+
+  it('2-turn input buffer prevents 180-degree self-reversal within a single tick', () => {
+    let state = createSnakeState('zen');
+    // Direct opposite ignored
+    expect(queueDirection(state, 'left').turnQueue).toEqual([]);
+    // Same direction ignored
+    expect(queueDirection(state, 'right').turnQueue).toEqual([]);
+
+    // Rapid Up then Left (180 from original Right!) is valid because turn 1 goes Up, turn 2 goes Left!
+    state = queueDirection(state, 'up');
+    state = queueDirection(state, 'left');
+    expect(state.turnQueue).toEqual(['up', 'left']);
+
+    // 3rd turn capped at 2
+    state = queueDirection(state, 'down');
+    expect(state.turnQueue).toEqual(['up', 'left']);
+
+    const step1 = stepSnake({ ...state, status: 'playing' });
+    expect(step1.state.direction).toBe('up');
+    expect(step1.state.turnQueue).toEqual(['left']);
+
+    const step2 = stepSnake(step1.state);
+    expect(step2.state.direction).toBe('left');
+    expect(step2.state.turnQueue).toEqual([]);
+  });
+
+  it('handles Zen wall-wrap vs Classic solid wall collision and self-collision', () => {
+    const edgeZen = {
+      ...createSnakeState('zen'),
+      status: 'playing',
+      snake: [
+        { x: 15, y: 8 },
+        { x: 14, y: 8 },
+        { x: 13, y: 8 },
+      ],
+      direction: 'right',
+    };
+    const wrapped = stepSnake(edgeZen);
+    expect(wrapped.gameOver).toBe(false);
+    expect(wrapped.state.snake[0]).toEqual({ x: 0, y: 8 });
+
+    const edgeClassic = { ...edgeZen, mode: 'classic' };
+    const hitWall = stepSnake(edgeClassic);
+    expect(hitWall.gameOver).toBe(true);
+    expect(hitWall.state.status).toBe('gameover');
+    expect(hitWall.state.reason).toBe('wall');
+
+    // Self collision
+    const selfLoop = {
+      ...createSnakeState('zen'),
+      status: 'playing',
+      snake: [
+        { x: 5, y: 5 },
+        { x: 6, y: 5 },
+        { x: 6, y: 6 },
+        { x: 5, y: 6 },
+        { x: 4, y: 6 },
+        { x: 4, y: 5 },
+      ],
+      direction: 'down',
+    };
+    const hitSelf = stepSnake(selfLoop);
+    expect(hitSelf.gameOver).toBe(true);
+    expect(hitSelf.state.reason).toBe('self');
+
+    // Chasing own tail tip when NOT growing is safe
+    const tailChase = {
+      ...createSnakeState('zen'),
+      status: 'playing',
+      snake: [
+        { x: 5, y: 5 },
+        { x: 6, y: 5 },
+        { x: 6, y: 6 },
+        { x: 5, y: 6 },
+      ],
+      direction: 'down',
+      food: { x: 0, y: 0 },
+    };
+    const safeChase = stepSnake(tailChase);
+    expect(safeChase.gameOver).toBe(false);
+    expect(safeChase.state.snake[0]).toEqual({ x: 5, y: 6 });
+  });
+
+  it('spawns golden bonus fruit every 5 apples, counts TTL, scores eat, and revives cleanly', () => {
+    let state = {
+      ...createSnakeState('classic'),
+      status: 'playing',
+      applesEaten: BONUS_FRUIT_INTERVAL - 1,
+      snake: [
+        { x: 7, y: 8 },
+        { x: 6, y: 8 },
+        { x: 5, y: 8 },
+        { x: 4, y: 8 },
+        { x: 3, y: 8 },
+      ],
+      direction: 'right',
+      food: { x: 8, y: 8 },
+      bonusFood: null,
+    };
+
+    const ateApple = stepSnake(state, () => 0.1);
+    expect(ateApple.ate).toEqual({ type: 'apple', points: 15, cell: { x: 8, y: 8 } });
+    expect(ateApple.state.applesEaten).toBe(BONUS_FRUIT_INTERVAL);
+    expect(ateApple.state.bonusFood).not.toBeNull();
+    expect(ateApple.state.snake).toHaveLength(6);
+    expect(getTickIntervalMs(ateApple.state)).toBeLessThan(SNAKE_MODES.classic.speedMs);
+
+    // Eating bonus fruit grants bonus points and clears bonusFood
+    const beforeBonus = {
+      ...ateApple.state,
+      bonusFood: { x: 9, y: 8, ttl: 5 },
+      food: { x: 0, y: 0 },
+    };
+    const ateBonus = stepSnake(beforeBonus);
+    expect(ateBonus.ate).toEqual({ type: 'bonus', points: 50, cell: { x: 9, y: 8 } });
+    expect(ateBonus.state.bonusFood).toBeNull();
+    expect(ateBonus.state.score).toBe(beforeBonus.score + 50);
+
+    // Bonus fruit expires when ttl hits 0
+    const expiring = {
+      ...ateApple.state,
+      bonusFood: { x: 0, y: 0, ttl: 1 },
+      food: { x: 15, y: 15 },
+    };
+    const expired = stepSnake(expiring);
+    expect(expired.state.bonusFood).toBeNull();
+
+    // Revive trims tail by 3 and picks a safe direction off wall
+    const wallDied = {
+      ...ateApple.state,
+      snake: [
+        { x: 15, y: 8 },
+        { x: 14, y: 8 },
+        { x: 13, y: 8 },
+        { x: 12, y: 8 },
+        { x: 11, y: 8 },
+        { x: 10, y: 8 },
+      ],
+      direction: 'right',
+      status: 'gameover',
+      reason: 'wall',
+    };
+    const revived = reviveSnakeState(wallDied);
+    expect(revived.status).toBe('playing');
+    expect(revived.revivedUsed).toBe(true);
+    expect(revived.snake).toHaveLength(3);
+    expect(revived.direction).toBe('up');
+    expect(reviveSnakeState(revived)).toBe(revived);
+    // Calling stepSnake on gameover/won is a no-op
+    expect(stepSnake({ ...createSnakeState('zen'), status: 'gameover' }).gameOver).toBe(false);
+    expect(stepSnake({ ...createSnakeState('zen'), status: 'won' }).won).toBe(false);
+
+    // Revive in zen wrap mode (exercises wrapWalls branch)
+    const zenSelfDied = {
+      ...ateApple.state,
+      mode: 'zen',
+      snake: [
+        { x: 15, y: 8 },
+        { x: 14, y: 8 },
+        { x: 13, y: 8 },
+        { x: 12, y: 8 },
+      ],
+      direction: 'right',
+      status: 'gameover',
+      reason: 'self',
+    };
+    const revivedZen = reviveSnakeState(zenSelfDied);
+    expect(revivedZen.status).toBe('playing');
+    expect(revivedZen.snake).toHaveLength(3);
+  });
+});
+
+describe('GameSnakeZenPage interactive flows', () => {
+  beforeEach(() => {
+    window.localStorage?.clear?.();
+    markOnboardingSeen();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ({
+      fillStyle: '',
+      globalAlpha: 1,
+      fillRect: vi.fn(),
+      beginPath: vi.fn(),
+      closePath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      quadraticCurveTo: vi.fn(),
+      roundRect: vi.fn(),
+      arc: vi.fn(),
+      ellipse: vi.fn(),
+      fill: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+    }));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('renders canvas stage, supports Start, Arrow/WASD/D-pad/Swipe, Pause/Resume, and eats fruit', async () => {
+    vi.useFakeTimers();
+    const eatSpy = vi.spyOn(sound, 'playEatFruitSound').mockReturnValue(true);
+    const startSpy = vi.spyOn(analytics, 'trackGameStarted');
+    const usageSpy = vi.spyOn(analytics, 'trackUsageAction');
+
+    const initialState = {
+      ...createSnakeState('zen'),
+      food: { x: 8, y: 8 },
+      bonusFood: null,
+    };
+
+    await act(async () => {
+      render(<GameSnakeZenPage initialMode="zen" initialState={initialState} />);
+    });
+
+    const stage = screen.getByTestId('snake-stage');
+    expect(stage.style.touchAction).toBe('none');
+    expect(screen.getByTestId('snake-ready-overlay')).toBeInTheDocument();
+
+    // Start via Start Run button
+    fireEvent.click(screen.getByTestId('snake-start-btn'));
+    expect(startSpy).toHaveBeenCalledWith(expect.objectContaining({ gameId: 'snake-zen', mode: 'zen' }));
+    expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-status', 'playing');
+
+    // Advance past 1 tick -> eats apple at (8, 8)
+    await act(async () => {
+      vi.advanceTimersByTime(170);
+    });
+    expect(eatSpy).toHaveBeenCalledWith(false, 1);
+    expect(screen.getByTestId('snake-score-badge')).toHaveTextContent('10');
+    expect(screen.getByTestId('snake-apples-badge')).toHaveTextContent('1');
+
+    // Pause and Resume via Space / P and Pause button
+    fireEvent.keyDown(window, { key: 'p' });
+    expect(screen.getByTestId('snake-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('snake-resume-btn'));
+    expect(screen.queryByTestId('snake-paused-overlay')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('snake-pause-btn'));
+    expect(screen.getByTestId('snake-paused-overlay')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+    expect(screen.queryByTestId('snake-paused-overlay')).not.toBeInTheDocument();
+
+    // Direction inputs via Keyboard (Arrows + WASD), D-pad, and Touch Swipe
+    fireEvent.keyDown(window, { key: 'ArrowUp' });
+    fireEvent.keyDown(window, { key: 'a' });
+    fireEvent.keyDown(window, { key: 's' });
+    fireEvent.keyDown(window, { key: 'd' });
+    fireEvent.keyDown(window, { key: 'w' });
+    fireEvent.click(screen.getByTestId('snake-dpad-left'));
+    fireEvent.click(screen.getByTestId('snake-dpad-down'));
+    fireEvent.click(screen.getByTestId('snake-dpad-right'));
+    fireEvent.click(screen.getByTestId('snake-dpad-up'));
+
+    // Short swipe ignored, vertical & horizontal swipes steer
+    fireEvent.touchStart(stage, { changedTouches: [{ clientX: 100, clientY: 100 }] });
+    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 104, clientY: 104 }] });
+    fireEvent.touchStart(stage, { changedTouches: [{ clientX: 100, clientY: 100 }] });
+    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 100, clientY: 160 }] });
+    fireEvent.touchStart(stage, { changedTouches: [{ clientX: 100, clientY: 100 }] });
+    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 160, clientY: 102 }] });
+
+    // Ignore keydown inside input
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    fireEvent.keyDown(input, { key: 'ArrowLeft' });
+    document.body.removeChild(input);
+
+    // Restart button resets run cleanly
+    fireEvent.click(screen.getByTestId('snake-restart-btn'));
+    expect(screen.getByTestId('snake-score-badge')).toHaveTextContent('0');
+
+    // Cross-game link tracks GA4
+    const wordLink = screen.getAllByRole('link', { name: 'Word Sprint' })[0];
+    fireEvent.click(wordLink);
+    expect(usageSpy).toHaveBeenCalledWith('cross_game_clicked', expect.objectContaining({ to_game: 'word-sprint' }));
+  });
+
+  it('eats golden bonus fruit with CelebrationBurst and starts from ready via D-pad', async () => {
+    vi.useFakeTimers();
+    const eatSpy = vi.spyOn(sound, 'playEatFruitSound').mockReturnValue(true);
+
+    const bonusReadyState = {
+      ...createSnakeState('zen'),
+      food: { x: 1, y: 1 },
+      bonusFood: { x: 8, y: 8, ttl: 12 },
+    };
+
+    await act(async () => {
+      render(<GameSnakeZenPage initialMode="zen" initialState={bonusReadyState} />);
+    });
+
+    // D-pad tap in ready state starts the run immediately
+    fireEvent.click(screen.getByTestId('snake-dpad-right'));
+    expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-status', 'playing');
+
+    await act(async () => {
+      vi.advanceTimersByTime(170);
+    });
+    expect(eatSpy).toHaveBeenCalledWith(true, 0);
+    expect(screen.getByTestId('snake-score-badge')).toHaveTextContent('35');
+    expect(screen.getByTestId('celebration-burst')).toHaveAttribute('data-variant', 'combo');
+  });
+
+  it('handles Classic wall collision, Game Over, Revive Run (trims tail by 3), and mode switching', async () => {
+    vi.useFakeTimers();
+    const lossSpy = vi.spyOn(sound, 'playLossSound').mockReturnValue(true);
+    const unlockSpy = vi.spyOn(adsManager, 'unlockActionAds');
+    const interRunSpy = vi.spyOn(h5Ads, 'requestInterRunBreak').mockResolvedValue({ supported: false, shown: false });
+    const recordSpy = vi.spyOn(profileSvc, 'recordGameResult');
+    const completeSpy = vi.spyOn(analytics, 'trackGameCompleted');
+
+    const nearWallState = {
+      ...createSnakeState('classic'),
+      status: 'playing',
+      score: 45,
+      applesEaten: 3,
+      snake: [
+        { x: 15, y: 8 },
+        { x: 14, y: 8 },
+        { x: 13, y: 8 },
+        { x: 12, y: 8 },
+        { x: 11, y: 8 },
+        { x: 10, y: 8 },
+      ],
+      direction: 'right',
+      food: { x: 2, y: 2 },
+    };
+
+    await act(async () => {
+      render(<GameSnakeZenPage initialMode="classic" initialState={nearWallState} />);
+    });
+
+    // Advance 1 tick -> hits right wall
+    await act(async () => {
+      vi.advanceTimersByTime(160);
+    });
+
+    expect(screen.getByTestId('snake-gameover-overlay')).toHaveTextContent('Wall Impact');
+    expect(lossSpy).toHaveBeenCalled();
+    expect(unlockSpy).toHaveBeenCalledWith({ trigger: 'snake_zen_over' });
+    expect(interRunSpy).toHaveBeenCalled();
+    expect(recordSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ gameId: 'snake-zen', score: 45, label: '45 pts' })
+    );
+    expect(completeSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ gameId: 'snake-zen', mode: 'classic', score: 45, won: false })
+    );
+
+    // Click Revive Run -> opens RewardedVideoModal -> claim -> trims tail by 3 & resumes
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('snake-revive-btn'));
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('rewarded-video-modal')).toBeInTheDocument();
+
+    for (let i = 0; i < 8; i += 1) {
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+    }
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('rewarded-video-claim-btn'));
+    });
+
+    expect(screen.queryByTestId('snake-gameover-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-status', 'playing');
+    expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-length', '3');
+
+    // Switch mode back to Zen Wrap and verify Play Again button on a fresh gameover
+    fireEvent.click(screen.getByTestId('snake-mode-zen'));
+    expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-mode', 'zen');
+    expect(screen.getByTestId('snake-ready-overlay')).toBeInTheDocument();
+  });
+
+  it('supports Play Again button from Game Over and renders in dark theme', async () => {
+    document.documentElement.dataset.theme = 'dark';
+    const endedState = {
+      ...createSnakeState('zen'),
+      status: 'gameover',
+      reason: 'self',
+      score: 80,
+      applesEaten: 8,
+      revivedUsed: true,
+    };
+
+    await act(async () => {
+      render(<GameSnakeZenPage initialMode="zen" initialState={endedState} />);
+    });
+
+    expect(screen.getByTestId('snake-gameover-overlay')).toHaveTextContent('Tangled Tail');
+    fireEvent.click(screen.getByTestId('snake-play-again-btn'));
+    expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-status', 'playing');
+    expect(screen.getByTestId('snake-score-badge')).toHaveTextContent('0');
+    delete document.documentElement.dataset.theme;
+  });
+
+  it('supports starting from ready with P key and rendering Board Cleared win overlay', async () => {
+    let unmountFn;
+    await act(async () => {
+      const res = render(<GameSnakeZenPage initialMode="zen" />);
+      unmountFn = res.unmount;
+    });
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 'p' });
+    });
+    expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-status', 'playing');
+    unmountFn();
+
+    const wonState = {
+      ...createSnakeState('zen'),
+      status: 'won',
+      reason: 'board_full',
+      score: 2500,
+      applesEaten: 250,
+      revivedUsed: true,
+    };
+    await act(async () => {
+      render(<GameSnakeZenPage initialMode="zen" initialState={wonState} />);
+    });
+    expect(screen.getByTestId('snake-gameover-overlay')).toHaveTextContent('Board Cleared!');
+  });
+});

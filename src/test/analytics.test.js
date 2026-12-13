@@ -7,16 +7,22 @@ import {
   initAnalytics,
   isAnalyticsInitialized,
   isAnalyticsSuppressed,
+  normalizeGameId,
   resetAnalyticsForTest,
   sanitizeParams,
+  startGameUsageTracker,
   startSessionMilestones,
   toGa4EventName,
   toSnakeCase,
   trackCgpaFunnelEngaged,
   trackCgpaFunnelFirstRound,
   trackEvent,
+  trackGameCompleted,
+  trackGameStarted,
+  trackLevelUp,
   trackPromotionSelected,
   trackPromotionViewed,
+  trackUsageAction,
 } from '../services/analytics.js';
 
 function createMockEnv({
@@ -288,5 +294,154 @@ describe('analytics service', () => {
     expect(initAnalytics({ win: blockedEnv.win, doc: blockedEnv.doc }).launchSource).toBe('shortcut');
     expect(detectDisplayMode()).toBe('browser');
     expect(isAnalyticsSuppressed()).toBe(true);
+  });
+
+  it('normalizes game IDs, emits unified game lifecycle events, and tracks visible active usage sessions', () => {
+    expect(normalizeGameId('')).toBe('');
+    expect(normalizeGameId(null)).toBe('');
+    expect(normalizeGameId('classic')).toBe('color_tile');
+    expect(normalizeGameId('game-2048')).toBe('2048');
+    expect(normalizeGameId('block-fit')).toBe('block_fit');
+    expect(normalizeGameId('word-sprint')).toBe('word_sprint');
+    expect(normalizeGameId('snake-zen')).toBe('snake_zen');
+    expect(normalizeGameId('Custom Mini Game')).toBe('custom_mini_game');
+
+    const { win, doc } = createMockEnv();
+    const initRes = initAnalytics({
+      contentGroup: 'study_break_block_fit',
+      appVersion: '3.1.0',
+      gameId: 'block-fit',
+      win,
+      doc,
+    });
+    expect(initRes.gameId).toBe('block_fit');
+    const setCall = win.dataLayer.find((args) => args[0] === 'set');
+    expect(setCall[1].game_id).toBe('block_fit');
+    expect(setCall[1].app_version).toBe('3.1.0');
+
+    expect(trackGameStarted({ gameId: '' }, { win, doc })).toBe(false);
+    expect(
+      trackGameStarted(
+        { gameId: 'block-fit', mode: 'classic', difficulty: 'standard', restart: true },
+        { win, doc }
+      )
+    ).toBe(true);
+
+    expect(trackGameCompleted({ gameId: '' }, { win, doc })).toBe(false);
+    expect(
+      trackGameCompleted(
+        {
+          gameId: 'block-fit',
+          mode: 'classic',
+          score: 420,
+          durationSec: 45.4,
+          moves: 18,
+          level: 3,
+          maxTile: 256,
+          bestMs: 185,
+          won: true,
+          isNewBest: true,
+          extra: { comboMax: 4 },
+        },
+        { win, doc }
+      )
+    ).toBe(true);
+
+    expect(
+      trackGameCompleted(
+        { gameId: 'word-sprint', score: 0, durationSec: 12, won: false, isNewBest: false },
+        { win, doc }
+      )
+    ).toBe(true);
+
+    expect(trackLevelUp({ level: 4, xp: 460, gameId: 'word-sprint', dailyStreak: 3 }, { win, doc })).toBe(true);
+    expect(trackLevelUp({ level: 1, xp: 0 }, { win, doc })).toBe(true);
+    expect(trackUsageAction('', {}, { win, doc })).toBe(false);
+    expect(trackUsageAction('hub_game_selected', { game_id: '2048' }, { win, doc })).toBe(true);
+
+    const events = win.dataLayer.filter((a) => a[0] === 'event');
+    expect(events.map((e) => e[1])).toEqual([
+      'game_started',
+      'game_completed',
+      'post_score',
+      'game_high_score',
+      'game_completed',
+      'level_up',
+      'level_up',
+      'hub_game_selected',
+    ]);
+    expect(events.find((e) => e[1] === 'post_score')[2].transport_type).toBe('beacon');
+    expect(events.find((e) => e[1] === 'game_high_score')[2].transport_type).toBe('beacon');
+    expect(events.find((e) => e[1] === 'level_up')[2].transport_type).toBe('beacon');
+
+    // startGameUsageTracker with visibilitychange & pagehide
+    expect(startGameUsageTracker({ routeKey: 'hub' }, { win: null, doc: null })).toBeTypeOf('function');
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-13T10:00:00Z'));
+    const winListeners = {};
+    const docListeners = {};
+    const { win: baseTrackerWin, doc: baseTrackerDoc } = createMockEnv();
+    const trackerWin = {
+      ...baseTrackerWin,
+      addEventListener: (ev, cb) => {
+        winListeners[ev] = cb;
+      },
+      removeEventListener: vi.fn(),
+    };
+    const trackerDoc = {
+      ...baseTrackerDoc,
+      visibilityState: 'visible',
+      addEventListener: (ev, cb) => {
+        docListeners[ev] = cb;
+      },
+      removeEventListener: vi.fn(),
+    };
+    initAnalytics({ contentGroup: 'study_break_2048', gameId: '2048', win: trackerWin, doc: trackerDoc });
+
+    const stopTracker = startGameUsageTracker(
+      { routeKey: 'game-2048', gameId: '2048' },
+      { win: trackerWin, doc: trackerDoc }
+    );
+
+    vi.advanceTimersByTime(5000);
+    winListeners.pointerdown?.();
+    winListeners.keydown?.();
+
+    // Hide -> flushes 5s session
+    trackerDoc.visibilityState = 'hidden';
+    docListeners.visibilitychange?.();
+
+    const endEvents1 = trackerWin.dataLayer.filter((a) => a[0] === 'event' && a[1] === 'game_session_end');
+    expect(endEvents1).toHaveLength(1);
+    expect(endEvents1[0][2]).toMatchObject({
+      route_key: 'game-2048',
+      game_id: '2048',
+      active_sec: 5,
+      interactions: 2,
+      transport_type: 'beacon',
+    });
+
+    // While hidden, time does not count; become visible, play 1s (<3s) -> pagehide skips
+    vi.advanceTimersByTime(10000);
+    trackerDoc.visibilityState = 'visible';
+    docListeners.visibilitychange?.();
+    vi.advanceTimersByTime(1000);
+    winListeners.pagehide?.();
+    expect(trackerWin.dataLayer.filter((a) => a[0] === 'event' && a[1] === 'game_session_end')).toHaveLength(1);
+
+    // Resume for 4s -> pagehide flushes
+    trackerDoc.visibilityState = 'hidden';
+    docListeners.visibilitychange?.();
+    trackerDoc.visibilityState = 'visible';
+    docListeners.visibilitychange?.();
+    vi.advanceTimersByTime(4000);
+    winListeners.pagehide?.();
+    expect(trackerWin.dataLayer.filter((a) => a[0] === 'event' && a[1] === 'game_session_end')).toHaveLength(2);
+
+    stopTracker();
+    expect(trackerWin.removeEventListener).toHaveBeenCalledTimes(3);
+    expect(trackerDoc.removeEventListener).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 });

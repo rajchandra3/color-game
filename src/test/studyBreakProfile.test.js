@@ -217,4 +217,55 @@ describe('studyBreakProfile service', () => {
     expect(res.isNewBest).toBe(true);
     expect(res.profile.xp).toBe(15);
   });
+
+  it('supports incrementSession=false mid-run best sync and returns leveledUp + emits trackLevelUp', () => {
+    const { win, store } = createMockWin();
+    win.location = { hostname: 'color-tile.rajchandra.me', search: '' };
+    win.navigator = { webdriver: false };
+    win.dataLayer = [];
+
+    const day1 = new Date('2026-12-13T10:00:00Z');
+    const first = recordGameResult(
+      { gameId: '2048', score: 120, label: '120 pts (16)', xpEarned: 140 },
+      win,
+      day1
+    );
+    expect(first.leveledUp).toBe(false);
+    expect(first.previousLevel).toBe(1);
+    expect(first.profile.totalSessions).toBe(1);
+
+    // Mid-run high score sync with incrementSession=false & xpEarned=0
+    const midRun = recordGameResult(
+      { gameId: '2048', score: 320, label: '320 pts (32)', xpEarned: 0, incrementSession: false },
+      win,
+      day1
+    );
+    expect(midRun.isNewBest).toBe(true);
+    expect(midRun.leveledUp).toBe(false);
+    expect(midRun.profile.totalSessions).toBe(1);
+    expect(midRun.profile.gamesPlayedToday).toBe(1);
+    expect(midRun.profile.bestScores['2048'].score).toBe(320);
+
+    // Finalize run crossing 150 XP -> leveledUp=true + level_up analytics event
+    const levelUpRes = recordGameResult(
+      { gameId: '2048', score: 320, label: '320 pts (32)', xpEarned: 15, incrementSession: true },
+      win,
+      day1
+    );
+    expect(levelUpRes.leveledUp).toBe(true);
+    expect(levelUpRes.previousLevel).toBe(1);
+    expect(levelUpRes.profile.level).toBe(2);
+    expect(levelUpRes.profile.totalSessions).toBe(2);
+    expect(store.has(STUDY_BREAK_PROFILE_KEY)).toBe(true);
+
+    const levelEvents = win.dataLayer.filter((a) => a[0] === 'event' && a[1] === 'level_up');
+    expect(levelEvents).toHaveLength(1);
+    expect(levelEvents[0][2]).toMatchObject({
+      level: 2,
+      character: '2048',
+      xp: 155,
+      daily_streak: 1,
+      transport_type: 'beacon',
+    });
+  });
 });

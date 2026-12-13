@@ -11,26 +11,40 @@ import {
   Undo2,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
+import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { unlockActionAds } from '../services/adsManager.js';
-import { trackEvent } from '../services/analytics.js';
+import { trackEvent, trackGameCompleted, trackGameStarted, trackUsageAction } from '../services/analytics.js';
 import {
-  cloneBoard,
-  createInitialBoard,
+  GRID_SIZE,
+  cloneTileState,
+  createTileState,
+  getBoardFromTiles,
   getHighestTile,
   getTileClassName,
   getTileTier,
   hasMovesRemaining,
-  moveBoard,
-  spawnTile,
+  moveTileState,
 } from '../services/games/game2048Engine.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import { isSoundMuted, playClickSound, playLossSound, playSlideSound, playWinSound } from '../services/sound.js';
 import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
 
 const BEST_SCORE_STORAGE_KEY = 'sb_2048_best';
+const MILESTONE_TILES = [256, 512, 1024, 2048];
+
+const CROSS_GAMES = [
+  { id: 'hub', label: 'All Games', href: '/' },
+  { id: 'color-tile', label: 'Color Tile 3D', href: '/color-tile/' },
+  { id: 'block-fit', label: 'Block Fit', href: '/games/block-fit/' },
+  { id: 'word-sprint', label: 'Word Sprint', href: '/games/word-sprint/' },
+  { id: 'memory-pulse', label: 'Memory Pulse', href: '/games/memory-pulse/' },
+  { id: 'tile-match', label: 'Tile Match', href: '/games/tile-match/' },
+  { id: 'reaction-tap', label: 'Reaction Tap', href: '/games/reaction-tap/' },
+  { id: 'snake-zen', label: 'Snake Zen', href: '/games/snake-zen/' },
+];
 
 function readInitialBestScore() {
   let localBest = 0;
@@ -58,22 +72,11 @@ function persistBestScore(score) {
   }
 }
 
-function findSpawnedCell(beforeBoard, afterBoard) {
-  for (let r = 0; r < afterBoard.length; r += 1) {
-    for (let c = 0; c < afterBoard[r].length; c += 1) {
-      if (beforeBoard[r][c] === 0 && afterBoard[r][c] !== 0) {
-        return `${r}-${c}`;
-      }
-    }
-  }
-  return '';
-}
-
 export function Game2048Page() {
   const auth = useAuth();
   const rewarded = useRewardedShowcase();
 
-  const [board, setBoard] = useState(() => createInitialBoard());
+  const [tileState, setTileState] = useState(() => createTileState());
   const [score, setScore] = useState(0);
   const [bestScore, setBestScore] = useState(() => readInitialBestScore());
   const [history, setHistory] = useState(null);
@@ -82,23 +85,42 @@ export function Game2048Page() {
   const [keepPlaying, setKeepPlaying] = useState(false);
   const [gameOver, setGameOver] = useState(false);
   const [isNewBest, setIsNewBest] = useState(false);
-  const [mergedKeys, setMergedKeys] = useState(() => new Set());
-  const [spawnedKey, setSpawnedKey] = useState('');
+  const [nudgeDir, setNudgeDir] = useState('');
+  const [deltaBurst, setDeltaBurst] = useState({ tick: 0, value: 0 });
+  const [burstTick, setBurstTick] = useState(0);
+  const [burstVariant, setBurstVariant] = useState('milestone');
   const [statusNotice, setStatusNotice] = useState('');
 
   const touchStartRef = useRef(null);
   const gameOverRecordedRef = useRef(false);
+  const runStartRef = useRef(Date.now());
+  const movesCountRef = useRef(0);
+  const celebratedMilestonesRef = useRef(new Set());
+  const nudgeTimerRef = useRef(null);
   const moveRef = useRef(null);
 
+  const board = getBoardFromTiles(tileState.tiles);
   const maxTile = getHighestTile(board);
 
   useEffect(() => {
-    trackEvent('game_started', { game: '2048' });
+    trackGameStarted({ gameId: '2048', mode: 'standard', restart: false });
+    return () => {
+      if (nudgeTimerRef.current) window.clearTimeout(nudgeTimerRef.current);
+    };
+  }, []);
+
+  const triggerBoardNudge = useCallback((dir) => {
+    if (nudgeTimerRef.current) window.clearTimeout(nudgeTimerRef.current);
+    setNudgeDir(dir);
+    nudgeTimerRef.current = window.setTimeout(() => {
+      setNudgeDir('');
+      nudgeTimerRef.current = null;
+    }, 220);
   }, []);
 
   const handleNewGame = useCallback(() => {
     playClickSound();
-    setBoard(createInitialBoard());
+    setTileState(createTileState());
     setScore(0);
     setHistory(null);
     setFreeUndoUsed(false);
@@ -106,11 +128,14 @@ export function Game2048Page() {
     setKeepPlaying(false);
     setGameOver(false);
     setIsNewBest(false);
-    setMergedKeys(new Set());
-    setSpawnedKey('');
+    setNudgeDir('');
+    setDeltaBurst({ tick: 0, value: 0 });
     setStatusNotice('');
     gameOverRecordedRef.current = false;
-    trackEvent('game_started', { game: '2048', restart: true });
+    runStartRef.current = Date.now();
+    movesCountRef.current = 0;
+    celebratedMilestonesRef.current = new Set();
+    trackGameStarted({ gameId: '2048', mode: 'standard', restart: true });
   }, []);
 
   const applyMove = useCallback(
@@ -118,32 +143,53 @@ export function Game2048Page() {
       if (gameOver) return false;
       if (won2048 && !keepPlaying) return false;
 
-      const res = moveBoard(board, dir);
-      if (!res.moved) return false;
+      const res = moveTileState(tileState, dir);
+      if (!res.moved) {
+        triggerBoardNudge(dir);
+        return false;
+      }
 
-      const prevSnapshot = { board: cloneBoard(board), score };
-      const nextBoard = spawnTile(res.board);
+      const prevSnapshot = { tileState: cloneTileState(tileState), score };
       const nextScore = score + res.scoreDelta;
+      const nextBoard = res.board;
       const highest = getHighestTile(nextBoard);
-
-      const nextMerged = new Set(res.mergedCells.map((cell) => `${cell.row}-${cell.col}`));
       const maxMergedVal = res.mergedCells.reduce((acc, cell) => Math.max(acc, cell.value), 0);
-      const newSpawnKey = findSpawnedCell(res.board, nextBoard);
 
+      movesCountRef.current += 1;
       setHistory(prevSnapshot);
-      setBoard(nextBoard);
+      setTileState(res.state);
       setScore(nextScore);
-      setMergedKeys(nextMerged);
-      setSpawnedKey(newSpawnKey);
       setStatusNotice('');
 
+      if (res.scoreDelta > 0) {
+        setDeltaBurst((prev) => ({ tick: prev.tick + 1, value: res.scoreDelta }));
+      }
+
+      let beatBestThisMove = false;
       if (nextScore > bestScore) {
+        beatBestThisMove = true;
         setBestScore(nextScore);
         persistBestScore(nextScore);
+        setIsNewBest(true);
+        recordGameResult({
+          gameId: '2048',
+          score: nextScore,
+          label: `${nextScore} pts (${highest})`,
+          xpEarned: 0,
+          incrementSession: false,
+        });
       }
 
       if (!isSoundMuted()) {
         playSlideSound(res.mergedCells.length > 0, getTileTier(maxMergedVal));
+      }
+
+      for (const m of MILESTONE_TILES) {
+        if (highest >= m && !celebratedMilestonesRef.current.has(m)) {
+          celebratedMilestonesRef.current.add(m);
+          setBurstVariant(m >= 2048 ? 'win' : 'milestone');
+          setBurstTick((t) => t + 1);
+        }
       }
 
       if (!won2048 && highest >= 2048) {
@@ -164,21 +210,27 @@ export function Game2048Page() {
             score: nextScore,
             label: `${nextScore} pts (${highest})`,
             xpEarned: 15,
+            incrementSession: true,
           });
-          if (rec?.isNewBest) {
-            setIsNewBest(true);
-          }
-          trackEvent('game_completed', {
-            game: '2048',
+          const finalNewBest = Boolean(isNewBest || beatBestThisMove || rec?.isNewBest);
+          if (finalNewBest) setIsNewBest(true);
+          const durationSec = Math.max(1, Math.round((Date.now() - runStartRef.current) / 1000));
+          trackGameCompleted({
+            gameId: '2048',
+            mode: 'standard',
             score: nextScore,
-            max_tile: highest,
+            durationSec,
+            moves: movesCountRef.current,
+            maxTile: highest,
+            won: highest >= 2048,
+            isNewBest: finalNewBest,
           });
         }
       }
 
       return true;
     },
-    [bestScore, board, gameOver, keepPlaying, score, won2048]
+    [bestScore, gameOver, isNewBest, keepPlaying, score, tileState, triggerBoardNudge, won2048]
   );
 
   moveRef.current = applyMove;
@@ -207,12 +259,11 @@ export function Game2048Page() {
 
   const restoreHistory = useCallback(() => {
     if (!history) return;
-    setBoard(cloneBoard(history.board));
+    setTileState(cloneTileState(history.tileState));
     setScore(history.score);
     setHistory(null);
     setGameOver(false);
-    setMergedKeys(new Set());
-    setSpawnedKey('');
+    setNudgeDir('');
   }, [history]);
 
   const handleFreeUndo = useCallback(() => {
@@ -264,15 +315,20 @@ export function Game2048Page() {
     }
   };
 
+  const nudgeClass = nudgeDir ? `sb-nudge-${nudgeDir}` : '';
+
   return (
     <AppShell
       routeKey="game-2048"
       contentGroup="study_break_2048"
+      gameId="2048"
       auth={auth}
       showVaultRail={false}
       localSessionStats={{ score, streak: maxTile }}
     >
-      <section className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
+      <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
+        <CelebrationBurst trigger={burstTick} variant={burstVariant} />
+
         {/* Compact Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-paper-border dark:border-graphite-border">
           <div>
@@ -285,14 +341,28 @@ export function Game2048Page() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div
-              data-testid="score-2048-badge"
-              className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
-            >
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
-                Score
+            <div className="relative">
+              <div
+                key={`score-bump-${deltaBurst.tick}`}
+                data-testid="score-2048-badge"
+                className={`rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center ${
+                  deltaBurst.tick > 0 ? 'sb-score-bump' : ''
+                }`}
+              >
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
+                  Score
+                </div>
+                <div className="font-mono text-sm font-bold tabular-nums">{score}</div>
               </div>
-              <div className="font-mono text-sm font-bold tabular-nums">{score}</div>
+              {deltaBurst.tick > 0 && (
+                <span
+                  key={`delta-${deltaBurst.tick}`}
+                  data-testid="score-delta-2048"
+                  className="pointer-events-none absolute -top-3 right-0 rounded-full bg-emerald-600 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white shadow-sm sb-float-delta"
+                >
+                  +{deltaBurst.value}
+                </span>
+              )}
             </div>
 
             <div
@@ -364,7 +434,7 @@ export function Game2048Page() {
           )}
         </div>
 
-        {/* 4x4 Ceramic Board */}
+        {/* 4x4 Animated Ceramic Board */}
         <div className="relative mx-auto w-full max-w-[380px]">
           <div
             data-testid="board-2048-grid"
@@ -373,33 +443,69 @@ export function Game2048Page() {
             style={{ touchAction: 'none' }}
             role="grid"
             aria-label="2048 4 by 4 tile board"
-            className="grid grid-cols-4 gap-2 sm:gap-2.5 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-bg dark:bg-graphite-bg p-2.5 sm:p-3 select-none"
+            className={`rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-bg dark:bg-graphite-bg p-1.5 sm:p-2 select-none ${nudgeClass}`}
           >
-            {board.map((row, r) =>
-              row.map((val, c) => {
-                const key = `${r}-${c}`;
-                const isPop = mergedKeys.has(key) || spawnedKey === key;
-                const fontSize =
-                  val >= 1024
-                    ? 'text-lg sm:text-xl'
-                    : val >= 128
-                      ? 'text-xl sm:text-2xl'
-                      : 'text-2xl sm:text-3xl';
-                return (
-                  <div
-                    key={key}
-                    role="gridcell"
-                    data-testid={`tile-2048-${r}-${c}`}
-                    data-value={val}
-                    className={`aspect-square flex items-center justify-center rounded-xl border font-display font-bold tabular-nums transition-colors duration-150 ${fontSize} ${getTileClassName(val)} ${
-                      isPop && val > 0 ? 'sb-tile-pop' : ''
-                    }`}
-                  >
-                    {val > 0 ? val : ''}
-                  </div>
-                );
-              })
-            )}
+            <div className="relative aspect-square w-full">
+              {/* Background Slot Grid */}
+              <div className="grid grid-cols-4 grid-rows-4 w-full h-full">
+                {Array.from({ length: GRID_SIZE }).map((_, r) =>
+                  Array.from({ length: GRID_SIZE }).map((__, c) => {
+                    const isEmpty = board[r][c] === 0;
+                    return (
+                      <div key={`slot-${r}-${c}`} className="p-1">
+                        <div
+                          role={isEmpty ? 'gridcell' : undefined}
+                          data-testid={isEmpty ? `tile-2048-${r}-${c}` : undefined}
+                          data-value={isEmpty ? 0 : undefined}
+                          className={`h-full w-full rounded-xl border ${getTileClassName(0)}`}
+                        />
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* GPU-Translated Tile Entities */}
+              <div className="absolute inset-0 pointer-events-none">
+                {tileState.tiles.map((tile) => {
+                  const fontSize =
+                    tile.value >= 1024
+                      ? 'text-lg sm:text-xl'
+                      : tile.value >= 128
+                        ? 'text-xl sm:text-2xl'
+                        : 'text-2xl sm:text-3xl';
+                  const animClass = tile.mergedFrom
+                    ? 'sb-merge-spring'
+                    : tile.isNew
+                      ? 'sb-spawn-in'
+                      : '';
+                  return (
+                    <div
+                      key={tile.id}
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: '25%',
+                        height: '25%',
+                        padding: '4px',
+                        transform: `translate3d(${tile.col * 100}%, ${tile.row * 100}%, 0)`,
+                        transition: 'transform 130ms cubic-bezier(0.22, 1, 0.36, 1)',
+                      }}
+                    >
+                      <div
+                        role="gridcell"
+                        data-testid={`tile-2048-${tile.row}-${tile.col}`}
+                        data-value={tile.value}
+                        className={`h-full w-full flex items-center justify-center rounded-xl border font-display font-bold tabular-nums shadow-sm ${fontSize} ${getTileClassName(tile.value)} ${animClass}`}
+                      >
+                        {tile.value}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           {/* 2048 Milestone Overlay */}
@@ -542,30 +648,21 @@ export function Game2048Page() {
             Take another Study Break:
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
-            <a
-              href="/color-tile/"
-              className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-medium hover:border-paper-ink/40"
-            >
-              Color Tile 3D
-            </a>
-            <a
-              href="/games/memory-pulse/"
-              className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-medium hover:border-paper-ink/40"
-            >
-              Memory Pulse
-            </a>
-            <a
-              href="/games/tile-match/"
-              className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-medium hover:border-paper-ink/40"
-            >
-              Tile Match
-            </a>
-            <a
-              href="/games/reaction-tap/"
-              className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-medium hover:border-paper-ink/40"
-            >
-              Reaction Tap
-            </a>
+            {CROSS_GAMES.map((g) => (
+              <a
+                key={g.id}
+                href={g.href}
+                onClick={() =>
+                  trackUsageAction('cross_game_clicked', {
+                    from_game: '2048',
+                    to_game: g.id,
+                  })
+                }
+                className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-medium hover:border-paper-ink/40"
+              >
+                {g.label}
+              </a>
+            ))}
           </div>
         </div>
       </section>

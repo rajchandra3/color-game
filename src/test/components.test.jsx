@@ -1,7 +1,8 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Board2DLite } from '../components/Board2DLite.jsx';
+import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import {
   HubPageSkeleton,
   LeaderboardSkeleton,
@@ -268,5 +269,22 @@ describe('UI components', () => {
 
     fireEvent.click(screen.getByTestId('exit-focus-mode-btn'));
     expect(onExit).toHaveBeenCalledTimes(2);
+  });
+
+  it('renders CelebrationBurst on trigger > 0 and auto-clears after 1100ms', () => {
+    vi.useFakeTimers();
+    const { rerender } = render(<CelebrationBurst trigger={0} variant="win" />);
+    expect(screen.queryByTestId('celebration-burst')).not.toBeInTheDocument();
+
+    rerender(<CelebrationBurst trigger={1} variant="milestone" />);
+    const burst = screen.getByTestId('celebration-burst');
+    expect(burst).toHaveAttribute('data-variant', 'milestone');
+    expect(burst.querySelectorAll('.sb-confetti-fall')).toHaveLength(16);
+
+    act(() => {
+      vi.advanceTimersByTime(1150);
+    });
+    expect(screen.queryByTestId('celebration-burst')).not.toBeInTheDocument();
+    vi.useRealTimers();
   });
 });

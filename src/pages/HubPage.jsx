@@ -20,7 +20,7 @@ import {
 } from '../config/gamesCatalog.js';
 import { useAuth } from '../hooks/useAuth.js';
 import { AD_SLOTS } from '../services/adsManager.js';
-import { trackEvent } from '../services/analytics.js';
+import { trackEvent, trackUsageAction } from '../services/analytics.js';
 import { playClickSound } from '../services/sound.js';
 import { getLevelProgress, readStudyBreakProfile } from '../services/studyBreakProfile.js';
 
@@ -58,14 +58,14 @@ function HeroColorTileArtwork() {
         </defs>
 
         {/* Soft ambient RGB orbs */}
-        <circle cx="88" cy="64" r="46" fill="url(#sb-orb-r)" />
-        <circle cx="140" cy="48" r="46" fill="url(#sb-orb-g)" />
-        <circle cx="192" cy="64" r="46" fill="url(#sb-orb-b)" />
+        <circle cx="88" cy="64" r="46" fill="url(#sb-orb-r)" className="sb-orb-float-1" />
+        <circle cx="140" cy="48" r="46" fill="url(#sb-orb-g)" className="sb-orb-float-2" />
+        <circle cx="192" cy="64" r="46" fill="url(#sb-orb-b)" className="sb-orb-float-3" />
 
         {/* Crisp RGB pigment source spheres */}
-        <circle cx="88" cy="52" r="14" fill="#E5484D" />
-        <circle cx="140" cy="42" r="14" fill="#2F9E66" />
-        <circle cx="192" cy="52" r="14" fill="#2563EB" />
+        <circle cx="88" cy="52" r="14" fill="#E5484D" className="sb-orb-float-1" />
+        <circle cx="140" cy="42" r="14" fill="#2F9E66" className="sb-orb-float-2" />
+        <circle cx="192" cy="52" r="14" fill="#2563EB" className="sb-orb-float-3" />
 
         {/* Isometric 3D mixed target tile */}
         <polygon points="140,68 174,84 140,100 106,84" fill="#6D72F6" />
@@ -86,13 +86,128 @@ function GameArtwork({ gameId }) {
   if (gameId === 'color-tile') {
     return (
       <svg viewBox="0 0 180 92" className="h-20 w-full" aria-hidden="true">
-        <circle cx="52" cy="34" r="18" fill="#E5484D" opacity="0.88" />
-        <circle cx="90" cy="28" r="18" fill="#2F9E66" opacity="0.88" />
-        <circle cx="128" cy="34" r="18" fill="#2563EB" opacity="0.88" />
+        <circle cx="52" cy="34" r="18" fill="#E5484D" opacity="0.88" className="sb-orb-float-1" />
+        <circle cx="90" cy="28" r="18" fill="#2F9E66" opacity="0.88" className="sb-orb-float-2" />
+        <circle cx="128" cy="34" r="18" fill="#2563EB" opacity="0.88" className="sb-orb-float-3" />
         <rect x="34" y="58" width="24" height="20" rx="5" fill="#E5484D" />
         <rect x="64" y="58" width="24" height="20" rx="5" fill="#6D72F6" stroke="#F59E0B" strokeWidth="2" />
         <rect x="94" y="58" width="24" height="20" rx="5" fill="#2F9E66" />
         <rect x="124" y="58" width="24" height="20" rx="5" fill="#2563EB" />
+      </svg>
+    );
+  }
+
+  if (gameId === 'block-fit') {
+    const blocks = [
+      [1, 1, 0, 2],
+      [1, 0, 0, 2],
+      [3, 3, 3, 3],
+      [0, 4, 4, 0],
+    ];
+    const palette = {
+      0: 'rgba(128,128,128,0.14)',
+      1: '#0D9488',
+      2: '#2563EB',
+      3: '#F59E0B',
+      4: '#2F9E66',
+    };
+    return (
+      <svg viewBox="0 0 180 92" className="h-20 w-full" aria-hidden="true">
+        <rect x="44" y="4" width="92" height="84" rx="10" fill="currentColor" opacity="0.06" />
+        <rect x="49" y="46" width="82" height="18" rx="4" fill="#F59E0B" opacity="0.18" />
+        {blocks.map((row, r) =>
+          row.map((cell, c) => (
+            <rect
+              key={`${r}-${c}`}
+              x={51 + c * 20}
+              y={8 + r * 19}
+              width="17"
+              height="16"
+              rx="4"
+              fill={palette[cell]}
+            />
+          ))
+        )}
+      </svg>
+    );
+  }
+
+  if (gameId === 'word-sprint') {
+    const rows = [
+      [
+        { ch: 'F', fill: '#E4E1D8', ink: '#18191D' },
+        { ch: 'O', fill: '#F59E0B', ink: '#FFFFFF' },
+        { ch: 'C', fill: '#E4E1D8', ink: '#18191D' },
+        { ch: 'U', fill: '#10B981', ink: '#FFFFFF' },
+        { ch: 'S', fill: '#E4E1D8', ink: '#18191D' },
+      ],
+      [
+        { ch: 'B', fill: '#10B981', ink: '#FFFFFF' },
+        { ch: 'R', fill: '#10B981', ink: '#FFFFFF' },
+        { ch: 'E', fill: '#10B981', ink: '#FFFFFF' },
+        { ch: 'A', fill: '#10B981', ink: '#FFFFFF' },
+        { ch: 'K', fill: '#10B981', ink: '#FFFFFF' },
+      ],
+    ];
+    return (
+      <svg viewBox="0 0 180 92" className="h-20 w-full" aria-hidden="true">
+        {rows.map((row, r) =>
+          row.map((cell, c) => (
+            <g key={`${r}-${c}`}>
+              <rect
+                x={30 + c * 25}
+                y={16 + r * 30}
+                width="21"
+                height="24"
+                rx="5"
+                fill={cell.fill}
+              />
+              <text
+                x={40.5 + c * 25}
+                y={32 + r * 30}
+                textAnchor="middle"
+                fontSize="10.5"
+                fontWeight="700"
+                fontFamily="monospace"
+                fill={cell.ink}
+              >
+                {cell.ch}
+              </text>
+            </g>
+          ))
+        )}
+      </svg>
+    );
+  }
+
+  if (gameId === 'snake-zen') {
+    const segs = [
+      { x: 42, y: 58, fill: '#16A34A', op: 0.72 },
+      { x: 58, y: 58, fill: '#16A34A', op: 0.8 },
+      { x: 74, y: 58, fill: '#16A34A', op: 0.86 },
+      { x: 74, y: 42, fill: '#16A34A', op: 0.92 },
+      { x: 90, y: 42, fill: '#16A34A', op: 0.96 },
+      { x: 106, y: 42, fill: '#22C55E', op: 1 },
+    ];
+    return (
+      <svg viewBox="0 0 180 92" className="h-20 w-full" aria-hidden="true">
+        <rect x="26" y="10" width="128" height="72" rx="10" fill="currentColor" opacity="0.06" />
+        {segs.map((s, idx) => (
+          <rect
+            key={idx}
+            x={s.x}
+            y={s.y}
+            width="14"
+            height="14"
+            rx="4.5"
+            fill={s.fill}
+            opacity={s.op}
+          />
+        ))}
+        <circle cx="116" cy="46" r="1.6" fill="#FFFFFF" />
+        <circle cx="116" cy="52" r="1.6" fill="#FFFFFF" />
+        <circle cx="136" cy="49" r="6" fill="#E5484D" />
+        <circle cx="136" cy="24" r="4.5" fill="#F59E0B" />
       </svg>
     );
   }
@@ -427,7 +542,7 @@ export function HubPage({ onLaunchGame } = {}) {
                 Chill Arcade
               </h2>
               <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                Five fast, distraction-free games built for quick breaks.
+                Eight fast, distraction-free games built for quick breaks.
               </p>
             </div>
 
@@ -448,6 +563,7 @@ export function HubPage({ onLaunchGame } = {}) {
                     onClick={() => {
                       playClickSound();
                       setActiveCategory(cat.key);
+                      trackUsageAction('hub_category_filtered', { category: cat.key });
                     }}
                     className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                       active
@@ -463,13 +579,14 @@ export function HubPage({ onLaunchGame } = {}) {
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredGames.map((game) => {
+            {filteredGames.map((game, idx) => {
               const bestText = formatGameBestBadge(game, profile.bestScores?.[game.id]);
               return (
                 <article
                   key={game.id}
                   data-testid={`game-card-${game.id}`}
-                  className="flex flex-col justify-between rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 shadow-sm transition-colors hover:border-paper-ink/30 dark:hover:border-graphite-ink/30"
+                  style={{ animationDelay: `${idx * 45}ms` }}
+                  className="sb-card-enter sb-card-hover flex flex-col justify-between rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 shadow-sm transition-colors hover:border-paper-ink/30 dark:hover:border-graphite-ink/30"
                 >
                   <div className="space-y-3">
                     <div className="rounded-xl border border-paper-border/70 dark:border-graphite-border/70 bg-paper-surface dark:bg-graphite-bg p-3">

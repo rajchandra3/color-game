@@ -1,0 +1,258 @@
+import React from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GameBlockFitPage } from '../pages/GameBlockFitPage.jsx';
+import * as blockFitEngine from '../services/games/blockFitEngine.js';
+import {
+  BOARD_SIZE,
+  PIECE_SHAPES,
+  canPlacePiece,
+  canPlacePieceAnywhere,
+  cloneGrid,
+  createEmptyGrid,
+  generateTray,
+  getPreviewClearLines,
+  hasAnyValidPlacement,
+  placePiece,
+} from '../services/games/blockFitEngine.js';
+import * as h5Ads from '../services/h5Ads.js';
+import { markOnboardingSeen, resetOnboardingSeen } from '../services/onboarding.js';
+import { readStudyBreakProfile, resetStudyBreakProfileForTest } from '../services/studyBreakProfile.js';
+
+beforeEach(() => {
+  window.localStorage?.clear?.();
+  resetStudyBreakProfileForTest();
+  markOnboardingSeen();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  window.localStorage?.clear?.();
+  resetStudyBreakProfileForTest();
+  resetOnboardingSeen();
+});
+
+describe('blockFitEngine', () => {
+  it('creates 8x8 empty grids, clones cleanly, and checks placement bounds & overlaps', () => {
+    expect(BOARD_SIZE).toBe(8);
+    expect(PIECE_SHAPES).toHaveLength(12);
+
+    const grid = createEmptyGrid();
+    expect(grid).toHaveLength(8);
+    expect(grid[0]).toHaveLength(8);
+    expect(grid[0][0]).toBeNull();
+
+    const copy = cloneGrid(grid);
+    copy[0][0] = '#E5484D';
+    expect(grid[0][0]).toBeNull();
+
+    const line3h = PIECE_SHAPES.find((p) => p.key === 'line-3h');
+    expect(canPlacePiece(grid, line3h, 0, 5)).toBe(true);
+    expect(canPlacePiece(grid, line3h, 0, 6)).toBe(false);
+    expect(canPlacePiece(grid, line3h, -1, 0)).toBe(false);
+    expect(canPlacePiece(grid, line3h, 0, -1)).toBe(false);
+    expect(canPlacePiece(copy, line3h, 0, 0)).toBe(false);
+    expect(canPlacePiece(grid, null, 0, 0)).toBe(false);
+    expect(canPlacePiece([], line3h, 0, 0)).toBe(false);
+  });
+
+  it('previews and clears full rows and columns simultaneously with combo multipliers', () => {
+    const grid = createEmptyGrid();
+    for (let c = 0; c < 7; c += 1) {
+      grid[2][c] = '#2563EB';
+    }
+    for (let r = 0; r < 8; r += 1) {
+      if (r !== 2) grid[r][7] = '#2F9E66';
+    }
+
+    const dot = PIECE_SHAPES.find((p) => p.key === 'dot');
+    expect(getPreviewClearLines(grid, dot, 2, 7)).toEqual({ rows: [2], cols: [7] });
+    expect(getPreviewClearLines(grid, dot, 0, 7)).toEqual({ rows: [], cols: [] });
+
+    const invalidRes = placePiece(grid, dot, 0, 7, 1);
+    expect(invalidRes.valid).toBe(false);
+    expect(invalidRes.linesCleared).toBe(0);
+
+    const res = placePiece(grid, dot, 2, 7, 2);
+    expect(res.valid).toBe(true);
+    expect(res.clearedRows).toEqual([2]);
+    expect(res.clearedCols).toEqual([7]);
+    expect(res.linesCleared).toBe(2);
+    expect(res.scoreDelta).toBe(10 + (2 * 100 + 60) * 2);
+    expect(res.grid[2][0]).toBeNull();
+    expect(res.grid[0][7]).toBeNull();
+  });
+
+  it('biases generateTray so at least one piece fits when space exists and detects game over when none fit', () => {
+    const grid = createEmptyGrid();
+    for (let r = 0; r < 8; r += 1) {
+      for (let c = 0; c < 8; c += 1) {
+        grid[r][c] = '#8B5CF6';
+      }
+    }
+    // Leave only a single 1x1 cell open
+    grid[4][4] = null;
+
+    const dot = PIECE_SHAPES.find((p) => p.key === 'dot');
+    const square2 = PIECE_SHAPES.find((p) => p.key === 'square-2');
+    expect(canPlacePieceAnywhere(grid, dot)).toBe(true);
+    expect(canPlacePieceAnywhere(grid, square2)).toBe(false);
+    expect(hasAnyValidPlacement(grid, [square2])).toBe(false);
+    expect(hasAnyValidPlacement(grid, null)).toBe(false);
+
+    // Force rng to pick square-2 (index 6) first so bias fallback replaces tray[0] with dot
+    const tray = generateTray(grid, () => 0.55);
+    expect(tray).toHaveLength(3);
+    expect(hasAnyValidPlacement(grid, tray)).toBe(true);
+    expect(tray[0].key).toBe('dot');
+
+    // Completely full grid -> no valid placement anywhere
+    grid[4][4] = '#8B5CF6';
+    expect(canPlacePieceAnywhere(grid, dot)).toBe(false);
+    const fullTray = generateTray(grid, () => 0);
+    expect(hasAnyValidPlacement(grid, fullTray)).toBe(false);
+  });
+});
+
+describe('GameBlockFitPage', () => {
+  it('places tray pieces, clears lines with combo popup, deals new tray, and updates best score', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    const dot = { ...PIECE_SHAPES.find((p) => p.key === 'dot'), uid: 'd1', rows: 1, cols: 1 };
+    const line4h = { ...PIECE_SHAPES.find((p) => p.key === 'line-4h'), uid: 'l4a', rows: 1, cols: 4 };
+    const line4h2 = { ...PIECE_SHAPES.find((p) => p.key === 'line-4h'), uid: 'l4b', rows: 1, cols: 4 };
+
+    vi.spyOn(blockFitEngine, 'generateTray').mockImplementation(() => [
+      { ...line4h, uid: `l4a-${Math.random()}` },
+      { ...line4h2, uid: `l4b-${Math.random()}` },
+      { ...dot, uid: `d1-${Math.random()}` },
+    ]);
+
+    render(<GameBlockFitPage />);
+    expect(screen.getByTestId('block-fit-grid')).toBeInTheDocument();
+    expect(screen.getByTestId('tray-piece-0')).toHaveAttribute('aria-pressed', 'true');
+
+    // Hover out of bounds -> invalid preview, click -> shake + notice
+    const edgeCell = screen.getByTestId('block-fit-cell-0-7');
+    fireEvent.mouseEnter(edgeCell);
+    expect(edgeCell).toHaveAttribute('data-preview', 'invalid');
+    fireEvent.click(edgeCell);
+    expect(screen.getByRole('status')).toHaveTextContent(/Doesn't fit/i);
+    fireEvent.mouseLeave(screen.getByTestId('block-fit-grid'));
+
+    // Focus + click first 4-tile bar at (0, 0)
+    const startCell = screen.getByTestId('block-fit-cell-0-0');
+    fireEvent.focus(startCell);
+    expect(startCell).toHaveAttribute('data-preview', 'valid');
+    fireEvent.click(startCell);
+    expect(screen.getByTestId('block-fit-cell-0-0')).toHaveAttribute('data-filled', 'true');
+    expect(screen.getByTestId('score-block-fit-badge')).toHaveTextContent('40');
+    expect(readStudyBreakProfile().bestScores['block-fit'].score).toBe(40);
+
+    // Explicitly click tray-piece-1 to select, place at (1, 0) (no clear yet)
+    fireEvent.click(screen.getByTestId('tray-piece-1'));
+    fireEvent.click(screen.getByTestId('block-fit-cell-1-0'));
+
+    // Place 3rd piece (dot) at (7, 0) to deal fresh tray [line4h, line4h, dot]
+    fireEvent.keyDown(window, { key: '3' });
+    fireEvent.click(screen.getByTestId('block-fit-cell-7-0'));
+    await waitFor(() => {
+      expect(screen.getByTestId('tray-piece-0')).not.toBeDisabled();
+    });
+
+    // Consecutive clears: place at (0, 4) -> CLEAR (x1), then immediately place at (1, 4) -> COMBO x2!
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('block-fit-cell-0-4'));
+    });
+    expect(screen.getByTestId('lines-block-fit-badge')).toHaveTextContent('1');
+    expect(screen.getByTestId('combo-block-fit-badge')).toHaveTextContent('x1');
+    expect(screen.getByTestId('block-fit-clear-popup')).toHaveTextContent('CLEAR! +140');
+    expect(screen.getByTestId('block-fit-cell-0-0')).toHaveAttribute('data-filled', 'false');
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('block-fit-cell-1-4'));
+    });
+    expect(screen.getByTestId('lines-block-fit-badge')).toHaveTextContent('2');
+    expect(screen.getByTestId('combo-block-fit-badge')).toHaveTextContent('x2');
+    expect(screen.getByTestId('block-fit-clear-popup')).toHaveTextContent('COMBO x2!');
+
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    vi.useRealTimers();
+
+    // New Run resets board and score
+    fireEvent.click(screen.getByTestId('new-run-block-fit-btn'));
+    expect(screen.getByTestId('score-block-fit-badge')).toHaveTextContent('0');
+    expect(screen.getByTestId('lines-block-fit-badge')).toHaveTextContent('0');
+  });
+
+  it('triggers Game Over when tray has no valid placements and supports Rewarded Refresh Tray', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    const breakSpy = vi.spyOn(h5Ads, 'requestInterRunBreak').mockResolvedValue({ supported: false, shown: false });
+
+    const prefilled = createEmptyGrid();
+    for (let r = 0; r < 8; r += 1) {
+      for (let c = 0; c < 8; c += 1) {
+        prefilled[r][c] = '#2563EB';
+      }
+      prefilled[r][r] = null;
+    }
+    prefilled[0][2] = null;
+    prefilled[2][0] = null;
+
+    vi.spyOn(blockFitEngine, 'createEmptyGrid').mockReturnValue(prefilled);
+    const dot = { ...PIECE_SHAPES.find((p) => p.key === 'dot'), uid: 'd-only', rows: 1, cols: 1 };
+    const square2 = { ...PIECE_SHAPES.find((p) => p.key === 'square-2'), uid: 'sq-1', rows: 2, cols: 2 };
+    const square2b = { ...PIECE_SHAPES.find((p) => p.key === 'square-2'), uid: 'sq-2', rows: 2, cols: 2 };
+
+    vi.spyOn(blockFitEngine, 'generateTray').mockImplementation(() => [dot, square2, square2b]);
+
+    render(<GameBlockFitPage />);
+
+    fireEvent.click(screen.getByTestId('block-fit-cell-0-0'));
+    await waitFor(() => {
+      expect(screen.getByTestId('game-block-fit-over')).toBeInTheDocument();
+    });
+    expect(breakSpy).toHaveBeenCalledTimes(1);
+    expect(readStudyBreakProfile().totalSessions).toBe(1);
+
+    // Trigger Rewarded Refresh Tray from Game Over overlay
+    HTMLDialogElement.prototype.showModal = HTMLDialogElement.prototype.showModal || function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = HTMLDialogElement.prototype.close || function () {
+      this.open = false;
+    };
+
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('gameover-refresh-tray-btn'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('rewarded-video-modal')).toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(8100);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('rewarded-video-claim-btn'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByTestId('game-block-fit-over')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/Fresh 3-piece tray dealt/i);
+
+    // Cross-game link click tracking
+    const wordSprintLink = screen.getByTestId('cross-game-bar').querySelector('a[href="/games/word-sprint/"]');
+    expect(wordSprintLink).toBeInTheDocument();
+    fireEvent.click(wordSprintLink);
+
+    // Also test toolbar Refresh Tray + Play Again on Game Over
+    vi.useRealTimers();
+    fireEvent.click(screen.getByTestId('new-run-block-fit-btn'));
+  });
+});

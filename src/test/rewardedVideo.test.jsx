@@ -319,6 +319,39 @@ describe('rewardedVideo 3-tier waterfall & RewardedVideoModal', () => {
     rerender(
       <RewardedVideoModal
         open={true}
+        placement="refresh_tray"
+        mode="house_showcase"
+        onComplete={vi.fn()}
+        onDismiss={vi.fn()}
+      />
+    );
+    expect(modal).toHaveTextContent(/Refresh Block Tray/i);
+
+    rerender(
+      <RewardedVideoModal
+        open={true}
+        placement="word_hint"
+        mode="house_showcase"
+        onComplete={vi.fn()}
+        onDismiss={vi.fn()}
+      />
+    );
+    expect(modal).toHaveTextContent(/Reveal 1 Letter/i);
+
+    rerender(
+      <RewardedVideoModal
+        open={true}
+        placement="snake_revive"
+        mode="house_showcase"
+        onComplete={vi.fn()}
+        onDismiss={vi.fn()}
+      />
+    );
+    expect(modal).toHaveTextContent(/Revive Snake Run/i);
+
+    rerender(
+      <RewardedVideoModal
+        open={true}
         placement="extra_undo"
         title="Custom Study Break Recharge"
         rewardLabel="Claim Bonus"

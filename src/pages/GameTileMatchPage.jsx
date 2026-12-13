@@ -20,11 +20,17 @@ import {
   Zap,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
+import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { unlockActionAds } from '../services/adsManager.js';
-import { trackEvent } from '../services/analytics.js';
+import {
+  trackEvent,
+  trackGameCompleted,
+  trackGameStarted,
+  trackUsageAction,
+} from '../services/analytics.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import {
   TILE_MATCH_MODES,
@@ -52,6 +58,17 @@ const ICON_COMPONENTS = {
   Sparkles,
 };
 
+const CROSS_GAMES = [
+  { id: 'hub', label: 'All Games', href: '/' },
+  { id: 'color-tile', label: 'Color Tile 3D', href: '/color-tile/' },
+  { id: '2048', label: '2048 Chill', href: '/games/2048/' },
+  { id: 'block-fit', label: 'Block Fit', href: '/games/block-fit/' },
+  { id: 'word-sprint', label: 'Word Sprint', href: '/games/word-sprint/' },
+  { id: 'memory-pulse', label: 'Memory Pulse', href: '/games/memory-pulse/' },
+  { id: 'reaction-tap', label: 'Reaction Tap', href: '/games/reaction-tap/' },
+  { id: 'snake-zen', label: 'Snake Zen', href: '/games/snake-zen/' },
+];
+
 function formatDuration(totalSec) {
   const s = Math.max(0, Math.floor(Number(totalSec) || 0));
   const mins = Math.floor(s / 60);
@@ -68,16 +85,20 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
     Array.isArray(initialDeck) ? initialDeck : createMatchDeck(getTileMatchMode(initialMode).key)
   );
   const [selectedIds, setSelectedIds] = useState([]);
+  const [mismatchIds, setMismatchIds] = useState([]);
+  const [justMatchedIds, setJustMatchedIds] = useState([]);
   const [isResolving, setIsResolving] = useState(false);
   const [moves, setMoves] = useState(0);
   const [combo, setCombo] = useState(0);
   const [comboMax, setComboMax] = useState(1);
+  const [comboPopup, setComboPopup] = useState(null);
   const [hasStarted, setHasStarted] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [won, setWon] = useState(false);
   const [finalScore, setFinalScore] = useState(0);
   const [stars, setStars] = useState(3);
   const [isNewBest, setIsNewBest] = useState(false);
+  const [burstTick, setBurstTick] = useState(0);
   const [peekActive, setPeekActive] = useState(false);
   const [peekUsed, setPeekUsed] = useState(false);
   const [bestScore, setBestScore] = useState(
@@ -86,6 +107,8 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
 
   const resolveTimerRef = useRef(null);
   const peekTimerRef = useRef(null);
+  const matchAnimTimerRef = useRef(null);
+  const comboPopupTimerRef = useRef(null);
 
   const modeConfig = useMemo(() => getTileMatchMode(mode), [mode]);
   const matchedPairs = useMemo(() => Math.floor(cards.filter((c) => c.matched).length / 2), [cards]);
@@ -94,6 +117,8 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
     return () => {
       if (resolveTimerRef.current) clearTimeout(resolveTimerRef.current);
       if (peekTimerRef.current) clearTimeout(peekTimerRef.current);
+      if (matchAnimTimerRef.current) clearTimeout(matchAnimTimerRef.current);
+      if (comboPopupTimerRef.current) clearTimeout(comboPopupTimerRef.current);
     };
   }, []);
 
@@ -114,14 +139,25 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
       clearTimeout(peekTimerRef.current);
       peekTimerRef.current = null;
     }
+    if (matchAnimTimerRef.current) {
+      clearTimeout(matchAnimTimerRef.current);
+      matchAnimTimerRef.current = null;
+    }
+    if (comboPopupTimerRef.current) {
+      clearTimeout(comboPopupTimerRef.current);
+      comboPopupTimerRef.current = null;
+    }
     const resolved = getTileMatchMode(nextMode);
     setMode(resolved.key);
     setCards(Array.isArray(customDeck) ? customDeck : createMatchDeck(resolved.key));
     setSelectedIds([]);
+    setMismatchIds([]);
+    setJustMatchedIds([]);
     setIsResolving(false);
     setMoves(0);
     setCombo(0);
     setComboMax(1);
+    setComboPopup(null);
     setHasStarted(false);
     setElapsedSec(0);
     setWon(false);
@@ -140,7 +176,11 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
 
   const handleRestart = () => {
     playClickSound();
+    const wasActive = hasStarted || won;
     startNewBoard(mode);
+    if (wasActive) {
+      trackGameStarted({ gameId: 'tile-match', mode, restart: true });
+    }
   };
 
   const handleCardClick = (cardId) => {
@@ -152,7 +192,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
 
     if (!hasStarted) {
       setHasStarted(true);
-      trackEvent('game_started', { game_id: 'tile-match', mode });
+      trackGameStarted({ gameId: 'tile-match', mode, restart: false });
     }
 
     if (selectedIds.length === 0) {
@@ -175,6 +215,22 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
         setComboMax(nextComboMax);
         setCards(evalRes.cards);
         setSelectedIds([]);
+        setJustMatchedIds([firstId, cardId]);
+        if (matchAnimTimerRef.current) clearTimeout(matchAnimTimerRef.current);
+        matchAnimTimerRef.current = window.setTimeout(() => {
+          setJustMatchedIds([]);
+          matchAnimTimerRef.current = null;
+        }, 480);
+
+        if (nextCombo >= 2) {
+          setComboPopup({ id: `${nextMoves}-${nextCombo}`, text: `${nextCombo}x COMBO!` });
+          if (comboPopupTimerRef.current) clearTimeout(comboPopupTimerRef.current);
+          comboPopupTimerRef.current = window.setTimeout(() => {
+            setComboPopup(null);
+            comboPopupTimerRef.current = null;
+          }, 950);
+        }
+
         playCardFlipSound(true, nextCombo);
 
         if (evalRes.isWin) {
@@ -189,6 +245,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
           setWon(true);
           setFinalScore(score);
           setStars(earnedStars);
+          setBurstTick((t) => t + 1);
           playWinSound(nextComboMax);
 
           const res = recordGameResult({
@@ -197,27 +254,34 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
             label: `${score} pts`,
             xpEarned: 15,
           });
-          setIsNewBest(Boolean(res?.isNewBest));
+          const newBest = Boolean(res?.isNewBest);
+          setIsNewBest(newBest);
           setBestScore(res?.profile?.bestScores?.['tile-match']?.score || score);
 
           unlockActionAds({ trigger: 'tile_match_won' });
           requestInterRunBreak();
-          trackEvent('game_completed', {
-            game_id: 'tile-match',
+          trackGameCompleted({
+            gameId: 'tile-match',
             mode,
             score,
+            durationSec: elapsedSec,
             moves: nextMoves,
-            stars: earnedStars,
-            elapsed_sec: elapsedSec,
-            combo_max: nextComboMax,
+            won: true,
+            isNewBest: newBest,
+            extra: {
+              stars: earnedStars,
+              combo_max: nextComboMax,
+            },
           });
         }
       } else {
         playCardFlipSound(false, 1);
         setIsResolving(true);
+        setMismatchIds([firstId, cardId]);
         setCombo(0);
         resolveTimerRef.current = window.setTimeout(() => {
           setSelectedIds([]);
+          setMismatchIds([]);
           setIsResolving(false);
           resolveTimerRef.current = null;
         }, 650);
@@ -248,12 +312,15 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
     <AppShell
       routeKey="game-tile-match"
       contentGroup="study_break_tile_match"
+      gameId="tile-match"
       auth={auth}
       localSessionStats={{ score: won ? finalScore : bestScore, streak: combo }}
       showVaultRail={false}
     >
       <div className="space-y-4">
-        <section className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
+        <section className="relative overflow-hidden rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
+          <CelebrationBurst trigger={burstTick} variant="win" />
+
           {/* Compact Header + Mode Pills */}
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-paper-border dark:border-graphite-border">
             <div className="flex items-center gap-2.5">
@@ -292,7 +359,17 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
           </div>
 
           {/* HUD Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          <div className="relative grid grid-cols-2 sm:grid-cols-5 gap-2">
+            {comboPopup && (
+              <div
+                key={comboPopup.id}
+                data-testid="tile-match-combo-popup"
+                className="sb-float-delta pointer-events-none absolute left-1/2 -top-2 z-20 -translate-x-1/2 rounded-full bg-amber-500 px-3 py-0.5 font-mono text-xs font-bold text-white shadow-md"
+              >
+                {comboPopup.text}
+              </div>
+            )}
+
             <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
               <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">Pairs</div>
               <div data-testid="tile-match-pairs" className="font-mono text-sm font-bold tabular-nums">
@@ -336,7 +413,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
             </div>
           </div>
 
-          {/* Card Grid */}
+          {/* 3D Perspective Card Grid */}
           <div
             data-testid="tile-match-grid"
             className={`grid ${modeConfig.gridClass} gap-2 sm:gap-3`}
@@ -344,6 +421,8 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
             {cards.map((card, idx) => {
               const isSelected = selectedIds.includes(card.id);
               const isRevealed = card.matched || isSelected || peekActive;
+              const isMismatch = mismatchIds.includes(card.id);
+              const isJustMatched = justMatchedIds.includes(card.id);
               const IconComp = ICON_COMPONENTS[card.icon] || Sparkles;
 
               return (
@@ -361,26 +440,50 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                       : `Tile ${idx + 1}, face down`
                   }
                   aria-pressed={isRevealed}
-                  style={
-                    isRevealed
-                      ? {
-                          backgroundColor: card.bgTint,
-                          borderColor: card.matched ? card.color : undefined,
-                        }
-                      : undefined
-                  }
-                  className={`group relative flex min-h-[76px] sm:min-h-[92px] flex-col items-center justify-center gap-1.5 rounded-2xl border-2 px-2 py-2.5 text-center transition-all duration-200 select-none ${
-                    isRevealed
-                      ? `sb-flip-card ${
-                          card.matched
-                            ? 'opacity-90 shadow-sm'
-                            : 'border-paper-ink/40 dark:border-graphite-ink/40 shadow-md scale-[1.01]'
-                        }`
-                      : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 hover:-translate-y-0.5 active:translate-y-0'
+                  className={`sb-3d-scene group relative block min-h-[76px] sm:min-h-[92px] w-full rounded-2xl select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                    isMismatch ? 'ct-loss-shake' : isJustMatched ? 'sb-merge-spring' : ''
                   }`}
                 >
-                  {isRevealed ? (
-                    <>
+                  <span
+                    className={`sb-3d-card block relative h-full w-full min-h-[76px] sm:min-h-[92px] ${
+                      isRevealed ? 'is-flipped' : ''
+                    }`}
+                  >
+                    {/* Face-down Front */}
+                    <span
+                      aria-hidden={isRevealed ? 'true' : undefined}
+                      className="sb-3d-face flex flex-col items-center justify-center rounded-2xl border-2 border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface group-hover:border-paper-ink/40 dark:group-hover:border-graphite-ink/40 transition-colors"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="grid grid-cols-2 gap-1.5 opacity-45 group-hover:opacity-75 transition-opacity"
+                      >
+                        <span className="h-2 w-2 rounded-sm bg-paper-muted dark:bg-graphite-muted" />
+                        <span className="h-2 w-2 rounded-sm bg-paper-muted dark:bg-graphite-muted" />
+                        <span className="h-2 w-2 rounded-sm bg-paper-muted dark:bg-graphite-muted" />
+                        <span className="h-2 w-2 rounded-sm bg-paper-muted dark:bg-graphite-muted" />
+                      </span>
+                    </span>
+
+                    {/* Revealed Symbol Face */}
+                    <span
+                      aria-hidden={!isRevealed ? 'true' : undefined}
+                      style={{
+                        backgroundColor: card.bgTint,
+                        borderColor: isMismatch
+                          ? '#E5484D'
+                          : card.matched
+                            ? card.color
+                            : undefined,
+                      }}
+                      className={`sb-3d-face sb-3d-face-back flex flex-col items-center justify-center gap-1.5 rounded-2xl border-2 px-2 py-2.5 text-center ${
+                        isMismatch
+                          ? 'ring-2 ring-pigment-red/35 shadow-sm'
+                          : card.matched
+                            ? 'opacity-95 shadow-sm'
+                            : 'border-paper-ink/40 dark:border-graphite-ink/40 shadow-md'
+                      }`}
+                    >
                       <IconComp
                         className="h-7 w-7 sm:h-8 sm:w-8 shrink-0"
                         style={{ color: card.color }}
@@ -389,18 +492,8 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                       <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-paper-ink dark:text-graphite-ink">
                         {card.label}
                       </span>
-                    </>
-                  ) : (
-                    <span
-                      aria-hidden="true"
-                      className="grid grid-cols-2 gap-1.5 opacity-45 group-hover:opacity-75 transition-opacity"
-                    >
-                      <span className="h-2 w-2 rounded-sm bg-paper-muted dark:bg-graphite-muted" />
-                      <span className="h-2 w-2 rounded-sm bg-paper-muted dark:bg-graphite-muted" />
-                      <span className="h-2 w-2 rounded-sm bg-paper-muted dark:bg-graphite-muted" />
-                      <span className="h-2 w-2 rounded-sm bg-paper-muted dark:bg-graphite-muted" />
                     </span>
-                  )}
+                  </span>
                 </button>
               );
             })}
@@ -503,21 +596,21 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
             Switch Study Break game:
           </span>
           <div className="flex flex-wrap items-center gap-2">
-            <a href="/" className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-semibold hover:border-paper-ink/40">
-              All Games
-            </a>
-            <a href="/color-tile/" className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-semibold hover:border-paper-ink/40">
-              Color Tile 3D
-            </a>
-            <a href="/games/2048/" className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-semibold hover:border-paper-ink/40">
-              2048 Chill
-            </a>
-            <a href="/games/memory-pulse/" className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-semibold hover:border-paper-ink/40">
-              Memory Pulse
-            </a>
-            <a href="/games/reaction-tap/" className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-semibold hover:border-paper-ink/40">
-              Reaction Tap
-            </a>
+            {CROSS_GAMES.map((item) => (
+              <a
+                key={item.id}
+                href={item.href}
+                onClick={() =>
+                  trackUsageAction('cross_game_clicked', {
+                    from_game: 'tile_match',
+                    to_game: item.id,
+                  })
+                }
+                className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-semibold hover:border-paper-ink/40"
+              >
+                {item.label}
+              </a>
+            ))}
           </div>
         </div>
       </div>

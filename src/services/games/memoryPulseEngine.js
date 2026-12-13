@@ -162,3 +162,7 @@ export function computePulseScore(level, mode = 'zen') {
   const mult = mode === 'speed' ? PULSE_MODES.speed.scoreMultiplier : PULSE_MODES.zen.scoreMultiplier;
   return Math.round(safeLevel * 100 * mult);
 }
+
+export function computeCompletedLevels(currentLevel) {
+  return Math.max(0, Math.floor(Number(currentLevel) || 0) - 1);
+}

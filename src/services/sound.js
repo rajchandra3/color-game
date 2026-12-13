@@ -200,6 +200,61 @@ export function playPulseHitSound(
   return playTone({ freq: 523.25 + safeStreak * 14, duration: 0.085, type: 'sine', gain: 0.065 }, win);
 }
 
+/**
+ * Cascading ascending line-clear chime for Block Fit.
+ */
+export function playLineClearSound(
+  lines = 1,
+  combo = 1,
+  win = typeof window !== 'undefined' ? window : null
+) {
+  const safeLines = Math.max(1, Math.min(4, Math.floor(Number(lines) || 1)));
+  const boost = Math.min(Math.max(1, Number(combo) || 1) - 1, 5) * 28;
+  const notes = [392.0, 493.88, 587.33, 783.99];
+  let played = false;
+  for (let i = 0; i < safeLines; i += 1) {
+    const ok = playTone(
+      {
+        freq: notes[i] + boost,
+        duration: 0.14,
+        type: i % 2 === 0 ? 'sine' : 'triangle',
+        gain: 0.07,
+        delay: i * 0.045,
+      },
+      win
+    );
+    if (i === 0) played = ok;
+  }
+  return played;
+}
+
+/**
+ * Crisp mechanical keystroke tick for Word Sprint.
+ */
+export function playKeyTapSound(win = typeof window !== 'undefined' ? window : null) {
+  return playTone({ freq: 580, endFreq: 340, duration: 0.032, type: 'triangle', gain: 0.04 }, win);
+}
+
+/**
+ * Juicy apple / bonus fruit sound for Snake Zen.
+ */
+export function playEatFruitSound(
+  bonus = false,
+  streak = 1,
+  win = typeof window !== 'undefined' ? window : null
+) {
+  const lift = Math.min(Math.max(0, Number(streak) || 0), 8) * 16;
+  if (bonus) {
+    const ok = playTone({ freq: 587.33 + lift, duration: 0.1, type: 'sine', gain: 0.075, delay: 0 }, win);
+    playTone({ freq: 880 + lift, duration: 0.11, type: 'triangle', gain: 0.065, delay: 0.045 }, win);
+    playTone({ freq: 1174.66 + lift, duration: 0.16, type: 'sine', gain: 0.06, delay: 0.09 }, win);
+    return ok;
+  }
+  const ok = playTone({ freq: 440 + lift, duration: 0.08, type: 'sine', gain: 0.065, delay: 0 }, win);
+  playTone({ freq: 659.25 + lift, duration: 0.1, type: 'triangle', gain: 0.055, delay: 0.035 }, win);
+  return ok;
+}
+
 export function resetAudioContextForTest() {
   audioCtx = null;
 }

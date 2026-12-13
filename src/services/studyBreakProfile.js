@@ -1,3 +1,5 @@
+import { trackLevelUp } from './analytics.js';
+
 export const STUDY_BREAK_PROFILE_KEY = 'study_break_profile_v1';
 export const STUDY_BREAK_PROFILE_EVENT = 'sb-profile-change';
 export const XP_PER_LEVEL = 150;
@@ -84,27 +86,46 @@ export function readStudyBreakProfile(win = typeof window !== 'undefined' ? wind
 }
 
 export function recordGameResult(
-  { gameId, score, label, xpEarned = 15, lowerIsBetter = false } = {},
+  {
+    gameId,
+    score,
+    label,
+    xpEarned = 15,
+    lowerIsBetter = false,
+    incrementSession = true,
+  } = {},
   win = typeof window !== 'undefined' ? window : null,
   now = new Date()
 ) {
   const prev = readStudyBreakProfile(win);
+  const previousLevel = prev.level;
   const todayIst = getIstDateKey(now);
   const yesterdayIst = getPreviousDateKey(todayIst);
 
   const safeXpGain = Math.max(0, Math.round(Number(xpEarned) || 0));
   const nextXp = prev.xp + safeXpGain;
   const nextLevel = Math.floor(nextXp / XP_PER_LEVEL) + 1;
+  const shouldIncrement = incrementSession !== false;
 
-  let nextDailyStreak = 1;
-  if (prev.lastPlayedDate === todayIst) {
-    nextDailyStreak = Math.max(1, prev.dailyStreak || 0);
-  } else if (prev.lastPlayedDate && prev.lastPlayedDate === yesterdayIst) {
-    nextDailyStreak = (prev.dailyStreak || 0) + 1;
+  let nextDailyStreak = prev.dailyStreak || 0;
+  let nextGamesPlayedToday = prev.gamesPlayedToday || 0;
+  let nextLastPlayedDate = prev.lastPlayedDate || '';
+  let nextTotalSessions = prev.totalSessions || 0;
+
+  if (shouldIncrement) {
+    if (prev.lastPlayedDate === todayIst) {
+      nextDailyStreak = Math.max(1, prev.dailyStreak || 0);
+      nextGamesPlayedToday = (prev.gamesPlayedToday || 0) + 1;
+    } else if (prev.lastPlayedDate && prev.lastPlayedDate === yesterdayIst) {
+      nextDailyStreak = (prev.dailyStreak || 0) + 1;
+      nextGamesPlayedToday = 1;
+    } else {
+      nextDailyStreak = 1;
+      nextGamesPlayedToday = 1;
+    }
+    nextLastPlayedDate = todayIst;
+    nextTotalSessions = (prev.totalSessions || 0) + 1;
   }
-
-  const nextGamesPlayedToday =
-    prev.lastPlayedDate === todayIst ? (prev.gamesPlayedToday || 0) + 1 : 1;
 
   const nextBestScores = { ...prev.bestScores };
   let isNewBest = false;
@@ -145,9 +166,9 @@ export function recordGameResult(
     xp: nextXp,
     level: nextLevel,
     dailyStreak: nextDailyStreak,
-    lastPlayedDate: todayIst,
+    lastPlayedDate: nextLastPlayedDate,
     gamesPlayedToday: nextGamesPlayedToday,
-    totalSessions: (prev.totalSessions || 0) + 1,
+    totalSessions: nextTotalSessions,
     bestScores: nextBestScores,
   };
 
@@ -162,7 +183,20 @@ export function recordGameResult(
     win.dispatchEvent(new CustomEvt(STUDY_BREAK_PROFILE_EVENT, { detail: profile }));
   }
 
-  return { profile, isNewBest };
+  const leveledUp = nextLevel > previousLevel;
+  if (leveledUp) {
+    trackLevelUp(
+      {
+        level: profile.level,
+        xp: profile.xp,
+        gameId,
+        dailyStreak: profile.dailyStreak,
+      },
+      { win }
+    );
+  }
+
+  return { profile, isNewBest, leveledUp, previousLevel };
 }
 
 export function resetStudyBreakProfileForTest(

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
+import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
 import { LumiCoach } from '../components/LumiCoach.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
@@ -30,6 +31,9 @@ import {
   trackCgpaFunnelEngaged,
   trackCgpaFunnelFirstRound,
   trackEvent,
+  trackGameCompleted,
+  trackGameStarted,
+  trackUsageAction,
 } from '../services/analytics.js';
 import {
   claimColorTileReward,
@@ -141,6 +145,8 @@ export function ClassicPage() {
   const [statusNotice, setStatusNotice] = useState('');
   const [popupBanner, setPopupBanner] = useState(null);
   const [milestoneToast, setMilestoneToast] = useState('');
+  const [burstTick, setBurstTick] = useState(0);
+  const [burstVariant, setBurstVariant] = useState('win');
   const [vault, setVault] = useState(() => readLocalVault());
   const { autoNext, toggleAutoNext } = useAutoNext();
   const [autoNextPending, setAutoNextPending] = useState(false);
@@ -214,6 +220,11 @@ export function ClassicPage() {
           difficulty: effectiveDiff,
           source: nextRound.isLocal ? 'local' : 'api',
         });
+        trackGameStarted({
+          gameId: 'color-tile',
+          mode: 'classic',
+          difficulty: effectiveDiff,
+        });
         return;
       }
 
@@ -232,6 +243,11 @@ export function ClassicPage() {
         mode: 'classic',
         difficulty: effectiveDiff,
         source: nextRound.isLocal ? 'local' : 'api',
+      });
+      trackGameStarted({
+        gameId: 'color-tile',
+        mode: 'classic',
+        difficulty: effectiveDiff,
       });
     },
     [resetRoundBoardState]
@@ -429,6 +445,11 @@ export function ClassicPage() {
             setMilestoneToast(`Milestone! ${nextStreak}-round win streak`);
             trackEvent('streak_milestone', { streak: nextStreak, mode: 'classic' });
             window.setTimeout(() => setMilestoneToast(''), 2600);
+            setBurstVariant('milestone');
+            setBurstTick((t) => t + 1);
+          } else if (profileRes?.isNewBest) {
+            setBurstVariant('win');
+            setBurstTick((t) => t + 1);
           }
 
           trackEvent('round_won', {
@@ -436,6 +457,16 @@ export function ClassicPage() {
             difficulty: round.difficulty,
             attempts_used: res.attemptsUsed,
             points_awarded: res.pointsAwarded,
+          });
+          trackGameCompleted({
+            gameId: 'color-tile',
+            mode: 'classic',
+            score: nextScore,
+            durationSec: Math.max(1, Math.round(elapsedMs / 1000)),
+            moves: res.attemptsUsed || 1,
+            won: true,
+            isNewBest: Boolean(profileRes?.isNewBest),
+            extra: { difficulty: round.difficulty, streak: nextStreak },
           });
         } else {
           playLossSound();
@@ -483,6 +514,16 @@ export function ClassicPage() {
             mode: 'classic',
             difficulty: round.difficulty,
             attempts_used: res.attemptsUsed,
+          });
+          trackGameCompleted({
+            gameId: 'color-tile',
+            mode: 'classic',
+            score: scoreRef.current,
+            durationSec: Math.max(1, Math.round((Date.now() - roundStartedAtRef.current) / 1000)),
+            moves: res.attemptsUsed || 1,
+            won: false,
+            isNewBest: false,
+            extra: { difficulty: round.difficulty },
           });
         }
         unlockActionAds({ trigger: 'round_completed' });
@@ -677,6 +718,7 @@ export function ClassicPage() {
 
   const renderStageContent = (isFocus) => (
     <div className={isFocus ? 'relative flex flex-1 flex-col min-h-0 gap-3' : 'relative space-y-4'}>
+      <CelebrationBurst trigger={burstTick} variant={burstVariant} />
       {popupBanner && (
         <div
           key={popupBanner.id}
@@ -904,6 +946,7 @@ export function ClassicPage() {
     <AppShell
       routeKey="classic"
       contentGroup="color_tile_classic"
+      gameId="color-tile"
       auth={auth}
       localSessionStats={{ score, streak }}
     >
@@ -1118,14 +1161,23 @@ export function ClassicPage() {
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
               {[
-                { href: '/games/2048/', label: '2048 Chill' },
-                { href: '/games/memory-pulse/', label: 'Memory Pulse' },
-                { href: '/games/tile-match/', label: 'Tile Match' },
-                { href: '/games/reaction-tap/', label: 'Reaction Tap' },
+                { href: '/games/2048/', id: '2048', label: '2048 Chill' },
+                { href: '/games/block-fit/', id: 'block_fit', label: 'Block Fit' },
+                { href: '/games/word-sprint/', id: 'word_sprint', label: 'Word Sprint' },
+                { href: '/games/memory-pulse/', id: 'memory_pulse', label: 'Memory Pulse' },
+                { href: '/games/tile-match/', id: 'tile_match', label: 'Tile Match' },
+                { href: '/games/reaction-tap/', id: 'reaction_tap', label: 'Reaction Tap' },
+                { href: '/games/snake-zen/', id: 'snake_zen', label: 'Snake Zen' },
               ].map((g) => (
                 <a
                   key={g.href}
                   href={g.href}
+                  onClick={() =>
+                    trackUsageAction('cross_game_clicked', {
+                      from_game: 'color_tile',
+                      to_game: g.id,
+                    })
+                  }
                   className="inline-flex min-h-[32px] items-center rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
                 >
                   {g.label}

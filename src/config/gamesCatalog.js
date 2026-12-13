@@ -40,6 +40,34 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     lowerIsBetter: false,
   }),
   Object.freeze({
+    id: 'block-fit',
+    title: 'Block Fit',
+    subtitle: '8x8 Polyomino Puzzle',
+    description:
+      'Place balanced polyomino shapes onto an 8x8 grid to sweep full rows and columns with multi-line combo bursts.',
+    href: '/games/block-fit/',
+    featured: false,
+    category: 'puzzle',
+    duration: '3 min',
+    accent: '#0D9488',
+    bestUnit: 'pts',
+    lowerIsBetter: false,
+  }),
+  Object.freeze({
+    id: 'word-sprint',
+    title: 'Word Sprint',
+    subtitle: '5-Letter Word Deduction',
+    description:
+      'Crack Daily or Endless 5-letter word puzzles in six tries with tactile 3D tile flips and color-coded clue feedback.',
+    href: '/games/word-sprint/',
+    featured: false,
+    category: 'puzzle',
+    duration: '2 min',
+    accent: '#10B981',
+    bestUnit: 'pts',
+    lowerIsBetter: false,
+  }),
+  Object.freeze({
     id: 'memory-pulse',
     title: 'Memory Pulse',
     subtitle: 'Pentatonic Pattern Zen',
@@ -58,7 +86,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     title: 'Tile Match',
     subtitle: 'Crisp Symbol Flip',
     description:
-      'Flip geometric icon pairs to clear the board in fewer moves, stack match combos, and earn 3-star efficiency.',
+      'Flip geometric icon pairs in 3D perspective to clear the board in fewer moves, stack match combos, and earn 3-star efficiency.',
     href: '/games/tile-match/',
     featured: false,
     category: 'zen',
@@ -80,6 +108,20 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     accent: '#8B5CF6',
     bestUnit: 'ms',
     lowerIsBetter: true,
+  }),
+  Object.freeze({
+    id: 'snake-zen',
+    title: 'Snake Zen',
+    subtitle: 'Smooth Arcade Glide',
+    description:
+      'Steer a smooth emerald ribbon across a 16x16 board in wrap-around Zen or Classic wall mode with golden fruit streaks.',
+    href: '/games/snake-zen/',
+    featured: false,
+    category: 'reflex',
+    duration: '2 min',
+    accent: '#16A34A',
+    bestUnit: 'pts',
+    lowerIsBetter: false,
   }),
 ]);
 

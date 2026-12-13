@@ -120,6 +120,204 @@ export function moveBoard(board, dir) {
   return { board: next, moved, scoreDelta, mergedCells };
 }
 
+export function getBoardFromTiles(tiles) {
+  const list = Array.isArray(tiles) ? tiles : Array.isArray(tiles?.tiles) ? tiles.tiles : [];
+  const grid = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(0));
+  for (const tile of list) {
+    if (!tile) continue;
+    const r = Number(tile.row);
+    const c = Number(tile.col);
+    const val = Number(tile.value) || 0;
+    if (r >= 0 && r < GRID_SIZE && c >= 0 && c < GRID_SIZE && val > 0) {
+      grid[r][c] = val;
+    }
+  }
+  return grid;
+}
+
+export function cloneTileState(state) {
+  const tiles = Array.isArray(state?.tiles)
+    ? state.tiles.map((t) => ({
+        id: t.id,
+        value: t.value,
+        row: t.row,
+        col: t.col,
+        mergedFrom: Array.isArray(t.mergedFrom) ? [...t.mergedFrom] : null,
+        isNew: Boolean(t.isNew),
+      }))
+    : [];
+  const maxId = tiles.reduce((acc, t) => Math.max(acc, Number(t.id) || 0), 0);
+  const nextId = Math.max(maxId + 1, Number(state?.nextId) || 1);
+  return { tiles, nextId };
+}
+
+function spawnEntityOnTiles(tiles, nextId, rng = Math.random) {
+  const board = getBoardFromTiles(tiles);
+  const empty = getEmptyCells(board);
+  if (empty.length === 0) {
+    return { tiles, spawned: null, nextId };
+  }
+  const pickIdx = Math.min(empty.length - 1, Math.floor(rng() * empty.length));
+  const [row, col] = empty[pickIdx];
+  const value = rng() < 0.9 ? 2 : 4;
+  const spawned = {
+    id: nextId,
+    value,
+    row,
+    col,
+    mergedFrom: null,
+    isNew: true,
+  };
+  return {
+    tiles: [...tiles, spawned],
+    spawned,
+    nextId: nextId + 1,
+  };
+}
+
+export function createTileStateFromBoard(board, startId = 1) {
+  const grid = cloneBoard(board);
+  const tiles = [];
+  let cursor = Math.max(1, Number(startId) || 1);
+  for (let r = 0; r < GRID_SIZE; r += 1) {
+    for (let c = 0; c < GRID_SIZE; c += 1) {
+      if (grid[r][c] > 0) {
+        tiles.push({
+          id: cursor,
+          value: grid[r][c],
+          row: r,
+          col: c,
+          mergedFrom: null,
+          isNew: true,
+        });
+        cursor += 1;
+      }
+    }
+  }
+  return { tiles, nextId: cursor };
+}
+
+export function createTileState(rng = Math.random) {
+  let state = { tiles: [], nextId: 1 };
+  const first = spawnEntityOnTiles(state.tiles, state.nextId, rng);
+  const second = spawnEntityOnTiles(first.tiles, first.nextId, rng);
+  return {
+    tiles: second.tiles,
+    nextId: second.nextId,
+  };
+}
+
+function getLineCoords(dir, lineIdx, posIdx) {
+  if (dir === 'left') return { row: lineIdx, col: posIdx };
+  if (dir === 'right') return { row: lineIdx, col: GRID_SIZE - 1 - posIdx };
+  if (dir === 'up') return { row: posIdx, col: lineIdx };
+  return { row: GRID_SIZE - 1 - posIdx, col: lineIdx };
+}
+
+export function moveTileState(state, dir, rng = Math.random) {
+  const normalizedDir = String(dir || '').toLowerCase();
+  const baseState = cloneTileState(state);
+  const clearedBase = baseState.tiles.map((t) => ({
+    ...t,
+    mergedFrom: null,
+    isNew: false,
+  }));
+
+  if (!['left', 'right', 'up', 'down'].includes(normalizedDir)) {
+    return {
+      state: { tiles: clearedBase, nextId: baseState.nextId },
+      board: getBoardFromTiles(clearedBase),
+      moved: false,
+      scoreDelta: 0,
+      mergedCells: [],
+    };
+  }
+
+  const gridMap = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(null));
+  for (const tile of clearedBase) {
+    if (tile.row >= 0 && tile.row < GRID_SIZE && tile.col >= 0 && tile.col < GRID_SIZE) {
+      gridMap[tile.row][tile.col] = tile;
+    }
+  }
+
+  const nextTiles = [];
+  const mergedCells = [];
+  let scoreDelta = 0;
+  let moved = false;
+  let cursorId = baseState.nextId;
+
+  for (let lineIdx = 0; lineIdx < GRID_SIZE; lineIdx += 1) {
+    const lineTiles = [];
+    for (let posIdx = 0; posIdx < GRID_SIZE; posIdx += 1) {
+      const { row, col } = getLineCoords(normalizedDir, lineIdx, posIdx);
+      if (gridMap[row][col]) {
+        lineTiles.push(gridMap[row][col]);
+      }
+    }
+
+    let targetPos = 0;
+    let i = 0;
+    while (i < lineTiles.length) {
+      const dest = getLineCoords(normalizedDir, lineIdx, targetPos);
+      const a = lineTiles[i];
+      const b = i + 1 < lineTiles.length ? lineTiles[i + 1] : null;
+
+      if (b && a.value === b.value) {
+        const mergedVal = a.value * 2;
+        scoreDelta += mergedVal;
+        moved = true;
+        mergedCells.push({ row: dest.row, col: dest.col, value: mergedVal });
+        nextTiles.push({
+          id: cursorId,
+          value: mergedVal,
+          row: dest.row,
+          col: dest.col,
+          mergedFrom: [a.id, b.id],
+          isNew: false,
+        });
+        cursorId += 1;
+        i += 2;
+      } else {
+        if (a.row !== dest.row || a.col !== dest.col) {
+          moved = true;
+        }
+        nextTiles.push({
+          id: a.id,
+          value: a.value,
+          row: dest.row,
+          col: dest.col,
+          mergedFrom: null,
+          isNew: false,
+        });
+        i += 1;
+      }
+      targetPos += 1;
+    }
+  }
+
+  if (!moved) {
+    return {
+      state: { tiles: clearedBase, nextId: baseState.nextId },
+      board: getBoardFromTiles(clearedBase),
+      moved: false,
+      scoreDelta: 0,
+      mergedCells: [],
+    };
+  }
+
+  const afterSpawn = spawnEntityOnTiles(nextTiles, cursorId, rng);
+  return {
+    state: {
+      tiles: afterSpawn.tiles,
+      nextId: afterSpawn.nextId,
+    },
+    board: getBoardFromTiles(afterSpawn.tiles),
+    moved: true,
+    scoreDelta,
+    mergedCells,
+  };
+}
+
 export function hasMovesRemaining(board) {
   const grid = cloneBoard(board);
   for (let r = 0; r < GRID_SIZE; r += 1) {

@@ -3,7 +3,10 @@ import {
   isSoundMuted,
   playCardFlipSound,
   playClickSound,
+  playEatFruitSound,
   playHintSound,
+  playKeyTapSound,
+  playLineClearSound,
   playLossSound,
   playMissSound,
   playNoteSound,
@@ -155,5 +158,17 @@ describe('sound service', () => {
     expect(playSlideSound(true, 2, win)).toBe(false);
     expect(playCardFlipSound(true, 2, win)).toBe(false);
     expect(playPulseHitSound('perfect', 2, win)).toBe(false);
+    expect(playLineClearSound(2, 1, win)).toBe(false);
+    expect(playKeyTapSound(win)).toBe(false);
+    expect(playEatFruitSound(true, 1, win)).toBe(false);
+
+    setSoundMuted(false, win);
+    expect(playLineClearSound(1, 1, null)).toBe(false);
+    expect(playKeyTapSound(null)).toBe(false);
+    expect(playEatFruitSound(false, 1, null)).toBe(false);
+    expect(playLineClearSound(3, 2, win)).toBe(true);
+    expect(playKeyTapSound(win)).toBe(true);
+    expect(playEatFruitSound(false, 2, win)).toBe(true);
+    expect(playEatFruitSound(true, 5, win)).toBe(true);
   });
 });

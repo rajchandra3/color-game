@@ -37,7 +37,53 @@ const BEACON_EVENTS = new Set([
   'select_promotion',
   'outbound_link_clicked',
   'sign_in_clicked',
+  'hub_game_selected',
+  'quick_switch_game',
+  'cross_game_clicked',
+  'game_session_end',
+  'level_up',
+  'post_score',
+  'game_high_score',
+  'nav_game_clicked',
 ]);
+
+const GAME_ID_ALIASES = {
+  'color-tile': 'color_tile',
+  color_tile: 'color_tile',
+  classic: 'color_tile',
+  daily: 'color_tile',
+  blitz: 'color_tile',
+  '2048': '2048',
+  'game-2048': '2048',
+  'memory-pulse': 'memory_pulse',
+  memory_pulse: 'memory_pulse',
+  'game-memory-pulse': 'memory_pulse',
+  'tile-match': 'tile_match',
+  tile_match: 'tile_match',
+  'game-tile-match': 'tile_match',
+  'reaction-tap': 'reaction_tap',
+  reaction_tap: 'reaction_tap',
+  'game-reaction-tap': 'reaction_tap',
+  'block-fit': 'block_fit',
+  block_fit: 'block_fit',
+  'game-block-fit': 'block_fit',
+  'word-sprint': 'word_sprint',
+  word_sprint: 'word_sprint',
+  'game-word-sprint': 'word_sprint',
+  'snake-zen': 'snake_zen',
+  snake_zen: 'snake_zen',
+  'game-snake-zen': 'snake_zen',
+};
+
+export function normalizeGameId(raw) {
+  if (raw === null || raw === undefined) return '';
+  const trimmed = String(raw).trim().toLowerCase();
+  if (!trimmed) return '';
+  if (Object.hasOwn(GAME_ID_ALIASES, trimmed)) {
+    return GAME_ID_ALIASES[trimmed];
+  }
+  return toSnakeCase(trimmed, MAX_KEY_LEN);
+}
 
 let initialized = false;
 let lastSuppressedState = false;
@@ -319,7 +365,8 @@ function injectGtagScript(doc, measurementId) {
 
 export function initAnalytics({
   contentGroup = 'color_tile_classic',
-  appVersion = '2.0.0',
+  appVersion = '3.1.0',
+  gameId = '',
   user = null,
   win = typeof window !== 'undefined' ? window : null,
   doc = typeof document !== 'undefined' ? document : null,
@@ -329,6 +376,7 @@ export function initAnalytics({
 
   const displayMode = detectDisplayMode(win, doc);
   const { launchSource, shortcutSlug, isPwa } = resolveLaunchSource({ win, displayMode });
+  const normalizedGameId = normalizeGameId(gameId);
 
   const suppressed = isAnalyticsSuppressed({ win, doc, user, measurementId });
   lastSuppressedState = suppressed;
@@ -343,6 +391,7 @@ export function initAnalytics({
       launchSource,
       shortcutSlug,
       contentGroup,
+      gameId: normalizedGameId,
     };
   }
 
@@ -350,17 +399,18 @@ export function initAnalytics({
   injectGtagScript(doc, measurementId);
 
   gtag('js', new Date());
-  gtag(
-    'set',
-    sanitizeParams({
-      app_surface: 'app',
-      display_mode: displayMode,
-      is_pwa: isPwa,
-      launch_source: launchSource,
-      content_group: contentGroup,
-      app_version: appVersion,
-    })
-  );
+  const setPayload = {
+    app_surface: 'app',
+    display_mode: displayMode,
+    is_pwa: isPwa,
+    launch_source: launchSource,
+    content_group: contentGroup,
+    app_version: appVersion,
+  };
+  if (normalizedGameId) {
+    setPayload.game_id = normalizedGameId;
+  }
+  gtag('set', sanitizeParams(setPayload));
 
   const cfg = { content_group: contentGroup };
   if (isGaDebugEnabled({ win, doc, user })) {
@@ -380,6 +430,7 @@ export function initAnalytics({
     launchSource,
     shortcutSlug,
     contentGroup,
+    gameId: normalizedGameId,
     funnel,
   };
 }
@@ -585,6 +636,180 @@ export function trackPromotionSelected(promo, context = {}, env = {}) {
     },
     env
   );
+}
+
+export function trackGameStarted(
+  { gameId, mode = 'standard', difficulty = '', restart = false } = {},
+  env = {}
+) {
+  const normalized = normalizeGameId(gameId);
+  if (!normalized) return false;
+  const params = {
+    game_id: normalized,
+    mode,
+    restart: Boolean(restart),
+  };
+  if (difficulty) {
+    params.difficulty = difficulty;
+  }
+  return trackEvent('game_started', params, env);
+}
+
+export function trackGameCompleted(
+  {
+    gameId,
+    mode = 'standard',
+    score = 0,
+    durationSec = 0,
+    moves,
+    level,
+    maxTile,
+    bestMs,
+    won,
+    isNewBest = false,
+    extra = {},
+  } = {},
+  env = {}
+) {
+  const normalized = normalizeGameId(gameId);
+  if (!normalized) return false;
+  const numericScore = Number(score) || 0;
+  const params = {
+    ...(extra && typeof extra === 'object' ? extra : {}),
+    game_id: normalized,
+    mode,
+    score: numericScore,
+    duration_sec: Math.max(0, Math.round(Number(durationSec) || 0)),
+    is_new_best: Boolean(isNewBest),
+  };
+  if (moves !== undefined && moves !== null) params.moves = moves;
+  if (level !== undefined && level !== null) params.level = level;
+  if (maxTile !== undefined && maxTile !== null) params.max_tile = maxTile;
+  if (bestMs !== undefined && bestMs !== null) params.best_ms = bestMs;
+  if (typeof won === 'boolean') params.won = won;
+
+  const sent = trackEvent('game_completed', params, env);
+  if (numericScore > 0) {
+    trackEvent(
+      'post_score',
+      {
+        score: numericScore,
+        level: Number(level) > 0 ? Math.floor(Number(level)) : 1,
+        character: normalized,
+      },
+      env
+    );
+  }
+  if (isNewBest === true) {
+    trackEvent(
+      'game_high_score',
+      {
+        game_id: normalized,
+        mode,
+        score: numericScore,
+      },
+      env
+    );
+  }
+  return sent;
+}
+
+export function trackLevelUp(
+  { level, xp, gameId = '', dailyStreak = 0 } = {},
+  env = {}
+) {
+  return trackEvent(
+    'level_up',
+    {
+      level: Math.max(1, Math.floor(Number(level) || 1)),
+      character: normalizeGameId(gameId) || 'study_break',
+      xp: Math.max(0, Math.floor(Number(xp) || 0)),
+      daily_streak: Math.max(0, Math.floor(Number(dailyStreak) || 0)),
+    },
+    env
+  );
+}
+
+export function trackUsageAction(actionName, params = {}, env = {}) {
+  if (!actionName) return false;
+  return trackEvent(actionName, params, env);
+}
+
+export function startGameUsageTracker(
+  { routeKey = '', gameId = '' } = {},
+  env = {}
+) {
+  const win = env.win !== undefined ? env.win : typeof window !== 'undefined' ? window : null;
+  const doc = env.doc !== undefined ? env.doc : typeof document !== 'undefined' ? document : null;
+  if (!win || !doc) return () => {};
+
+  const normalizedGameId = normalizeGameId(gameId);
+  let activeMs = 0;
+  let interactions = 0;
+  let visibleSince = doc.visibilityState === 'hidden' ? null : Date.now();
+  let stopped = false;
+
+  const pauseClock = () => {
+    if (visibleSince !== null) {
+      activeMs += Math.max(0, Date.now() - visibleSince);
+      visibleSince = null;
+    }
+  };
+
+  const resumeClock = () => {
+    if (!stopped && visibleSince === null && doc.visibilityState !== 'hidden') {
+      visibleSince = Date.now();
+    }
+  };
+
+  const onInteraction = () => {
+    if (doc.visibilityState !== 'hidden') {
+      interactions += 1;
+    }
+  };
+
+  const flush = () => {
+    pauseClock();
+    const activeSec = Math.round(activeMs / 1000);
+    if (activeSec >= 3) {
+      const payload = {
+        route_key: routeKey,
+        active_sec: activeSec,
+        interactions,
+      };
+      if (normalizedGameId) {
+        payload.game_id = normalizedGameId;
+      }
+      trackEvent('game_session_end', payload, { win, doc, user: env.user });
+      activeMs = 0;
+      interactions = 0;
+    }
+  };
+
+  const onVisibilityChange = () => {
+    if (doc.visibilityState === 'hidden') {
+      flush();
+    } else {
+      resumeClock();
+    }
+  };
+
+  const onPageHide = () => {
+    flush();
+  };
+
+  win.addEventListener?.('pointerdown', onInteraction, { passive: true });
+  win.addEventListener?.('keydown', onInteraction);
+  win.addEventListener?.('pagehide', onPageHide);
+  doc.addEventListener?.('visibilitychange', onVisibilityChange);
+
+  return () => {
+    stopped = true;
+    win.removeEventListener?.('pointerdown', onInteraction);
+    win.removeEventListener?.('keydown', onInteraction);
+    win.removeEventListener?.('pagehide', onPageHide);
+    doc.removeEventListener?.('visibilitychange', onVisibilityChange);
+  };
 }
 
 export function resetAnalyticsForTest() {

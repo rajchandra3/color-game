@@ -1,9 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, Award, Flame, Play, RotateCcw, Timer, Trophy, Zap } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
+import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { unlockActionAds } from '../services/adsManager.js';
-import { trackEvent } from '../services/analytics.js';
+import {
+  trackGameCompleted,
+  trackGameStarted,
+  trackUsageAction,
+} from '../services/analytics.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import {
   REFLEX_ROUNDS,
@@ -14,6 +19,17 @@ import {
 } from '../services/games/reactionTapEngine.js';
 import { playClickSound, playLossSound, playPulseHitSound, playWinSound } from '../services/sound.js';
 import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
+
+const CROSS_GAMES = [
+  { id: 'hub', label: 'All Games', href: '/' },
+  { id: 'color-tile', label: 'Color Tile 3D', href: '/color-tile/' },
+  { id: '2048', label: '2048 Chill', href: '/games/2048/' },
+  { id: 'block-fit', label: 'Block Fit', href: '/games/block-fit/' },
+  { id: 'word-sprint', label: 'Word Sprint', href: '/games/word-sprint/' },
+  { id: 'memory-pulse', label: 'Memory Pulse', href: '/games/memory-pulse/' },
+  { id: 'tile-match', label: 'Tile Match', href: '/games/tile-match/' },
+  { id: 'snake-zen', label: 'Snake Zen', href: '/games/snake-zen/' },
+];
 
 export function GameReactionTapPage({ initialMode = 'reflex' }) {
   const auth = useAuth();
@@ -27,6 +43,10 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     () => readStudyBreakProfile()?.bestScores?.['reaction-tap-pulse']?.score || 0
   );
 
+  // Celebration Burst state
+  const [burstTick, setBurstTick] = useState(0);
+  const [burstVariant, setBurstVariant] = useState('win');
+
   // Mode A: Green Light Reflex state
   const [reflexPhase, setReflexPhase] = useState('idle'); // 'idle' | 'waiting' | 'ready' | 'round_result' | 'false_start' | 'summary'
   const [roundTimes, setRoundTimes] = useState([]);
@@ -36,6 +56,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
 
   const reflexTimerRef = useRef(null);
   const goAtRef = useRef(0);
+  const reflexStartedAtRef = useRef(0);
   const reflexPhaseRef = useRef(reflexPhase);
   reflexPhaseRef.current = reflexPhase;
   const roundTimesRef = useRef(roundTimes);
@@ -50,6 +71,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
   const [pulseRadius, setPulseRadius] = useState(1.0);
   const [pulseFeedback, setPulseFeedback] = useState('');
   const [pulseNewBest, setPulseNewBest] = useState(false);
+  const [hitPopup, setHitPopup] = useState(null); // { id, grade, points }
 
   const pulsePhaseRef = useRef(pulsePhase);
   pulsePhaseRef.current = pulsePhase;
@@ -57,9 +79,12 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
   const pulseScoreRef = useRef(0);
   const pulseStreakRef = useRef(0);
   const pulseBestStreakRef = useRef(0);
+  const pulseStartedAtRef = useRef(0);
   const pulseRafRef = useRef(null);
   const pulseLastTsRef = useRef(0);
   const pulsePadRef = useRef(null);
+  const hitPopupTimerRef = useRef(null);
+  const hitCounterRef = useRef(0);
 
   const clearReflexTimer = useCallback(() => {
     if (reflexTimerRef.current !== null) {
@@ -79,6 +104,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     return () => {
       clearReflexTimer();
       stopPulseLoop();
+      if (hitPopupTimerRef.current) clearTimeout(hitPopupTimerRef.current);
     };
   }, [clearReflexTimer, stopPulseLoop]);
 
@@ -104,7 +130,8 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     setLastMs(0);
     setReflexSummary(null);
     setReflexNewBest(false);
-    trackEvent('game_started', { game_id: 'reaction-tap', mode: 'reflex' });
+    reflexStartedAtRef.current = Date.now();
+    trackGameStarted({ gameId: 'reaction-tap', mode: 'reflex', restart: true });
     scheduleWaitingRound();
   }, [clearReflexTimer, scheduleWaitingRound]);
 
@@ -118,7 +145,8 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
       setLastMs(0);
       setReflexSummary(null);
       setReflexNewBest(false);
-      trackEvent('game_started', { game_id: 'reaction-tap', mode: 'reflex' });
+      reflexStartedAtRef.current = Date.now();
+      trackGameStarted({ gameId: 'reaction-tap', mode: 'reflex', restart: false });
       scheduleWaitingRound();
       return;
     }
@@ -159,17 +187,30 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
           xpEarned: 15,
           lowerIsBetter: true,
         });
-        setReflexNewBest(Boolean(rec?.isNewBest));
+        const newBest = Boolean(rec?.isNewBest);
+        setReflexNewBest(newBest);
         setBestReflexMs(rec?.profile?.bestScores?.['reaction-tap']?.score || summary.bestMs);
+        setBurstVariant(newBest ? 'milestone' : 'win');
+        setBurstTick((t) => t + 1);
+
+        const durationSec = reflexStartedAtRef.current
+          ? Math.max(1, Math.round((Date.now() - reflexStartedAtRef.current) / 1000))
+          : 0;
 
         unlockActionAds({ trigger: 'reaction_tap_over' });
         requestInterRunBreak();
-        trackEvent('game_completed', {
-          game_id: 'reaction-tap',
+        trackGameCompleted({
+          gameId: 'reaction-tap',
           mode: 'reflex',
-          best_ms: summary.bestMs,
-          avg_ms: summary.avgMs,
-          rank: summary.rankLabel,
+          score: summary.bestMs,
+          durationSec,
+          bestMs: summary.bestMs,
+          won: true,
+          isNewBest: newBest,
+          extra: {
+            avg_ms: summary.avgMs,
+            rank: summary.rankLabel,
+          },
         });
       } else {
         playPulseHitSound(elapsed < 220 ? 'perfect' : 'good', nextTimes.length);
@@ -199,36 +240,57 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
       label: `${finalScoreVal} pts`,
       xpEarned: finalScoreVal > 0 ? 12 : 5,
     });
-    setPulseNewBest(Boolean(rec?.isNewBest));
+    const newBest = Boolean(rec?.isNewBest);
+    setPulseNewBest(newBest);
     setBestPulseScore(rec?.profile?.bestScores?.['reaction-tap-pulse']?.score || finalScoreVal);
+
+    if (newBest && finalScoreVal > 0) {
+      setBurstVariant('milestone');
+      setBurstTick((t) => t + 1);
+    }
+
+    const durationSec = pulseStartedAtRef.current
+      ? Math.max(1, Math.round((Date.now() - pulseStartedAtRef.current) / 1000))
+      : 0;
 
     unlockActionAds({ trigger: 'reaction_tap_over' });
     requestInterRunBreak();
-    trackEvent('game_completed', {
-      game_id: 'reaction-tap',
+    trackGameCompleted({
+      gameId: 'reaction-tap',
       mode: 'pulse',
       score: finalScoreVal,
-      max_streak: finalBestStreakVal,
+      durationSec,
+      won: finalScoreVal > 0,
+      isNewBest: newBest,
+      extra: {
+        max_streak: finalBestStreakVal,
+      },
     });
   }, [stopPulseLoop]);
 
-  const startPulseRun = useCallback(() => {
+  const startPulseRun = useCallback((isRestart = false) => {
     stopPulseLoop();
+    if (hitPopupTimerRef.current) {
+      clearTimeout(hitPopupTimerRef.current);
+      hitPopupTimerRef.current = null;
+    }
     playClickSound();
     pulseRadiusRef.current = 1.0;
     pulseScoreRef.current = 0;
     pulseStreakRef.current = 0;
     pulseBestStreakRef.current = 0;
+    pulseStartedAtRef.current = Date.now();
     setPulseRadius(1.0);
     setPulseScore(0);
     setPulseStreak(0);
     setPulseBestStreak(0);
     setPulseFeedback('');
     setPulseNewBest(false);
+    setHitPopup(null);
     setPulsePhase('playing');
     pulsePhaseRef.current = 'playing';
     pulseLastTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    trackEvent('game_started', { game_id: 'reaction-tap', mode: 'pulse' });
+    trackGameStarted({ gameId: 'reaction-tap', mode: 'pulse', restart: Boolean(isRestart) });
 
     const tick = (ts) => {
       if (pulsePhaseRef.current !== 'playing') return;
@@ -257,7 +319,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
   const handlePulseTap = useCallback(() => {
     const phase = pulsePhaseRef.current;
     if (phase === 'idle' || phase === 'gameover') {
-      startPulseRun();
+      startPulseRun(phase === 'gameover');
       return;
     }
 
@@ -267,7 +329,8 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
         const nextStreak = pulseStreakRef.current + 1;
         const nextBest = Math.max(pulseBestStreakRef.current, nextStreak);
         const comboBonus = Math.min(nextStreak - 1, 8) * 10;
-        const nextScore = pulseScoreRef.current + evalRes.points + comboBonus;
+        const awardedPoints = evalRes.points + comboBonus;
+        const nextScore = pulseScoreRef.current + awardedPoints;
 
         pulseStreakRef.current = nextStreak;
         pulseBestStreakRef.current = nextBest;
@@ -278,7 +341,29 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
         setPulseBestStreak(nextBest);
         setPulseScore(nextScore);
         setPulseRadius(1.0);
-        setPulseFeedback(evalRes.grade === 'perfect' ? 'PERFECT! +100' : 'GOOD! +50');
+        setPulseFeedback(
+          evalRes.grade === 'perfect'
+            ? `PERFECT! +${awardedPoints}`
+            : `GOOD! +${awardedPoints}`
+        );
+
+        hitCounterRef.current += 1;
+        setHitPopup({
+          id: hitCounterRef.current,
+          grade: evalRes.grade,
+          points: awardedPoints,
+        });
+        if (hitPopupTimerRef.current) clearTimeout(hitPopupTimerRef.current);
+        hitPopupTimerRef.current = window.setTimeout(() => {
+          setHitPopup(null);
+          hitPopupTimerRef.current = null;
+        }, 780);
+
+        if (nextStreak > 0 && nextStreak % 5 === 0) {
+          setBurstVariant('combo');
+          setBurstTick((t) => t + 1);
+        }
+
         playPulseHitSound(evalRes.grade, nextStreak);
       } else {
         finishPulseRun(pulseScoreRef.current, pulseBestStreakRef.current, 'Missed the target ring!');
@@ -314,6 +399,11 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     playClickSound();
     clearReflexTimer();
     stopPulseLoop();
+    if (hitPopupTimerRef.current) {
+      clearTimeout(hitPopupTimerRef.current);
+      hitPopupTimerRef.current = null;
+    }
+    setHitPopup(null);
     setReflexPhase('idle');
     setPulsePhase('idle');
     setGameMode(nextMode);
@@ -322,11 +412,15 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
   const runningAvg = roundTimes.length > 0 ? summarizeReflexTimes(roundTimes).avgMs : 0;
   const activeSvgRadius = Math.max(10, Math.round(pulseRadius * 100));
   const isPulseInZone = pulseRadius >= 0.42 && pulseRadius <= 0.58;
+  const speedMarkerPct = reflexSummary
+    ? Math.min(96, Math.max(6, Math.round(((reflexSummary.avgMs - 120) / 300) * 100)))
+    : 50;
 
   return (
     <AppShell
       routeKey="game-reaction-tap"
       contentGroup="study_break_reaction_tap"
+      gameId="reaction-tap"
       auth={auth}
       localSessionStats={{
         score: gameMode === 'reflex' ? bestReflexMs : Math.max(pulseScore, bestPulseScore),
@@ -335,7 +429,9 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
       showVaultRail={false}
     >
       <div className="space-y-4">
-        <section className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
+        <section className="relative overflow-hidden rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
+          <CelebrationBurst trigger={burstTick} variant={burstVariant} />
+
           {/* Header + Mode Switcher */}
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-paper-border dark:border-graphite-border">
             <div className="flex items-center gap-2.5">
@@ -422,11 +518,11 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                   onClick={handleReflexAction}
                   className={`w-full min-h-[240px] sm:min-h-[280px] rounded-2xl border-2 p-6 flex flex-col items-center justify-center gap-2 text-center transition-colors select-none ${
                     reflexPhase === 'ready'
-                      ? 'border-emerald-400 bg-emerald-500 text-white shadow-lg'
+                      ? 'sb-tile-pop border-emerald-400 bg-emerald-500 text-white shadow-[0_0_32px_rgba(16,185,129,0.45)]'
                       : reflexPhase === 'waiting'
-                        ? 'border-slate-600 bg-slate-700 text-white'
+                        ? 'sb-pad-pulse border-slate-600 bg-slate-700 text-white shadow-[0_0_24px_rgba(100,116,139,0.35)]'
                         : reflexPhase === 'false_start'
-                          ? 'border-pigment-red bg-pigment-red/15 text-pigment-red'
+                          ? 'ct-loss-shake border-pigment-red bg-pigment-red/15 text-pigment-red'
                           : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40'
                   }`}
                 >
@@ -519,6 +615,25 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                     </div>
                   </div>
 
+                  {/* Reaction-speed comparison bar */}
+                  <div
+                    data-testid="reflex-speed-bar"
+                    className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 space-y-2"
+                  >
+                    <div className="flex items-center justify-between text-[11px] font-mono text-paper-muted dark:text-graphite-muted">
+                      <span className="font-semibold text-violet-600 dark:text-violet-400">&lt;200ms Lightning</span>
+                      <span>250ms Avg</span>
+                      <span>320ms+ Chill</span>
+                    </div>
+                    <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-gradient-to-r from-emerald-500 via-amber-400 to-rose-500/80">
+                      <span
+                        aria-hidden="true"
+                        style={{ left: `${speedMarkerPct}%` }}
+                        className="absolute top-1/2 h-4 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white bg-paper-ink shadow"
+                      />
+                    </div>
+                  </div>
+
                   <div className="flex flex-wrap items-center gap-2">
                     {roundTimes.map((ms, idx) => (
                       <span
@@ -580,9 +695,21 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                 data-testid="pulse-tap-pad"
                 data-phase={pulsePhase}
                 onClick={handlePulseTap}
-                className="w-full rounded-2xl border-2 border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-5 flex flex-col items-center justify-center gap-3 text-center hover:border-paper-ink/40 transition-colors select-none"
+                className="relative w-full rounded-2xl border-2 border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-5 flex flex-col items-center justify-center gap-3 text-center hover:border-paper-ink/40 transition-colors select-none"
               >
                 <div className="relative flex items-center justify-center">
+                  {hitPopup && (
+                    <span
+                      key={hitPopup.id}
+                      data-testid="pulse-float-delta"
+                      className={`sb-float-delta pointer-events-none absolute -top-1 z-20 rounded-full px-2.5 py-0.5 font-mono text-xs font-bold text-white shadow ${
+                        hitPopup.grade === 'perfect' ? 'bg-emerald-500' : 'bg-violet-600'
+                      }`}
+                    >
+                      +{hitPopup.points}
+                    </span>
+                  )}
+
                   <svg
                     data-testid="pulse-ring-svg"
                     viewBox="0 0 220 220"
@@ -620,6 +747,20 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                       strokeDasharray="4 4"
                       strokeWidth="1.5"
                     />
+                    {/* Expanding hit shockwave SVG ring */}
+                    {hitPopup && (
+                      <circle
+                        key={`shock-${hitPopup.id}`}
+                        cx="110"
+                        cy="110"
+                        r="50"
+                        fill="none"
+                        stroke={hitPopup.grade === 'perfect' ? '#10B981' : '#8B5CF6'}
+                        strokeWidth="4"
+                        className="sb-ripple-ring"
+                        data-testid="pulse-shockwave-ring"
+                      />
+                    )}
                     {/* Shrinking active ring */}
                     <circle
                       cx="110"
@@ -682,7 +823,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                   <button
                     type="button"
                     data-testid="pulse-restart-btn"
-                    onClick={startPulseRun}
+                    onClick={() => startPulseRun(true)}
                     className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-500 transition-colors"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -701,21 +842,21 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
             <span>Switch Study Break game:</span>
           </span>
           <div className="flex flex-wrap items-center gap-2">
-            <a href="/" className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-semibold hover:border-paper-ink/40">
-              All Games
-            </a>
-            <a href="/color-tile/" className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-semibold hover:border-paper-ink/40">
-              Color Tile 3D
-            </a>
-            <a href="/games/2048/" className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-semibold hover:border-paper-ink/40">
-              2048 Chill
-            </a>
-            <a href="/games/memory-pulse/" className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-semibold hover:border-paper-ink/40">
-              Memory Pulse
-            </a>
-            <a href="/games/tile-match/" className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-semibold hover:border-paper-ink/40">
-              Tile Match
-            </a>
+            {CROSS_GAMES.map((item) => (
+              <a
+                key={item.id}
+                href={item.href}
+                onClick={() =>
+                  trackUsageAction('cross_game_clicked', {
+                    from_game: 'reaction_tap',
+                    to_game: item.id,
+                  })
+                }
+                className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-semibold hover:border-paper-ink/40"
+              >
+                {item.label}
+              </a>
+            ))}
           </div>
         </div>
       </div>

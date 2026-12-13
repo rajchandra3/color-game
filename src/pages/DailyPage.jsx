@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Calendar, Check, Copy, Eye, Film, Layers, Maximize2, Share2, Sparkles } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
+import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { StudioStageSkeleton } from '../components/Skeletons.jsx';
@@ -13,7 +14,14 @@ import { useTilePress } from '../hooks/useTilePress.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { isWebGLAvailable } from '../scene/ColorStudioScene.js';
 import { unlockActionAds } from '../services/adsManager.js';
-import { trackCgpaFunnelEngaged, trackCgpaFunnelFirstRound, trackEvent } from '../services/analytics.js';
+import {
+  trackCgpaFunnelEngaged,
+  trackCgpaFunnelFirstRound,
+  trackEvent,
+  trackGameCompleted,
+  trackGameStarted,
+  trackUsageAction,
+} from '../services/analytics.js';
 import {
   getDailyToday,
   isForbiddenRoundError,
@@ -97,6 +105,8 @@ export function DailyPage() {
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState('');
   const [vault, setVault] = useState(() => readLocalVault());
+  const [burstTick, setBurstTick] = useState(0);
+  const [burstVariant, setBurstVariant] = useState('win');
   const dailyCompletionRecordedRef = useRef(false);
 
   useEffect(() => {
@@ -156,6 +166,7 @@ export function DailyPage() {
         };
         setDailyMeta(normalized);
         trackEvent('daily_started', { day_number: normalized.dayNumber });
+        trackGameStarted({ gameId: 'color-tile', mode: 'daily' });
         const nextIdx = [0, 1, 2, 3, 4].find((i) => !normalized.completedIndices.includes(i));
         const startIdx = nextIdx !== undefined ? nextIdx : 0;
         setActiveIndex(startIdx);
@@ -178,6 +189,7 @@ export function DailyPage() {
         };
         setDailyMeta(localSaved);
         trackEvent('daily_started', { day_number: localSaved.dayNumber });
+        trackGameStarted({ gameId: 'color-tile', mode: 'daily' });
         const nextIdx = [0, 1, 2, 3, 4].find((i) => !localSaved.completedIndices.includes(i));
         const startIdx = nextIdx !== undefined ? nextIdx : 0;
         setActiveIndex(startIdx);
@@ -238,6 +250,8 @@ export function DailyPage() {
       }
       if (res.correct) {
         playWinSound(activeIndex + 1);
+        setBurstVariant('win');
+        setBurstTick((t) => t + 1);
         setPopupBanner({
           id: Date.now(),
           variant: 'win',
@@ -367,15 +381,25 @@ export function DailyPage() {
     dailyCompletionRecordedRef.current = true;
     unlockActionAds({ trigger: 'daily_completed' });
     requestInterRunBreak();
-    recordGameResult({
+    const rec = recordGameResult({
       gameId: 'color-tile',
       score: dailyMeta.totalScore || 0,
       label: `${dailyMeta.totalScore || 0} pts`,
       xpEarned: 25,
     });
+    setBurstVariant('milestone');
+    setBurstTick((t) => t + 1);
     trackEvent('daily_completed', {
       total_score: dailyMeta.totalScore || 0,
       day_number: dailyMeta.dayNumber,
+    });
+    trackGameCompleted({
+      gameId: 'color-tile',
+      mode: 'daily',
+      score: dailyMeta.totalScore || 0,
+      won: true,
+      isNewBest: Boolean(rec?.isNewBest),
+      extra: { day_number: dailyMeta.dayNumber },
     });
   }, [dailyMeta]);
 
@@ -616,13 +640,15 @@ export function DailyPage() {
     <AppShell
       routeKey="daily"
       contentGroup="color_tile_daily"
+      gameId="color-tile"
       auth={auth}
       localSessionStats={{
         score: dailyMeta?.totalScore || 0,
         streak: dailyMeta?.completedIndices?.length || 0,
       }}
     >
-      <section className="space-y-3 sm:space-y-4">
+      <section className="relative space-y-3 sm:space-y-4">
+        <CelebrationBurst trigger={burstTick} variant={burstVariant} />
         <div className="hidden sm:flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
@@ -742,15 +768,24 @@ export function DailyPage() {
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {[
-                  { href: '/color-tile/', label: 'Color Tile 3D' },
-                  { href: '/games/2048/', label: '2048 Chill' },
-                  { href: '/games/memory-pulse/', label: 'Memory Pulse' },
-                  { href: '/games/tile-match/', label: 'Tile Match' },
-                  { href: '/games/reaction-tap/', label: 'Reaction Tap' },
+                  { href: '/color-tile/', id: 'color_tile', label: 'Color Tile 3D' },
+                  { href: '/games/2048/', id: '2048', label: '2048 Chill' },
+                  { href: '/games/block-fit/', id: 'block_fit', label: 'Block Fit' },
+                  { href: '/games/word-sprint/', id: 'word_sprint', label: 'Word Sprint' },
+                  { href: '/games/memory-pulse/', id: 'memory_pulse', label: 'Memory Pulse' },
+                  { href: '/games/tile-match/', id: 'tile_match', label: 'Tile Match' },
+                  { href: '/games/reaction-tap/', id: 'reaction_tap', label: 'Reaction Tap' },
+                  { href: '/games/snake-zen/', id: 'snake_zen', label: 'Snake Zen' },
                 ].map((g) => (
                   <a
                     key={g.href}
                     href={g.href}
+                    onClick={() =>
+                      trackUsageAction('cross_game_clicked', {
+                        from_game: 'color_tile_daily',
+                        to_game: g.id,
+                      })
+                    }
                     className="inline-flex min-h-[34px] items-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
                   >
                     {g.label}

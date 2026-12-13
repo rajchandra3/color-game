@@ -14,9 +14,12 @@ const ALL_ROUTES = [
   'leaderboard/index.html',
   'how-to-play/index.html',
   'games/2048/index.html',
+  'games/block-fit/index.html',
+  'games/word-sprint/index.html',
   'games/memory-pulse/index.html',
   'games/tile-match/index.html',
   'games/reaction-tap/index.html',
+  'games/snake-zen/index.html',
 ];
 
 describe('static & built artifacts compliance', () => {
@@ -27,7 +30,7 @@ describe('static & built artifacts compliance', () => {
     expect(existsSync(resolve(PUBLIC_DIR, '.nojekyll'))).toBe(true);
 
     const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
-    expect(pkg.version).toBe('3.0.0');
+    expect(pkg.version).toBe('3.1.0');
     expect(pkg.description).toContain('Study Break');
 
     const deployScript = readFileSync(resolve(ROOT, 'scripts/deploy-gh-pages.sh'), 'utf8');
@@ -55,19 +58,22 @@ describe('static & built artifacts compliance', () => {
       '/color-tile/?pwa_launch=shortcut_color_tile',
       '/daily/?pwa_launch=shortcut_daily',
       '/games/2048/?pwa_launch=shortcut_2048',
-      '/games/memory-pulse/?pwa_launch=shortcut_memory_pulse',
+      '/games/block-fit/?pwa_launch=shortcut_block_fit',
     ]);
     expect(JSON.stringify(manifest)).not.toMatch(/utm_/i);
 
     const sw = readFileSync(resolve(PUBLIC_DIR, 'serviceWorker.js'), 'utf8');
-    expect(sw).toContain("const CACHE_NAME = 'study-break-v3.0.0'");
+    expect(sw).toContain("const CACHE_NAME = 'study-break-v3.1.0'");
     expect(sw).toContain("key.startsWith('color-tile-')");
     expect(sw).toContain("key.startsWith('study-break-')");
     expect(sw).toContain('/color-tile/');
     expect(sw).toContain('/games/2048/');
+    expect(sw).toContain('/games/block-fit/');
+    expect(sw).toContain('/games/word-sprint/');
     expect(sw).toContain('/games/memory-pulse/');
     expect(sw).toContain('/games/tile-match/');
     expect(sw).toContain('/games/reaction-tap/');
+    expect(sw).toContain('/games/snake-zen/');
     expect(sw).toContain('api.rajchandra.me');
 
     const sitemap = readFileSync(resolve(PUBLIC_DIR, 'sitemap.xml'), 'utf8');
@@ -78,12 +84,15 @@ describe('static & built artifacts compliance', () => {
     expect(sitemap).toContain('https://color-tile.rajchandra.me/leaderboard/');
     expect(sitemap).toContain('https://color-tile.rajchandra.me/how-to-play/');
     expect(sitemap).toContain('https://color-tile.rajchandra.me/games/2048/');
+    expect(sitemap).toContain('https://color-tile.rajchandra.me/games/block-fit/');
+    expect(sitemap).toContain('https://color-tile.rajchandra.me/games/word-sprint/');
     expect(sitemap).toContain('https://color-tile.rajchandra.me/games/memory-pulse/');
     expect(sitemap).toContain('https://color-tile.rajchandra.me/games/tile-match/');
     expect(sitemap).toContain('https://color-tile.rajchandra.me/games/reaction-tap/');
+    expect(sitemap).toContain('https://color-tile.rajchandra.me/games/snake-zen/');
   });
 
-  it('validates all 10 built routes and bundle hygiene when dist/ exists', () => {
+  it('validates all 13 built routes and bundle hygiene when dist/ exists', () => {
     if (!existsSync(resolve(DIST_DIR, 'index.html'))) {
       return;
     }
@@ -101,7 +110,7 @@ describe('static & built artifacts compliance', () => {
     expect(readFileSync(resolve(DIST_DIR, 'ads.txt'), 'utf8').trim()).toContain('pub-8598751574376549');
 
     const version = JSON.parse(readFileSync(resolve(DIST_DIR, 'version.json'), 'utf8'));
-    expect(version.version).toBe('3.0.0');
+    expect(version.version).toBe('3.1.0');
 
     const assetFiles = readdirSync(resolve(DIST_DIR, 'assets')).filter((f) => f.endsWith('.js'));
     const allJs = assetFiles.map((f) => readFileSync(resolve(DIST_DIR, 'assets', f), 'utf8')).join('\n');

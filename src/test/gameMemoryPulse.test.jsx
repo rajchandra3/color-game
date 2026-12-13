@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   PAD_COLORS,
   PULSE_MODES,
+  computeCompletedLevels,
   computePulseScore,
   createSequence,
   evaluateTap,
@@ -62,10 +63,14 @@ describe('memoryPulseEngine', () => {
     });
   });
 
-  it('computePulseScore scales Zen vs 1.5x Speed mode', () => {
+  it('computePulseScore and computeCompletedLevels calculate scores and completed rounds', () => {
     expect(computePulseScore(0, 'zen')).toBe(0);
     expect(computePulseScore(3, 'zen')).toBe(300);
     expect(computePulseScore(3, 'speed')).toBe(450);
+
+    expect(computeCompletedLevels(0)).toBe(0);
+    expect(computeCompletedLevels(1)).toBe(0);
+    expect(computeCompletedLevels(4)).toBe(3);
   });
 });
 
@@ -81,13 +86,16 @@ describe('GameMemoryPulsePage interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('allows free pad preview in idle, plays sequence, advances levels in Speed mode, and handles Peek Replay', async () => {
+  it('allows free pad preview, handles rapid repeat [2, 2] pulse & LEVEL UP bursts in Speed mode, and supports Peek Replay', async () => {
     vi.useFakeTimers();
     vi.spyOn(pulseEngine, 'createSequence').mockReturnValue([2]);
-    vi.spyOn(pulseEngine, 'extendSequence').mockImplementation((seq) => [...seq, 4]);
+    vi.spyOn(pulseEngine, 'extendSequence').mockImplementation((seq) => [...seq, 2]);
 
     const noteSpy = vi.spyOn(sound, 'playNoteSound').mockReturnValue(true);
     const winSpy = vi.spyOn(sound, 'playWinSound').mockReturnValue(true);
+    const recordSpy = vi.spyOn(profileSvc, 'recordGameResult');
+    const trackStartSpy = vi.spyOn(analytics, 'trackGameStarted');
+    const trackUsageSpy = vi.spyOn(analytics, 'trackUsageAction');
 
     await act(async () => {
       render(<GameMemoryPulsePage />);
@@ -105,6 +113,11 @@ describe('GameMemoryPulsePage interactive flows', () => {
     // Start run
     fireEvent.click(screen.getByTestId('pulse-start-btn'));
     expect(screen.getByTestId('pulse-level-badge')).toHaveTextContent('1');
+    expect(trackStartSpy).toHaveBeenCalledWith({
+      gameId: 'memory-pulse',
+      mode: 'speed',
+      restart: false,
+    });
 
     // Wait for playback to finish (speed: 260 + 1*340 + 120 = 720ms)
     await act(async () => {
@@ -113,13 +126,24 @@ describe('GameMemoryPulsePage interactive flows', () => {
     expect(screen.getByTestId('pulse-status-text')).toHaveTextContent('Your turn');
     expect(screen.getByTestId('pulse-peek-btn')).toBeInTheDocument();
 
-    // Tap pad 2 via keyboard '3' (1-indexed -> pad 2)
+    // Tap pad 2 via keyboard '3' -> completes Level 1, shows LEVEL UP! +150 & syncs mid-run best
     fireEvent.keyDown(window, { key: '3' });
     expect(winSpy).toHaveBeenCalled();
     expect(screen.getByTestId('pulse-score-badge')).toHaveTextContent('150');
     expect(screen.getByTestId('pulse-level-badge')).toHaveTextContent('2');
+    expect(screen.getByTestId('pulse-best-badge')).toHaveTextContent('1');
+    expect(screen.getByTestId('pulse-levelup-burst')).toHaveTextContent('LEVEL UP! +150');
+    expect(recordSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        gameId: 'memory-pulse',
+        score: 1,
+        label: 'Lvl 1',
+        xpEarned: 0,
+        incrementSession: false,
+      })
+    );
 
-    // Wait for Level 2 sequence playback (650ms pause + 260 + 2*340 + 120 = ~1710ms)
+    // Wait for Level 2 sequence playback [2, 2]
     await act(async () => {
       vi.advanceTimersByTime(2000);
     });
@@ -145,27 +169,38 @@ describe('GameMemoryPulsePage interactive flows', () => {
     });
     expect(screen.getByTestId('pulse-status-text')).toHaveTextContent('Your turn');
 
-    // Complete Level 2 sequence [2, 4] step-by-step (tests intermediate progress dot + completion)
+    // Rapid same-pad consecutive taps [2, 2] should flash and advance cleanly
     fireEvent.click(screen.getByTestId('pulse-pad-2'));
-    expect(screen.getByTestId('pulse-level-badge')).toHaveTextContent('2');
-    fireEvent.click(screen.getByTestId('pulse-pad-4'));
+    expect(screen.getByTestId('pulse-pad-2').querySelector('.sb-pad-pulse')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('pulse-pad-2'));
     expect(screen.getByTestId('pulse-level-badge')).toHaveTextContent('3');
     expect(screen.getByTestId('pulse-score-badge')).toHaveTextContent('300');
+    expect(screen.getByTestId('celebration-burst')).toBeInTheDocument();
+
+    // Cross-game link tracks usage action
+    const wordLink = screen.getByRole('link', { name: 'Word Sprint' });
+    wordLink.addEventListener('click', (e) => e.preventDefault());
+    fireEvent.click(wordLink);
+    expect(trackUsageSpy).toHaveBeenCalledWith('cross_game_clicked', {
+      from_game: 'memory_pulse',
+      to_game: 'word-sprint',
+    });
 
     // Switch back to Zen mode resets run cleanly
     fireEvent.click(screen.getByTestId('pulse-mode-zen'));
     expect(screen.getByTestId('pulse-level-badge')).toHaveTextContent('0');
   });
 
-  it('triggers Game Over card on miss, records profile/ads/analytics, and supports Second Chance', async () => {
+  it('does NOT record bestLevel on Level 1 immediate miss (0 completed levels), and supports Second Chance -> Level 2 record', async () => {
     vi.useFakeTimers();
     vi.spyOn(pulseEngine, 'createSequence').mockReturnValue([1]);
+    vi.spyOn(pulseEngine, 'extendSequence').mockImplementation((seq) => [...seq, 3]);
 
     const unlockSpy = vi.spyOn(adsManager, 'unlockActionAds');
     const interRunSpy = vi.spyOn(h5Ads, 'requestInterRunBreak').mockResolvedValue({ supported: false, shown: false });
     const recordSpy = vi.spyOn(profileSvc, 'recordGameResult');
     const lossSpy = vi.spyOn(sound, 'playLossSound').mockReturnValue(true);
-    const trackSpy = vi.spyOn(analytics, 'trackEvent');
+    const trackCompleteSpy = vi.spyOn(analytics, 'trackGameCompleted');
 
     await act(async () => {
       render(<GameMemoryPulsePage />);
@@ -177,22 +212,23 @@ describe('GameMemoryPulsePage interactive flows', () => {
       vi.advanceTimersByTime(1100);
     });
 
-    // Tap wrong pad (0 instead of 1)
+    // Tap wrong pad (0 instead of 1) on Level 1 -> 0 completed levels!
     fireEvent.click(screen.getByTestId('pulse-pad-0'));
     expect(screen.getByTestId('pulse-gameover-card')).toBeInTheDocument();
+    expect(screen.getByTestId('pulse-gameover-card')).toHaveTextContent('Missed at Level 1 (0 completed)');
+    expect(screen.getByTestId('pulse-best-badge')).toHaveTextContent('0');
+    expect(window.localStorage.getItem('sb_memory_pulse_best')).toBeNull();
     expect(lossSpy).toHaveBeenCalled();
     expect(unlockSpy).toHaveBeenCalledWith({ trigger: 'memory_pulse_over' });
     expect(interRunSpy).toHaveBeenCalled();
-    expect(recordSpy).toHaveBeenCalledWith(
+    expect(recordSpy).not.toHaveBeenCalled();
+    expect(trackCompleteSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         gameId: 'memory-pulse',
-        score: 1,
-        label: 'Lvl 1',
+        level: 0,
+        won: false,
+        isNewBest: false,
       })
-    );
-    expect(trackSpy).toHaveBeenCalledWith(
-      'game_completed',
-      expect.objectContaining({ game: 'memory_pulse', level: 1 })
     );
 
     // Second Chance rewarded video revives run
@@ -216,11 +252,30 @@ describe('GameMemoryPulsePage interactive flows', () => {
       vi.advanceTimersByTime(1100);
     });
 
-    // Tap correct pad 1 -> advances to Level 2
+    // Tap correct pad 1 -> clears Level 1 and advances to Level 2
     fireEvent.click(screen.getByTestId('pulse-pad-1'));
     expect(screen.getByTestId('pulse-level-badge')).toHaveTextContent('2');
+    expect(screen.getByTestId('pulse-best-badge')).toHaveTextContent('1');
 
-    // Play Again resets cleanly
+    // Wait for Level 2 playback [1, 3] (650ms + 260 + 2*580 + 120 = 2190ms)
+    await act(async () => {
+      vi.advanceTimersByTime(2400);
+    });
+
+    // Miss on Level 2 -> 1 completed level recorded with incrementSession: true
+    fireEvent.click(screen.getByTestId('pulse-pad-8'));
+    expect(screen.getByTestId('pulse-gameover-card')).toHaveTextContent('Cleared 1 Level (Missed Lvl 2)');
+    expect(recordSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        gameId: 'memory-pulse',
+        score: 1,
+        label: 'Lvl 1',
+        xpEarned: 15,
+        incrementSession: true,
+      })
+    );
+
+    // Play Again restarts cleanly
     fireEvent.click(screen.getByTestId('pulse-start-btn'));
     expect(screen.getByTestId('pulse-level-badge')).toHaveTextContent('1');
   });

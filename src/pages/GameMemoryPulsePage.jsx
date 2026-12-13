@@ -1,14 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Eye, Film, Play, RotateCcw, Sparkles, Zap } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
+import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { unlockActionAds } from '../services/adsManager.js';
-import { trackEvent } from '../services/analytics.js';
+import { trackEvent, trackGameCompleted, trackGameStarted, trackUsageAction } from '../services/analytics.js';
 import {
   PAD_COLORS,
   PULSE_MODES,
+  computeCompletedLevels,
   computePulseScore,
   createSequence,
   evaluateTap,
@@ -19,6 +21,17 @@ import { playClickSound, playLossSound, playNoteSound, playWinSound } from '../s
 import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
 
 const BEST_LEVEL_STORAGE_KEY = 'sb_memory_pulse_best';
+
+const CROSS_GAMES = [
+  { id: 'hub', label: 'All Games', href: '/' },
+  { id: 'color-tile', label: 'Color Tile 3D', href: '/color-tile/' },
+  { id: '2048', label: '2048 Chill', href: '/games/2048/' },
+  { id: 'block-fit', label: 'Block Fit', href: '/games/block-fit/' },
+  { id: 'word-sprint', label: 'Word Sprint', href: '/games/word-sprint/' },
+  { id: 'tile-match', label: 'Tile Match', href: '/games/tile-match/' },
+  { id: 'reaction-tap', label: 'Reaction Tap', href: '/games/reaction-tap/' },
+  { id: 'snake-zen', label: 'Snake Zen', href: '/games/snake-zen/' },
+];
 
 function readInitialBestLevel() {
   let localBest = 0;
@@ -58,13 +71,21 @@ export function GameMemoryPulsePage() {
   const [score, setScore] = useState(0);
   const [bestLevel, setBestLevel] = useState(() => readInitialBestLevel());
   const [activePad, setActivePad] = useState(null);
+  const [pulseTick, setPulseTick] = useState(0);
   const [missedPad, setMissedPad] = useState(null);
   const [expectedPad, setExpectedPad] = useState(null);
   const [secondChanceUsed, setSecondChanceUsed] = useState(false);
   const [isNewBest, setIsNewBest] = useState(false);
+  const [levelUpBurst, setLevelUpBurst] = useState({ tick: 0, points: 0 });
+  const [boardHalo, setBoardHalo] = useState(false);
+  const [boardShake, setBoardShake] = useState(false);
+  const [burstTick, setBurstTick] = useState(0);
+  const [burstVariant, setBurstVariant] = useState('milestone');
   const [statusMessage, setStatusMessage] = useState('Tap Start Pulse to hear the first studio tone.');
 
   const timersRef = useRef([]);
+  const tapGlowTimerRef = useRef(null);
+  const runStartRef = useRef(Date.now());
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const tapHandlerRef = useRef(null);
@@ -74,6 +95,10 @@ export function GameMemoryPulsePage() {
       window.clearTimeout(id);
     }
     timersRef.current = [];
+    if (tapGlowTimerRef.current) {
+      window.clearTimeout(tapGlowTimerRef.current);
+      tapGlowTimerRef.current = null;
+    }
   }, []);
 
   useEffect(() => {
@@ -88,6 +113,19 @@ export function GameMemoryPulsePage() {
     return id;
   }, []);
 
+  const flashTapPad = useCallback((padId) => {
+    if (tapGlowTimerRef.current) {
+      window.clearTimeout(tapGlowTimerRef.current);
+      tapGlowTimerRef.current = null;
+    }
+    setActivePad(padId);
+    setPulseTick((t) => t + 1);
+    tapGlowTimerRef.current = window.setTimeout(() => {
+      setActivePad((curr) => (curr === padId ? null : curr));
+      tapGlowTimerRef.current = null;
+    }, 200);
+  }, []);
+
   const playSequence = useCallback(
     (seq, targetMode = mode) => {
       clearScheduledTimers();
@@ -97,12 +135,14 @@ export function GameMemoryPulsePage() {
       setInputIndex(0);
       setMissedPad(null);
       setExpectedPad(null);
+      setBoardShake(false);
       setStatusMessage(`Listen & watch (${seq.length} ${seq.length === 1 ? 'note' : 'notes'})…`);
 
       seq.forEach((padId, stepIdx) => {
         const startAt = 260 + stepIdx * cfg.stepIntervalMs;
         scheduleTimer(() => {
           setActivePad(padId);
+          setPulseTick((t) => t + 1);
           playNoteSound(padId);
         }, startAt);
 
@@ -127,6 +167,7 @@ export function GameMemoryPulsePage() {
       clearScheduledTimers();
       playClickSound();
       const initialSeq = createSequence(1);
+      const isRestart = phase !== 'idle';
       setSequence(initialSeq);
       setInputIndex(0);
       setLevel(1);
@@ -135,10 +176,14 @@ export function GameMemoryPulsePage() {
       setIsNewBest(false);
       setMissedPad(null);
       setExpectedPad(null);
-      trackEvent('game_started', { game: 'memory_pulse', mode: targetMode });
+      setBoardHalo(false);
+      setBoardShake(false);
+      setLevelUpBurst({ tick: 0, points: 0 });
+      runStartRef.current = Date.now();
+      trackGameStarted({ gameId: 'memory-pulse', mode: targetMode, restart: isRestart });
       playSequence(initialSeq, targetMode);
     },
-    [clearScheduledTimers, mode, playSequence]
+    [clearScheduledTimers, mode, phase, playSequence]
   );
 
   const handleModeSwitch = useCallback(
@@ -158,6 +203,9 @@ export function GameMemoryPulsePage() {
       setExpectedPad(null);
       setSecondChanceUsed(false);
       setIsNewBest(false);
+      setBoardHalo(false);
+      setBoardShake(false);
+      setLevelUpBurst({ tick: 0, points: 0 });
       setStatusMessage(`${PULSE_MODES[nextMode].description}. Tap Start Pulse when ready.`);
     },
     [clearScheduledTimers, mode, phase]
@@ -168,13 +216,12 @@ export function GameMemoryPulsePage() {
       if (phase === 'showing' || phase === 'gameover') return;
 
       playNoteSound(padId);
-      setActivePad(padId);
-      scheduleTimer(() => {
-        setActivePad((curr) => (curr === padId ? null : curr));
-      }, 200);
+      flashTapPad(padId);
 
       if (phase === 'idle') {
-        setStatusMessage(`Previewing ${PAD_COLORS[padId]?.name} (${PAD_COLORS[padId]?.note}) — tap Start Pulse to play.`);
+        setStatusMessage(
+          `Previewing ${PAD_COLORS[padId]?.name} (${PAD_COLORS[padId]?.note}) — tap Start Pulse to play.`
+        );
         return;
       }
 
@@ -184,45 +231,85 @@ export function GameMemoryPulsePage() {
         playLossSound();
         setMissedPad(padId);
         setExpectedPad(evalRes.expectedPad);
+        setBoardShake(true);
         setPhase('gameover');
         phaseRef.current = 'gameover';
+
+        const completedLevels = computeCompletedLevels(level);
         setStatusMessage(
-          `Missed on Level ${level} — expected ${PAD_COLORS[evalRes.expectedPad]?.name || 'pad'}.`
+          completedLevels > 0
+            ? `Missed on Level ${level} (${completedLevels} cleared) — expected ${PAD_COLORS[evalRes.expectedPad]?.name || 'pad'}.`
+            : `Missed on Level 1 (0 completed) — expected ${PAD_COLORS[evalRes.expectedPad]?.name || 'pad'}.`
         );
 
         unlockActionAds({ trigger: 'memory_pulse_over' });
         requestInterRunBreak();
 
-        const rec = recordGameResult({
-          gameId: 'memory-pulse',
-          score: level,
-          label: `Lvl ${level}`,
-          xpEarned: 15,
-        });
-        if (level > bestLevel || rec?.isNewBest) {
-          const nextBest = Math.max(bestLevel, level);
-          setBestLevel(nextBest);
-          persistBestLevel(nextBest);
-          if (rec?.isNewBest || level > bestLevel) {
+        let finalNewBest = isNewBest;
+        if (completedLevels > 0) {
+          const rec = recordGameResult({
+            gameId: 'memory-pulse',
+            score: completedLevels,
+            label: `Lvl ${completedLevels}`,
+            xpEarned: 15,
+            incrementSession: true,
+          });
+          if (completedLevels > bestLevel || rec?.isNewBest) {
+            const nextBest = Math.max(bestLevel, completedLevels);
+            setBestLevel(nextBest);
+            persistBestLevel(nextBest);
             setIsNewBest(true);
+            finalNewBest = true;
+            setBurstVariant('milestone');
+            setBurstTick((t) => t + 1);
           }
         }
-        trackEvent('game_completed', {
-          game: 'memory_pulse',
+
+        const durationSec = Math.max(1, Math.round((Date.now() - runStartRef.current) / 1000));
+        trackGameCompleted({
+          gameId: 'memory-pulse',
           mode,
-          level,
           score,
+          durationSec,
+          level: completedLevels,
+          won: completedLevels > 0,
+          isNewBest: Boolean(finalNewBest && completedLevels > 0),
         });
         return;
       }
 
       if (evalRes.completed) {
-        const nextScore = computePulseScore(level, mode);
-        const nextLevel = level + 1;
+        const clearedLevel = level;
+        const nextScore = computePulseScore(clearedLevel, mode);
+        const pointsDelta = Math.max(0, nextScore - score);
+        const nextLevel = clearedLevel + 1;
+
         setScore(nextScore);
-        if (level > bestLevel) {
-          setBestLevel(level);
-          persistBestLevel(level);
+        setLevelUpBurst((prev) => ({ tick: prev.tick + 1, points: pointsDelta }));
+        setBoardHalo(true);
+        scheduleTimer(() => setBoardHalo(false), 620);
+
+        if (clearedLevel > bestLevel) {
+          const hadPriorBest = bestLevel > 0;
+          setBestLevel(clearedLevel);
+          persistBestLevel(clearedLevel);
+          setIsNewBest(true);
+          recordGameResult({
+            gameId: 'memory-pulse',
+            score: clearedLevel,
+            label: `Lvl ${clearedLevel}`,
+            xpEarned: 0,
+            incrementSession: false,
+          });
+          if (hadPriorBest) {
+            setBurstVariant('combo');
+            setBurstTick((t) => t + 1);
+          }
+        }
+
+        if (clearedLevel > 0 && clearedLevel % 3 === 0) {
+          setBurstVariant('milestone');
+          setBurstTick((t) => t + 1);
         }
 
         const nextSeq = extendSequence(sequence);
@@ -232,7 +319,7 @@ export function GameMemoryPulsePage() {
         setPhase('showing');
         phaseRef.current = 'showing';
         setStatusMessage(`Clean! Advancing to Level ${nextLevel}…`);
-        playWinSound(Math.min(level, 6));
+        playWinSound(Math.min(clearedLevel, 6));
 
         scheduleTimer(() => {
           playSequence(nextSeq, mode);
@@ -241,7 +328,20 @@ export function GameMemoryPulsePage() {
         setInputIndex(evalRes.nextIndex);
       }
     },
-    [bestLevel, clearScheduledTimers, inputIndex, level, mode, phase, playSequence, scheduleTimer, score, sequence]
+    [
+      bestLevel,
+      clearScheduledTimers,
+      flashTapPad,
+      inputIndex,
+      isNewBest,
+      level,
+      mode,
+      phase,
+      playSequence,
+      scheduleTimer,
+      score,
+      sequence,
+    ]
   );
 
   tapHandlerRef.current = handlePadTap;
@@ -290,20 +390,26 @@ export function GameMemoryPulsePage() {
       setSecondChanceUsed(true);
       setMissedPad(null);
       setExpectedPad(null);
+      setBoardShake(false);
       trackEvent('memory_pulse_second_chance', { level, mode });
       playSequence(sequence, mode);
     }
   }, [level, mode, phase, playSequence, rewarded, secondChanceUsed, sequence]);
 
+  const completedLevels = computeCompletedLevels(level);
+
   return (
     <AppShell
       routeKey="game-memory-pulse"
       contentGroup="study_break_memory_pulse"
+      gameId="memory-pulse"
       auth={auth}
       showVaultRail={false}
       localSessionStats={{ score, streak: level }}
     >
-      <section className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
+      <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
+        <CelebrationBurst trigger={burstTick} variant={burstVariant} />
+
         {/* Header + HUD */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-paper-border dark:border-graphite-border">
           <div>
@@ -326,14 +432,28 @@ export function GameMemoryPulsePage() {
               <div className="font-mono text-sm font-bold tabular-nums">{level}</div>
             </div>
 
-            <div
-              data-testid="pulse-score-badge"
-              className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
-            >
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
-                Score
+            <div className="relative">
+              <div
+                key={`pulse-score-${levelUpBurst.tick}`}
+                data-testid="pulse-score-badge"
+                className={`rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center ${
+                  levelUpBurst.tick > 0 ? 'sb-score-bump' : ''
+                }`}
+              >
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
+                  Score
+                </div>
+                <div className="font-mono text-sm font-bold tabular-nums">{score}</div>
               </div>
-              <div className="font-mono text-sm font-bold tabular-nums">{score}</div>
+              {levelUpBurst.tick > 0 && (
+                <span
+                  key={`lvl-up-${levelUpBurst.tick}`}
+                  data-testid="pulse-levelup-burst"
+                  className="pointer-events-none absolute -top-3.5 right-0 whitespace-nowrap rounded-full bg-emerald-600 px-2 py-0.5 font-mono text-[10px] font-bold text-white shadow-sm sb-float-delta"
+                >
+                  LEVEL UP! +{levelUpBurst.points}
+                </span>
+              )}
             </div>
 
             <div
@@ -451,7 +571,9 @@ export function GameMemoryPulsePage() {
         <div className="mx-auto w-full max-w-[360px]">
           <div
             data-testid="pulse-pad-grid"
-            className="grid grid-cols-3 gap-2.5 sm:gap-3"
+            className={`grid grid-cols-3 gap-2.5 sm:gap-3 rounded-2xl p-1.5 transition-shadow ${
+              boardHalo ? 'ct-win-stage-glow ring-2 ring-emerald-500/45' : ''
+            } ${boardShake ? 'ct-loss-shake' : ''}`}
           >
             {PAD_COLORS.map((pad) => {
               const isLit = activePad === pad.id;
@@ -465,9 +587,9 @@ export function GameMemoryPulsePage() {
                   onClick={() => handlePadTap(pad.id)}
                   data-testid={`pulse-pad-${pad.id}`}
                   aria-label={`${pad.name} pad ${pad.note}, key ${pad.keyHint}`}
-                  className={`relative aspect-square rounded-2xl border-2 p-2.5 flex flex-col justify-between items-start text-left transition-all duration-150 disabled:cursor-default ${
+                  className={`relative overflow-hidden aspect-square rounded-2xl border-2 p-2.5 flex flex-col justify-between items-start text-left transition-all duration-150 disabled:cursor-default ${
                     isLit
-                      ? `${pad.activeBg} border-white text-white scale-[0.97] shadow-lg sb-pad-pulse`
+                      ? `${pad.activeBg} border-white text-white scale-[0.97] shadow-lg`
                       : isMiss
                         ? 'bg-pigment-red/25 border-pigment-red text-paper-ink dark:text-graphite-ink'
                         : isExpected
@@ -475,7 +597,14 @@ export function GameMemoryPulsePage() {
                           : `${pad.softBg} ${pad.border} text-paper-ink dark:text-graphite-ink hover:brightness-105 active:scale-[0.97]`
                   }`}
                 >
-                  <div className="w-full flex items-center justify-between">
+                  {isLit && (
+                    <span
+                      key={`pulse-${pad.id}-${pulseTick}`}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-2xl border-2 border-white/80 sb-pad-pulse sb-ripple-ring"
+                    />
+                  )}
+                  <div className="relative z-10 w-full flex items-center justify-between">
                     <span
                       className={`h-2.5 w-2.5 rounded-full ${isLit ? 'bg-white' : ''}`}
                       style={isLit ? undefined : { backgroundColor: pad.hex }}
@@ -485,7 +614,7 @@ export function GameMemoryPulsePage() {
                       {pad.keyHint}
                     </kbd>
                   </div>
-                  <div>
+                  <div className="relative z-10">
                     <div className="font-display text-xs sm:text-sm font-bold leading-tight">
                       {pad.name}
                     </div>
@@ -506,9 +635,11 @@ export function GameMemoryPulsePage() {
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-display text-base font-bold text-paper-ink dark:text-graphite-ink">
-                  Pulse Ended at Level {level}
+                  {completedLevels > 0
+                    ? `Cleared ${completedLevels} ${completedLevels === 1 ? 'Level' : 'Levels'} (Missed Lvl ${level})`
+                    : 'Missed at Level 1 (0 completed)'}
                 </span>
-                {isNewBest && (
+                {isNewBest && completedLevels > 0 && (
                   <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
                     NEW BEST
                   </span>
@@ -555,30 +686,21 @@ export function GameMemoryPulsePage() {
             Take another Study Break:
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
-            <a
-              href="/color-tile/"
-              className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-medium hover:border-paper-ink/40"
-            >
-              Color Tile 3D
-            </a>
-            <a
-              href="/games/2048/"
-              className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-medium hover:border-paper-ink/40"
-            >
-              2048 Chill
-            </a>
-            <a
-              href="/games/tile-match/"
-              className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-medium hover:border-paper-ink/40"
-            >
-              Tile Match
-            </a>
-            <a
-              href="/games/reaction-tap/"
-              className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-medium hover:border-paper-ink/40"
-            >
-              Reaction Tap
-            </a>
+            {CROSS_GAMES.map((g) => (
+              <a
+                key={g.id}
+                href={g.href}
+                onClick={() =>
+                  trackUsageAction('cross_game_clicked', {
+                    from_game: 'memory_pulse',
+                    to_game: g.id,
+                  })
+                }
+                className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-medium hover:border-paper-ink/40"
+              >
+                {g.label}
+              </a>
+            ))}
           </div>
         </div>
       </section>

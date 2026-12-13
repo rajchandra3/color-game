@@ -2,12 +2,20 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Flame, Maximize2, Play, RotateCcw, Timer, Trophy, Zap } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
+import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useSwipeNextRound } from '../hooks/useSwipeNextRound.js';
 import { useTilePress } from '../hooks/useTilePress.js';
 import { unlockActionAds } from '../services/adsManager.js';
-import { trackCgpaFunnelEngaged, trackCgpaFunnelFirstRound, trackEvent } from '../services/analytics.js';
+import {
+  trackCgpaFunnelEngaged,
+  trackCgpaFunnelFirstRound,
+  trackEvent,
+  trackGameCompleted,
+  trackGameStarted,
+  trackUsageAction,
+} from '../services/analytics.js';
 import { isForbiddenRoundError, startColorTileRound, submitColorTileGuess, claimColorTileReward } from '../services/api.js';
 import { claimLocalReward, generateLocalRound, submitLocalGuess } from '../services/colorEngine.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
@@ -41,6 +49,8 @@ export function BlitzPage() {
     () => readStudyBreakProfile()?.bestScores?.['color-tile']?.score || 0
   );
   const [isNewBest, setIsNewBest] = useState(false);
+  const [burstTick, setBurstTick] = useState(0);
+  const [burstVariant, setBurstVariant] = useState('win');
   const summaryRecordedRef = useRef(false);
 
   const { pressedTileId, triggerTilePress } = useTilePress();
@@ -119,6 +129,7 @@ export function BlitzPage() {
     setPhase('playing');
     phaseRef.current = 'playing';
     trackEvent('blitz_started', { duration_sec: BLITZ_DURATION_SEC });
+    trackGameStarted({ gameId: 'color-tile', mode: 'blitz', restart: roundsPlayed > 0 });
     await dealNextRound(0);
   };
 
@@ -203,7 +214,19 @@ export function BlitzPage() {
         }
         if (res?.isNewBest && score > 0) {
           setIsNewBest(true);
+          setBurstVariant('win');
+          setBurstTick((t) => t + 1);
         }
+        trackGameCompleted({
+          gameId: 'color-tile',
+          mode: 'blitz',
+          score,
+          durationSec: BLITZ_DURATION_SEC,
+          moves: roundsPlayed,
+          won: roundsWon > 0,
+          isNewBest: Boolean(res?.isNewBest && score > 0),
+          extra: { rounds_won: roundsWon, best_streak: bestStreak },
+        });
       }
       trackEvent('blitz_completed', {
         score,
@@ -241,6 +264,10 @@ export function BlitzPage() {
         const nextStreak = streak + 1;
         playWinSound(nextStreak);
         recordLocalBestStreak(nextStreak);
+        if (nextStreak === 3 || nextStreak === 5 || nextStreak === 10) {
+          setBurstVariant('combo');
+          setBurstTick((t) => t + 1);
+        }
         setDoublePointsActive(false);
         if (outcomeTimerRef.current) clearTimeout(outcomeTimerRef.current);
         setSelectedTileId(tileId);
@@ -304,10 +331,12 @@ export function BlitzPage() {
     <AppShell
       routeKey="blitz"
       contentGroup="color_tile_blitz"
+      gameId="color-tile"
       auth={auth}
       localSessionStats={{ score, streak: bestStreak }}
     >
-      <section className="space-y-3 sm:space-y-4">
+      <section className="relative space-y-3 sm:space-y-4">
+        <CelebrationBurst trigger={burstTick} variant={burstVariant} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="hidden sm:block">
             <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
@@ -524,15 +553,24 @@ export function BlitzPage() {
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {[
-                  { href: '/color-tile/', label: 'Color Tile 3D' },
-                  { href: '/games/2048/', label: '2048 Chill' },
-                  { href: '/games/memory-pulse/', label: 'Memory Pulse' },
-                  { href: '/games/tile-match/', label: 'Tile Match' },
-                  { href: '/games/reaction-tap/', label: 'Reaction Tap' },
+                  { href: '/color-tile/', id: 'color_tile', label: 'Color Tile 3D' },
+                  { href: '/games/2048/', id: '2048', label: '2048 Chill' },
+                  { href: '/games/block-fit/', id: 'block_fit', label: 'Block Fit' },
+                  { href: '/games/word-sprint/', id: 'word_sprint', label: 'Word Sprint' },
+                  { href: '/games/memory-pulse/', id: 'memory_pulse', label: 'Memory Pulse' },
+                  { href: '/games/tile-match/', id: 'tile_match', label: 'Tile Match' },
+                  { href: '/games/reaction-tap/', id: 'reaction_tap', label: 'Reaction Tap' },
+                  { href: '/games/snake-zen/', id: 'snake_zen', label: 'Snake Zen' },
                 ].map((g) => (
                   <a
                     key={g.href}
                     href={g.href}
+                    onClick={() =>
+                      trackUsageAction('cross_game_clicked', {
+                        from_game: 'color_tile_blitz',
+                        to_game: g.id,
+                      })
+                    }
                     className="inline-flex min-h-[34px] items-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
                   >
                     {g.label}

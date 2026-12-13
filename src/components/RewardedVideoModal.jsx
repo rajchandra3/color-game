@@ -53,6 +53,18 @@ const PLACEMENT_COPY = {
     title: 'Watch Showcase for 2s Board Peek',
     rewardLabel: 'Activate 2s Peek',
   },
+  refresh_tray: {
+    title: 'Watch Showcase to Refresh Block Tray',
+    rewardLabel: 'Refresh Tray Now',
+  },
+  word_hint: {
+    title: 'Watch Showcase to Reveal 1 Letter',
+    rewardLabel: 'Reveal 1 Letter',
+  },
+  snake_revive: {
+    title: 'Watch Showcase to Revive Snake Run',
+    rewardLabel: 'Revive Snake',
+  },
 };
 
 const STUDIO_REEL_APPS = FIRST_PARTY_PROMOS.slice(0, 5);

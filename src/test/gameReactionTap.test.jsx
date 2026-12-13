@@ -36,12 +36,20 @@ vi.mock('../services/analytics.js', async (importOriginal) => {
     ...actual,
     initAnalytics: vi.fn(),
     startSessionMilestones: vi.fn(() => () => {}),
+    startGameUsageTracker: vi.fn(() => () => {}),
     trackEvent: vi.fn(),
+    trackGameStarted: vi.fn(),
+    trackGameCompleted: vi.fn(),
+    trackUsageAction: vi.fn(),
   };
 });
 
 import { unlockActionAds } from '../services/adsManager.js';
-import { trackEvent } from '../services/analytics.js';
+import {
+  trackGameCompleted,
+  trackGameStarted,
+  trackUsageAction,
+} from '../services/analytics.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 
 beforeEach(() => {
@@ -90,23 +98,40 @@ describe('reactionTapEngine', () => {
 });
 
 describe('GameReactionTapPage', () => {
-  it('runs Green Light Reflex 5-round flow including anti-false-start and summary', async () => {
+  it('runs Green Light Reflex 5-round flow with glow, speed comparison bar, CelebrationBurst, and GA4', async () => {
     vi.useFakeTimers();
-    vi.spyOn(Math, 'random').mockReturnValue(0.5); // deterministic 2500ms delay
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
 
     render(<GameReactionTapPage />);
     const pad = screen.getByTestId('reflex-pad');
     expect(pad).toHaveAttribute('data-phase', 'idle');
 
-    // Start via Spacebar
+    // Cross-game links include new v3.1.0 games
+    const wordSprintLink = screen.getByRole('link', { name: 'Word Sprint' });
+    expect(wordSprintLink).toHaveAttribute('href', '/games/word-sprint/');
+    expect(screen.getByRole('link', { name: 'Block Fit' })).toHaveAttribute('href', '/games/block-fit/');
+    expect(screen.getByRole('link', { name: 'Snake Zen' })).toHaveAttribute('href', '/games/snake-zen/');
+    fireEvent.click(wordSprintLink);
+    expect(trackUsageAction).toHaveBeenCalledWith('cross_game_clicked', {
+      from_game: 'reaction_tap',
+      to_game: 'word-sprint',
+    });
+
+    // Start via Spacebar -> waiting breathing glow
     fireEvent.keyDown(window, { code: 'Space', key: ' ' });
     expect(screen.getByTestId('reflex-pad')).toHaveAttribute('data-phase', 'waiting');
-    expect(trackEvent).toHaveBeenCalledWith('game_started', { game_id: 'reaction-tap', mode: 'reflex' });
+    expect(screen.getByTestId('reflex-pad')).toHaveClass('sb-pad-pulse');
+    expect(trackGameStarted).toHaveBeenCalledWith({
+      gameId: 'reaction-tap',
+      mode: 'reflex',
+      restart: false,
+    });
 
-    // False start tap while waiting
+    // False start tap while waiting -> ct-loss-shake
     fireEvent.click(screen.getByTestId('reflex-pad'));
     expect(screen.getByTestId('reflex-pad')).toHaveAttribute('data-phase', 'false_start');
+    expect(screen.getByTestId('reflex-pad')).toHaveClass('ct-loss-shake');
     expect(screen.getByTestId('reflex-pad')).toHaveTextContent('Too early!');
 
     // Retry waiting
@@ -119,6 +144,7 @@ describe('GameReactionTapPage', () => {
         vi.advanceTimersByTime(2500);
       });
       expect(screen.getByTestId('reflex-pad')).toHaveAttribute('data-phase', 'ready');
+      expect(screen.getByTestId('reflex-pad')).toHaveClass('sb-tile-pop');
       expect(screen.getByTestId('reflex-pad')).toHaveTextContent('TAP NOW!');
 
       await act(async () => {
@@ -134,23 +160,35 @@ describe('GameReactionTapPage', () => {
 
     expect(screen.getByTestId('reflex-summary')).toBeInTheDocument();
     expect(screen.getByTestId('reflex-rank-badge')).toHaveTextContent('Lightning');
+    expect(screen.getByTestId('reflex-speed-bar')).toHaveTextContent('<200ms Lightning');
+    expect(screen.getByTestId('reflex-speed-bar')).toHaveTextContent('250ms Avg');
     expect(screen.getByTestId('reflex-new-best')).toBeInTheDocument();
+    expect(screen.getByTestId('celebration-burst')).toBeInTheDocument();
     expect(unlockActionAds).toHaveBeenCalledWith({ trigger: 'reaction_tap_over' });
     expect(requestInterRunBreak).toHaveBeenCalledTimes(1);
-    expect(trackEvent).toHaveBeenCalledWith(
-      'game_completed',
-      expect.objectContaining({ game_id: 'reaction-tap', mode: 'reflex' })
+    expect(trackGameCompleted).toHaveBeenCalledWith(
+      expect.objectContaining({
+        gameId: 'reaction-tap',
+        mode: 'reflex',
+        won: true,
+        isNewBest: true,
+      })
     );
 
     // Restart from summary via Spacebar, then switch to Pulse and back to Reflex
     fireEvent.keyDown(window, { code: 'Space', key: ' ' });
     expect(screen.getByTestId('reflex-pad')).toHaveAttribute('data-phase', 'waiting');
+    expect(trackGameStarted).toHaveBeenCalledWith({
+      gameId: 'reaction-tap',
+      mode: 'reflex',
+      restart: true,
+    });
     fireEvent.click(screen.getByTestId('mode-tab-pulse'));
     fireEvent.click(screen.getByTestId('mode-tab-reflex'));
     expect(screen.getByTestId('reflex-pad')).toHaveAttribute('data-phase', 'idle');
   });
 
-  it('toggles to Pulse Ring mode, scores PERFECT hits, and handles miss + instant restart', async () => {
+  it('toggles to Pulse Ring, displays dynamic combo awardedPoints, shockwave ring, and restart', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
 
@@ -163,33 +201,65 @@ describe('GameReactionTapPage', () => {
     // Start Pulse Ring
     fireEvent.click(screen.getByTestId('pulse-tap-pad'));
     expect(screen.getByTestId('pulse-tap-pad')).toHaveAttribute('data-phase', 'playing');
-    expect(trackEvent).toHaveBeenCalledWith('game_started', { game_id: 'reaction-tap', mode: 'pulse' });
+    expect(trackGameStarted).toHaveBeenCalledWith({
+      gameId: 'reaction-tap',
+      mode: 'pulse',
+      restart: false,
+    });
 
-    // Advance ~1120ms via 16ms rAF ticks so radius shrinks from 1.0 to ~0.50 (sweet spot)
+    // Hit #1 (streak 1 -> +100): ~70 ticks -> r ~0.50 (perfect)
     for (let i = 0; i < 70; i += 1) {
       await act(async () => {
         vi.advanceTimersByTime(16);
       });
     }
-
-    // Tap inside sweet spot
     fireEvent.keyDown(window, { code: 'Space', key: ' ' });
     expect(screen.getByTestId('pulse-streak-hud')).toHaveTextContent('1x');
-    expect(screen.getByTestId('pulse-feedback')).toHaveTextContent(/PERFECT! \+100|GOOD! \+50/);
+    expect(screen.getByTestId('pulse-feedback')).toHaveTextContent('PERFECT! +100');
+    expect(screen.getByTestId('pulse-float-delta')).toHaveTextContent('+100');
+    expect(screen.getByTestId('pulse-shockwave-ring')).toBeInTheDocument();
 
-    // Now tap immediately at r=1.0 -> miss -> gameover
+    // Hit #2 (streak 2, comboBonus = +10, speed = 0.472 -> ~66 ticks -> r ~0.50 -> PERFECT! +110)
+    for (let i = 0; i < 66; i += 1) {
+      await act(async () => {
+        vi.advanceTimersByTime(16);
+      });
+    }
+    fireEvent.keyDown(window, { code: 'Space', key: ' ' });
+    expect(screen.getByTestId('pulse-streak-hud')).toHaveTextContent('2x');
+    expect(screen.getByTestId('pulse-feedback')).toHaveTextContent('PERFECT! +110');
+    expect(screen.getByTestId('pulse-float-delta')).toHaveTextContent('+110');
+    expect(screen.getByTestId('pulse-score-hud')).toHaveTextContent('210');
+
+    // Let hitPopup timer expire cleanly
+    await act(async () => {
+      vi.advanceTimersByTime(800);
+    });
+
+    // Now tap immediately at r > 0.58 -> miss -> gameover
     fireEvent.click(screen.getByTestId('pulse-tap-pad'));
     expect(screen.getByTestId('pulse-tap-pad')).toHaveAttribute('data-phase', 'gameover');
+    expect(screen.getByTestId('celebration-burst')).toBeInTheDocument();
     expect(unlockActionAds).toHaveBeenCalledWith({ trigger: 'reaction_tap_over' });
     expect(requestInterRunBreak).toHaveBeenCalled();
-    expect(trackEvent).toHaveBeenCalledWith(
-      'game_completed',
-      expect.objectContaining({ game_id: 'reaction-tap', mode: 'pulse' })
+    expect(trackGameCompleted).toHaveBeenCalledWith(
+      expect.objectContaining({
+        gameId: 'reaction-tap',
+        mode: 'pulse',
+        score: 210,
+        won: true,
+        isNewBest: true,
+      })
     );
 
     // Instant 1-tap restart
     fireEvent.click(screen.getByTestId('pulse-restart-btn'));
     expect(screen.getByTestId('pulse-tap-pad')).toHaveAttribute('data-phase', 'playing');
+    expect(trackGameStarted).toHaveBeenCalledWith({
+      gameId: 'reaction-tap',
+      mode: 'pulse',
+      restart: true,
+    });
   });
 
   it('ends Pulse Ring run when ring shrinks past target zone without tap', async () => {
@@ -199,7 +269,6 @@ describe('GameReactionTapPage', () => {
     render(<GameReactionTapPage initialMode="pulse" />);
     fireEvent.click(screen.getByTestId('pulse-tap-pad'));
 
-    // Let ring shrink all the way past 0.30 (~1.7s)
     for (let i = 0; i < 110; i += 1) {
       await act(async () => {
         vi.advanceTimersByTime(16);

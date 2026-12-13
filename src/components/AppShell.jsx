@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  ChevronDown,
   Flame,
   Gamepad2,
   Gift,
@@ -17,7 +18,13 @@ import {
 import { useAutoNext } from '../hooks/useAutoNext.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { AD_SLOTS, initAds } from '../services/adsManager.js';
-import { initAnalytics, startSessionMilestones, trackEvent } from '../services/analytics.js';
+import {
+  initAnalytics,
+  startGameUsageTracker,
+  startSessionMilestones,
+  trackEvent,
+  trackUsageAction,
+} from '../services/analytics.js';
 import { configureH5Ads, initH5AdsPlacement } from '../services/h5Ads.js';
 import { PERSONAL_PROMOS_ENABLED } from '../services/promos.js';
 import { loadVault, readLocalVault } from '../services/rewardsVault.js';
@@ -34,15 +41,41 @@ import { PromoCard } from './PromoCard.jsx';
 import { StudyBreakLogo } from './StudyBreakLogo.jsx';
 import { StudioDrawer } from './StudioDrawer.jsx';
 
-const NAV_ITEMS = [
+const PRIMARY_NAV_ITEMS = [
   { href: '/', key: 'hub', label: 'Games' },
   { href: '/color-tile/', key: 'classic', label: 'Color Tile' },
   { href: '/daily/', key: 'daily', label: 'Daily' },
-  { href: '/blitz/', key: 'blitz', label: 'Blitz' },
   { href: '/games/2048/', key: 'game-2048', label: '2048' },
-  { href: '/games/memory-pulse/', key: 'game-memory-pulse', label: 'Pulse' },
-  { href: '/games/tile-match/', key: 'game-tile-match', label: 'Match' },
-  { href: '/games/reaction-tap/', key: 'game-reaction-tap', label: 'Reflex' },
+  { href: '/games/block-fit/', key: 'game-block-fit', label: 'Blocks' },
+  { href: '/games/word-sprint/', key: 'game-word-sprint', label: 'Words' },
+];
+
+const MORE_NAV_ITEMS = [
+  { href: '/blitz/', key: 'blitz', label: 'Blitz 60s', tag: '60s' },
+  { href: '/games/memory-pulse/', key: 'game-memory-pulse', label: 'Memory Pulse', tag: 'Zen' },
+  { href: '/games/tile-match/', key: 'game-tile-match', label: 'Tile Match', tag: 'Zen' },
+  { href: '/games/reaction-tap/', key: 'game-reaction-tap', label: 'Reaction Tap', tag: 'Reflex' },
+  { href: '/games/snake-zen/', key: 'game-snake-zen', label: 'Snake Zen', tag: 'Reflex' },
+  { href: '/leaderboard/', key: 'leaderboard', label: 'Leaderboard', tag: 'Ranks' },
+  { href: '/how-to-play/', key: 'how-to-play', label: 'Color Lab', tag: 'Lab' },
+];
+
+const MORE_NAV_KEYS = new Set(MORE_NAV_ITEMS.map((item) => item.key));
+
+const MOBILE_ALL_GAMES = [
+  { href: '/', key: 'hub', label: 'All Games' },
+  { href: '/color-tile/', key: 'classic', label: 'Color Tile' },
+  { href: '/daily/', key: 'daily', label: 'Daily 5' },
+  { href: '/blitz/', key: 'blitz', label: 'Blitz 60s' },
+  { href: '/games/2048/', key: 'game-2048', label: '2048 Chill' },
+  { href: '/games/block-fit/', key: 'game-block-fit', label: 'Block Fit' },
+  { href: '/games/word-sprint/', key: 'game-word-sprint', label: 'Word Sprint' },
+  { href: '/games/memory-pulse/', key: 'game-memory-pulse', label: 'Memory Pulse' },
+  { href: '/games/tile-match/', key: 'game-tile-match', label: 'Tile Match' },
+  { href: '/games/reaction-tap/', key: 'game-reaction-tap', label: 'Reaction Tap' },
+  { href: '/games/snake-zen/', key: 'game-snake-zen', label: 'Snake Zen' },
+  { href: '/leaderboard/', key: 'leaderboard', label: 'Leaderboard' },
+  { href: '/how-to-play/', key: 'how-to-play', label: 'Color Lab' },
 ];
 
 const QUICK_SWITCH_GAMES = [
@@ -50,9 +83,12 @@ const QUICK_SWITCH_GAMES = [
   { href: '/daily/', key: 'daily', label: 'Daily 5', tag: 'Daily', dot: '#10B981' },
   { href: '/blitz/', key: 'blitz', label: 'Blitz 60s', tag: '60s', dot: '#F97316' },
   { href: '/games/2048/', key: 'game-2048', label: '2048 Chill', tag: 'Puzzle', dot: '#F59E0B' },
+  { href: '/games/block-fit/', key: 'game-block-fit', label: 'Block Fit', tag: 'Puzzle', dot: '#0D9488' },
+  { href: '/games/word-sprint/', key: 'game-word-sprint', label: 'Word Sprint', tag: 'Words', dot: '#10B981' },
   { href: '/games/memory-pulse/', key: 'game-memory-pulse', label: 'Memory Pulse', tag: 'Zen', dot: '#2F9E66' },
   { href: '/games/tile-match/', key: 'game-tile-match', label: 'Tile Match', tag: 'Zen', dot: '#2563EB' },
   { href: '/games/reaction-tap/', key: 'game-reaction-tap', label: 'Reaction Tap', tag: 'Reflex', dot: '#8B5CF6' },
+  { href: '/games/snake-zen/', key: 'game-snake-zen', label: 'Snake Zen', tag: 'Reflex', dot: '#16A34A' },
 ];
 
 const COLOR_TILE_ROUTES = new Set(['classic', 'daily', 'blitz', 'leaderboard', 'how-to-play']);
@@ -103,6 +139,12 @@ function QuickSwitchGamesCard({ activeRouteKey, profile }) {
               key={game.key}
               href={game.href}
               aria-current={isCurrent ? 'page' : undefined}
+              onClick={() =>
+                trackUsageAction('quick_switch_game', {
+                  target_key: game.key,
+                  from_route: activeRouteKey,
+                })
+              }
               className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
                 isCurrent
                   ? 'border-paper-ink/40 bg-paper-ink text-paper-card dark:border-graphite-ink/40 dark:bg-graphite-ink dark:text-graphite-bg'
@@ -137,6 +179,7 @@ function QuickSwitchGamesCard({ activeRouteKey, profile }) {
 export function AppShell({
   routeKey = 'classic',
   contentGroup = 'color_tile_classic',
+  gameId = '',
   auth,
   localSessionStats,
   showVaultRail,
@@ -148,20 +191,24 @@ export function AppShell({
   const [profileOpen, setProfileOpen] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingSource, setOnboardingSource] = useState('manual');
   const [vault, setVault] = useState(() => readLocalVault());
   const [sbProfile, setSbProfile] = useState(() => readStudyBreakProfile());
+  const moreMenuRef = useRef(null);
 
   const shouldShowVault =
     typeof showVaultRail === 'boolean' ? showVaultRail : COLOR_TILE_ROUTES.has(routeKey);
   const sbLevel = getLevelProgress(sbProfile?.xp || 0);
+  const isMoreActive = MORE_NAV_KEYS.has(routeKey);
 
   useEffect(() => {
-    initAnalytics({ contentGroup, appVersion: '3.0.0' });
+    initAnalytics({ contentGroup, appVersion: '3.1.0', gameId });
     initH5AdsPlacement();
     initAds({ trigger: 'boot' });
     const stopMilestones = startSessionMilestones();
+    const stopUsageTracker = startGameUsageTracker({ routeKey, gameId });
 
     const onVaultChange = (e) => {
       if (e?.detail) setVault(e.detail);
@@ -188,18 +235,51 @@ export function AppShell({
     }
     return () => {
       stopMilestones();
+      stopUsageTracker();
       window.removeEventListener('ct-vault-change', onVaultChange);
       window.removeEventListener(STUDY_BREAK_PROFILE_EVENT, onProfileChange);
       window.removeEventListener('ct-open-vault', onOpenVault);
       window.removeEventListener('ct-open-onboarding', onOpenOnboarding);
     };
-  }, [contentGroup, routeKey]);
+  }, [contentGroup, routeKey, gameId]);
+
+  useEffect(() => {
+    if (!moreMenuOpen) return undefined;
+    const onPointerDown = (e) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setMoreMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [moreMenuOpen]);
 
   const handleToggleMute = () => {
     const next = !muted;
     setSoundMuted(next);
     setMuted(next);
     configureH5Ads({ sound: next ? 'off' : 'on' });
+    trackUsageAction('sound_toggled', { route: routeKey, muted: next });
+  };
+
+  const handleToggleTheme = () => {
+    const nextTheme = isDark ? 'light' : 'dark';
+    toggleTheme();
+    trackUsageAction('theme_toggled', { route: routeKey, next_theme: nextTheme });
+  };
+
+  const handleOpenMobileMenu = () => {
+    setMobileMenuOpen(true);
+    trackUsageAction('mobile_menu_opened', { route: routeKey });
   };
 
   const handleSignIn = () => {
@@ -210,10 +290,11 @@ export function AppShell({
   return (
     <div className="min-h-dvh flex flex-col bg-paper-bg text-paper-ink dark:bg-graphite-bg dark:text-graphite-ink">
       {/* Studio Top Bar: slim 48px mobile bar [Logo | Score/Streak | Menu] + full desktop studio header */}
-      <header className="border-b border-paper-border dark:border-graphite-border bg-paper-surface/95 dark:bg-graphite-surface/95 backdrop-blur">
+      <header className="relative z-30 border-b border-paper-border dark:border-graphite-border bg-paper-surface/95 dark:bg-graphite-surface/95 backdrop-blur">
         <div className="mx-auto flex h-12 lg:h-auto max-w-[1520px] items-center justify-between gap-2 px-3 lg:py-2.5 sm:px-6">
           <a
             href="/"
+            onClick={() => trackUsageAction('nav_game_clicked', { target_key: 'hub', from_route: routeKey })}
             className="flex items-center gap-2 shrink-0 whitespace-nowrap"
             aria-label="Study Break Home"
           >
@@ -247,7 +328,7 @@ export function AppShell({
 
             <button
               type="button"
-              onClick={() => setMobileMenuOpen(true)}
+              onClick={handleOpenMobileMenu}
               data-testid="mobile-menu-btn"
               aria-label="Open Studio Menu"
               aria-expanded={mobileMenuOpen}
@@ -262,14 +343,20 @@ export function AppShell({
             className="hidden lg:block min-w-0"
           >
             <ul className="flex flex-nowrap items-center gap-0.5 xl:gap-1">
-              {NAV_ITEMS.map((item) => {
+              {PRIMARY_NAV_ITEMS.map((item) => {
                 const active = item.key === routeKey;
                 return (
                   <li key={item.key} className="flex-none">
                     <a
                       href={item.href}
                       aria-current={active ? 'page' : undefined}
-                      className={`inline-flex min-h-[34px] items-center whitespace-nowrap rounded-lg px-2 xl:px-2.5 py-1.5 text-xs xl:text-sm font-medium transition-colors ${
+                      onClick={() =>
+                        trackUsageAction('nav_game_clicked', {
+                          target_key: item.key,
+                          from_route: routeKey,
+                        })
+                      }
+                      className={`inline-flex min-h-[34px] items-center whitespace-nowrap rounded-lg px-2.5 xl:px-3 py-1.5 text-xs xl:text-sm font-medium transition-colors ${
                         active
                           ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
                           : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
@@ -280,6 +367,71 @@ export function AppShell({
                   </li>
                 );
               })}
+
+              <li className="relative flex-none" ref={moreMenuRef}>
+                <button
+                  type="button"
+                  data-testid="nav-more-btn"
+                  aria-haspopup="menu"
+                  aria-expanded={moreMenuOpen}
+                  onClick={() => setMoreMenuOpen((prev) => !prev)}
+                  className={`inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-lg px-2.5 xl:px-3 py-1.5 text-xs xl:text-sm font-medium transition-colors ${
+                    isMoreActive
+                      ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
+                      : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
+                  }`}
+                >
+                  <span>More</span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform ${moreMenuOpen ? 'rotate-180' : ''}`}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                {moreMenuOpen && (
+                  <div
+                    role="menu"
+                    data-testid="nav-more-menu"
+                    aria-label="More games and studio tools"
+                    className="absolute right-0 mt-1.5 w-52 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-1.5 shadow-lg z-50"
+                  >
+                    {MORE_NAV_ITEMS.map((item) => {
+                      const active = item.key === routeKey;
+                      return (
+                        <a
+                          key={item.key}
+                          role="menuitem"
+                          href={item.href}
+                          aria-current={active ? 'page' : undefined}
+                          onClick={() => {
+                            setMoreMenuOpen(false);
+                            trackUsageAction('nav_game_clicked', {
+                              target_key: item.key,
+                              from_route: routeKey,
+                            });
+                          }}
+                          className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+                            active
+                              ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
+                              : 'text-paper-ink dark:text-graphite-ink hover:bg-paper-surface dark:hover:bg-graphite-surface'
+                          }`}
+                        >
+                          <span>{item.label}</span>
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] ${
+                              active
+                                ? 'bg-white/15 text-current'
+                                : 'bg-paper-surface dark:bg-graphite-surface text-paper-muted dark:text-graphite-muted'
+                            }`}
+                          >
+                            {item.tag}
+                          </span>
+                        </a>
+                      );
+                    })}
+                  </div>
+                )}
+              </li>
             </ul>
           </nav>
 
@@ -325,7 +477,7 @@ export function AppShell({
 
             <button
               type="button"
-              onClick={toggleTheme}
+              onClick={handleToggleTheme}
               aria-label={isDark ? 'Switch to Warm Paper light theme' : 'Switch to Graphite dark theme'}
               data-testid="theme-toggle-btn"
               className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink transition-colors"
@@ -497,7 +649,7 @@ export function AppShell({
             <a href="/color-tile/" className="hover:underline">Color Tile</a>
             <a href="/leaderboard/" className="hover:underline">Leaderboard</a>
             <a href="/how-to-play/" className="hover:underline">Color Lab</a>
-            <span>v3.0.0</span>
+            <span>v3.1.0</span>
           </div>
         </div>
       </footer>
@@ -545,13 +697,19 @@ export function AppShell({
                   All Games
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
-                  {NAV_ITEMS.map((item) => {
+                  {MOBILE_ALL_GAMES.map((item) => {
                     const active = item.key === routeKey;
                     return (
                       <a
                         key={item.key}
                         href={item.href}
-                        onClick={() => setMobileMenuOpen(false)}
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          trackUsageAction('nav_game_clicked', {
+                            target_key: item.key,
+                            from_route: routeKey,
+                          });
+                        }}
                         className={`flex min-h-[38px] items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold ${
                           active
                             ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
@@ -562,28 +720,6 @@ export function AppShell({
                       </a>
                     );
                   })}
-                  <a
-                    href="/leaderboard/"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={`flex min-h-[38px] items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold ${
-                      routeKey === 'leaderboard'
-                        ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                        : 'bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink'
-                    }`}
-                  >
-                    <span>Leaderboard</span>
-                  </a>
-                  <a
-                    href="/how-to-play/"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={`flex min-h-[38px] items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold ${
-                      routeKey === 'how-to-play'
-                        ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                        : 'bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink'
-                    }`}
-                  >
-                    <span>Color Lab</span>
-                  </a>
                 </div>
               </div>
 
@@ -708,7 +844,7 @@ export function AppShell({
                         : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink'
                     }`}
                   >
-                    <span>Auto-Next on Win (1.2s)</span>
+                    <span>Auto-Next on Win (0.95s)</span>
                     <span className="font-mono text-[11px] uppercase">{autoNext ? 'On' : 'Off'}</span>
                   </button>
                 )}
@@ -732,6 +868,10 @@ export function AppShell({
                       onClick={() => {
                         if (opt.key === 'auto') resetToAutoTheme();
                         else setThemeScheme(opt.key);
+                        trackUsageAction('theme_toggled', {
+                          route: routeKey,
+                          next_theme: opt.key,
+                        });
                       }}
                       className={`min-h-[38px] rounded-xl border px-2 py-1.5 text-xs font-semibold ${
                         opt.active

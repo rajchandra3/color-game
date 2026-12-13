@@ -1,11 +1,16 @@
-const CACHE_NAME = 'color-tile-v2.7.0';
+const CACHE_NAME = 'study-break-v3.0.0';
 
 const PRECACHE_URLS = [
   '/',
+  '/color-tile/',
   '/daily/',
   '/blitz/',
   '/leaderboard/',
   '/how-to-play/',
+  '/games/2048/',
+  '/games/memory-pulse/',
+  '/games/tile-match/',
+  '/games/reaction-tap/',
   '/manifest.json',
   '/images/favicon.png',
   '/images/icons/icon-96x96.png',
@@ -39,7 +44,11 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key.startsWith('color-tile-') && key !== CACHE_NAME)
+            .filter(
+              (key) =>
+                (key.startsWith('color-tile-') || key.startsWith('study-break-')) &&
+                key !== CACHE_NAME
+            )
             .map((key) => caches.delete(key))
         )
       )

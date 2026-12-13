@@ -1,7 +1,7 @@
 {
-  "name": "Color Tile",
-  "short_name": "Color Tile",
-  "description": "3D RGB Color Studio & Daily Color Challenge — mix Red, Green, and Blue light to match the exact target tile.",
+  "name": "Study Break",
+  "short_name": "Study Break",
+  "description": "Quick chill puzzle, zen, and reflex breaks including Color Tile 3D Studio, 2048 Chill, Memory Pulse, Tile Match, and Reaction Tap.",
   "start_url": "/?pwa_launch=homescreen",
   "scope": "/",
   "display": "standalone",
@@ -9,6 +9,19 @@
   "theme_color": "#121316",
   "orientation": "portrait-primary",
   "shortcuts": [
+    {
+      "name": "Color Tile 3D",
+      "short_name": "Color Tile",
+      "description": "Mix Red, Green, and Blue light to match the target tile",
+      "url": "/color-tile/?pwa_launch=shortcut_color_tile",
+      "icons": [
+        {
+          "src": "/images/icons/icon-96x96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
     {
       "name": "Daily Color Challenge",
       "short_name": "Daily",
@@ -23,10 +36,23 @@
       ]
     },
     {
-      "name": "60s Blitz Time Attack",
-      "short_name": "Blitz",
-      "description": "Race the 60-second clock with streak time bonuses",
-      "url": "/blitz/?pwa_launch=shortcut_blitz",
+      "name": "2048 Chill",
+      "short_name": "2048 Chill",
+      "description": "Slide and merge warm numbered tiles at your own pace",
+      "url": "/games/2048/?pwa_launch=shortcut_2048",
+      "icons": [
+        {
+          "src": "/images/icons/icon-96x96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Memory Pulse",
+      "short_name": "Memory Pulse",
+      "description": "Echo glowing pentatonic light sequences",
+      "url": "/games/memory-pulse/?pwa_launch=shortcut_memory_pulse",
       "icons": [
         {
           "src": "/images/icons/icon-96x96.png",

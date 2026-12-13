@@ -7,15 +7,16 @@ import {
   Film,
   Flame,
   Gamepad2,
+  Leaf,
   Pause,
   Play,
   RotateCcw,
-  Sparkles,
   Trophy,
   Zap,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
@@ -46,12 +47,12 @@ const BEST_SCORE_STORAGE_KEY = 'sb_snake_zen_best';
 
 const CROSS_GAMES = [
   { id: 'hub', label: 'All Games', href: '/' },
-  { id: 'color-tile', label: 'Color Tile 3D', href: '/color-tile/' },
   { id: '2048', label: '2048 Chill', href: '/games/2048/' },
-  { id: 'block-fit', label: 'Block Fit', href: '/games/block-fit/' },
   { id: 'word-sprint', label: 'Word Sprint', href: '/games/word-sprint/' },
-  { id: 'memory-pulse', label: 'Memory Pulse', href: '/games/memory-pulse/' },
+  { id: 'color-tile', label: 'Color Tile', href: '/color-tile/' },
+  { id: 'block-fit', label: 'Block Fit', href: '/games/block-fit/' },
   { id: 'tile-match', label: 'Tile Match', href: '/games/tile-match/' },
+  { id: 'memory-pulse', label: 'Memory Pulse', href: '/games/memory-pulse/' },
   { id: 'reaction-tap', label: 'Reaction Tap', href: '/games/reaction-tap/' },
 ];
 
@@ -591,7 +592,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
           {/* Header & HUD */}
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-paper-border dark:border-graphite-border">
             <div>
-              <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
+              <h1 className="font-display text-lg sm:text-xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
                 Snake Zen
               </h1>
               <p className="text-xs text-paper-muted dark:text-graphite-muted">
@@ -604,32 +605,32 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                 data-testid="snake-score-badge"
                 className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
               >
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
+                <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
                   Score
                 </div>
-                <div className="font-mono text-sm font-bold tabular-nums">{gameState.score}</div>
+                <div className="font-mono text-sm font-medium tabular-nums">{gameState.score}</div>
               </div>
 
               <div
                 data-testid="snake-apples-badge"
                 className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
               >
-                <div className="flex items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
+                <div className="flex items-center justify-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
                   <Flame className="h-3 w-3 text-rose-500" aria-hidden="true" />
                   <span>Apples</span>
                 </div>
-                <div className="font-mono text-sm font-bold tabular-nums">{gameState.applesEaten}</div>
+                <div className="font-mono text-sm font-medium tabular-nums">{gameState.applesEaten}</div>
               </div>
 
               <div
                 data-testid="snake-best-badge"
                 className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-center"
               >
-                <div className="flex items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                <div className="flex items-center justify-center gap-1 text-[11px] font-medium text-emerald-800 dark:text-emerald-300">
                   <Trophy className="h-3 w-3" aria-hidden="true" />
                   <span>Best</span>
                 </div>
-                <div className="font-mono text-sm font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+                <div className="font-mono text-sm font-medium tabular-nums text-emerald-800 dark:text-emerald-300">
                   {bestScore}
                 </div>
               </div>
@@ -662,7 +663,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                     {m.key === 'classic' ? (
                       <Zap className="h-3 w-3" aria-hidden="true" />
                     ) : (
-                      <Sparkles className="h-3 w-3" aria-hidden="true" />
+                      <Leaf className="h-3 w-3" aria-hidden="true" />
                     )}
                     <span>{m.label}</span>
                   </button>
@@ -733,20 +734,20 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                 data-testid="snake-ready-overlay"
                 className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-paper-card/75 dark:bg-graphite-card/80 backdrop-blur-[2px] p-5 text-center"
               >
-                <span className="rounded-full bg-emerald-500/15 px-3 py-1 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                <span className="rounded-full bg-emerald-500/15 px-3 py-1 font-mono text-[11px] font-medium text-emerald-800 dark:text-emerald-300">
                   {modeCfg.label} · 16×16
                 </span>
-                <h2 className="font-display text-xl font-bold text-paper-ink dark:text-graphite-ink">
-                  Ready to Glide
+                <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
+                  Ready to glide
                 </h2>
                 <p className="text-xs text-paper-muted dark:text-graphite-muted max-w-[240px]">
-                  Press Arrow / WASD, swipe, or click Start Run. Golden fruit spawns every 5 apples!
+                  Press Arrow keys or WASD, swipe, or tap Start Run. Golden fruit spawns every 5 apples.
                 </p>
                 <button
                   type="button"
                   data-testid="snake-start-btn"
                   onClick={beginFromReady}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-500 transition-colors"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-700 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors"
                 >
                   <Play className="h-4 w-4" aria-hidden="true" />
                   <span>Start Run</span>
@@ -760,7 +761,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                 data-testid="snake-paused-overlay"
                 className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-paper-card/85 dark:bg-graphite-card/88 backdrop-blur-sm p-5 text-center"
               >
-                <h2 className="font-display text-xl font-bold">Paused</h2>
+                <h2 className="font-display text-xl font-medium">Paused</h2>
                 <p className="text-xs text-paper-muted dark:text-graphite-muted">
                   Press Space, P, or Resume to continue
                 </p>
@@ -768,7 +769,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                   type="button"
                   data-testid="snake-resume-btn"
                   onClick={togglePause}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-500 transition-colors"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-700 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors"
                 >
                   <Play className="h-4 w-4" aria-hidden="true" />
                   <span>Resume</span>
@@ -785,19 +786,19 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                 {isNewBest && (
                   <span
                     data-testid="snake-new-best"
-                    className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300"
+                    className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-800 dark:text-emerald-300"
                   >
-                    NEW PERSONAL BEST
+                    New personal best
                   </span>
                 )}
-                <h2 className="font-display text-xl font-bold text-paper-ink dark:text-graphite-ink">
+                <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
                   {gameState.status === 'won'
-                    ? 'Board Cleared!'
+                    ? 'Board cleared'
                     : gameState.reason === 'wall'
-                      ? 'Wall Impact'
-                      : 'Tangled Tail'}
+                      ? 'Wall impact'
+                      : 'Tangled tail'}
                 </h2>
-                <div className="font-mono text-sm font-semibold tabular-nums text-paper-muted dark:text-graphite-muted">
+                <div className="font-mono text-sm font-medium tabular-nums text-paper-muted dark:text-graphite-muted">
                   {gameState.score} pts · {gameState.applesEaten} apples · Length {gameState.snake.length}
                 </div>
 
@@ -877,11 +878,26 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
           </div>
         </section>
 
+        <HowToPlayCard
+          storageKey="snake"
+          title="How to play"
+          goal="Guide the snake around the 16x16 board to eat red apples and golden bonus fruit without running into your own tail or the walls in Classic mode."
+          controls={[
+            { label: 'Steer', value: 'Arrow keys, WASD, swipe on the board, or tap the D-pad' },
+            { label: 'Pause or resume', value: 'Space, P, or the Pause button' },
+            { label: 'Modes', value: 'Zen Wrap edges loop around; Classic Walls add solid borders and 1.5x points' },
+          ]}
+          tips={[
+            'Every 5 apples spawns a temporary golden fruit worth extra points.',
+            'Quick two-key turns are buffered safely so you will not reverse into yourself.',
+          ]}
+        />
+
         {/* Cross-Game Quick Switch */}
         <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-paper-muted dark:text-graphite-muted">
+          <span className="inline-flex items-center gap-1.5 font-medium text-paper-muted dark:text-graphite-muted">
             <Gamepad2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Take another Study Break:</span>
+            <span>More quiet games:</span>
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
             {CROSS_GAMES.map((game) => (

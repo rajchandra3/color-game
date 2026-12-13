@@ -7,7 +7,7 @@ export function getApiBaseUrl() {
   return (import.meta.env?.VITE_API_URL || DEFAULT_API_URL).replace(/\/+$/, '');
 }
 
-export function buildLoginUrl(returnTo = typeof window !== 'undefined' ? window.location.href : 'https://color-tile.rajchandra.me/') {
+export function buildLoginUrl(returnTo = typeof window !== 'undefined' ? window.location.href : 'https://games.rajchandra.me/') {
   const url = new URL(AUTH_LOGIN_URL);
   url.searchParams.set('returnTo', returnTo);
   return url.toString();

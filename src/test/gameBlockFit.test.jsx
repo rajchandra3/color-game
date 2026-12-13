@@ -168,7 +168,7 @@ describe('GameBlockFitPage', () => {
     });
     expect(screen.getByTestId('lines-block-fit-badge')).toHaveTextContent('1');
     expect(screen.getByTestId('combo-block-fit-badge')).toHaveTextContent('x1');
-    expect(screen.getByTestId('block-fit-clear-popup')).toHaveTextContent('CLEAR! +140');
+    expect(screen.getByTestId('block-fit-clear-popup')).toHaveTextContent('Line clear +140');
     expect(screen.getByTestId('block-fit-cell-0-0')).toHaveAttribute('data-filled', 'false');
 
     await act(async () => {
@@ -176,7 +176,7 @@ describe('GameBlockFitPage', () => {
     });
     expect(screen.getByTestId('lines-block-fit-badge')).toHaveTextContent('2');
     expect(screen.getByTestId('combo-block-fit-badge')).toHaveTextContent('x2');
-    expect(screen.getByTestId('block-fit-clear-popup')).toHaveTextContent('COMBO x2!');
+    expect(screen.getByTestId('block-fit-clear-popup')).toHaveTextContent('Combo x2 +240');
 
     await act(async () => {
       vi.advanceTimersByTime(1000);
@@ -254,5 +254,24 @@ describe('GameBlockFitPage', () => {
     // Also test toolbar Refresh Tray + Play Again on Game Over
     vi.useRealTimers();
     fireEvent.click(screen.getByTestId('new-run-block-fit-btn'));
+  });
+
+  it('renders collapsible HowToPlayCard with goal, controls, tips, and persists state', () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    render(<GameBlockFitPage />);
+
+    const toggleBtn = screen.getByRole('button', { name: /how to play/i });
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/Place polyomino pieces onto the 8×8 grid/i)).toBeInTheDocument();
+    expect(screen.getByText(/press keys 1, 2, or 3/i)).toBeInTheDocument();
+    expect(screen.getByText(/highlighted in amber/i)).toBeInTheDocument();
+
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(window.localStorage.getItem('sb_htp_block-fit')).toBe('0');
+
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(window.localStorage.getItem('sb_htp_block-fit')).toBe('1');
   });
 });

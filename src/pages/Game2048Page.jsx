@@ -4,14 +4,15 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Compass,
   Film,
   RotateCcw,
-  Sparkles,
   Trophy,
   Undo2,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
@@ -37,13 +38,13 @@ const MILESTONE_TILES = [256, 512, 1024, 2048];
 
 const CROSS_GAMES = [
   { id: 'hub', label: 'All Games', href: '/' },
-  { id: 'color-tile', label: 'Color Tile 3D', href: '/color-tile/' },
-  { id: 'block-fit', label: 'Block Fit', href: '/games/block-fit/' },
-  { id: 'word-sprint', label: 'Word Sprint', href: '/games/word-sprint/' },
-  { id: 'memory-pulse', label: 'Memory Pulse', href: '/games/memory-pulse/' },
-  { id: 'tile-match', label: 'Tile Match', href: '/games/tile-match/' },
-  { id: 'reaction-tap', label: 'Reaction Tap', href: '/games/reaction-tap/' },
   { id: 'snake-zen', label: 'Snake Zen', href: '/games/snake-zen/' },
+  { id: 'word-sprint', label: 'Word Sprint', href: '/games/word-sprint/' },
+  { id: 'color-tile', label: 'Color Tile', href: '/color-tile/' },
+  { id: 'block-fit', label: 'Block Fit', href: '/games/block-fit/' },
+  { id: 'tile-match', label: 'Tile Match', href: '/games/tile-match/' },
+  { id: 'memory-pulse', label: 'Memory Pulse', href: '/games/memory-pulse/' },
+  { id: 'reaction-tap', label: 'Reaction Tap', href: '/games/reaction-tap/' },
 ];
 
 function readInitialBestScore() {
@@ -284,7 +285,7 @@ export function Game2048Page() {
     });
     if (res?.granted) {
       restoreHistory();
-      setStatusNotice('Extra undo granted!');
+      setStatusNotice('Extra undo granted.');
       trackEvent('game_2048_undo', { type: 'rewarded' });
     }
   }, [history, maxTile, restoreHistory, rewarded]);
@@ -326,68 +327,69 @@ export function Game2048Page() {
       showVaultRail={false}
       localSessionStats={{ score, streak: maxTile }}
     >
-      <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
-        <CelebrationBurst trigger={burstTick} variant={burstVariant} />
+      <div className="space-y-4">
+        <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
+          <CelebrationBurst trigger={burstTick} variant={burstVariant} />
 
-        {/* Compact Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-paper-border dark:border-graphite-border">
-          <div>
-            <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
-              2048 Chill
-            </h1>
-            <p className="text-xs text-paper-muted dark:text-graphite-muted">
-              Slide ceramic tiles to merge matching numbers toward 2048.
-            </p>
-          </div>
+          {/* Compact Header */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-paper-border dark:border-graphite-border">
+            <div>
+              <h1 className="font-display text-lg sm:text-xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
+                2048 Chill
+              </h1>
+              <p className="text-xs text-paper-muted dark:text-graphite-muted">
+                Slide ceramic tiles to merge matching numbers toward 2048.
+              </p>
+            </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <div
-                key={`score-bump-${deltaBurst.tick}`}
-                data-testid="score-2048-badge"
-                className={`rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center ${
-                  deltaBurst.tick > 0 ? 'sb-score-bump' : ''
-                }`}
-              >
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
-                  Score
-                </div>
-                <div className="font-mono text-sm font-bold tabular-nums">{score}</div>
-              </div>
-              {deltaBurst.tick > 0 && (
-                <span
-                  key={`delta-${deltaBurst.tick}`}
-                  data-testid="score-delta-2048"
-                  className="pointer-events-none absolute -top-3 right-0 rounded-full bg-emerald-600 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white shadow-sm sb-float-delta"
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <div
+                  key={`score-bump-${deltaBurst.tick}`}
+                  data-testid="score-2048-badge"
+                  className={`rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center ${
+                    deltaBurst.tick > 0 ? 'sb-score-bump' : ''
+                  }`}
                 >
-                  +{deltaBurst.value}
-                </span>
-              )}
-            </div>
-
-            <div
-              data-testid="best-2048-badge"
-              className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
-            >
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
-                Best
+                  <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
+                    Score
+                  </div>
+                  <div className="font-mono text-sm font-medium tabular-nums">{score}</div>
+                </div>
+                {deltaBurst.tick > 0 && (
+                  <span
+                    key={`delta-${deltaBurst.tick}`}
+                    data-testid="score-delta-2048"
+                    className="pointer-events-none absolute -top-3 right-0 rounded-full bg-emerald-700 px-1.5 py-0.5 font-mono text-[10px] font-medium text-white sb-float-delta"
+                  >
+                    +{deltaBurst.value}
+                  </span>
+                )}
               </div>
-              <div className="font-mono text-sm font-bold tabular-nums">{bestScore}</div>
-            </div>
 
-            <div
-              data-testid="max-tile-2048-badge"
-              className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 text-center"
-            >
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-                High Tile
+              <div
+                data-testid="best-2048-badge"
+                className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
+              >
+                <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
+                  Best
+                </div>
+                <div className="font-mono text-sm font-medium tabular-nums">{bestScore}</div>
               </div>
-              <div className="font-mono text-sm font-bold tabular-nums text-amber-700 dark:text-amber-300">
-                {maxTile}
+
+              <div
+                data-testid="max-tile-2048-badge"
+                className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 text-center"
+              >
+                <div className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                  High tile
+                </div>
+                <div className="font-mono text-sm font-medium tabular-nums text-amber-800 dark:text-amber-300">
+                  {maxTile}
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
         {/* Action Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -497,7 +499,7 @@ export function Game2048Page() {
                         role="gridcell"
                         data-testid={`tile-2048-${tile.row}-${tile.col}`}
                         data-value={tile.value}
-                        className={`h-full w-full flex items-center justify-center rounded-xl border font-display font-bold tabular-nums shadow-sm ${fontSize} ${getTileClassName(tile.value)} ${animClass}`}
+                        className={`h-full w-full flex items-center justify-center rounded-xl border font-display font-medium tabular-nums ${fontSize} ${getTileClassName(tile.value)} ${animClass}`}
                       >
                         {tile.value}
                       </div>
@@ -514,12 +516,12 @@ export function Game2048Page() {
               data-testid="win-2048-overlay"
               className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl bg-paper-card/90 dark:bg-graphite-card/92 backdrop-blur-sm p-5 text-center"
             >
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-medium text-amber-800 dark:text-amber-300">
                 <Trophy className="h-4 w-4" aria-hidden="true" />
-                <span>2048 Tile Reached!</span>
+                <span>2048 tile reached</span>
               </div>
-              <h2 className="font-display text-xl font-bold text-paper-ink dark:text-graphite-ink">
-                Studio Masterpiece
+              <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
+                Studio milestone
               </h2>
               <p className="text-xs text-paper-muted dark:text-graphite-muted max-w-[240px]">
                 Keep merging toward 4096+ or start a fresh Warm Paper run.
@@ -532,9 +534,9 @@ export function Game2048Page() {
                     setKeepPlaying(true);
                   }}
                   data-testid="keep-playing-btn"
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 transition-colors"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors"
                 >
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Compass className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Keep Playing</span>
                 </button>
                 <button
@@ -555,15 +557,15 @@ export function Game2048Page() {
               className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl bg-paper-card/92 dark:bg-graphite-card/92 backdrop-blur-sm p-5 text-center"
             >
               {isNewBest && (
-                <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-                  NEW PERSONAL BEST
+                <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-800 dark:text-emerald-300">
+                  New personal best
                 </span>
               )}
-              <h2 className="font-display text-xl font-bold text-paper-ink dark:text-graphite-ink">
-                No Moves Left
+              <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
+                No moves left
               </h2>
-              <div className="font-mono text-sm font-semibold tabular-nums text-paper-muted dark:text-graphite-muted">
-                {score} pts · High Tile {maxTile}
+              <div className="font-mono text-sm font-medium tabular-nums text-paper-muted dark:text-graphite-muted">
+                {score} pts · High tile {maxTile}
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {history && (
@@ -642,30 +644,46 @@ export function Game2048Page() {
           </p>
         </div>
 
-        {/* Cross-Game Quick Switch */}
-        <div className="pt-3 border-t border-paper-border dark:border-graphite-border flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-medium text-paper-muted dark:text-graphite-muted">
-            Take another Study Break:
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {CROSS_GAMES.map((g) => (
-              <a
-                key={g.id}
-                href={g.href}
-                onClick={() =>
-                  trackUsageAction('cross_game_clicked', {
-                    from_game: '2048',
-                    to_game: g.id,
-                  })
-                }
-                className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-medium hover:border-paper-ink/40"
-              >
-                {g.label}
-              </a>
-            ))}
+          {/* Cross-Game Quick Switch */}
+          <div className="pt-3 border-t border-paper-border dark:border-graphite-border flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-medium text-paper-muted dark:text-graphite-muted">
+              More quiet games:
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {CROSS_GAMES.map((g) => (
+                <a
+                  key={g.id}
+                  href={g.href}
+                  onClick={() =>
+                    trackUsageAction('cross_game_clicked', {
+                      from_game: '2048',
+                      to_game: g.id,
+                    })
+                  }
+                  className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-medium hover:border-paper-ink/40"
+                >
+                  {g.label}
+                </a>
+              ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+
+        <HowToPlayCard
+          storageKey="2048"
+          title="How to play"
+          goal="Slide the 4x4 grid to combine matching numbered tiles toward 2048 and beyond."
+          controls={[
+            { label: 'Slide tiles', value: 'Arrow keys, WASD, swipe on the grid, or tap the D-pad' },
+            { label: 'Undo move', value: 'One free undo per run, plus optional extra undos' },
+            { label: 'Restart', value: 'Tap New Run anytime to reset the board' },
+          ]}
+          tips={[
+            'Anchor your highest tile in one corner and build descending values beside it.',
+            'Keep the anchor edge filled so a random tile spawn cannot wedge your corner.',
+          ]}
+        />
+      </div>
 
       <RewardedVideoModal
         open={rewarded.modalState.open}

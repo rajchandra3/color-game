@@ -1,11 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRight,
   Clock,
   Flame,
   Play,
   Shuffle,
-  Sparkles,
   Trophy,
   Zap,
 } from 'lucide-react';
@@ -15,7 +13,6 @@ import {
   STUDY_BREAK_GAMES,
   filterGamesByCategory,
   formatGameBestBadge,
-  getGameById,
   pickRandomGame,
 } from '../config/gamesCatalog.js';
 import { useAuth } from '../hooks/useAuth.js';
@@ -29,58 +26,6 @@ const CATEGORY_LABELS = {
   zen: 'Zen',
   reflex: 'Reflex',
 };
-
-function HeroColorTileArtwork() {
-  return (
-    <div
-      aria-hidden="true"
-      className="relative flex h-44 sm:h-52 w-full items-center justify-center overflow-hidden rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-bg p-4"
-    >
-      <svg
-        viewBox="0 0 280 168"
-        className="h-full w-full max-w-[280px]"
-        role="img"
-        aria-label="Color Tile 3D RGB light studio preview"
-      >
-        <defs>
-          <radialGradient id="sb-orb-r" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#E5484D" stopOpacity="0.85" />
-            <stop offset="100%" stopColor="#E5484D" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id="sb-orb-g" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#2F9E66" stopOpacity="0.85" />
-            <stop offset="100%" stopColor="#2F9E66" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id="sb-orb-b" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#2563EB" stopOpacity="0.85" />
-            <stop offset="100%" stopColor="#2563EB" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-
-        {/* Soft ambient RGB orbs */}
-        <circle cx="88" cy="64" r="46" fill="url(#sb-orb-r)" className="sb-orb-float-1" />
-        <circle cx="140" cy="48" r="46" fill="url(#sb-orb-g)" className="sb-orb-float-2" />
-        <circle cx="192" cy="64" r="46" fill="url(#sb-orb-b)" className="sb-orb-float-3" />
-
-        {/* Crisp RGB pigment source spheres */}
-        <circle cx="88" cy="52" r="14" fill="#E5484D" className="sb-orb-float-1" />
-        <circle cx="140" cy="42" r="14" fill="#2F9E66" className="sb-orb-float-2" />
-        <circle cx="192" cy="52" r="14" fill="#2563EB" className="sb-orb-float-3" />
-
-        {/* Isometric 3D mixed target tile */}
-        <polygon points="140,68 174,84 140,100 106,84" fill="#6D72F6" />
-        <polygon points="106,84 140,100 140,122 106,106" fill="#4B50D6" />
-        <polygon points="174,84 140,100 140,122 174,106" fill="#3B3FB8" />
-
-        {/* Bottom candidate swatch strip */}
-        <rect x="44" y="134" width="42" height="22" rx="6" fill="#E5484D" opacity="0.85" />
-        <rect x="94" y="134" width="42" height="22" rx="6" fill="#6D72F6" stroke="#F59E0B" strokeWidth="2.5" />
-        <rect x="144" y="134" width="42" height="22" rx="6" fill="#2F9E66" opacity="0.85" />
-        <rect x="194" y="134" width="42" height="22" rx="6" fill="#2563EB" opacity="0.85" />
-      </svg>
-    </div>
-  );
-}
 
 function GameArtwork({ gameId }) {
   if (gameId === 'color-tile') {
@@ -135,18 +80,18 @@ function GameArtwork({ gameId }) {
   if (gameId === 'word-sprint') {
     const rows = [
       [
-        { ch: 'F', fill: '#E4E1D8', ink: '#18191D' },
+        { ch: 'F', fill: '#E4DDD0', ink: '#1F2421' },
         { ch: 'O', fill: '#F59E0B', ink: '#FFFFFF' },
-        { ch: 'C', fill: '#E4E1D8', ink: '#18191D' },
-        { ch: 'U', fill: '#10B981', ink: '#FFFFFF' },
-        { ch: 'S', fill: '#E4E1D8', ink: '#18191D' },
+        { ch: 'C', fill: '#E4DDD0', ink: '#1F2421' },
+        { ch: 'U', fill: '#2D6A4F', ink: '#FFFFFF' },
+        { ch: 'S', fill: '#E4DDD0', ink: '#1F2421' },
       ],
       [
-        { ch: 'B', fill: '#10B981', ink: '#FFFFFF' },
-        { ch: 'R', fill: '#10B981', ink: '#FFFFFF' },
-        { ch: 'E', fill: '#10B981', ink: '#FFFFFF' },
-        { ch: 'A', fill: '#10B981', ink: '#FFFFFF' },
-        { ch: 'K', fill: '#10B981', ink: '#FFFFFF' },
+        { ch: 'B', fill: '#2D6A4F', ink: '#FFFFFF' },
+        { ch: 'R', fill: '#2D6A4F', ink: '#FFFFFF' },
+        { ch: 'E', fill: '#2D6A4F', ink: '#FFFFFF' },
+        { ch: 'A', fill: '#2D6A4F', ink: '#FFFFFF' },
+        { ch: 'K', fill: '#2D6A4F', ink: '#FFFFFF' },
       ],
     ];
     return (
@@ -167,7 +112,7 @@ function GameArtwork({ gameId }) {
                 y={32 + r * 30}
                 textAnchor="middle"
                 fontSize="10.5"
-                fontWeight="700"
+                fontWeight="600"
                 fontFamily="monospace"
                 fill={cell.ink}
               >
@@ -214,7 +159,7 @@ function GameArtwork({ gameId }) {
 
   if (gameId === '2048') {
     const tiles = [
-      { x: 46, y: 10, fill: '#E4E1D8', text: '2', textColor: '#18191D' },
+      { x: 46, y: 10, fill: '#E4DDD0', text: '2', textColor: '#1F2421' },
       { x: 70, y: 10, fill: '#FDE68A', text: '4', textColor: '#78350F' },
       { x: 94, y: 10, fill: '#F59E0B', text: '8', textColor: '#FFFFFF' },
       { x: 118, y: 10, fill: '#EA580C', text: '16', textColor: '#FFFFFF' },
@@ -222,7 +167,7 @@ function GameArtwork({ gameId }) {
       { x: 70, y: 34, fill: '#F59E0B', text: '8', textColor: '#FFFFFF' },
       { x: 94, y: 34, fill: '#E5484D', text: '32', textColor: '#FFFFFF' },
       { x: 118, y: 34, fill: '#D97706', text: '64', textColor: '#FFFFFF' },
-      { x: 46, y: 58, fill: '#E4E1D8', text: '2', textColor: '#18191D' },
+      { x: 46, y: 58, fill: '#E4DDD0', text: '2', textColor: '#1F2421' },
       { x: 70, y: 58, fill: '#FDE68A', text: '4', textColor: '#78350F' },
       { x: 94, y: 58, fill: '#F59E0B', text: '16', textColor: '#FFFFFF' },
       { x: 118, y: 58, fill: '#B45309', text: '128', textColor: '#FFFFFF' },
@@ -238,7 +183,7 @@ function GameArtwork({ gameId }) {
               y={t.y + 13}
               textAnchor="middle"
               fontSize="7.5"
-              fontWeight="700"
+              fontWeight="600"
               fontFamily="monospace"
               fill={t.textColor}
             >
@@ -296,9 +241,9 @@ function GameArtwork({ gameId }) {
 
   return (
     <svg viewBox="0 0 180 92" className="h-20 w-full" aria-hidden="true">
-      <circle cx="90" cy="46" r="36" fill="none" stroke="#8B5CF6" strokeWidth="2" opacity="0.28" />
-      <circle cx="90" cy="46" r="24" fill="none" stroke="#8B5CF6" strokeWidth="2.5" opacity="0.6" />
-      <circle cx="90" cy="46" r="12" fill="#2F9E66" />
+      <circle cx="90" cy="46" r="36" fill="none" stroke="#2D6A4F" strokeWidth="2" opacity="0.25" />
+      <circle cx="90" cy="46" r="24" fill="none" stroke="#2D6A4F" strokeWidth="2.5" opacity="0.55" />
+      <circle cx="90" cy="46" r="12" fill="#2D6A4F" />
       <circle cx="90" cy="46" r="4" fill="#FFFFFF" />
     </svg>
   );
@@ -322,7 +267,6 @@ export function HubPage({ onLaunchGame } = {}) {
   }, []);
 
   const levelProgress = useMemo(() => getLevelProgress(profile.xp), [profile.xp]);
-  const colorTileGame = useMemo(() => getGameById('color-tile') || STUDY_BREAK_GAMES[0], []);
   const filteredGames = useMemo(
     () => filterGamesByCategory(activeCategory),
     [activeCategory]
@@ -356,11 +300,6 @@ export function HubPage({ onLaunchGame } = {}) {
     }
   };
 
-  const heroBestText = formatGameBestBadge(
-    colorTileGame,
-    profile.bestScores?.[colorTileGame.id]
-  );
-
   return (
     <AppShell
       routeKey="hub"
@@ -373,19 +312,15 @@ export function HubPage({ onLaunchGame } = {}) {
         {/* Top Welcome Strip */}
         <section
           data-testid="hub-welcome-strip"
-          className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-6 shadow-sm"
+          className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-4 sm:p-6 shadow-sm"
         >
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-0.5 text-[11px] font-semibold text-paper-muted dark:text-graphite-muted">
-                <Sparkles className="h-3 w-3 text-amber-500" aria-hidden="true" />
-                <span>Calm 1–3 minute brain resets</span>
-              </div>
-              <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
+              <h1 className="font-display text-2xl sm:text-3xl font-medium tracking-tight text-[var(--ink-primary)]">
                 Study Break
               </h1>
-              <p className="max-w-xl text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
-                Step away from your notes for a quick chill reset — match RGB light in 3D, merge warm tiles, or test your reflex speed.
+              <p className="max-w-xl text-xs sm:text-sm text-[var(--ink-muted)]">
+                Take five between chapters. Eight quiet browser games with zero accounts.
               </p>
             </div>
 
@@ -393,14 +328,14 @@ export function HubPage({ onLaunchGame } = {}) {
               {/* Daily Break Streak */}
               <div
                 data-testid="hub-streak-badge"
-                className="flex items-center gap-2 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2"
+                className="flex items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2"
               >
-                <Flame className="h-4 w-4 text-amber-500 shrink-0" aria-hidden="true" />
+                <Flame className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
                 <div className="leading-tight">
-                  <div className="font-mono text-xs font-bold tabular-nums text-paper-ink dark:text-graphite-ink">
+                  <div className="font-mono text-xs font-medium tabular-nums text-[var(--ink-primary)]">
                     {profile.dailyStreak}d Streak
                   </div>
-                  <div className="text-[10px] text-paper-muted dark:text-graphite-muted">
+                  <div className="text-[10px] text-[var(--ink-muted)]">
                     {profile.gamesPlayedToday} today
                   </div>
                 </div>
@@ -409,20 +344,20 @@ export function HubPage({ onLaunchGame } = {}) {
               {/* Level / XP bar */}
               <div
                 data-testid="hub-level-progress"
-                className="min-w-[156px] rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 space-y-1"
+                className="min-w-[156px] rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 space-y-1"
               >
-                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
-                  <span className="inline-flex items-center gap-1 text-paper-ink dark:text-graphite-ink">
-                    <Zap className="h-3 w-3 text-pigment-green" aria-hidden="true" />
+                <div className="flex items-center justify-between gap-2 text-[11px] font-medium">
+                  <span className="inline-flex items-center gap-1 text-[var(--ink-primary)]">
+                    <Zap className="h-3 w-3 text-[var(--accent-primary)]" aria-hidden="true" />
                     Lv {levelProgress.level}
                   </span>
-                  <span className="font-mono text-[10px] tabular-nums text-paper-muted dark:text-graphite-muted">
+                  <span className="font-mono text-[10px] tabular-nums text-[var(--ink-muted)]">
                     {levelProgress.currentLevelXp}/{levelProgress.nextLevelXp} XP
                   </span>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-paper-border dark:bg-graphite-border">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--border-hairline)]">
                   <div
-                    className="h-full rounded-full bg-pigment-green transition-[width] duration-300"
+                    className="h-full rounded-full bg-[var(--accent-primary)] transition-[width] duration-300"
                     style={{ width: `${levelProgress.pct}%` }}
                   />
                 </div>
@@ -433,123 +368,31 @@ export function HubPage({ onLaunchGame } = {}) {
                 type="button"
                 onClick={handleSurpriseMe}
                 data-testid="surprise-me-btn"
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:opacity-90 transition-opacity"
               >
                 <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Surprise Me</span>
+                <span>Surprise me</span>
               </button>
             </div>
           </div>
         </section>
 
-        {/* Featured #1 Hero Card — Color Tile */}
-        <section
-          data-testid="hub-hero-color-tile"
-          aria-labelledby="hub-hero-title"
-          className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-6 shadow-sm"
-        >
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:items-center">
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full bg-pigment-red/12 px-2.5 py-0.5 text-[11px] font-bold text-pigment-red">
-                  Featured #1
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full border border-paper-border dark:border-graphite-border px-2.5 py-0.5 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                  <Clock className="h-3 w-3" aria-hidden="true" />
-                  {colorTileGame.duration}
-                </span>
-                <span
-                  data-testid="hero-best-badge"
-                  className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber-700 dark:text-amber-300"
-                >
-                  <Trophy className="h-3 w-3" aria-hidden="true" />
-                  Best: {heroBestText}
-                </span>
-              </div>
-
-              <div className="space-y-1.5">
-                <h2
-                  id="hub-hero-title"
-                  className="font-display text-xl sm:text-2xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink"
-                >
-                  Color Tile 3D Studio
-                </h2>
-                <p className="text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
-                  {colorTileGame.description}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5">
-                <a
-                  href="/color-tile/"
-                  data-testid="hero-play-color-tile"
-                  onClick={() => handleLaunchGame(colorTileGame, 'hero_cta')}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-pigment-red px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-95 transition-opacity"
-                >
-                  <Play className="h-4 w-4 fill-current" aria-hidden="true" />
-                  <span>Play Color Tile 3D</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </a>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <a
-                    href="/daily/"
-                    onClick={() => handleLaunchGame(colorTileGame, 'hero_quick_daily')}
-                    className="inline-flex min-h-[36px] items-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
-                  >
-                    Daily 5
-                  </a>
-                  <a
-                    href="/blitz/"
-                    onClick={() => handleLaunchGame(colorTileGame, 'hero_quick_blitz')}
-                    className="inline-flex min-h-[36px] items-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
-                  >
-                    Blitz 60s
-                  </a>
-                  <a
-                    href="/leaderboard/"
-                    className="inline-flex min-h-[36px] items-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink transition-colors"
-                  >
-                    Leaderboard
-                  </a>
-                </div>
-              </div>
-            </div>
-
-            <HeroColorTileArtwork />
-          </div>
-        </section>
-
-        {/* Policy-Safe Mid-Hub Horizontal Google AdSense Slot */}
-        <div className="my-6 py-4 border-y border-paper-border dark:border-graphite-border">
-          <div
-            className="ad-slot"
-            data-ad-managed="true"
-            data-ad-load="eager"
-            data-ad-location="hub-mid-horizontal"
-            data-ad-slot={AD_SLOTS.horizontal}
-            data-ad-format="horizontal"
-          >
-            <div className="ad-frame" />
-          </div>
-        </div>
-
-        {/* Chill Arcade Grid */}
+        {/* Equal-Weight 8-Game Arcade Grid */}
         <section data-testid="hub-arcade-grid" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
-                Chill Arcade
+              <h2 className="font-display text-lg sm:text-xl font-medium tracking-tight text-[var(--ink-primary)]">
+                Eight quiet games
               </h2>
-              <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                Eight fast, distraction-free games built for quick breaks.
+              <p className="text-xs text-[var(--ink-muted)]">
+                Pick a puzzle, zen, or reflex break that fits your study window.
               </p>
             </div>
 
             <div
               role="tablist"
               aria-label="Filter games by category"
-              className="inline-flex rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-1"
+              className="inline-flex rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-1"
             >
               {GAME_CATEGORIES.map((cat) => {
                 const active = activeCategory === cat.key;
@@ -565,10 +408,10 @@ export function HubPage({ onLaunchGame } = {}) {
                       setActiveCategory(cat.key);
                       trackUsageAction('hub_category_filtered', { category: cat.key });
                     }}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                       active
-                        ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                        : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
+                        ? 'bg-[var(--accent-primary)] text-[var(--accent-ink)]'
+                        : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
                     }`}
                   >
                     {cat.label}
@@ -586,17 +429,23 @@ export function HubPage({ onLaunchGame } = {}) {
                   key={game.id}
                   data-testid={`game-card-${game.id}`}
                   style={{ animationDelay: `${idx * 45}ms` }}
-                  className="sb-card-enter sb-card-hover flex flex-col justify-between rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 shadow-sm transition-colors hover:border-paper-ink/30 dark:hover:border-graphite-ink/30"
+                  className="sb-card-enter sb-card-hover flex flex-col justify-between rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-4 shadow-sm transition-colors hover:border-[var(--ink-muted)]/40"
                 >
                   <div className="space-y-3">
-                    <div className="rounded-xl border border-paper-border/70 dark:border-graphite-border/70 bg-paper-surface dark:bg-graphite-bg p-3">
+                    <div
+                      className={`rounded-xl border border-[var(--border-hairline)] p-3 ${
+                        game.id === 'color-tile'
+                          ? 'bg-[#f7f7f7] dark:bg-[#161616]'
+                          : 'bg-[var(--bg-surface)]'
+                      }`}
+                    >
                       <GameArtwork gameId={game.id} />
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
                         <span
-                          className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+                          className="rounded-full px-2.5 py-0.5 text-[11px] font-medium"
                           style={{
                             backgroundColor: `${game.accent}1A`,
                             color: game.accent,
@@ -604,7 +453,7 @@ export function HubPage({ onLaunchGame } = {}) {
                         >
                           {CATEGORY_LABELS[game.category] || game.category}
                         </span>
-                        <span className="inline-flex items-center gap-1 rounded-full border border-paper-border dark:border-graphite-border px-2 py-0.5 text-[10px] font-medium text-paper-muted dark:text-graphite-muted">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
                           <Clock className="h-2.5 w-2.5" aria-hidden="true" />
                           {game.duration}
                         </span>
@@ -612,35 +461,53 @@ export function HubPage({ onLaunchGame } = {}) {
 
                       <span
                         data-testid={`game-best-${game.id}`}
-                        className="inline-flex items-center gap-1 rounded-full bg-paper-surface dark:bg-graphite-surface px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-paper-ink dark:text-graphite-ink"
+                        className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[var(--ink-primary)]"
                       >
-                        <Trophy className="h-2.5 w-2.5 text-amber-500" aria-hidden="true" />
+                        <Trophy className="h-2.5 w-2.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
                         {bestText}
                       </span>
                     </div>
 
                     <div className="space-y-1">
-                      <h3 className="font-display text-base font-bold text-paper-ink dark:text-graphite-ink">
+                      <h3 className="font-display text-base font-medium text-[var(--ink-primary)]">
                         {game.title}
                       </h3>
-                      <p className="text-xs leading-relaxed text-paper-muted dark:text-graphite-muted">
+                      <p className="text-xs leading-relaxed text-[var(--ink-muted)]">
                         {game.description}
                       </p>
                     </div>
                   </div>
 
-                  <div className="mt-4 pt-3 border-t border-paper-border/70 dark:border-graphite-border/70 flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                      {game.subtitle}
-                    </span>
+                  <div className="mt-4 pt-3 border-t border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2">
+                    {Array.isArray(game.quickLinks) && game.quickLinks.length > 0 ? (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {game.quickLinks.map((ql) => (
+                          <a
+                            key={ql.href}
+                            href={ql.href}
+                            onClick={() =>
+                              handleLaunchGame(game, `card_quick_${ql.label.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`)
+                            }
+                            className="inline-flex min-h-[30px] items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] font-medium text-[var(--ink-primary)] hover:border-[var(--ink-muted)]/50 transition-colors"
+                          >
+                            {ql.label}
+                          </a>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-[11px] font-medium text-[var(--ink-muted)]">
+                        {game.subtitle}
+                      </span>
+                    )}
+
                     <a
                       href={game.href}
                       data-testid={`play-game-${game.id}`}
                       onClick={() => handleLaunchGame(game, 'arcade_grid')}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3.5 py-1.5 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-ink)] hover:opacity-90 transition-opacity"
                     >
                       <Play className="h-3 w-3 fill-current" aria-hidden="true" />
-                      <span>Play Now</span>
+                      <span>Play</span>
                     </a>
                   </div>
                 </article>
@@ -648,6 +515,20 @@ export function HubPage({ onLaunchGame } = {}) {
             })}
           </div>
         </section>
+
+        {/* Policy-Safe Mid-Hub Horizontal Google AdSense Slot */}
+        <div className="my-6 py-4 border-y border-[var(--border-hairline)]">
+          <div
+            className="ad-slot"
+            data-ad-managed="true"
+            data-ad-load="eager"
+            data-ad-location="hub-mid-horizontal"
+            data-ad-slot={AD_SLOTS.horizontal}
+            data-ad-format="horizontal"
+          >
+            <div className="ad-frame" />
+          </div>
+        </div>
       </div>
     </AppShell>
   );

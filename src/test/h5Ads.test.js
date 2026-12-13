@@ -181,7 +181,7 @@ describe('h5Ads service', () => {
     expect(document.querySelectorAll('script[src*="adsbygoogle.js"]')).toHaveLength(1);
 
     document.head.innerHTML = '<script src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8598751574376549"></script>';
-    const prodWin = { location: { hostname: 'color-tile.rajchandra.me' }, localStorage: { getItem: () => null } };
+    const prodWin = { location: { hostname: 'games.rajchandra.me' }, localStorage: { getItem: () => null } };
     expect(initH5AdsPlacement({ doc: document, win: prodWin, env: { VITE_H5_ADS_ENABLED: 'true' } })).toBe(true);
     const prodScript = document.querySelector('script[src*="adsbygoogle.js"]');
     expect(prodScript.getAttribute('data-ad-frequency-hint')).toBe('30s');
@@ -201,7 +201,7 @@ describe('h5Ads service', () => {
     // 1) beforeAd mutes, afterAd restores, beforeReward cancels safety timeout
     let duringAdMuted = null;
     const rewardWin = {
-      location: { hostname: 'color-tile.rajchandra.me' },
+      location: { hostname: 'games.rajchandra.me' },
       localStorage: ls,
       dispatchEvent: (e) => events.push(e.type),
       adBreak: (cfg) => {
@@ -227,7 +227,7 @@ describe('h5Ads service', () => {
     // 2) Timeout fallback when adBreak never responds -> waterfall falls through to Tier 4 Showcase
     vi.useFakeTimers();
     const silentWin = {
-      location: { hostname: 'color-tile.rajchandra.me', search: '' },
+      location: { hostname: 'games.rajchandra.me', search: '' },
       navigator: { webdriver: false },
       adBreak: vi.fn(),
     };

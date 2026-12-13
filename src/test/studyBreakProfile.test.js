@@ -220,7 +220,7 @@ describe('studyBreakProfile service', () => {
 
   it('supports incrementSession=false mid-run best sync and returns leveledUp + emits trackLevelUp', () => {
     const { win, store } = createMockWin();
-    win.location = { hostname: 'color-tile.rajchandra.me', search: '' };
+    win.location = { hostname: 'games.rajchandra.me', search: '' };
     win.navigator = { webdriver: false };
     win.dataLayer = [];
 

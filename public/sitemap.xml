@@ -1,67 +1,67 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://color-tile.rajchandra.me/</loc>
+    <loc>https://games.rajchandra.me/</loc>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://color-tile.rajchandra.me/color-tile/</loc>
+    <loc>https://games.rajchandra.me/color-tile/</loc>
     <changefreq>weekly</changefreq>
-    <priority>0.95</priority>
+    <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://color-tile.rajchandra.me/daily/</loc>
+    <loc>https://games.rajchandra.me/daily/</loc>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://color-tile.rajchandra.me/blitz/</loc>
+    <loc>https://games.rajchandra.me/blitz/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://color-tile.rajchandra.me/games/2048/</loc>
+    <loc>https://games.rajchandra.me/games/snake-zen/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://games.rajchandra.me/games/2048/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://games.rajchandra.me/games/word-sprint/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://games.rajchandra.me/games/block-fit/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://color-tile.rajchandra.me/games/block-fit/</loc>
+    <loc>https://games.rajchandra.me/games/tile-match/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://color-tile.rajchandra.me/games/word-sprint/</loc>
+    <loc>https://games.rajchandra.me/games/memory-pulse/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://color-tile.rajchandra.me/games/memory-pulse/</loc>
+    <loc>https://games.rajchandra.me/games/reaction-tap/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://color-tile.rajchandra.me/games/tile-match/</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://color-tile.rajchandra.me/games/reaction-tap/</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://color-tile.rajchandra.me/games/snake-zen/</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://color-tile.rajchandra.me/leaderboard/</loc>
+    <loc>https://games.rajchandra.me/leaderboard/</loc>
     <changefreq>daily</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://color-tile.rajchandra.me/how-to-play/</loc>
+    <loc>https://games.rajchandra.me/how-to-play/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>

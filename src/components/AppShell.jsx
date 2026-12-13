@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
+  Coffee,
   Flame,
   Gamepad2,
   Gift,
@@ -9,7 +10,6 @@ import {
   Maximize2,
   Menu,
   Moon,
-  Sparkles,
   Sun,
   User,
   Volume2,
@@ -91,6 +91,7 @@ const QUICK_SWITCH_GAMES = [
   { href: '/games/snake-zen/', key: 'game-snake-zen', label: 'Snake Zen', tag: 'Reflex', dot: '#16A34A' },
 ];
 
+const CANONICAL_HOST = 'games.rajchandra.me';
 const COLOR_TILE_ROUTES = new Set(['classic', 'daily', 'blitz', 'leaderboard', 'how-to-play']);
 
 function QuickSwitchGamesCard({ activeRouteKey, profile }) {
@@ -98,14 +99,14 @@ function QuickSwitchGamesCard({ activeRouteKey, profile }) {
   return (
     <section
       data-testid="quick-switch-games-card"
-      aria-label="Study Break Quick-Switch Games"
+      aria-label="Study Break Quick-switch games"
       className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 shadow-sm space-y-3"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <Gamepad2 className="h-4 w-4 text-pigment-blue" aria-hidden="true" />
-          <h2 className="font-display text-sm font-bold text-paper-ink dark:text-graphite-ink">
-            Quick-Switch Games
+          <Gamepad2 className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+          <h2 className="font-display text-sm font-medium text-paper-ink dark:text-graphite-ink">
+            Quick switch
           </h2>
         </div>
         <span className="inline-flex items-center gap-1 rounded-full bg-paper-surface dark:bg-graphite-surface px-2 py-0.5 font-mono text-[10px] font-semibold text-paper-muted dark:text-graphite-muted">
@@ -204,7 +205,7 @@ export function AppShell({
   const isMoreActive = MORE_NAV_KEYS.has(routeKey);
 
   useEffect(() => {
-    initAnalytics({ contentGroup, appVersion: '3.1.0', gameId });
+    initAnalytics({ contentGroup, appVersion: '4.0.0', gameId });
     initH5AdsPlacement();
     initAds({ trigger: 'boot' });
     const stopMilestones = startSessionMilestones();
@@ -230,7 +231,8 @@ export function AppShell({
       .then(setVault)
       .catch(() => {});
 
-    if ('serviceWorker' in navigator && window.location.hostname === 'color-tile.rajchandra.me') {
+    const host = window.location.hostname;
+    if ('serviceWorker' in navigator && (host === CANONICAL_HOST || host === 'color-tile.rajchandra.me')) {
       navigator.serviceWorker.register('/serviceWorker.js').catch(() => {});
     }
     return () => {
@@ -288,7 +290,7 @@ export function AppShell({
   };
 
   return (
-    <div className="min-h-dvh flex flex-col bg-paper-bg text-paper-ink dark:bg-graphite-bg dark:text-graphite-ink">
+    <div className="min-h-dvh flex flex-col sb-desk-canvas text-paper-ink dark:text-graphite-ink">
       {/* Studio Top Bar: slim 48px mobile bar [Logo | Score/Streak | Menu] + full desktop studio header */}
       <header className="relative z-30 border-b border-paper-border dark:border-graphite-border bg-paper-surface/95 dark:bg-graphite-surface/95 backdrop-blur">
         <div className="mx-auto flex h-12 lg:h-auto max-w-[1520px] items-center justify-between gap-2 px-3 lg:py-2.5 sm:px-6">
@@ -459,7 +461,7 @@ export function AppShell({
             >
               <Gift className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Vault</span>
-              <span className="rounded-full bg-paper-card dark:bg-graphite-card px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-paper-ink dark:text-graphite-ink">
+              <span className="rounded-full bg-paper-card dark:bg-graphite-card px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
                 {(vault.hints || 0) + (vault.shields || 0) + (vault.boosters || 0)}
               </span>
             </button>
@@ -640,16 +642,16 @@ export function AppShell({
       <footer className="border-t border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface">
         <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-paper-muted dark:text-graphite-muted sm:px-6">
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-paper-ink dark:text-graphite-ink">Study Break</span>
+            <span className="font-medium text-paper-ink dark:text-graphite-ink">Study Break</span>
             <span aria-hidden="true">·</span>
-            <span>Quick chill resets</span>
+            <span>Quiet desk resets</span>
           </div>
           <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
-            <a href="/" className="hover:underline">All Games</a>
+            <a href="/" className="hover:underline">All games</a>
             <a href="/color-tile/" className="hover:underline">Color Tile</a>
             <a href="/leaderboard/" className="hover:underline">Leaderboard</a>
             <a href="/how-to-play/" className="hover:underline">Color Lab</a>
-            <span>v3.1.0</span>
+            <span>v4.0.0</span>
           </div>
         </div>
       </footer>
@@ -658,7 +660,7 @@ export function AppShell({
       <StudioDrawer
         open={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
-        title="Study Break Menu"
+        title="Study Break"
         titleId="mobile-menu-drawer-title"
         testId="mobile-menu-drawer"
         closeButtonTestId="mobile-menu-close-btn"
@@ -672,13 +674,13 @@ export function AppShell({
               >
                 <div className="flex items-center justify-between gap-2 text-xs font-semibold">
                   <span className="inline-flex items-center gap-1.5 text-paper-ink dark:text-graphite-ink">
-                    <Sparkles className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                    <Coffee className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
                     <span>Level {sbLevel.level}</span>
                     <span className="font-mono text-[11px] text-paper-muted dark:text-graphite-muted">
                       ({sbProfile.xp} XP)
                     </span>
                   </span>
-                  <span className="inline-flex items-center gap-1 font-mono text-amber-600 dark:text-amber-400">
+                  <span className="inline-flex items-center gap-1 font-mono text-amber-700 dark:text-amber-400">
                     <Flame className="h-3.5 w-3.5" aria-hidden="true" />
                     {sbProfile.dailyStreak || 0}d streak
                   </span>
@@ -693,8 +695,8 @@ export function AppShell({
 
               {/* All Games */}
               <div className="space-y-1.5">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
-                  All Games
+                <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                  All games
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {MOBILE_ALL_GAMES.map((item) => {
@@ -725,8 +727,8 @@ export function AppShell({
 
               {/* Difficulty */}
               <div className="space-y-1.5">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
-                  Classic Difficulty
+                <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                  Classic difficulty
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
                   {[
@@ -756,8 +758,8 @@ export function AppShell({
 
               {/* Quick Actions: Vault, Guide, Focus, 3D/2D, Sound */}
               <div className="space-y-2">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
-                  Studio Tools
+                <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                  Desk tools
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -845,14 +847,14 @@ export function AppShell({
                     }`}
                   >
                     <span>Auto-Next on Win (0.95s)</span>
-                    <span className="font-mono text-[11px] uppercase">{autoNext ? 'On' : 'Off'}</span>
+                    <span className="font-mono text-[11px]">{autoNext ? 'On' : 'Off'}</span>
                   </button>
                 )}
               </div>
 
               {/* Theme: Light / Dark / Auto */}
               <div className="space-y-1.5">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
+                <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
                   Theme
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">

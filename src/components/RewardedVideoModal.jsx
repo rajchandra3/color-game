@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, CheckCircle2, Gift, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, Coffee, Gift, Volume2, VolumeX } from 'lucide-react';
 import {
   FIRST_PARTY_PROMOS,
   PERSONAL_PROMOS_ENABLED,
@@ -260,15 +260,15 @@ export function RewardedVideoModal({
               {PERSONAL_PROMOS_ENABLED ? (
                 <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent p-3 text-white space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/80">
-                      <Sparkles className="h-3 w-3 text-amber-400" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-white/85">
+                      <Coffee className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
                       Studio Reel · {promo.name}
                     </span>
-                    <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white">
+                    <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-medium text-white">
                       {promo.badge}
                     </span>
                   </div>
-                  <div className="font-display text-sm font-bold">{promo.title}</div>
+                  <div className="font-display text-sm font-medium">{promo.title}</div>
                   <div className="flex items-center gap-1" aria-hidden="true">
                     {STUDIO_REEL_APPS.map((item, idx) => (
                       <span
@@ -286,16 +286,16 @@ export function RewardedVideoModal({
                   className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent p-3 text-white space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/80">
-                      <Sparkles className="h-3 w-3 text-amber-400" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-white/85">
+                      <Coffee className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
                       Study Break Recharge
                     </span>
-                    <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white">
+                    <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-medium text-white">
                       Focus Reset
                     </span>
                   </div>
-                  <div className="font-display text-sm font-bold">
-                    Take a quick breather — charging your next boost
+                  <div className="font-display text-sm font-medium">
+                    Take a quick breather while your boost loads
                   </div>
                   <div className="flex items-center gap-1.5" aria-hidden="true">
                     {RECHARGE_DOT_COLORS.map((hex, idx) => {
@@ -328,7 +328,7 @@ export function RewardedVideoModal({
                 <Gift className="h-3.5 w-3.5" aria-hidden="true" />
                 Mystery Crate Spin Preview
               </span>
-              <span>{completed ? 'Locked & ready!' : 'Rolling odds…'}</span>
+              <span>{completed ? 'Ready' : 'Rolling odds…'}</span>
             </div>
             <div className="grid grid-cols-3 gap-1.5">
               {[0, 1, 2].map((slotOffset) => {

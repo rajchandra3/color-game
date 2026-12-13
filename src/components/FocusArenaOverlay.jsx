@@ -163,15 +163,15 @@ export function FocusArenaOverlay({
         >
           <div className="flex items-center gap-1 min-w-0">
             {timeLeft !== null && (
-              <span className="whitespace-nowrap shrink-0 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 py-1 font-mono text-[11px] sm:text-xs font-bold tabular-nums">
+              <span className="whitespace-nowrap shrink-0 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 py-1 font-mono text-[11px] sm:text-xs font-semibold tabular-nums">
                 {timeLeft}s
               </span>
             )}
-            <span className="whitespace-nowrap shrink-0 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 py-1 font-mono text-[11px] sm:text-xs font-bold tabular-nums">
+            <span className="whitespace-nowrap shrink-0 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 py-1 font-mono text-[11px] sm:text-xs font-semibold tabular-nums">
               {score} pts
             </span>
-            <span className="whitespace-nowrap shrink-0 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 py-1 font-mono text-[11px] sm:text-xs font-semibold tabular-nums">
-              {streak}🔥 · {multiplier}x
+            <span className="whitespace-nowrap shrink-0 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 py-1 font-mono text-[11px] sm:text-xs font-medium tabular-nums">
+              {streak} · {multiplier}x
             </span>
           </div>
 

@@ -1,9 +1,9 @@
 {
   "name": "color-tile",
-  "version": "3.1.0",
+  "version": "4.0.0",
   "private": true,
   "type": "module",
-  "description": "Study Break — Quick chill mini-games & Color Tile 3D Studio: Color Tile, 2048 Chill, Block Fit, Word Sprint, Memory Pulse, Tile Match, Reaction Tap, and Snake Zen.",
+  "description": "Study Break — Eight quiet browser games with zero accounts: Snake Zen, 2048 Chill, Word Sprint, Color Tile, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.",
   "scripts": {
     "dev": "vite",
     "prebuild": "node scripts/generate-version.mjs",

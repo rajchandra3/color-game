@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Calendar,
   Check,
   Delete,
   Film,
@@ -7,12 +8,12 @@ import {
   Gamepad2,
   RotateCcw,
   Share2,
-  Sparkles,
   Trophy,
   Type,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
@@ -47,13 +48,13 @@ const BEST_SCORE_STORAGE_KEY = 'sb_word_sprint_best';
 
 const CROSS_GAMES = [
   { id: 'hub', label: 'All Games', href: '/' },
-  { id: 'color-tile', label: 'Color Tile 3D', href: '/color-tile/' },
-  { id: '2048', label: '2048 Chill', href: '/games/2048/' },
-  { id: 'block-fit', label: 'Block Fit', href: '/games/block-fit/' },
-  { id: 'memory-pulse', label: 'Memory Pulse', href: '/games/memory-pulse/' },
-  { id: 'tile-match', label: 'Tile Match', href: '/games/tile-match/' },
-  { id: 'reaction-tap', label: 'Reaction Tap', href: '/games/reaction-tap/' },
   { id: 'snake-zen', label: 'Snake Zen', href: '/games/snake-zen/' },
+  { id: '2048', label: '2048 Chill', href: '/games/2048/' },
+  { id: 'color-tile', label: 'Color Tile', href: '/color-tile/' },
+  { id: 'block-fit', label: 'Block Fit', href: '/games/block-fit/' },
+  { id: 'tile-match', label: 'Tile Match', href: '/games/tile-match/' },
+  { id: 'memory-pulse', label: 'Memory Pulse', href: '/games/memory-pulse/' },
+  { id: 'reaction-tap', label: 'Reaction Tap', href: '/games/reaction-tap/' },
 ];
 
 function readInitialBestScore() {
@@ -425,7 +426,7 @@ export function GameWordSprintPage({
     if (status !== 'playing' || hintUsed) return;
     const candidate = pickHintIndex(rows, targetWord, Object.keys(hintedLetters).map(Number));
     if (!candidate) {
-      setStatusNotice('All letter positions are already revealed!');
+      setStatusNotice('All letter positions are already revealed.');
       return;
     }
 
@@ -478,7 +479,7 @@ export function GameWordSprintPage({
       // Clipboard may be unavailable in headless browsers
     }
     setCopiedShare(true);
-    setStatusNotice('Result grid copied to clipboard!');
+    setStatusNotice('Result grid copied to clipboard.');
     trackUsageAction('word_sprint_shared', {
       mode,
       won: status === 'won',
@@ -513,7 +514,7 @@ export function GameWordSprintPage({
                 <Type className="h-4 w-4" aria-hidden="true" />
               </span>
               <div>
-                <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
+                <h1 className="font-display text-lg sm:text-xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
                   Word Sprint
                 </h1>
                 <p className="text-xs text-paper-muted dark:text-graphite-muted">
@@ -527,22 +528,22 @@ export function GameWordSprintPage({
                 data-testid="word-sprint-streak"
                 className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
               >
-                <div className="flex items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
+                <div className="flex items-center justify-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
                   <Flame className="h-3 w-3 text-amber-500" aria-hidden="true" />
                   <span>Streak</span>
                 </div>
-                <div className="font-mono text-sm font-bold tabular-nums">{streak}</div>
+                <div className="font-mono text-sm font-medium tabular-nums">{streak}</div>
               </div>
 
               <div
                 data-testid="word-sprint-best"
                 className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-center"
               >
-                <div className="flex items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                <div className="flex items-center justify-center gap-1 text-[11px] font-medium text-emerald-800 dark:text-emerald-300">
                   <Trophy className="h-3 w-3" aria-hidden="true" />
                   <span>Best</span>
                 </div>
-                <div className="font-mono text-sm font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+                <div className="font-mono text-sm font-medium tabular-nums text-emerald-800 dark:text-emerald-300">
                   {bestScore > 0 ? `${bestScore} pts` : '—'}
                 </div>
               </div>
@@ -568,7 +569,7 @@ export function GameWordSprintPage({
                     : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
                 }`}
               >
-                <Sparkles className="h-3 w-3" aria-hidden="true" />
+                <Calendar className="h-3 w-3" aria-hidden="true" />
                 <span>Daily Word</span>
               </button>
               <button
@@ -657,7 +658,7 @@ export function GameWordSprintPage({
                             ? { animationDelay: `${c * 110}ms` }
                             : undefined
                         }
-                        className={`aspect-square flex items-center justify-center rounded-xl border-2 font-display text-xl sm:text-2xl font-bold uppercase tabular-nums transition-colors ${
+                        className={`aspect-square flex items-center justify-center rounded-xl border-2 font-display text-xl sm:text-2xl font-medium tabular-nums transition-colors ${
                           submitted ? 'sb-word-flip' : ''
                         } ${getTileClasses(tileStatus, Boolean(letter), Boolean(hintChar))}`}
                       >
@@ -694,24 +695,24 @@ export function GameWordSprintPage({
             >
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-display text-base font-bold text-paper-ink dark:text-graphite-ink">
+                  <span className="font-display text-base font-medium text-paper-ink dark:text-graphite-ink">
                     {status === 'won'
-                      ? `Solved in ${rows.length}/${MAX_ATTEMPTS}!`
+                      ? `Solved in ${rows.length}/${MAX_ATTEMPTS}`
                       : `Word was ${targetWord}`}
                   </span>
                   {isNewBest && (
                     <span
                       data-testid="word-sprint-new-best"
-                      className="rounded-full bg-amber-500 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-white"
+                      className="rounded-full bg-amber-600 px-2 py-0.5 font-mono text-[10px] font-medium text-white"
                     >
-                      NEW BEST!
+                      New best
                     </span>
                   )}
                 </div>
                 <p className="font-mono text-xs text-paper-muted dark:text-graphite-muted tabular-nums">
                   {status === 'won'
                     ? `+${lastScore} pts · +15 XP`
-                    : 'Nice try — +5 XP · Play Endless Chill for another word'}
+                    : 'Nice try · +5 XP · Play Endless Chill for another word'}
                 </p>
               </div>
 
@@ -723,11 +724,11 @@ export function GameWordSprintPage({
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3.5 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
                 >
                   {copiedShare ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                    <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
                   ) : (
                     <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
-                  <span>{copiedShare ? 'Copied!' : 'Share Grid'}</span>
+                  <span>{copiedShare ? 'Copied' : 'Share Grid'}</span>
                 </button>
 
                 {mode === 'daily' ? (
@@ -738,7 +739,7 @@ export function GameWordSprintPage({
                       playClickSound();
                       startEndlessWord('endless', targetWord);
                     }}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 transition-colors"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Play Endless</span>
@@ -751,7 +752,7 @@ export function GameWordSprintPage({
                       playClickSound();
                       startEndlessWord('endless', targetWord);
                     }}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 transition-colors"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Next Word</span>
@@ -784,7 +785,7 @@ export function GameWordSprintPage({
                         else if (key === 'BACKSPACE') handleBackspace();
                         else handleTypeLetter(key);
                       }}
-                      className={`inline-flex h-11 sm:h-12 items-center justify-center rounded-xl border font-display text-xs sm:text-sm font-bold transition-colors active:scale-95 ${
+                      className={`inline-flex h-11 sm:h-12 items-center justify-center rounded-xl border font-display text-xs sm:text-sm font-medium transition-colors active:scale-95 ${
                         isWide ? 'px-2.5 sm:px-3.5 min-w-[54px] sm:min-w-[64px]' : 'flex-1 max-w-[44px]'
                       } ${isWide ? 'bg-paper-surface dark:bg-graphite-surface border-paper-border dark:border-graphite-border text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40' : getKeyClasses(state)}`}
                     >
@@ -803,11 +804,26 @@ export function GameWordSprintPage({
           </div>
         </section>
 
+        <HowToPlayCard
+          storageKey="word-sprint"
+          title="How to play"
+          goal="Find the hidden 5-letter word within 6 guesses using tile colors after each submitted word."
+          controls={[
+            { label: 'Enter letters', value: 'Type A-Z on your keyboard or tap the on-screen QWERTY keys' },
+            { label: 'Submit or delete', value: 'Enter to check your guess, Backspace to erase a letter' },
+            { label: 'Modes and hint', value: 'Toggle Daily Word vs Endless Chill, or reveal 1 unguessed letter' },
+          ]}
+          tips={[
+            'Green marks the exact spot, amber marks another spot in the word, and slate means absent.',
+            'Try common vowels and consonants early to rule out letters quickly.',
+          ]}
+        />
+
         {/* Cross-Game Quick Switch */}
         <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-paper-muted dark:text-graphite-muted">
+          <span className="inline-flex items-center gap-1.5 font-medium text-paper-muted dark:text-graphite-muted">
             <Gamepad2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Take another Study Break:</span>
+            <span>More quiet games:</span>
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
             {CROSS_GAMES.map((game) => (

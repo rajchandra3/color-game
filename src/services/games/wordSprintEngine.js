@@ -581,7 +581,7 @@ export function buildWordShareText({ dayNumber = 1, rows = [], won = false, mode
     )
     .join('\n');
 
-  return `Study Break Word Sprint ${modeLabel} ${scoreDisplay}\n${grid}\nhttps://color-tile.rajchandra.me/games/word-sprint/`;
+  return `Study Break Word Sprint ${modeLabel} ${scoreDisplay}\n${grid}\nhttps://games.rajchandra.me/games/word-sprint/`;
 }
 
 export function pickHintIndex(rows = [], target = '', hintedIndices = []) {

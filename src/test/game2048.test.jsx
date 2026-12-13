@@ -338,6 +338,14 @@ describe('Game2048Page interactive flows', () => {
       to_game: 'block-fit',
     });
 
+    // HowToPlayCard renders goal/controls/tips and toggles persistence
+    const htpToggle = screen.getByTestId('how-to-play-toggle-2048');
+    expect(htpToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/Slide the 4x4 grid to combine matching numbered tiles/i)).toBeInTheDocument();
+    fireEvent.click(htpToggle);
+    expect(htpToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(window.localStorage.getItem('sb_htp_2048')).toBe('0');
+
     // New Run resets score
     fireEvent.click(screen.getByTestId('new-run-2048-btn'));
     expect(screen.getByTestId('score-2048-badge')).toHaveTextContent('0');

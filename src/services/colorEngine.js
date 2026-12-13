@@ -83,7 +83,7 @@ export function computeColorProximity(guessRgb, targetRgb) {
   }
 
   if (primary.delta === 0) {
-    return { matchPct, tip: `${matchPct}% close — almost identical!` };
+    return { matchPct, tip: `${matchPct}% close — almost identical` };
   }
   const direction = primary.delta > 0 ? `needed more ${primary.name}` : `too much ${primary.name}`;
   return {
@@ -554,6 +554,6 @@ export function buildDailyShareText({ dayNumber = 1, results = [], totalScore = 
   return [
     `Study Break · Color Tile Daily #${dayNumber} · ${solvedCount}/5 (${totalScore} pts)`,
     cells.join(''),
-    'https://color-tile.rajchandra.me/daily/',
+    'https://games.rajchandra.me/daily/',
   ].join('\n');
 }

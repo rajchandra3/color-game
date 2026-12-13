@@ -216,7 +216,7 @@ describe('GameTileMatchPage', () => {
     fireEvent.click(screen.getByTestId('tile-match-card-1'));
     fireEvent.click(screen.getByTestId('tile-match-card-3'));
 
-    expect(screen.getByTestId('tile-match-combo-popup')).toHaveTextContent('2x COMBO!');
+    expect(screen.getByTestId('tile-match-combo-popup')).toHaveTextContent('2x combo');
     expect(screen.getByTestId('celebration-burst')).toBeInTheDocument();
     expect(screen.getByTestId('tile-match-win-card')).toBeInTheDocument();
     expect(screen.getByTestId('tile-match-stars')).toHaveAttribute('aria-label', '3 out of 3 stars');
@@ -319,5 +319,24 @@ describe('GameTileMatchPage', () => {
     fireEvent.click(screen.getByTestId('tile-match-card-3'));
 
     expect(screen.getByTestId('tile-match-stars')).toHaveAttribute('aria-label', '1 out of 3 stars');
+  });
+
+  it('renders collapsible HowToPlayCard with goal, controls, tips, and persists state', () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    render(<GameTileMatchPage />);
+
+    const toggleBtn = screen.getByRole('button', { name: /how to play/i });
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/clear all matching symbol pairs/i)).toBeInTheDocument();
+    expect(screen.getByText(/4×3 Chill, 4×4 Classic, and 6×4 Flow/i)).toBeInTheDocument();
+    expect(screen.getByText(/up to three stars/i)).toBeInTheDocument();
+
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(window.localStorage.getItem('sb_htp_tile-match')).toBe('0');
+
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(window.localStorage.getItem('sb_htp_tile-match')).toBe('1');
   });
 });

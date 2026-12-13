@@ -181,7 +181,7 @@ export function Board2DLite({
                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-pigment-red">
                     <X className="h-3.5 w-3.5" aria-hidden="true" /> Not this one
                   </span>
-                  <span className="text-xs font-bold text-paper-ink dark:text-graphite-ink">
+                  <span className="text-xs font-semibold text-paper-ink dark:text-graphite-ink">
                     {getFriendlyColorName(tile.rgb)}
                   </span>
                   <div className="w-full max-w-[110px] space-y-1" aria-hidden="true">
@@ -224,7 +224,7 @@ export function Board2DLite({
                   Tile {idx + 1}
                 </span>
                 <kbd
-                  className={`inline-flex items-center justify-center min-w-[20px] rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums leading-none transition-colors ${
+                  className={`inline-flex items-center justify-center min-w-[20px] rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums leading-none transition-colors ${
                     isPressed
                       ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg border-transparent'
                       : 'border-paper-border dark:border-graphite-border text-paper-muted dark:text-graphite-muted'

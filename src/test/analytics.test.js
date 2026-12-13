@@ -26,7 +26,7 @@ import {
 } from '../services/analytics.js';
 
 function createMockEnv({
-  hostname = 'color-tile.rajchandra.me',
+  hostname = 'games.rajchandra.me',
   search = '',
   pathname = '/',
   hash = '',
@@ -309,7 +309,7 @@ describe('analytics service', () => {
     const { win, doc } = createMockEnv();
     const initRes = initAnalytics({
       contentGroup: 'study_break_block_fit',
-      appVersion: '3.1.0',
+      appVersion: '4.0.0',
       gameId: 'block-fit',
       win,
       doc,
@@ -317,7 +317,7 @@ describe('analytics service', () => {
     expect(initRes.gameId).toBe('block_fit');
     const setCall = win.dataLayer.find((args) => args[0] === 'set');
     expect(setCall[1].game_id).toBe('block_fit');
-    expect(setCall[1].app_version).toBe('3.1.0');
+    expect(setCall[1].app_version).toBe('4.0.0');
 
     expect(trackGameStarted({ gameId: '' }, { win, doc })).toBe(false);
     expect(

@@ -11,7 +11,7 @@ import {
   unlockActionAds,
 } from '../services/adsManager.js';
 
-function createAdDom({ width = 1440, hostname = 'color-tile.rajchandra.me', search = '' } = {}) {
+function createAdDom({ width = 1440, hostname = 'games.rajchandra.me', search = '' } = {}) {
   document.body.innerHTML = `
     <div id="rail" class="ad-slot" data-ad-managed="true" data-ad-load="eager" data-ad-location="desktop-right-rail" data-ad-slot="${AD_SLOTS.desktopRail}" data-ad-min-width="1280" data-ad-format="vertical">
       <div class="ad-frame"></div>

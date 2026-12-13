@@ -6,7 +6,7 @@ export const REVIVE_MIN_STREAK = 3;
 export const H5_AD_TIMEOUT_MS = 1500;
 export const H5_ADS_SCRIPT_SRC =
   'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8598751574376549';
-const PROD_HOST = 'color-tile.rajchandra.me';
+const PROD_HOST = 'games.rajchandra.me';
 
 let lastInterRunBreakAt = 0;
 

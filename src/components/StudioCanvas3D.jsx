@@ -239,7 +239,7 @@ export function StudioCanvas3D({
                 </span>
               </span>
               <kbd
-                className={`inline-flex items-center justify-center min-w-[22px] rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none transition-colors ${
+                className={`inline-flex items-center justify-center min-w-[22px] rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none transition-colors ${
                   isPressed
                     ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg border-transparent'
                     : 'border-paper-border dark:border-graphite-border text-paper-muted dark:text-graphite-muted'

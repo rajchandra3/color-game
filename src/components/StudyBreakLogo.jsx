@@ -20,51 +20,40 @@ export function StudyBreakLogo({
         data-testid="study-break-logo-svg"
         className="shrink-0"
       >
-        {/* Rounded Graphite / Warm Paper tile frame */}
+        {/* Warm desk notebook / study card frame */}
         <rect
           x="2"
           y="2"
           width="36"
           height="36"
           rx="10"
-          fill="#18191D"
-          stroke="#2D313B"
+          fill="#F3EFE6"
+          stroke="#E4DDD0"
           strokeWidth="1.5"
         />
-        {/* Inner Warm Paper hairline highlight */}
-        <rect
-          x="3.25"
-          y="3.25"
-          width="33.5"
-          height="33.5"
-          rx="8.75"
-          stroke="#F6F5F1"
-          strokeOpacity="0.1"
-          strokeWidth="0.75"
-        />
-        {/* 4-tile mark: RGB quadrants + dual break-bars in Amber & Warm Paper */}
-        <rect x="7.5" y="7.5" width="11" height="11" rx="3" fill="#E5484D" />
-        <rect x="21.5" y="7.5" width="11" height="11" rx="3" fill="#2F9E66" />
-        <rect x="7.5" y="21.5" width="11" height="11" rx="3" fill="#2563EB" />
-        {/* Break-bars mark (4th quadrant) */}
-        <rect x="21.5" y="21.5" width="11" height="4.6" rx="2.1" fill="#F59E0B" />
-        <rect x="21.5" y="27.9" width="11" height="4.6" rx="2.1" fill="#FCFBF8" />
+        {/* Forest spine accent */}
+        <rect x="6.5" y="7" width="4.5" height="26" rx="2.25" fill="#2D6A4F" />
+        {/* Warm paper ruled break lines + pigment square */}
+        <rect x="14.5" y="9" width="18" height="8.5" rx="3" fill="#FFFFFF" stroke="#E4DDD0" strokeWidth="1" />
+        <rect x="17.5" y="12.25" width="7" height="2" rx="1" fill="#2D6A4F" />
+        <rect x="26.5" y="12.25" width="3" height="2" rx="1" fill="#D97706" />
+
+        {/* Calm four-tile desk coaster accent */}
+        <rect x="14.5" y="21" width="8" height="5.2" rx="2" fill="#E5484D" />
+        <rect x="24.5" y="21" width="8" height="5.2" rx="2" fill="#2D6A4F" />
+        <rect x="14.5" y="27.8" width="8" height="5.2" rx="2" fill="#2563EB" />
+        <rect x="24.5" y="27.8" width="8" height="5.2" rx="2" fill="#D97706" />
       </svg>
 
       {showWordmark && (
         <span className="inline-flex items-center gap-1.5">
           <span
-            className={`font-display font-bold tracking-tight text-paper-ink dark:text-graphite-ink ${
+            className={`font-display font-medium tracking-tight text-paper-ink dark:text-graphite-ink ${
               compact ? 'text-sm sm:text-base' : 'text-base sm:text-lg'
             }`}
           >
             Study Break
           </span>
-          {!compact && (
-            <span className="hidden sm:inline-flex rounded-md border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
-              Arcade
-            </span>
-          )}
         </span>
       )}
     </span>

@@ -323,6 +323,14 @@ describe('GameSnakeZenPage interactive flows', () => {
     const wordLink = screen.getAllByRole('link', { name: 'Word Sprint' })[0];
     fireEvent.click(wordLink);
     expect(usageSpy).toHaveBeenCalledWith('cross_game_clicked', expect.objectContaining({ to_game: 'word-sprint' }));
+
+    // HowToPlayCard renders goal/controls/tips and toggles persistence
+    const htpToggle = screen.getByTestId('how-to-play-toggle-snake');
+    expect(htpToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/Guide the snake around the 16x16 board/i)).toBeInTheDocument();
+    fireEvent.click(htpToggle);
+    expect(htpToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(window.localStorage.getItem('sb_htp_snake')).toBe('0');
   });
 
   it('eats golden bonus fruit with CelebrationBurst and starts from ready via D-pad', async () => {
@@ -385,7 +393,7 @@ describe('GameSnakeZenPage interactive flows', () => {
       vi.advanceTimersByTime(160);
     });
 
-    expect(screen.getByTestId('snake-gameover-overlay')).toHaveTextContent('Wall Impact');
+    expect(screen.getByTestId('snake-gameover-overlay')).toHaveTextContent('Wall impact');
     expect(lossSpy).toHaveBeenCalled();
     expect(unlockSpy).toHaveBeenCalledWith({ trigger: 'snake_zen_over' });
     expect(interRunSpy).toHaveBeenCalled();
@@ -437,7 +445,7 @@ describe('GameSnakeZenPage interactive flows', () => {
       render(<GameSnakeZenPage initialMode="zen" initialState={endedState} />);
     });
 
-    expect(screen.getByTestId('snake-gameover-overlay')).toHaveTextContent('Tangled Tail');
+    expect(screen.getByTestId('snake-gameover-overlay')).toHaveTextContent('Tangled tail');
     fireEvent.click(screen.getByTestId('snake-play-again-btn'));
     expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-status', 'playing');
     expect(screen.getByTestId('snake-score-badge')).toHaveTextContent('0');
@@ -467,6 +475,6 @@ describe('GameSnakeZenPage interactive flows', () => {
     await act(async () => {
       render(<GameSnakeZenPage initialMode="zen" initialState={wonState} />);
     });
-    expect(screen.getByTestId('snake-gameover-overlay')).toHaveTextContent('Board Cleared!');
+    expect(screen.getByTestId('snake-gameover-overlay')).toHaveTextContent('Board cleared');
   });
 });

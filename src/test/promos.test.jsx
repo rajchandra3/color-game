@@ -39,7 +39,7 @@ describe('promos service & PromoCard', () => {
 
   it('emits view_promotion and select_promotion GA4 events when active', () => {
     const win = {
-      location: { hostname: 'color-tile.rajchandra.me', search: '' },
+      location: { hostname: 'games.rajchandra.me', search: '' },
       navigator: { webdriver: false },
       dataLayer: [],
     };

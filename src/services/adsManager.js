@@ -1,7 +1,7 @@
 import { trackEvent } from './analytics.js';
 
 export const AD_CLIENT = 'ca-pub-8598751574376549';
-export const PRODUCTION_HOST = 'color-tile.rajchandra.me';
+export const PRODUCTION_HOST = 'games.rajchandra.me';
 export const ADSENSE_SCRIPT_SRC =
   `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${AD_CLIENT}`;
 

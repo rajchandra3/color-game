@@ -132,7 +132,7 @@ describe('GameReactionTapPage', () => {
     fireEvent.click(screen.getByTestId('reflex-pad'));
     expect(screen.getByTestId('reflex-pad')).toHaveAttribute('data-phase', 'false_start');
     expect(screen.getByTestId('reflex-pad')).toHaveClass('ct-loss-shake');
-    expect(screen.getByTestId('reflex-pad')).toHaveTextContent('Too early!');
+    expect(screen.getByTestId('reflex-pad')).toHaveTextContent('Too early');
 
     // Retry waiting
     fireEvent.click(screen.getByTestId('reflex-pad'));
@@ -145,7 +145,7 @@ describe('GameReactionTapPage', () => {
       });
       expect(screen.getByTestId('reflex-pad')).toHaveAttribute('data-phase', 'ready');
       expect(screen.getByTestId('reflex-pad')).toHaveClass('sb-tile-pop');
-      expect(screen.getByTestId('reflex-pad')).toHaveTextContent('TAP NOW!');
+      expect(screen.getByTestId('reflex-pad')).toHaveTextContent('Tap now');
 
       await act(async () => {
         vi.advanceTimersByTime(185);
@@ -215,11 +215,11 @@ describe('GameReactionTapPage', () => {
     }
     fireEvent.keyDown(window, { code: 'Space', key: ' ' });
     expect(screen.getByTestId('pulse-streak-hud')).toHaveTextContent('1x');
-    expect(screen.getByTestId('pulse-feedback')).toHaveTextContent('PERFECT! +100');
+    expect(screen.getByTestId('pulse-feedback')).toHaveTextContent('Perfect +100');
     expect(screen.getByTestId('pulse-float-delta')).toHaveTextContent('+100');
     expect(screen.getByTestId('pulse-shockwave-ring')).toBeInTheDocument();
 
-    // Hit #2 (streak 2, comboBonus = +10, speed = 0.472 -> ~66 ticks -> r ~0.50 -> PERFECT! +110)
+    // Hit #2 (streak 2, comboBonus = +10, speed = 0.472 -> ~66 ticks -> r ~0.50 -> Perfect +110)
     for (let i = 0; i < 66; i += 1) {
       await act(async () => {
         vi.advanceTimersByTime(16);
@@ -227,7 +227,7 @@ describe('GameReactionTapPage', () => {
     }
     fireEvent.keyDown(window, { code: 'Space', key: ' ' });
     expect(screen.getByTestId('pulse-streak-hud')).toHaveTextContent('2x');
-    expect(screen.getByTestId('pulse-feedback')).toHaveTextContent('PERFECT! +110');
+    expect(screen.getByTestId('pulse-feedback')).toHaveTextContent('Perfect +110');
     expect(screen.getByTestId('pulse-float-delta')).toHaveTextContent('+110');
     expect(screen.getByTestId('pulse-score-hud')).toHaveTextContent('210');
 
@@ -277,5 +277,14 @@ describe('GameReactionTapPage', () => {
 
     expect(screen.getByTestId('pulse-tap-pad')).toHaveAttribute('data-phase', 'gameover');
     expect(screen.getByTestId('pulse-feedback')).toHaveTextContent(/Missed|Too late/i);
+
+    // HowToPlayCard renders goal, controls, tips, and toggles cleanly
+    const htpToggle = screen.getByTestId('how-to-play-toggle-reaction');
+    expect(htpToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('how-to-play-body-reaction')).toHaveTextContent('median reaction time');
+    expect(screen.getByTestId('how-to-play-body-reaction')).toHaveTextContent('Press Space');
+    fireEvent.click(htpToggle);
+    expect(htpToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('how-to-play-body-reaction')).not.toBeInTheDocument();
   });
 });

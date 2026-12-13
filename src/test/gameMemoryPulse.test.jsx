@@ -132,7 +132,7 @@ describe('GameMemoryPulsePage interactive flows', () => {
     expect(screen.getByTestId('pulse-score-badge')).toHaveTextContent('150');
     expect(screen.getByTestId('pulse-level-badge')).toHaveTextContent('2');
     expect(screen.getByTestId('pulse-best-badge')).toHaveTextContent('1');
-    expect(screen.getByTestId('pulse-levelup-burst')).toHaveTextContent('LEVEL UP! +150');
+    expect(screen.getByTestId('pulse-levelup-burst')).toHaveTextContent('Level up +150');
     expect(recordSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         gameId: 'memory-pulse',
@@ -189,6 +189,15 @@ describe('GameMemoryPulsePage interactive flows', () => {
     // Switch back to Zen mode resets run cleanly
     fireEvent.click(screen.getByTestId('pulse-mode-zen'));
     expect(screen.getByTestId('pulse-level-badge')).toHaveTextContent('0');
+
+    // HowToPlayCard renders goal, controls, tips, and toggles cleanly
+    const htpToggle = screen.getByTestId('how-to-play-toggle-memory');
+    expect(htpToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('how-to-play-body-memory')).toHaveTextContent('repeat it in order');
+    expect(screen.getByTestId('how-to-play-body-memory')).toHaveTextContent('Press 1 through 9');
+    fireEvent.click(htpToggle);
+    expect(htpToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('how-to-play-body-memory')).not.toBeInTheDocument();
   });
 
   it('does NOT record bestLevel on Level 1 immediate miss (0 completed levels), and supports Second Chance -> Level 2 record', async () => {

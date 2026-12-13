@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Film, Grid3x3, RotateCcw, Sparkles, Trophy, Zap } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
@@ -232,12 +233,12 @@ export function GameBlockFitPage() {
 
         const bannerLabel =
           res.linesCleared >= 3
-            ? `MEGA CLEAR! +${res.scoreDelta}`
+            ? `Mega clear +${res.scoreDelta}`
             : res.linesCleared === 2
-              ? `DOUBLE CLEAR! +${res.scoreDelta}`
+              ? `Double clear +${res.scoreDelta}`
               : nextCombo >= 2
-                ? `COMBO x${nextCombo}! +${res.scoreDelta}`
-                : `CLEAR! +${res.scoreDelta}`;
+                ? `Combo x${nextCombo} +${res.scoreDelta}`
+                : `Line clear +${res.scoreDelta}`;
 
         setClearPopup({ id: Date.now(), text: bannerLabel });
         scheduleTimer(() => setClearPopup(null), 950);
@@ -333,7 +334,7 @@ export function GameBlockFitPage() {
       setSelectedTrayIndex(0);
       setGameOver(false);
       gameOverRecordedRef.current = false;
-      setStatusNotice('Fresh 3-piece tray dealt!');
+      setStatusNotice('Fresh 3-piece tray dealt.');
       trackUsageAction('block_fit_refresh_tray', { score });
     }
   }, [combo, grid, rewarded, score]);
@@ -353,15 +354,15 @@ export function GameBlockFitPage() {
         {/* Compact Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-paper-border dark:border-graphite-border">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-300">
+            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 dark:text-teal-300">
               <Grid3x3 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>8×8 Spatial Puzzle</span>
+              <span>8×8 spatial puzzle</span>
             </div>
-            <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
+            <h1 className="font-display text-lg sm:text-xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
               Block Fit
             </h1>
             <p className="text-xs text-paper-muted dark:text-graphite-muted">
-              Select a piece, preview its glow, and complete full rows or columns.
+              Select a piece, preview its placement, and complete full rows or columns.
             </p>
           </div>
 
@@ -370,30 +371,30 @@ export function GameBlockFitPage() {
               data-testid="score-block-fit-badge"
               className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
             >
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
+              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
                 Score
               </div>
-              <div className="font-mono text-sm font-bold tabular-nums">{score}</div>
+              <div className="font-mono text-sm font-medium tabular-nums">{score}</div>
             </div>
 
             <div
               data-testid="best-block-fit-badge"
               className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
             >
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
+              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
                 Best
               </div>
-              <div className="font-mono text-sm font-bold tabular-nums">{bestScore}</div>
+              <div className="font-mono text-sm font-medium tabular-nums">{bestScore}</div>
             </div>
 
             <div
               data-testid="lines-block-fit-badge"
               className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
             >
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
+              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
                 Lines
               </div>
-              <div className="font-mono text-sm font-bold tabular-nums">{linesCleared}</div>
+              <div className="font-mono text-sm font-medium tabular-nums">{linesCleared}</div>
             </div>
 
             {combo >= 1 && (
@@ -401,10 +402,10 @@ export function GameBlockFitPage() {
                 data-testid="combo-block-fit-badge"
                 className="rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-center"
               >
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                <div className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
                   Combo
                 </div>
-                <div className="font-mono text-sm font-bold tabular-nums text-amber-700 dark:text-amber-300">
+                <div className="font-mono text-sm font-medium tabular-nums text-amber-700 dark:text-amber-300">
                   x{combo}
                 </div>
               </div>
@@ -449,7 +450,7 @@ export function GameBlockFitPage() {
             <div
               key={clearPopup.id}
               data-testid="block-fit-clear-popup"
-              className="sb-float-delta pointer-events-none absolute left-1/2 top-2 z-20 -translate-x-1/2 rounded-full bg-teal-600 px-3.5 py-1 font-mono text-xs font-bold text-white shadow-lg"
+              className="sb-float-delta pointer-events-none absolute left-1/2 top-2 z-20 -translate-x-1/2 rounded-full bg-teal-700 px-3.5 py-1 font-mono text-xs font-medium text-white shadow-sm"
             >
               {clearPopup.text}
             </div>
@@ -519,13 +520,13 @@ export function GameBlockFitPage() {
               className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl bg-paper-card/92 dark:bg-graphite-card/92 backdrop-blur-sm p-5 text-center"
             >
               {isNewBest && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-3 py-0.5 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-3 py-0.5 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
                   <Trophy className="h-3 w-3" aria-hidden="true" />
-                  NEW PERSONAL BEST
+                  New personal best
                 </span>
               )}
-              <h2 className="font-display text-xl font-bold text-paper-ink dark:text-graphite-ink">
-                No Valid Placements Left
+              <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
+                No valid placements left
               </h2>
               <div className="font-mono text-sm font-semibold tabular-nums text-paper-muted dark:text-graphite-muted">
                 {score} pts · {linesCleared} lines cleared
@@ -629,6 +630,21 @@ export function GameBlockFitPage() {
             })}
           </div>
         </div>
+
+        {/* How to play */}
+        <HowToPlayCard
+          storageKey="block-fit"
+          goal="Place polyomino pieces onto the 8×8 grid to complete full rows or columns. Completed lines clear to make space for the next tray."
+          controls={[
+            { label: 'Select piece', value: 'Click or tap a piece in the tray, or press keys 1, 2, or 3' },
+            { label: 'Place piece', value: 'Hover or focus a cell to preview the footprint, then click or tap to place' },
+            { label: 'Refresh tray', value: 'Use Refresh Tray if you want a fresh set of three pieces' },
+          ]}
+          tips={[
+            'Rows or columns highlighted in amber will clear as soon as you place the selected piece.',
+            'Clearing lines on consecutive placements increases your combo multiplier.',
+          ]}
+        />
 
         {/* Cross-Game Switch Bar */}
         <div

@@ -14,30 +14,30 @@ export function LumiCoach({
     : 'that shade';
 
   let mood = 'wave';
-  let title = 'Meet Lumi · Quick Tip 1/2';
+  let title = 'Meet Lumi · Quick tip 1/2';
   let message =
-    'Watch how the Red, Green, and Blue light orbs blend into the crystal, then tap the matching tile!';
+    'Watch how the Red, Green, and Blue light orbs blend into the crystal, then tap the matching tile.';
 
   if (roundNumber === 1 && result) {
     if (result.correct) {
       mood = 'cheer';
-      title = `Spot on — ${friendlyTarget}!`;
+      title = `Spot on — ${friendlyTarget}`;
       message = 'Tap Next Round (or press N) for one more quick tip.';
     } else {
       mood = 'oops';
       title = `That one was ${friendlyTarget}`;
-      message = 'Bigger orbs mean stronger color! Tap Next Round (or press N) to try another.';
+      message = 'Bigger orbs mean stronger color. Tap Next Round (or press N) to try another.';
     }
   } else if (roundNumber >= 2 && !result) {
     mood = 'peek';
-    title = 'Quick Tip 2/2';
+    title = 'Quick tip 2/2';
     message =
-      'Bigger orbs mean stronger light! Build streaks for bonus multipliers, or tap Hint anytime.';
+      'Bigger orbs mean stronger light. Build streaks for bonus multipliers, or tap Hint anytime.';
   } else if (roundNumber >= 2 && result) {
     mood = 'celebrate';
-    title = "You've got it!";
+    title = "You've got it";
     message =
-      'Open the ☰ menu (or top bar) anytime for Daily puzzles, Blitz 60s & unlockable 3D Skins.';
+      'Open the menu anytime for Daily puzzles, Blitz 60s, and unlockable 3D skins.';
   }
 
   return (
@@ -50,7 +50,7 @@ export function LumiCoach({
       <div className="flex items-center gap-3 min-w-0">
         <LumiMascot mood={mood} size={48} />
         <div className="min-w-0">
-          <div className="text-xs font-bold text-paper-ink dark:text-graphite-ink">{title}</div>
+          <div className="text-xs font-semibold text-paper-ink dark:text-graphite-ink">{title}</div>
           <p className="text-xs text-paper-muted dark:text-graphite-muted leading-snug">{message}</p>
         </div>
       </div>
@@ -64,7 +64,7 @@ export function LumiCoach({
             className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
           >
             <Check className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Got it!</span>
+            <span>Got it</span>
           </button>
         ) : (
           <button

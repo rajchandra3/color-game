@@ -15,6 +15,7 @@ import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
+import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { LumiCoach } from '../components/LumiCoach.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { StudioStageSkeleton } from '../components/Skeletons.jsx';
@@ -391,7 +392,7 @@ export function ClassicPage() {
           if (res.guessedTile) {
             setRevealedMisses((prev) => ({ ...prev, [tileId]: res.guessedTile }));
           }
-          setStatusNotice(`Close! ${res.attemptsRemaining} attempt left.`);
+          setStatusNotice(`Close — ${res.attemptsRemaining} attempt left.`);
           return;
         }
 
@@ -411,7 +412,7 @@ export function ClassicPage() {
           const nextStreak = res.streak ?? streak + 1;
           const pts = res.pointsAwarded || 0;
           const elapsedMs = Math.max(0, Date.now() - roundStartedAtRef.current);
-          const speedTag = elapsedMs < 2500 ? 'BLAZING!' : elapsedMs < 4500 ? 'SNAP!' : '';
+          const speedTag = elapsedMs < 2500 ? 'Blazing' : elapsedMs < 4500 ? 'Snap' : '';
           const speedCallout = speedTag ? `${speedTag} +${pts}` : '';
           setLastSpeedCallout(speedCallout);
 
@@ -442,7 +443,7 @@ export function ClassicPage() {
           window.setTimeout(() => setPopupBanner(null), 1100);
 
           if (STREAK_MILESTONES.has(nextStreak)) {
-            setMilestoneToast(`Milestone! ${nextStreak}-round win streak`);
+            setMilestoneToast(`Milestone: ${nextStreak}-round win streak`);
             trackEvent('streak_milestone', { streak: nextStreak, mode: 'classic' });
             window.setTimeout(() => setMilestoneToast(''), 2600);
             setBurstVariant('milestone');
@@ -487,7 +488,7 @@ export function ClassicPage() {
             setStreak(streak);
             setReviveUsedForRound(true);
             setStatusNotice(
-              `Streak Shield activated! Streak (${streak}) preserved.${warmthTip ? ` · ${warmthTip}` : ''}`
+              `Streak Shield activated. Streak (${streak}) preserved.${warmthTip ? ` · ${warmthTip}` : ''}`
             );
             trackEvent('powerup_used', { type: 'shield', mode: 'classic', preserved_streak: streak });
           } else {
@@ -507,7 +508,7 @@ export function ClassicPage() {
           setPopupBanner({
             id: Date.now(),
             variant: 'loss',
-            text: shieldSaved ? 'Shield Saved Streak!' : streak > 0 ? 'Missed! Streak broken' : 'Missed!',
+            text: shieldSaved ? 'Shield saved streak' : streak > 0 ? 'Missed — streak broken' : 'Missed',
           });
           window.setTimeout(() => setPopupBanner(null), 1100);
           trackEvent('round_lost', {
@@ -618,7 +619,7 @@ export function ClassicPage() {
         });
       }
       setDoublePointsActive(true);
-      setStatusNotice('Vault 2x Surge activated for this round!');
+      setStatusNotice('Vault 2x Surge active for this round.');
       trackEvent('powerup_used', { type: 'booster', mode: 'classic' });
     } catch (err) {
       setStatusNotice(err?.message || 'Unable to activate 2x Surge');
@@ -642,7 +643,7 @@ export function ClassicPage() {
         });
       }
       setDoublePointsActive(true);
-      setStatusNotice('2x Points activated for this round!');
+      setStatusNotice('2x Points active for this round.');
     } catch (err) {
       if (isForbiddenRoundError(err)) {
         prefetchedRef.current = null;
@@ -668,7 +669,7 @@ export function ClassicPage() {
       }
       setReviveUsedForRound(true);
       setStreak((prev) => Math.max(prev, 3));
-      setStatusNotice('Streak revived! Play the next round to keep climbing.');
+      setStatusNotice('Streak revived. Play the next round to keep climbing.');
     }
   };
 
@@ -727,7 +728,7 @@ export function ClassicPage() {
             popupBanner.variant === 'loss'
               ? 'ct-drop-down bg-pigment-red'
               : 'ct-float-pop bg-emerald-600'
-          } pointer-events-none absolute right-4 top-2 z-20 rounded-full px-3 py-1 font-mono text-xs font-bold text-white shadow-lg`}
+          } pointer-events-none absolute right-4 top-2 z-20 rounded-full px-3 py-1 font-mono text-xs font-semibold text-white shadow-lg`}
         >
           {popupBanner.text}
         </div>
@@ -873,7 +874,7 @@ export function ClassicPage() {
               )}
               <span>
                 {result.correct
-                  ? `Spot on! ${getFriendlyColorName(result.revealedAnswer?.rgb)} (+${result.pointsAwarded} pts)`
+                  ? `Spot on — ${getFriendlyColorName(result.revealedAnswer?.rgb)} (+${result.pointsAwarded} pts)`
                   : `Missed — target was ${getFriendlyColorName(result.revealedAnswer?.rgb)}${lossWarmthTip ? ` · ${lossWarmthTip}` : ''}`}
               </span>
             </div>
@@ -881,7 +882,7 @@ export function ClassicPage() {
             {lastSpeedCallout && result.correct && (
               <span
                 data-testid="speed-callout"
-                className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 font-mono text-[11px] font-bold text-amber-700 dark:text-amber-300"
+                className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 font-mono text-[11px] font-semibold text-amber-700 dark:text-amber-300"
               >
                 {lastSpeedCallout}
               </span>
@@ -954,20 +955,20 @@ export function ClassicPage() {
         {/* Compact Above-the-Fold Studio Header & Controls */}
         <div className="hidden sm:flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3.5 py-2.5">
           <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-            <h1 className="font-display text-base sm:text-lg font-bold tracking-tight text-paper-ink dark:text-graphite-ink whitespace-nowrap">
-              3D Color Studio
+            <h1 className="font-display text-base sm:text-lg font-medium tracking-tight text-paper-ink dark:text-graphite-ink whitespace-nowrap">
+              Color Tile Studio
             </h1>
 
             <div className="flex items-center gap-1.5 font-mono text-xs tabular-nums">
-              <span className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-1 font-bold">
+              <span className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-1 font-semibold">
                 Score <span data-testid="classic-score">{score}</span>
               </span>
-              <span className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-1 font-bold">
+              <span className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-1 font-semibold">
                 Combo <span data-testid="classic-streak">{streak}</span> ({multiplier}x)
               </span>
               <span
                 data-testid="classic-best"
-                className="inline-flex items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-1 font-semibold text-paper-muted dark:text-graphite-muted"
+                className="inline-flex items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-1 font-medium text-paper-muted dark:text-graphite-muted"
               >
                 <Trophy className="h-3 w-3 text-amber-500" aria-hidden="true" />
                 <span>Best {bestScore}</span>
@@ -975,18 +976,18 @@ export function ClassicPage() {
               {isNewBest && (
                 <span
                   data-testid="new-best-pill"
-                  className="rounded-full bg-amber-500/15 border border-amber-500/40 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300"
+                  className="rounded-full bg-amber-500/15 border border-amber-500/40 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300"
                 >
-                  NEW BEST!
+                  New best
                 </span>
               )}
               {streak >= 3 && (
                 <span
                   data-testid="fever-meter"
-                  className="sb-fever-glow inline-flex items-center gap-1 rounded-full border border-amber-500/50 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300"
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-500/50 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
                 >
                   <Flame className="h-3 w-3 text-amber-500" aria-hidden="true" />
-                  <span>FEVER x{multiplier}</span>
+                  <span>Fever x{multiplier}</span>
                 </span>
               )}
             </div>
@@ -1120,9 +1121,9 @@ export function ClassicPage() {
                   {result ? 'Round complete' : `${attemptsRemaining} attempt${attemptsRemaining === 1 ? '' : 's'} remaining`}
                 </span>
                 {streak >= 3 && (
-                  <span className="sm:hidden inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                  <span className="sm:hidden inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
                     <Flame className="h-3 w-3 text-amber-500" aria-hidden="true" />
-                    FEVER
+                    Fever
                   </span>
                 )}
                 {loading && (
@@ -1148,6 +1149,25 @@ export function ClassicPage() {
             </div>
           </div>
         ) : null}
+
+        {/* How to Play Guide */}
+        {!focusMode && (
+          <HowToPlayCard
+            storageKey="color-tile"
+            goal="Read the Red, Green, and Blue channel levels and pick the tile that matches the blended target color."
+            controls={[
+              { label: 'Pick a tile', value: 'Click, tap, or press keys 1–6' },
+              { label: '50/50 hint', value: 'Press H or tap 50/50 Hint' },
+              { label: 'Next round', value: 'Auto-advances on win, or press N, Space, or Enter' },
+              { label: 'Focus view', value: 'Press F to toggle Focus view' },
+            ]}
+            tips={[
+              'Stronger Red, Green, or Blue bars mean higher pigment in that channel.',
+              'Switch to Flow mode to let difficulty ramp smoothly as your streak grows.',
+              'Misses show how close your pick was and which channel needed more or less.',
+            ]}
+          />
+        )}
 
         {/* Cross-Game Chill Bar (below stage card, separated from ad slots) */}
         {!focusMode && (

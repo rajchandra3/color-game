@@ -275,8 +275,8 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
         await Promise.resolve();
         await Promise.resolve();
       });
-      expect(screen.getByTestId('speed-callout')).toHaveTextContent('BLAZING! +50');
-      expect(screen.getByTestId('new-best-pill')).toHaveTextContent('NEW BEST!');
+      expect(screen.getByTestId('speed-callout')).toHaveTextContent('Blazing +50');
+      expect(screen.getByTestId('new-best-pill')).toHaveTextContent('New best');
       expect(screen.getByTestId('auto-next-indicator')).toHaveTextContent('Auto-next…');
 
       if (i < 2) {
@@ -288,7 +288,7 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
       }
     }
 
-    expect(screen.getByTestId('fever-meter')).toHaveTextContent('FEVER');
+    expect(screen.getByTestId('fever-meter')).toHaveTextContent('Fever');
     expect(readStudyBreakProfile().bestScores['color-tile'].score).toBe(150);
 
     // Advance into round 4, win rounds 4..7, then lose round 8 to trigger requestInterRunBreak
@@ -381,7 +381,7 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(screen.getByTestId('speed-callout')).toHaveTextContent('SNAP! +45');
+    expect(screen.getByTestId('speed-callout')).toHaveTextContent('Snap +45');
 
     // Streak 1 -> 2 (still Easy 2 tiles before round 2, then ramps to Medium 4 tiles on round 3)
     await act(async () => {
@@ -452,8 +452,8 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     });
 
     expect(screen.getByTestId('blitz-summary-card')).toBeInTheDocument();
-    expect(screen.getByTestId('blitz-new-best-pill')).toHaveTextContent('NEW BEST!');
-    expect(screen.getByText('More Study Break Games')).toBeInTheDocument();
+    expect(screen.getByTestId('blitz-new-best-pill')).toHaveTextContent('New best');
+    expect(screen.getByText('More Study Break games')).toBeInTheDocument();
     expect(readStudyBreakProfile().bestScores['color-tile'].score).toBe(75);
   });
 
@@ -490,6 +490,30 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
       expect(breakSpy).toHaveBeenCalledTimes(1);
     });
     expect(readStudyBreakProfile().bestScores['color-tile'].score).toBe(300);
+  });
+
+  it('renders and toggles HowToPlayCard below ClassicPage, DailyPage, and BlitzPage', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+
+    const { unmount: unmountClassic } = render(<ClassicPage />);
+    const classicBtn = await screen.findByRole('button', { name: /how to play/i });
+    expect(classicBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/Read the Red, Green, and Blue channel levels/i)).toBeInTheDocument();
+    fireEvent.click(classicBtn);
+    expect(classicBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(localStorage.getItem('sb_htp_color-tile')).toBe('0');
+    unmountClassic();
+
+    const { unmount: unmountDaily } = render(<DailyPage />);
+    const dailyBtn = await screen.findByRole('button', { name: /how to play/i });
+    expect(dailyBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/Solve all 5 daily color puzzles in order/i)).toBeInTheDocument();
+    unmountDaily();
+
+    render(<BlitzPage />);
+    const blitzBtn = await screen.findByRole('button', { name: /how to play/i });
+    expect(blitzBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/Match as many colors as you can in 60 seconds/i)).toBeInTheDocument();
   });
 
   it('renders AppShell non-classic mobile menu without Classic-only Auto-Next toggle', () => {

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, Award, Flame, Play, RotateCcw, Timer, Trophy, Zap } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { unlockActionAds } from '../services/adsManager.js';
 import {
@@ -226,7 +227,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
   }, [clearReflexTimer, restartReflex, scheduleWaitingRound]);
 
   // --- Mode B: Pulse Ring Handlers ---
-  const finishPulseRun = useCallback((finalScoreVal, finalBestStreakVal, reasonText = 'Missed the ring!') => {
+  const finishPulseRun = useCallback((finalScoreVal, finalBestStreakVal, reasonText = 'Missed the ring') => {
     stopPulseLoop();
     playPulseHitSound('miss', 0);
     playLossSound();
@@ -304,7 +305,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
       if (nextRadius < 0.30) {
         pulseRadiusRef.current = 0.30;
         setPulseRadius(0.30);
-        finishPulseRun(pulseScoreRef.current, pulseBestStreakRef.current, 'Too late! Missed the beat');
+        finishPulseRun(pulseScoreRef.current, pulseBestStreakRef.current, 'Too late — missed the beat');
         return;
       }
 
@@ -343,8 +344,8 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
         setPulseRadius(1.0);
         setPulseFeedback(
           evalRes.grade === 'perfect'
-            ? `PERFECT! +${awardedPoints}`
-            : `GOOD! +${awardedPoints}`
+            ? `Perfect +${awardedPoints}`
+            : `Good +${awardedPoints}`
         );
 
         hitCounterRef.current += 1;
@@ -366,7 +367,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
 
         playPulseHitSound(evalRes.grade, nextStreak);
       } else {
-        finishPulseRun(pulseScoreRef.current, pulseBestStreakRef.current, 'Missed the target ring!');
+        finishPulseRun(pulseScoreRef.current, pulseBestStreakRef.current, 'Missed the target ring');
       }
     }
   }, [finishPulseRun, startPulseRun]);
@@ -435,11 +436,11 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
           {/* Header + Mode Switcher */}
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-paper-border dark:border-graphite-border">
             <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-400">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#2D6A4F]/15 text-[#2D6A4F] dark:text-[#52B788]">
                 <Zap className="h-4 w-4" aria-hidden="true" />
               </span>
               <div>
-                <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight">Reaction Tap</h1>
+                <h1 className="font-display text-lg sm:text-xl font-medium tracking-tight">Reaction Tap</h1>
                 <p className="text-xs text-paper-muted dark:text-graphite-muted">
                   Tap or press Space — crisp reflexes or chill pulse rhythm
                 </p>
@@ -484,7 +485,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
               <div className="grid grid-cols-3 gap-2">
                 <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
                   <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">Round</div>
-                  <div data-testid="reflex-round-hud" className="font-mono text-sm font-bold tabular-nums">
+                  <div data-testid="reflex-round-hud" className="font-mono text-sm font-semibold tabular-nums">
                     {Math.min(REFLEX_ROUNDS, roundTimes.length)} / {REFLEX_ROUNDS}
                   </div>
                 </div>
@@ -493,7 +494,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                     <Timer className="h-3 w-3" aria-hidden="true" />
                     <span>Avg</span>
                   </div>
-                  <div data-testid="reflex-avg-hud" className="font-mono text-sm font-bold tabular-nums">
+                  <div data-testid="reflex-avg-hud" className="font-mono text-sm font-semibold tabular-nums">
                     {runningAvg > 0 ? `${runningAvg} ms` : '—'}
                   </div>
                 </div>
@@ -502,7 +503,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                     <Trophy className="h-3 w-3 text-amber-500" aria-hidden="true" />
                     <span>Best</span>
                   </div>
-                  <div data-testid="reflex-best-hud" className="font-mono text-sm font-bold tabular-nums">
+                  <div data-testid="reflex-best-hud" className="font-mono text-sm font-semibold tabular-nums">
                     {bestReflexMs > 0 ? `${bestReflexMs} ms` : '—'}
                   </div>
                 </div>
@@ -518,9 +519,9 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                   onClick={handleReflexAction}
                   className={`w-full min-h-[240px] sm:min-h-[280px] rounded-2xl border-2 p-6 flex flex-col items-center justify-center gap-2 text-center transition-colors select-none ${
                     reflexPhase === 'ready'
-                      ? 'sb-tile-pop border-emerald-400 bg-emerald-500 text-white shadow-[0_0_32px_rgba(16,185,129,0.45)]'
+                      ? 'sb-tile-pop border-emerald-600 bg-emerald-600 text-white'
                       : reflexPhase === 'waiting'
-                        ? 'sb-pad-pulse border-slate-600 bg-slate-700 text-white shadow-[0_0_24px_rgba(100,116,139,0.35)]'
+                        ? 'sb-pad-pulse border-slate-600 bg-slate-700 text-white'
                         : reflexPhase === 'false_start'
                           ? 'ct-loss-shake border-pigment-red bg-pigment-red/15 text-pigment-red'
                           : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40'
@@ -528,38 +529,38 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                 >
                   {reflexPhase === 'idle' && (
                     <>
-                      <Play className="h-9 w-9 text-violet-500" aria-hidden="true" />
-                      <span className="font-display text-xl font-bold">Tap or Press Space to Start</span>
+                      <Play className="h-9 w-9 text-[#2D6A4F] dark:text-[#52B788]" aria-hidden="true" />
+                      <span className="font-display text-xl font-medium">Tap or press Space to start</span>
                       <span className="text-xs opacity-75">
-                        5 rounds · Tap as soon as the slate pad turns Emerald green
+                        5 rounds · Tap as soon as the slate pad turns emerald green
                       </span>
                     </>
                   )}
                   {reflexPhase === 'waiting' && (
                     <>
                       <Timer className="h-9 w-9 opacity-85" aria-hidden="true" />
-                      <span className="font-display text-2xl font-bold">Wait for green…</span>
+                      <span className="font-display text-2xl font-medium">Wait for green…</span>
                       <span className="text-xs opacity-80">Hold steady — do not tap early</span>
                     </>
                   )}
                   {reflexPhase === 'ready' && (
                     <>
                       <Zap className="h-11 w-11" aria-hidden="true" />
-                      <span className="font-display text-3xl font-bold tracking-tight">TAP NOW!</span>
+                      <span className="font-display text-3xl font-medium tracking-tight">Tap now</span>
                       <span className="text-xs opacity-90">Click or hit Space</span>
                     </>
                   )}
                   {reflexPhase === 'false_start' && (
                     <>
-                      <span className="font-display text-2xl font-bold">Too early!</span>
+                      <span className="font-display text-2xl font-medium">Too early</span>
                       <span className="text-xs font-medium">
-                        Wait for Emerald green before tapping. Tap or Space to retry this round.
+                        Wait for emerald green before tapping. Tap or Space to retry this round.
                       </span>
                     </>
                   )}
                   {reflexPhase === 'round_result' && (
                     <>
-                      <span className="font-mono text-4xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                      <span className="font-mono text-4xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
                         {lastMs} ms
                       </span>
                       <span className="text-xs font-semibold">
@@ -582,7 +583,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                       <div className="flex items-center gap-2">
                         <span
                           data-testid="reflex-rank-badge"
-                          className="inline-flex items-center gap-1 rounded-full bg-violet-600 px-3 py-1 text-xs font-bold text-white"
+                          className="inline-flex items-center gap-1 rounded-full bg-[#2D6A4F] px-3 py-1 text-xs font-medium text-white"
                         >
                           <Award className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>{reflexSummary.rankLabel}</span>
@@ -590,25 +591,25 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                         {reflexNewBest && (
                           <span
                             data-testid="reflex-new-best"
-                            className="rounded-full bg-amber-500 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-white"
+                            className="rounded-full bg-amber-500 px-2.5 py-0.5 font-mono text-[11px] font-medium text-white"
                           >
-                            NEW BEST!
+                            New best
                           </span>
                         )}
                       </div>
-                      <h2 className="mt-2 font-display text-xl font-bold">5-Round Reflex Complete</h2>
+                      <h2 className="mt-2 font-display text-xl font-medium">5-Round Reflex Complete</h2>
                     </div>
 
                     <div className="flex items-center gap-4 font-mono tabular-nums">
                       <div>
                         <div className="text-[11px] text-paper-muted dark:text-graphite-muted">Best</div>
-                        <div data-testid="reflex-best-ms" className="text-lg font-bold text-emerald-600 dark:text-emerald-400">
+                        <div data-testid="reflex-best-ms" className="text-lg font-semibold text-emerald-600 dark:text-emerald-400">
                           {reflexSummary.bestMs} ms
                         </div>
                       </div>
                       <div>
                         <div className="text-[11px] text-paper-muted dark:text-graphite-muted">Average</div>
-                        <div data-testid="reflex-avg-ms" className="text-lg font-bold">
+                        <div data-testid="reflex-avg-ms" className="text-lg font-semibold">
                           {reflexSummary.avgMs} ms
                         </div>
                       </div>
@@ -621,15 +622,18 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                     className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 space-y-2"
                   >
                     <div className="flex items-center justify-between text-[11px] font-mono text-paper-muted dark:text-graphite-muted">
-                      <span className="font-semibold text-violet-600 dark:text-violet-400">&lt;200ms Lightning</span>
+                      <span className="font-semibold text-[#2D6A4F] dark:text-[#52B788]">&lt;200ms Lightning</span>
                       <span>250ms Avg</span>
                       <span>320ms+ Chill</span>
                     </div>
-                    <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-gradient-to-r from-emerald-500 via-amber-400 to-rose-500/80">
+                    <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-paper-border/70 dark:bg-graphite-border/70 flex">
+                      <span className="h-full w-1/3 bg-[#2D6A4F]/45" aria-hidden="true" />
+                      <span className="h-full w-1/3 bg-[#E09F3E]/45" aria-hidden="true" />
+                      <span className="h-full w-1/3 bg-[#E5484D]/40" aria-hidden="true" />
                       <span
                         aria-hidden="true"
                         style={{ left: `${speedMarkerPct}%` }}
-                        className="absolute top-1/2 h-4 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white bg-paper-ink shadow"
+                        className="absolute top-1/2 h-4 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white bg-paper-ink dark:bg-graphite-ink"
                       />
                     </div>
                   </div>
@@ -649,7 +653,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                     type="button"
                     data-testid="reflex-restart-btn"
                     onClick={restartReflex}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 transition-colors"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Play Again</span>
@@ -664,7 +668,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
               <div className="grid grid-cols-3 gap-2">
                 <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
                   <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">Score</div>
-                  <div data-testid="pulse-score-hud" className="font-mono text-sm font-bold tabular-nums">
+                  <div data-testid="pulse-score-hud" className="font-mono text-sm font-semibold tabular-nums">
                     {pulseScore}
                   </div>
                 </div>
@@ -673,7 +677,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                     <Flame className="h-3 w-3 text-amber-500" aria-hidden="true" />
                     <span>Streak</span>
                   </div>
-                  <div data-testid="pulse-streak-hud" className="font-mono text-sm font-bold tabular-nums">
+                  <div data-testid="pulse-streak-hud" className="font-mono text-sm font-semibold tabular-nums">
                     {pulseStreak}x
                   </div>
                 </div>
@@ -682,7 +686,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                     <Trophy className="h-3 w-3 text-amber-500" aria-hidden="true" />
                     <span>Best</span>
                   </div>
-                  <div data-testid="pulse-best-hud" className="font-mono text-sm font-bold tabular-nums">
+                  <div data-testid="pulse-best-hud" className="font-mono text-sm font-semibold tabular-nums">
                     {bestPulseScore > 0 ? `${bestPulseScore} pts` : '—'}
                   </div>
                 </div>
@@ -702,8 +706,8 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                     <span
                       key={hitPopup.id}
                       data-testid="pulse-float-delta"
-                      className={`sb-float-delta pointer-events-none absolute -top-1 z-20 rounded-full px-2.5 py-0.5 font-mono text-xs font-bold text-white shadow ${
-                        hitPopup.grade === 'perfect' ? 'bg-emerald-500' : 'bg-violet-600'
+                      className={`sb-float-delta pointer-events-none absolute -top-1 z-20 rounded-full px-2.5 py-0.5 font-mono text-xs font-medium text-white shadow-sm ${
+                        hitPopup.grade === 'perfect' ? 'bg-emerald-600' : 'bg-[#2D6A4F]'
                       }`}
                     >
                       +{hitPopup.points}
@@ -732,7 +736,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                       cy="110"
                       r="50"
                       fill="none"
-                      stroke={isPulseInZone && pulsePhase === 'playing' ? '#10B981' : '#8B5CF6'}
+                      stroke={isPulseInZone && pulsePhase === 'playing' ? '#2F9E66' : '#2D6A4F'}
                       strokeOpacity={isPulseInZone && pulsePhase === 'playing' ? '0.32' : '0.2'}
                       strokeWidth="16"
                     />
@@ -742,7 +746,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                       cy="110"
                       r="50"
                       fill="none"
-                      stroke="#10B981"
+                      stroke="#2F9E66"
                       strokeOpacity="0.55"
                       strokeDasharray="4 4"
                       strokeWidth="1.5"
@@ -755,7 +759,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                         cy="110"
                         r="50"
                         fill="none"
-                        stroke={hitPopup.grade === 'perfect' ? '#10B981' : '#8B5CF6'}
+                        stroke={hitPopup.grade === 'perfect' ? '#2F9E66' : '#2D6A4F'}
                         strokeWidth="4"
                         className="sb-ripple-ring"
                         data-testid="pulse-shockwave-ring"
@@ -771,7 +775,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                         pulsePhase === 'gameover'
                           ? '#E5484D'
                           : isPulseInZone
-                            ? '#10B981'
+                            ? '#2F9E66'
                             : '#2563EB'
                       }
                       strokeWidth="5"
@@ -780,15 +784,15 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
 
                   <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                     {pulsePhase === 'idle' && (
-                      <span className="font-display text-sm font-bold">Tap to Start</span>
+                      <span className="font-display text-sm font-medium">Tap to start</span>
                     )}
                     {pulsePhase === 'playing' && (
-                      <span className="font-mono text-xs font-bold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
-                        {isPulseInZone ? 'TAP!' : 'Sync'}
+                      <span className="font-mono text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                        {isPulseInZone ? 'Tap' : 'Sync'}
                       </span>
                     )}
                     {pulsePhase === 'gameover' && (
-                      <span className="font-mono text-lg font-bold text-pigment-red">
+                      <span className="font-mono text-lg font-semibold text-pigment-red">
                         {pulseScore} pts
                       </span>
                     )}
@@ -799,7 +803,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                   <div
                     data-testid="pulse-feedback"
                     role="status"
-                    className={`font-mono text-xs font-bold ${
+                    className={`font-mono text-xs font-semibold ${
                       pulsePhase === 'gameover'
                         ? 'text-pigment-red'
                         : 'text-emerald-600 dark:text-emerald-400'
@@ -811,10 +815,10 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
 
                 <div className="text-xs text-paper-muted dark:text-graphite-muted">
                   {pulsePhase === 'idle'
-                    ? 'Tap or press Space when the shrinking ring enters the purple sweet-spot band'
+                    ? 'Tap or press Space when the shrinking ring enters the target band'
                     : pulsePhase === 'playing'
                       ? `Tempo scales with your streak (${pulseBestStreak}x best)`
-                      : `Run ended (${pulseBestStreak}x best streak)${pulseNewBest ? ' · NEW BEST!' : ''} — Tap or Space to restart`}
+                      : `Run ended (${pulseBestStreak}x best streak)${pulseNewBest ? ' · New best' : ''} — Tap or Space to restart`}
                 </div>
               </button>
 
@@ -824,7 +828,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                     type="button"
                     data-testid="pulse-restart-btn"
                     onClick={() => startPulseRun(true)}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-500 transition-colors"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Instant Restart</span>
@@ -834,6 +838,20 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
             </div>
           )}
         </section>
+
+        <HowToPlayCard
+          storageKey="reaction"
+          goal="Wait for the cue and tap as fast as you can across 5 rounds to get your median reaction time, or time taps inside the shrinking Pulse Ring."
+          controls={[
+            { label: 'Click or tap', value: 'Hit the stage pad when green or inside the target band' },
+            { label: 'Keyboard', value: 'Press Space to start, tap, or advance between rounds' },
+            { label: 'Mode tabs', value: 'Switch between Green Light Reflex and Pulse Ring' },
+          ]}
+          tips={[
+            'Tapping while the Reflex pad is slate triggers a false start and retries the round.',
+            'In Pulse Ring, hitting near the dashed center line scores 100 base points plus streak bonus.',
+          ]}
+        />
 
         {/* Cross-game chill strip */}
         <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">

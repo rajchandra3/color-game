@@ -396,7 +396,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
     });
     const lossPopup = screen.getByTestId('score-popup');
     expect(lossPopup).toHaveClass('ct-drop-down');
-    expect(lossPopup).toHaveTextContent('Missed!');
+    expect(lossPopup).toHaveTextContent('Missed');
     expect(screen.getByLabelText('Tile 1 (Answer)')).toBeInTheDocument();
     expect(screen.queryByLabelText('Tile 1 (Winner)')).not.toBeInTheDocument();
 
@@ -416,7 +416,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
     expect(winPopup).toHaveTextContent('+50 pts');
     expect(screen.getByLabelText('Tile 1 (Winner)')).toBeInTheDocument();
     const banner = screen.getByTestId('round-result-banner');
-    expect(banner).toHaveTextContent(/Spot on! Meadow Lime/i);
+    expect(banner).toHaveTextContent(/Spot on — Meadow Lime/i);
     expect(banner.textContent).not.toMatch(/[%#]|\/255/);
 
     vi.unstubAllGlobals();
@@ -493,12 +493,12 @@ describe('Multi-page routes smoke & interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders Study Break v3.1.0 shell branding and suppresses personal promo cards across pages', async () => {
+  it('renders Study Break v4.0.0 shell branding and suppresses personal promo cards across pages', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<HowToPlayPage />);
 
     expect(screen.getByLabelText('Study Break Home')).toHaveAttribute('href', '/');
-    expect(screen.getByText('v3.1.0')).toBeInTheDocument();
+    expect(screen.getByText('v4.0.0')).toBeInTheDocument();
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(document.querySelectorAll('a[href*="day20.rajchandra.me"]')).toHaveLength(0);
     expect(document.querySelectorAll('a[href*="forkfolio.rajchandra.me"]')).toHaveLength(0);

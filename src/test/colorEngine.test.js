@@ -198,7 +198,7 @@ describe('colorEngine', () => {
     });
     expect(txt).toContain('Study Break · Color Tile Daily #12 · 2/5 (340 pts)');
     expect(txt).toContain('🟩🟨🟥⬜⬜');
-    expect(txt).toContain('https://color-tile.rajchandra.me/daily/');
+    expect(txt).toContain('https://games.rajchandra.me/daily/');
   });
 
   it('computes perceptual color proximity and directional channel warmth tips', () => {
@@ -213,7 +213,7 @@ describe('colorEngine', () => {
     expect(tooMuchRed.tip).toBe(`${tooMuchRed.matchPct}% close — too much Red`);
 
     const exact = computeColorProximity({ r: 50, g: 120, b: 200 }, { r: 50, g: 120, b: 200 });
-    expect(exact).toEqual({ matchPct: 99, tip: '99% close — almost identical!' });
+    expect(exact).toEqual({ matchPct: 99, tip: '99% close — almost identical' });
 
     expect(computeColorProximity(null, { r: 0, g: 0, b: 0 })).toEqual({ matchPct: 0, tip: '' });
   });

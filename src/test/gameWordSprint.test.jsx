@@ -128,6 +128,7 @@ describe('wordSprintEngine', () => {
     expect(share).toContain('Word Sprint #42 2/6');
     expect(share).toContain('⬜🟨🟩⬜⬜');
     expect(share).toContain('🟩🟩🟩🟩🟩');
+    expect(share).toContain('https://games.rajchandra.me/games/word-sprint/');
 
     const lossShare = buildWordShareText({
       dayNumber: 42,
@@ -245,7 +246,7 @@ describe('GameWordSprintPage interactive flows', () => {
     fireEvent.keyDown(window, { key: 'Enter' });
 
     expect(winSoundSpy).toHaveBeenCalled();
-    expect(screen.getByTestId('word-sprint-result')).toHaveTextContent('Solved in 2/6!');
+    expect(screen.getByTestId('word-sprint-result')).toHaveTextContent('Solved in 2/6');
     expect(screen.getByTestId('word-sprint-new-best')).toBeInTheDocument();
     expect(screen.getByTestId('celebration-burst')).toBeInTheDocument();
     expect(unlockSpy).toHaveBeenCalledWith({ trigger: 'word_sprint_over' });
@@ -264,7 +265,7 @@ describe('GameWordSprintPage interactive flows', () => {
     });
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(expect.stringContaining('Word Sprint'));
     expect(usageSpy).toHaveBeenCalledWith('word_sprint_shared', expect.objectContaining({ won: true }));
-    expect(screen.getByTestId('word-share-btn')).toHaveTextContent('Copied!');
+    expect(screen.getByTestId('word-share-btn')).toHaveTextContent('Copied');
 
     await act(async () => {
       vi.advanceTimersByTime(2300);
@@ -282,6 +283,14 @@ describe('GameWordSprintPage interactive flows', () => {
     const snakeLink = screen.getAllByRole('link', { name: 'Snake Zen' })[0];
     fireEvent.click(snakeLink);
     expect(usageSpy).toHaveBeenCalledWith('cross_game_clicked', expect.objectContaining({ to_game: 'snake-zen' }));
+
+    // HowToPlayCard renders goal/controls/tips and toggles persistence
+    const htpToggle = screen.getByTestId('how-to-play-toggle-word-sprint');
+    expect(htpToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/Find the hidden 5-letter word within 6 guesses/i)).toBeInTheDocument();
+    fireEvent.click(htpToggle);
+    expect(htpToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(window.localStorage.getItem('sb_htp_word-sprint')).toBe('0');
   });
 
   it('handles 6-attempt loss in Endless mode and switching back to Daily', async () => {

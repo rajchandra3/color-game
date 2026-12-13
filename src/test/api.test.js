@@ -32,9 +32,9 @@ beforeEach(() => {
 
 describe('api client', () => {
   it('builds auth login URL with returnTo', () => {
-    const url = buildLoginUrl('https://color-tile.rajchandra.me/daily/');
+    const url = buildLoginUrl('https://games.rajchandra.me/daily/');
     expect(url).toBe(
-      'https://auth.rajchandra.me/login?returnTo=https%3A%2F%2Fcolor-tile.rajchandra.me%2Fdaily%2F'
+      'https://auth.rajchandra.me/login?returnTo=https%3A%2F%2Fgames.rajchandra.me%2Fdaily%2F'
     );
   });
 

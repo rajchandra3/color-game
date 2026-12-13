@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
@@ -223,7 +224,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
         }, 480);
 
         if (nextCombo >= 2) {
-          setComboPopup({ id: `${nextMoves}-${nextCombo}`, text: `${nextCombo}x COMBO!` });
+          setComboPopup({ id: `${nextMoves}-${nextCombo}`, text: `${nextCombo}x combo` });
           if (comboPopupTimerRef.current) clearTimeout(comboPopupTimerRef.current);
           comboPopupTimerRef.current = window.setTimeout(() => {
             setComboPopup(null);
@@ -328,7 +329,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                 <Grid2x2 className="h-4 w-4" aria-hidden="true" />
               </span>
               <div>
-                <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight">Tile Match</h1>
+                <h1 className="font-display text-lg sm:text-xl font-medium tracking-tight">Tile Match</h1>
                 <p className="text-xs text-paper-muted dark:text-graphite-muted">
                   Flip matching geometric pairs and chain combos
                 </p>
@@ -364,7 +365,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
               <div
                 key={comboPopup.id}
                 data-testid="tile-match-combo-popup"
-                className="sb-float-delta pointer-events-none absolute left-1/2 -top-2 z-20 -translate-x-1/2 rounded-full bg-amber-500 px-3 py-0.5 font-mono text-xs font-bold text-white shadow-md"
+                className="sb-float-delta pointer-events-none absolute left-1/2 -top-2 z-20 -translate-x-1/2 rounded-full bg-amber-600 px-3 py-0.5 font-mono text-xs font-medium text-white shadow-sm"
               >
                 {comboPopup.text}
               </div>
@@ -372,13 +373,13 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
 
             <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
               <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">Pairs</div>
-              <div data-testid="tile-match-pairs" className="font-mono text-sm font-bold tabular-nums">
+              <div data-testid="tile-match-pairs" className="font-mono text-sm font-medium tabular-nums">
                 {matchedPairs} / {modeConfig.pairs}
               </div>
             </div>
             <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
               <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">Moves</div>
-              <div data-testid="tile-match-moves" className="font-mono text-sm font-bold tabular-nums">
+              <div data-testid="tile-match-moves" className="font-mono text-sm font-medium tabular-nums">
                 {moves}
               </div>
             </div>
@@ -386,11 +387,11 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
               <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">Combo</div>
               <div
                 data-testid="tile-match-combo"
-                className={`font-mono text-sm font-bold tabular-nums ${
+                className={`font-mono text-sm font-medium tabular-nums ${
                   combo >= 2 ? 'text-amber-600 dark:text-amber-400' : ''
                 }`}
               >
-                {combo > 1 ? `${combo}x Streak` : `${combo}x`}
+                {combo > 1 ? `${combo}x streak` : `${combo}x`}
               </div>
             </div>
             <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
@@ -398,7 +399,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                 <Timer className="h-3 w-3" aria-hidden="true" />
                 <span>Time</span>
               </div>
-              <div data-testid="tile-match-timer" className="font-mono text-sm font-bold tabular-nums">
+              <div data-testid="tile-match-timer" className="font-mono text-sm font-medium tabular-nums">
                 {formatDuration(elapsedSec)}
               </div>
             </div>
@@ -407,7 +408,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                 <Trophy className="h-3 w-3 text-amber-500" aria-hidden="true" />
                 <span>Best</span>
               </div>
-              <div data-testid="tile-match-best" className="font-mono text-sm font-bold tabular-nums">
+              <div data-testid="tile-match-best" className="font-mono text-sm font-medium tabular-nums">
                 {bestScore > 0 ? `${bestScore} pts` : '—'}
               </div>
             </div>
@@ -489,7 +490,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                         style={{ color: card.color }}
                         aria-hidden="true"
                       />
-                      <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-paper-ink dark:text-graphite-ink">
+                      <span className="font-mono text-[11px] font-medium text-paper-ink dark:text-graphite-ink">
                         {card.label}
                       </span>
                     </span>
@@ -509,15 +510,15 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
-                    <span className="font-display text-base sm:text-lg font-bold text-emerald-700 dark:text-emerald-300">
-                      Board Cleared!
+                    <span className="font-display text-base sm:text-lg font-medium text-emerald-700 dark:text-emerald-300">
+                      Board cleared
                     </span>
                     {isNewBest && (
                       <span
                         data-testid="tile-match-new-best"
-                        className="rounded-full bg-amber-500 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-white"
+                        className="rounded-full bg-amber-600 px-2 py-0.5 font-mono text-[11px] font-medium text-white"
                       >
-                        NEW BEST!
+                        New best
                       </span>
                     )}
                   </div>
@@ -589,6 +590,21 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
             </span>
           </div>
         </section>
+
+        {/* How to play */}
+        <HowToPlayCard
+          storageKey="tile-match"
+          goal="Flip cards two at a time to clear all matching symbol pairs from the board in as few moves as possible."
+          controls={[
+            { label: 'Flip a tile', value: 'Click or tap any face-down card to reveal its symbol' },
+            { label: 'Board size', value: 'Switch between 4×3 Chill, 4×4 Classic, and 6×4 Flow at the top' },
+            { label: '2s Peek', value: 'Reveal all unmatched cards for two seconds once per board' },
+          ]}
+          tips={[
+            'Matching pairs on consecutive turns builds your streak multiplier.',
+            'Solving the board in fewer moves earns up to three stars.',
+          ]}
+        />
 
         {/* Cross-game chill strip */}
         <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">

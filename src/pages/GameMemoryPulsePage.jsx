@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Eye, Film, Play, RotateCcw, Sparkles, Zap } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
@@ -156,7 +157,7 @@ export function GameMemoryPulsePage() {
         setActivePad(null);
         setPhase('input');
         phaseRef.current = 'input';
-        setStatusMessage('Your turn — repeat the harmonic pulse!');
+        setStatusMessage('Your turn — repeat the sequence.');
       }, finishAt);
     },
     [clearScheduledTimers, mode, scheduleTimer]
@@ -318,7 +319,7 @@ export function GameMemoryPulsePage() {
         setInputIndex(0);
         setPhase('showing');
         phaseRef.current = 'showing';
-        setStatusMessage(`Clean! Advancing to Level ${nextLevel}…`);
+        setStatusMessage(`Level ${clearedLevel} cleared. Next sequence…`);
         playWinSound(Math.min(clearedLevel, 6));
 
         scheduleTimer(() => {
@@ -413,7 +414,7 @@ export function GameMemoryPulsePage() {
         {/* Header + HUD */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-paper-border dark:border-graphite-border">
           <div>
-            <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
+            <h1 className="font-display text-lg sm:text-xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
               Memory Pulse
             </h1>
             <p className="text-xs text-paper-muted dark:text-graphite-muted">
@@ -426,10 +427,10 @@ export function GameMemoryPulsePage() {
               data-testid="pulse-level-badge"
               className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
             >
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
+              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
                 Level
               </div>
-              <div className="font-mono text-sm font-bold tabular-nums">{level}</div>
+              <div className="font-mono text-sm font-semibold tabular-nums">{level}</div>
             </div>
 
             <div className="relative">
@@ -440,18 +441,18 @@ export function GameMemoryPulsePage() {
                   levelUpBurst.tick > 0 ? 'sb-score-bump' : ''
                 }`}
               >
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
+                <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
                   Score
                 </div>
-                <div className="font-mono text-sm font-bold tabular-nums">{score}</div>
+                <div className="font-mono text-sm font-semibold tabular-nums">{score}</div>
               </div>
               {levelUpBurst.tick > 0 && (
                 <span
                   key={`lvl-up-${levelUpBurst.tick}`}
                   data-testid="pulse-levelup-burst"
-                  className="pointer-events-none absolute -top-3.5 right-0 whitespace-nowrap rounded-full bg-emerald-600 px-2 py-0.5 font-mono text-[10px] font-bold text-white shadow-sm sb-float-delta"
+                  className="pointer-events-none absolute -top-3.5 right-0 whitespace-nowrap rounded-full bg-emerald-600 px-2 py-0.5 font-mono text-[10px] font-medium text-white shadow-sm sb-float-delta"
                 >
-                  LEVEL UP! +{levelUpBurst.points}
+                  Level up +{levelUpBurst.points}
                 </span>
               )}
             </div>
@@ -460,10 +461,10 @@ export function GameMemoryPulsePage() {
               data-testid="pulse-best-badge"
               className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-center"
             >
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                Best Lvl
+              <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                Best lvl
               </div>
-              <div className="font-mono text-sm font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+              <div className="font-mono text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
                 {bestLevel}
               </div>
             </div>
@@ -615,7 +616,7 @@ export function GameMemoryPulsePage() {
                     </kbd>
                   </div>
                   <div className="relative z-10">
-                    <div className="font-display text-xs sm:text-sm font-bold leading-tight">
+                    <div className="font-display text-xs sm:text-sm font-medium leading-tight">
                       {pad.name}
                     </div>
                     <div className="font-mono text-[10px] opacity-75">{pad.note}</div>
@@ -634,14 +635,14 @@ export function GameMemoryPulsePage() {
           >
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-display text-base font-bold text-paper-ink dark:text-graphite-ink">
+                <span className="font-display text-base font-medium text-paper-ink dark:text-graphite-ink">
                   {completedLevels > 0
                     ? `Cleared ${completedLevels} ${completedLevels === 1 ? 'Level' : 'Levels'} (Missed Lvl ${level})`
                     : 'Missed at Level 1 (0 completed)'}
                 </span>
                 {isNewBest && completedLevels > 0 && (
-                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                    NEW BEST
+                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                    New best
                   </span>
                 )}
               </div>
@@ -679,6 +680,20 @@ export function GameMemoryPulsePage() {
         <p className="text-[11px] text-paper-muted dark:text-graphite-muted text-center">
           Click pads or press keys <kbd className="font-mono">1–9</kbd> to echo the studio notes.
         </p>
+
+        <HowToPlayCard
+          storageKey="memory"
+          goal="Watch the lit 3x3 pad sequence and repeat it in order. Each cleared round extends the sequence by one note."
+          controls={[
+            { label: 'Click or tap', value: 'Press each colored pad in the same order' },
+            { label: 'Number keys', value: 'Press 1 through 9 to trigger pads from the keyboard' },
+            { label: 'Mode toggle', value: 'Choose Zen tempo or Speed 1.5x score multiplier' },
+          ]}
+          tips={[
+            'Tap any pad before starting a run to preview its pitch and color.',
+            'Group longer patterns into short two- or three-note phrases.',
+          ]}
+        />
 
         {/* Cross-Game Quick Switch */}
         <div className="pt-3 border-t border-paper-border dark:border-graphite-border flex flex-wrap items-center justify-between gap-2 text-xs">

@@ -1,5 +1,5 @@
 export const DEFAULT_GA_MEASUREMENT_ID = 'G-MCNWDRV68J';
-export const PRODUCTION_HOST = 'color-tile.rajchandra.me';
+export const PRODUCTION_HOST = 'games.rajchandra.me';
 
 const LAUNCH_SOURCE_STORAGE_KEY = 'color_tile_launch_source';
 const LAUNCH_SHORTCUT_STORAGE_KEY = 'color_tile_launch_shortcut';

@@ -4,6 +4,7 @@ import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
+import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useSwipeNextRound } from '../hooks/useSwipeNextRound.js';
 import { useTilePress } from '../hooks/useTilePress.js';
@@ -255,7 +256,7 @@ export function BlitzPage() {
       if (!res.gameOver) {
         playMissSound();
         setStreak(0);
-        setBonusFlash('Miss! Next round…');
+        setBonusFlash('Miss — next round…');
         await dealNextRound(0);
         return;
       }
@@ -282,9 +283,9 @@ export function BlitzPage() {
         setRoundsWon((w) => w + 1);
         if (nextStreak >= 2) {
           setTimeLeft((t) => t + 2);
-          setBonusFlash(`+${res.pointsAwarded || 0} pts · +2s streak bonus!`);
+          setBonusFlash(`+${res.pointsAwarded || 0} pts · +2s streak bonus`);
         } else {
-          setBonusFlash(`+${res.pointsAwarded || 0} pts!`);
+          setBonusFlash(`+${res.pointsAwarded || 0} pts`);
         }
         await dealNextRound(nextStreak);
       } else {
@@ -302,9 +303,9 @@ export function BlitzPage() {
         setStreak(nextStreak);
         if (shieldSaved) {
           trackEvent('powerup_used', { type: 'shield', mode: 'blitz', preserved_streak: streak });
-          setBonusFlash('Shield saved streak! Keep moving…');
+          setBonusFlash('Shield saved streak — keep moving…');
         } else {
-          setBonusFlash('Missed! Keep moving…');
+          setBonusFlash('Missed — keep moving…');
         }
         await dealNextRound(nextStreak);
       }
@@ -314,7 +315,7 @@ export function BlitzPage() {
         setBonusFlash('Session refreshed — starting a fresh round.');
         await dealNextRound(streak);
       } else if (err?.code === 'TOO_FAST' || err?.status === 422) {
-        setBonusFlash('Hold on — too fast! Try again.');
+        setBonusFlash('Hold on — too fast. Try again.');
       } else {
         setBonusFlash(err?.message || 'Unable to submit guess.');
       }
@@ -339,22 +340,22 @@ export function BlitzPage() {
         <CelebrationBurst trigger={burstTick} variant={burstVariant} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="hidden sm:block">
-            <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
+            <h1 className="font-display text-xl sm:text-2xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
               60s Blitz Time Attack
             </h1>
             <p className="text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
-              Instant transitions. Build a streak of 2+ for <strong className="text-paper-ink dark:text-graphite-ink">+2s</strong> time bonuses.
+              Instant transitions. Build a streak of 2+ for <strong className="font-semibold text-paper-ink dark:text-graphite-ink">+2s</strong> time bonuses.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-center">
-              <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
+              <div className="flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
                 <Timer className="h-3 w-3" aria-hidden="true" /> Clock
               </div>
               <div
                 data-testid="blitz-timer"
-                className={`font-mono text-base font-bold tabular-nums ${
+                className={`font-mono text-base font-semibold tabular-nums ${
                   timeLeft <= 10 && phase === 'playing' ? 'text-pigment-red' : ''
                 }`}
               >
@@ -363,26 +364,26 @@ export function BlitzPage() {
             </div>
 
             <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-center">
-              <div className="text-[10px] uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
+              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
                 Score
               </div>
-              <div className="font-mono text-base font-bold tabular-nums" data-testid="blitz-score">
+              <div className="font-mono text-base font-semibold tabular-nums" data-testid="blitz-score">
                 {score}
               </div>
             </div>
 
             <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-center">
-              <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
+              <div className="flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
                 <Flame className="h-3 w-3 text-pigment-red" aria-hidden="true" /> Streak
               </div>
-              <div className="font-mono text-base font-bold tabular-nums">{streak}</div>
+              <div className="font-mono text-base font-semibold tabular-nums">{streak}</div>
             </div>
 
             <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-center">
-              <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
+              <div className="flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
                 <Trophy className="h-3 w-3 text-amber-500" aria-hidden="true" /> Best
               </div>
-              <div className="font-mono text-base font-bold tabular-nums" data-testid="blitz-best-score">
+              <div className="font-mono text-base font-semibold tabular-nums" data-testid="blitz-best-score">
                 {bestScore}
               </div>
             </div>
@@ -406,7 +407,7 @@ export function BlitzPage() {
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-paper-surface dark:bg-graphite-surface border border-paper-border dark:border-graphite-border">
               <Zap className="h-6 w-6 text-amber-500" aria-hidden="true" />
             </div>
-            <h2 className="font-display text-xl font-bold">Ready for 60 seconds of pure RGB speed?</h2>
+            <h2 className="font-display text-xl font-medium">Ready for 60 seconds of pure RGB speed?</h2>
             <p className="mx-auto max-w-md text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
               Difficulty scales automatically from Easy (2 tiles) to Hard (6 tiles) as your streak grows. Every consecutive match adds +2s.
             </p>
@@ -447,7 +448,7 @@ export function BlitzPage() {
                           });
                         }
                         setDoublePointsActive(true);
-                        setBonusFlash('Vault 2x Surge active!');
+                        setBonusFlash('Vault 2x Surge active');
                         trackEvent('powerup_used', { type: 'booster', mode: 'blitz' });
                       } catch {
                         // Ignore race
@@ -491,13 +492,13 @@ export function BlitzPage() {
           >
             <div className="text-center space-y-1.5">
               <div className="flex flex-wrap items-center justify-center gap-2">
-                <h2 className="font-display text-2xl font-bold">Time&apos;s Up — Blitz Summary</h2>
+                <h2 className="font-display text-2xl font-medium">Time&apos;s Up — Blitz Summary</h2>
                 {isNewBest && (
                   <span
                     data-testid="blitz-new-best-pill"
-                    className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 font-mono text-xs font-bold text-amber-700 dark:text-amber-300"
+                    className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 font-mono text-xs font-semibold text-amber-700 dark:text-amber-300"
                   >
-                    NEW BEST!
+                    New best
                   </span>
                 )}
               </div>
@@ -509,21 +510,21 @@ export function BlitzPage() {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-3 text-center">
                 <div className="text-xs text-paper-muted dark:text-graphite-muted">Final Score</div>
-                <div className="mt-1 font-mono text-2xl font-bold tabular-nums">{score}</div>
+                <div className="mt-1 font-mono text-2xl font-semibold tabular-nums">{score}</div>
               </div>
               <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-3 text-center">
                 <div className="text-xs text-paper-muted dark:text-graphite-muted">Rounds Won</div>
-                <div className="mt-1 font-mono text-2xl font-bold tabular-nums">
+                <div className="mt-1 font-mono text-2xl font-semibold tabular-nums">
                   {roundsWon}/{roundsPlayed}
                 </div>
               </div>
               <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-3 text-center">
                 <div className="text-xs text-paper-muted dark:text-graphite-muted">Accuracy</div>
-                <div className="mt-1 font-mono text-2xl font-bold tabular-nums">{accuracy}%</div>
+                <div className="mt-1 font-mono text-2xl font-semibold tabular-nums">{accuracy}%</div>
               </div>
               <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-3 text-center">
                 <div className="text-xs text-paper-muted dark:text-graphite-muted">Best Streak</div>
-                <div className="mt-1 font-mono text-2xl font-bold tabular-nums">{bestStreak}</div>
+                <div className="mt-1 font-mono text-2xl font-semibold tabular-nums">{bestStreak}</div>
               </div>
             </div>
 
@@ -548,8 +549,8 @@ export function BlitzPage() {
             </div>
 
             <div className="pt-4 border-t border-paper-border dark:border-graphite-border text-center space-y-2">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
-                More Study Break Games
+              <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                More Study Break games
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {[
@@ -579,6 +580,21 @@ export function BlitzPage() {
               </div>
             </div>
           </div>
+        )}
+        {!focusMode && (
+          <HowToPlayCard
+            storageKey="blitz"
+            goal="Match as many colors as you can in 60 seconds; streaks of 2 or more add +2 seconds to the clock."
+            controls={[
+              { label: 'Pick a tile', value: 'Click, tap, or press keys 1–6' },
+              { label: 'Start or restart', value: 'Tap Start or press N, Space, or Enter' },
+              { label: 'Focus view', value: 'Press F to toggle Focus view' },
+            ]}
+            tips={[
+              'Accuracy builds your streak multiplier and adds +2s per consecutive match.',
+              'Difficulty scales from 2 tiles up to 6 tiles as your streak grows.',
+            ]}
+          />
         )}
       </section>
 

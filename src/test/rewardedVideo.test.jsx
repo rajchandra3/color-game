@@ -25,7 +25,7 @@ describe('rewardedVideo 3-tier waterfall & RewardedVideoModal', () => {
 
   it('uses Tier 1 Google H5 adBreak when enabled and available', async () => {
     const win = {
-      location: { hostname: 'color-tile.rajchandra.me', search: '' },
+      location: { hostname: 'games.rajchandra.me', search: '' },
       navigator: { webdriver: false },
       dataLayer: [],
       adBreak: vi.fn((cfg) => {

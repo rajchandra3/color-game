@@ -87,6 +87,10 @@ describe('useTilePress tactile UI & 1-6 mechanical key presses across Classic, D
     render(<ClassicPage />);
     await waitFor(() => {
       expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
+      expect(screen.getByTestId('tile-card-1')).not.toBeDisabled();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
     vi.useFakeTimers();
@@ -118,6 +122,10 @@ describe('useTilePress tactile UI & 1-6 mechanical key presses across Classic, D
     const { unmount: unmountDaily } = render(<DailyPage />);
     await waitFor(() => {
       expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
+      expect(screen.getByTestId('tile-card-1')).not.toBeDisabled();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
     fireEvent.keyDown(window, { key: '2', repeat: true });
@@ -136,6 +144,10 @@ describe('useTilePress tactile UI & 1-6 mechanical key presses across Classic, D
     fireEvent.click(screen.getByTestId('start-blitz-btn'));
     await waitFor(() => {
       expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
+      expect(screen.getByTestId('tile-card-1')).not.toBeDisabled();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
     fireEvent.keyDown(window, { key: '1', repeat: true });

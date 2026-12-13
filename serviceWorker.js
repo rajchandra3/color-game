@@ -1,4 +1,4 @@
-const CACHE_NAME = 'study-break-v3.1.0';
+const CACHE_NAME = 'study-break-v4.0.0';
 
 const PRECACHE_URLS = [
   '/',

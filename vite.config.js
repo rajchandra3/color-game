@@ -1,10 +1,51 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
+import {
+  ROUTE_SEO,
+  buildSeoHeadTags,
+  buildStaticFallbackHtml,
+} from './src/config/seoMetadata.js';
+
+function studyBreakSeoPlugin() {
+  return {
+    name: 'study-break-seo-aeo',
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html, ctx) {
+        const fromFilename = ctx?.filename
+          ? relative(__dirname, ctx.filename).replaceAll('\\', '/')
+          : '';
+        const fromPath = String(ctx?.path || '').replace(/^\/+/, '');
+        const routeKey = ROUTE_SEO[fromFilename]
+          ? fromFilename
+          : ROUTE_SEO[fromPath]
+            ? fromPath
+            : '';
+
+        if (!routeKey) return html;
+
+        const cleanedHead = html
+          .replace(/<title>[\s\S]*?<\/title>\s*/gi, '')
+          .replace(/<meta\s+[^>]*name=["'](?:description|robots|author|twitter:[^"']+)["'][^>]*\/?>\s*/gi, '')
+          .replace(/<meta\s+[^>]*property=["']og:[^"']+["'][^>]*\/?>\s*/gi, '')
+          .replace(/<link\s+[^>]*rel=["']canonical["'][^>]*\/?>\s*/gi, '')
+          .replace(/<link\s+[^>]*rel=["']alternate["'][^>]*llms\.txt[^>]*\/?>\s*/gi, '')
+          .replace(/<script\s+type=["']application\/ld\+json["'][\s\S]*?<\/script>\s*/gi, '')
+          .replace('</head>', `    ${buildSeoHeadTags(routeKey)}\n  </head>`);
+
+        return cleanedHead.replace(
+          /<div\s+id=["']root["']\s*>\s*<\/div>/i,
+          `<div id="root">${buildStaticFallbackHtml(routeKey)}</div>`
+        );
+      },
+    },
+  };
+}
 
 export default defineConfig({
   base: '/',
-  plugins: [react()],
+  plugins: [react(), studyBreakSeoPlugin()],
   build: {
     outDir: 'dist',
     emptyOutDir: true,
@@ -42,6 +83,7 @@ export default defineConfig({
       reporter: ['text', 'json-summary', 'html'],
       include: [
         'src/config/gamesCatalog.js',
+        'src/config/seoMetadata.js',
         'src/services/colorEngine.js',
         'src/services/studyBreakProfile.js',
         'src/services/games/*.js',

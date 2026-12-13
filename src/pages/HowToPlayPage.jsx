@@ -7,6 +7,7 @@ import { useAuth } from '../hooks/useAuth.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { isWebGLAvailable } from '../scene/ColorStudioScene.js';
 import { trackEvent } from '../services/analytics.js';
+import { GUIDE_GAME_SUMMARIES, HOW_TO_PLAY_FAQS } from '../config/seoMetadata.js';
 import { getFriendlyColorName, rgbToHex, rgbToPercentage } from '../services/colorEngine.js';
 
 const PRESETS = [
@@ -124,7 +125,7 @@ export function HowToPlayPage() {
           <div className="flex items-center gap-3">
             <LumiMascot mood="wave" size={54} />
             <div>
-              <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
+              <h1 className="font-display text-xl sm:text-2xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
                 Interactive 3D RGB Color Mixing Lab
               </h1>
               <p className="mt-0.5 text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
@@ -148,7 +149,7 @@ export function HowToPlayPage() {
           <div className="space-y-3">
             <MixingCube3D rgb={rgb} isDark={isDark} />
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-2.5 text-xs sm:text-sm">
-              <span className="font-display font-bold text-paper-ink dark:text-graphite-ink" data-testid="lab-friendly-name">
+              <span className="font-display font-medium text-paper-ink dark:text-graphite-ink" data-testid="lab-friendly-name">
                 {getFriendlyColorName(rgb)}
               </span>
               <span className="font-mono text-xs tabular-nums text-paper-muted dark:text-graphite-muted">
@@ -219,24 +220,107 @@ export function HowToPlayPage() {
         {/* Rules & Difficulty Guide */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 space-y-1.5">
-            <h2 className="font-display text-sm font-bold">Easy · 2 Tiles</h2>
+            <h2 className="font-display text-sm font-medium">Easy · 2 Tiles</h2>
             <p className="text-xs text-paper-muted dark:text-graphite-muted">
               1 attempt, all three R/G/B percentages shown, wide perceptual contrast. Base 50 pts.
             </p>
           </div>
           <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 space-y-1.5">
-            <h2 className="font-display text-sm font-bold">Medium · 4 Tiles</h2>
+            <h2 className="font-display text-sm font-medium">Medium · 4 Tiles</h2>
             <p className="text-xs text-paper-muted dark:text-graphite-muted">
               2 attempts, 1 percentage clue + 2 raw values (0–255). Base 100 pts.
             </p>
           </div>
           <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 space-y-1.5">
-            <h2 className="font-display text-sm font-bold">Hard · 6 Tiles</h2>
+            <h2 className="font-display text-sm font-medium">Hard · 6 Tiles</h2>
             <p className="text-xs text-paper-muted dark:text-graphite-muted">
               2 attempts, raw 0–255 values only, tight redmean color distance. Base 160 pts.
             </p>
           </div>
         </div>
+
+        {/* Guide to All Eight Study Break Games */}
+        <section
+          data-testid="all-games-guide"
+          aria-labelledby="all-games-guide-heading"
+          className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5 space-y-4"
+        >
+          <div className="space-y-1">
+            <h2
+              id="all-games-guide-heading"
+              className="font-display text-lg sm:text-xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink"
+            >
+              Guide to all eight games
+            </h2>
+            <p className="text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
+              Rules, controls, and quick tips for every game on Study Break.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {GUIDE_GAME_SUMMARIES.map((game) => (
+              <article
+                key={game.id}
+                className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-4 flex flex-col justify-between gap-3"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-display text-base font-medium text-paper-ink dark:text-graphite-ink">
+                      {game.name}
+                    </h3>
+                    <span className="font-mono text-[11px] text-paper-muted dark:text-graphite-muted">
+                      {game.category} · {game.duration}
+                    </span>
+                  </div>
+                  <p className="text-xs leading-relaxed text-paper-muted dark:text-graphite-muted">
+                    {game.summary}
+                  </p>
+                  <p className="text-xs text-paper-ink dark:text-graphite-ink">
+                    <span className="font-semibold">Controls:</span> {game.controls}
+                  </p>
+                  <p className="text-xs text-paper-muted dark:text-graphite-muted">
+                    <span className="font-semibold text-paper-ink dark:text-graphite-ink">Tip:</span>{' '}
+                    {game.tip}
+                  </p>
+                </div>
+                <div>
+                  <a
+                    href={game.href}
+                    className="inline-flex items-center rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:opacity-90"
+                  >
+                    Play {game.name}
+                  </a>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        {/* Visible Quick Answers matching how-to-play FAQPage JSON-LD */}
+        <section
+          data-testid="how-to-play-faq"
+          aria-labelledby="how-to-play-faq-heading"
+          className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5 space-y-3"
+        >
+          <h2
+            id="how-to-play-faq-heading"
+            className="font-display text-lg font-medium tracking-tight text-paper-ink dark:text-graphite-ink"
+          >
+            Quick answers
+          </h2>
+          <dl className="divide-y divide-paper-border dark:divide-graphite-border">
+            {HOW_TO_PLAY_FAQS.map((faq) => (
+              <div key={faq.question} className="py-3 first:pt-1 last:pb-1 space-y-1">
+                <dt className="text-sm font-medium text-paper-ink dark:text-graphite-ink">
+                  {faq.question}
+                </dt>
+                <dd className="text-xs sm:text-sm leading-relaxed text-paper-muted dark:text-graphite-muted">
+                  {faq.answer}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
       </section>
     </AppShell>
   );

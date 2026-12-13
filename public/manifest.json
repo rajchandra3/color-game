@@ -1,12 +1,12 @@
 {
   "name": "Study Break",
   "short_name": "Study Break",
-  "description": "Quick chill puzzle, zen, and reflex breaks including Color Tile 3D Studio, 2048 Chill, Block Fit, Word Sprint, Memory Pulse, Tile Match, Reaction Tap, and Snake Zen.",
+  "description": "Eight quiet free browser games with zero accounts: Snake Zen, 2048 Chill, Word Sprint, Color Tile, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.",
   "start_url": "/?pwa_launch=homescreen",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#F6F5F1",
-  "theme_color": "#121316",
+  "background_color": "#FBF9F5",
+  "theme_color": "#2D6A4F",
   "orientation": "portrait-primary",
   "shortcuts": [
     {

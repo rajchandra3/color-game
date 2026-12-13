@@ -240,7 +240,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders HowToPlayPage RGB mixing lab and updates sliders/presets', () => {
+  it('renders HowToPlayPage RGB mixing lab, 8-game guide links, FAQ section, and updates sliders/presets', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<HowToPlayPage />);
 
@@ -248,6 +248,15 @@ describe('Multi-page routes smoke & interactive flows', () => {
     fireEvent.click(screen.getByText('Pure Cyan'));
     expect(screen.getByText(/#00DCDC/)).toBeInTheDocument();
     expect(screen.getByTestId('lab-friendly-name')).toHaveTextContent('Ocean Teal');
+
+    const guide = screen.getByTestId('all-games-guide');
+    expect(guide).toHaveTextContent('Snake Zen');
+    expect(guide).toHaveTextContent('Reaction Tap');
+    expect(screen.getByRole('link', { name: 'Play Snake Zen' })).toHaveAttribute('href', '/games/snake-zen/');
+    expect(screen.getByRole('link', { name: 'Play Color Tile' })).toHaveAttribute('href', '/color-tile/');
+
+    const faq = screen.getByTestId('how-to-play-faq');
+    expect(faq).toHaveTextContent('How does additive RGB color mixing work in Color Tile?');
     vi.unstubAllGlobals();
   });
 
@@ -493,12 +502,12 @@ describe('Multi-page routes smoke & interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders Study Break v4.0.0 shell branding and suppresses personal promo cards across pages', async () => {
+  it('renders Study Break v4.1.0 shell branding and suppresses personal promo cards across pages', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<HowToPlayPage />);
 
     expect(screen.getByLabelText('Study Break Home')).toHaveAttribute('href', '/');
-    expect(screen.getByText('v4.0.0')).toBeInTheDocument();
+    expect(screen.getByText('v4.1.0')).toBeInTheDocument();
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(document.querySelectorAll('a[href*="day20.rajchandra.me"]')).toHaveLength(0);
     expect(document.querySelectorAll('a[href*="forkfolio.rajchandra.me"]')).toHaveLength(0);

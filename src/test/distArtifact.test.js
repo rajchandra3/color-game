@@ -30,7 +30,7 @@ describe('static & built artifacts compliance', () => {
     expect(existsSync(resolve(PUBLIC_DIR, '.nojekyll'))).toBe(true);
 
     const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
-    expect(pkg.version).toBe('4.0.0');
+    expect(pkg.version).toBe('4.1.0');
     expect(pkg.description).toContain('Study Break');
 
     const deployScript = readFileSync(resolve(ROOT, 'scripts/deploy-gh-pages.sh'), 'utf8');
@@ -49,9 +49,21 @@ describe('static & built artifacts compliance', () => {
     expect(readFileSync(resolve(PUBLIC_DIR, 'ads.txt'), 'utf8').trim()).toBe(
       'google.com, pub-8598751574376549, DIRECT, f08c47fec0942fa0'
     );
-    expect(readFileSync(resolve(PUBLIC_DIR, 'robots.txt'), 'utf8')).toContain(
-      'Sitemap: https://games.rajchandra.me/sitemap.xml'
-    );
+    expect(existsSync(resolve(PUBLIC_DIR, 'images/og-study-break.png'))).toBe(true);
+
+    const robots = readFileSync(resolve(PUBLIC_DIR, 'robots.txt'), 'utf8');
+    expect(robots).toContain('Sitemap: https://games.rajchandra.me/sitemap.xml');
+    expect(robots).toContain('OAI-SearchBot');
+    expect(robots).toContain('PerplexityBot');
+    expect(robots).toContain('ClaudeBot');
+    expect(robots).toContain('GPTBot');
+
+    const llms = readFileSync(resolve(PUBLIC_DIR, 'llms.txt'), 'utf8');
+    expect(llms).toContain('# Study Break');
+    expect(llms).toContain('https://games.rajchandra.me/games/snake-zen/');
+
+    const llmsFull = readFileSync(resolve(PUBLIC_DIR, 'llms-full.txt'), 'utf8');
+    expect(llmsFull).toContain('Study Break — Full Game Rules, Controls & Reference');
 
     const manifest = JSON.parse(readFileSync(resolve(PUBLIC_DIR, 'manifest.json'), 'utf8'));
     expect(manifest.name).toBe('Study Break');
@@ -66,7 +78,7 @@ describe('static & built artifacts compliance', () => {
     expect(JSON.stringify(manifest)).not.toMatch(/utm_/i);
 
     const sw = readFileSync(resolve(PUBLIC_DIR, 'serviceWorker.js'), 'utf8');
-    expect(sw).toContain("const CACHE_NAME = 'study-break-v4.0.0'");
+    expect(sw).toContain("const CACHE_NAME = 'study-break-v4.1.0'");
     expect(sw).toContain("key.startsWith('color-tile-')");
     expect(sw).toContain("key.startsWith('study-break-')");
     expect(sw).toContain('/color-tile/');
@@ -80,6 +92,7 @@ describe('static & built artifacts compliance', () => {
     expect(sw).toContain('api.rajchandra.me');
 
     const sitemap = readFileSync(resolve(PUBLIC_DIR, 'sitemap.xml'), 'utf8');
+    expect(sitemap).toContain('<lastmod>2026-12-13</lastmod>');
     expect(sitemap).toContain('https://games.rajchandra.me/');
     expect(sitemap).toContain('https://games.rajchandra.me/color-tile/');
     expect(sitemap).toContain('https://games.rajchandra.me/daily/');
@@ -95,7 +108,7 @@ describe('static & built artifacts compliance', () => {
     expect(sitemap).toContain('https://games.rajchandra.me/games/snake-zen/');
   });
 
-  it('validates all 13 built routes and bundle hygiene when dist/ exists', () => {
+  it('validates all 13 built routes, SEO/AEO tags, JSON-LD, fallback DOM, and bundle hygiene when dist/ exists', () => {
     if (!existsSync(resolve(DIST_DIR, 'index.html'))) {
       return;
     }
@@ -109,14 +122,37 @@ describe('static & built artifacts compliance', () => {
       expect(html).not.toContain('UA-99147431-10');
       expect(html.toLowerCase()).not.toContain('smartlook');
       expect(html.toLowerCase()).not.toContain('mixpanel');
+
+      // Single non-duplicated SEO tags
+      expect(html.match(/<title>/gi)?.length).toBe(1);
+      expect(html.match(/<link rel="canonical"/gi)?.length).toBe(1);
+      expect(html.match(/<meta name="description"/gi)?.length).toBe(1);
+      expect(html).toContain('og-study-break.png');
+      expect(html).toContain('content="summary_large_image"');
+      expect(html).toContain('type="text/plain" href="https://games.rajchandra.me/llms.txt"');
+
+      // Parseable Schema.org JSON-LD graph
+      const ldMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/i);
+      expect(ldMatch).not.toBeNull();
+      const jsonLd = JSON.parse(ldMatch[1]);
+      expect(jsonLd['@context']).toBe('https://schema.org');
+      expect(Array.isArray(jsonLd['@graph']) && jsonLd['@graph'].length).toBeGreaterThanOrEqual(2);
+
+      // Non-empty visible first-byte static fallback inside #root
+      expect(html).toContain('<div id="root"><main');
+      expect(html).toContain('<h1');
+      expect(html).toContain('<a href="/games/snake-zen/">');
     }
 
     expect(existsSync(resolve(DIST_DIR, '.nojekyll'))).toBe(true);
+    expect(existsSync(resolve(DIST_DIR, 'llms.txt'))).toBe(true);
+    expect(existsSync(resolve(DIST_DIR, 'llms-full.txt'))).toBe(true);
+    expect(existsSync(resolve(DIST_DIR, 'images/og-study-break.png'))).toBe(true);
     expect(readFileSync(resolve(DIST_DIR, 'CNAME'), 'utf8').trim()).toBe('games.rajchandra.me');
     expect(readFileSync(resolve(DIST_DIR, 'ads.txt'), 'utf8').trim()).toContain('pub-8598751574376549');
 
     const version = JSON.parse(readFileSync(resolve(DIST_DIR, 'version.json'), 'utf8'));
-    expect(version.version).toBe('4.0.0');
+    expect(version.version).toBe('4.1.0');
 
     const assetFiles = readdirSync(resolve(DIST_DIR, 'assets')).filter((f) => f.endsWith('.js'));
     const allJs = assetFiles.map((f) => readFileSync(resolve(DIST_DIR, 'assets', f), 'utf8')).join('\n');

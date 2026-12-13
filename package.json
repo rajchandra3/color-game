@@ -1,12 +1,12 @@
 {
   "name": "color-tile",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "private": true,
   "type": "module",
   "description": "Study Break — Eight quiet browser games with zero accounts: Snake Zen, 2048 Chill, Word Sprint, Color Tile, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.",
   "scripts": {
     "dev": "vite",
-    "prebuild": "node scripts/generate-version.mjs",
+    "prebuild": "node scripts/generate-version.mjs && node scripts/generate-seo-assets.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",

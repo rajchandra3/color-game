@@ -147,7 +147,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('game-best-color-tile')).toHaveTextContent('340 pts');
     expect(screen.getByTestId('game-best-reaction-tap')).toHaveTextContent('212 ms');
 
-    expect(screen.getByText('v4.0.0')).toBeInTheDocument();
+    expect(screen.getByText('v4.1.0')).toBeInTheDocument();
 
     // More dropdown in AppShell lists remaining games & tools without wrapping primary nav
     fireEvent.click(screen.getByTestId('nav-more-btn'));
@@ -162,6 +162,14 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(screen.queryByTestId('vault-rail-card')).not.toBeInTheDocument();
     expect(screen.getAllByTestId('quick-switch-games-card').length).toBeGreaterThanOrEqual(1);
+
+    // Visible FAQ section matching Hub FAQPage JSON-LD
+    const faqSection = screen.getByTestId('hub-faq-section');
+    expect(within(faqSection).getByRole('heading', { level: 2, name: 'Common questions' })).toBeInTheDocument();
+    expect(within(faqSection).getByText('What is Study Break?')).toBeInTheDocument();
+    expect(within(faqSection).getByText('How do you play Color Tile?')).toBeInTheDocument();
+    expect(within(faqSection).getByText('Are Study Break games free?')).toBeInTheDocument();
+
     const externalPromoHref = Array.from(document.querySelectorAll('a[href]')).find((a) =>
       /(day20|forkfolio|cgpa-calculator|lia|interact)\.rajchandra\.me|https:\/\/rajchandra\.me/i.test(
         a.getAttribute('href') || ''

@@ -15,6 +15,7 @@ import {
   formatGameBestBadge,
   pickRandomGame,
 } from '../config/gamesCatalog.js';
+import { HUB_FAQS } from '../config/seoMetadata.js';
 import { useAuth } from '../hooks/useAuth.js';
 import { AD_SLOTS } from '../services/adsManager.js';
 import { trackEvent, trackUsageAction } from '../services/analytics.js';
@@ -529,6 +530,48 @@ export function HubPage({ onLaunchGame } = {}) {
             <div className="ad-frame" />
           </div>
         </div>
+
+        {/* Common Questions (AEO / Visible FAQ matching FAQPage JSON-LD) */}
+        <section
+          data-testid="hub-faq-section"
+          aria-labelledby="hub-faq-heading"
+          className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 sm:p-6 space-y-4"
+        >
+          <div className="space-y-1">
+            <h2
+              id="hub-faq-heading"
+              className="font-display text-lg sm:text-xl font-medium tracking-tight text-[var(--ink-primary)]"
+            >
+              Common questions
+            </h2>
+            <p className="text-xs text-[var(--ink-muted)]">
+              Quick answers on how Study Break works, saving scores, and offline play.
+            </p>
+          </div>
+
+          <div className="divide-y divide-[var(--border-hairline)]">
+            {HUB_FAQS.map((faq, idx) => (
+              <details
+                key={faq.question}
+                open={idx === 0}
+                className="group py-3 first:pt-1 last:pb-1"
+              >
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium text-[var(--ink-primary)]">
+                  <span>{faq.question}</span>
+                  <span
+                    aria-hidden="true"
+                    className="font-mono text-xs text-[var(--ink-muted)] transition-transform group-open:rotate-45"
+                  >
+                    +
+                  </span>
+                </summary>
+                <p className="mt-2 text-xs sm:text-sm leading-relaxed text-[var(--ink-muted)]">
+                  {faq.answer}
+                </p>
+              </details>
+            ))}
+          </div>
+        </section>
       </div>
     </AppShell>
   );

@@ -1,4 +1,4 @@
-# Study Break (`v4.0.0`)
+# Study Break (`v4.1.0`)
 
 Eight quiet browser games built with **Vite 6 + React 18 + Tailwind CSS + Three.js**, deployed on GitHub Pages at [games.rajchandra.me](https://games.rajchandra.me).
 

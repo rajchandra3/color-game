@@ -174,22 +174,7 @@ export function HubPageSkeleton() {
         <div className="ct-skeleton-block h-10 w-36 rounded-xl shrink-0" />
       </div>
 
-      {/* Featured Color Tile hero card placeholder */}
-      <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5 sm:p-6 grid grid-cols-1 md:grid-cols-[1fr_220px] gap-5 items-center min-h-[220px]">
-        <div className="space-y-3">
-          <div className="ct-skeleton-block h-5 w-32 rounded-full" />
-          <div className="ct-skeleton-block h-7 w-56 rounded-lg" />
-          <div className="ct-skeleton-block h-4 w-80 max-w-full rounded" />
-          <div className="flex flex-wrap gap-2 pt-2">
-            <div className="ct-skeleton-block h-10 w-40 rounded-xl" />
-            <div className="ct-skeleton-block h-10 w-24 rounded-xl" />
-            <div className="ct-skeleton-block h-10 w-24 rounded-xl" />
-          </div>
-        </div>
-        <div className="ct-skeleton-block h-36 w-full rounded-2xl" />
-      </div>
-
-      {/* Category filter tabs + arcade cards grid */}
+      {/* Category filter tabs + equal-weight 8-card arcade grid */}
       <div className="space-y-4">
         <div className="flex items-center gap-2">
           {['all', 'puzzle', 'zen', 'reflex'].map((tab) => (
@@ -197,12 +182,12 @@ export function HubPageSkeleton() {
           ))}
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {Array.from({ length: 5 }).map((_, idx) => (
+          {Array.from({ length: 8 }).map((_, idx) => (
             <div
               key={idx}
               className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 space-y-3"
             >
-              <div className="ct-skeleton-block h-28 w-full rounded-xl" />
+              <div className="ct-skeleton-block h-24 w-full rounded-xl" />
               <div className="flex items-center justify-between">
                 <div className="ct-skeleton-block h-5 w-28 rounded" />
                 <div className="ct-skeleton-block h-5 w-14 rounded-full" />
@@ -212,6 +197,14 @@ export function HubPageSkeleton() {
             </div>
           ))}
         </div>
+      </div>
+
+      {/* Common questions accordion placeholder */}
+      <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5 space-y-3">
+        <div className="ct-skeleton-block h-6 w-40 rounded-lg" />
+        {Array.from({ length: 4 }).map((_, idx) => (
+          <div key={idx} className="ct-skeleton-block h-5 w-full rounded" />
+        ))}
       </div>
     </div>
   );

@@ -48,7 +48,7 @@ export function LeaderboardPage() {
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="font-display text-2xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
+            <h1 className="font-display text-2xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
               Global Rankings
             </h1>
             <p className="text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
@@ -117,7 +117,7 @@ export function LeaderboardPage() {
                   <Trophy className="h-4 w-4" aria-hidden="true" />
                   <span>Your Current Rank</span>
                 </div>
-                <span className="font-mono text-base font-bold tabular-nums">
+                <span className="font-mono text-base font-semibold tabular-nums">
                   #{currentUserRank}
                 </span>
               </div>
@@ -126,7 +126,7 @@ export function LeaderboardPage() {
             <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card overflow-hidden">
               {entries.length === 0 ? (
                 <div className="p-8 text-center text-sm text-paper-muted dark:text-graphite-muted">
-                  No rankings recorded yet for this scope. Play a round to set the first score!
+                  No rankings recorded yet for this scope. Play a round to set the first score.
                 </div>
               ) : (
                 <div
@@ -140,7 +140,7 @@ export function LeaderboardPage() {
                       Top 25 Color Tile players
                     </caption>
                     <thead>
-                      <tr className="border-b border-paper-border dark:border-graphite-border text-[11px] uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
+                      <tr className="border-b border-paper-border dark:border-graphite-border text-xs text-paper-muted dark:text-graphite-muted">
                         <th scope="col" className="px-4 py-3 font-semibold">Rank</th>
                         <th scope="col" className="px-4 py-3 font-semibold">Player</th>
                         <th scope="col" className="px-4 py-3 font-semibold">Games</th>
@@ -184,7 +184,7 @@ export function LeaderboardPage() {
                           </td>
                           <td
                             data-label="Score"
-                            className="px-4 py-3 font-mono font-bold tabular-nums sm:text-right"
+                            className="px-4 py-3 font-mono font-semibold tabular-nums sm:text-right"
                           >
                             {entry.score}
                           </td>

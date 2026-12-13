@@ -17,6 +17,7 @@ import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { StudioStageSkeleton } from '../components/Skeletons.jsx';
 import { StudioCanvas3D } from '../components/StudioCanvas3D.jsx';
 import { useAuth } from '../hooks/useAuth.js';
+import { useAutoNext } from '../hooks/useAutoNext.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { useSwipeNextRound } from '../hooks/useSwipeNextRound.js';
 import { useTilePress } from '../hooks/useTilePress.js';
@@ -112,6 +113,9 @@ export function ClassicPage() {
   const [popupBanner, setPopupBanner] = useState(null);
   const [milestoneToast, setMilestoneToast] = useState('');
   const [vault, setVault] = useState(() => readLocalVault());
+  const { autoNext, toggleAutoNext } = useAutoNext();
+  const [autoNextPending, setAutoNextPending] = useState(false);
+  const autoNextTimerRef = useRef(null);
   const [coachVisible, setCoachVisible] = useState(() => !hasSeenOnboarding());
   const [coachRound, setCoachRound] = useState(1);
 
@@ -231,6 +235,11 @@ export function ClassicPage() {
   }, [handleDifficultyChange, handleToggleFocus, handleToggleViewMode]);
 
   const handleNextRound = useCallback(() => {
+    if (autoNextTimerRef.current) {
+      window.clearTimeout(autoNextTimerRef.current);
+      autoNextTimerRef.current = null;
+    }
+    setAutoNextPending(false);
     if (coachVisible && result) {
       if (coachRound >= 2) {
         markOnboardingSeen();
@@ -242,6 +251,35 @@ export function ClassicPage() {
     }
     startRound(difficulty);
   }, [coachVisible, coachRound, result, difficulty, startRound]);
+
+  useEffect(() => {
+    if (!autoNext || !result?.correct || coachVisible || loading) {
+      if (autoNextTimerRef.current) {
+        window.clearTimeout(autoNextTimerRef.current);
+        autoNextTimerRef.current = null;
+      }
+      setAutoNextPending(false);
+      return undefined;
+    }
+
+    setAutoNextPending(true);
+    autoNextTimerRef.current = window.setTimeout(() => {
+      autoNextTimerRef.current = null;
+      setAutoNextPending(false);
+      if (typeof document !== 'undefined' && document.querySelector('[role="dialog"], dialog[open]')) {
+        return;
+      }
+      handleNextRound();
+    }, 1200);
+
+    return () => {
+      if (autoNextTimerRef.current) {
+        window.clearTimeout(autoNextTimerRef.current);
+        autoNextTimerRef.current = null;
+      }
+      setAutoNextPending(false);
+    };
+  }, [autoNext, result, coachVisible, loading, handleNextRound]);
 
   const swipeNextHandlers = useSwipeNextRound({
     enabled: Boolean(result),
@@ -602,134 +640,149 @@ export function ClassicPage() {
 
   const renderActionFooter = () => (
     <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          disabled={Boolean(result) || hintUsed || submitting}
-          onClick={() => handleHint('free')}
-          data-testid="hint-btn"
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink disabled:opacity-45 disabled:cursor-not-allowed hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
-        >
-          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{hintUsed ? '50/50 Used' : '50/50 Hint (H)'}</span>
-        </button>
-
-        {!result && !hintUsed && (vault.hints || 0) > 0 && (
+      {!result && (
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={submitting}
-            onClick={() => handleHint('vault')}
-            data-testid="use-vault-hint-btn"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+            disabled={hintUsed || submitting}
+            onClick={() => handleHint('free')}
+            data-testid="hint-btn"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink disabled:opacity-45 disabled:cursor-not-allowed hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
           >
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Vault Hint ({vault.hints})</span>
+            <span>{hintUsed ? '50/50 Used' : '50/50 Hint (H)'}</span>
           </button>
-        )}
 
-        {!result && !hintUsed && (
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={() => handleHint('rewarded_video')}
-            data-testid="rewarded-hint-btn"
-            className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
-          >
-            <Film className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>0%-Penalty Hint</span>
-          </button>
-        )}
-
-        {!result && !doublePointsActive && (vault.boosters || 0) > 0 && (
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={handleUseVaultBooster}
-            data-testid="use-vault-2x-btn"
-            className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-blue-500/40 bg-blue-500/15 px-3 py-2 text-xs font-semibold text-blue-700 dark:text-blue-300"
-          >
-            <Zap className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Vault 2x ({vault.boosters})</span>
-          </button>
-        )}
-
-        {!result && !doublePointsActive && (
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={handleRewardedDoublePoints}
-            data-testid="rewarded-2x-btn"
-            className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-blue-500/40 bg-blue-500/10 px-3 py-2 text-xs font-semibold text-blue-700 dark:text-blue-300"
-          >
-            <Zap className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>2x Points</span>
-          </button>
-        )}
-
-        {doublePointsActive && !result && (
-          <span className="rounded-full bg-blue-500/15 px-2.5 py-1 font-mono text-xs font-semibold text-blue-700 dark:text-blue-300">
-            2x Active
-          </span>
-        )}
-      </div>
-
-      {result ? (
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          <div
-            data-testid="round-result-banner"
-            className={`inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-semibold ${
-              result.correct
-                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                : 'bg-pigment-red/15 text-pigment-red'
-            }`}
-          >
-            {result.revealedAnswer?.rgb && (
-              <span
-                className="h-3.5 w-3.5 rounded-full border border-black/15 shrink-0"
-                style={{
-                  backgroundColor: `rgb(${result.revealedAnswer.rgb.r}, ${result.revealedAnswer.rgb.g}, ${result.revealedAnswer.rgb.b})`,
-                }}
-                aria-hidden="true"
-              />
-            )}
-            <span>
-              {result.correct
-                ? `Spot on! ${getFriendlyColorName(result.revealedAnswer?.rgb)} (+${result.pointsAwarded} pts)`
-                : `Missed — target was ${getFriendlyColorName(result.revealedAnswer?.rgb)}`}
-            </span>
-          </div>
-
-          {!result.correct && streak >= 3 && !reviveUsedForRound && (
+          {!hintUsed && (vault.hints || 0) > 0 && (
             <button
               type="button"
-              onClick={handleRewardedRevive}
-              data-testid="rewarded-revive-btn"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
+              disabled={submitting}
+              onClick={() => handleHint('vault')}
+              data-testid="use-vault-hint-btn"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
             >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Revive Streak</span>
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Vault Hint ({vault.hints})</span>
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={handleNextRound}
-            data-testid="next-round-btn"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
-          >
-            <span>Next Round</span>
-            <kbd className="hidden sm:inline-block rounded border border-current/25 px-1.5 py-0.5 font-mono text-[10px] leading-none">
-              N
-            </kbd>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+          {!hintUsed && (
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => handleHint('rewarded_video')}
+              data-testid="rewarded-hint-btn"
+              className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
+            >
+              <Film className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>0%-Penalty Hint</span>
+            </button>
+          )}
 
-          <span
-            data-testid="mobile-swipe-next-hint"
-            className="sm:hidden w-full text-center text-[11px] font-medium text-paper-muted dark:text-graphite-muted"
-          >
-            Swipe ← or ↑ for next round
-          </span>
+          {!doublePointsActive && (vault.boosters || 0) > 0 && (
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={handleUseVaultBooster}
+              data-testid="use-vault-2x-btn"
+              className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-blue-500/40 bg-blue-500/15 px-3 py-2 text-xs font-semibold text-blue-700 dark:text-blue-300"
+            >
+              <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Vault 2x ({vault.boosters})</span>
+            </button>
+          )}
+
+          {!doublePointsActive && (
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={handleRewardedDoublePoints}
+              data-testid="rewarded-2x-btn"
+              className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-blue-500/40 bg-blue-500/10 px-3 py-2 text-xs font-semibold text-blue-700 dark:text-blue-300"
+            >
+              <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>2x Points</span>
+            </button>
+          )}
+
+          {doublePointsActive && (
+            <span className="rounded-full bg-blue-500/15 px-2.5 py-1 font-mono text-xs font-semibold text-blue-700 dark:text-blue-300">
+              2x Active
+            </span>
+          )}
+        </div>
+      )}
+
+      {result ? (
+        <div className="w-full flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              data-testid="round-result-banner"
+              className={`inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-semibold ${
+                result.correct
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-pigment-red/15 text-pigment-red'
+              }`}
+            >
+              {result.revealedAnswer?.rgb && (
+                <span
+                  className="h-3.5 w-3.5 rounded-full border border-black/15 shrink-0"
+                  style={{
+                    backgroundColor: `rgb(${result.revealedAnswer.rgb.r}, ${result.revealedAnswer.rgb.g}, ${result.revealedAnswer.rgb.b})`,
+                  }}
+                  aria-hidden="true"
+                />
+              )}
+              <span>
+                {result.correct
+                  ? `Spot on! ${getFriendlyColorName(result.revealedAnswer?.rgb)} (+${result.pointsAwarded} pts)`
+                  : `Missed — target was ${getFriendlyColorName(result.revealedAnswer?.rgb)}`}
+              </span>
+            </div>
+
+            {autoNextPending && (
+              <span
+                data-testid="auto-next-indicator"
+                className="rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
+              >
+                Auto-next…
+              </span>
+            )}
+          </div>
+
+          <div className="flex w-full sm:w-auto flex-wrap items-center gap-2 sm:gap-3">
+            {!result.correct && streak >= 3 && !reviveUsedForRound && (
+              <button
+                type="button"
+                onClick={handleRewardedRevive}
+                data-testid="rewarded-revive-btn"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Revive Streak</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleNextRound}
+              data-testid="next-round-btn"
+              className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
+            >
+              <span>Next Round</span>
+              <kbd className="hidden sm:inline-block rounded border border-current/25 px-1.5 py-0.5 font-mono text-[10px] leading-none">
+                N
+              </kbd>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+
+            <span
+              data-testid="mobile-swipe-next-hint"
+              className="sm:hidden w-full text-center text-[11px] font-medium text-paper-muted dark:text-graphite-muted"
+            >
+              Swipe ← or ↑ for next round
+            </span>
+          </div>
         </div>
       ) : (
         <span className="hidden sm:inline text-xs text-paper-muted dark:text-graphite-muted">
@@ -805,6 +858,20 @@ export function ClassicPage() {
           <div className="flex items-center gap-2">
             <button
               type="button"
+              onClick={toggleAutoNext}
+              data-testid="desktop-auto-next-toggle"
+              aria-pressed={autoNext}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                autoNext
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-muted dark:text-graphite-muted hover:text-paper-ink dark:hover:text-graphite-ink'
+              }`}
+            >
+              <span>Auto-Next: {autoNext ? 'On' : 'Off'}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleToggleFocus}
               data-testid="focus-mode-btn"
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3 py-1.5 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90"
@@ -855,7 +922,22 @@ export function ClassicPage() {
           >
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-paper-border dark:border-graphite-border">
               <div className="flex items-center gap-2 text-xs font-medium text-paper-muted dark:text-graphite-muted">
-                <span className="capitalize font-semibold text-paper-ink dark:text-graphite-ink">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const order = ['easy', 'medium', 'hard'];
+                    const nextDiff = order[(order.indexOf(difficulty) + 1) % order.length];
+                    handleDifficultyChange(nextDiff);
+                  }}
+                  data-testid="mobile-stage-difficulty-btn"
+                  aria-label={`Difficulty ${DIFFICULTIES[difficulty]?.label || difficulty}. Tap to cycle difficulty`}
+                  className="sm:hidden inline-flex items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-semibold text-paper-ink dark:text-graphite-ink"
+                >
+                  <span>
+                    {DIFFICULTIES[difficulty]?.label || 'Easy'} ({round?.tiles?.length || 2}) ↻
+                  </span>
+                </button>
+                <span className="hidden sm:inline capitalize font-semibold text-paper-ink dark:text-graphite-ink">
                   {round.difficulty} Mode
                 </span>
                 <span aria-hidden="true">·</span>

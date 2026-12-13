@@ -137,8 +137,8 @@ export function StudioCanvas3D({
       data-outcome={effectiveOutcome}
       data-skin={activeSkin}
     >
-      {/* Floating Chromatic Strength Meters (Zero Jargon: colored dots + intensity bars) */}
-      <div className="grid grid-cols-3 gap-2 sm:gap-3" aria-label="RGB target clue channels">
+      {/* Overflow-proof 5-segment RGB clue cards */}
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-3" aria-label="RGB target clue channels">
         {channels.map((ch) => {
           const meta = CHANNEL_META[ch.channel] || CHANNEL_META.red;
           const pct = Math.max(0, Math.min(100, Number(ch.percentage) || 0));
@@ -147,37 +147,36 @@ export function StudioCanvas3D({
           return (
             <div
               key={ch.channel}
-              className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-2 sm:px-3 space-y-1.5"
+              className="min-w-0 overflow-hidden rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-2 sm:px-3 space-y-1.5"
             >
-              <div className="flex items-center justify-between gap-1">
-                <span className="flex items-center gap-1.5 text-xs font-medium text-paper-muted dark:text-graphite-muted">
-                  <span className={`h-2.5 w-2.5 rounded-full ${meta.dotClass}`} aria-hidden="true" />
-                  {meta.name}
+              <div className="flex items-center justify-between gap-1 min-w-0">
+                <span className="flex items-center gap-1.5 min-w-0 text-[11px] sm:text-xs font-semibold text-paper-ink dark:text-graphite-ink">
+                  <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${meta.dotClass}`} aria-hidden="true" />
+                  <span className="truncate">{meta.name}</span>
                 </span>
-                <div
-                  className="flex items-center gap-0.5"
-                  aria-label={`${meta.name} strength: ${strength.label}`}
-                >
-                  {[1, 2, 3, 4, 5].map((dot) => (
-                    <span
-                      key={dot}
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        dot <= strength.pips ? meta.dotClass : 'bg-paper-border dark:bg-graphite-border'
-                      }`}
-                    />
-                  ))}
-                </div>
+                <span className="hidden sm:inline shrink-0 text-[10px] font-medium text-paper-muted dark:text-graphite-muted">
+                  {strength.label}
+                </span>
               </div>
               <div
-                className="h-1.5 w-full rounded-full bg-paper-border/60 dark:bg-graphite-border/60 overflow-hidden"
-                aria-hidden="true"
+                className="flex items-center gap-1 w-full"
+                data-testid={`clue-segments-${ch.channel}`}
+                aria-label={`${meta.name} strength: ${strength.label}`}
               >
-                <div
-                  className={`h-full rounded-full ${meta.dotClass} transition-[width] duration-300`}
-                  style={{
-                    width: `${Math.max(6, pct)}%`,
-                  }}
-                />
+                {[0, 1, 2, 3, 4].map((i) => {
+                  const segPct = Math.max(0, Math.min(100, (pct - i * 20) * 5));
+                  return (
+                    <div
+                      key={i}
+                      className="flex-1 h-2 rounded-full bg-paper-border/60 dark:bg-graphite-border/60 overflow-hidden"
+                    >
+                      <div
+                        className={`h-full rounded-full ${meta.dotClass} transition-[width] duration-300`}
+                        style={{ width: `${segPct}%` }}
+                      />
+                    </div>
+                  );
+                })}
               </div>
             </div>
           );

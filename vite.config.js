@@ -43,6 +43,7 @@ export default defineConfig({
         'src/services/analytics.js',
         'src/services/api.js',
         'src/services/sound.js',
+        'src/hooks/useAutoNext.js',
         'src/hooks/useSwipeNextRound.js',
         'src/hooks/useTheme.js',
         'src/hooks/useTilePress.js',

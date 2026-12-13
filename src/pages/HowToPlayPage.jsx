@@ -30,7 +30,7 @@ function MixingCube3D({ rgb, isDark }) {
     const height = Math.max(el.clientHeight || 220, 200);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(isDark ? 0x191b20 : 0xfcfbf8);
+    scene.background = new THREE.Color(isDark ? 0x161616 : 0xf7f7f7);
     sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 50);
@@ -47,6 +47,7 @@ function MixingCube3D({ rgb, isDark }) {
     const geo = new THREE.BoxGeometry(1.35, 1.35, 1.35);
     const mat = new THREE.MeshBasicMaterial({
       color: new THREE.Color().setRGB(rgb.r / 255, rgb.g / 255, rgb.b / 255, THREE.SRGBColorSpace),
+      toneMapped: false,
     });
     const cube = new THREE.Mesh(geo, mat);
     scene.add(cube);
@@ -74,7 +75,7 @@ function MixingCube3D({ rgb, isDark }) {
 
   useEffect(() => {
     if (sceneRef.current) {
-      sceneRef.current.background = new THREE.Color(isDark ? 0x191b20 : 0xfcfbf8);
+      sceneRef.current.background = new THREE.Color(isDark ? 0x161616 : 0xf7f7f7);
     }
   }, [isDark]);
 

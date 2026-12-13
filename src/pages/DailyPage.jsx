@@ -517,53 +517,55 @@ export function DailyPage() {
 
   const renderFooterActions = () => (
     <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          disabled={Boolean(roundResult) || hintUsed || submitting}
-          onClick={() => handleHint('free')}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold disabled:opacity-45"
-        >
-          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{hintUsed ? '50/50 Used' : '50/50 Hint'}</span>
-        </button>
-
-        {!roundResult && !hintUsed && (vault.hints || 0) > 0 && (
+      {!roundResult && (
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={submitting}
-            onClick={() => handleHint('vault')}
-            data-testid="daily-use-vault-hint-btn"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+            disabled={hintUsed || submitting}
+            onClick={() => handleHint('free')}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold disabled:opacity-45"
           >
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Vault Hint ({vault.hints})</span>
+            <span>{hintUsed ? '50/50 Used' : '50/50 Hint'}</span>
           </button>
-        )}
 
-        {!roundResult && !hintUsed && (
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={() => handleHint('rewarded_video')}
-            data-testid="daily-rewarded-hint-btn"
-            className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
-          >
-            <Film className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>0%-Penalty Hint</span>
-          </button>
-        )}
-      </div>
+          {!hintUsed && (vault.hints || 0) > 0 && (
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => handleHint('vault')}
+              data-testid="daily-use-vault-hint-btn"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Vault Hint ({vault.hints})</span>
+            </button>
+          )}
+
+          {!hintUsed && (
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => handleHint('rewarded_video')}
+              data-testid="daily-rewarded-hint-btn"
+              className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
+            >
+              <Film className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>0%-Penalty Hint</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {roundResult && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="w-full flex flex-wrap items-center justify-end gap-2">
           {nextUnplayed !== undefined ? (
             <>
               <button
                 type="button"
                 onClick={handleNextPuzzle}
                 data-testid="daily-next-puzzle-btn"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
+                className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
               >
                 <span>Next Puzzle (#{nextUnplayed + 1})</span>
                 <kbd className="hidden sm:inline-block rounded border border-current/25 px-1.5 py-0.5 font-mono text-[10px] leading-none">
@@ -582,7 +584,7 @@ export function DailyPage() {
               type="button"
               onClick={handleShare}
               data-testid="daily-share-btn"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
+              className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
             >
               {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
               <span>{copied ? 'Copied!' : 'Share Daily Grid'}</span>

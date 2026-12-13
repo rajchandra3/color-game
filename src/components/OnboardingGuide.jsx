@@ -212,7 +212,7 @@ export function OnboardingGuide({
                   Try a live practice pick!
                 </h2>
                 <p className="text-xs text-paper-muted dark:text-graphite-muted leading-relaxed">
-                  Read the clue below (<strong className="text-paper-ink dark:text-graphite-ink">R 95% · G 25% · B 20%</strong>) and tap the matching tile.
+                  Read the glowing RGB orbs below (<strong className="text-paper-ink dark:text-graphite-ink">Strong Red · Low Green · Faint Blue</strong>) and tap the matching tile.
                 </p>
               </>
             )}
@@ -239,30 +239,44 @@ export function OnboardingGuide({
           </div>
         </div>
 
-        {/* Step 1: Animated 3-vial demo */}
+        {/* Step 1: Animated 3-Orb + 5-Segment Mixer Demo (Zero % Jargon) */}
         {stepIndex === 0 && (
-          <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 space-y-3">
-            <div className="grid grid-cols-3 gap-3 text-center">
+          <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-[#f7f7f7] dark:bg-[#161616] p-4 space-y-3">
+            <div className="grid grid-cols-3 gap-2.5 text-center">
               {[
-                { label: 'Red', pct: 90, color: '#E5484D', cls: 'text-pigment-red' },
-                { label: 'Green', pct: 85, color: '#2F9E66', cls: 'text-pigment-green' },
-                { label: 'Blue', pct: 10, color: '#2563EB', cls: 'text-pigment-blue' },
+                { label: 'Red', strength: 'Strong', pct: 90, orbRgb: 'rgb(247, 0, 0)', barCls: 'bg-pigment-red', textCls: 'text-pigment-red', size: 42 },
+                { label: 'Green', strength: 'Strong', pct: 85, orbRgb: 'rgb(0, 240, 0)', barCls: 'bg-pigment-green', textCls: 'text-pigment-green', size: 40 },
+                { label: 'Blue', strength: 'Faint', pct: 10, orbRgb: 'rgb(0, 0, 192)', barCls: 'bg-pigment-blue', textCls: 'text-pigment-blue', size: 26 },
               ].map((ch) => (
-                <div key={ch.label} className="space-y-1.5">
-                  <div className="mx-auto flex h-16 w-7 items-end rounded-full border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-1">
-                    <div
-                      className="w-full rounded-full transition-all duration-500"
-                      style={{ height: `${ch.pct}%`, backgroundColor: ch.color }}
+                <div key={ch.label} className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-2.5 space-y-2">
+                  <div className="flex h-12 items-center justify-center" aria-hidden="true">
+                    <span
+                      className="rounded-full border border-white/30"
+                      style={{
+                        width: `${ch.size}px`,
+                        height: `${ch.size}px`,
+                        backgroundColor: ch.orbRgb,
+                        boxShadow: `0 0 14px ${ch.orbRgb}`,
+                      }}
                     />
                   </div>
-                  <div className={`text-xs font-bold ${ch.cls}`}>{ch.label}</div>
-                  <div className="font-mono text-xs font-semibold tabular-nums">{ch.pct}%</div>
+                  <div className={`text-xs font-bold ${ch.textCls}`}>{ch.label}</div>
+                  <div className="flex items-center gap-0.5" aria-label={`${ch.label} strength: ${ch.strength}`}>
+                    {[0, 1, 2, 3, 4].map((i) => (
+                      <span key={i} className="flex-1 h-1.5 rounded-full bg-paper-border/60 dark:bg-graphite-border/60 overflow-hidden">
+                        <span
+                          className={`block h-full rounded-full ${ch.barCls}`}
+                          style={{ width: `${Math.max(0, Math.min(100, (ch.pct - i * 20) * 5))}%` }}
+                        />
+                      </span>
+                    ))}
+                  </div>
                 </div>
               ))}
             </div>
-            <div className="flex items-center justify-between rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2.5">
-              <span className="font-mono text-xs font-semibold tabular-nums">
-                R 90% + G 85% + B 10%
+            <div className="flex items-center justify-between rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3.5 py-2.5">
+              <span className="text-xs font-semibold text-paper-muted dark:text-graphite-muted">
+                Strong Red + Strong Green + Faint Blue
               </span>
               <span className="inline-flex items-center gap-2 text-xs font-bold">
                 <span
@@ -279,10 +293,39 @@ export function OnboardingGuide({
         {/* Step 2: Live interactive 2-tile practice */}
         {stepIndex === 1 && (
           <div className="space-y-3" data-testid="onboarding-practice-board">
-            <div className="grid grid-cols-3 gap-2 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-2.5 text-center font-mono text-xs font-bold tabular-nums">
-              <span className="text-pigment-red">R 95%</span>
-              <span className="text-pigment-green">G 25%</span>
-              <span className="text-pigment-blue">B 20%</span>
+            <div className="grid grid-cols-3 gap-2 rounded-xl border border-paper-border dark:border-graphite-border bg-[#f7f7f7] dark:bg-[#161616] p-2.5 text-center">
+              {[
+                { label: 'Red', strength: 'Strong', pct: 95, orbRgb: 'rgb(251, 0, 0)', barCls: 'bg-pigment-red', textCls: 'text-pigment-red', size: 32 },
+                { label: 'Green', strength: 'Low', pct: 25, orbRgb: 'rgb(0, 180, 0)', barCls: 'bg-pigment-green', textCls: 'text-pigment-green', size: 22 },
+                { label: 'Blue', strength: 'Faint', pct: 20, orbRgb: 'rgb(0, 0, 199)', barCls: 'bg-pigment-blue', textCls: 'text-pigment-blue', size: 20 },
+              ].map((ch) => (
+                <div key={ch.label} className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-2 space-y-1.5">
+                  <div className="flex h-9 items-center justify-center" aria-hidden="true">
+                    <span
+                      className="rounded-full border border-white/30"
+                      style={{
+                        width: `${ch.size}px`,
+                        height: `${ch.size}px`,
+                        backgroundColor: ch.orbRgb,
+                        boxShadow: `0 0 10px ${ch.orbRgb}`,
+                      }}
+                    />
+                  </div>
+                  <div className={`text-[11px] font-bold ${ch.textCls}`}>
+                    {ch.label} · {ch.strength}
+                  </div>
+                  <div className="flex items-center gap-0.5">
+                    {[0, 1, 2, 3, 4].map((i) => (
+                      <span key={i} className="flex-1 h-1.5 rounded-full bg-paper-border/60 dark:bg-graphite-border/60 overflow-hidden">
+                        <span
+                          className={`block h-full rounded-full ${ch.barCls}`}
+                          style={{ width: `${Math.max(0, Math.min(100, (ch.pct - i * 20) * 5))}%` }}
+                        />
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
 
             <div className="grid grid-cols-2 gap-3">

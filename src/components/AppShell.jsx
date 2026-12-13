@@ -13,6 +13,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { useAutoNext } from '../hooks/useAutoNext.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { AD_SLOTS, initAds } from '../services/adsManager.js';
 import { initAnalytics, startSessionMilestones, trackEvent } from '../services/analytics.js';
@@ -41,6 +42,7 @@ export function AppShell({
   children,
 }) {
   const { theme, isDark, isOverride, toggleTheme, setThemeScheme, resetToAutoTheme } = useTheme();
+  const { autoNext, toggleAutoNext } = useAutoNext();
   const [muted, setMuted] = useState(() => isSoundMuted());
   const [profileOpen, setProfileOpen] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
@@ -50,7 +52,7 @@ export function AppShell({
   const [vault, setVault] = useState(() => readLocalVault());
 
   useEffect(() => {
-    initAnalytics({ contentGroup, appVersion: '2.6.3' });
+    initAnalytics({ contentGroup, appVersion: '2.7.0' });
     initH5AdsPlacement();
     initAds({ trigger: 'boot' });
     const stopMilestones = startSessionMilestones();
@@ -368,7 +370,7 @@ export function AppShell({
           <div className="flex items-center gap-3 font-mono tabular-nums">
             <a href="/how-to-play/" className="hover:underline">Color Lab</a>
             <a href="/leaderboard/" className="hover:underline">Leaderboard</a>
-            <span>v2.6.3</span>
+            <span>v2.7.0</span>
           </div>
         </div>
       </footer>
@@ -518,6 +520,23 @@ export function AppShell({
                     <span>{auth?.isAuthenticated ? 'Profile' : 'Sign In'}</span>
                   </button>
                 </div>
+
+                {routeKey === 'classic' && (
+                  <button
+                    type="button"
+                    onClick={toggleAutoNext}
+                    data-testid="auto-next-toggle"
+                    aria-pressed={autoNext}
+                    className={`mt-1 w-full inline-flex min-h-[40px] items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                      autoNext
+                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink'
+                    }`}
+                  >
+                    <span>Auto-Next on Win (1.2s)</span>
+                    <span className="font-mono text-[11px] uppercase">{autoNext ? 'On' : 'Off'}</span>
+                  </button>
+                )}
               </div>
 
               {/* Theme: Light / Dark / Auto */}

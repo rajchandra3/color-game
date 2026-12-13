@@ -79,10 +79,12 @@ describe('LumiMascot, onboarding service & OnboardingGuide', () => {
     fireEvent.click(screen.getByTestId('onboarding-guide-btn'));
     expect(screen.getByTestId('onboarding-modal')).toHaveAttribute('data-drawer', 'true');
     expect(screen.getByTestId('lumi-mascot')).toHaveAttribute('data-mood', 'wave');
+    expect(screen.getByTestId('onboarding-modal').textContent).not.toMatch(/90%|85%|10%/);
 
     // Step 1 -> Step 2 (Practice pick)
     fireEvent.click(screen.getByTestId('onboarding-next-btn'));
     expect(screen.getByTestId('lumi-mascot')).toHaveAttribute('data-mood', 'explain');
+    expect(screen.getByTestId('onboarding-practice-board').textContent).not.toMatch(/%/);
     expect(screen.getByTestId('onboarding-next-btn')).toBeDisabled();
 
     // Wrong tap -> Lumi oops + helpful hint, Next still blocked

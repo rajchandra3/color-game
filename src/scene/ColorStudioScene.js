@@ -92,6 +92,38 @@ function createRoundedTileGeometry(width, height, radius, depth) {
   return geo;
 }
 
+export function createRoundedPlaneGeometry(width, height, radius = 0.12) {
+  const r = Math.max(0, Math.min(radius, width / 2, height / 2));
+  const shape = new THREE.Shape();
+  const x = -width / 2;
+  const y = -height / 2;
+  shape.moveTo(x + r, y);
+  shape.lineTo(x + width - r, y);
+  shape.quadraticCurveTo(x + width, y, x + width, y + r);
+  shape.lineTo(x + width, y + height - r);
+  shape.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+  shape.lineTo(x + r, y + height);
+  shape.quadraticCurveTo(x, y + height, x, y + height - r);
+  shape.lineTo(x, y + r);
+  shape.quadraticCurveTo(x, y, x + r, y);
+
+  const geo = new THREE.ShapeGeometry(shape, 4);
+  geo.center();
+  return geo;
+}
+
+export const ORB_LAYOUT = Object.freeze({
+  xSpacing: 2.35,
+  y: 1.72,
+  z: -2.45,
+  crystalY: 1.12,
+  crystalZ: -1.1,
+  minScale: 0.22,
+  maxScaleDelta: 0.26,
+  haloMultiplier: 1.22,
+  ringMultiplier: 1.48,
+});
+
 export const SKIN_PRESETS = Object.freeze({
   classic: {
     colorLight: 0xe6e6e6,
@@ -163,12 +195,15 @@ export class ColorStudioScene {
 
     this.scene = new THREE.Scene();
     this.tiles = [];
+    this.hitTargets = [];
+    this.tileCount = 2;
     this.vials = [];
     this.confetti = [];
     this.droplets = [];
     this.shockwave = null;
     this.hoveredTileId = null;
     this.pressedTileId = null;
+    this.pointerDownPos = null;
     this.keyPressedTileId = null;
     this.keyPressTimer = 0;
     this.pointerNdc = new THREE.Vector2(-99, -99);
@@ -186,6 +221,7 @@ export class ColorStudioScene {
     this.cameraBasePos = new THREE.Vector3(0, 6.2, 7.6);
     this.cameraPop = 0;
     this.disposed = false;
+    this._isOffscreen = false;
     this.rafId = null;
     this.lastTime = performance.now();
 
@@ -228,8 +264,9 @@ export class ColorStudioScene {
     this.keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
     this.keyLight.position.set(4.5, 9.5, 6.0);
     this.keyLight.castShadow = true;
-    this.keyLight.shadow.mapSize.width = 1024;
-    this.keyLight.shadow.mapSize.height = 1024;
+    const shadowSize = typeof window !== 'undefined' && window.innerWidth < 768 ? 512 : 1024;
+    this.keyLight.shadow.mapSize.width = shadowSize;
+    this.keyLight.shadow.mapSize.height = shadowSize;
     this.keyLight.shadow.camera.near = 1;
     this.keyLight.shadow.camera.far = 25;
     this.keyLight.shadow.camera.left = -6;
@@ -267,15 +304,17 @@ export class ColorStudioScene {
     if (!this.camera) return;
     this.camera.aspect = aspect;
     if (aspect < 1.15) {
-      // Portrait mobile framing: widen FOV slightly and pull back so 2/4/6 tiles + vials stay centered
-      const tightness = Math.max(0.7, Math.min(1.15, aspect));
-      this.camera.fov = 44 + (1.15 - tightness) * 10;
-      this.cameraBasePos.set(0, 6.8, 9.1 + (1.15 - tightness) * 1.6);
+      // Portrait mobile framing: widen FOV slightly and pull back so ±2.35 orbs + 2/4/6 tiles stay centered
+      const tightness = Math.max(0.65, Math.min(1.15, aspect));
+      const countBoost = this.tileCount >= 6 ? 1.1 : this.tileCount >= 4 ? 0.45 : 0;
+      this.camera.fov = 45 + (1.15 - tightness) * 10;
+      this.cameraBasePos.set(0, 6.9 + countBoost * 0.45, 9.4 + (1.15 - tightness) * 1.8 + countBoost * 0.85);
       this.camera.position.copy(this.cameraBasePos);
       this.camera.lookAt(0, 0.35, 0.25);
     } else {
+      const countBoost = this.tileCount >= 6 ? 0.55 : 0;
       this.camera.fov = 38;
-      this.cameraBasePos.set(0, 6.2, 7.6);
+      this.cameraBasePos.set(0, 6.3 + countBoost * 0.35, 7.9 + countBoost * 0.65);
       this.camera.position.copy(this.cameraBasePos);
       this.camera.lookAt(0, 0.4, 0.35);
     }
@@ -284,12 +323,12 @@ export class ColorStudioScene {
 
   _setupOpticalMixer() {
     const channels = [
-      { key: 'red', color: 0xff0000, x: -1.95 },
+      { key: 'red', color: 0xff0000, x: -ORB_LAYOUT.xSpacing },
       { key: 'green', color: 0x00ff00, x: 0 },
-      { key: 'blue', color: 0x0000ff, x: 1.95 },
+      { key: 'blue', color: 0x0000ff, x: ORB_LAYOUT.xSpacing },
     ];
 
-    const crystalPos = new THREE.Vector3(0, 1.35, -1.05);
+    const crystalPos = new THREE.Vector3(0, ORB_LAYOUT.crystalY, ORB_LAYOUT.crystalZ);
     const crystalShellGeo = new THREE.OctahedronGeometry(0.56, 0);
     const crystalCoreGeo = new THREE.OctahedronGeometry(0.38, 0);
     const crystalShellHex = this.isDark ? 0xe5e5e5 : 0xd8d8d8;
@@ -325,8 +364,8 @@ export class ColorStudioScene {
     };
 
     const coreGeo = new THREE.SphereGeometry(1, 24, 24);
-    const haloGeo = new THREE.SphereGeometry(1.42, 24, 24);
-    const orbitGeo = new THREE.TorusGeometry(0.68, 0.022, 10, 36);
+    const haloGeo = new THREE.SphereGeometry(ORB_LAYOUT.haloMultiplier, 24, 24);
+    const orbitGeo = new THREE.TorusGeometry(1, 0.045, 10, 36);
     const upVec = new THREE.Vector3(0, 1, 0);
     const initialBlending = this.isDark ? THREE.AdditiveBlending : THREE.NormalBlending;
 
@@ -334,7 +373,7 @@ export class ColorStudioScene {
     this.beams = [];
 
     channels.forEach((ch, idx) => {
-      const orbPos = new THREE.Vector3(ch.x, 1.55, -2.25);
+      const orbPos = new THREE.Vector3(ch.x, ORB_LAYOUT.y, ORB_LAYOUT.z);
       const group = new THREE.Group();
       group.position.copy(orbPos);
 
@@ -540,6 +579,12 @@ export class ColorStudioScene {
     }
 
     const count = tiles.length;
+    this.tileCount = count;
+    if (this.container) {
+      const w = Math.max(this.container.clientWidth || 640, 280);
+      const h = Math.max(this.container.clientHeight || 400, 220);
+      this._applyCameraForAspect(w / h);
+    }
     const cols = count <= 2 ? 2 : count <= 4 ? 2 : 3;
     const rows = Math.ceil(count / cols);
     const tileW = count === 2 ? 2.2 : count === 4 ? 1.85 : 1.55;
@@ -548,7 +593,7 @@ export class ColorStudioScene {
     const gapZ = 0.45;
 
     const rimGeo = createRoundedTileGeometry(tileW, tileH, 0.16, 0.24);
-    const faceGeo = new THREE.PlaneGeometry(tileW - 0.14, tileH - 0.14);
+    const faceGeo = createRoundedPlaneGeometry(tileW - 0.16, tileH - 0.16, 0.12);
 
     tiles.forEach((tile, idx) => {
       const col = idx % cols;
@@ -589,7 +634,7 @@ export class ColorStudioScene {
       });
       const topFace = new THREE.Mesh(faceGeo, topMat);
       topFace.rotation.x = -Math.PI / 2;
-      topFace.position.y = 0.175;
+      topFace.position.y = 0.172;
       topFace.userData = {
         tileId: tile.id,
         index: idx,
@@ -606,7 +651,7 @@ export class ColorStudioScene {
       });
       const backFace = new THREE.Mesh(faceGeo, backMat);
       backFace.rotation.x = Math.PI / 2;
-      backFace.position.y = -0.175;
+      backFace.position.y = -0.172;
       group.add(backFace);
 
       const isEliminated = eliminatedIds.includes(tile.id);
@@ -653,6 +698,8 @@ export class ColorStudioScene {
         droopTilt: 0,
       });
     });
+
+    this.hitTargets = this.tiles.flatMap((t) => [t.topFace, t.rimMesh]);
 
     if (effectiveOutcome !== 'idle') {
       this.updateRoundState({
@@ -991,36 +1038,43 @@ export class ColorStudioScene {
       t.backTex?.dispose?.();
     });
     this.tiles = [];
+    this.hitTargets = [];
     this.hoveredTileId = null;
     this.pressedTileId = null;
+    this.pointerDownPos = null;
     this.keyPressedTileId = null;
     this.keyPressTimer = 0;
+  }
+
+  _raycastTile(clientX, clientY) {
+    const dom = this.renderer?.domElement;
+    if (!dom || !this.camera || !this.hitTargets?.length) return null;
+    const rect = dom.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    this.pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    const intersects = this.raycaster.intersectObjects(this.hitTargets, false);
+    if (intersects.length === 0) return null;
+    const hitObj = intersects[0].object;
+    const tileId = hitObj.userData?.tileId;
+    const tileObj = this.tiles.find((t) => t.id === tileId);
+    if (!tileObj || tileObj.eliminated || tileObj.targetFlip !== 0 || this.winActive || this.outcome === 'loss') {
+      return null;
+    }
+    return { tileId, tileObj, point: intersects[0].point };
   }
 
   _bindEvents() {
     const dom = this.renderer.domElement;
 
     this._onPointerMove = (e) => {
-      const rect = dom.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      this.pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-
-      this.raycaster.setFromCamera(this.pointerNdc, this.camera);
-      const hitTargets = this.tiles.flatMap((t) => [t.topFace, t.rimMesh]);
-      const intersects = this.raycaster.intersectObjects(hitTargets, false);
-
+      const hit = this._raycastTile(e.clientX, e.clientY);
       let nextHover = null;
-      if (intersects.length > 0) {
-        const hitObj = intersects[0].object;
-        const tileId = hitObj.userData?.tileId;
-        const tileObj = this.tiles.find((t) => t.id === tileId);
-        if (tileObj && !tileObj.eliminated && tileObj.targetFlip === 0 && !this.winActive && this.outcome !== 'loss') {
-          nextHover = tileId;
-          const localHit = intersects[0].point;
-          tileObj.tiltZ = Math.max(-0.1, Math.min(0.1, (tileObj.baseX - localHit.x) * 0.08));
-          tileObj.tiltX = Math.max(-0.1, Math.min(0.1, (localHit.z - tileObj.baseZ) * 0.08));
-        }
+      if (hit) {
+        nextHover = hit.tileId;
+        hit.tileObj.tiltZ = Math.max(-0.1, Math.min(0.1, (hit.tileObj.baseX - hit.point.x) * 0.08));
+        hit.tileObj.tiltX = Math.max(-0.1, Math.min(0.1, (hit.point.z - hit.tileObj.baseZ) * 0.08));
       }
 
       if (this.hoveredTileId !== nextHover) {
@@ -1030,26 +1084,40 @@ export class ColorStudioScene {
       }
     };
 
-    this._onPointerDown = () => {
-      if (this.hoveredTileId) {
-        this.pressedTileId = this.hoveredTileId;
+    this._onPointerDown = (e) => {
+      this.pointerDownPos = { x: e.clientX, y: e.clientY };
+      const hit = this._raycastTile(e.clientX, e.clientY);
+      if (hit) {
+        this.hoveredTileId = hit.tileId;
+        this.pressedTileId = hit.tileId;
+      } else {
+        this.pressedTileId = null;
       }
     };
 
-    this._onPointerUp = () => {
-      const targetId = this.pressedTileId || this.hoveredTileId;
+    this._onPointerUp = (e) => {
+      const pressedId = this.pressedTileId;
+      const downPos = this.pointerDownPos;
       this.pressedTileId = null;
-      if (targetId && this.hoveredTileId === targetId) {
-        const tileObj = this.tiles.find((t) => t.id === targetId);
-        if (tileObj && !tileObj.eliminated && tileObj.targetFlip === 0 && !this.winActive && this.outcome !== 'loss') {
+      this.pointerDownPos = null;
+
+      const moved = downPos ? Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) : 0;
+      if (moved <= 18) {
+        const hit = this._raycastTile(e.clientX, e.clientY);
+        const targetId = hit?.tileId;
+        if (targetId && (!pressedId || pressedId === targetId)) {
           this.onSelectTile?.(targetId);
         }
+      }
+      if (e.pointerType === 'touch') {
+        this.hoveredTileId = null;
       }
     };
 
     this._onPointerLeave = () => {
       this.hoveredTileId = null;
       this.pressedTileId = null;
+      this.pointerDownPos = null;
       dom.style.cursor = 'default';
     };
 
@@ -1064,7 +1132,7 @@ export class ColorStudioScene {
     this._onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
         this._stopLoop();
-      } else if (!this.disposed) {
+      } else if (!this._isOffscreen && !this.disposed) {
         this.lastTime = performance.now();
         this._startLoop();
       }
@@ -1081,6 +1149,27 @@ export class ColorStudioScene {
       this._resizeObserver.observe(this.container);
     } else {
       window.addEventListener('resize', this._onResize);
+    }
+
+    if (typeof IntersectionObserver === 'function') {
+      this._intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          if (!entry.isIntersecting) {
+            this._isOffscreen = true;
+            this._stopLoop();
+          } else {
+            this._isOffscreen = false;
+            if (document.visibilityState !== 'hidden' && !this.disposed) {
+              this.lastTime = performance.now();
+              this._startLoop();
+            }
+          }
+        },
+        { threshold: 0.05 }
+      );
+      this._intersectionObserver.observe(this.container);
     }
   }
 
@@ -1136,10 +1225,11 @@ export class ColorStudioScene {
       v.velocity = (v.velocity + force * dt) * Math.max(0, 1 - damping * dt);
       v.currentStrength = Math.max(0.04, Math.min(1.15, v.currentStrength + v.velocity * dt));
 
-      // Orb 3D radius scales smoothly from 0.24 (tiny) to 0.62 (radiant)
-      const orbScale = 0.24 + v.currentStrength * 0.38;
+      // Orb 3D radius scales cleanly from 0.22 to 0.48 while ring scales proportionally
+      const orbScale = ORB_LAYOUT.minScale + Math.min(1, v.currentStrength) * ORB_LAYOUT.maxScaleDelta;
       v.coreMesh.scale.setScalar(orbScale);
-      v.haloMesh.scale.setScalar(orbScale * 1.12);
+      v.haloMesh.scale.setScalar(orbScale);
+      v.orbitRing.scale.setScalar(orbScale * ORB_LAYOUT.ringMultiplier);
       v.orbitRing.rotation.z += dt * (0.9 + v.currentStrength * 1.1);
       v.orbitRing.rotation.y += dt * 0.5;
       v.group.position.y = v.baseY + Math.sin(this.outcomeTime * 1.8 + idx * 1.4) * 0.06;
@@ -1322,6 +1412,7 @@ export class ColorStudioScene {
     } else if (this._onResize) {
       window.removeEventListener('resize', this._onResize);
     }
+    this._intersectionObserver?.disconnect();
 
     this._clearTiles();
     this._clearEffects();

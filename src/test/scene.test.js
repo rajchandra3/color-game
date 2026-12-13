@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
   ColorStudioScene,
+  ORB_LAYOUT,
   SKIN_PRESETS,
+  createRoundedPlaneGeometry,
   getChannelOrbColor,
   getSkinMaterialSpec,
   isWebGLAvailable,
@@ -106,6 +108,8 @@ describe('ColorStudioScene neutral lighting, pure RGB orbs & zero-<dialog> codeb
     const canvasSrc = readFileSync(resolve(SRC_DIR, 'components/StudioCanvas3D.jsx'), 'utf8');
     expect(canvasSrc).toContain('bg-[#f7f7f7] dark:bg-[#161616]');
     expect(canvasSrc).toContain('${meta.dotClass}');
+    expect(canvasSrc).toContain('min-w-0 overflow-hidden');
+    expect(canvasSrc).toContain('clue-segments-');
 
     const board2dSrc = readFileSync(resolve(SRC_DIR, 'components/Board2DLite.jsx'), 'utf8');
     expect(board2dSrc).toContain('bg-[#f7f7f7] dark:bg-[#161616]');
@@ -114,6 +118,35 @@ describe('ColorStudioScene neutral lighting, pure RGB orbs & zero-<dialog> codeb
     const focusSrc = readFileSync(resolve(SRC_DIR, 'components/FocusArenaOverlay.jsx'), 'utf8');
     expect(focusSrc).toContain('whitespace-nowrap');
     expect(focusSrc).toContain('order-2 sm:order-3');
+    expect(focusSrc).toContain('createPortal');
+    expect(focusSrc).toContain('z-[60]');
+    expect(focusSrc).toContain('focus-hud-row-2');
+
+    const labSrc = readFileSync(resolve(SRC_DIR, 'pages/HowToPlayPage.jsx'), 'utf8');
+    expect(labSrc).toContain('isDark ? 0x161616 : 0xf7f7f7');
+    expect(labSrc).toContain('toneMapped: false');
+
+    // ORB_LAYOUT, rounded plane geometry, hitTargets, direct touch raycast, 512px mobile shadow & IntersectionObserver
+    expect(ORB_LAYOUT).toEqual({
+      xSpacing: 2.35,
+      y: 1.72,
+      z: -2.45,
+      crystalY: 1.12,
+      crystalZ: -1.1,
+      minScale: 0.22,
+      maxScaleDelta: 0.26,
+      haloMultiplier: 1.22,
+      ringMultiplier: 1.48,
+    });
+    const planeGeo = createRoundedPlaneGeometry(1.5, 1.0, 0.12);
+    expect(planeGeo).toBeInstanceOf(THREE.ShapeGeometry);
+    planeGeo.dispose();
+
+    expect(sceneSrc).toContain('this.hitTargets');
+    expect(sceneSrc).toContain('_raycastTile(');
+    expect(sceneSrc).toContain('IntersectionObserver');
+    expect(sceneSrc).toContain('window.innerWidth < 768 ? 512 : 1024');
+    expect(sceneSrc).toContain('this.tileCount');
   });
 
   it('checks WebGL availability safely in jsdom and ensures zero <dialog elements remain in src/', () => {

@@ -2,60 +2,63 @@ import React from 'react';
 
 export function StudioStageSkeleton({ tileCount = 4 }) {
   const safeCount = tileCount === 2 ? 2 : tileCount === 6 ? 6 : 4;
-  const gridCols = safeCount === 6 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2';
 
   return (
     <div
       data-testid="studio-stage-skeleton"
       aria-busy="true"
       aria-label="Loading color studio stage"
-      className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-6"
+      className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4"
     >
-      {/* Clue header bar matching live studio */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-paper-border dark:border-graphite-border">
-        <div className="space-y-1.5">
-          <div className="ct-skeleton-block h-3 w-24 rounded" />
-          <div className="ct-skeleton-block h-6 w-44 rounded-md" />
-        </div>
+      {/* Stage header bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-paper-border dark:border-graphite-border">
         <div className="flex items-center gap-2">
-          <div className="ct-skeleton-block h-8 w-20 rounded-full" />
-          <div className="ct-skeleton-block h-8 w-20 rounded-full" />
-          <div className="ct-skeleton-block h-8 w-20 rounded-full" />
+          <div className="ct-skeleton-block h-6 w-24 rounded-lg" />
+          <div className="ct-skeleton-block h-4 w-32 rounded" />
         </div>
       </div>
 
-      {/* 3D Chromatic Orbs + Mystery Crystal stage placeholder */}
-      <div className="mt-4 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-4 sm:p-5">
-        <div className="flex flex-col items-center gap-3 py-2">
-          <div className="grid grid-cols-3 gap-6 max-w-xs mx-auto">
-            {['R', 'G', 'B'].map((ch) => (
-              <div key={ch} className="flex flex-col items-center gap-2">
-                <div className="ct-skeleton-block h-11 w-11 rounded-full" />
-                <div className="ct-skeleton-block h-3.5 w-14 rounded-full" />
-              </div>
-            ))}
+      {/* Overflow-proof 3-col 5-segment clue strip */}
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
+        {['R', 'G', 'B'].map((ch) => (
+          <div
+            key={ch}
+            className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-2 sm:px-3 space-y-2"
+          >
+            <div className="flex items-center justify-between gap-1">
+              <div className="ct-skeleton-block h-3.5 w-12 rounded" />
+              <div className="hidden sm:block ct-skeleton-block h-3 w-10 rounded" />
+            </div>
+            <div className="flex items-center gap-1">
+              {[0, 1, 2, 3, 4].map((seg) => (
+                <div key={seg} className="ct-skeleton-block flex-1 h-2 rounded-full" />
+              ))}
+            </div>
           </div>
-          <div className="ct-skeleton-block h-8 w-8 rotate-45 rounded-md" />
-        </div>
+        ))}
+      </div>
 
-        {/* Tile grid matching 2 / 4 / 6 layout */}
-        <div className={`mt-5 grid ${gridCols} gap-3 sm:gap-4`}>
-          {Array.from({ length: safeCount }).map((_, idx) => (
-            <div
-              key={idx}
-              className="ct-skeleton-block h-28 sm:h-32 rounded-xl"
-            />
+      {/* Neutral #f7f7f7 / #161616 WebGL / 2D studio placeholder */}
+      <div className="h-[240px] sm:h-[360px] w-full rounded-2xl border border-paper-border dark:border-graphite-border bg-[#f7f7f7] dark:bg-[#161616] flex flex-col items-center justify-center gap-5 p-4">
+        <div className="grid grid-cols-3 gap-8">
+          {['R', 'G', 'B'].map((ch) => (
+            <div key={ch} className="ct-skeleton-block h-11 w-11 rounded-full" />
           ))}
         </div>
+        <div className="ct-skeleton-block h-9 w-9 rotate-45 rounded-md" />
+      </div>
+
+      {/* Keycap tile selection strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
+        {Array.from({ length: safeCount }).map((_, idx) => (
+          <div key={idx} className="ct-skeleton-block min-h-[48px] rounded-xl" />
+        ))}
       </div>
 
       {/* Bottom controls placeholder */}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="ct-skeleton-block h-9 w-28 rounded-lg" />
-        <div className="flex items-center gap-2">
-          <div className="ct-skeleton-block h-9 w-24 rounded-lg" />
-          <div className="ct-skeleton-block h-9 w-28 rounded-lg" />
-        </div>
+      <div className="pt-2 border-t border-paper-border dark:border-graphite-border flex flex-wrap items-center justify-between gap-3">
+        <div className="ct-skeleton-block h-10 w-28 rounded-xl" />
+        <div className="hidden sm:block ct-skeleton-block h-4 w-48 rounded" />
       </div>
     </div>
   );

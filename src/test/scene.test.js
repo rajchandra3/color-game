@@ -1,7 +1,14 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ColorStudioScene, SKIN_PRESETS, getSkinMaterialSpec, isWebGLAvailable } from '../scene/ColorStudioScene.js';
+import * as THREE from 'three';
+import {
+  ColorStudioScene,
+  SKIN_PRESETS,
+  getChannelOrbColor,
+  getSkinMaterialSpec,
+  isWebGLAvailable,
+} from '../scene/ColorStudioScene.js';
 
 const ROOT = resolve(__dirname, '../..');
 const SRC_DIR = resolve(ROOT, 'src');
@@ -40,29 +47,73 @@ describe('ColorStudioScene neutral lighting, pure RGB orbs & zero-<dialog> codeb
     expect(sceneSrc).toContain('THREE.NoToneMapping');
     expect(sceneSrc).toContain('THREE.SRGBColorSpace');
     expect(sceneSrc).toContain('new THREE.MeshBasicMaterial');
+    expect(sceneSrc).toContain('toneMapped: false');
+    expect(sceneSrc).toContain('new THREE.ShadowMaterial');
 
     // Pure achromatic scene colors (no warm/blue/pink color cast)
-    for (const hex of [0xffffff, 0x141414, 0xf4f4f4, 0x1c1c1c, 0xd4d4d4, 0x666666, 0xe5e5e5, 0xe6e6e6, 0x2e2e2e]) {
+    for (const hex of [0xf7f7f7, 0x161616, 0xc8c8c8, 0xd8d8d8, 0x666666, 0xe5e5e5, 0xe6e6e6, 0x2e2e2e]) {
       expect(isPureAchromaticHex(hex)).toBe(true);
     }
     expect(sceneSrc).toContain('this.rimLight = new THREE.DirectionalLight(0xffffff, 0.45);');
-    expect(sceneSrc).toContain('const bgHex = isDark ? 0x141414 : 0xffffff;');
-    expect(sceneSrc).toContain('const floorHex = isDark ? 0x1c1c1c : 0xf4f4f4;');
+    expect(sceneSrc).toContain('const bgHex = isDark ? 0x161616 : 0xf7f7f7;');
+    expect(sceneSrc).toContain('this.floorMat.opacity = isDark ? 0.42 : 0.13;');
 
-    // Pure R/G/B orb channels with zero cross-channel tint
-    expect(sceneSrc).toContain("{ key: 'red', color: 0xff0000, x: -1.95 }");
-    expect(sceneSrc).toContain("{ key: 'green', color: 0x00ff00, x: 0 }");
-    expect(sceneSrc).toContain("{ key: 'blue', color: 0x0000ff, x: 1.95 }");
-    expect(sceneSrc).toContain("const r = ch.channel === 'red' ? rawByte / 255 : 0;");
-    expect(sceneSrc).toContain("const g = ch.channel === 'green' ? rawByte / 255 : 0;");
-    expect(sceneSrc).toContain("const b = ch.channel === 'blue' ? rawByte / 255 : 0;");
+    // Pure R/G/B orb channels with zero cross-channel tint + perceptual luminance floor
+    expect(getChannelOrbColor('red', 0)).toEqual({ r: 175 / 255, g: 0, b: 0 });
+    expect(getChannelOrbColor('red', 1)).toEqual({ r: 1, g: 0, b: 0 });
+    expect(getChannelOrbColor('green', 0)).toEqual({ r: 0, g: 155 / 255, b: 0 });
+    expect(getChannelOrbColor('green', 1)).toEqual({ r: 0, g: 1, b: 0 });
+    expect(getChannelOrbColor('blue', 0)).toEqual({ r: 0, g: 0, b: 185 / 255 });
+    expect(getChannelOrbColor('blue', 1)).toEqual({ r: 0, g: 0, b: 1 });
+    expect(getChannelOrbColor('unknown', 0.5)).toEqual({ r: 0, g: 0, b: 0 });
+
+    // Light vs Dark blending switch with needsUpdate
+    expect(sceneSrc).toContain('THREE.NormalBlending');
+    expect(sceneSrc).toContain('THREE.AdditiveBlending');
+    expect(sceneSrc).toContain('orb.haloMat.needsUpdate = true;');
+    expect(sceneSrc).toContain('beam.mat.needsUpdate = true;');
+
+    // Runtime _applyTheme check toggles blending, floor opacity, and emissive intensity
+    const themeStub = Object.create(ColorStudioScene.prototype);
+    themeStub.scene = {};
+    themeStub.skinId = 'classic';
+    themeStub.outcome = 'idle';
+    themeStub.tiles = [];
+    themeStub.floorMat = { opacity: 0.13 };
+    themeStub.crystal = {
+      revealed: false,
+      coreMat: { color: new THREE.Color() },
+      targetColor: new THREE.Color(),
+      shellMat: { color: new THREE.Color() },
+    };
+    themeStub.orbs = [{ coreMat: { emissiveIntensity: 0 }, haloMat: { blending: null, opacity: 0, needsUpdate: false } }];
+    themeStub.beams = [{ mat: { blending: null, needsUpdate: false } }];
+
+    themeStub._applyTheme(false);
+    expect(themeStub.scene.background.getHex()).toBe(0xf7f7f7);
+    expect(themeStub.floorMat.opacity).toBe(0.13);
+    expect(themeStub.orbs[0].haloMat.blending).toBe(THREE.NormalBlending);
+    expect(themeStub.beams[0].mat.blending).toBe(THREE.NormalBlending);
+    expect(themeStub.orbs[0].haloMat.needsUpdate).toBe(true);
+    expect(themeStub.beams[0].mat.needsUpdate).toBe(true);
+
+    themeStub._applyTheme(true);
+    expect(themeStub.scene.background.getHex()).toBe(0x161616);
+    expect(themeStub.floorMat.opacity).toBe(0.42);
+    expect(themeStub.orbs[0].haloMat.blending).toBe(THREE.AdditiveBlending);
+    expect(themeStub.beams[0].mat.blending).toBe(THREE.AdditiveBlending);
 
     const canvasSrc = readFileSync(resolve(SRC_DIR, 'components/StudioCanvas3D.jsx'), 'utf8');
-    expect(canvasSrc).toContain('bg-white dark:bg-[#141414]');
+    expect(canvasSrc).toContain('bg-[#f7f7f7] dark:bg-[#161616]');
+    expect(canvasSrc).toContain('${meta.dotClass}');
 
     const board2dSrc = readFileSync(resolve(SRC_DIR, 'components/Board2DLite.jsx'), 'utf8');
-    expect(board2dSrc).toContain('bg-white dark:bg-[#141414]');
+    expect(board2dSrc).toContain('bg-[#f7f7f7] dark:bg-[#161616]');
     expect(board2dSrc).toContain('rgba(128, 128, 128, 0.25)');
+
+    const focusSrc = readFileSync(resolve(SRC_DIR, 'components/FocusArenaOverlay.jsx'), 'utf8');
+    expect(focusSrc).toContain('whitespace-nowrap');
+    expect(focusSrc).toContain('order-2 sm:order-3');
   });
 
   it('checks WebGL availability safely in jsdom and ensures zero <dialog elements remain in src/', () => {

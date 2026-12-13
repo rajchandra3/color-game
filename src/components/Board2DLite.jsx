@@ -64,7 +64,7 @@ export function Board2DLite({
     >
       {/* 2D Chromatic Orbs + Central Mystery Diamond (Zero Jargon) */}
       <div
-        className="rounded-2xl border border-paper-border dark:border-graphite-border bg-white dark:bg-[#141414] p-3 sm:p-4 space-y-3"
+        className="rounded-2xl border border-paper-border dark:border-graphite-border bg-[#f7f7f7] dark:bg-[#161616] p-3 sm:p-4 space-y-3"
         aria-label="RGB target mixture"
       >
         <div className="grid grid-cols-3 gap-2 sm:gap-4 items-center">
@@ -74,7 +74,13 @@ export function Board2DLite({
             const byteVal = Math.max(24, Math.min(255, Number(ch.value) || Math.round((pct / 100) * 255)));
             const strength = getChannelStrengthMeta(byteVal);
             const orbPx = Math.round(24 + (pct / 100) * 24);
-            const glowColor = style.rgb(Math.max(80, byteVal));
+            const floorByte =
+              ch.channel === 'red'
+                ? Math.round(175 + pct * 0.8)
+                : ch.channel === 'green'
+                  ? Math.round(155 + pct * 1.0)
+                  : Math.round(185 + pct * 0.7);
+            const glowColor = style.rgb(Math.min(255, floorByte));
             return (
               <div key={ch.channel} className="flex flex-col items-center gap-2">
                 <div className="flex h-14 items-center justify-center" aria-hidden="true">

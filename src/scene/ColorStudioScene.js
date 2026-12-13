@@ -139,6 +139,20 @@ export function getSkinMaterialSpec(skinId = 'classic', isDark = false) {
   };
 }
 
+export function getChannelOrbColor(channel, pct) {
+  const clamped = Math.max(0, Math.min(1, Number(pct) || 0));
+  if (channel === 'red') {
+    return { r: (175 + Math.round(clamped * 80)) / 255, g: 0, b: 0 };
+  }
+  if (channel === 'green') {
+    return { r: 0, g: (155 + Math.round(clamped * 100)) / 255, b: 0 };
+  }
+  if (channel === 'blue') {
+    return { r: 0, g: 0, b: (185 + Math.round(clamped * 70)) / 255 };
+  }
+  return { r: 0, g: 0, b: 0 };
+}
+
 export class ColorStudioScene {
   constructor(container, { isDark = false, skinId = 'classic', onSelectTile, onHoverTile } = {}) {
     this.container = container;
@@ -228,12 +242,11 @@ export class ColorStudioScene {
     this.rimLight.position.set(-5, 4, -5);
     this.scene.add(this.rimLight);
 
-    // Pure achromatic pedestal floor receiving neutral shadows
-    const floorGeo = new THREE.PlaneGeometry(24, 18);
-    this.floorMat = new THREE.MeshStandardMaterial({
-      color: 0xf4f4f4,
-      roughness: 0.92,
-      metalness: 0.02,
+    // Seamless neutral studio shadow catcher (no opaque horizon plane cut)
+    const floorGeo = new THREE.PlaneGeometry(60, 60);
+    this.floorMat = new THREE.ShadowMaterial({
+      color: 0x000000,
+      opacity: this.isDark ? 0.42 : 0.13,
     });
     this.floor = new THREE.Mesh(floorGeo, this.floorMat);
     this.floor.rotation.x = -Math.PI / 2;
@@ -279,8 +292,10 @@ export class ColorStudioScene {
     const crystalPos = new THREE.Vector3(0, 1.35, -1.05);
     const crystalShellGeo = new THREE.OctahedronGeometry(0.56, 0);
     const crystalCoreGeo = new THREE.OctahedronGeometry(0.38, 0);
+    const crystalShellHex = this.isDark ? 0xe5e5e5 : 0xd8d8d8;
+    const crystalCoreHex = this.isDark ? 0x666666 : 0xc8c8c8;
     const crystalShellMat = new THREE.MeshStandardMaterial({
-      color: 0xe5e5e5,
+      color: crystalShellHex,
       transparent: true,
       opacity: 0.56,
       roughness: 0.14,
@@ -288,7 +303,7 @@ export class ColorStudioScene {
       depthWrite: false,
     });
     const crystalCoreMat = new THREE.MeshBasicMaterial({
-      color: 0xd4d4d4,
+      color: crystalCoreHex,
       transparent: true,
       opacity: 0.72,
     });
@@ -305,7 +320,7 @@ export class ColorStudioScene {
       core: crystalCore,
       coreMat: crystalCoreMat,
       baseY: crystalPos.y,
-      targetColor: new THREE.Color(0xd4d4d4),
+      targetColor: new THREE.Color(crystalCoreHex),
       revealed: false,
     };
 
@@ -313,6 +328,7 @@ export class ColorStudioScene {
     const haloGeo = new THREE.SphereGeometry(1.42, 24, 24);
     const orbitGeo = new THREE.TorusGeometry(0.68, 0.022, 10, 36);
     const upVec = new THREE.Vector3(0, 1, 0);
+    const initialBlending = this.isDark ? THREE.AdditiveBlending : THREE.NormalBlending;
 
     this.orbs = [];
     this.beams = [];
@@ -322,8 +338,12 @@ export class ColorStudioScene {
       const group = new THREE.Group();
       group.position.copy(orbPos);
 
-      const coreMat = new THREE.MeshBasicMaterial({
+      const coreMat = new THREE.MeshStandardMaterial({
         color: ch.color,
+        emissive: ch.color,
+        emissiveIntensity: this.isDark ? 0.85 : 0.65,
+        roughness: 0.25,
+        metalness: 0.05,
       });
       const coreMesh = new THREE.Mesh(coreGeo, coreMat);
       coreMesh.scale.setScalar(0.36);
@@ -332,7 +352,8 @@ export class ColorStudioScene {
       const haloMat = new THREE.MeshBasicMaterial({
         color: ch.color,
         transparent: true,
-        opacity: 0.22,
+        opacity: this.isDark ? 0.22 : 0.14,
+        blending: initialBlending,
         depthWrite: false,
       });
       const haloMesh = new THREE.Mesh(haloGeo, haloMat);
@@ -358,7 +379,7 @@ export class ColorStudioScene {
         color: ch.color,
         transparent: true,
         opacity: 0.32,
-        blending: THREE.AdditiveBlending,
+        blending: initialBlending,
         depthWrite: false,
         side: THREE.DoubleSide,
       });
@@ -427,17 +448,35 @@ export class ColorStudioScene {
   }
 
   _applyTheme(isDark) {
-    const bgHex = isDark ? 0x141414 : 0xffffff;
-    const floorHex = isDark ? 0x1c1c1c : 0xf4f4f4;
+    const bgHex = isDark ? 0x161616 : 0xf7f7f7;
     this.scene.background = new THREE.Color(bgHex);
     if (this.floorMat) {
-      this.floorMat.color.setHex(floorHex);
+      this.floorMat.opacity = isDark ? 0.42 : 0.13;
     }
     if (this.crystal && !this.crystal.revealed) {
-      const neutralHex = isDark ? 0x666666 : 0xd4d4d4;
-      this.crystal.coreMat?.color.setHex(neutralHex);
-      this.crystal.targetColor?.setHex(neutralHex);
+      const neutralCoreHex = isDark ? 0x666666 : 0xc8c8c8;
+      const neutralShellHex = isDark ? 0xe5e5e5 : 0xd8d8d8;
+      this.crystal.coreMat?.color.setHex(neutralCoreHex);
+      this.crystal.targetColor?.setHex(neutralCoreHex);
+      this.crystal.shellMat?.color.setHex(neutralShellHex);
     }
+    const blend = isDark ? THREE.AdditiveBlending : THREE.NormalBlending;
+    this.orbs.forEach((orb) => {
+      if (orb.coreMat) {
+        orb.coreMat.emissiveIntensity = isDark ? 0.85 : 0.65;
+      }
+      if (orb.haloMat) {
+        orb.haloMat.blending = blend;
+        orb.haloMat.opacity = isDark ? 0.22 : 0.14;
+        orb.haloMat.needsUpdate = true;
+      }
+    });
+    this.beams.forEach((beam) => {
+      if (beam.mat) {
+        beam.mat.blending = blend;
+        beam.mat.needsUpdate = true;
+      }
+    });
     this._applyRimSkinToTiles();
   }
 
@@ -475,11 +514,9 @@ export class ColorStudioScene {
         if (orb) {
           const pct = Math.max(0.05, Math.min(1, (Number(ch.percentage) || 0) / 100));
           orb.targetStrength = pct;
-          const rawByte = Math.max(56, Math.min(255, Number(ch.value) || Math.round(pct * 255)));
-          const r = ch.channel === 'red' ? rawByte / 255 : 0;
-          const g = ch.channel === 'green' ? rawByte / 255 : 0;
-          const b = ch.channel === 'blue' ? rawByte / 255 : 0;
+          const { r, g, b } = getChannelOrbColor(ch.channel, pct);
           orb.coreMat?.color.setRGB(r, g, b, THREE.SRGBColorSpace);
+          orb.coreMat?.emissive?.setRGB(r, g, b, THREE.SRGBColorSpace);
           orb.haloMat?.color.setRGB(r, g, b, THREE.SRGBColorSpace);
           orb.ringMat?.color.setRGB(r, g, b, THREE.SRGBColorSpace);
           orb.targetRingColor?.setRGB(r, g, b, THREE.SRGBColorSpace);
@@ -494,10 +531,12 @@ export class ColorStudioScene {
     }
     if (this.crystal) {
       this.crystal.revealed = false;
-      const neutralHex = this.isDark ? 0x666666 : 0xd4d4d4;
-      this.crystal.targetColor.setHex(neutralHex);
-      this.crystal.coreMat.color.setHex(neutralHex);
+      const neutralCoreHex = this.isDark ? 0x666666 : 0xc8c8c8;
+      const neutralShellHex = this.isDark ? 0xe5e5e5 : 0xd8d8d8;
+      this.crystal.targetColor.setHex(neutralCoreHex);
+      this.crystal.coreMat.color.setHex(neutralCoreHex);
       this.crystal.coreMat.opacity = 0.65;
+      this.crystal.shellMat?.color.setHex(neutralShellHex);
     }
 
     const count = tiles.length;
@@ -546,6 +585,7 @@ export class ColorStudioScene {
       );
       const topMat = new THREE.MeshBasicMaterial({
         color: exactColor,
+        toneMapped: false,
       });
       const topFace = new THREE.Mesh(faceGeo, topMat);
       topFace.rotation.x = -Math.PI / 2;
@@ -562,6 +602,7 @@ export class ColorStudioScene {
       const backMat = new THREE.MeshBasicMaterial({
         map: backTex,
         color: 0xffffff,
+        toneMapped: false,
       });
       const backFace = new THREE.Mesh(faceGeo, backMat);
       backFace.rotation.x = Math.PI / 2;

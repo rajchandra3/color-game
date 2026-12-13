@@ -50,7 +50,7 @@ export function AppShell({
   const [vault, setVault] = useState(() => readLocalVault());
 
   useEffect(() => {
-    initAnalytics({ contentGroup, appVersion: '2.6.2' });
+    initAnalytics({ contentGroup, appVersion: '2.6.3' });
     initH5AdsPlacement();
     initAds({ trigger: 'boot' });
     const stopMilestones = startSessionMilestones();
@@ -368,7 +368,7 @@ export function AppShell({
           <div className="flex items-center gap-3 font-mono tabular-nums">
             <a href="/how-to-play/" className="hover:underline">Color Lab</a>
             <a href="/leaderboard/" className="hover:underline">Leaderboard</a>
-            <span>v2.6.2</span>
+            <span>v2.6.3</span>
           </div>
         </div>
       </footer>

@@ -173,10 +173,9 @@ export function StudioCanvas3D({
                 aria-hidden="true"
               >
                 <div
-                  className="h-full rounded-full transition-[width] duration-300"
+                  className={`h-full rounded-full ${meta.dotClass} transition-[width] duration-300`}
                   style={{
-                    width: `${Math.max(4, pct)}%`,
-                    backgroundColor: meta.rgb(Math.max(60, byteVal)),
+                    width: `${Math.max(6, pct)}%`,
                   }}
                 />
               </div>
@@ -188,7 +187,7 @@ export function StudioCanvas3D({
       {/* Three.js WebGL Stage */}
       <div
         ref={containerRef}
-        className={`relative w-full rounded-2xl border border-paper-border dark:border-graphite-border overflow-hidden bg-white dark:bg-[#141414] ${
+        className={`relative w-full rounded-2xl border border-paper-border dark:border-graphite-border overflow-hidden bg-[#f7f7f7] dark:bg-[#161616] ${
           focusMode ? 'flex-1 min-h-[260px]' : 'h-[240px] sm:h-[360px]'
         }`}
       />

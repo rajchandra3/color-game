@@ -85,9 +85,9 @@ export function FocusArenaOverlay({
     >
       {/* Floating Translucent Top HUD */}
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/90 dark:bg-graphite-surface/90 backdrop-blur px-3 py-2 sm:px-5">
-        <div className="flex items-center gap-2 overflow-x-auto">
+        <div className="order-1 flex items-center gap-2 min-w-0">
           <div
-            className="inline-flex rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-0.5"
+            className="inline-flex shrink-0 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-0.5"
             role="navigation"
             aria-label="Focus mode switcher"
           >
@@ -107,7 +107,7 @@ export function FocusArenaOverlay({
                       });
                     }
                   }}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  className={`whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                     active
                       ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
                       : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
@@ -126,7 +126,7 @@ export function FocusArenaOverlay({
                   key={d.key}
                   type="button"
                   onClick={() => onDifficultyChange(d.key)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                  className={`whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold ${
                     difficulty === d.key
                       ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
                       : 'text-paper-muted dark:text-graphite-muted'
@@ -139,17 +139,29 @@ export function FocusArenaOverlay({
           )}
         </div>
 
-        {/* Center/Right HUD Metrics & Controls */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        {/* Exit button: top-right on mobile row 1, far-right on desktop */}
+        <button
+          type="button"
+          onClick={onExit}
+          data-testid="exit-focus-mode-btn"
+          aria-label="Exit Focus Mode"
+          className="order-2 sm:order-3 shrink-0 whitespace-nowrap inline-flex h-8 items-center gap-1 rounded-lg bg-paper-ink dark:bg-graphite-ink px-3 text-xs font-semibold text-paper-card dark:text-graphite-bg"
+        >
+          <Minimize2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>Exit</span>
+        </button>
+
+        {/* Metrics & Quick Tools: wraps cleanly onto row 2 on <sm without clipping */}
+        <div className="order-3 sm:order-2 w-full sm:w-auto sm:ml-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
           {timeLeft !== null && (
-            <span className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 font-mono text-xs font-bold tabular-nums">
+            <span className="whitespace-nowrap shrink-0 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 font-mono text-xs font-bold tabular-nums">
               {timeLeft}s
             </span>
           )}
-          <span className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 font-mono text-xs font-bold tabular-nums">
+          <span className="whitespace-nowrap shrink-0 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 font-mono text-xs font-bold tabular-nums">
             {score} pts
           </span>
-          <span className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 font-mono text-xs font-semibold tabular-nums">
+          <span className="whitespace-nowrap shrink-0 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 font-mono text-xs font-semibold tabular-nums">
             {streak}🔥 · {multiplier}x
           </span>
 
@@ -158,7 +170,7 @@ export function FocusArenaOverlay({
             onClick={() => window.dispatchEvent(new CustomEvent('ct-open-onboarding'))}
             data-testid="focus-guide-btn"
             aria-label="Open Lumi Guide"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card"
+            className="whitespace-nowrap shrink-0 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card"
           >
             <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -168,9 +180,9 @@ export function FocusArenaOverlay({
             onClick={() => (onOpenVault ? onOpenVault() : window.dispatchEvent(new CustomEvent('ct-open-vault')))}
             data-testid="focus-vault-btn"
             aria-label="Open Power-Up Vault"
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 text-xs font-semibold text-amber-700 dark:text-amber-300"
+            className="whitespace-nowrap shrink-0 inline-flex h-8 items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 text-xs font-semibold text-amber-700 dark:text-amber-300"
           >
-            <Gift className="h-3.5 w-3.5" aria-hidden="true" />
+            <Gift className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span className="font-mono tabular-nums">
               {(vault.hints || 0) + (vault.shields || 0) + (vault.boosters || 0)}
             </span>
@@ -181,9 +193,9 @@ export function FocusArenaOverlay({
               type="button"
               disabled={hintUsed}
               onClick={onHint}
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 text-xs font-semibold disabled:opacity-45"
+              className="whitespace-nowrap shrink-0 inline-flex h-8 items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 text-xs font-semibold disabled:opacity-45"
             >
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">{hintUsed ? 'Used' : 'Hint'}</span>
             </button>
           )}
@@ -193,9 +205,9 @@ export function FocusArenaOverlay({
               type="button"
               onClick={onToggleViewMode}
               aria-label="Toggle 3D or 2D mode"
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 text-xs font-medium"
+              className="whitespace-nowrap shrink-0 inline-flex h-8 items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 text-xs font-medium"
             >
-              {viewMode === '3d' ? <Layers className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              {viewMode === '3d' ? <Layers className="h-3.5 w-3.5 shrink-0" /> : <Eye className="h-3.5 w-3.5 shrink-0" />}
               <span className="hidden md:inline">{viewMode === '3d' ? '2D' : '3D'}</span>
             </button>
           )}
@@ -205,22 +217,11 @@ export function FocusArenaOverlay({
               type="button"
               onClick={onToggleMute}
               aria-label={muted ? 'Unmute' : 'Mute'}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card"
+              className="whitespace-nowrap shrink-0 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card"
             >
               {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={onExit}
-            data-testid="exit-focus-mode-btn"
-            aria-label="Exit Focus Mode"
-            className="inline-flex h-8 items-center gap-1 rounded-lg bg-paper-ink dark:bg-graphite-ink px-3 text-xs font-semibold text-paper-card dark:text-graphite-bg"
-          >
-            <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Exit</span>
-          </button>
         </div>
       </header>
 

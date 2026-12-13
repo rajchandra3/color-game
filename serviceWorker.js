@@ -1,4 +1,4 @@
-const CACHE_NAME = 'color-tile-v2.6.3';
+const CACHE_NAME = 'color-tile-v2.7.0';
 
 const PRECACHE_URLS = [
   '/',

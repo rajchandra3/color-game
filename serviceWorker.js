@@ -1,4 +1,4 @@
-const CACHE_NAME = 'study-break-v3.0.0';
+const CACHE_NAME = 'study-break-v3.1.0';
 
 const PRECACHE_URLS = [
   '/',
@@ -8,9 +8,12 @@ const PRECACHE_URLS = [
   '/leaderboard/',
   '/how-to-play/',
   '/games/2048/',
+  '/games/block-fit/',
+  '/games/word-sprint/',
   '/games/memory-pulse/',
   '/games/tile-match/',
   '/games/reaction-tap/',
+  '/games/snake-zen/',
   '/manifest.json',
   '/images/favicon.png',
   '/images/icons/icon-96x96.png',

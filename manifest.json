@@ -1,7 +1,7 @@
 {
   "name": "Study Break",
   "short_name": "Study Break",
-  "description": "Quick chill puzzle, zen, and reflex breaks including Color Tile 3D Studio, 2048 Chill, Memory Pulse, Tile Match, and Reaction Tap.",
+  "description": "Quick chill puzzle, zen, and reflex breaks including Color Tile 3D Studio, 2048 Chill, Block Fit, Word Sprint, Memory Pulse, Tile Match, Reaction Tap, and Snake Zen.",
   "start_url": "/?pwa_launch=homescreen",
   "scope": "/",
   "display": "standalone",
@@ -49,10 +49,10 @@
       ]
     },
     {
-      "name": "Memory Pulse",
-      "short_name": "Memory Pulse",
-      "description": "Echo glowing pentatonic light sequences",
-      "url": "/games/memory-pulse/?pwa_launch=shortcut_memory_pulse",
+      "name": "Block Fit",
+      "short_name": "Block Fit",
+      "description": "Place balanced polyomino shapes on an 8x8 puzzle board",
+      "url": "/games/block-fit/?pwa_launch=shortcut_block_fit",
       "icons": [
         {
           "src": "/images/icons/icon-96x96.png",

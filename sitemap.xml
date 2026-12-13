@@ -26,6 +26,16 @@
     <priority>0.85</priority>
   </url>
   <url>
+    <loc>https://color-tile.rajchandra.me/games/block-fit/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://color-tile.rajchandra.me/games/word-sprint/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
     <loc>https://color-tile.rajchandra.me/games/memory-pulse/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
@@ -37,6 +47,11 @@
   </url>
   <url>
     <loc>https://color-tile.rajchandra.me/games/reaction-tap/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://color-tile.rajchandra.me/games/snake-zen/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>

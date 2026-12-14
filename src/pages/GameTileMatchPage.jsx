@@ -430,6 +430,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
           {/* 3D Perspective Card Grid + Win Celebration inside GamePlayArena */}
           <GamePlayArena
             active={isFullscreen}
+            overlayControls={isFullscreen}
             musicMood="chill"
             musicPlaying={!won}
             title="Tile Match"
@@ -441,13 +442,13 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
             onExit={exitFullscreen}
             controls={
               isFullscreen ? (
-                <div className="mx-auto flex w-full max-w-[680px] flex-wrap items-center justify-center gap-2 pt-1">
+                <div className="pointer-events-auto mx-auto flex w-full max-w-[680px] flex-wrap items-center justify-center gap-2 pt-1">
                   <button
                     type="button"
                     data-testid="tile-match-peek-btn"
                     onClick={handlePeek}
                     disabled={won || peekActive || peekUsed}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed hover:bg-amber-500/15 transition-colors"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full md:rounded-xl border border-amber-500/40 bg-amber-500/15 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none px-3.5 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed hover:bg-amber-500/20 transition-colors"
                   >
                     <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{peekActive ? 'Peeking…' : peekUsed ? 'Peek Used' : '2s Peek (Reward)'}</span>
@@ -457,7 +458,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                     type="button"
                     data-testid="tile-match-restart-btn"
                     onClick={handleRestart}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full md:rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:bg-paper-surface md:dark:bg-graphite-surface md:backdrop-blur-none md:shadow-none px-3.5 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>New Board</span>
@@ -505,7 +506,13 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
               )
             }
           >
-            <div className={isFullscreen ? 'w-full max-w-[680px] mx-auto space-y-3' : 'w-full space-y-4'}>
+            <div
+              className={
+                isFullscreen
+                  ? 'w-full h-full md:h-auto md:max-w-[680px] mx-auto flex flex-col justify-center px-2.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-16 md:p-0 space-y-3'
+                  : 'w-full space-y-4'
+              }
+            >
               <div
                 data-testid="tile-match-grid"
                 className={`sb-play-surface touch-none overscroll-none grid ${modeConfig.gridClass} gap-2 sm:gap-3`}

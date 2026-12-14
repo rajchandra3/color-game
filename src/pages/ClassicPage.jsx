@@ -726,7 +726,7 @@ export function ClassicPage() {
     <div
       className={
         isFocus
-          ? 'relative flex flex-1 flex-col min-h-0 gap-3 sb-play-surface touch-none overscroll-none'
+          ? 'relative flex flex-1 flex-col min-h-full gap-3 sb-play-surface touch-none overscroll-none'
           : 'relative space-y-4 sb-play-surface touch-none overscroll-none'
       }
     >
@@ -734,7 +734,7 @@ export function ClassicPage() {
       {isFocus && statusNotice && (
         <div
           role="status"
-          className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-700 dark:text-amber-300"
+          className="relative z-20 mx-2.5 mt-[max(3.5rem,calc(env(safe-area-inset-top)+3rem))] sm:m-0 rounded-xl border border-amber-500/35 bg-amber-500/15 backdrop-blur-md sm:backdrop-blur-none px-3 py-1.5 text-xs font-medium text-amber-800 dark:text-amber-300"
         >
           {statusNotice}
         </div>
@@ -790,6 +790,7 @@ export function ClassicPage() {
           pressedTileId={pressedTileId}
           streak={streak}
           disabled={loading || submitting || Boolean(result)}
+          focusMode={isFocus}
           onSelectTile={handleSelectTile}
         />
       )}

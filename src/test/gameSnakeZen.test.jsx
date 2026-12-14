@@ -521,5 +521,15 @@ describe('GameSnakeZenPage interactive flows', () => {
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
     fireEvent.click(screen.getByTestId('arena-exit-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
+
+    // Full-bleed canvas resizes dynamically to stage dimensions when clientWidth/Height > 0
+    Object.defineProperty(stage, 'clientWidth', { configurable: true, value: 390 });
+    Object.defineProperty(stage, 'clientHeight', { configurable: true, value: 844 });
+    fireEvent.click(screen.getByTestId('snake-fullscreen-btn'));
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(canvasBefore.width).toBeGreaterThanOrEqual(390);
+    expect(canvasBefore.height).toBeGreaterThanOrEqual(844);
   });
 });

@@ -523,9 +523,15 @@ export function DailyPage() {
       : 'idle';
 
   const renderStage = (isFocus) => (
-    <div className="relative space-y-3 sb-play-surface touch-none overscroll-none">
+    <div
+      className={
+        isFocus
+          ? 'relative flex flex-1 flex-col min-h-full sb-play-surface touch-none overscroll-none'
+          : 'relative space-y-3 sb-play-surface touch-none overscroll-none'
+      }
+    >
       {isFocus && round && (
-        <div className="flex items-center justify-between gap-2 text-xs text-paper-muted dark:text-graphite-muted">
+        <div className="sr-only sm:not-sr-only sm:flex items-center justify-between gap-2 text-xs text-paper-muted dark:text-graphite-muted">
           <span>
             Puzzle {activeIndex + 1} of 5 · <strong className="capitalize font-semibold text-paper-ink dark:text-graphite-ink">{round.difficulty}</strong>
           </span>
@@ -583,6 +589,7 @@ export function DailyPage() {
           pressedTileId={pressedTileId}
           streak={activeIndex + 1}
           disabled={loading || submitting || Boolean(roundResult)}
+          focusMode={isFocus}
           onSelectTile={handleSelectTile}
         />
       )}

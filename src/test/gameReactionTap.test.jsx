@@ -221,7 +221,7 @@ describe('GameReactionTapPage', () => {
     // Start Pulse Ring -> auto-enters fullscreen with larger target ring SVG
     fireEvent.click(screen.getByTestId('pulse-tap-pad'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
-    expect(screen.getByTestId('pulse-ring-svg')).toHaveClass('h-64', 'w-64');
+    expect(screen.getByTestId('pulse-ring-svg')).toHaveClass('w-[min(84vw,50dvh)]', 'h-[min(84vw,50dvh)]');
     expect(screen.getByTestId('pulse-tap-pad')).toHaveAttribute('data-phase', 'playing');
     const pulseHeader = screen.getByTestId('arena-fullscreen-header');
     expect(pulseHeader).toHaveTextContent('Score');

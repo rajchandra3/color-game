@@ -669,7 +669,7 @@ export function BlitzPage() {
         }
       >
         {round && (
-          <div className="sb-play-surface touch-none overscroll-none w-full">
+          <div className="sb-play-surface touch-none overscroll-none w-full flex-1 flex flex-col">
             <Board2DLite
               round={round}
               outcome={outcome}
@@ -677,6 +677,7 @@ export function BlitzPage() {
               pressedTileId={pressedTileId}
               streak={streak}
               disabled={busy}
+              focusMode={true}
               onSelectTile={handleSelectTile}
             />
           </div>

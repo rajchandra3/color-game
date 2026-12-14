@@ -143,8 +143,9 @@ describe('GamePlayArena', () => {
     expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
     const header = screen.getByTestId('arena-fullscreen-header');
     expect(header).toBeInTheDocument();
-    expect(header).toHaveClass('bg-paper-surface');
+    expect(header).toHaveClass('md:bg-paper-surface', 'absolute', 'pointer-events-none');
     expect(screen.getByTestId('arena-metrics')).toHaveClass('min-w-0', 'overflow-hidden');
+    expect(screen.getByTestId('arena-stage')).toHaveClass('p-0', 'md:p-4');
     expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
 
     // Capped at 2 metrics
@@ -224,14 +225,42 @@ describe('GamePlayArena', () => {
     const resizeSpy = vi.fn();
     window.addEventListener('resize', resizeSpy);
 
+    const origInnerWidth = window.innerWidth;
+    const origMatchMedia = window.matchMedia;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    window.matchMedia = () => ({ matches: true });
+    const reqFs = vi.fn().mockRejectedValue(new Error('denied'));
+    const exitFs = vi.fn().mockResolvedValue(undefined);
+    HTMLElement.prototype.requestFullscreen = reqFs;
+    document.exitFullscreen = exitFs;
+
     const { unmount } = render(
-      <GamePlayArena active={true} title="" musicPlaying={false} onExit={vi.fn()}>
+      <GamePlayArena
+        active={true}
+        overlayControls={true}
+        controls={<div data-testid="floating-controls">Pad</div>}
+        title=""
+        musicPlaying={false}
+        onExit={vi.fn()}
+      >
         <div>Stage</div>
       </GamePlayArena>
     );
     expect(resizeSpy).toHaveBeenCalled();
+    expect(reqFs).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('arena-controls')).toHaveClass('absolute', 'bottom-0', 'pointer-events-none');
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      value: screen.getByTestId('game-play-arena'),
+    });
     unmount();
+    expect(exitFs).toHaveBeenCalledTimes(1);
 
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
+    delete HTMLElement.prototype.requestFullscreen;
+    delete document.exitFullscreen;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth });
+    window.matchMedia = origMatchMedia;
     window.requestAnimationFrame = origRaf;
     window.removeEventListener('resize', resizeSpy);
 
@@ -261,8 +290,10 @@ describe('GamePlayArena', () => {
     );
 
     const stageContainer = screen.getByTestId('focus-stage-container');
-    expect(stageContainer).toHaveClass('min-h-full', 'touch-pan-y');
+    expect(stageContainer).toHaveClass('min-h-full', 'flex-1', 'touch-pan-y');
     expect(stageContainer).not.toHaveClass('min-h-0');
+    expect(screen.getByTestId('focus-arena-overlay')).toHaveClass('bg-[#f7f7f7]', 'dark:bg-[#161616]');
+    expect(screen.getByTestId('focus-hud-row-2')).toHaveClass('order-1', 'sm:order-2');
     expect(screen.getByTestId('focus-header-hint-btn')).toBeInTheDocument();
 
     rerender(

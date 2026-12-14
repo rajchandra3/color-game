@@ -380,7 +380,7 @@ describe('GameWordSprintPage interactive flows', () => {
     // First letter tap auto-enters fullscreen with clean header (no Hint/New clutter), compact 375x667 sizing & Music toggle
     fireEvent.click(screen.getByTestId('word-key-Z'));
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
-    expect(board).toHaveClass('max-w-[min(84vw,42dvh)]');
+    expect(board).toHaveClass('max-w-[min(92vw,48dvh)]');
     expect(screen.getByTestId('word-tile-0-0')).toHaveTextContent('Z');
     expect(screen.queryByTestId('word-arena-hint-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('word-arena-new-btn')).not.toBeInTheDocument();

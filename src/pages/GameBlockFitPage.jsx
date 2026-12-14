@@ -627,6 +627,7 @@ export function GameBlockFitPage() {
           ]}
           headerActions={null}
           onExit={exitFullscreen}
+          stageClassName={isFullscreen ? 'px-2 md:px-4' : ''}
           controls={
             <div className="mx-auto w-full max-w-[460px] space-y-2">
               <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-paper-muted dark:text-graphite-muted">
@@ -727,7 +728,9 @@ export function GameBlockFitPage() {
         >
           <div
             className={`relative mx-auto ${
-              isFullscreen ? 'w-[min(94vw,54dvh)] max-w-[520px]' : 'w-full max-w-[400px]'
+              isFullscreen
+                ? 'w-[min(96vw,60dvh)] max-w-[520px] pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] md:pt-0'
+                : 'w-full max-w-[400px]'
             }`}
           >
             {clearPopup && (

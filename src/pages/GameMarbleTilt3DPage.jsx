@@ -619,6 +619,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
           {/* 3D Tabletop Stage + Directional Tilt Pad inside GamePlayArena */}
           <GamePlayArena
             active={isFullscreen}
+            overlayControls={true}
             musicMood="chill"
             musicPlaying={simSnapshot.status === 'playing'}
             title="Marble Tilt 3D"
@@ -637,7 +638,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
               >
                 <div
                   className={`${
-                    isFullscreen ? 'md:hidden ' : ''
+                    isFullscreen ? 'pointer-events-auto md:hidden ' : ''
                   }sb-play-surface touch-none overscroll-none mx-auto grid grid-cols-3 gap-2 w-[172px]`}
                   role="group"
                   aria-label="Directional board tilt controls"
@@ -651,7 +652,9 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                     onPointerUp={clearPadTilt}
                     onPointerLeave={clearPadTilt}
                     onClick={() => nudgeTilt(0, -1)}
-                    className="inline-flex h-12 min-w-[52px] items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
+                    className={`inline-flex h-12 min-w-[52px] items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 hover:border-paper-ink/40 active:bg-paper-border/40 ${
+                      isFullscreen ? 'bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'bg-paper-surface dark:bg-graphite-surface'
+                    }`}
                   >
                     <ArrowUp className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -665,7 +668,9 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                     onPointerUp={clearPadTilt}
                     onPointerLeave={clearPadTilt}
                     onClick={() => nudgeTilt(-1, 0)}
-                    className="inline-flex h-12 min-w-[52px] items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
+                    className={`inline-flex h-12 min-w-[52px] items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 hover:border-paper-ink/40 active:bg-paper-border/40 ${
+                      isFullscreen ? 'bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'bg-paper-surface dark:bg-graphite-surface'
+                    }`}
                   >
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -677,7 +682,9 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                     onPointerUp={clearPadTilt}
                     onPointerLeave={clearPadTilt}
                     onClick={() => nudgeTilt(0, 1)}
-                    className="inline-flex h-12 min-w-[52px] items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
+                    className={`inline-flex h-12 min-w-[52px] items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 hover:border-paper-ink/40 active:bg-paper-border/40 ${
+                      isFullscreen ? 'bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'bg-paper-surface dark:bg-graphite-surface'
+                    }`}
                   >
                     <ArrowDown className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -689,22 +696,21 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                     onPointerUp={clearPadTilt}
                     onPointerLeave={clearPadTilt}
                     onClick={() => nudgeTilt(1, 0)}
-                    className="inline-flex h-12 min-w-[52px] items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
+                    className={`inline-flex h-12 min-w-[52px] items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 hover:border-paper-ink/40 active:bg-paper-border/40 ${
+                      isFullscreen ? 'bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'bg-paper-surface dark:bg-graphite-surface'
+                    }`}
                   >
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
 
                 {isFullscreen && (
-                  <div className="flex items-center justify-center gap-3 pt-0.5">
-                    <span className="text-[11px] text-paper-muted dark:text-graphite-muted">
-                      Drag board or tap arrows
-                    </span>
+                  <div className="pointer-events-auto flex items-center justify-center pt-0.5">
                     <button
                       type="button"
                       data-testid="marble-arena-restart-btn"
                       onClick={handleRestartLevel}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/60 dark:bg-graphite-card/65 backdrop-blur-md shadow-sm px-3 py-1 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
                     >
                       <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Restart</span>
@@ -717,7 +723,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
             <div
               className={
                 isFullscreen
-                  ? 'relative w-full h-full max-w-[1100px] min-h-0 flex-1 flex flex-col'
+                  ? 'relative w-full h-full md:max-w-[1100px] min-h-0 flex-1 flex flex-col'
                   : 'relative mx-auto w-full max-w-[540px]'
               }
             >
@@ -730,8 +736,10 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                 onPointerCancel={handleStagePointerEnd}
                 onPointerLeave={handleStagePointerEnd}
                 style={{ touchAction: 'none' }}
-                className={`sb-play-surface touch-none overscroll-none relative w-full overflow-hidden rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface flex items-center justify-center select-none ${
-                  isFullscreen ? 'h-full flex-1 min-h-0' : 'h-[320px] sm:h-[380px]'
+                className={`sb-play-surface touch-none overscroll-none relative w-full overflow-hidden bg-paper-surface dark:bg-graphite-surface flex items-center justify-center select-none ${
+                  isFullscreen
+                    ? 'h-full flex-1 min-h-0 rounded-none border-0 md:rounded-2xl md:border md:border-paper-border md:dark:border-graphite-border'
+                    : 'h-[320px] sm:h-[380px] rounded-2xl border border-paper-border dark:border-graphite-border'
                 }`}
               >
                 {!webglReady && (
@@ -750,7 +758,9 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                   <span
                     data-testid="marble-status-notice"
                     role="status"
-                    className="pointer-events-none absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 rounded-full border border-paper-border dark:border-graphite-border bg-paper-card/90 dark:bg-graphite-card/90 px-3 py-1 text-xs font-medium text-amber-700 dark:text-amber-300"
+                    className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-10 rounded-full border border-paper-border dark:border-graphite-border bg-paper-card/90 dark:bg-graphite-card/90 px-3 py-1 text-xs font-medium text-amber-700 dark:text-amber-300 ${
+                      isFullscreen ? 'bottom-44 md:bottom-2.5' : 'bottom-2.5'
+                    }`}
                   >
                     {statusNotice}
                   </span>

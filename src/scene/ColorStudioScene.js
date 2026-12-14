@@ -304,13 +304,18 @@ export class ColorStudioScene {
     if (!this.camera) return;
     this.camera.aspect = aspect;
     if (aspect < 1.15) {
-      // Portrait mobile framing: widen FOV slightly and pull back so ±2.35 orbs + 2/4/6 tiles stay centered
+      // Portrait mobile framing: widen FOV and pull back for tall full-bleed screens so ±2.35 orbs + 2/4/6 tiles stay centered
       const tightness = Math.max(0.65, Math.min(1.15, aspect));
+      const tallPortraitBoost = aspect < 0.65 ? Math.min(0.23, 0.65 - Math.max(0.42, aspect)) : 0;
       const countBoost = this.tileCount >= 6 ? 1.1 : this.tileCount >= 4 ? 0.45 : 0;
-      this.camera.fov = 45 + (1.15 - tightness) * 10;
-      this.cameraBasePos.set(0, 6.9 + countBoost * 0.45, 9.4 + (1.15 - tightness) * 1.8 + countBoost * 0.85);
+      this.camera.fov = 45 + (1.15 - tightness) * 10 + tallPortraitBoost * 22;
+      this.cameraBasePos.set(
+        0,
+        6.9 + countBoost * 0.45 + tallPortraitBoost * 2.4,
+        9.4 + (1.15 - tightness) * 1.8 + countBoost * 0.85 + tallPortraitBoost * 6.8
+      );
       this.camera.position.copy(this.cameraBasePos);
-      this.camera.lookAt(0, 0.35, 0.25);
+      this.camera.lookAt(0, tallPortraitBoost > 0 ? 0.28 : 0.35, tallPortraitBoost > 0 ? 0.2 : 0.25);
     } else {
       const countBoost = this.tileCount >= 6 ? 0.55 : 0;
       this.camera.fov = 38;

@@ -556,8 +556,10 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                       data-testid="reflex-pad"
                       data-phase={reflexPhase}
                       onClick={handleReflexAction}
-                      className={`sb-play-surface touch-none overscroll-none w-full rounded-2xl border-2 p-6 flex flex-col items-center justify-center gap-2 text-center transition-colors select-none ${
-                        isFullscreen ? 'flex-1 min-h-0 h-full max-w-[960px]' : 'min-h-[240px] sm:min-h-[280px]'
+                      className={`sb-play-surface touch-none overscroll-none w-full p-6 flex flex-col items-center justify-center gap-2 text-center transition-colors select-none ${
+                        isFullscreen
+                          ? 'flex-1 min-h-0 h-full rounded-none border-0 md:rounded-2xl md:border-2 md:max-w-[960px]'
+                          : 'min-h-[240px] sm:min-h-[280px] rounded-2xl border-2'
                       } ${
                         reflexPhase === 'ready'
                           ? 'sb-tile-pop border-emerald-600 bg-emerald-600 text-white'
@@ -773,8 +775,10 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                     data-testid="pulse-tap-pad"
                     data-phase={pulsePhase}
                     onClick={handlePulseTap}
-                    className={`sb-play-surface touch-none overscroll-none relative w-full rounded-2xl border-2 border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-5 flex flex-col items-center justify-center gap-3 text-center hover:border-paper-ink/40 transition-colors select-none ${
-                      isFullscreen ? 'flex-1 min-h-0 h-full max-w-[960px]' : ''
+                    className={`sb-play-surface touch-none overscroll-none relative w-full bg-paper-surface dark:bg-graphite-surface p-5 flex flex-col items-center justify-center gap-3 text-center hover:border-paper-ink/40 transition-colors select-none ${
+                      isFullscreen
+                        ? 'flex-1 min-h-0 h-full rounded-none border-0 md:rounded-2xl md:border-2 md:border-paper-border md:dark:border-graphite-border md:max-w-[960px]'
+                        : 'rounded-2xl border-2 border-paper-border dark:border-graphite-border'
                     }`}
                   >
                     <div className="relative flex items-center justify-center">
@@ -793,7 +797,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                       <svg
                         data-testid="pulse-ring-svg"
                         viewBox="0 0 220 220"
-                        className={isFullscreen ? 'h-64 w-64 sm:h-72 sm:w-72' : 'h-52 w-52 sm:h-56 sm:w-56'}
+                        className={isFullscreen ? 'w-[min(84vw,50dvh)] h-[min(84vw,50dvh)] sm:h-72 sm:w-72' : 'h-52 w-52 sm:h-56 sm:w-56'}
                         aria-hidden="true"
                       >
                         {/* Outer boundary */}

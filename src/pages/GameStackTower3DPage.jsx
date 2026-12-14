@@ -578,10 +578,10 @@ export function GameStackTower3DPage({
                 }
               }}
               style={{ touchAction: 'none' }}
-              className={`relative mx-auto rounded-2xl border border-paper-border dark:border-graphite-border overflow-hidden bg-paper-surface dark:bg-graphite-surface cursor-pointer sb-play-surface touch-none overscroll-none ${
+              className={`relative mx-auto overflow-hidden bg-paper-surface dark:bg-graphite-surface cursor-pointer sb-play-surface touch-none overscroll-none ${
                 isFullscreen
-                  ? 'w-full h-full max-w-[1200px]'
-                  : 'w-full max-w-[560px] h-[340px] sm:h-[380px]'
+                  ? 'w-full h-full rounded-none border-0 md:rounded-2xl md:border md:border-paper-border md:dark:border-graphite-border md:max-w-[1200px]'
+                  : 'w-full max-w-[560px] h-[340px] sm:h-[380px] rounded-2xl border border-paper-border dark:border-graphite-border'
               }`}
             >
             {webglSupported ? (
@@ -605,7 +605,7 @@ export function GameStackTower3DPage({
             {gameState.status === 'playing' && gameState.floor === 0 && (
               <div
                 data-testid="stack-tap-hint"
-                className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center"
+                className="pointer-events-none absolute inset-x-0 bottom-[max(1.25rem,env(safe-area-inset-bottom))] flex justify-center"
               >
                 <span className="rounded-full bg-paper-card/85 dark:bg-graphite-card/85 px-3 py-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted shadow-sm">
                   Tap anywhere to drop

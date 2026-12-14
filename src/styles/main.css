@@ -539,6 +539,18 @@ body:has(.sb-sticky-anchor .ad-slot.is-filled) footer {
   }
 }
 
+/* Extend hit areas of compact floating mobile HUD icon buttons to >= 44x44px on touch devices */
+@media (pointer: coarse) {
+  .sb-touch-hit {
+    position: relative;
+  }
+  .sb-touch-hit::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+}
+
 /* 3D flip card utility for 2D Lite miss reveal */
 .ct-card-flip {
   transition: border-color 150ms ease, box-shadow 150ms ease, opacity 150ms ease;

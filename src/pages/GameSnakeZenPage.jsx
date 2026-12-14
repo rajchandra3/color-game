@@ -129,6 +129,15 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
   const [burstVariant, setBurstVariant] = useState('win');
 
   const canvasRef = useRef(null);
+  const stageContainerRef = useRef(null);
+  const canvasMetricsRef = useRef({
+    cssW: CANVAS_SIZE,
+    cssH: CANVAS_SIZE,
+    boardX: 0,
+    boardY: 0,
+    boardSize: CANVAS_SIZE,
+    cellPx: CELL_PX,
+  });
   const stateRef = useRef(gameState);
   stateRef.current = gameState;
   const prevSnakeRef = useRef(gameState.snake);
@@ -143,8 +152,8 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
 
   const spawnEatParticles = useCallback((cell, isBonus) => {
     if (!cell) return;
-    const cx = (cell.x + 0.5) * CELL_PX;
-    const cy = (cell.y + 0.5) * CELL_PX;
+    const gx = cell.x + 0.5;
+    const gy = cell.y + 0.5;
     const count = isBonus ? 18 : 12;
     const colors = isBonus
       ? ['#F59E0B', '#FBBF24', '#FEF08A', '#10B981']
@@ -153,12 +162,12 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       const angle = (Math.PI * 2 * idx) / count + (idx % 2) * 0.15;
       const speed = (isBonus ? 1.8 : 1.3) + (idx % 3) * 0.65;
       return {
-        x: cx,
-        y: cy,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
+        gx,
+        gy,
+        gvx: (Math.cos(angle) * speed) / CELL_PX,
+        gvy: (Math.sin(angle) * speed) / CELL_PX,
         alpha: 1,
-        radius: isBonus ? 3.5 : 2.8,
+        radiusRatio: (isBonus ? 3.5 : 2.8) / CELL_PX,
         color: colors[idx % colors.length],
       };
     });
@@ -227,16 +236,39 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
           ? Math.max(0, Math.min(1, (nowTs - lastStepAtRef.current) / tickMs))
           : 1;
 
+    const m = canvasMetricsRef.current;
+    const cellPx = m.cellPx || CELL_PX;
+    const cellScale = cellPx / CELL_PX;
+    const dpr = canvas.width && m.cssW ? canvas.width / m.cssW : 1;
+
+    ctx.save();
+    ctx.setTransform?.(dpr, 0, 0, dpr, 0, 0);
+
     const dark = isDarkThemeActive();
     ctx.fillStyle = dark ? '#191B20' : '#FCFBF8';
-    ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+    ctx.fillRect(0, 0, m.cssW, m.cssH);
+
+    // Subtle playfield frame when canvas fills edge-to-edge screen
+    if (m.cssW !== m.boardSize || m.cssH !== m.boardSize) {
+      ctx.strokeStyle =
+        curr.mode === 'classic'
+          ? dark
+            ? 'rgba(82, 183, 136, 0.42)'
+            : 'rgba(45, 106, 79, 0.35)'
+          : dark
+            ? 'rgba(255, 255, 255, 0.14)'
+            : 'rgba(31, 36, 33, 0.14)';
+      ctx.lineWidth = 1.5;
+      drawRoundedRect(ctx, m.boardX - 2, m.boardY - 2, m.boardSize + 4, m.boardSize + 4, 14);
+      ctx.stroke?.();
+    }
 
     // Subtle studio dot grid
     ctx.fillStyle = dark ? 'rgba(156, 161, 174, 0.14)' : 'rgba(93, 96, 107, 0.14)';
     for (let gy = 0; gy < SNAKE_GRID_SIZE; gy += 1) {
       for (let gx = 0; gx < SNAKE_GRID_SIZE; gx += 1) {
         ctx.beginPath();
-        ctx.arc((gx + 0.5) * CELL_PX, (gy + 0.5) * CELL_PX, 1.2, 0, Math.PI * 2);
+        ctx.arc(m.boardX + (gx + 0.5) * cellPx, m.boardY + (gy + 0.5) * cellPx, 1.2 * cellScale, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -245,12 +277,12 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
 
     // Regular pulsing apple
     if (curr.food) {
-      const fx = (curr.food.x + 0.5) * CELL_PX;
-      const fy = (curr.food.y + 0.5) * CELL_PX;
-      const pulseR = CELL_PX * 0.34 + Math.sin(pulsePhase) * 1.3;
+      const fx = m.boardX + (curr.food.x + 0.5) * cellPx;
+      const fy = m.boardY + (curr.food.y + 0.5) * cellPx;
+      const pulseR = cellPx * 0.34 + Math.sin(pulsePhase) * 1.3 * cellScale;
       ctx.fillStyle = 'rgba(229, 72, 77, 0.18)';
       ctx.beginPath();
-      ctx.arc(fx, fy, pulseR + 3.5, 0, Math.PI * 2);
+      ctx.arc(fx, fy, pulseR + 3.5 * cellScale, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = '#E5484D';
@@ -260,18 +292,18 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
 
       ctx.fillStyle = '#2F9E66';
       ctx.beginPath();
-      ctx.ellipse(fx + 2, fy - pulseR + 1, 3.2, 1.8, -0.5, 0, Math.PI * 2);
+      ctx.ellipse(fx + 2 * cellScale, fy - pulseR + 1 * cellScale, 3.2 * cellScale, 1.8 * cellScale, -0.5, 0, Math.PI * 2);
       ctx.fill();
     }
 
     // Golden bonus fruit every 5 apples
     if (curr.bonusFood) {
-      const bx = (curr.bonusFood.x + 0.5) * CELL_PX;
-      const by = (curr.bonusFood.y + 0.5) * CELL_PX;
-      const bonusR = CELL_PX * 0.38 + Math.sin(pulsePhase * 1.6) * 1.8;
+      const bx = m.boardX + (curr.bonusFood.x + 0.5) * cellPx;
+      const by = m.boardY + (curr.bonusFood.y + 0.5) * cellPx;
+      const bonusR = cellPx * 0.38 + Math.sin(pulsePhase * 1.6) * 1.8 * cellScale;
       ctx.fillStyle = 'rgba(245, 158, 11, 0.24)';
       ctx.beginPath();
-      ctx.arc(bx, by, bonusR + 4.5, 0, Math.PI * 2);
+      ctx.arc(bx, by, bonusR + 4.5 * cellScale, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = '#F59E0B';
@@ -281,7 +313,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
 
       ctx.fillStyle = '#FEF3C7';
       ctx.beginPath();
-      ctx.arc(bx - 2.2, by - 2.2, 2.1, 0, Math.PI * 2);
+      ctx.arc(bx - 2.2 * cellScale, by - 2.2 * cellScale, 2.1 * cellScale, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -294,10 +326,10 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       const iy = wrapped ? seg.y : prevSeg.y + (seg.y - prevSeg.y) * alpha;
 
       const isHead = i === 0;
-      const pad = isHead ? 1.5 : 2.5;
-      const size = CELL_PX - pad * 2;
-      const px = ix * CELL_PX + pad;
-      const py = iy * CELL_PX + pad;
+      const pad = (isHead ? 1.5 : 2.5) * cellScale;
+      const size = cellPx - pad * 2;
+      const px = m.boardX + ix * cellPx + pad;
+      const py = m.boardY + iy * cellPx + pad;
 
       const t = curr.snake.length > 1 ? i / (curr.snake.length - 1) : 0;
       ctx.fillStyle = isHead
@@ -305,41 +337,42 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
         : t < 0.5
           ? '#16A34A'
           : '#15803D';
-      drawRoundedRect(ctx, px, py, size, size, isHead ? 7 : 6);
+      drawRoundedRect(ctx, px, py, size, size, (isHead ? 7 : 6) * cellScale);
       ctx.fill();
 
       if (isHead) {
-        const cx = ix * CELL_PX + CELL_PX / 2;
-        const cy = iy * CELL_PX + CELL_PX / 2;
-        const eyeOffset = 4.2;
-        let e1x = cx + 3;
+        const cx = m.boardX + ix * cellPx + cellPx / 2;
+        const cy = m.boardY + iy * cellPx + cellPx / 2;
+        const eyeOffset = 4.2 * cellScale;
+        const eyeSide = 3 * cellScale;
+        let e1x = cx + eyeSide;
         let e1y = cy - eyeOffset;
-        let e2x = cx + 3;
+        let e2x = cx + eyeSide;
         let e2y = cy + eyeOffset;
         if (curr.direction === 'left') {
-          e1x = cx - 3;
-          e2x = cx - 3;
+          e1x = cx - eyeSide;
+          e2x = cx - eyeSide;
         } else if (curr.direction === 'up') {
           e1x = cx - eyeOffset;
-          e1y = cy - 3;
+          e1y = cy - eyeSide;
           e2x = cx + eyeOffset;
-          e2y = cy - 3;
+          e2y = cy - eyeSide;
         } else if (curr.direction === 'down') {
           e1x = cx - eyeOffset;
-          e1y = cy + 3;
+          e1y = cy + eyeSide;
           e2x = cx + eyeOffset;
-          e2y = cy + 3;
+          e2y = cy + eyeSide;
         }
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
-        ctx.arc(e1x, e1y, 2.4, 0, Math.PI * 2);
-        ctx.arc(e2x, e2y, 2.4, 0, Math.PI * 2);
+        ctx.arc(e1x, e1y, 2.4 * cellScale, 0, Math.PI * 2);
+        ctx.arc(e2x, e2y, 2.4 * cellScale, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.fillStyle = '#18191D';
         ctx.beginPath();
-        ctx.arc(e1x, e1y, 1.15, 0, Math.PI * 2);
-        ctx.arc(e2x, e2y, 1.15, 0, Math.PI * 2);
+        ctx.arc(e1x, e1y, 1.15 * cellScale, 0, Math.PI * 2);
+        ctx.arc(e2x, e2y, 1.15 * cellScale, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -348,15 +381,15 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     if (particlesRef.current.length > 0) {
       const nextParticles = [];
       for (const p of particlesRef.current) {
-        p.x += p.vx;
-        p.y += p.vy;
+        p.gx += p.gvx;
+        p.gy += p.gvy;
         p.alpha -= 0.045;
         if (p.alpha > 0.05) {
           ctx.save();
           ctx.globalAlpha = Math.max(0, p.alpha);
           ctx.fillStyle = p.color;
           ctx.beginPath();
-          ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+          ctx.arc(m.boardX + p.gx * cellPx, m.boardY + p.gy * cellPx, p.radiusRatio * cellPx, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
           nextParticles.push(p);
@@ -364,7 +397,75 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       }
       particlesRef.current = nextParticles;
     }
+
+    ctx.restore();
   }, []);
+
+  // Size canvas cleanly to full stage viewport in fullscreen mode (preserving 384x384 in inline/jsdom)
+  useEffect(() => {
+    const syncCanvasMetrics = () => {
+      const canvas = canvasRef.current;
+      const host = stageContainerRef.current;
+      if (!canvas) return;
+
+      const w = host?.clientWidth || 0;
+      const h = host?.clientHeight || 0;
+      if (!isFullscreen || w <= 0 || h <= 0) {
+        canvasMetricsRef.current = {
+          cssW: CANVAS_SIZE,
+          cssH: CANVAS_SIZE,
+          boardX: 0,
+          boardY: 0,
+          boardSize: CANVAS_SIZE,
+          cellPx: CELL_PX,
+        };
+        if (canvas.width !== CANVAS_SIZE) canvas.width = CANVAS_SIZE;
+        if (canvas.height !== CANVAS_SIZE) canvas.height = CANVAS_SIZE;
+        drawFrame(typeof performance !== 'undefined' ? performance.now() : Date.now(), 1);
+        return;
+      }
+
+      const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2);
+      const isPortraitMobile = h > w * 1.15 && w < 768;
+      const reservedTop = isPortraitMobile ? 54 : 16;
+      const reservedBottom = isPortraitMobile ? 166 : 16;
+      const availH = Math.max(220, h - reservedTop - reservedBottom);
+      const availW = Math.max(220, w - (w < 768 ? 16 : 24));
+      const boardSize = Math.floor(Math.min(availW, availH));
+      const boardX = Math.floor((w - boardSize) / 2);
+      const boardY = isPortraitMobile
+        ? Math.max(reservedTop, Math.floor(reservedTop + (availH - boardSize) / 2))
+        : Math.floor((h - boardSize) / 2);
+
+      canvasMetricsRef.current = {
+        cssW: w,
+        cssH: h,
+        boardX,
+        boardY,
+        boardSize,
+        cellPx: boardSize / SNAKE_GRID_SIZE,
+      };
+      const targetW = Math.max(1, Math.round(w * dpr));
+      const targetH = Math.max(1, Math.round(h * dpr));
+      if (canvas.width !== targetW) canvas.width = targetW;
+      if (canvas.height !== targetH) canvas.height = targetH;
+      drawFrame(typeof performance !== 'undefined' ? performance.now() : Date.now(), 1);
+    };
+
+    syncCanvasMetrics();
+    if (!isFullscreen || !stageContainerRef.current) return undefined;
+
+    let ro = null;
+    if (typeof ResizeObserver === 'function') {
+      ro = new ResizeObserver(syncCanvasMetrics);
+      ro.observe(stageContainerRef.current);
+    }
+    window.addEventListener('resize', syncCanvasMetrics);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', syncCanvasMetrics);
+    };
+  }, [drawFrame, isFullscreen]);
 
   // 60fps interpolated simulation & render loop
   useEffect(() => {
@@ -734,6 +835,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
           {/* 16x16 Smooth Canvas Stage inside GamePlayArena */}
           <GamePlayArena
             active={isFullscreen}
+            overlayControls={true}
             title="Snake Zen"
             musicMood="arcade"
             musicPlaying={gameState.status === 'playing'}
@@ -747,7 +849,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                   type="button"
                   data-testid="snake-arena-pause-btn"
                   onClick={togglePause}
-                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 text-xs font-medium"
+                  className="inline-flex h-9 md:h-8 items-center gap-1 rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:bg-paper-card md:dark:bg-graphite-card md:backdrop-blur-none md:shadow-none px-3 md:px-2.5 py-1 text-xs font-medium"
                 >
                   {gameState.status === 'paused' ? 'Resume' : 'Pause'}
                 </button>
@@ -756,7 +858,9 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
             controls={
               <div
                 data-testid="snake-dpad-controls"
-                className={`flex flex-col items-center gap-2 pt-1 ${isFullscreen ? 'md:hidden' : ''}`}
+                className={`flex flex-col items-center gap-2 pt-1 ${
+                  isFullscreen ? 'pointer-events-auto md:hidden' : ''
+                }`}
               >
                 <div className="grid grid-cols-3 gap-2 w-full max-w-[180px]">
                   <div />
@@ -765,7 +869,9 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                     onClick={() => handleDirectionInput('up')}
                     data-testid="snake-dpad-up"
                     aria-label="Steer snake up"
-                    className="inline-flex h-12 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
+                    className={`inline-flex h-12 items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 text-paper-ink dark:text-graphite-ink active:scale-95 ${
+                      isFullscreen ? 'bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'bg-paper-surface dark:bg-graphite-surface'
+                    }`}
                   >
                     <ArrowUp className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -775,7 +881,9 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                     onClick={() => handleDirectionInput('left')}
                     data-testid="snake-dpad-left"
                     aria-label="Steer snake left"
-                    className="inline-flex h-12 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
+                    className={`inline-flex h-12 items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 text-paper-ink dark:text-graphite-ink active:scale-95 ${
+                      isFullscreen ? 'bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'bg-paper-surface dark:bg-graphite-surface'
+                    }`}
                   >
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -784,7 +892,9 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                     onClick={() => handleDirectionInput('down')}
                     data-testid="snake-dpad-down"
                     aria-label="Steer snake down"
-                    className="inline-flex h-12 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
+                    className={`inline-flex h-12 items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 text-paper-ink dark:text-graphite-ink active:scale-95 ${
+                      isFullscreen ? 'bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'bg-paper-surface dark:bg-graphite-surface'
+                    }`}
                   >
                     <ArrowDown className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -793,7 +903,9 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                     onClick={() => handleDirectionInput('right')}
                     data-testid="snake-dpad-right"
                     aria-label="Steer snake right"
-                    className="inline-flex h-12 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
+                    className={`inline-flex h-12 items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 text-paper-ink dark:text-graphite-ink active:scale-95 ${
+                      isFullscreen ? 'bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'bg-paper-surface dark:bg-graphite-surface'
+                    }`}
                   >
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -809,6 +921,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
             onExit={exitFullscreen}
           >
             <div
+              ref={stageContainerRef}
               data-testid="snake-stage"
               data-status={gameState.status}
               data-mode={gameState.mode}
@@ -819,10 +932,10 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
               onTouchStart={handleTouchStart}
               onTouchEnd={handleTouchEnd}
               style={{ touchAction: 'none' }}
-              className={`relative mx-auto aspect-square rounded-2xl border-2 border-paper-border dark:border-graphite-border overflow-hidden bg-paper-surface dark:bg-graphite-surface sb-play-surface touch-none overscroll-none ${
+              className={`relative mx-auto overflow-hidden bg-paper-surface dark:bg-graphite-surface sb-play-surface touch-none overscroll-none ${
                 isFullscreen
-                  ? 'w-[min(94vw,56dvh)] sm:w-[min(82vw,66dvh)] max-w-[640px]'
-                  : 'w-full max-w-[384px]'
+                  ? 'w-full h-full rounded-none border-0 md:w-[min(82vw,66dvh)] md:max-w-[640px] md:h-auto md:aspect-square md:rounded-2xl md:border-2 md:border-paper-border md:dark:border-graphite-border'
+                  : 'w-full max-w-[384px] aspect-square rounded-2xl border-2 border-paper-border dark:border-graphite-border'
               }`}
             >
             <canvas

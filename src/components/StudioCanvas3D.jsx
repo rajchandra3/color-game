@@ -116,6 +116,7 @@ export function StudioCanvas3D({
         streak={streak}
         skinId={activeSkin}
         disabled={disabled}
+        focusMode={focusMode}
         onSelectTile={onSelectTile}
       />
     );
@@ -138,13 +139,22 @@ export function StudioCanvas3D({
 
   return (
     <div
-      className={`${focusMode ? 'flex flex-1 flex-col gap-3 min-h-0' : 'space-y-3'} ${stageOutcomeClass}`}
+      className={`${
+        focusMode ? 'relative flex flex-1 flex-col justify-between min-h-full sm:gap-3' : 'space-y-3'
+      } ${stageOutcomeClass}`}
       data-testid="studio-3d-stage"
       data-outcome={effectiveOutcome}
       data-skin={activeSkin}
     >
       {/* Overflow-proof 5-segment RGB clue cards */}
-      <div className="grid grid-cols-3 gap-1.5 sm:gap-3" aria-label="RGB target clue channels">
+      <div
+        className={`grid grid-cols-3 gap-1.5 sm:gap-3 ${
+          focusMode
+            ? 'relative z-10 pointer-events-none px-2.5 pt-[max(3.5rem,calc(env(safe-area-inset-top)+3rem))] sm:p-0'
+            : ''
+        }`.trim()}
+        aria-label="RGB target clue channels"
+      >
         {channels.map((ch) => {
           const meta = CHANNEL_META[ch.channel] || CHANNEL_META.red;
           const pct = Math.max(0, Math.min(100, Number(ch.percentage) || 0));
@@ -153,7 +163,11 @@ export function StudioCanvas3D({
           return (
             <div
               key={ch.channel}
-              className="min-w-0 overflow-hidden rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-2 sm:px-3 space-y-1.5"
+              className={`min-w-0 overflow-hidden rounded-xl border border-paper-border/80 dark:border-graphite-border/80 ${
+                focusMode
+                  ? 'bg-white/75 dark:bg-[#222222]/80 backdrop-blur-md sm:bg-paper-surface sm:dark:bg-graphite-surface sm:backdrop-blur-none'
+                  : 'bg-paper-surface dark:bg-graphite-surface'
+              } px-2.5 py-2 sm:px-3 space-y-1.5`}
             >
               <div className="flex items-center justify-between gap-1 min-w-0">
                 <span className="flex items-center gap-1.5 min-w-0 text-[11px] sm:text-xs font-semibold text-paper-ink dark:text-graphite-ink">
@@ -192,15 +206,19 @@ export function StudioCanvas3D({
       {/* Three.js WebGL Stage */}
       <div
         ref={containerRef}
-        className={`relative w-full rounded-2xl border border-paper-border dark:border-graphite-border overflow-hidden bg-[#f7f7f7] dark:bg-[#161616] ${
-          focusMode ? 'flex-1 min-h-[260px]' : 'h-[220px] sm:h-[310px]'
-        }`}
+        className={
+          focusMode
+            ? 'absolute inset-0 z-0 w-full h-full rounded-none border-0 overflow-hidden bg-[#f7f7f7] dark:bg-[#161616] sm:static sm:flex-1 sm:min-h-[300px] sm:rounded-2xl sm:border sm:border-paper-border sm:dark:border-graphite-border'
+            : 'relative w-full rounded-2xl border border-paper-border dark:border-graphite-border overflow-hidden bg-[#f7f7f7] dark:bg-[#161616] h-[220px] sm:h-[310px]'
+        }
       />
 
       {/* Accessible Tile Selection Strip (Thumb-friendly >=48px on mobile, keyboard 1-6 on desktop) */}
       <div
         data-testid="studio-tile-strip"
-        className={`grid ${tileGridCols} gap-2`}
+        className={`grid ${tileGridCols} gap-2 ${
+          focusMode ? 'relative z-10 mt-auto px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:p-0' : ''
+        }`.trim()}
         role="group"
         aria-label="Color tile choices"
       >
@@ -225,7 +243,9 @@ export function StudioCanvas3D({
                     ? 'border-paper-border dark:border-graphite-border opacity-45 cursor-not-allowed bg-paper-surface dark:bg-graphite-surface'
                     : isPressed
                       ? 'translate-y-[2px] scale-[0.98] shadow-none border-paper-ink dark:border-graphite-ink ring-2 ring-paper-ink/35 dark:ring-graphite-ink/40 bg-paper-surface dark:bg-graphite-surface'
-                      : 'border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 shadow-[0_3px_0_0_rgba(24,25,29,0.16)] dark:shadow-[0_3px_0_0_rgba(0,0,0,0.55)] active:translate-y-[2px] active:scale-[0.98] active:shadow-none'
+                      : focusMode
+                        ? 'border-paper-border/80 dark:border-graphite-border/80 bg-white/85 dark:bg-[#222222]/85 backdrop-blur-md sm:bg-paper-card sm:dark:bg-graphite-card sm:backdrop-blur-none hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 shadow-[0_3px_0_0_rgba(24,25,29,0.16)] dark:shadow-[0_3px_0_0_rgba(0,0,0,0.55)] active:translate-y-[2px] active:scale-[0.98] active:shadow-none'
+                        : 'border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 shadow-[0_3px_0_0_rgba(24,25,29,0.16)] dark:shadow-[0_3px_0_0_rgba(0,0,0,0.55)] active:translate-y-[2px] active:scale-[0.98] active:shadow-none'
               }`}
             >
               <span className="flex items-center gap-1.5 min-w-0">

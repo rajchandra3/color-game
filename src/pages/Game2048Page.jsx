@@ -472,6 +472,7 @@ export function Game2048Page() {
 
         <GamePlayArena
           active={isFullscreen}
+          overlayControls={true}
           title="2048 Chill"
           musicMood="chill"
           musicPlaying={!gameOver}
@@ -487,7 +488,7 @@ export function Game2048Page() {
                   disabled={!history || (won2048 && !keepPlaying)}
                   onClick={handleFreeUndo}
                   data-testid="arena-undo-2048-btn"
-                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-semibold text-paper-ink dark:text-graphite-ink disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="inline-flex h-9 md:h-8 items-center gap-1 rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:bg-paper-surface md:dark:bg-graphite-surface md:backdrop-blur-none md:shadow-none px-3 md:px-2.5 py-1 text-xs font-semibold text-paper-ink dark:text-graphite-ink disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Undo</span>
@@ -498,7 +499,7 @@ export function Game2048Page() {
                   disabled={!history || (won2048 && !keepPlaying)}
                   onClick={handleRewardedUndo}
                   data-testid="arena-rewarded-undo-2048-btn"
-                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="inline-flex h-9 md:h-8 items-center gap-1 rounded-full md:rounded-lg border border-amber-500/40 bg-amber-500/15 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none px-3 md:px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <Film className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Undo+</span>
@@ -510,7 +511,7 @@ export function Game2048Page() {
           controls={
             <div
               data-testid="2048-dpad-controls"
-              className={`flex flex-col items-center gap-2 pt-1 ${isFullscreen ? 'md:hidden' : ''}`}
+              className={`flex flex-col items-center gap-2 pt-1 ${isFullscreen ? 'pointer-events-auto md:hidden' : ''}`}
             >
               <div className="grid grid-cols-3 gap-1.5 w-[156px]">
                 <div />
@@ -519,7 +520,9 @@ export function Game2048Page() {
                   onClick={() => applyMove('up')}
                   data-testid="dpad-up"
                   aria-label="Move tiles up"
-                  className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
+                  className={`inline-flex items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 text-paper-ink dark:text-graphite-ink active:scale-95 ${
+                    isFullscreen ? 'h-10 bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'h-11 bg-paper-surface dark:bg-graphite-surface'
+                  }`}
                 >
                   <ArrowUp className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -529,7 +532,9 @@ export function Game2048Page() {
                   onClick={() => applyMove('left')}
                   data-testid="dpad-left"
                   aria-label="Move tiles left"
-                  className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
+                  className={`inline-flex items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 text-paper-ink dark:text-graphite-ink active:scale-95 ${
+                    isFullscreen ? 'h-10 bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'h-11 bg-paper-surface dark:bg-graphite-surface'
+                  }`}
                 >
                   <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -538,7 +543,9 @@ export function Game2048Page() {
                   onClick={() => applyMove('down')}
                   data-testid="dpad-down"
                   aria-label="Move tiles down"
-                  className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
+                  className={`inline-flex items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 text-paper-ink dark:text-graphite-ink active:scale-95 ${
+                    isFullscreen ? 'h-10 bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'h-11 bg-paper-surface dark:bg-graphite-surface'
+                  }`}
                 >
                   <ArrowDown className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -547,12 +554,14 @@ export function Game2048Page() {
                   onClick={() => applyMove('right')}
                   data-testid="dpad-right"
                   aria-label="Move tiles right"
-                  className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
+                  className={`inline-flex items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 text-paper-ink dark:text-graphite-ink active:scale-95 ${
+                    isFullscreen ? 'h-10 bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'h-11 bg-paper-surface dark:bg-graphite-surface'
+                  }`}
                 >
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
-              <p className="text-[11px] text-paper-muted dark:text-graphite-muted text-center">
+              <p className={isFullscreen ? 'sr-only' : 'text-[11px] text-paper-muted dark:text-graphite-muted text-center'}>
                 {isFullscreen ? (
                   <>
                     <span>Swipe or tap arrows</span>
@@ -572,23 +581,27 @@ export function Game2048Page() {
             </div>
           }
         >
-          {/* 4x4 Animated Ceramic Board */}
+          {/* 4x4 Animated Ceramic Board inside Full-Bleed Swipe Surface */}
           <div
+            onTouchStart={isFullscreen ? handleTouchStart : undefined}
+            onTouchEnd={isFullscreen ? handleTouchEnd : undefined}
+            style={isFullscreen ? { touchAction: 'none' } : undefined}
             className={
               isFullscreen
-                ? 'relative mx-auto w-[min(92vw,58dvh)] max-w-[520px]'
+                ? 'relative w-full h-full flex items-center justify-center px-2 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.5rem))] pb-28 md:p-0 touch-none overscroll-none'
                 : 'relative mx-auto w-full max-w-[380px]'
             }
           >
-            <div
-              data-testid="board-2048-grid"
-              onTouchStart={handleTouchStart}
-              onTouchEnd={handleTouchEnd}
-              style={{ touchAction: 'none' }}
-              role="grid"
-              aria-label="2048 4 by 4 tile board"
-              className={`sb-play-surface touch-none overscroll-none rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-bg dark:bg-graphite-bg p-1.5 sm:p-2 select-none ${nudgeClass}`}
-            >
+            <div className={isFullscreen ? 'relative w-[min(95vw,60dvh)] md:w-[min(92vw,58dvh)] max-w-[520px]' : 'relative w-full'}>
+              <div
+                data-testid="board-2048-grid"
+                onTouchStart={!isFullscreen ? handleTouchStart : undefined}
+                onTouchEnd={!isFullscreen ? handleTouchEnd : undefined}
+                style={{ touchAction: 'none' }}
+                role="grid"
+                aria-label="2048 4 by 4 tile board"
+                className={`sb-play-surface touch-none overscroll-none rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-bg dark:bg-graphite-bg p-1.5 sm:p-2 select-none ${nudgeClass}`}
+              >
             <div className="relative aspect-square w-full">
               {/* Background Slot Grid */}
               <div className="grid grid-cols-4 grid-rows-4 w-full h-full">
@@ -737,7 +750,8 @@ export function Game2048Page() {
               </div>
             </div>
           )}
-        </div>
+            </div>
+          </div>
         </GamePlayArena>
 
           {/* Cross-Game Quick Switch */}

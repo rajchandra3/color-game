@@ -183,11 +183,11 @@ export function FocusArenaOverlay({
       data-testid="focus-arena-overlay"
       role="region"
       aria-label="Full-screen Focus Arena"
-      className="fixed inset-0 !m-0 z-[60] flex flex-col h-dvh w-screen bg-paper-bg text-paper-ink dark:bg-graphite-bg dark:text-graphite-ink overflow-hidden overscroll-none"
+      className="fixed inset-0 !m-0 z-[60] flex flex-col h-[100dvh] w-[100dvw] bg-[#f7f7f7] text-paper-ink dark:bg-[#161616] dark:text-graphite-ink sm:bg-paper-bg sm:dark:bg-graphite-bg overflow-hidden overscroll-none"
     >
       {/* Minimalist Focus HUD */}
-      <header className="relative z-20 flex flex-wrap items-center justify-between gap-2 border-b border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-2 sm:px-5">
-        <div className="order-1 flex items-center gap-2 min-w-0">
+      <header className="absolute inset-x-0 top-0 z-30 pointer-events-none flex items-center justify-between gap-1.5 flex-nowrap pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))] pb-1.5 sm:relative sm:pointer-events-auto sm:flex-wrap sm:border-b sm:border-paper-border sm:dark:border-graphite-border sm:bg-paper-surface sm:dark:bg-graphite-surface sm:px-5 sm:py-2">
+        <div className="order-1 hidden sm:flex items-center gap-2 min-w-0">
           <div
             className="inline-flex shrink-0 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-0.5"
             role="navigation"
@@ -222,33 +222,33 @@ export function FocusArenaOverlay({
           </div>
         </div>
 
-        {/* Exit button: top-right on mobile row 1, far-right on desktop */}
+        {/* Exit button: floating top-right icon pill on mobile, far-right button on desktop */}
         <button
           type="button"
           onClick={onExit}
           data-testid="exit-focus-mode-btn"
           aria-label="Exit Focus Mode"
-          className="order-2 sm:order-3 shrink-0 whitespace-nowrap inline-flex h-8 items-center gap-1 rounded-lg bg-paper-ink dark:bg-graphite-ink px-2.5 sm:px-3 text-xs font-semibold text-paper-card dark:text-graphite-bg"
+          className="order-2 sm:order-3 pointer-events-auto sb-touch-hit shrink-0 whitespace-nowrap inline-flex h-9 w-9 sm:h-8 sm:w-auto items-center justify-center gap-1 rounded-full sm:rounded-lg bg-paper-ink/85 dark:bg-graphite-ink/85 backdrop-blur-md shadow-sm sm:bg-paper-ink sm:dark:bg-graphite-ink sm:backdrop-blur-none sm:shadow-none px-0 sm:px-3 text-xs font-semibold text-paper-card dark:text-graphite-bg"
         >
           <Minimize2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>Exit</span>
+          <span className="hidden sm:inline">Exit</span>
         </button>
 
-        {/* Row 2 on <sm: Metrics left + Music + Hint + More popover right */}
+        {/* Single-row floating translucent metrics & controls on <sm, inline desktop row on >=sm */}
         <div
           data-testid="focus-hud-row-2"
-          className="order-3 sm:order-2 w-full sm:w-auto sm:ml-auto flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2"
+          className="order-1 sm:order-2 flex-1 sm:flex-none sm:w-auto sm:ml-auto min-w-0 pointer-events-auto flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2"
         >
           <div className="flex items-center gap-1 min-w-0">
             {timeLeft !== null && (
-              <span className="whitespace-nowrap shrink-0 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 py-1 font-mono text-[11px] sm:text-xs font-semibold tabular-nums">
+              <span className="whitespace-nowrap shrink-0 rounded-full sm:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-white/80 dark:bg-[#222222]/85 backdrop-blur-md shadow-sm sm:bg-paper-card sm:dark:bg-graphite-card sm:backdrop-blur-none sm:shadow-none px-2.5 sm:px-2 py-1 font-mono text-[11px] sm:text-xs font-semibold tabular-nums">
                 {timeLeft}s
               </span>
             )}
-            <span className="whitespace-nowrap shrink-0 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 py-1 font-mono text-[11px] sm:text-xs font-semibold tabular-nums">
+            <span className="whitespace-nowrap shrink-0 rounded-full sm:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-white/80 dark:bg-[#222222]/85 backdrop-blur-md shadow-sm sm:bg-paper-card sm:dark:bg-graphite-card sm:backdrop-blur-none sm:shadow-none px-2.5 sm:px-2 py-1 font-mono text-[11px] sm:text-xs font-semibold tabular-nums">
               {score} pts
             </span>
-            <span className="whitespace-nowrap shrink-0 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 py-1 font-mono text-[11px] sm:text-xs font-medium tabular-nums">
+            <span className="whitespace-nowrap shrink-0 rounded-full sm:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-white/80 dark:bg-[#222222]/85 backdrop-blur-md shadow-sm sm:bg-paper-card sm:dark:bg-graphite-card sm:backdrop-blur-none sm:shadow-none px-2.5 sm:px-2 py-1 font-mono text-[11px] sm:text-xs font-medium tabular-nums">
               {streak} · {multiplier}x
             </span>
           </div>
@@ -260,10 +260,10 @@ export function FocusArenaOverlay({
               data-testid="focus-music-btn"
               aria-pressed={!musicMuted}
               aria-label={musicMuted ? 'Unmute background music' : 'Mute background music'}
-              className={`whitespace-nowrap shrink-0 inline-flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-lg border transition-colors ${
+              className={`sb-touch-hit whitespace-nowrap shrink-0 inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-full sm:rounded-lg border transition-colors backdrop-blur-md shadow-sm sm:backdrop-blur-none sm:shadow-none ${
                 musicMuted
-                  ? 'border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-muted dark:text-graphite-muted'
-                  : 'border-emerald-600/40 bg-emerald-600/10 text-emerald-800 dark:border-emerald-400/40 dark:text-emerald-300'
+                  ? 'border-paper-border/80 dark:border-graphite-border/80 bg-white/80 dark:bg-[#222222]/85 sm:bg-paper-card sm:dark:bg-graphite-card text-paper-muted dark:text-graphite-muted'
+                  : 'border-emerald-600/40 bg-emerald-600/15 sm:bg-emerald-600/10 text-emerald-800 dark:border-emerald-400/40 dark:text-emerald-300'
               }`}
             >
               {musicMuted ? (
@@ -279,7 +279,7 @@ export function FocusArenaOverlay({
                 onClick={onHint}
                 data-testid="focus-header-hint-btn"
                 aria-label="Use 50/50 Hint"
-                className="whitespace-nowrap shrink-0 inline-flex h-7 sm:h-8 items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 text-xs font-semibold"
+                className="sb-touch-hit whitespace-nowrap shrink-0 inline-flex h-9 sm:h-8 items-center gap-1 rounded-full sm:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-white/80 dark:bg-[#222222]/85 backdrop-blur-md shadow-sm sm:bg-paper-card sm:dark:bg-graphite-card sm:backdrop-blur-none sm:shadow-none px-2.5 sm:px-2 text-xs font-semibold"
               >
                 <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span className="hidden sm:inline">Hint</span>
@@ -293,7 +293,7 @@ export function FocusArenaOverlay({
               aria-expanded={moreOpen}
               aria-haspopup="menu"
               aria-label="More Focus tools"
-              className="whitespace-nowrap shrink-0 inline-flex h-7 sm:h-8 items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 text-xs font-medium text-paper-ink dark:text-graphite-ink"
+              className="sb-touch-hit whitespace-nowrap shrink-0 inline-flex h-9 w-9 sm:h-8 sm:w-auto items-center justify-center gap-1 rounded-full sm:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-white/80 dark:bg-[#222222]/85 backdrop-blur-md shadow-sm sm:bg-paper-card sm:dark:bg-graphite-card sm:backdrop-blur-none sm:shadow-none px-0 sm:px-2 text-xs font-medium text-paper-ink dark:text-graphite-ink"
             >
               <MoreHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">More</span>
@@ -306,6 +306,29 @@ export function FocusArenaOverlay({
                 aria-label="Focus arena options"
                 className="absolute right-0 top-full mt-1.5 w-60 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-2.5 shadow-lg space-y-2 z-50"
               >
+                <div className="sm:hidden space-y-1">
+                  <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted px-1">
+                    Mode
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {FOCUS_MODES.map((m) => {
+                      const active = m.key === activeMode;
+                      return (
+                        <a
+                          key={m.key}
+                          href={m.href}
+                          className={`whitespace-nowrap text-center rounded-lg px-1.5 py-1 text-[11px] font-medium ${
+                            active
+                              ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
+                              : 'bg-paper-surface dark:bg-graphite-surface text-paper-muted dark:text-graphite-muted'
+                          }`}
+                        >
+                          {m.label}
+                        </a>
+                      );
+                    })}
+                  </div>
+                </div>
                 {activeMode === 'classic' && difficulty && onDifficultyChange && (
                   <div className="space-y-1">
                     <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted px-1">
@@ -428,16 +451,16 @@ export function FocusArenaOverlay({
           />
         </aside>
 
-        <main className="flex-1 min-w-0 min-h-0 flex flex-col p-3 sm:p-5 overflow-y-auto overscroll-none">
+        <main className="flex-1 min-w-0 min-h-0 flex flex-col p-0 sm:p-5 overflow-y-auto overscroll-none">
           <div
             data-testid="focus-stage-container"
-            className="mx-auto flex w-full max-w-[1100px] min-h-full flex-col justify-between gap-3 touch-pan-y"
+            className="mx-auto flex w-full max-w-[1100px] min-h-full flex-1 flex-col justify-between gap-0 sm:gap-3 touch-pan-y"
           >
-            <div className="w-full shrink-0">{children}</div>
+            <div className="w-full flex-1 flex flex-col">{children}</div>
             {bottomBar && (
               <div
                 data-testid="focus-bottom-bar"
-                className="shrink-0 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-4 py-3"
+                className="relative z-20 shrink-0 rounded-none border-t border-paper-border/80 dark:border-graphite-border/80 bg-white/85 dark:bg-[#1e1e1e]/85 backdrop-blur-md px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:rounded-2xl sm:border sm:bg-paper-card sm:dark:bg-graphite-card sm:backdrop-blur-none sm:px-4 sm:py-3"
               >
                 {bottomBar}
               </div>

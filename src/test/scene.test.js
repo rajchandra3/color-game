@@ -219,4 +219,44 @@ describe('ColorStudioScene neutral lighting, pure RGB orbs & zero-<dialog> codeb
     expect(stubScene.keyPressTimer).toBe(0);
     expect(stubScene.keyPressedTileId).toBeNull();
   });
+
+  it('expands ColorStudioScene FOV and camera distance on tall full-bleed portrait viewports', () => {
+    const stubScene = Object.create(ColorStudioScene.prototype);
+    let camPos = { x: 0, y: 0, z: 0 };
+    let lookTarget = null;
+    stubScene.tileCount = 6;
+    stubScene.cameraBasePos = {
+      x: 0,
+      y: 0,
+      z: 0,
+      set(x, y, z) {
+        this.x = x;
+        this.y = y;
+        this.z = z;
+        camPos = { x, y, z };
+      },
+    };
+    stubScene.camera = {
+      fov: 38,
+      aspect: 1,
+      position: {
+        copy(v) {
+          camPos = { ...v };
+        },
+      },
+      lookAt(x, y, z) {
+        lookTarget = { x, y, z };
+      },
+      updateProjectionMatrix() {},
+    };
+
+    stubScene._applyCameraForAspect(0.65);
+    const stdPortraitFov = stubScene.camera.fov;
+    const stdPortraitZ = camPos.z;
+
+    stubScene._applyCameraForAspect(390 / 844);
+    expect(stubScene.camera.fov).toBeGreaterThan(stdPortraitFov);
+    expect(camPos.z).toBeGreaterThan(stdPortraitZ);
+    expect(lookTarget).toEqual({ x: 0, y: 0.28, z: 0.2 });
+  });
 });

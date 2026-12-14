@@ -704,6 +704,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
           {/* 3D WebGL or 2D Perspective Canvas Stage inside Fullscreen Gameplay Arena */}
           <GamePlayArena
             active={isFullscreen}
+            overlayControls={true}
             title="Cube Runner 3D"
             musicMood="arcade"
             musicPlaying={gameState.status === 'playing'}
@@ -717,7 +718,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                   type="button"
                   data-testid="cube-arena-pause-btn"
                   onClick={togglePause}
-                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 text-xs font-medium"
+                  className="inline-flex h-9 md:h-8 items-center gap-1 rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:bg-paper-card md:dark:bg-graphite-card md:backdrop-blur-none md:shadow-none px-3 md:px-2.5 py-1 text-xs font-medium"
                 >
                   {gameState.status === 'paused' ? (
                     <>
@@ -744,7 +745,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                 <div
                   className={
                     isFullscreen
-                      ? 'w-full max-w-[380px] flex items-center justify-center gap-2.5'
+                      ? 'pointer-events-auto w-full max-w-[380px] flex items-center justify-center gap-2.5'
                       : 'flex flex-wrap items-center justify-center gap-2'
                   }
                 >
@@ -753,8 +754,10 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                     data-testid="cube-btn-left"
                     aria-label="Move left lane"
                     onClick={() => handleLaneInput(-1)}
-                    className={`inline-flex items-center justify-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink active:scale-95 ${
-                      isFullscreen ? 'flex-1 max-w-[116px] h-12' : 'h-11 min-w-[64px]'
+                    className={`inline-flex items-center justify-center gap-1 rounded-xl border border-paper-border/80 dark:border-graphite-border/80 px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink active:scale-95 ${
+                      isFullscreen
+                        ? 'flex-1 max-w-[116px] h-12 bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm'
+                        : 'h-11 min-w-[64px] bg-paper-surface dark:bg-graphite-surface'
                     }`}
                   >
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -765,8 +768,10 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                     data-testid="cube-btn-jump"
                     aria-label="Jump over hurdle"
                     onClick={handleJumpInput}
-                    className={`inline-flex items-center justify-center gap-1 rounded-xl border border-[#2D6A4F]/40 bg-[#2D6A4F]/10 px-4 text-xs font-semibold text-[#2D6A4F] dark:text-[#52B788] active:scale-95 ${
-                      isFullscreen ? 'flex-1 max-w-[116px] h-12' : 'h-11 min-w-[76px]'
+                    className={`inline-flex items-center justify-center gap-1 rounded-xl border border-[#2D6A4F]/50 px-4 text-xs font-semibold active:scale-95 ${
+                      isFullscreen
+                        ? 'flex-1 max-w-[116px] h-12 bg-[#2D6A4F]/75 text-white backdrop-blur-md shadow-sm'
+                        : 'h-11 min-w-[76px] bg-[#2D6A4F]/10 text-[#2D6A4F] dark:text-[#52B788]'
                     }`}
                   >
                     <ArrowUp className="h-4 w-4" aria-hidden="true" />
@@ -777,8 +782,10 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                     data-testid="cube-btn-right"
                     aria-label="Move right lane"
                     onClick={() => handleLaneInput(1)}
-                    className={`inline-flex items-center justify-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink active:scale-95 ${
-                      isFullscreen ? 'flex-1 max-w-[116px] h-12' : 'h-11 min-w-[64px]'
+                    className={`inline-flex items-center justify-center gap-1 rounded-xl border border-paper-border/80 dark:border-graphite-border/80 px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink active:scale-95 ${
+                      isFullscreen
+                        ? 'flex-1 max-w-[116px] h-12 bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm'
+                        : 'h-11 min-w-[64px] bg-paper-surface dark:bg-graphite-surface'
                     }`}
                   >
                     <span className={isFullscreen ? 'sr-only' : ''}>Right</span>
@@ -805,10 +812,10 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
               onTouchStart={handleTouchStart}
               onTouchEnd={handleTouchEnd}
               style={{ touchAction: 'none' }}
-              className={`sb-play-surface touch-none overscroll-none relative mx-auto rounded-2xl border border-paper-border dark:border-graphite-border overflow-hidden bg-paper-surface dark:bg-graphite-surface select-none ${
+              className={`sb-play-surface touch-none overscroll-none relative mx-auto overflow-hidden bg-paper-surface dark:bg-graphite-surface select-none ${
                 isFullscreen
-                  ? 'w-full h-full max-w-[1200px]'
-                  : 'w-full max-w-[540px] h-[300px] sm:h-[340px]'
+                  ? 'w-full h-full rounded-none border-0 md:rounded-2xl md:border md:border-paper-border md:dark:border-graphite-border md:max-w-[1200px]'
+                  : 'w-full max-w-[540px] h-[300px] sm:h-[340px] rounded-2xl border border-paper-border dark:border-graphite-border'
               }`}
             >
               {webglSupported ? (

@@ -27,6 +27,7 @@ export function Board2DLite({
   streak = 0,
   skinId,
   disabled = false,
+  focusMode = false,
   onSelectTile,
 }) {
   const effectiveOutcome = outcome ?? (winnerTileId ? 'win' : 'idle');
@@ -57,14 +58,22 @@ export function Board2DLite({
 
   return (
     <div
-      className={`space-y-2.5 sm:space-y-4 ${stageOutcomeClass}`}
+      className={`${
+        focusMode
+          ? 'flex flex-1 flex-col justify-between min-h-full gap-3 px-2.5 pt-[max(3.5rem,calc(env(safe-area-inset-top)+3rem))] pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:p-0'
+          : 'space-y-2.5 sm:space-y-4'
+      } ${stageOutcomeClass}`}
       data-testid="board-2d-lite"
       data-outcome={effectiveOutcome}
       data-skin={activeSkin}
     >
       {/* 2D Chromatic Orbs + Central Mystery Diamond (Zero Jargon) */}
       <div
-        className="rounded-2xl border border-paper-border dark:border-graphite-border bg-[#f7f7f7] dark:bg-[#161616] p-2.5 sm:p-4 space-y-2 sm:space-y-3"
+        className={`${
+          focusMode
+            ? 'rounded-none border-0 sm:rounded-2xl sm:border flex-1 flex flex-col justify-center'
+            : 'rounded-2xl border'
+        } border-paper-border dark:border-graphite-border bg-[#f7f7f7] dark:bg-[#161616] p-2.5 sm:p-4 space-y-2 sm:space-y-3`}
         aria-label="RGB target mixture"
       >
         <div className="grid grid-cols-3 gap-2 sm:gap-4 items-center">

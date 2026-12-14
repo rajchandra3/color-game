@@ -652,6 +652,7 @@ export function GameWordSprintPage({
             ]}
             headerActions={null}
             onExit={exitFullscreen}
+            stageClassName={isFullscreen ? 'px-2 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-1 md:p-4 flex-col' : ''}
             controls={
               <div
                 data-testid="word-sprint-keyboard"
@@ -701,7 +702,7 @@ export function GameWordSprintPage({
             aria-label="Word Sprint 6 by 5 letter board"
             className={`mx-auto select-none ${
               isFullscreen
-                ? 'w-full max-w-[min(84vw,42dvh)] sm:max-w-[340px] space-y-1.5 sm:space-y-2'
+                ? 'w-full max-w-[min(92vw,48dvh)] sm:max-w-[360px] space-y-1.5 sm:space-y-2'
                 : 'w-full max-w-[330px] space-y-2'
             }`}
           >

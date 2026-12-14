@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Film, Grid3x3, RotateCcw, Sparkles, Trophy, Zap } from 'lucide-react';
+import { Film, Grid3x3, Maximize2, RotateCcw, Sparkles, Trophy, Zap } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
+import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { unlockActionAds } from '../services/adsManager.js';
 import { trackGameCompleted, trackGameStarted, trackUsageAction } from '../services/analytics.js';
@@ -69,6 +71,13 @@ function persistBestScore(score) {
 export function GameBlockFitPage() {
   const auth = useAuth();
   const rewarded = useRewardedShowcase();
+  const {
+    isFullscreen,
+    enterFullscreen,
+    exitFullscreen,
+    requestAutoFullscreen,
+    resetExitPreference,
+  } = useGameFullscreen(false);
 
   const [grid, setGrid] = useState(() => createEmptyGrid());
   const [tray, setTray] = useState(() => generateTray(createEmptyGrid()));
@@ -111,6 +120,8 @@ export function GameBlockFitPage() {
 
   const handleNewGame = useCallback(() => {
     playClickSound();
+    resetExitPreference();
+    requestAutoFullscreen();
     const freshGrid = createEmptyGrid();
     const freshTray = generateTray(freshGrid);
     setGrid(freshGrid);
@@ -131,7 +142,7 @@ export function GameBlockFitPage() {
     startedAtRef.current = Date.now();
     gameOverRecordedRef.current = false;
     trackGameStarted({ gameId: 'block-fit', mode: 'standard', restart: true });
-  }, []);
+  }, [requestAutoFullscreen, resetExitPreference]);
 
   const selectedPiece = selectedTrayIndex !== null ? tray[selectedTrayIndex] || null : null;
 
@@ -163,10 +174,11 @@ export function GameBlockFitPage() {
     (idx) => {
       if (gameOver || !tray[idx]) return;
       playClickSound();
+      requestAutoFullscreen();
       setSelectedTrayIndex(idx);
       setStatusNotice('');
     },
-    [gameOver, tray]
+    [gameOver, requestAutoFullscreen, tray]
   );
 
   useEffect(() => {
@@ -190,6 +202,7 @@ export function GameBlockFitPage() {
   const handleCellClick = useCallback(
     (row, col) => {
       if (gameOver || !selectedPiece) return;
+      requestAutoFullscreen();
 
       const res = placePiece(grid, selectedPiece, row, col, combo + 1);
       if (!res.valid) {
@@ -314,6 +327,7 @@ export function GameBlockFitPage() {
       isNewBest,
       linesCleared,
       moves,
+      requestAutoFullscreen,
       scheduleTimer,
       score,
       selectedPiece,
@@ -428,6 +442,16 @@ export function GameBlockFitPage() {
 
             <button
               type="button"
+              onClick={enterFullscreen}
+              data-testid="block-fit-fullscreen-btn"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+            >
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Full screen</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleNewGame}
               data-testid="new-run-block-fit-btn"
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3.5 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
@@ -444,192 +468,228 @@ export function GameBlockFitPage() {
           )}
         </div>
 
-        {/* 8x8 Interactive Board */}
-        <div className="relative mx-auto w-full max-w-[400px]">
-          {clearPopup && (
-            <div
-              key={clearPopup.id}
-              data-testid="block-fit-clear-popup"
-              className="sb-float-delta pointer-events-none absolute left-1/2 top-2 z-20 -translate-x-1/2 rounded-full bg-teal-700 px-3.5 py-1 font-mono text-xs font-medium text-white shadow-sm"
-            >
-              {clearPopup.text}
+        {/* 8x8 Interactive Board + 3-Piece Tray inside GamePlayArena */}
+        <GamePlayArena
+          active={isFullscreen}
+          title="Block Fit"
+          metrics={[
+            { label: 'Score', value: score },
+            { label: 'Best', value: bestScore },
+            { label: 'Lines', value: linesCleared },
+            ...(combo >= 1 ? [{ label: 'Combo', value: `x${combo}`, accent: true }] : []),
+          ]}
+          headerActions={
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleRefreshTray}
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300"
+              >
+                <Film className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Refresh</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleNewGame}
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-medium"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Restart</span>
+              </button>
             </div>
-          )}
+          }
+          onExit={exitFullscreen}
+          controls={
+            <div className="mx-auto w-full max-w-[460px] space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-semibold text-paper-muted dark:text-graphite-muted">
+                <span className="inline-flex items-center gap-1">
+                  <Zap className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+                  Piece Tray (keys 1–3)
+                </span>
+                <span>{selectedPiece ? `Selected: ${selectedPiece.label}` : 'Place pieces to deal next tray'}</span>
+              </div>
 
+              <div
+                data-testid="block-fit-tray"
+                className="sb-play-surface touch-none overscroll-none grid grid-cols-3 gap-2.5"
+                role="group"
+                aria-label="Block Fit piece tray"
+              >
+                {tray.map((piece, idx) => {
+                  const active = selectedTrayIndex === idx && Boolean(piece);
+                  const cellSet = piece ? new Set(piece.cells.map(([r, c]) => `${r}:${c}`)) : new Set();
+                  return (
+                    <button
+                      key={piece ? piece.uid : `empty-${idx}`}
+                      type="button"
+                      disabled={!piece || gameOver}
+                      onClick={() => handleSelectTray(idx)}
+                      data-testid={`tray-piece-${idx}`}
+                      aria-pressed={active}
+                      aria-label={piece ? `${piece.label} (Key ${idx + 1})` : `Placed piece slot ${idx + 1}`}
+                      className={`relative flex min-h-[82px] sm:min-h-[88px] flex-col items-center justify-center rounded-2xl border p-2.5 transition-all ${
+                        !piece
+                          ? 'border-dashed border-paper-border/60 dark:border-graphite-border/60 bg-paper-surface/40 dark:bg-graphite-surface/40 opacity-45 cursor-not-allowed'
+                          : active
+                            ? 'border-teal-600 dark:border-teal-400 bg-teal-500/10 ring-2 ring-teal-500/35 shadow-sm'
+                            : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 dark:hover:border-graphite-ink/40'
+                      }`}
+                    >
+                      <kbd className="absolute right-2 top-1.5 rounded border border-paper-border dark:border-graphite-border px-1 py-0.5 font-mono text-[10px] leading-none text-paper-muted dark:text-graphite-muted">
+                        {idx + 1}
+                      </kbd>
+
+                      {piece ? (
+                        <div
+                          className="grid gap-1"
+                          style={{
+                            gridTemplateColumns: `repeat(${piece.cols}, minmax(0, 1fr))`,
+                          }}
+                          aria-hidden="true"
+                        >
+                          {Array.from({ length: piece.rows }).map((_, pr) =>
+                            Array.from({ length: piece.cols }).map((__, pc) => {
+                              const filled = cellSet.has(`${pr}:${pc}`);
+                              return (
+                                <span
+                                  key={`${pr}-${pc}`}
+                                  className="h-3.5 w-3.5 sm:h-4 sm:w-4 rounded-[3px]"
+                                  style={{
+                                    backgroundColor: filled ? piece.color : 'transparent',
+                                    border: filled ? '1px solid rgba(0,0,0,0.15)' : '1px solid transparent',
+                                  }}
+                                />
+                              );
+                            })
+                          )}
+                        </div>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[11px] text-paper-muted dark:text-graphite-muted">
+                          <Sparkles className="h-3 w-3" aria-hidden="true" />
+                          Placed
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          }
+        >
           <div
-            data-testid="block-fit-grid"
-            role="grid"
-            aria-label="Block Fit 8 by 8 puzzle grid"
-            onMouseLeave={() => setPreviewAnchor(null)}
-            className={`grid grid-cols-8 gap-1 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-bg dark:bg-graphite-bg p-2 sm:p-2.5 select-none ${
-              shakeBoard ? 'ct-loss-shake' : ''
+            className={`relative mx-auto ${
+              isFullscreen ? 'w-[min(92vw,52dvh)] max-w-[520px]' : 'w-full max-w-[400px]'
             }`}
           >
-            {grid.map((rowArr, r) =>
-              rowArr.map((cellColor, c) => {
-                const key = `${r}:${c}`;
-                const isPreview = previewMeta.cellKeys.has(key);
-                const isLinePreview = previewMeta.clearRows.has(r) || previewMeta.clearCols.has(c);
-                const isPlaced = placedKeys.has(key);
-                const isClearing = clearingKeys.has(key);
+            {clearPopup && (
+              <div
+                key={clearPopup.id}
+                data-testid="block-fit-clear-popup"
+                className="sb-float-delta pointer-events-none absolute left-1/2 top-2 z-20 -translate-x-1/2 rounded-full bg-teal-700 px-3.5 py-1 font-mono text-xs font-medium text-white shadow-sm"
+              >
+                {clearPopup.text}
+              </div>
+            )}
 
-                let style = undefined;
-                if (cellColor) {
-                  style = { backgroundColor: cellColor };
-                } else if (isPreview && selectedPiece) {
-                  style = {
-                    backgroundColor: previewMeta.valid
-                      ? `${selectedPiece.color}88`
-                      : 'rgba(229, 72, 77, 0.35)',
-                  };
-                }
+            <div
+              data-testid="block-fit-grid"
+              role="grid"
+              aria-label="Block Fit 8 by 8 puzzle grid"
+              onMouseLeave={() => setPreviewAnchor(null)}
+              className={`sb-play-surface touch-none overscroll-none grid grid-cols-8 gap-1 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-bg dark:bg-graphite-bg p-2 sm:p-2.5 select-none ${
+                shakeBoard ? 'ct-loss-shake' : ''
+              }`}
+            >
+              {grid.map((rowArr, r) =>
+                rowArr.map((cellColor, c) => {
+                  const key = `${r}:${c}`;
+                  const isPreview = previewMeta.cellKeys.has(key);
+                  const isLinePreview = previewMeta.clearRows.has(r) || previewMeta.clearCols.has(c);
+                  const isPlaced = placedKeys.has(key);
+                  const isClearing = clearingKeys.has(key);
 
-                return (
+                  let style = undefined;
+                  if (cellColor) {
+                    style = { backgroundColor: cellColor };
+                  } else if (isPreview && selectedPiece) {
+                    style = {
+                      backgroundColor: previewMeta.valid
+                        ? `${selectedPiece.color}88`
+                        : 'rgba(229, 72, 77, 0.35)',
+                    };
+                  }
+
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      role="gridcell"
+                      data-testid={`block-fit-cell-${r}-${c}`}
+                      data-filled={cellColor ? 'true' : 'false'}
+                      data-preview={isPreview ? (previewMeta.valid ? 'valid' : 'invalid') : 'none'}
+                      aria-label={`Row ${r + 1} Column ${c + 1}${cellColor ? ' filled' : ' empty'}`}
+                      onMouseEnter={() => setPreviewAnchor({ row: r, col: c })}
+                      onFocus={() => setPreviewAnchor({ row: r, col: c })}
+                      onClick={() => handleCellClick(r, c)}
+                      style={style}
+                      className={`aspect-square rounded-md border transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                        cellColor
+                          ? 'border-black/15 shadow-sm'
+                          : isLinePreview
+                            ? 'border-amber-400 bg-amber-400/25 ring-1 ring-amber-400/60'
+                            : isPreview
+                              ? previewMeta.valid
+                                ? 'border-teal-500/60'
+                                : 'border-pigment-red/70'
+                              : 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-card dark:bg-graphite-card hover:border-paper-ink/30 dark:hover:border-graphite-ink/30'
+                      } ${isPlaced ? 'sb-tile-pop' : ''} ${isClearing ? 'sb-row-clear-sweep' : ''}`}
+                    />
+                  );
+                })
+              )}
+            </div>
+
+            {gameOver && (
+              <div
+                data-testid="game-block-fit-over"
+                className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl bg-paper-card/92 dark:bg-graphite-card/92 backdrop-blur-sm p-5 text-center"
+              >
+                {isNewBest && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-3 py-0.5 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                    <Trophy className="h-3 w-3" aria-hidden="true" />
+                    New personal best
+                  </span>
+                )}
+                <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
+                  No valid placements left
+                </h2>
+                <div className="font-mono text-sm font-semibold tabular-nums text-paper-muted dark:text-graphite-muted">
+                  {score} pts · {linesCleared} lines cleared
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2">
                   <button
-                    key={key}
                     type="button"
-                    role="gridcell"
-                    data-testid={`block-fit-cell-${r}-${c}`}
-                    data-filled={cellColor ? 'true' : 'false'}
-                    data-preview={isPreview ? (previewMeta.valid ? 'valid' : 'invalid') : 'none'}
-                    aria-label={`Row ${r + 1} Column ${c + 1}${cellColor ? ' filled' : ' empty'}`}
-                    onMouseEnter={() => setPreviewAnchor({ row: r, col: c })}
-                    onFocus={() => setPreviewAnchor({ row: r, col: c })}
-                    onClick={() => handleCellClick(r, c)}
-                    style={style}
-                    className={`aspect-square rounded-md border transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                      cellColor
-                        ? 'border-black/15 shadow-sm'
-                        : isLinePreview
-                          ? 'border-amber-400 bg-amber-400/25 ring-1 ring-amber-400/60'
-                          : isPreview
-                            ? previewMeta.valid
-                              ? 'border-teal-500/60'
-                              : 'border-pigment-red/70'
-                            : 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-card dark:bg-graphite-card hover:border-paper-ink/30 dark:hover:border-graphite-ink/30'
-                    } ${isPlaced ? 'sb-tile-pop' : ''} ${isClearing ? 'sb-row-clear-sweep' : ''}`}
-                  />
-                );
-              })
+                    onClick={handleRefreshTray}
+                    data-testid="gameover-refresh-tray-btn"
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
+                  >
+                    <Film className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Refresh Tray</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleNewGame}
+                    data-testid="play-again-block-fit-btn"
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Play Again</span>
+                  </button>
+                </div>
+              </div>
             )}
           </div>
-
-          {gameOver && (
-            <div
-              data-testid="game-block-fit-over"
-              className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl bg-paper-card/92 dark:bg-graphite-card/92 backdrop-blur-sm p-5 text-center"
-            >
-              {isNewBest && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-3 py-0.5 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                  <Trophy className="h-3 w-3" aria-hidden="true" />
-                  New personal best
-                </span>
-              )}
-              <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
-                No valid placements left
-              </h2>
-              <div className="font-mono text-sm font-semibold tabular-nums text-paper-muted dark:text-graphite-muted">
-                {score} pts · {linesCleared} lines cleared
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleRefreshTray}
-                  data-testid="gameover-refresh-tray-btn"
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
-                >
-                  <Film className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Refresh Tray</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleNewGame}
-                  data-testid="play-again-block-fit-btn"
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Play Again</span>
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 3-Piece Tray */}
-        <div className="mx-auto w-full max-w-[460px] space-y-2">
-          <div className="flex items-center justify-between text-[11px] font-semibold text-paper-muted dark:text-graphite-muted">
-            <span className="inline-flex items-center gap-1">
-              <Zap className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" aria-hidden="true" />
-              Piece Tray (keys 1–3)
-            </span>
-            <span>{selectedPiece ? `Selected: ${selectedPiece.label}` : 'Place pieces to deal next tray'}</span>
-          </div>
-
-          <div
-            data-testid="block-fit-tray"
-            className="grid grid-cols-3 gap-2.5"
-            role="group"
-            aria-label="Block Fit piece tray"
-          >
-            {tray.map((piece, idx) => {
-              const active = selectedTrayIndex === idx && Boolean(piece);
-              const cellSet = piece ? new Set(piece.cells.map(([r, c]) => `${r}:${c}`)) : new Set();
-              return (
-                <button
-                  key={piece ? piece.uid : `empty-${idx}`}
-                  type="button"
-                  disabled={!piece || gameOver}
-                  onClick={() => handleSelectTray(idx)}
-                  data-testid={`tray-piece-${idx}`}
-                  aria-pressed={active}
-                  aria-label={piece ? `${piece.label} (Key ${idx + 1})` : `Placed piece slot ${idx + 1}`}
-                  className={`relative flex min-h-[88px] flex-col items-center justify-center rounded-2xl border p-2.5 transition-all ${
-                    !piece
-                      ? 'border-dashed border-paper-border/60 dark:border-graphite-border/60 bg-paper-surface/40 dark:bg-graphite-surface/40 opacity-45 cursor-not-allowed'
-                      : active
-                        ? 'border-teal-600 dark:border-teal-400 bg-teal-500/10 ring-2 ring-teal-500/35 shadow-sm'
-                        : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 dark:hover:border-graphite-ink/40'
-                  }`}
-                >
-                  <kbd className="absolute right-2 top-1.5 rounded border border-paper-border dark:border-graphite-border px-1 py-0.5 font-mono text-[10px] leading-none text-paper-muted dark:text-graphite-muted">
-                    {idx + 1}
-                  </kbd>
-
-                  {piece ? (
-                    <div
-                      className="grid gap-1"
-                      style={{
-                        gridTemplateColumns: `repeat(${piece.cols}, minmax(0, 1fr))`,
-                      }}
-                      aria-hidden="true"
-                    >
-                      {Array.from({ length: piece.rows }).map((_, pr) =>
-                        Array.from({ length: piece.cols }).map((__, pc) => {
-                          const filled = cellSet.has(`${pr}:${pc}`);
-                          return (
-                            <span
-                              key={`${pr}-${pc}`}
-                              className="h-3.5 w-3.5 sm:h-4 sm:w-4 rounded-[3px]"
-                              style={{
-                                backgroundColor: filled ? piece.color : 'transparent',
-                                border: filled ? '1px solid rgba(0,0,0,0.15)' : '1px solid transparent',
-                              }}
-                            />
-                          );
-                        })
-                      )}
-                    </div>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-[11px] text-paper-muted dark:text-graphite-muted">
-                      <Sparkles className="h-3 w-3" aria-hidden="true" />
-                      Placed
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        </GamePlayArena>
 
         {/* How to play */}
         <HowToPlayCard

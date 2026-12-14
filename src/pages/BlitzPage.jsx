@@ -53,6 +53,7 @@ export function BlitzPage() {
   const [burstTick, setBurstTick] = useState(0);
   const [burstVariant, setBurstVariant] = useState('win');
   const summaryRecordedRef = useRef(false);
+  const userExitedFocusRef = useRef(false);
 
   const { pressedTileId, triggerTilePress } = useTilePress();
 
@@ -119,6 +120,7 @@ export function BlitzPage() {
     playClickSound();
     prefetchedRef.current = null;
     summaryRecordedRef.current = false;
+    userExitedFocusRef.current = false;
     setIsNewBest(false);
     setScore(0);
     setStreak(0);
@@ -129,6 +131,7 @@ export function BlitzPage() {
     setTimeLeft(BLITZ_DURATION_SEC);
     setPhase('playing');
     phaseRef.current = 'playing';
+    setFocusMode(true);
     trackEvent('blitz_started', { duration_sec: BLITZ_DURATION_SEC });
     trackGameStarted({ gameId: 'color-tile', mode: 'blitz', restart: roundsPlayed > 0 });
     await dealNextRound(0);
@@ -179,7 +182,11 @@ export function BlitzPage() {
         }
       } else if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
-        setFocusMode((p) => !p);
+        setFocusMode((p) => {
+          const next = !p;
+          userExitedFocusRef.current = !next;
+          return next;
+        });
       } else if (phaseRef.current !== 'playing' && (e.key === 'n' || e.key === 'N')) {
         e.preventDefault();
         startBlitz();
@@ -190,7 +197,12 @@ export function BlitzPage() {
         startBlitz();
       }
     };
-    const onToggleFocus = () => setFocusMode((p) => !p);
+    const onToggleFocus = () =>
+      setFocusMode((p) => {
+        const next = !p;
+        userExitedFocusRef.current = !next;
+        return next;
+      });
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('ct-toggle-focus', onToggleFocus);
     return () => {
@@ -391,7 +403,10 @@ export function BlitzPage() {
             {phase === 'playing' && (
               <button
                 type="button"
-                onClick={() => setFocusMode(true)}
+                onClick={() => {
+                  userExitedFocusRef.current = false;
+                  setFocusMode(true);
+                }}
                 data-testid="focus-mode-btn"
                 className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
               >
@@ -472,15 +487,17 @@ export function BlitzPage() {
                 </span>
               )}
             </div>
-            <Board2DLite
-              round={round}
-              outcome={outcome}
-              selectedTileId={selectedTileId}
-              pressedTileId={pressedTileId}
-              streak={streak}
-              disabled={busy}
-              onSelectTile={handleSelectTile}
-            />
+            <div className="sb-play-surface touch-none overscroll-none">
+              <Board2DLite
+                round={round}
+                outcome={outcome}
+                selectedTileId={selectedTileId}
+                pressedTileId={pressedTileId}
+                streak={streak}
+                disabled={busy}
+                onSelectTile={handleSelectTile}
+              />
+            </div>
           </div>
         )}
 
@@ -612,7 +629,10 @@ export function BlitzPage() {
           setMuted(next);
         }}
         canHint={false}
-        onExit={() => setFocusMode(false)}
+        onExit={() => {
+          userExitedFocusRef.current = true;
+          setFocusMode(false);
+        }}
         bottomBar={
           bonusFlash ? (
             <div
@@ -627,15 +647,17 @@ export function BlitzPage() {
         }
       >
         {round && (
-          <Board2DLite
-            round={round}
-            outcome={outcome}
-            selectedTileId={selectedTileId}
-            pressedTileId={pressedTileId}
-            streak={streak}
-            disabled={busy}
-            onSelectTile={handleSelectTile}
-          />
+          <div className="sb-play-surface touch-none overscroll-none w-full">
+            <Board2DLite
+              round={round}
+              outcome={outcome}
+              selectedTileId={selectedTileId}
+              pressedTileId={pressedTileId}
+              streak={streak}
+              disabled={busy}
+              onSelectTile={handleSelectTile}
+            />
+          </div>
         )}
       </FocusArenaOverlay>
     </AppShell>

@@ -6,15 +6,18 @@ import {
   ArrowUp,
   Compass,
   Film,
+  Maximize2,
   RotateCcw,
   Trophy,
   Undo2,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
+import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { unlockActionAds } from '../services/adsManager.js';
 import { trackEvent, trackGameCompleted, trackGameStarted, trackUsageAction } from '../services/analytics.js';
@@ -76,6 +79,13 @@ function persistBestScore(score) {
 export function Game2048Page() {
   const auth = useAuth();
   const rewarded = useRewardedShowcase();
+  const {
+    isFullscreen,
+    enterFullscreen,
+    exitFullscreen,
+    requestAutoFullscreen,
+    resetExitPreference,
+  } = useGameFullscreen(false);
 
   const [tileState, setTileState] = useState(() => createTileState());
   const [score, setScore] = useState(0);
@@ -136,8 +146,10 @@ export function Game2048Page() {
     runStartRef.current = Date.now();
     movesCountRef.current = 0;
     celebratedMilestonesRef.current = new Set();
+    resetExitPreference();
+    requestAutoFullscreen();
     trackGameStarted({ gameId: '2048', mode: 'standard', restart: true });
-  }, []);
+  }, [requestAutoFullscreen, resetExitPreference]);
 
   const applyMove = useCallback(
     (dir) => {
@@ -157,6 +169,7 @@ export function Game2048Page() {
       const maxMergedVal = res.mergedCells.reduce((acc, cell) => Math.max(acc, cell.value), 0);
 
       movesCountRef.current += 1;
+      requestAutoFullscreen();
       setHistory(prevSnapshot);
       setTileState(res.state);
       setScore(nextScore);
@@ -231,7 +244,17 @@ export function Game2048Page() {
 
       return true;
     },
-    [bestScore, gameOver, isNewBest, keepPlaying, score, tileState, triggerBoardNudge, won2048]
+    [
+      bestScore,
+      gameOver,
+      isNewBest,
+      keepPlaying,
+      requestAutoFullscreen,
+      score,
+      tileState,
+      triggerBoardNudge,
+      won2048,
+    ]
   );
 
   moveRef.current = applyMove;
@@ -427,6 +450,17 @@ export function Game2048Page() {
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>New Run</span>
             </button>
+
+            <button
+              type="button"
+              onClick={enterFullscreen}
+              data-testid="2048-fullscreen-btn"
+              aria-label="Enter fullscreen"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+            >
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Fullscreen</span>
+            </button>
           </div>
 
           {statusNotice && (
@@ -436,17 +470,118 @@ export function Game2048Page() {
           )}
         </div>
 
-        {/* 4x4 Animated Ceramic Board */}
-        <div className="relative mx-auto w-full max-w-[380px]">
+        <GamePlayArena
+          active={isFullscreen}
+          title="2048 Chill"
+          metrics={[
+            { label: 'Score', value: score, accent: true },
+            { label: 'Best', value: bestScore },
+            { label: 'High tile', value: maxTile },
+          ]}
+          headerActions={
+            isFullscreen ? (
+              <div className="flex items-center gap-1.5">
+                {!freeUndoUsed ? (
+                  <button
+                    type="button"
+                    disabled={!history || (won2048 && !keepPlaying)}
+                    onClick={handleFreeUndo}
+                    data-testid="arena-undo-2048-btn"
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-semibold text-paper-ink dark:text-graphite-ink disabled:opacity-45 disabled:cursor-not-allowed"
+                  >
+                    <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Undo</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!history || (won2048 && !keepPlaying)}
+                    onClick={handleRewardedUndo}
+                    data-testid="arena-rewarded-undo-2048-btn"
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed"
+                  >
+                    <Film className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Extra Undo</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleNewGame}
+                  data-testid="arena-new-run-2048-btn"
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-paper-ink dark:bg-graphite-ink px-2.5 py-1 text-xs font-semibold text-paper-card dark:text-graphite-bg"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>New Run</span>
+                </button>
+              </div>
+            ) : null
+          }
+          onExit={exitFullscreen}
+          controls={
+            <div className="flex flex-col items-center gap-2 pt-1">
+              <div className="grid grid-cols-3 gap-1.5 w-[156px]">
+                <div />
+                <button
+                  type="button"
+                  onClick={() => applyMove('up')}
+                  data-testid="dpad-up"
+                  aria-label="Move tiles up"
+                  className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
+                >
+                  <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <div />
+                <button
+                  type="button"
+                  onClick={() => applyMove('left')}
+                  data-testid="dpad-left"
+                  aria-label="Move tiles left"
+                  className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
+                >
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyMove('down')}
+                  data-testid="dpad-down"
+                  aria-label="Move tiles down"
+                  className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
+                >
+                  <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyMove('right')}
+                  data-testid="dpad-right"
+                  aria-label="Move tiles right"
+                  className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
+                >
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+              <p className="text-[11px] text-paper-muted dark:text-graphite-muted text-center">
+                Swipe board, tap arrows, or press <kbd className="font-mono">WASD</kbd> / Arrow keys
+              </p>
+            </div>
+          }
+        >
+          {/* 4x4 Animated Ceramic Board */}
           <div
-            data-testid="board-2048-grid"
-            onTouchStart={handleTouchStart}
-            onTouchEnd={handleTouchEnd}
-            style={{ touchAction: 'none' }}
-            role="grid"
-            aria-label="2048 4 by 4 tile board"
-            className={`rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-bg dark:bg-graphite-bg p-1.5 sm:p-2 select-none ${nudgeClass}`}
+            className={
+              isFullscreen
+                ? 'relative mx-auto w-[min(92vw,58dvh)] max-w-[520px]'
+                : 'relative mx-auto w-full max-w-[380px]'
+            }
           >
+            <div
+              data-testid="board-2048-grid"
+              onTouchStart={handleTouchStart}
+              onTouchEnd={handleTouchEnd}
+              style={{ touchAction: 'none' }}
+              role="grid"
+              aria-label="2048 4 by 4 tile board"
+              className={`sb-play-surface touch-none overscroll-none rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-bg dark:bg-graphite-bg p-1.5 sm:p-2 select-none ${nudgeClass}`}
+            >
             <div className="relative aspect-square w-full">
               {/* Background Slot Grid */}
               <div className="grid grid-cols-4 grid-rows-4 w-full h-full">
@@ -596,53 +731,7 @@ export function Game2048Page() {
             </div>
           )}
         </div>
-
-        {/* Directional Mobile Fallback & Keyboard Hint */}
-        <div className="flex flex-col items-center gap-2 pt-1">
-          <div className="grid grid-cols-3 gap-1.5 w-[156px]">
-            <div />
-            <button
-              type="button"
-              onClick={() => applyMove('up')}
-              data-testid="dpad-up"
-              aria-label="Move tiles up"
-              className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
-            >
-              <ArrowUp className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <div />
-            <button
-              type="button"
-              onClick={() => applyMove('left')}
-              data-testid="dpad-left"
-              aria-label="Move tiles left"
-              className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => applyMove('down')}
-              data-testid="dpad-down"
-              aria-label="Move tiles down"
-              className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
-            >
-              <ArrowDown className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => applyMove('right')}
-              data-testid="dpad-right"
-              aria-label="Move tiles right"
-              className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
-            >
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-          <p className="text-[11px] text-paper-muted dark:text-graphite-muted text-center">
-            Swipe board, tap arrows, or press <kbd className="font-mono">WASD</kbd> / Arrow keys
-          </p>
-        </div>
+        </GamePlayArena>
 
           {/* Cross-Game Quick Switch */}
           <div className="pt-3 border-t border-paper-border dark:border-graphite-border flex flex-wrap items-center justify-between gap-2 text-xs">

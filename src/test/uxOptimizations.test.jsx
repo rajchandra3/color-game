@@ -516,6 +516,58 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     expect(screen.getByText(/Match as many colors as you can in 60 seconds/i)).toBeInTheDocument();
   });
 
+  it('auto-enters FocusArenaOverlay on Blitz start, Classic/Daily tile play, and respects Exit until restarted', async () => {
+    localStorage.clear();
+    markOnboardingSeen();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+
+    // BlitzPage auto-enters focus mode on Start 60s Blitz and respects Exit until next run
+    const { unmount: unmountBlitz } = render(<BlitzPage />);
+    expect(screen.queryByTestId('focus-arena-overlay')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('start-blitz-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('exit-focus-mode-btn'));
+    expect(screen.queryByTestId('focus-arena-overlay')).not.toBeInTheDocument();
+    unmountBlitz();
+
+    // ClassicPage auto-enters focus mode on first tile pick (with onboarding seen) and stays exited after Exit
+    const { unmount: unmountClassic } = render(<ClassicPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('focus-arena-overlay')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('tile-card-1'));
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('exit-focus-mode-btn'));
+    expect(screen.queryByTestId('focus-arena-overlay')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('next-round-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('tile-card-1'));
+    await waitFor(() => {
+      expect(screen.getByTestId('next-round-btn')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('focus-arena-overlay')).not.toBeInTheDocument();
+    unmountClassic();
+
+    // DailyPage auto-enters focus mode on tile pick and respects Exit
+    render(<DailyPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('tile-card-1'));
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('exit-focus-mode-btn'));
+    expect(screen.queryByTestId('focus-arena-overlay')).not.toBeInTheDocument();
+  });
+
   it('renders AppShell non-classic mobile menu without Classic-only Auto-Next toggle', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(

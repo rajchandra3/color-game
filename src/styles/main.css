@@ -160,6 +160,13 @@ body {
   color: var(--accent-ink);
 }
 
+.sb-play-surface {
+  touch-action: none;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

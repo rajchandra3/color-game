@@ -629,4 +629,54 @@ describe('GameStackTower3DPage interactive flows', () => {
     expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-status', 'playing');
     unmountDefault();
   });
+
+  it('auto-enters fullscreen arena on start, preserves 3D stage mount across toggles, supports arena drop/restart and Escape exit', async () => {
+    const mockScene = {
+      setTheme: vi.fn(),
+      syncState: vi.fn(),
+      updateActiveSlab: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const sceneFactory = vi.fn(() => mockScene);
+
+    await act(async () => {
+      render(
+        <GameStackTower3DPage
+          forceWebGL={true}
+          sceneFactory={sceneFactory}
+          initialState={createInitialStackState('zen')}
+        />
+      );
+    });
+
+    const arena = screen.getByTestId('game-play-arena');
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByTestId('stack-stage')).toHaveClass('sb-play-surface', 'touch-none', 'overscroll-none');
+
+    const stageNodeBefore = screen.getByTestId('stack-3d-stage');
+    expect(sceneFactory).toHaveBeenCalledTimes(1);
+
+    // Start run -> auto-enters fullscreen arena
+    fireEvent.click(screen.getByTestId('stack-start-btn'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('stack-3d-stage')).toBe(stageNodeBefore);
+    expect(sceneFactory).toHaveBeenCalledTimes(1);
+
+    // Arena Drop and Arena Restart buttons appear and work
+    fireEvent.click(screen.getByTestId('stack-arena-drop-btn'));
+    fireEvent.click(screen.getByTestId('stack-arena-restart-btn'));
+    expect(screen.getByTestId('stack-floor-badge')).toHaveTextContent('0');
+
+    // Escape key exits fullscreen without unmounting WebGL stage
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByTestId('stack-3d-stage')).toBe(stageNodeBefore);
+    expect(sceneFactory).toHaveBeenCalledTimes(1);
+
+    // Toolbar Fullscreen button re-enters fullscreen; arena-exit-btn exits
+    fireEvent.click(screen.getByTestId('stack-fullscreen-btn'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+  });
 });

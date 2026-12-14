@@ -364,4 +364,34 @@ describe('GameWordSprintPage interactive flows', () => {
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(screen.getByTestId('word-sprint-result')).toHaveTextContent('Word was ZEBRA');
   });
+
+  it('auto-enters fullscreen on first typed letter, keeps QWERTY controls active, and exits on Escape', async () => {
+    await act(async () => {
+      render(<GameWordSprintPage initialMode="endless" initialTargetWord="ZEBRA" />);
+    });
+
+    const arena = screen.getByTestId('game-play-arena');
+    const keyboard = screen.getByTestId('word-sprint-keyboard');
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(keyboard).toHaveClass('sb-play-surface');
+
+    // First letter tap auto-enters fullscreen
+    fireEvent.click(screen.getByTestId('word-key-Z'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('word-tile-0-0')).toHaveTextContent('Z');
+
+    // Arena Hint & New Word header actions appear in fullscreen endless mode
+    expect(screen.getByTestId('word-arena-hint-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('word-arena-new-btn')).toBeInTheDocument();
+
+    // Escape exits fullscreen, toolbar button re-enters
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    fireEvent.click(screen.getByTestId('word-fullscreen-btn'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+
+    // Arena New Word starts a fresh word cleanly
+    fireEvent.click(screen.getByTestId('word-arena-new-btn'));
+    expect(screen.getByTestId('word-tile-0-0')).toHaveTextContent('');
+  });
 });

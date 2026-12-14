@@ -8,6 +8,7 @@ import {
   Flame,
   Gamepad2,
   Leaf,
+  Maximize2,
   Pause,
   Play,
   RotateCcw,
@@ -16,9 +17,11 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
+import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { unlockActionAds } from '../services/adsManager.js';
 import { trackGameCompleted, trackGameStarted, trackUsageAction } from '../services/analytics.js';
@@ -114,6 +117,8 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
 export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
   const auth = useAuth();
   const rewarded = useRewardedShowcase();
+  const { isFullscreen, enterFullscreen, exitFullscreen, requestAutoFullscreen } =
+    useGameFullscreen(false);
 
   const [gameState, setGameState] = useState(() =>
     initialState || createSnakeState(initialMode === 'classic' ? 'classic' : 'zen')
@@ -433,23 +438,28 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     gameOverRecordedRef.current = false;
     setIsNewBest(false);
     setGameState((prev) => ({ ...prev, status: 'playing' }));
+    enterFullscreen();
     trackGameStarted({ gameId: 'snake-zen', mode: curr.mode, restart: false });
-  }, []);
+  }, [enterFullscreen]);
 
-  const startRun = useCallback((targetMode = stateRef.current.mode) => {
-    playClickSound();
-    const fresh = {
-      ...createSnakeState(targetMode),
-      status: 'playing',
-    };
-    prevSnakeRef.current = fresh.snake;
-    particlesRef.current = [];
-    startedAtRef.current = Date.now();
-    gameOverRecordedRef.current = false;
-    setIsNewBest(false);
-    setGameState(fresh);
-    trackGameStarted({ gameId: 'snake-zen', mode: targetMode, restart: true });
-  }, []);
+  const startRun = useCallback(
+    (targetMode = stateRef.current.mode) => {
+      playClickSound();
+      const fresh = {
+        ...createSnakeState(targetMode),
+        status: 'playing',
+      };
+      prevSnakeRef.current = fresh.snake;
+      particlesRef.current = [];
+      startedAtRef.current = Date.now();
+      gameOverRecordedRef.current = false;
+      setIsNewBest(false);
+      setGameState(fresh);
+      enterFullscreen();
+      trackGameStarted({ gameId: 'snake-zen', mode: targetMode, restart: true });
+    },
+    [enterFullscreen]
+  );
 
   const handleModeSwitch = useCallback((nextMode) => {
     if (nextMode === stateRef.current.mode && stateRef.current.status === 'ready') return;
@@ -476,25 +486,30 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       startedAtRef.current = Date.now();
       gameOverRecordedRef.current = false;
       setGameState((prev) => ({ ...prev, status: 'playing' }));
+      requestAutoFullscreen();
       trackGameStarted({ gameId: 'snake-zen', mode: curr.mode, restart: false });
     }
-  }, []);
+  }, [requestAutoFullscreen]);
 
-  const handleDirectionInput = useCallback((dir) => {
-    const curr = stateRef.current;
-    if (curr.status === 'gameover' || curr.status === 'won' || curr.status === 'paused') return;
+  const handleDirectionInput = useCallback(
+    (dir) => {
+      const curr = stateRef.current;
+      if (curr.status === 'gameover' || curr.status === 'won' || curr.status === 'paused') return;
 
-    if (curr.status === 'ready') {
-      startedAtRef.current = Date.now();
-      gameOverRecordedRef.current = false;
-      const queued = queueDirection(curr, dir);
-      setGameState({ ...queued, status: 'playing' });
-      trackGameStarted({ gameId: 'snake-zen', mode: curr.mode, restart: false });
-      return;
-    }
+      if (curr.status === 'ready') {
+        startedAtRef.current = Date.now();
+        gameOverRecordedRef.current = false;
+        const queued = queueDirection(curr, dir);
+        setGameState({ ...queued, status: 'playing' });
+        requestAutoFullscreen();
+        trackGameStarted({ gameId: 'snake-zen', mode: curr.mode, restart: false });
+        return;
+      }
 
-    setGameState((prev) => queueDirection(prev, dir));
-  }, []);
+      setGameState((prev) => queueDirection(prev, dir));
+    },
+    [requestAutoFullscreen]
+  );
 
   const directionInputRef = useRef(null);
   const pauseToggleRef = useRef(null);
@@ -702,23 +717,121 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{gameState.status === 'ready' ? 'Start Run' : 'Restart'}</span>
               </button>
+
+              <button
+                type="button"
+                data-testid="snake-fullscreen-btn"
+                onClick={enterFullscreen}
+                aria-label="Enter Full Screen"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
+              >
+                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Full Screen</span>
+              </button>
             </div>
           </div>
 
-          {/* 16x16 Smooth Canvas Stage */}
-          <div
-            data-testid="snake-stage"
-            data-status={gameState.status}
-            data-mode={gameState.mode}
-            data-score={gameState.score}
-            data-apples={gameState.applesEaten}
-            data-length={gameState.snake.length}
-            data-direction={gameState.direction}
-            onTouchStart={handleTouchStart}
-            onTouchEnd={handleTouchEnd}
-            style={{ touchAction: 'none' }}
-            className="relative mx-auto w-full max-w-[384px] aspect-square rounded-2xl border-2 border-paper-border dark:border-graphite-border overflow-hidden bg-paper-surface dark:bg-graphite-surface select-none"
+          {/* 16x16 Smooth Canvas Stage inside GamePlayArena */}
+          <GamePlayArena
+            active={isFullscreen}
+            title="Snake Zen"
+            metrics={[
+              { label: 'Score', value: gameState.score },
+              { label: 'Apples', value: gameState.applesEaten },
+              { label: 'Best', value: bestScore, accent: true },
+            ]}
+            headerActions={
+              <div className="flex items-center gap-1.5">
+                {(gameState.status === 'playing' || gameState.status === 'paused') && (
+                  <button
+                    type="button"
+                    data-testid="snake-arena-pause-btn"
+                    onClick={togglePause}
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 text-xs font-medium"
+                  >
+                    {gameState.status === 'paused' ? 'Resume' : 'Pause'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  data-testid="snake-arena-restart-btn"
+                  onClick={() => startRun(gameState.mode)}
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 text-xs font-medium"
+                >
+                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  <span>Restart</span>
+                </button>
+              </div>
+            }
+            controls={
+              <div className="flex flex-col items-center gap-2 pt-1">
+                <div className="grid grid-cols-3 gap-1.5 w-[156px]">
+                  <div />
+                  <button
+                    type="button"
+                    onClick={() => handleDirectionInput('up')}
+                    data-testid="snake-dpad-up"
+                    aria-label="Steer snake up"
+                    className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
+                  >
+                    <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <div />
+                  <button
+                    type="button"
+                    onClick={() => handleDirectionInput('left')}
+                    data-testid="snake-dpad-left"
+                    aria-label="Steer snake left"
+                    className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
+                  >
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDirectionInput('down')}
+                    data-testid="snake-dpad-down"
+                    aria-label="Steer snake down"
+                    className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
+                  >
+                    <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDirectionInput('right')}
+                    data-testid="snake-dpad-right"
+                    aria-label="Steer snake right"
+                    className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
+                  >
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+                {!isFullscreen && (
+                  <p className="text-[11px] text-paper-muted dark:text-graphite-muted text-center">
+                    Swipe board, tap arrows, or press <kbd className="font-mono">WASD</kbd> / Arrows ·{' '}
+                    <kbd className="font-mono">Space</kbd> / <kbd className="font-mono">P</kbd> to pause
+                  </p>
+                )}
+              </div>
+            }
+            onExit={exitFullscreen}
           >
+            <div
+              data-testid="snake-stage"
+              data-status={gameState.status}
+              data-mode={gameState.mode}
+              data-score={gameState.score}
+              data-apples={gameState.applesEaten}
+              data-length={gameState.snake.length}
+              data-direction={gameState.direction}
+              onTouchStart={handleTouchStart}
+              onTouchEnd={handleTouchEnd}
+              style={{ touchAction: 'none' }}
+              className={`relative mx-auto aspect-square rounded-2xl border-2 border-paper-border dark:border-graphite-border overflow-hidden bg-paper-surface dark:bg-graphite-surface sb-play-surface touch-none overscroll-none ${
+                isFullscreen
+                  ? 'w-[min(94vw,56dvh)] sm:w-[min(82vw,66dvh)] max-w-[640px]'
+                  : 'w-full max-w-[384px]'
+              }`}
+            >
             <canvas
               ref={canvasRef}
               width={CANVAS_SIZE}
@@ -827,55 +940,8 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                 </div>
               </div>
             )}
-          </div>
-
-          {/* Mobile D-Pad & Keyboard Hint */}
-          <div className="flex flex-col items-center gap-2 pt-1">
-            <div className="grid grid-cols-3 gap-1.5 w-[156px]">
-              <div />
-              <button
-                type="button"
-                onClick={() => handleDirectionInput('up')}
-                data-testid="snake-dpad-up"
-                aria-label="Steer snake up"
-                className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
-              >
-                <ArrowUp className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <div />
-              <button
-                type="button"
-                onClick={() => handleDirectionInput('left')}
-                data-testid="snake-dpad-left"
-                aria-label="Steer snake left"
-                className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
-              >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDirectionInput('down')}
-                data-testid="snake-dpad-down"
-                aria-label="Steer snake down"
-                className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
-              >
-                <ArrowDown className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDirectionInput('right')}
-                data-testid="snake-dpad-right"
-                aria-label="Steer snake right"
-                className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
-              >
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </button>
             </div>
-            <p className="text-[11px] text-paper-muted dark:text-graphite-muted text-center">
-              Swipe board, tap arrows, or press <kbd className="font-mono">WASD</kbd> / Arrows ·{' '}
-              <kbd className="font-mono">Space</kbd> / <kbd className="font-mono">P</kbd> to pause
-            </p>
-          </div>
+          </GamePlayArena>
         </section>
 
         <HowToPlayCard

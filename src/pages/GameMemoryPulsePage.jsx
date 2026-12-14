@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Eye, Film, Play, RotateCcw, Sparkles, Zap } from 'lucide-react';
+import { Eye, Film, Maximize2, Play, RotateCcw, Sparkles, Zap } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
+import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { unlockActionAds } from '../services/adsManager.js';
 import { trackEvent, trackGameCompleted, trackGameStarted, trackUsageAction } from '../services/analytics.js';
@@ -63,6 +65,13 @@ function persistBestLevel(level) {
 export function GameMemoryPulsePage() {
   const auth = useAuth();
   const rewarded = useRewardedShowcase();
+  const {
+    isFullscreen,
+    enterFullscreen,
+    exitFullscreen,
+    requestAutoFullscreen,
+    resetExitPreference,
+  } = useGameFullscreen(false);
 
   const [mode, setMode] = useState('zen'); // 'zen' | 'speed'
   const [phase, setPhase] = useState('idle'); // 'idle' | 'showing' | 'input' | 'gameover'
@@ -181,10 +190,12 @@ export function GameMemoryPulsePage() {
       setBoardShake(false);
       setLevelUpBurst({ tick: 0, points: 0 });
       runStartRef.current = Date.now();
+      resetExitPreference();
+      requestAutoFullscreen();
       trackGameStarted({ gameId: 'memory-pulse', mode: targetMode, restart: isRestart });
       playSequence(initialSeq, targetMode);
     },
-    [clearScheduledTimers, mode, phase, playSequence]
+    [clearScheduledTimers, mode, phase, playSequence, requestAutoFullscreen, resetExitPreference]
   );
 
   const handleModeSwitch = useCallback(
@@ -409,8 +420,6 @@ export function GameMemoryPulsePage() {
       localSessionStats={{ score, streak: level }}
     >
       <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
-        <CelebrationBurst trigger={burstTick} variant={burstVariant} />
-
         {/* Header + HUD */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-paper-border dark:border-graphite-border">
           <div>
@@ -514,6 +523,16 @@ export function GameMemoryPulsePage() {
 
             <button
               type="button"
+              onClick={enterFullscreen}
+              data-testid="memory-fullscreen-btn"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
+            >
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Full Screen</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => startNewRun(mode)}
               data-testid="pulse-start-btn"
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3.5 py-1.5 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
@@ -568,114 +587,163 @@ export function GameMemoryPulsePage() {
           </div>
         </div>
 
-        {/* 3x3 Musical Studio Pad Grid */}
-        <div className="mx-auto w-full max-w-[360px]">
-          <div
-            data-testid="pulse-pad-grid"
-            className={`grid grid-cols-3 gap-2.5 sm:gap-3 rounded-2xl p-1.5 transition-shadow ${
-              boardHalo ? 'ct-win-stage-glow ring-2 ring-emerald-500/45' : ''
-            } ${boardShake ? 'ct-loss-shake' : ''}`}
-          >
-            {PAD_COLORS.map((pad) => {
-              const isLit = activePad === pad.id;
-              const isMiss = missedPad === pad.id;
-              const isExpected = phase === 'gameover' && expectedPad === pad.id;
-              return (
-                <button
-                  key={pad.id}
-                  type="button"
-                  disabled={phase === 'showing' || phase === 'gameover'}
-                  onClick={() => handlePadTap(pad.id)}
-                  data-testid={`pulse-pad-${pad.id}`}
-                  aria-label={`${pad.name} pad ${pad.note}, key ${pad.keyHint}`}
-                  className={`relative overflow-hidden aspect-square rounded-2xl border-2 p-2.5 flex flex-col justify-between items-start text-left transition-all duration-150 disabled:cursor-default ${
-                    isLit
-                      ? `${pad.activeBg} border-white text-white scale-[0.97] shadow-lg`
-                      : isMiss
-                        ? 'bg-pigment-red/25 border-pigment-red text-paper-ink dark:text-graphite-ink'
-                        : isExpected
-                          ? `${pad.softBg} border-emerald-500 ring-2 ring-emerald-500/50 text-paper-ink dark:text-graphite-ink`
-                          : `${pad.softBg} ${pad.border} text-paper-ink dark:text-graphite-ink hover:brightness-105 active:scale-[0.97]`
-                  }`}
-                >
-                  {isLit && (
-                    <span
-                      key={`pulse-${pad.id}-${pulseTick}`}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-2xl border-2 border-white/80 sb-pad-pulse sb-ripple-ring"
-                    />
-                  )}
-                  <div className="relative z-10 w-full flex items-center justify-between">
-                    <span
-                      className={`h-2.5 w-2.5 rounded-full ${isLit ? 'bg-white' : ''}`}
-                      style={isLit ? undefined : { backgroundColor: pad.hex }}
-                      aria-hidden="true"
-                    />
-                    <kbd className="rounded border border-current/20 px-1.5 py-0.5 font-mono text-[10px] opacity-75">
-                      {pad.keyHint}
-                    </kbd>
-                  </div>
-                  <div className="relative z-10">
-                    <div className="font-display text-xs sm:text-sm font-medium leading-tight">
-                      {pad.name}
-                    </div>
-                    <div className="font-mono text-[10px] opacity-75">{pad.note}</div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Game Over Card */}
-        {phase === 'gameover' && (
-          <div
-            data-testid="pulse-gameover-card"
-            className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-4 flex flex-wrap items-center justify-between gap-3"
-          >
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-display text-base font-medium text-paper-ink dark:text-graphite-ink">
-                  {completedLevels > 0
-                    ? `Cleared ${completedLevels} ${completedLevels === 1 ? 'Level' : 'Levels'} (Missed Lvl ${level})`
-                    : 'Missed at Level 1 (0 completed)'}
-                </span>
-                {isNewBest && completedLevels > 0 && (
-                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                    New best
-                  </span>
-                )}
-              </div>
-              <p className="font-mono text-xs text-paper-muted dark:text-graphite-muted tabular-nums">
-                Score {score} · {PULSE_MODES[mode].label}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {!secondChanceUsed && (
+        {/* 3x3 Musical Studio Pad Grid inside Fullscreen Gameplay Arena */}
+        <GamePlayArena
+          active={isFullscreen}
+          title="Memory Pulse"
+          metrics={[
+            { label: 'Level', value: level },
+            { label: 'Score', value: score },
+            { label: 'Best lvl', value: bestLevel, accent: true },
+          ]}
+          headerActions={
+            <div className="flex items-center gap-1.5">
+              {phase === 'input' && (
                 <button
                   type="button"
-                  onClick={handleSecondChance}
-                  data-testid="pulse-second-chance-btn"
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition-colors"
+                  onClick={handlePeekReplay}
+                  data-testid="pulse-arena-peek-btn"
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300"
                 >
-                  <Film className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Second Chance</span>
+                  <Eye className="h-3 w-3" aria-hidden="true" />
+                  <span>Peek</span>
                 </button>
               )}
-
               <button
                 type="button"
                 onClick={() => startNewRun(mode)}
-                data-testid="pulse-play-again-btn"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
+                data-testid="pulse-arena-restart-btn"
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#2D6A4F] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#245740]"
               >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Play Again</span>
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                <span>Restart</span>
               </button>
             </div>
+          }
+          onExit={exitFullscreen}
+          controls={
+            <div className="space-y-2.5 w-full max-w-[480px] mx-auto">
+              {isFullscreen && (
+                <div className="text-center text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                  {statusMessage}
+                </div>
+              )}
+
+              {/* Game Over Card */}
+              {phase === 'gameover' && (
+                <div
+                  data-testid="pulse-gameover-card"
+                  className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-4 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-display text-base font-medium text-paper-ink dark:text-graphite-ink">
+                        {completedLevels > 0
+                          ? `Cleared ${completedLevels} ${completedLevels === 1 ? 'Level' : 'Levels'} (Missed Lvl ${level})`
+                          : 'Missed at Level 1 (0 completed)'}
+                      </span>
+                      {isNewBest && completedLevels > 0 && (
+                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                          New best
+                        </span>
+                      )}
+                    </div>
+                    <p className="font-mono text-xs text-paper-muted dark:text-graphite-muted tabular-nums">
+                      Score {score} · {PULSE_MODES[mode].label}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!secondChanceUsed && (
+                      <button
+                        type="button"
+                        onClick={handleSecondChance}
+                        data-testid="pulse-second-chance-btn"
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition-colors"
+                      >
+                        <Film className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Second Chance</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => startNewRun(mode)}
+                      data-testid="pulse-play-again-btn"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Play Again</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          }
+        >
+          <div
+            className={`relative sb-play-surface touch-none overscroll-none mx-auto ${
+              isFullscreen ? 'w-[min(90vw,58dvh)] max-w-[480px]' : 'w-full max-w-[360px]'
+            }`}
+          >
+            <CelebrationBurst trigger={burstTick} variant={burstVariant} />
+            <div
+              data-testid="pulse-pad-grid"
+              className={`grid grid-cols-3 gap-2.5 sm:gap-3 rounded-2xl p-1.5 transition-shadow ${
+                boardHalo ? 'ct-win-stage-glow ring-2 ring-emerald-500/45' : ''
+              } ${boardShake ? 'ct-loss-shake' : ''}`}
+            >
+              {PAD_COLORS.map((pad) => {
+                const isLit = activePad === pad.id;
+                const isMiss = missedPad === pad.id;
+                const isExpected = phase === 'gameover' && expectedPad === pad.id;
+                return (
+                  <button
+                    key={pad.id}
+                    type="button"
+                    disabled={phase === 'showing' || phase === 'gameover'}
+                    onClick={() => handlePadTap(pad.id)}
+                    data-testid={`pulse-pad-${pad.id}`}
+                    aria-label={`${pad.name} pad ${pad.note}, key ${pad.keyHint}`}
+                    className={`relative overflow-hidden aspect-square rounded-2xl border-2 p-2.5 flex flex-col justify-between items-start text-left transition-all duration-150 disabled:cursor-default ${
+                      isLit
+                        ? `${pad.activeBg} border-white text-white scale-[0.97] shadow-lg`
+                        : isMiss
+                          ? 'bg-pigment-red/25 border-pigment-red text-paper-ink dark:text-graphite-ink'
+                          : isExpected
+                            ? `${pad.softBg} border-emerald-500 ring-2 ring-emerald-500/50 text-paper-ink dark:text-graphite-ink`
+                            : `${pad.softBg} ${pad.border} text-paper-ink dark:text-graphite-ink hover:brightness-105 active:scale-[0.97]`
+                    }`}
+                  >
+                    {isLit && (
+                      <span
+                        key={`pulse-${pad.id}-${pulseTick}`}
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 rounded-2xl border-2 border-white/80 sb-pad-pulse sb-ripple-ring"
+                      />
+                    )}
+                    <div className="relative z-10 w-full flex items-center justify-between">
+                      <span
+                        className={`h-2.5 w-2.5 rounded-full ${isLit ? 'bg-white' : ''}`}
+                        style={isLit ? undefined : { backgroundColor: pad.hex }}
+                        aria-hidden="true"
+                      />
+                      <kbd className="rounded border border-current/20 px-1.5 py-0.5 font-mono text-[10px] opacity-75">
+                        {pad.keyHint}
+                      </kbd>
+                    </div>
+                    <div className="relative z-10">
+                      <div className="font-display text-xs sm:text-sm font-medium leading-tight">
+                        {pad.name}
+                      </div>
+                      <div className="font-mono text-[10px] opacity-75">{pad.note}</div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        )}
+        </GamePlayArena>
 
         <p className="text-[11px] text-paper-muted dark:text-graphite-muted text-center">
           Click pads or press keys <kbd className="font-mono">1–9</kbd> to echo the studio notes.

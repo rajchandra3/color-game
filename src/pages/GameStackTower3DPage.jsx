@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Layers, Leaf, Play, RotateCcw, Target, Trophy } from 'lucide-react';
+import { Layers, Leaf, Maximize2, Play, RotateCcw, Target, Trophy } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { useAuth } from '../hooks/useAuth.js';
+import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { StackTower3DScene, isWebGLAvailable } from '../scene/StackTower3DScene.js';
 import { unlockActionAds } from '../services/adsManager.js';
@@ -136,6 +138,7 @@ export function GameStackTower3DPage({
 }) {
   const auth = useAuth();
   const { isDark } = useTheme();
+  const { isFullscreen, enterFullscreen, exitFullscreen } = useGameFullscreen(false);
   const webglSupported = useMemo(
     () => (force2DFallback ? false : forceWebGL ? true : isWebGLAvailable()),
     [force2DFallback, forceWebGL]
@@ -265,20 +268,24 @@ export function GameStackTower3DPage({
     };
   }, [draw2DFallback, gameState.status, webglSupported]);
 
-  const startRun = useCallback((targetMode = stateRef.current.mode, isRestart = false) => {
-    playClickSound();
-    const fresh = {
-      ...createInitialStackState(targetMode, bestScoreRef.current),
-      status: 'playing',
-    };
-    stateRef.current = fresh;
-    setGameState(fresh);
-    setIsNewBest(false);
-    setStatusNotice('Tap the stage or press Space to drop each block.');
-    startedAtRef.current = Date.now();
-    gameOverRecordedRef.current = false;
-    trackGameStarted({ gameId: 'stack-tower-3d', mode: targetMode, restart: isRestart });
-  }, []);
+  const startRun = useCallback(
+    (targetMode = stateRef.current.mode, isRestart = false) => {
+      playClickSound();
+      const fresh = {
+        ...createInitialStackState(targetMode, bestScoreRef.current),
+        status: 'playing',
+      };
+      stateRef.current = fresh;
+      setGameState(fresh);
+      setIsNewBest(false);
+      setStatusNotice('Tap the stage or press Space to drop each block.');
+      startedAtRef.current = Date.now();
+      gameOverRecordedRef.current = false;
+      enterFullscreen();
+      trackGameStarted({ gameId: 'stack-tower-3d', mode: targetMode, restart: isRestart });
+    },
+    [enterFullscreen]
+  );
 
   const handleModeSwitch = useCallback((nextMode) => {
     if (nextMode === stateRef.current.mode && stateRef.current.status === 'ready') return;
@@ -532,23 +539,76 @@ export function GameStackTower3DPage({
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Restart</span>
               </button>
+
+              <button
+                type="button"
+                data-testid="stack-fullscreen-btn"
+                onClick={enterFullscreen}
+                aria-label="Enter Full Screen"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
+              >
+                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Full Screen</span>
+              </button>
             </div>
           </div>
 
-          {/* Interactive 3D / 2D Stage */}
-          <div
-            data-testid="stack-stage"
-            data-status={gameState.status}
-            data-mode={gameState.mode}
-            data-floor={gameState.floor}
-            onClick={() => {
-              if (gameState.status === 'playing') {
-                handleDropAction();
-              }
-            }}
-            style={{ touchAction: 'manipulation' }}
-            className="relative mx-auto w-full max-w-[560px] h-[340px] sm:h-[380px] rounded-2xl border border-paper-border dark:border-graphite-border overflow-hidden bg-paper-surface dark:bg-graphite-surface cursor-pointer select-none"
+          {/* Interactive 3D / 2D Stage wrapped in non-remounting GamePlayArena */}
+          <GamePlayArena
+            active={isFullscreen}
+            title="Stack Tower 3D"
+            metrics={[
+              { label: 'Floor', value: gameState.floor },
+              { label: 'Score', value: gameState.score },
+              { label: 'Streak', value: gameState.perfectStreak },
+              { label: 'Best', value: bestScore, accent: true },
+            ]}
+            headerActions={
+              <button
+                type="button"
+                data-testid="stack-arena-restart-btn"
+                onClick={() => startRun(gameState.mode, true)}
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 text-xs font-medium"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                <span>Restart</span>
+              </button>
+            }
+            controls={
+              isFullscreen ? (
+                <div className="mx-auto flex w-full max-w-[420px] items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="stack-arena-drop-btn"
+                    disabled={gameState.gameOver}
+                    onClick={handleDropAction}
+                    className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
+                  >
+                    <Play className="h-4 w-4" aria-hidden="true" />
+                    <span>{gameState.status === 'ready' ? 'Start Tower' : 'Drop Block'}</span>
+                  </button>
+                </div>
+              ) : null
+            }
+            onExit={exitFullscreen}
           >
+            <div
+              data-testid="stack-stage"
+              data-status={gameState.status}
+              data-mode={gameState.mode}
+              data-floor={gameState.floor}
+              onClick={() => {
+                if (gameState.status === 'playing') {
+                  handleDropAction();
+                }
+              }}
+              style={{ touchAction: 'none' }}
+              className={`relative mx-auto rounded-2xl border border-paper-border dark:border-graphite-border overflow-hidden bg-paper-surface dark:bg-graphite-surface cursor-pointer sb-play-surface touch-none overscroll-none ${
+                isFullscreen
+                  ? 'w-full h-full max-w-[1200px]'
+                  : 'w-full max-w-[560px] h-[340px] sm:h-[380px]'
+              }`}
+            >
             {webglSupported ? (
               <div
                 ref={stageHostRef}
@@ -626,7 +686,8 @@ export function GameStackTower3DPage({
                 </button>
               </div>
             )}
-          </div>
+            </div>
+          </GamePlayArena>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-paper-muted dark:text-graphite-muted">
             <span data-testid="stack-status-text" role="status" className="font-medium text-paper-ink dark:text-graphite-ink">

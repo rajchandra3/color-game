@@ -49,8 +49,14 @@ export function FocusArenaOverlay({
     enteredAtRef.current = Date.now();
     trackEvent('focus_mode_entered', { mode: activeMode });
 
-    const prevOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverscroll = document.documentElement.style.overscrollBehavior;
+    const prevBodyOverscroll = document.body.style.overscrollBehavior;
+    document.documentElement.style.overflow = 'hidden';
     document.body.style.overflow = 'hidden';
+    document.documentElement.style.overscrollBehavior = 'none';
+    document.body.style.overscrollBehavior = 'none';
 
     const el = containerRef.current;
     if (el && typeof el.requestFullscreen === 'function' && !document.fullscreenElement) {
@@ -66,7 +72,10 @@ export function FocusArenaOverlay({
     window.addEventListener('keydown', onKeyDown);
 
     return () => {
-      document.body.style.overflow = prevOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overscrollBehavior = prevHtmlOverscroll;
+      document.body.style.overscrollBehavior = prevBodyOverscroll;
       window.removeEventListener('keydown', onKeyDown);
       if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
         document.exitFullscreen().catch(() => {});
@@ -86,7 +95,7 @@ export function FocusArenaOverlay({
       data-testid="focus-arena-overlay"
       role="region"
       aria-label="Full-screen Focus Arena"
-      className="fixed inset-0 z-[60] flex flex-col h-dvh w-screen bg-paper-bg text-paper-ink dark:bg-graphite-bg dark:text-graphite-ink overflow-hidden"
+      className="fixed inset-0 z-[60] flex flex-col h-dvh w-screen bg-paper-bg text-paper-ink dark:bg-graphite-bg dark:text-graphite-ink overflow-hidden overscroll-none"
     >
       {/* Compact 2-Row Mobile / Single-Row Desktop HUD */}
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/90 dark:bg-graphite-surface/90 backdrop-blur px-2.5 py-2 sm:px-5">
@@ -239,8 +248,8 @@ export function FocusArenaOverlay({
       </header>
 
       {/* Full-bleed responsive stage */}
-      <main className="flex-1 min-h-0 flex flex-col p-3 sm:p-5 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-[1100px] flex-1 min-h-0 flex-col justify-between gap-3">
+      <main className="flex-1 min-h-0 flex flex-col p-3 sm:p-5 overflow-y-auto overscroll-none">
+        <div className="mx-auto flex w-full max-w-[1100px] flex-1 min-h-0 flex-col justify-between gap-3 touch-none">
           {children}
           {bottomBar && (
             <div className="shrink-0 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur px-4 py-3">

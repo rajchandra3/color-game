@@ -214,7 +214,7 @@ export function AppShell({
   const isMoreActive = MORE_NAV_KEYS.has(routeKey);
 
   useEffect(() => {
-    initAnalytics({ contentGroup, appVersion: '5.0.0', gameId });
+    initAnalytics({ contentGroup, appVersion: '5.1.0', gameId });
     initH5AdsPlacement();
     initAds({ trigger: 'boot' });
     const stopMilestones = startSessionMilestones();
@@ -661,7 +661,7 @@ export function AppShell({
             <a href="/leaderboard/" className="hover:underline">Leaderboard</a>
             <a href="/how-to-play/" className="hover:underline">How to Play</a>
             <a href="/llms.txt" className="hover:underline">llms.txt</a>
-            <span>v5.0.0</span>
+            <span>v5.1.0</span>
           </div>
         </div>
       </footer>

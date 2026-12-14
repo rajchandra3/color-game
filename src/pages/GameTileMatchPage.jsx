@@ -9,6 +9,7 @@ import {
   Gem,
   Grid2x2,
   Leaf,
+  Maximize2,
   Moon,
   Music,
   RotateCcw,
@@ -21,9 +22,11 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
+import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { unlockActionAds } from '../services/adsManager.js';
 import {
@@ -80,6 +83,13 @@ function formatDuration(totalSec) {
 export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null }) {
   const auth = useAuth();
   const rewarded = useRewardedShowcase();
+  const {
+    isFullscreen,
+    enterFullscreen,
+    exitFullscreen,
+    requestAutoFullscreen,
+    resetExitPreference,
+  } = useGameFullscreen(false);
 
   const [mode, setMode] = useState(() => getTileMatchMode(initialMode).key);
   const [cards, setCards] = useState(() =>
@@ -178,6 +188,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
   const handleRestart = () => {
     playClickSound();
     const wasActive = hasStarted || won;
+    resetExitPreference();
     startNewBoard(mode);
     if (wasActive) {
       trackGameStarted({ gameId: 'tile-match', mode, restart: true });
@@ -190,6 +201,8 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
 
     const targetCard = cards.find((c) => c.id === cardId);
     if (!targetCard || targetCard.matched) return;
+
+    requestAutoFullscreen();
 
     if (!hasStarted) {
       setHasStarted(true);
@@ -414,181 +427,222 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
             </div>
           </div>
 
-          {/* 3D Perspective Card Grid */}
-          <div
-            data-testid="tile-match-grid"
-            className={`grid ${modeConfig.gridClass} gap-2 sm:gap-3`}
-          >
-            {cards.map((card, idx) => {
-              const isSelected = selectedIds.includes(card.id);
-              const isRevealed = card.matched || isSelected || peekActive;
-              const isMismatch = mismatchIds.includes(card.id);
-              const isJustMatched = justMatchedIds.includes(card.id);
-              const IconComp = ICON_COMPONENTS[card.icon] || Sparkles;
-
-              return (
-                <button
-                  key={card.id}
-                  type="button"
-                  data-testid={`tile-match-card-${idx}`}
-                  data-pair-key={card.pairKey}
-                  data-revealed={isRevealed ? 'true' : 'false'}
-                  disabled={card.matched}
-                  onClick={() => handleCardClick(card.id)}
-                  aria-label={
-                    isRevealed
-                      ? `${card.label} tile${card.matched ? ', matched' : ''}`
-                      : `Tile ${idx + 1}, face down`
-                  }
-                  aria-pressed={isRevealed}
-                  className={`sb-3d-scene group relative block min-h-[76px] sm:min-h-[92px] w-full rounded-2xl select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                    isMismatch ? 'ct-loss-shake' : isJustMatched ? 'sb-merge-spring' : ''
-                  }`}
-                >
-                  <span
-                    className={`sb-3d-card block relative h-full w-full min-h-[76px] sm:min-h-[92px] ${
-                      isRevealed ? 'is-flipped' : ''
-                    }`}
-                  >
-                    {/* Face-down Front */}
-                    <span
-                      aria-hidden={isRevealed ? 'true' : undefined}
-                      className="sb-3d-face flex flex-col items-center justify-center rounded-2xl border-2 border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface group-hover:border-paper-ink/40 dark:group-hover:border-graphite-ink/40 transition-colors"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="grid grid-cols-2 gap-1.5 opacity-45 group-hover:opacity-75 transition-opacity"
-                      >
-                        <span className="h-2 w-2 rounded-sm bg-paper-muted dark:bg-graphite-muted" />
-                        <span className="h-2 w-2 rounded-sm bg-paper-muted dark:bg-graphite-muted" />
-                        <span className="h-2 w-2 rounded-sm bg-paper-muted dark:bg-graphite-muted" />
-                        <span className="h-2 w-2 rounded-sm bg-paper-muted dark:bg-graphite-muted" />
-                      </span>
-                    </span>
-
-                    {/* Revealed Symbol Face */}
-                    <span
-                      aria-hidden={!isRevealed ? 'true' : undefined}
-                      style={{
-                        backgroundColor: card.bgTint,
-                        borderColor: isMismatch
-                          ? '#E5484D'
-                          : card.matched
-                            ? card.color
-                            : undefined,
-                      }}
-                      className={`sb-3d-face sb-3d-face-back flex flex-col items-center justify-center gap-1.5 rounded-2xl border-2 px-2 py-2.5 text-center ${
-                        isMismatch
-                          ? 'ring-2 ring-pigment-red/35 shadow-sm'
-                          : card.matched
-                            ? 'opacity-95 shadow-sm'
-                            : 'border-paper-ink/40 dark:border-graphite-ink/40 shadow-md'
-                      }`}
-                    >
-                      <IconComp
-                        className="h-7 w-7 sm:h-8 sm:w-8 shrink-0"
-                        style={{ color: card.color }}
-                        aria-hidden="true"
-                      />
-                      <span className="font-mono text-[11px] font-medium text-paper-ink dark:text-graphite-ink">
-                        {card.label}
-                      </span>
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Win Celebration Card */}
-          {won && (
-            <div
-              data-testid="tile-match-win-card"
-              role="status"
-              className="sb-tile-pop rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 space-y-3"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="font-display text-base sm:text-lg font-medium text-emerald-700 dark:text-emerald-300">
-                      Board cleared
-                    </span>
-                    {isNewBest && (
-                      <span
-                        data-testid="tile-match-new-best"
-                        className="rounded-full bg-amber-600 px-2 py-0.5 font-mono text-[11px] font-medium text-white"
-                      >
-                        New best
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                    {finalScore} pts · {moves} moves · {formatDuration(elapsedSec)} · {comboMax}x max combo · +15 XP
-                  </p>
-                </div>
-
-                <div
-                  data-testid="tile-match-stars"
-                  aria-label={`${stars} out of 3 stars`}
-                  className="flex items-center gap-1"
-                >
-                  {[1, 2, 3].map((idx) => (
-                    <Star
-                      key={idx}
-                      className={`h-5 w-5 ${
-                        idx <= stars
-                          ? 'fill-amber-400 text-amber-500'
-                          : 'text-paper-border dark:text-graphite-border'
-                      }`}
-                      aria-hidden="true"
-                    />
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  data-testid="tile-match-play-again-btn"
-                  onClick={handleRestart}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 transition-colors"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Play Again</span>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Action Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-paper-border dark:border-graphite-border">
-            <div className="flex flex-wrap items-center gap-2">
+          {/* 3D Perspective Card Grid + Win Celebration inside GamePlayArena */}
+          <GamePlayArena
+            active={isFullscreen}
+            title="Tile Match"
+            metrics={[
+              { label: 'Pairs', value: `${matchedPairs}/${modeConfig.pairs}` },
+              { label: 'Moves', value: moves },
+              { label: 'Combo', value: `${combo}x`, accent: combo >= 2 },
+              { label: 'Time', value: formatDuration(elapsedSec) },
+              ...(bestScore > 0 ? [{ label: 'Best', value: bestScore }] : []),
+            ]}
+            headerActions={
               <button
                 type="button"
-                data-testid="tile-match-peek-btn"
-                onClick={handlePeek}
-                disabled={won || peekActive || peekUsed}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed hover:bg-amber-500/15 transition-colors"
-              >
-                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{peekActive ? 'Peeking…' : peekUsed ? 'Peek Used' : '2s Peek (Reward)'}</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="tile-match-restart-btn"
                 onClick={handleRestart}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-medium"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>New Board</span>
+                <span>New board</span>
               </button>
-            </div>
+            }
+            onExit={exitFullscreen}
+            controls={
+              <div
+                className={`flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-paper-border dark:border-graphite-border ${
+                  isFullscreen ? 'mx-auto w-full max-w-[680px]' : ''
+                }`}
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="tile-match-peek-btn"
+                    onClick={handlePeek}
+                    disabled={won || peekActive || peekUsed}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed hover:bg-amber-500/15 transition-colors"
+                  >
+                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{peekActive ? 'Peeking…' : peekUsed ? 'Peek Used' : '2s Peek (Reward)'}</span>
+                  </button>
 
-            <span className="text-xs text-paper-muted dark:text-graphite-muted">
-              Match pairs back-to-back to stack your combo multiplier
-            </span>
-          </div>
+                  {!isFullscreen && (
+                    <button
+                      type="button"
+                      data-testid="tile-match-fullscreen-btn"
+                      onClick={enterFullscreen}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+                    >
+                      <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Full screen</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    data-testid="tile-match-restart-btn"
+                    onClick={handleRestart}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>New Board</span>
+                  </button>
+                </div>
+
+                <span className="text-xs text-paper-muted dark:text-graphite-muted">
+                  Match pairs back-to-back to stack your combo multiplier
+                </span>
+              </div>
+            }
+          >
+            <div className={isFullscreen ? 'w-full max-w-[680px] mx-auto space-y-3' : 'w-full space-y-4'}>
+              <div
+                data-testid="tile-match-grid"
+                className={`sb-play-surface touch-none overscroll-none grid ${modeConfig.gridClass} gap-2 sm:gap-3`}
+              >
+                {cards.map((card, idx) => {
+                  const isSelected = selectedIds.includes(card.id);
+                  const isRevealed = card.matched || isSelected || peekActive;
+                  const isMismatch = mismatchIds.includes(card.id);
+                  const isJustMatched = justMatchedIds.includes(card.id);
+                  const IconComp = ICON_COMPONENTS[card.icon] || Sparkles;
+
+                  return (
+                    <button
+                      key={card.id}
+                      type="button"
+                      data-testid={`tile-match-card-${idx}`}
+                      data-pair-key={card.pairKey}
+                      data-revealed={isRevealed ? 'true' : 'false'}
+                      disabled={card.matched}
+                      onClick={() => handleCardClick(card.id)}
+                      aria-label={
+                        isRevealed
+                          ? `${card.label} tile${card.matched ? ', matched' : ''}`
+                          : `Tile ${idx + 1}, face down`
+                      }
+                      aria-pressed={isRevealed}
+                      className={`sb-3d-scene group relative block min-h-[76px] sm:min-h-[92px] w-full rounded-2xl select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                        isMismatch ? 'ct-loss-shake' : isJustMatched ? 'sb-merge-spring' : ''
+                      }`}
+                    >
+                      <span
+                        className={`sb-3d-card block relative h-full w-full min-h-[76px] sm:min-h-[92px] ${
+                          isRevealed ? 'is-flipped' : ''
+                        }`}
+                      >
+                        {/* Face-down Front */}
+                        <span
+                          aria-hidden={isRevealed ? 'true' : undefined}
+                          className="sb-3d-face flex flex-col items-center justify-center rounded-2xl border-2 border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface group-hover:border-paper-ink/40 dark:group-hover:border-graphite-ink/40 transition-colors"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="grid grid-cols-2 gap-1.5 opacity-45 group-hover:opacity-75 transition-opacity"
+                          >
+                            <span className="h-2 w-2 rounded-sm bg-paper-muted dark:bg-graphite-muted" />
+                            <span className="h-2 w-2 rounded-sm bg-paper-muted dark:bg-graphite-muted" />
+                            <span className="h-2 w-2 rounded-sm bg-paper-muted dark:bg-graphite-muted" />
+                            <span className="h-2 w-2 rounded-sm bg-paper-muted dark:bg-graphite-muted" />
+                          </span>
+                        </span>
+
+                        {/* Revealed Symbol Face */}
+                        <span
+                          aria-hidden={!isRevealed ? 'true' : undefined}
+                          style={{
+                            backgroundColor: card.bgTint,
+                            borderColor: isMismatch
+                              ? '#E5484D'
+                              : card.matched
+                                ? card.color
+                                : undefined,
+                          }}
+                          className={`sb-3d-face sb-3d-face-back flex flex-col items-center justify-center gap-1.5 rounded-2xl border-2 px-2 py-2.5 text-center ${
+                            isMismatch
+                              ? 'ring-2 ring-pigment-red/35 shadow-sm'
+                              : card.matched
+                                ? 'opacity-95 shadow-sm'
+                                : 'border-paper-ink/40 dark:border-graphite-ink/40 shadow-md'
+                          }`}
+                        >
+                          <IconComp
+                            className="h-7 w-7 sm:h-8 sm:w-8 shrink-0"
+                            style={{ color: card.color }}
+                            aria-hidden="true"
+                          />
+                          <span className="font-mono text-[11px] font-medium text-paper-ink dark:text-graphite-ink">
+                            {card.label}
+                          </span>
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Win Celebration Card */}
+              {won && (
+                <div
+                  data-testid="tile-match-win-card"
+                  role="status"
+                  className="sb-tile-pop rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className="font-display text-base sm:text-lg font-medium text-emerald-700 dark:text-emerald-300">
+                          Board cleared
+                        </span>
+                        {isNewBest && (
+                          <span
+                            data-testid="tile-match-new-best"
+                            className="rounded-full bg-amber-600 px-2 py-0.5 font-mono text-[11px] font-medium text-white"
+                          >
+                            New best
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-paper-muted dark:text-graphite-muted">
+                        {finalScore} pts · {moves} moves · {formatDuration(elapsedSec)} · {comboMax}x max combo · +15 XP
+                      </p>
+                    </div>
+
+                    <div
+                      data-testid="tile-match-stars"
+                      aria-label={`${stars} out of 3 stars`}
+                      className="flex items-center gap-1"
+                    >
+                      {[1, 2, 3].map((idx) => (
+                        <Star
+                          key={idx}
+                          className={`h-5 w-5 ${
+                            idx <= stars
+                              ? 'fill-amber-400 text-amber-500'
+                              : 'text-paper-border dark:text-graphite-border'
+                          }`}
+                          aria-hidden="true"
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      data-testid="tile-match-play-again-btn"
+                      onClick={handleRestart}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 transition-colors"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Play Again</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </GamePlayArena>
         </section>
 
         {/* How to play */}

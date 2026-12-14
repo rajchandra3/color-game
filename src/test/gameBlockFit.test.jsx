@@ -131,7 +131,15 @@ describe('GameBlockFitPage', () => {
 
     render(<GameBlockFitPage />);
     expect(screen.getByTestId('block-fit-grid')).toBeInTheDocument();
+    expect(screen.getByTestId('block-fit-grid')).toHaveClass('sb-play-surface', 'touch-none', 'overscroll-none');
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('tray-piece-0')).toHaveAttribute('aria-pressed', 'true');
+
+    // Explicit Full screen button + Exit keeps preference until New Run
+    fireEvent.click(screen.getByTestId('block-fit-fullscreen-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
 
     // Hover out of bounds -> invalid preview, click -> shake + notice
     const edgeCell = screen.getByTestId('block-fit-cell-0-7');
@@ -183,8 +191,9 @@ describe('GameBlockFitPage', () => {
     });
     vi.useRealTimers();
 
-    // New Run resets board and score
+    // New Run resets board, score, and auto-enters fullscreen
     fireEvent.click(screen.getByTestId('new-run-block-fit-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     expect(screen.getByTestId('score-block-fit-badge')).toHaveTextContent('0');
     expect(screen.getByTestId('lines-block-fit-badge')).toHaveTextContent('0');
   });

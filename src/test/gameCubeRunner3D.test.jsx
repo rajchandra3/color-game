@@ -240,10 +240,18 @@ describe('GameCubeRunner3DPage interactive flows', () => {
     expect(screen.getByTestId('cube-runner-2d-canvas')).toBeInTheDocument();
     expect(screen.getByTestId('cube-ready-overlay')).toBeInTheDocument();
 
-    // Start Run
+    // Start Run auto-enters fullscreen arena with scroll-locked stage
     fireEvent.click(screen.getByTestId('cube-start-btn'));
     expect(startSpy).toHaveBeenCalledWith(expect.objectContaining({ gameId: 'cube-runner-3d', mode: 'zen' }));
     expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'playing');
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('cube-runner-stage')).toHaveClass('sb-play-surface', 'touch-none', 'overscroll-none');
+
+    // Exit fullscreen and verify Full Screen button re-enters
+    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    fireEvent.click(screen.getByTestId('cube-fullscreen-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
 
     // Step frames to collect prism at z=-0.6 and hit pillar at z=-1.8
     for (let i = 0; i < 12; i += 1) {

@@ -109,6 +109,7 @@ export function DailyPage() {
   const [burstTick, setBurstTick] = useState(0);
   const [burstVariant, setBurstVariant] = useState('win');
   const dailyCompletionRecordedRef = useRef(false);
+  const userExitedFocusRef = useRef(false);
 
   useEffect(() => {
     const onVaultChange = (e) => {
@@ -213,7 +214,11 @@ export function DailyPage() {
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
       if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
-        setFocusMode((p) => !p);
+        setFocusMode((p) => {
+          const next = !p;
+          userExitedFocusRef.current = !next;
+          return next;
+        });
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -225,6 +230,9 @@ export function DailyPage() {
   const handleSelectTile = async (tileId) => {
     if (!round || roundResult || submitting) return;
     if (eliminatedIds.includes(tileId) || revealedMisses[tileId]) return;
+    if (!userExitedFocusRef.current && !focusMode) {
+      setFocusMode(true);
+    }
     const tileIdx = (round.tiles || []).findIndex((t) => t.id === tileId);
     setSubmitting(true);
     setSelectedTileId(tileId);
@@ -435,7 +443,12 @@ export function DailyPage() {
   };
 
   useEffect(() => {
-    const onToggleFocus = () => setFocusMode((p) => !p);
+    const onToggleFocus = () =>
+      setFocusMode((p) => {
+        const next = !p;
+        userExitedFocusRef.current = !next;
+        return next;
+      });
     const onToggleView = () => {
       setViewMode((prev) => {
         const next = prev === '3d' ? '2d' : '3d';
@@ -509,7 +522,15 @@ export function DailyPage() {
       : 'idle';
 
   const renderStage = (isFocus) => (
-    <div className="relative space-y-3">
+    <div className="relative space-y-3 sb-play-surface touch-none overscroll-none">
+      {isFocus && round && (
+        <div className="flex items-center justify-between text-xs text-paper-muted dark:text-graphite-muted">
+          <span>
+            Puzzle {activeIndex + 1} of 5 · <strong className="capitalize font-semibold text-paper-ink dark:text-graphite-ink">{round.difficulty}</strong>
+          </span>
+          {notice && <span className="text-amber-600 dark:text-amber-400">{notice}</span>}
+        </div>
+      )}
       {popupBanner && (
         <div
           key={popupBanner.id}
@@ -676,7 +697,10 @@ export function DailyPage() {
             {round && (
               <button
                 type="button"
-                onClick={() => setFocusMode(true)}
+                onClick={() => {
+                  userExitedFocusRef.current = false;
+                  setFocusMode(true);
+                }}
                 data-testid="focus-mode-btn"
                 className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
               >
@@ -863,10 +887,13 @@ export function DailyPage() {
         hintUsed={hintUsed}
         canHint={!roundResult}
         onHint={() => handleHint('free')}
-        onExit={() => setFocusMode(false)}
+        onExit={() => {
+          userExitedFocusRef.current = true;
+          setFocusMode(false);
+        }}
         bottomBar={renderFooterActions()}
       >
-        <div {...swipeNextHandlers} className="flex-1 min-h-0 flex flex-col">
+        <div {...swipeNextHandlers} className="flex-1 min-h-0 flex flex-col touch-none overscroll-none">
           {round && renderStage(true)}
         </div>
       </FocusArenaOverlay>

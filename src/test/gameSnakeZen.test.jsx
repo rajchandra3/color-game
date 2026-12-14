@@ -477,4 +477,40 @@ describe('GameSnakeZenPage interactive flows', () => {
     });
     expect(screen.getByTestId('snake-gameover-overlay')).toHaveTextContent('Board cleared');
   });
+
+  it('auto-enters fullscreen on start and D-pad, preserves canvas node across toggles, and supports arena controls + Escape exit', async () => {
+    await act(async () => {
+      render(<GameSnakeZenPage initialMode="zen" />);
+    });
+
+    const arena = screen.getByTestId('game-play-arena');
+    const stage = screen.getByTestId('snake-stage');
+    const canvasBefore = screen.getByTestId('snake-canvas');
+
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(stage).toHaveClass('sb-play-surface', 'touch-none', 'overscroll-none');
+
+    // D-pad input from ready auto-starts AND auto-enters fullscreen
+    fireEvent.click(screen.getByTestId('snake-dpad-up'));
+    expect(stage).toHaveAttribute('data-status', 'playing');
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('snake-canvas')).toBe(canvasBefore);
+
+    // Arena Pause & Restart buttons work in fullscreen
+    fireEvent.click(screen.getByTestId('snake-arena-pause-btn'));
+    expect(stage).toHaveAttribute('data-status', 'paused');
+    fireEvent.click(screen.getByTestId('snake-arena-restart-btn'));
+    expect(stage).toHaveAttribute('data-status', 'playing');
+
+    // Escape key exits fullscreen while preserving canvas node
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByTestId('snake-canvas')).toBe(canvasBefore);
+
+    // Manual Fullscreen button enters fullscreen, arena-exit-btn exits
+    fireEvent.click(screen.getByTestId('snake-fullscreen-btn'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+  });
 });

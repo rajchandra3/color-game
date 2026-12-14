@@ -154,6 +154,7 @@ export function ClassicPage() {
   const autoNextTimerRef = useRef(null);
   const roundStartedAtRef = useRef(Date.now());
   const roundsSinceBreakRef = useRef(0);
+  const userExitedFocusRef = useRef(false);
   const [coachVisible, setCoachVisible] = useState(() => !hasSeenOnboarding());
   const [coachRound, setCoachRound] = useState(1);
 
@@ -284,6 +285,7 @@ export function ClassicPage() {
   const handleToggleFocus = useCallback(() => {
     setFocusMode((prev) => {
       const next = !prev;
+      userExitedFocusRef.current = !next;
       if (next) {
         trackCgpaFunnelEngaged({ trigger: 'focus_mode' });
       }
@@ -378,6 +380,9 @@ export function ClassicPage() {
       if (eliminatedIds.includes(tileId) || revealedMisses[tileId]) return;
 
       const tileIdx = (round.tiles || []).findIndex((t) => t.id === tileId);
+      if (!coachVisible && !userExitedFocusRef.current && !focusMode) {
+        setFocusMode(true);
+      }
       setSubmitting(true);
       setSelectedTileId(tileId);
       triggerTilePress(tileId, Math.max(0, tileIdx));
@@ -540,7 +545,7 @@ export function ClassicPage() {
         setSubmitting(false);
       }
     },
-    [round, result, submitting, loading, eliminatedIds, revealedMisses, streak, bestScore, roundsCompleted, vault.shields, reviveUsedForRound, prefetchNextRound, startRound]
+    [round, result, submitting, loading, eliminatedIds, revealedMisses, streak, bestScore, roundsCompleted, vault.shields, reviveUsedForRound, prefetchNextRound, startRound, coachVisible, focusMode]
   );
 
   const handleHint = useCallback(
@@ -718,8 +723,22 @@ export function ClassicPage() {
       : 'idle';
 
   const renderStageContent = (isFocus) => (
-    <div className={isFocus ? 'relative flex flex-1 flex-col min-h-0 gap-3' : 'relative space-y-4'}>
+    <div
+      className={
+        isFocus
+          ? 'relative flex flex-1 flex-col min-h-0 gap-3 sb-play-surface touch-none overscroll-none'
+          : 'relative space-y-4 sb-play-surface touch-none overscroll-none'
+      }
+    >
       <CelebrationBurst trigger={burstTick} variant={burstVariant} />
+      {isFocus && statusNotice && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-700 dark:text-amber-300"
+        >
+          {statusNotice}
+        </div>
+      )}
       {popupBanner && (
         <div
           key={popupBanner.id}
@@ -1227,10 +1246,13 @@ export function ClassicPage() {
         hintUsed={hintUsed}
         canHint={!result}
         onHint={() => handleHint('free')}
-        onExit={() => setFocusMode(false)}
+        onExit={() => {
+          userExitedFocusRef.current = true;
+          setFocusMode(false);
+        }}
         bottomBar={renderActionFooter()}
       >
-        <div {...swipeNextHandlers} className="flex-1 min-h-0 flex flex-col">
+        <div {...swipeNextHandlers} className="flex-1 min-h-0 flex flex-col touch-none overscroll-none">
           {round && renderStageContent(true)}
         </div>
       </FocusArenaOverlay>

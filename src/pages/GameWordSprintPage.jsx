@@ -6,6 +6,7 @@ import {
   Film,
   Flame,
   Gamepad2,
+  Maximize2,
   RotateCcw,
   Share2,
   Trophy,
@@ -13,9 +14,11 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
+import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { unlockActionAds } from '../services/adsManager.js';
 import { trackGameCompleted, trackGameStarted, trackUsageAction } from '../services/analytics.js';
@@ -142,6 +145,13 @@ export function GameWordSprintPage({
 }) {
   const auth = useAuth();
   const rewarded = useRewardedShowcase();
+  const {
+    isFullscreen,
+    enterFullscreen,
+    exitFullscreen,
+    requestAutoFullscreen,
+    resetExitPreference,
+  } = useGameFullscreen(false);
 
   const dateKey = dateKeyOverride || getIstDateKey();
   const dayNumber = useMemo(() => getDayNumber(dateKey), [dateKey]);
@@ -232,10 +242,11 @@ export function GameWordSprintPage({
       setShakeRow(-1);
       setStatusNotice('');
       setCopiedShare(false);
+      resetExitPreference();
       startedAtRef.current = Date.now();
       trackGameStarted({ gameId: 'word-sprint', mode: nextMode, restart: true });
     },
-    [dailyTarget, initialTargetWord, targetWord]
+    [dailyTarget, initialTargetWord, resetExitPreference, targetWord]
   );
 
   const handleModeSwitch = useCallback(
@@ -273,10 +284,11 @@ export function GameWordSprintPage({
       const upper = String(letter || '').toUpperCase();
       if (!/^[A-Z]$/.test(upper)) return;
       playKeyTapSound();
+      requestAutoFullscreen();
       setCurrentGuess((prev) => (prev.length < WORD_LENGTH ? `${prev}${upper}` : prev));
       setStatusNotice('');
     },
-    [currentGuess.length, status]
+    [currentGuess.length, requestAutoFullscreen, status]
   );
 
   const handleBackspace = useCallback(() => {
@@ -615,15 +627,109 @@ export function GameWordSprintPage({
                   <span>New Word</span>
                 </button>
               )}
+
+              <button
+                type="button"
+                data-testid="word-fullscreen-btn"
+                aria-label="Enter fullscreen"
+                onClick={enterFullscreen}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
+              >
+                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Fullscreen</span>
+              </button>
             </div>
           </div>
 
+          <GamePlayArena
+            active={isFullscreen}
+            title={mode === 'daily' ? `Word Sprint · Daily #${dayNumber}` : 'Word Sprint · Endless Chill'}
+            metrics={[
+              { label: 'Guess', value: `${rows.length}/${MAX_ATTEMPTS}`, accent: true },
+              { label: 'Streak', value: streak },
+              { label: 'Best', value: bestScore > 0 ? `${bestScore} pts` : '—' },
+            ]}
+            headerActions={
+              isFullscreen ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="word-arena-hint-btn"
+                    disabled={status !== 'playing' || hintUsed}
+                    onClick={handleRevealHint}
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed"
+                  >
+                    <Film className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{hintUsed ? 'Revealed' : 'Hint'}</span>
+                  </button>
+                  {mode === 'endless' && (
+                    <button
+                      type="button"
+                      data-testid="word-arena-new-btn"
+                      onClick={() => {
+                        playClickSound();
+                        startEndlessWord('endless', targetWord);
+                      }}
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-semibold"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>New Word</span>
+                    </button>
+                  )}
+                </div>
+              ) : null
+            }
+            onExit={exitFullscreen}
+            controls={
+              <div
+                data-testid="word-sprint-keyboard"
+                aria-label="On-screen QWERTY keyboard"
+                className="sb-play-surface mx-auto w-full max-w-[490px] space-y-1.5 pt-1 select-none"
+              >
+                {KEYBOARD_ROWS.map((rowKeys, rowIdx) => (
+                  <div key={rowIdx} className="flex items-center justify-center gap-1 sm:gap-1.5">
+                    {rowKeys.map((key) => {
+                      const isWide = key === 'ENTER' || key === 'BACKSPACE';
+                      const state = keyStates[key] || 'unused';
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          data-testid={`word-key-${key}`}
+                          data-state={isWide ? 'action' : state}
+                          aria-label={key === 'BACKSPACE' ? 'Backspace' : key === 'ENTER' ? 'Submit guess' : key}
+                          onClick={() => {
+                            if (key === 'ENTER') handleSubmitGuess();
+                            else if (key === 'BACKSPACE') handleBackspace();
+                            else handleTypeLetter(key);
+                          }}
+                          className={`inline-flex h-11 sm:h-12 items-center justify-center rounded-xl border font-display text-xs sm:text-sm font-medium transition-colors active:scale-95 ${
+                            isWide ? 'px-2.5 sm:px-3.5 min-w-[54px] sm:min-w-[64px]' : 'flex-1 max-w-[44px]'
+                          } ${isWide ? 'bg-paper-surface dark:bg-graphite-surface border-paper-border dark:border-graphite-border text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40' : getKeyClasses(state)}`}
+                        >
+                          {key === 'BACKSPACE' ? (
+                            <Delete className="h-4 w-4" aria-hidden="true" />
+                          ) : key === 'ENTER' ? (
+                            'ENTER'
+                          ) : (
+                            key
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            }
+          >
           {/* 6x5 Word Grid */}
           <div
             data-testid="word-sprint-board"
             role="grid"
             aria-label="Word Sprint 6 by 5 letter board"
-            className="mx-auto w-full max-w-[330px] space-y-2 select-none"
+            className={`mx-auto space-y-2 select-none ${
+              isFullscreen ? 'w-[min(90vw,360px)]' : 'w-full max-w-[330px]'
+            }`}
           >
             {Array.from({ length: MAX_ATTEMPTS }, (_, r) => {
               const submitted = rows[r];
@@ -761,47 +867,7 @@ export function GameWordSprintPage({
               </div>
             </div>
           )}
-
-          {/* On-Screen QWERTY Keyboard */}
-          <div
-            data-testid="word-sprint-keyboard"
-            aria-label="On-screen QWERTY keyboard"
-            className="mx-auto w-full max-w-[490px] space-y-1.5 pt-1 select-none"
-          >
-            {KEYBOARD_ROWS.map((rowKeys, rowIdx) => (
-              <div key={rowIdx} className="flex items-center justify-center gap-1 sm:gap-1.5">
-                {rowKeys.map((key) => {
-                  const isWide = key === 'ENTER' || key === 'BACKSPACE';
-                  const state = keyStates[key] || 'unused';
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      data-testid={`word-key-${key}`}
-                      data-state={isWide ? 'action' : state}
-                      aria-label={key === 'BACKSPACE' ? 'Backspace' : key === 'ENTER' ? 'Submit guess' : key}
-                      onClick={() => {
-                        if (key === 'ENTER') handleSubmitGuess();
-                        else if (key === 'BACKSPACE') handleBackspace();
-                        else handleTypeLetter(key);
-                      }}
-                      className={`inline-flex h-11 sm:h-12 items-center justify-center rounded-xl border font-display text-xs sm:text-sm font-medium transition-colors active:scale-95 ${
-                        isWide ? 'px-2.5 sm:px-3.5 min-w-[54px] sm:min-w-[64px]' : 'flex-1 max-w-[44px]'
-                      } ${isWide ? 'bg-paper-surface dark:bg-graphite-surface border-paper-border dark:border-graphite-border text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40' : getKeyClasses(state)}`}
-                    >
-                      {key === 'BACKSPACE' ? (
-                        <Delete className="h-4 w-4" aria-hidden="true" />
-                      ) : key === 'ENTER' ? (
-                        'ENTER'
-                      ) : (
-                        key
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
+          </GamePlayArena>
         </section>
 
         <HowToPlayCard

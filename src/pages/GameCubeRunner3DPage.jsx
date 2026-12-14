@@ -6,6 +6,7 @@ import {
   Box,
   Compass,
   Gem,
+  Maximize2,
   Pause,
   Play,
   RotateCcw,
@@ -15,8 +16,10 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { useAuth } from '../hooks/useAuth.js';
+import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { unlockActionAds } from '../services/adsManager.js';
 import {
@@ -205,6 +208,13 @@ function draw2DFallbackFrame(ctx, state, isDark, particles) {
 export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null }) {
   const auth = useAuth();
   const { isDark } = useTheme();
+  const {
+    isFullscreen,
+    enterFullscreen,
+    exitFullscreen,
+    requestAutoFullscreen,
+    resetExitPreference,
+  } = useGameFullscreen(false);
 
   const [webglSupported, setWebglSupported] = useState(() => isWebGLAvailable());
   const [gameState, setGameState] = useState(() =>
@@ -389,8 +399,9 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
     particles2DRef.current = [];
     setIsNewBest(false);
     setGameState((prev) => ({ ...prev, status: 'playing' }));
+    requestAutoFullscreen();
     trackGameStarted({ gameId: 'cube-runner-3d', mode: curr.mode, restart: false });
-  }, []);
+  }, [requestAutoFullscreen]);
 
   const startNewRun = useCallback((targetMode = stateRef.current.mode) => {
     playClickSound();
@@ -403,8 +414,10 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
     gameOverRecordedRef.current = false;
     setIsNewBest(false);
     setGameState(fresh);
+    resetExitPreference();
+    requestAutoFullscreen();
     trackGameStarted({ gameId: 'cube-runner-3d', mode: targetMode, restart: true });
-  }, []);
+  }, [requestAutoFullscreen, resetExitPreference]);
 
   const handleModeSwitch = useCallback((nextMode) => {
     if (nextMode === stateRef.current.mode && stateRef.current.status === 'ready') return;
@@ -439,11 +452,12 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
       gameOverRecordedRef.current = false;
       const moved = switchRunnerLane(curr, delta);
       setGameState({ ...moved, status: 'playing' });
+      requestAutoFullscreen();
       trackGameStarted({ gameId: 'cube-runner-3d', mode: curr.mode, restart: false });
       return;
     }
     setGameState((prev) => switchRunnerLane(prev, delta));
-  }, []);
+  }, [requestAutoFullscreen]);
 
   const handleJumpInput = useCallback(() => {
     const curr = stateRef.current;
@@ -454,6 +468,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
       const started = triggerRunnerJump({ ...curr, status: 'playing' });
       playTilePressSound(4);
       setGameState(started);
+      requestAutoFullscreen();
       trackGameStarted({ gameId: 'cube-runner-3d', mode: curr.mode, restart: false });
       return;
     }
@@ -461,7 +476,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
       playTilePressSound(4);
       setGameState((prev) => triggerRunnerJump(prev));
     }
-  }, []);
+  }, [requestAutoFullscreen]);
 
   const laneInputRef = useRef(null);
   const jumpInputRef = useRef(null);
@@ -664,6 +679,16 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
 
               <button
                 type="button"
+                data-testid="cube-fullscreen-btn"
+                onClick={enterFullscreen}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
+              >
+                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Full Screen</span>
+              </button>
+
+              <button
+                type="button"
                 data-testid="cube-restart-btn"
                 onClick={() =>
                   gameState.status === 'ready' ? beginFromReady() : startNewRun(gameState.mode)
@@ -676,158 +701,230 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
             </div>
           </div>
 
-          {/* 3D WebGL or 2D Perspective Canvas Stage */}
-          <div
-            data-testid="cube-runner-stage"
-            data-status={gameState.status}
-            data-mode={gameState.mode}
-            data-lane={gameState.lane}
-            data-score={gameState.score}
-            data-prisms={gameState.prisms}
-            data-renderer={webglSupported ? 'webgl' : 'canvas2d'}
-            onTouchStart={handleTouchStart}
-            onTouchEnd={handleTouchEnd}
-            style={{ touchAction: 'none' }}
-            className="relative mx-auto w-full max-w-[540px] h-[300px] sm:h-[340px] rounded-2xl border border-paper-border dark:border-graphite-border overflow-hidden bg-paper-surface dark:bg-graphite-surface select-none"
-          >
-            {webglSupported ? (
-              <div
-                ref={webglContainerRef}
-                data-testid="cube-runner-webgl-host"
-                className="w-full h-full"
-              />
-            ) : (
-              <canvas
-                ref={canvas2DRef}
-                width={FALLBACK_WIDTH}
-                height={FALLBACK_HEIGHT}
-                data-testid="cube-runner-2d-canvas"
-                aria-label="Cube Runner 3D runway board"
-                className="block w-full h-full"
-              />
-            )}
-
-            {/* Ready Overlay */}
-            {gameState.status === 'ready' && (
-              <div
-                data-testid="cube-ready-overlay"
-                className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-paper-card/75 dark:bg-graphite-card/80 backdrop-blur-[2px] p-5 text-center"
-              >
-                <span className="rounded-full bg-[#2D6A4F]/15 px-3 py-1 font-mono text-[11px] font-medium text-[#2D6A4F] dark:text-[#52B788]">
-                  {modeCfg.label} · 3 lanes
-                </span>
-                <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
-                  Ready on the runway
-                </h2>
-                <p className="text-xs text-paper-muted dark:text-graphite-muted max-w-[260px]">
-                  Press A/D or Arrow keys to switch lanes, Space or W to jump over low hurdles.
-                </p>
-                <button
-                  type="button"
-                  data-testid="cube-start-btn"
-                  onClick={beginFromReady}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-5 py-2 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
-                >
-                  <Play className="h-4 w-4" aria-hidden="true" />
-                  <span>Start Run</span>
-                </button>
-              </div>
-            )}
-
-            {/* Paused Overlay */}
-            {gameState.status === 'paused' && (
-              <div
-                data-testid="cube-paused-overlay"
-                className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-paper-card/85 dark:bg-graphite-card/88 backdrop-blur-sm p-5 text-center"
-              >
-                <h2 className="font-display text-xl font-medium">Paused</h2>
-                <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                  Press P or Resume to continue
-                </p>
-                <button
-                  type="button"
-                  data-testid="cube-resume-btn"
-                  onClick={togglePause}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-5 py-2 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
-                >
-                  <Play className="h-4 w-4" aria-hidden="true" />
-                  <span>Resume</span>
-                </button>
-              </div>
-            )}
-
-            {/* Game Over Overlay */}
-            {gameState.status === 'gameover' && (
-              <div
-                data-testid="cube-gameover-overlay"
-                className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-paper-card/92 dark:bg-graphite-card/92 backdrop-blur-sm p-5 text-center"
-              >
-                {isNewBest && (
-                  <span
-                    data-testid="cube-new-best"
-                    className="rounded-full bg-[#2D6A4F]/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#2D6A4F] dark:text-[#52B788]"
+          {/* 3D WebGL or 2D Perspective Canvas Stage inside Fullscreen Gameplay Arena */}
+          <GamePlayArena
+            active={isFullscreen}
+            title="Cube Runner 3D"
+            metrics={[
+              { label: 'Distance', value: `${roundedDist}m` },
+              { label: 'Prisms', value: gameState.prisms },
+              { label: 'Score', value: gameState.score },
+              { label: 'Best', value: bestScore, accent: true },
+            ]}
+            headerActions={
+              <div className="flex items-center gap-1.5">
+                {(gameState.status === 'playing' || gameState.status === 'paused') && (
+                  <button
+                    type="button"
+                    data-testid="cube-arena-pause-btn"
+                    onClick={togglePause}
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 text-xs font-medium"
                   >
-                    New personal best
-                  </span>
+                    {gameState.status === 'paused' ? (
+                      <>
+                        <Play className="h-3 w-3" aria-hidden="true" />
+                        <span>Resume</span>
+                      </>
+                    ) : (
+                      <>
+                        <Pause className="h-3 w-3" aria-hidden="true" />
+                        <span>Pause</span>
+                      </>
+                    )}
+                  </button>
                 )}
-                <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
-                  {gameState.reason === 'hurdle' ? 'Clipped a hurdle' : 'Hit a pillar'}
-                </h2>
-                <div className="font-mono text-sm font-medium tabular-nums text-paper-muted dark:text-graphite-muted">
-                  {gameState.score} pts · {roundedDist}m · {gameState.prisms} prisms
-                </div>
                 <button
                   type="button"
-                  data-testid="cube-play-again-btn"
+                  data-testid="cube-arena-restart-btn"
                   onClick={() => startNewRun(gameState.mode)}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-5 py-2 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#2D6A4F] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#245740]"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Play Again</span>
+                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  <span>Restart</span>
                 </button>
               </div>
-            )}
-          </div>
+            }
+            onExit={exitFullscreen}
+            stageClassName={isFullscreen ? 'w-full h-full' : ''}
+            controls={
+              <div className="flex flex-col items-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="cube-btn-left"
+                    aria-label="Move left lane"
+                    onClick={() => handleLaneInput(-1)}
+                    className="inline-flex h-11 min-w-[72px] items-center justify-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink active:scale-95"
+                  >
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    <span>Left</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="cube-btn-jump"
+                    aria-label="Jump over hurdle"
+                    onClick={handleJumpInput}
+                    className="inline-flex h-11 min-w-[84px] items-center justify-center gap-1 rounded-xl border border-[#2D6A4F]/40 bg-[#2D6A4F]/10 px-4 text-xs font-semibold text-[#2D6A4F] dark:text-[#52B788] active:scale-95"
+                  >
+                    <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                    <span>Jump</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="cube-btn-right"
+                    aria-label="Move right lane"
+                    onClick={() => handleLaneInput(1)}
+                    className="inline-flex h-11 min-w-[72px] items-center justify-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink active:scale-95"
+                  >
+                    <span>Right</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  {isFullscreen && (gameState.status === 'playing' || gameState.status === 'paused') && (
+                    <button
+                      type="button"
+                      data-testid="cube-controls-pause-btn"
+                      onClick={togglePause}
+                      className="inline-flex h-11 items-center justify-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink"
+                    >
+                      {gameState.status === 'paused' ? (
+                        <>
+                          <Play className="h-4 w-4" aria-hidden="true" />
+                          <span>Resume</span>
+                        </>
+                      ) : (
+                        <>
+                          <Pause className="h-4 w-4" aria-hidden="true" />
+                          <span>Pause</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+                {!isFullscreen && (
+                  <p className="text-[11px] text-paper-muted dark:text-graphite-muted text-center">
+                    Swipe stage, tap buttons, or press <kbd className="font-mono">A</kbd>/<kbd className="font-mono">D</kbd> or Arrows,{' '}
+                    <kbd className="font-mono">Space</kbd>/<kbd className="font-mono">W</kbd> to jump, <kbd className="font-mono">P</kbd> to pause
+                  </p>
+                )}
+              </div>
+            }
+          >
+            <div
+              data-testid="cube-runner-stage"
+              data-status={gameState.status}
+              data-mode={gameState.mode}
+              data-lane={gameState.lane}
+              data-score={gameState.score}
+              data-prisms={gameState.prisms}
+              data-renderer={webglSupported ? 'webgl' : 'canvas2d'}
+              onTouchStart={handleTouchStart}
+              onTouchEnd={handleTouchEnd}
+              style={{ touchAction: 'none' }}
+              className={`sb-play-surface touch-none overscroll-none relative mx-auto rounded-2xl border border-paper-border dark:border-graphite-border overflow-hidden bg-paper-surface dark:bg-graphite-surface select-none ${
+                isFullscreen
+                  ? 'w-full h-full max-w-[1200px]'
+                  : 'w-full max-w-[540px] h-[300px] sm:h-[340px]'
+              }`}
+            >
+              {webglSupported ? (
+                <div
+                  ref={webglContainerRef}
+                  data-testid="cube-runner-webgl-host"
+                  className="w-full h-full"
+                />
+              ) : (
+                <canvas
+                  ref={canvas2DRef}
+                  width={FALLBACK_WIDTH}
+                  height={FALLBACK_HEIGHT}
+                  data-testid="cube-runner-2d-canvas"
+                  aria-label="Cube Runner 3D runway board"
+                  className="block w-full h-full"
+                />
+              )}
 
-          {/* Mobile Touch Action Buttons & Keyboard Hint */}
-          <div className="flex flex-col items-center gap-2 pt-1">
-            <div className="flex items-center justify-center gap-2">
-              <button
-                type="button"
-                data-testid="cube-btn-left"
-                aria-label="Move left lane"
-                onClick={() => handleLaneInput(-1)}
-                className="inline-flex h-11 min-w-[72px] items-center justify-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink active:scale-95"
-              >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                <span>Left</span>
-              </button>
-              <button
-                type="button"
-                data-testid="cube-btn-jump"
-                aria-label="Jump over hurdle"
-                onClick={handleJumpInput}
-                className="inline-flex h-11 min-w-[84px] items-center justify-center gap-1 rounded-xl border border-[#2D6A4F]/40 bg-[#2D6A4F]/10 px-4 text-xs font-semibold text-[#2D6A4F] dark:text-[#52B788] active:scale-95"
-              >
-                <ArrowUp className="h-4 w-4" aria-hidden="true" />
-                <span>Jump</span>
-              </button>
-              <button
-                type="button"
-                data-testid="cube-btn-right"
-                aria-label="Move right lane"
-                onClick={() => handleLaneInput(1)}
-                className="inline-flex h-11 min-w-[72px] items-center justify-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink active:scale-95"
-              >
-                <span>Right</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </button>
+              {/* Ready Overlay */}
+              {gameState.status === 'ready' && (
+                <div
+                  data-testid="cube-ready-overlay"
+                  className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-paper-card/75 dark:bg-graphite-card/80 backdrop-blur-[2px] p-5 text-center"
+                >
+                  <span className="rounded-full bg-[#2D6A4F]/15 px-3 py-1 font-mono text-[11px] font-medium text-[#2D6A4F] dark:text-[#52B788]">
+                    {modeCfg.label} · 3 lanes
+                  </span>
+                  <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
+                    Ready on the runway
+                  </h2>
+                  <p className="text-xs text-paper-muted dark:text-graphite-muted max-w-[260px]">
+                    Press A/D or Arrow keys to switch lanes, Space or W to jump over low hurdles.
+                  </p>
+                  <button
+                    type="button"
+                    data-testid="cube-start-btn"
+                    onClick={beginFromReady}
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-5 py-2 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
+                  >
+                    <Play className="h-4 w-4" aria-hidden="true" />
+                    <span>Start Run</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Paused Overlay */}
+              {gameState.status === 'paused' && (
+                <div
+                  data-testid="cube-paused-overlay"
+                  className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-paper-card/85 dark:bg-graphite-card/88 backdrop-blur-sm p-5 text-center"
+                >
+                  <h2 className="font-display text-xl font-medium">Paused</h2>
+                  <p className="text-xs text-paper-muted dark:text-graphite-muted">
+                    Press P or Resume to continue
+                  </p>
+                  <button
+                    type="button"
+                    data-testid="cube-resume-btn"
+                    onClick={togglePause}
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-5 py-2 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
+                  >
+                    <Play className="h-4 w-4" aria-hidden="true" />
+                    <span>Resume</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Game Over Overlay */}
+              {gameState.status === 'gameover' && (
+                <div
+                  data-testid="cube-gameover-overlay"
+                  className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-paper-card/92 dark:bg-graphite-card/92 backdrop-blur-sm p-5 text-center"
+                >
+                  {isNewBest && (
+                    <span
+                      data-testid="cube-new-best"
+                      className="rounded-full bg-[#2D6A4F]/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#2D6A4F] dark:text-[#52B788]"
+                    >
+                      New personal best
+                    </span>
+                  )}
+                  <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
+                    {gameState.reason === 'hurdle' ? 'Clipped a hurdle' : 'Hit a pillar'}
+                  </h2>
+                  <div className="font-mono text-sm font-medium tabular-nums text-paper-muted dark:text-graphite-muted">
+                    {gameState.score} pts · {roundedDist}m · {gameState.prisms} prisms
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="cube-play-again-btn"
+                    onClick={() => startNewRun(gameState.mode)}
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-5 py-2 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Play Again</span>
+                  </button>
+                </div>
+              )}
             </div>
-            <p className="text-[11px] text-paper-muted dark:text-graphite-muted text-center">
-              Swipe stage, tap buttons, or press <kbd className="font-mono">A</kbd>/<kbd className="font-mono">D</kbd> or Arrows,{' '}
-              <kbd className="font-mono">Space</kbd>/<kbd className="font-mono">W</kbd> to jump, <kbd className="font-mono">P</kbd> to pause
-            </p>
-          </div>
+          </GamePlayArena>
         </section>
 
         <HowToPlayCard

@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Activity, Award, Flame, Play, RotateCcw, Timer, Trophy, Zap } from 'lucide-react';
+import { Activity, Award, Flame, Maximize2, Play, RotateCcw, Timer, Trophy, Zap } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { useAuth } from '../hooks/useAuth.js';
+import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { unlockActionAds } from '../services/adsManager.js';
 import {
   trackGameCompleted,
@@ -34,6 +36,13 @@ const CROSS_GAMES = [
 
 export function GameReactionTapPage({ initialMode = 'reflex' }) {
   const auth = useAuth();
+  const {
+    isFullscreen,
+    enterFullscreen,
+    exitFullscreen,
+    requestAutoFullscreen,
+    resetExitPreference,
+  } = useGameFullscreen(false);
   const [gameMode, setGameMode] = useState(initialMode === 'pulse' ? 'pulse' : 'reflex');
 
   // Shared best from Study Break profile
@@ -132,9 +141,11 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     setReflexSummary(null);
     setReflexNewBest(false);
     reflexStartedAtRef.current = Date.now();
+    resetExitPreference();
+    requestAutoFullscreen();
     trackGameStarted({ gameId: 'reaction-tap', mode: 'reflex', restart: true });
     scheduleWaitingRound();
-  }, [clearReflexTimer, scheduleWaitingRound]);
+  }, [clearReflexTimer, requestAutoFullscreen, resetExitPreference, scheduleWaitingRound]);
 
   const handleReflexAction = useCallback(() => {
     const phase = reflexPhaseRef.current;
@@ -147,6 +158,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
       setReflexSummary(null);
       setReflexNewBest(false);
       reflexStartedAtRef.current = Date.now();
+      requestAutoFullscreen();
       trackGameStarted({ gameId: 'reaction-tap', mode: 'reflex', restart: false });
       scheduleWaitingRound();
       return;
@@ -224,7 +236,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     if (phase === 'summary') {
       restartReflex();
     }
-  }, [clearReflexTimer, restartReflex, scheduleWaitingRound]);
+  }, [clearReflexTimer, requestAutoFullscreen, restartReflex, scheduleWaitingRound]);
 
   // --- Mode B: Pulse Ring Handlers ---
   const finishPulseRun = useCallback((finalScoreVal, finalBestStreakVal, reasonText = 'Missed the ring') => {
@@ -291,6 +303,8 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     setPulsePhase('playing');
     pulsePhaseRef.current = 'playing';
     pulseLastTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (isRestart) resetExitPreference();
+    requestAutoFullscreen();
     trackGameStarted({ gameId: 'reaction-tap', mode: 'pulse', restart: Boolean(isRestart) });
 
     const tick = (ts) => {
@@ -315,7 +329,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     };
 
     pulseRafRef.current = requestAnimationFrame(tick);
-  }, [finishPulseRun, stopPulseLoop]);
+  }, [finishPulseRun, requestAutoFullscreen, resetExitPreference, stopPulseLoop]);
 
   const handlePulseTap = useCallback(() => {
     const phase = pulsePhaseRef.current;
@@ -431,8 +445,6 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     >
       <div className="space-y-4">
         <section className="relative overflow-hidden rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
-          <CelebrationBurst trigger={burstTick} variant={burstVariant} />
-
           {/* Header + Mode Switcher */}
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-paper-border dark:border-graphite-border">
             <div className="flex items-center gap-2.5">
@@ -447,7 +459,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5" role="tablist" aria-label="Reaction Tap modes">
+            <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Reaction Tap modes">
               <button
                 type="button"
                 role="tab"
@@ -475,6 +487,15 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                 }`}
               >
                 Pulse Ring
+              </button>
+              <button
+                type="button"
+                data-testid="reaction-fullscreen-btn"
+                onClick={enterFullscreen}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
+              >
+                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Full Screen</span>
               </button>
             </div>
           </div>
@@ -509,157 +530,175 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                 </div>
               </div>
 
-              {/* 1-Tap Reflex Pad */}
-              {reflexPhase !== 'summary' && (
-                <button
-                  ref={reflexPadRef}
-                  type="button"
-                  data-testid="reflex-pad"
-                  data-phase={reflexPhase}
-                  onClick={handleReflexAction}
-                  className={`w-full min-h-[240px] sm:min-h-[280px] rounded-2xl border-2 p-6 flex flex-col items-center justify-center gap-2 text-center transition-colors select-none ${
-                    reflexPhase === 'ready'
-                      ? 'sb-tile-pop border-emerald-600 bg-emerald-600 text-white'
-                      : reflexPhase === 'waiting'
-                        ? 'sb-pad-pulse border-slate-600 bg-slate-700 text-white'
-                        : reflexPhase === 'false_start'
-                          ? 'ct-loss-shake border-pigment-red bg-pigment-red/15 text-pigment-red'
-                          : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40'
-                  }`}
-                >
-                  {reflexPhase === 'idle' && (
-                    <>
-                      <Play className="h-9 w-9 text-[#2D6A4F] dark:text-[#52B788]" aria-hidden="true" />
-                      <span className="font-display text-xl font-medium">Tap or press Space to start</span>
-                      <span className="text-xs opacity-75">
-                        5 rounds · Tap as soon as the slate pad turns emerald green
-                      </span>
-                    </>
-                  )}
-                  {reflexPhase === 'waiting' && (
-                    <>
-                      <Timer className="h-9 w-9 opacity-85" aria-hidden="true" />
-                      <span className="font-display text-2xl font-medium">Wait for green…</span>
-                      <span className="text-xs opacity-80">Hold steady — do not tap early</span>
-                    </>
-                  )}
-                  {reflexPhase === 'ready' && (
-                    <>
-                      <Zap className="h-11 w-11" aria-hidden="true" />
-                      <span className="font-display text-3xl font-medium tracking-tight">Tap now</span>
-                      <span className="text-xs opacity-90">Click or hit Space</span>
-                    </>
-                  )}
-                  {reflexPhase === 'false_start' && (
-                    <>
-                      <span className="font-display text-2xl font-medium">Too early</span>
-                      <span className="text-xs font-medium">
-                        Wait for emerald green before tapping. Tap or Space to retry this round.
-                      </span>
-                    </>
-                  )}
-                  {reflexPhase === 'round_result' && (
-                    <>
-                      <span className="font-mono text-4xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-                        {lastMs} ms
-                      </span>
-                      <span className="text-xs font-semibold">
-                        Running avg: {runningAvg} ms · Tap or Space for Round {roundTimes.length + 1} / {REFLEX_ROUNDS}
-                      </span>
-                    </>
-                  )}
-                </button>
-              )}
+              <GamePlayArena
+                active={isFullscreen}
+                title="Green Light Reflex"
+                metrics={[
+                  { label: 'Round', value: `${Math.min(REFLEX_ROUNDS, roundTimes.length)} / ${REFLEX_ROUNDS}` },
+                  { label: 'Avg', value: runningAvg > 0 ? `${runningAvg} ms` : '—' },
+                  { label: 'Best', value: bestReflexMs > 0 ? `${bestReflexMs} ms` : '—', accent: true },
+                ]}
+                onExit={exitFullscreen}
+                stageClassName={isFullscreen ? 'w-full h-full' : ''}
+              >
+                <div className={`relative w-full flex flex-col items-center justify-center ${isFullscreen ? 'h-full' : ''}`}>
+                  <CelebrationBurst trigger={burstTick} variant={burstVariant} />
 
-              {/* 5-Round Summary Card */}
-              {reflexPhase === 'summary' && reflexSummary && (
-                <div
-                  data-testid="reflex-summary"
-                  role="status"
-                  className="sb-tile-pop rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-5 space-y-4"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span
-                          data-testid="reflex-rank-badge"
-                          className="inline-flex items-center gap-1 rounded-full bg-[#2D6A4F] px-3 py-1 text-xs font-medium text-white"
-                        >
-                          <Award className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{reflexSummary.rankLabel}</span>
-                        </span>
-                        {reflexNewBest && (
-                          <span
-                            data-testid="reflex-new-best"
-                            className="rounded-full bg-amber-500 px-2.5 py-0.5 font-mono text-[11px] font-medium text-white"
-                          >
-                            New best
+                  {/* 1-Tap Reflex Pad */}
+                  {reflexPhase !== 'summary' && (
+                    <button
+                      ref={reflexPadRef}
+                      type="button"
+                      data-testid="reflex-pad"
+                      data-phase={reflexPhase}
+                      onClick={handleReflexAction}
+                      className={`sb-play-surface touch-none overscroll-none w-full rounded-2xl border-2 p-6 flex flex-col items-center justify-center gap-2 text-center transition-colors select-none ${
+                        isFullscreen ? 'flex-1 min-h-0 h-full max-w-[960px]' : 'min-h-[240px] sm:min-h-[280px]'
+                      } ${
+                        reflexPhase === 'ready'
+                          ? 'sb-tile-pop border-emerald-600 bg-emerald-600 text-white'
+                          : reflexPhase === 'waiting'
+                            ? 'sb-pad-pulse border-slate-600 bg-slate-700 text-white'
+                            : reflexPhase === 'false_start'
+                              ? 'ct-loss-shake border-pigment-red bg-pigment-red/15 text-pigment-red'
+                              : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40'
+                      }`}
+                    >
+                      {reflexPhase === 'idle' && (
+                        <>
+                          <Play className="h-9 w-9 text-[#2D6A4F] dark:text-[#52B788]" aria-hidden="true" />
+                          <span className="font-display text-xl font-medium">Tap or press Space to start</span>
+                          <span className="text-xs opacity-75">
+                            5 rounds · Tap as soon as the slate pad turns emerald green
                           </span>
-                        )}
-                      </div>
-                      <h2 className="mt-2 font-display text-xl font-medium">5-Round Reflex Complete</h2>
-                    </div>
+                        </>
+                      )}
+                      {reflexPhase === 'waiting' && (
+                        <>
+                          <Timer className="h-9 w-9 opacity-85" aria-hidden="true" />
+                          <span className="font-display text-2xl font-medium">Wait for green…</span>
+                          <span className="text-xs opacity-80">Hold steady — do not tap early</span>
+                        </>
+                      )}
+                      {reflexPhase === 'ready' && (
+                        <>
+                          <Zap className="h-11 w-11" aria-hidden="true" />
+                          <span className="font-display text-3xl font-medium tracking-tight">Tap now</span>
+                          <span className="text-xs opacity-90">Click or hit Space</span>
+                        </>
+                      )}
+                      {reflexPhase === 'false_start' && (
+                        <>
+                          <span className="font-display text-2xl font-medium">Too early</span>
+                          <span className="text-xs font-medium">
+                            Wait for emerald green before tapping. Tap or Space to retry this round.
+                          </span>
+                        </>
+                      )}
+                      {reflexPhase === 'round_result' && (
+                        <>
+                          <span className="font-mono text-4xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                            {lastMs} ms
+                          </span>
+                          <span className="text-xs font-semibold">
+                            Running avg: {runningAvg} ms · Tap or Space for Round {roundTimes.length + 1} / {REFLEX_ROUNDS}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  )}
 
-                    <div className="flex items-center gap-4 font-mono tabular-nums">
-                      <div>
-                        <div className="text-[11px] text-paper-muted dark:text-graphite-muted">Best</div>
-                        <div data-testid="reflex-best-ms" className="text-lg font-semibold text-emerald-600 dark:text-emerald-400">
-                          {reflexSummary.bestMs} ms
+                  {/* 5-Round Summary Card */}
+                  {reflexPhase === 'summary' && reflexSummary && (
+                    <div
+                      data-testid="reflex-summary"
+                      role="status"
+                      className="sb-tile-pop w-full max-w-[680px] rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-5 space-y-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span
+                              data-testid="reflex-rank-badge"
+                              className="inline-flex items-center gap-1 rounded-full bg-[#2D6A4F] px-3 py-1 text-xs font-medium text-white"
+                            >
+                              <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>{reflexSummary.rankLabel}</span>
+                            </span>
+                            {reflexNewBest && (
+                              <span
+                                data-testid="reflex-new-best"
+                                className="rounded-full bg-amber-500 px-2.5 py-0.5 font-mono text-[11px] font-medium text-white"
+                              >
+                                New best
+                              </span>
+                            )}
+                          </div>
+                          <h2 className="mt-2 font-display text-xl font-medium">5-Round Reflex Complete</h2>
+                        </div>
+
+                        <div className="flex items-center gap-4 font-mono tabular-nums">
+                          <div>
+                            <div className="text-[11px] text-paper-muted dark:text-graphite-muted">Best</div>
+                            <div data-testid="reflex-best-ms" className="text-lg font-semibold text-emerald-600 dark:text-emerald-400">
+                              {reflexSummary.bestMs} ms
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[11px] text-paper-muted dark:text-graphite-muted">Average</div>
+                            <div data-testid="reflex-avg-ms" className="text-lg font-semibold">
+                              {reflexSummary.avgMs} ms
+                            </div>
+                          </div>
                         </div>
                       </div>
-                      <div>
-                        <div className="text-[11px] text-paper-muted dark:text-graphite-muted">Average</div>
-                        <div data-testid="reflex-avg-ms" className="text-lg font-semibold">
-                          {reflexSummary.avgMs} ms
-                        </div>
-                      </div>
-                    </div>
-                  </div>
 
-                  {/* Reaction-speed comparison bar */}
-                  <div
-                    data-testid="reflex-speed-bar"
-                    className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 space-y-2"
-                  >
-                    <div className="flex items-center justify-between text-[11px] font-mono text-paper-muted dark:text-graphite-muted">
-                      <span className="font-semibold text-[#2D6A4F] dark:text-[#52B788]">&lt;200ms Lightning</span>
-                      <span>250ms Avg</span>
-                      <span>320ms+ Chill</span>
-                    </div>
-                    <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-paper-border/70 dark:bg-graphite-border/70 flex">
-                      <span className="h-full w-1/3 bg-[#2D6A4F]/45" aria-hidden="true" />
-                      <span className="h-full w-1/3 bg-[#E09F3E]/45" aria-hidden="true" />
-                      <span className="h-full w-1/3 bg-[#E5484D]/40" aria-hidden="true" />
-                      <span
-                        aria-hidden="true"
-                        style={{ left: `${speedMarkerPct}%` }}
-                        className="absolute top-1/2 h-4 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white bg-paper-ink dark:bg-graphite-ink"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {roundTimes.map((ms, idx) => (
-                      <span
-                        key={idx}
-                        className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 font-mono text-xs font-semibold tabular-nums"
+                      {/* Reaction-speed comparison bar */}
+                      <div
+                        data-testid="reflex-speed-bar"
+                        className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 space-y-2"
                       >
-                        R{idx + 1}: {ms} ms
-                      </span>
-                    ))}
-                  </div>
+                        <div className="flex items-center justify-between text-[11px] font-mono text-paper-muted dark:text-graphite-muted">
+                          <span className="font-semibold text-[#2D6A4F] dark:text-[#52B788]">&lt;200ms Lightning</span>
+                          <span>250ms Avg</span>
+                          <span>320ms+ Chill</span>
+                        </div>
+                        <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-paper-border/70 dark:bg-graphite-border/70 flex">
+                          <span className="h-full w-1/3 bg-[#2D6A4F]/45" aria-hidden="true" />
+                          <span className="h-full w-1/3 bg-[#E09F3E]/45" aria-hidden="true" />
+                          <span className="h-full w-1/3 bg-[#E5484D]/40" aria-hidden="true" />
+                          <span
+                            aria-hidden="true"
+                            style={{ left: `${speedMarkerPct}%` }}
+                            className="absolute top-1/2 h-4 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white bg-paper-ink dark:bg-graphite-ink"
+                          />
+                        </div>
+                      </div>
 
-                  <button
-                    type="button"
-                    data-testid="reflex-restart-btn"
-                    onClick={restartReflex}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Play Again</span>
-                  </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {roundTimes.map((ms, idx) => (
+                          <span
+                            key={idx}
+                            className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 font-mono text-xs font-semibold tabular-nums"
+                          >
+                            R{idx + 1}: {ms} ms
+                          </span>
+                        ))}
+                      </div>
+
+                      <button
+                        type="button"
+                        data-testid="reflex-restart-btn"
+                        onClick={restartReflex}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Play Again</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
-              )}
+              </GamePlayArena>
             </div>
           ) : (
             /* Mode B: Pulse Ring (Endless Chill Tempo) */
@@ -692,149 +731,168 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                 </div>
               </div>
 
-              {/* Pulse Ring Stage */}
-              <button
-                ref={pulsePadRef}
-                type="button"
-                data-testid="pulse-tap-pad"
-                data-phase={pulsePhase}
-                onClick={handlePulseTap}
-                className="relative w-full rounded-2xl border-2 border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-5 flex flex-col items-center justify-center gap-3 text-center hover:border-paper-ink/40 transition-colors select-none"
+              <GamePlayArena
+                active={isFullscreen}
+                title="Pulse Ring"
+                metrics={[
+                  { label: 'Score', value: pulseScore },
+                  { label: 'Streak', value: `${pulseStreak}x` },
+                  { label: 'Best', value: bestPulseScore > 0 ? `${bestPulseScore} pts` : '—', accent: true },
+                ]}
+                onExit={exitFullscreen}
+                stageClassName={isFullscreen ? 'w-full h-full' : ''}
+                controls={
+                  pulsePhase === 'gameover' ? (
+                    <div className="flex items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        data-testid="pulse-restart-btn"
+                        onClick={() => startPulseRun(true)}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Instant Restart</span>
+                      </button>
+                    </div>
+                  ) : null
+                }
               >
-                <div className="relative flex items-center justify-center">
-                  {hitPopup && (
-                    <span
-                      key={hitPopup.id}
-                      data-testid="pulse-float-delta"
-                      className={`sb-float-delta pointer-events-none absolute -top-1 z-20 rounded-full px-2.5 py-0.5 font-mono text-xs font-medium text-white shadow-sm ${
-                        hitPopup.grade === 'perfect' ? 'bg-emerald-600' : 'bg-[#2D6A4F]'
-                      }`}
-                    >
-                      +{hitPopup.points}
-                    </span>
-                  )}
+                <div className={`relative w-full flex flex-col items-center justify-center ${isFullscreen ? 'h-full' : ''}`}>
+                  <CelebrationBurst trigger={burstTick} variant={burstVariant} />
 
-                  <svg
-                    data-testid="pulse-ring-svg"
-                    viewBox="0 0 220 220"
-                    className="h-52 w-52 sm:h-56 sm:w-56"
-                    aria-hidden="true"
-                  >
-                    {/* Outer boundary */}
-                    <circle
-                      cx="110"
-                      cy="110"
-                      r="100"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeOpacity="0.14"
-                      strokeWidth="2"
-                    />
-                    {/* Target sweet-spot ring band (0.42..0.58 => r=50, width=16) */}
-                    <circle
-                      cx="110"
-                      cy="110"
-                      r="50"
-                      fill="none"
-                      stroke={isPulseInZone && pulsePhase === 'playing' ? '#2F9E66' : '#2D6A4F'}
-                      strokeOpacity={isPulseInZone && pulsePhase === 'playing' ? '0.32' : '0.2'}
-                      strokeWidth="16"
-                    />
-                    {/* Perfect center ring */}
-                    <circle
-                      cx="110"
-                      cy="110"
-                      r="50"
-                      fill="none"
-                      stroke="#2F9E66"
-                      strokeOpacity="0.55"
-                      strokeDasharray="4 4"
-                      strokeWidth="1.5"
-                    />
-                    {/* Expanding hit shockwave SVG ring */}
-                    {hitPopup && (
-                      <circle
-                        key={`shock-${hitPopup.id}`}
-                        cx="110"
-                        cy="110"
-                        r="50"
-                        fill="none"
-                        stroke={hitPopup.grade === 'perfect' ? '#2F9E66' : '#2D6A4F'}
-                        strokeWidth="4"
-                        className="sb-ripple-ring"
-                        data-testid="pulse-shockwave-ring"
-                      />
-                    )}
-                    {/* Shrinking active ring */}
-                    <circle
-                      cx="110"
-                      cy="110"
-                      r={activeSvgRadius}
-                      fill="none"
-                      stroke={
-                        pulsePhase === 'gameover'
-                          ? '#E5484D'
-                          : isPulseInZone
-                            ? '#2F9E66'
-                            : '#2563EB'
-                      }
-                      strokeWidth="5"
-                    />
-                  </svg>
-
-                  <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                    {pulsePhase === 'idle' && (
-                      <span className="font-display text-sm font-medium">Tap to start</span>
-                    )}
-                    {pulsePhase === 'playing' && (
-                      <span className="font-mono text-xs font-medium text-paper-muted dark:text-graphite-muted">
-                        {isPulseInZone ? 'Tap' : 'Sync'}
-                      </span>
-                    )}
-                    {pulsePhase === 'gameover' && (
-                      <span className="font-mono text-lg font-semibold text-pigment-red">
-                        {pulseScore} pts
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {pulseFeedback && (
-                  <div
-                    data-testid="pulse-feedback"
-                    role="status"
-                    className={`font-mono text-xs font-semibold ${
-                      pulsePhase === 'gameover'
-                        ? 'text-pigment-red'
-                        : 'text-emerald-600 dark:text-emerald-400'
+                  {/* Pulse Ring Stage */}
+                  <button
+                    ref={pulsePadRef}
+                    type="button"
+                    data-testid="pulse-tap-pad"
+                    data-phase={pulsePhase}
+                    onClick={handlePulseTap}
+                    className={`sb-play-surface touch-none overscroll-none relative w-full rounded-2xl border-2 border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-5 flex flex-col items-center justify-center gap-3 text-center hover:border-paper-ink/40 transition-colors select-none ${
+                      isFullscreen ? 'flex-1 min-h-0 h-full max-w-[960px]' : ''
                     }`}
                   >
-                    {pulseFeedback}
-                  </div>
-                )}
+                    <div className="relative flex items-center justify-center">
+                      {hitPopup && (
+                        <span
+                          key={hitPopup.id}
+                          data-testid="pulse-float-delta"
+                          className={`sb-float-delta pointer-events-none absolute -top-1 z-20 rounded-full px-2.5 py-0.5 font-mono text-xs font-medium text-white shadow-sm ${
+                            hitPopup.grade === 'perfect' ? 'bg-emerald-600' : 'bg-[#2D6A4F]'
+                          }`}
+                        >
+                          +{hitPopup.points}
+                        </span>
+                      )}
 
-                <div className="text-xs text-paper-muted dark:text-graphite-muted">
-                  {pulsePhase === 'idle'
-                    ? 'Tap or press Space when the shrinking ring enters the target band'
-                    : pulsePhase === 'playing'
-                      ? `Tempo scales with your streak (${pulseBestStreak}x best)`
-                      : `Run ended (${pulseBestStreak}x best streak)${pulseNewBest ? ' · New best' : ''} — Tap or Space to restart`}
-                </div>
-              </button>
+                      <svg
+                        data-testid="pulse-ring-svg"
+                        viewBox="0 0 220 220"
+                        className="h-52 w-52 sm:h-56 sm:w-56"
+                        aria-hidden="true"
+                      >
+                        {/* Outer boundary */}
+                        <circle
+                          cx="110"
+                          cy="110"
+                          r="100"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeOpacity="0.14"
+                          strokeWidth="2"
+                        />
+                        {/* Target sweet-spot ring band (0.42..0.58 => r=50, width=16) */}
+                        <circle
+                          cx="110"
+                          cy="110"
+                          r="50"
+                          fill="none"
+                          stroke={isPulseInZone && pulsePhase === 'playing' ? '#2F9E66' : '#2D6A4F'}
+                          strokeOpacity={isPulseInZone && pulsePhase === 'playing' ? '0.32' : '0.2'}
+                          strokeWidth="16"
+                        />
+                        {/* Perfect center ring */}
+                        <circle
+                          cx="110"
+                          cy="110"
+                          r="50"
+                          fill="none"
+                          stroke="#2F9E66"
+                          strokeOpacity="0.55"
+                          strokeDasharray="4 4"
+                          strokeWidth="1.5"
+                        />
+                        {/* Expanding hit shockwave SVG ring */}
+                        {hitPopup && (
+                          <circle
+                            key={`shock-${hitPopup.id}`}
+                            cx="110"
+                            cy="110"
+                            r="50"
+                            fill="none"
+                            stroke={hitPopup.grade === 'perfect' ? '#2F9E66' : '#2D6A4F'}
+                            strokeWidth="4"
+                            className="sb-ripple-ring"
+                            data-testid="pulse-shockwave-ring"
+                          />
+                        )}
+                        {/* Shrinking active ring */}
+                        <circle
+                          cx="110"
+                          cy="110"
+                          r={activeSvgRadius}
+                          fill="none"
+                          stroke={
+                            pulsePhase === 'gameover'
+                              ? '#E5484D'
+                              : isPulseInZone
+                                ? '#2F9E66'
+                                : '#2563EB'
+                          }
+                          strokeWidth="5"
+                        />
+                      </svg>
 
-              {pulsePhase === 'gameover' && (
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    data-testid="pulse-restart-btn"
-                    onClick={() => startPulseRun(true)}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Instant Restart</span>
+                      <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                        {pulsePhase === 'idle' && (
+                          <span className="font-display text-sm font-medium">Tap to start</span>
+                        )}
+                        {pulsePhase === 'playing' && (
+                          <span className="font-mono text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                            {isPulseInZone ? 'Tap' : 'Sync'}
+                          </span>
+                        )}
+                        {pulsePhase === 'gameover' && (
+                          <span className="font-mono text-lg font-semibold text-pigment-red">
+                            {pulseScore} pts
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {pulseFeedback && (
+                      <div
+                        data-testid="pulse-feedback"
+                        role="status"
+                        className={`font-mono text-xs font-semibold ${
+                          pulsePhase === 'gameover'
+                            ? 'text-pigment-red'
+                            : 'text-emerald-600 dark:text-emerald-400'
+                        }`}
+                      >
+                        {pulseFeedback}
+                      </div>
+                    )}
+
+                    <div className="text-xs text-paper-muted dark:text-graphite-muted">
+                      {pulsePhase === 'idle'
+                        ? 'Tap or press Space when the shrinking ring enters the target band'
+                        : pulsePhase === 'playing'
+                          ? `Tempo scales with your streak (${pulseBestStreak}x best)`
+                          : `Run ended (${pulseBestStreak}x best streak)${pulseNewBest ? ' · New best' : ''} — Tap or Space to restart`}
+                    </div>
                   </button>
                 </div>
-              )}
+              </GamePlayArena>
             </div>
           )}
         </section>

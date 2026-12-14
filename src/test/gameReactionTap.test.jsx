@@ -118,10 +118,15 @@ describe('GameReactionTapPage', () => {
       to_game: 'word-sprint',
     });
 
-    // Start via Spacebar -> waiting breathing glow
+    // Start via Spacebar -> auto-enters fullscreen & waiting breathing glow
     fireEvent.keyDown(window, { code: 'Space', key: ' ' });
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     expect(screen.getByTestId('reflex-pad')).toHaveAttribute('data-phase', 'waiting');
-    expect(screen.getByTestId('reflex-pad')).toHaveClass('sb-pad-pulse');
+    expect(screen.getByTestId('reflex-pad')).toHaveClass('sb-pad-pulse', 'sb-play-surface', 'touch-none');
+    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    fireEvent.click(screen.getByTestId('reaction-fullscreen-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     expect(trackGameStarted).toHaveBeenCalledWith({
       gameId: 'reaction-tap',
       mode: 'reflex',

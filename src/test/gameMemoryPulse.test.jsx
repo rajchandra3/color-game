@@ -110,9 +110,14 @@ describe('GameMemoryPulsePage interactive flows', () => {
     fireEvent.click(screen.getByTestId('pulse-mode-speed'));
     expect(screen.getByTestId('pulse-status-text')).toHaveTextContent('1.5x score');
 
-    // Start run
+    // Start run auto-enters fullscreen arena
     fireEvent.click(screen.getByTestId('pulse-start-btn'));
     expect(screen.getByTestId('pulse-level-badge')).toHaveTextContent('1');
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    fireEvent.click(screen.getByTestId('memory-fullscreen-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     expect(trackStartSpy).toHaveBeenCalledWith({
       gameId: 'memory-pulse',
       mode: 'speed',

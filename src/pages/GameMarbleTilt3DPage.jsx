@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowUp,
   Compass,
+  Maximize2,
   RotateCcw,
   Star,
   Timer,
@@ -12,8 +13,10 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { useAuth } from '../hooks/useAuth.js';
+import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { isWebGLAvailable } from '../scene/ColorStudioScene.js';
 import { MarbleTilt3DScene } from '../scene/MarbleTilt3DScene.js';
@@ -181,6 +184,13 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
   const auth = useAuth();
   const { isDark } = useTheme();
   const [webglReady] = useState(() => isWebGLAvailable());
+  const {
+    isFullscreen,
+    enterFullscreen,
+    exitFullscreen,
+    requestAutoFullscreen,
+    resetExitPreference,
+  } = useGameFullscreen(false);
 
   const [levelIndex, setLevelIndex] = useState(() => getMarbleLevel(initialLevelIndex).id - 1);
   const [simSnapshot, setSimSnapshot] = useState(() => createMarbleState(initialLevelIndex));
@@ -276,11 +286,13 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
 
   const handleRestartLevel = useCallback(() => {
     playClickSound();
+    resetExitPreference();
     loadLevel(levelIndex, { carryScore: 0, restart: true });
-  }, [levelIndex, loadLevel]);
+  }, [levelIndex, loadLevel, resetExitPreference]);
 
   const handleNextLevel = () => {
     playClickSound();
+    enterFullscreen();
     if (levelIndex + 1 < MARBLE_LEVELS.length) {
       loadLevel(levelIndex + 1, { carryScore: simSnapshot.score, restart: false });
     } else {
@@ -410,6 +422,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
       if (TILT_KEYS.has(e.key)) {
         e.preventDefault();
         keysHeldRef.current.add(e.key);
+        requestAutoFullscreen();
       } else if (e.key === 'r' || e.key === 'R') {
         e.preventDefault();
         handleRestartLevel();
@@ -434,12 +447,13 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [handleRestartLevel]);
+  }, [handleRestartLevel, requestAutoFullscreen]);
 
   // Stage pointer drag tilt
   const handleStagePointerDown = (e) => {
     dragAnchorRef.current = { x: e.clientX, y: e.clientY };
     dragTiltRef.current = { x: 0, z: 0 };
+    requestAutoFullscreen();
   };
 
   const handleStagePointerMove = (e) => {
@@ -459,6 +473,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
 
   const setPadTilt = (x, z) => {
     padTiltRef.current = { x, z };
+    requestAutoFullscreen();
   };
 
   const clearPadTilt = () => {
@@ -466,6 +481,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
   };
 
   const nudgeTilt = (tx, tz) => {
+    requestAutoFullscreen();
     const curr = simRef.current;
     if (curr.status !== 'playing') return;
     const { state: nextState } = stepMarblePhysics(curr, { tiltX: tx, tiltZ: tz, dt: 0.04 });
@@ -576,149 +592,199 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
             </div>
           </div>
 
-          {/* 3D Tabletop Stage or 2D Canvas Fallback */}
-          <div className="relative mx-auto w-full max-w-[540px]">
-            <div
-              ref={stageContainerRef}
-              data-testid="marble-3d-stage"
-              onPointerDown={handleStagePointerDown}
-              onPointerMove={handleStagePointerMove}
-              onPointerUp={handleStagePointerEnd}
-              onPointerCancel={handleStagePointerEnd}
-              onPointerLeave={handleStagePointerEnd}
-              style={{ touchAction: 'none' }}
-              className="relative h-[320px] sm:h-[380px] w-full overflow-hidden rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface flex items-center justify-center select-none"
-            >
-              {!webglReady && (
-                <canvas
-                  ref={canvas2DRef}
-                  data-testid="marble-2d-canvas"
-                  width={CANVAS_SIZE}
-                  height={CANVAS_SIZE}
-                  className="h-full max-h-[360px] w-auto aspect-square rounded-xl"
-                />
-              )}
-
-              {simSnapshot.status === 'cleared' && (
+          {/* 3D Tabletop Stage + Directional Tilt Pad inside GamePlayArena */}
+          <GamePlayArena
+            active={isFullscreen}
+            title="Marble Tilt 3D"
+            metrics={[
+              { label: 'Board', value: `${level.id}/${MARBLE_LEVELS.length}` },
+              { label: 'Stars', value: `${starsCollected}/${totalStars}`, accent: starsCollected === totalStars },
+              { label: 'Time', value: `${simSnapshot.elapsedSec.toFixed(1)}s` },
+              { label: 'Score', value: simSnapshot.score },
+            ]}
+            headerActions={
+              <button
+                type="button"
+                onClick={handleRestartLevel}
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-medium hover:border-paper-ink/40"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Restart</span>
+              </button>
+            }
+            onExit={exitFullscreen}
+            stageClassName={isFullscreen ? 'flex-col' : ''}
+            controls={
+              <div
+                className={`flex flex-wrap items-center justify-between gap-4 ${
+                  isFullscreen ? 'mx-auto w-full max-w-[1100px]' : 'pt-1'
+                }`}
+              >
                 <div
-                  data-testid="marble-clear-card"
-                  role="status"
-                  className="sb-tile-pop absolute inset-3 sm:inset-6 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl border border-emerald-600/35 bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur-sm p-5 text-center"
+                  className="sb-play-surface touch-none overscroll-none grid grid-cols-3 gap-1.5 w-[156px]"
+                  role="group"
+                  aria-label="Directional board tilt controls"
                 >
-                  {isNewBest && (
-                    <span
-                      data-testid="marble-new-best"
-                      className="rounded-full bg-amber-600 px-2.5 py-0.5 font-mono text-[11px] font-medium text-white"
-                    >
-                      New personal best
+                  <span />
+                  <button
+                    type="button"
+                    data-testid="marble-tilt-up"
+                    aria-label="Tilt board up"
+                    onPointerDown={() => setPadTilt(0, -1)}
+                    onPointerUp={clearPadTilt}
+                    onPointerLeave={clearPadTilt}
+                    onClick={() => nudgeTilt(0, -1)}
+                    className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
+                  >
+                    <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <span />
+
+                  <button
+                    type="button"
+                    data-testid="marble-tilt-left"
+                    aria-label="Tilt board left"
+                    onPointerDown={() => setPadTilt(-1, 0)}
+                    onPointerUp={clearPadTilt}
+                    onPointerLeave={clearPadTilt}
+                    onClick={() => nudgeTilt(-1, 0)}
+                    className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
+                  >
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="marble-tilt-down"
+                    aria-label="Tilt board down"
+                    onPointerDown={() => setPadTilt(0, 1)}
+                    onPointerUp={clearPadTilt}
+                    onPointerLeave={clearPadTilt}
+                    onClick={() => nudgeTilt(0, 1)}
+                    className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
+                  >
+                    <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="marble-tilt-right"
+                    aria-label="Tilt board right"
+                    onPointerDown={() => setPadTilt(1, 0)}
+                    onPointerUp={clearPadTilt}
+                    onPointerLeave={clearPadTilt}
+                    onClick={() => nudgeTilt(1, 0)}
+                    className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
+                  >
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="flex flex-col items-end gap-2 ml-auto">
+                  {statusNotice && (
+                    <span data-testid="marble-status-notice" role="status" className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                      {statusNotice}
                     </span>
                   )}
-                  <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
-                    Board {level.id} cleared
-                  </h2>
-                  <p className="font-mono text-xs font-medium tabular-nums text-paper-muted dark:text-graphite-muted">
-                    {simSnapshot.score} pts · {starsCollected}/{totalStars} stars · {simSnapshot.elapsedSec.toFixed(1)}s · +15 XP
-                  </p>
-                  <div className="flex flex-wrap items-center justify-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!isFullscreen && (
+                      <button
+                        type="button"
+                        data-testid="marble-fullscreen-btn"
+                        onClick={enterFullscreen}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+                      >
+                        <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Full screen</span>
+                      </button>
+                    )}
                     <button
                       type="button"
-                      data-testid="marble-next-level-btn"
-                      onClick={handleNextLevel}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-600 transition-colors"
-                    >
-                      <span>{levelIndex + 1 < MARBLE_LEVELS.length ? 'Next level' : 'Play from board 1'}</span>
-                    </button>
-                    <button
-                      type="button"
+                      data-testid="marble-restart-btn"
                       onClick={handleRestartLevel}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-medium"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
                     >
                       <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Replay board</span>
+                      <span>Restart board</span>
                     </button>
                   </div>
                 </div>
-              )}
-            </div>
-          </div>
-
-          {/* Mobile Directional Tilt Pad + Restart Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+              </div>
+            }
+          >
             <div
-              className="grid grid-cols-3 gap-1.5 w-[156px]"
-              role="group"
-              aria-label="Directional board tilt controls"
+              className={
+                isFullscreen
+                  ? 'relative w-full h-full max-w-[1100px] min-h-0 flex-1 flex flex-col'
+                  : 'relative mx-auto w-full max-w-[540px]'
+              }
             >
-              <span />
-              <button
-                type="button"
-                data-testid="marble-tilt-up"
-                aria-label="Tilt board up"
-                onPointerDown={() => setPadTilt(0, -1)}
-                onPointerUp={clearPadTilt}
-                onPointerLeave={clearPadTilt}
-                onClick={() => nudgeTilt(0, -1)}
-                className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
+              <div
+                ref={stageContainerRef}
+                data-testid="marble-3d-stage"
+                onPointerDown={handleStagePointerDown}
+                onPointerMove={handleStagePointerMove}
+                onPointerUp={handleStagePointerEnd}
+                onPointerCancel={handleStagePointerEnd}
+                onPointerLeave={handleStagePointerEnd}
+                style={{ touchAction: 'none' }}
+                className={`sb-play-surface touch-none overscroll-none relative w-full overflow-hidden rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface flex items-center justify-center select-none ${
+                  isFullscreen ? 'h-full flex-1 min-h-0' : 'h-[320px] sm:h-[380px]'
+                }`}
               >
-                <ArrowUp className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <span />
+                {!webglReady && (
+                  <canvas
+                    ref={canvas2DRef}
+                    data-testid="marble-2d-canvas"
+                    width={CANVAS_SIZE}
+                    height={CANVAS_SIZE}
+                    className={`w-auto aspect-square rounded-xl ${
+                      isFullscreen ? 'h-full max-h-full max-w-full' : 'h-full max-h-[360px]'
+                    }`}
+                  />
+                )}
 
-              <button
-                type="button"
-                data-testid="marble-tilt-left"
-                aria-label="Tilt board left"
-                onPointerDown={() => setPadTilt(-1, 0)}
-                onPointerUp={clearPadTilt}
-                onPointerLeave={clearPadTilt}
-                onClick={() => nudgeTilt(-1, 0)}
-                className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
-              >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                data-testid="marble-tilt-down"
-                aria-label="Tilt board down"
-                onPointerDown={() => setPadTilt(0, 1)}
-                onPointerUp={clearPadTilt}
-                onPointerLeave={clearPadTilt}
-                onClick={() => nudgeTilt(0, 1)}
-                className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
-              >
-                <ArrowDown className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                data-testid="marble-tilt-right"
-                aria-label="Tilt board right"
-                onPointerDown={() => setPadTilt(1, 0)}
-                onPointerUp={clearPadTilt}
-                onPointerLeave={clearPadTilt}
-                onClick={() => nudgeTilt(1, 0)}
-                className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
-              >
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </button>
+                {simSnapshot.status === 'cleared' && (
+                  <div
+                    data-testid="marble-clear-card"
+                    role="status"
+                    className="sb-tile-pop absolute inset-3 sm:inset-6 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl border border-emerald-600/35 bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur-sm p-5 text-center"
+                  >
+                    {isNewBest && (
+                      <span
+                        data-testid="marble-new-best"
+                        className="rounded-full bg-amber-600 px-2.5 py-0.5 font-mono text-[11px] font-medium text-white"
+                      >
+                        New personal best
+                      </span>
+                    )}
+                    <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
+                      Board {level.id} cleared
+                    </h2>
+                    <p className="font-mono text-xs font-medium tabular-nums text-paper-muted dark:text-graphite-muted">
+                      {simSnapshot.score} pts · {starsCollected}/{totalStars} stars · {simSnapshot.elapsedSec.toFixed(1)}s · +15 XP
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        data-testid="marble-next-level-btn"
+                        onClick={handleNextLevel}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-600 transition-colors"
+                      >
+                        <span>{levelIndex + 1 < MARBLE_LEVELS.length ? 'Next level' : 'Play from board 1'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleRestartLevel}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-medium"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Replay board</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
-
-            <div className="flex flex-col items-end gap-2 ml-auto">
-              {statusNotice && (
-                <span data-testid="marble-status-notice" role="status" className="text-xs font-medium text-amber-700 dark:text-amber-300">
-                  {statusNotice}
-                </span>
-              )}
-              <button
-                type="button"
-                data-testid="marble-restart-btn"
-                onClick={handleRestartLevel}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Restart board</span>
-              </button>
-            </div>
-          </div>
+          </GamePlayArena>
         </section>
 
         {/* How to play */}

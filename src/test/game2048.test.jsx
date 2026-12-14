@@ -452,4 +452,44 @@ describe('Game2048Page interactive flows', () => {
 
     expect(screen.queryByTestId('game-2048-over')).not.toBeInTheDocument();
   });
+
+  it('auto-enters fullscreen on first valid move, respects exit preference until New Run, and locks touch scroll on board', async () => {
+    await act(async () => {
+      render(<Game2048Page />);
+    });
+
+    const arena = screen.getByTestId('game-play-arena');
+    const grid = screen.getByTestId('board-2048-grid');
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(grid).toHaveClass('sb-play-surface', 'touch-none', 'overscroll-none');
+
+    // Try moves until one moves the board (initial 2 tiles might be flush on one edge)
+    const dirs = ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'];
+    for (const key of dirs) {
+      fireEvent.keyDown(window, { key });
+      if (arena.getAttribute('data-fullscreen') === 'true') break;
+    }
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+
+    // Arena Undo + Exit button
+    expect(screen.getByTestId('arena-undo-2048-btn')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+
+    // Subsequent move respects user's exit preference
+    for (const key of dirs) {
+      fireEvent.keyDown(window, { key });
+    }
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+
+    // New Run resets exit preference and re-enters fullscreen
+    fireEvent.click(screen.getByTestId('new-run-2048-btn'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+
+    // Escape exits, and 2048-fullscreen-btn re-enters
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    fireEvent.click(screen.getByTestId('2048-fullscreen-btn'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+  });
 });

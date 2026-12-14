@@ -183,10 +183,20 @@ describe('GameTileMatchPage', () => {
 
     render(<GameTileMatchPage initialMode="relaxed" initialDeck={deterministicDeck} />);
 
-    // Mismatch pair: card 0 (sun-a) and card 1 (moon-a)
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByTestId('tile-match-grid')).toHaveClass('sb-play-surface', 'touch-none', 'overscroll-none');
+
+    // Mismatch pair: card 0 (sun-a) and card 1 (moon-a) -> auto-enters fullscreen
     fireEvent.click(screen.getByTestId('tile-match-card-0'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     fireEvent.click(screen.getByTestId('tile-match-card-0')); // duplicate click ignored
     fireEvent.click(screen.getByTestId('tile-match-card-1'));
+
+    // Exit fullscreen and verify it stays inline for remaining clicks, then re-enter via Full screen button
+    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    fireEvent.click(screen.getByTestId('tile-match-fullscreen-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
 
     expect(screen.getByTestId('tile-match-moves')).toHaveTextContent('1');
     expect(screen.getByTestId('tile-match-card-0')).toHaveAttribute('data-revealed', 'true');

@@ -174,15 +174,15 @@ export function HubPageSkeleton() {
         <div className="ct-skeleton-block h-10 w-36 rounded-xl shrink-0" />
       </div>
 
-      {/* Category filter tabs + equal-weight 8-card arcade grid */}
+      {/* Category filter tabs + equal-weight 11-card arcade grid */}
       <div className="space-y-4">
         <div className="flex items-center gap-2">
-          {['all', 'puzzle', 'zen', 'reflex'].map((tab) => (
+          {['all', '3d', 'puzzle', 'zen', 'reflex'].map((tab) => (
             <div key={tab} className="ct-skeleton-block h-9 w-20 rounded-xl" />
           ))}
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {Array.from({ length: 8 }).map((_, idx) => (
+          {Array.from({ length: 11 }).map((_, idx) => (
             <div
               key={idx}
               className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 space-y-3"

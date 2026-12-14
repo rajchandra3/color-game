@@ -239,7 +239,7 @@ export function HowToPlayPage() {
           </div>
         </div>
 
-        {/* Guide to All Eight Study Break Games */}
+        {/* Guide to All Eleven Study Break Games */}
         <section
           data-testid="all-games-guide"
           aria-labelledby="all-games-guide-heading"
@@ -250,7 +250,7 @@ export function HowToPlayPage() {
               id="all-games-guide-heading"
               className="font-display text-lg sm:text-xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink"
             >
-              Guide to all eight games
+              Guide to all eleven games
             </h2>
             <p className="text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
               Rules, controls, and quick tips for every game on Study Break.

@@ -25,8 +25,11 @@ const EXPECTED_ROUTES = [
   'leaderboard/index.html',
   'how-to-play/index.html',
   'games/2048/index.html',
+  'games/stack-tower-3d/index.html',
   'games/block-fit/index.html',
   'games/word-sprint/index.html',
+  'games/marble-tilt-3d/index.html',
+  'games/cube-runner-3d/index.html',
   'games/memory-pulse/index.html',
   'games/tile-match/index.html',
   'games/reaction-tap/index.html',
@@ -34,16 +37,19 @@ const EXPECTED_ROUTES = [
 ];
 
 describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt builders', () => {
-  it('defines SEO/AEO metadata for all 13 routes without exclamation marks or oversized titles', () => {
+  it('defines SEO/AEO metadata for all 16 routes without exclamation marks or oversized titles', () => {
     expect(Object.keys(ROUTE_SEO).sort()).toEqual([...EXPECTED_ROUTES].sort());
     expect(HUB_FAQS).toHaveLength(6);
     expect(HOW_TO_PLAY_FAQS).toHaveLength(3);
-    expect(GUIDE_GAME_SUMMARIES).toHaveLength(8);
+    expect(GUIDE_GAME_SUMMARIES).toHaveLength(11);
     expect(GUIDE_GAME_SUMMARIES.map((g) => g.id)).toEqual([
       'snake-zen',
       '2048',
+      'stack-tower-3d',
       'word-sprint',
       'color-tile',
+      'marble-tilt-3d',
+      'cube-runner-3d',
       'block-fit',
       'tile-match',
       'memory-pulse',
@@ -118,6 +124,9 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
     const llms = buildLlmsTxt();
     expect(llms).toContain('# Study Break');
     expect(llms).toContain('https://games.rajchandra.me/games/snake-zen/');
+    expect(llms).toContain('https://games.rajchandra.me/games/stack-tower-3d/');
+    expect(llms).toContain('https://games.rajchandra.me/games/marble-tilt-3d/');
+    expect(llms).toContain('https://games.rajchandra.me/games/cube-runner-3d/');
     expect(llms).toContain('https://games.rajchandra.me/llms-full.txt');
 
     const llmsFull = buildLlmsFullTxt();
@@ -135,6 +144,6 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
     for (const key of EXPECTED_ROUTES) {
       expect(sitemap).toContain(`<loc>${SITE_ORIGIN}${ROUTE_SEO[key].path}</loc>`);
     }
-    expect(sitemap).toContain('<lastmod>2026-12-13</lastmod>');
+    expect(sitemap).toContain('<lastmod>2026-12-14</lastmod>');
   });
 });

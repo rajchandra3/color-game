@@ -1,21 +1,24 @@
-# Study Break (`v4.1.0`)
+# Study Break (`v5.0.0`)
 
-Eight quiet browser games built with **Vite 6 + React 18 + Tailwind CSS + Three.js**, deployed on GitHub Pages at [games.rajchandra.me](https://games.rajchandra.me).
+Eleven quiet browser games (four in 3D) built with **Vite 6 + React 18 + Tailwind CSS + Three.js**, deployed on GitHub Pages at [games.rajchandra.me](https://games.rajchandra.me).
 
 ## Routes
-- `/` — Study Break 8-game equal-weight hub (Snake Zen, 2048 Chill, Word Sprint, Color Tile, Block Fit, Tile Match, Memory Pulse, Reaction Tap)
+- `/` — Study Break 11-game equal-weight hub with `All`, `3D`, `Puzzle`, `Zen`, and `Reflex` filters
 - `/games/snake-zen/` — Snake Zen (16x16 Zen wrap & Classic wall modes)
 - `/games/2048/` — 2048 Chill (4x4 tactile number merge)
+- `/games/stack-tower-3d/` — Stack Tower 3D (isometric Three.js slab stacking)
 - `/games/word-sprint/` — Word Sprint (5-letter Daily Word & Endless Chill)
 - `/color-tile/` — Color Tile 3D Studio (Easy / Medium / Hard / Flow RGB matching)
 - `/daily/` — Daily Color Challenge (5 deterministic IST puzzles + shareable grid)
 - `/blitz/` — 60s Blitz Time Attack (+2s streak bonus)
+- `/games/marble-tilt-3d/` — Marble Tilt 3D (6-level Three.js tabletop labyrinth balance)
+- `/games/cube-runner-3d/` — Cube Runner 3D (Three.js three-lane horizon runner)
 - `/games/block-fit/` — Block Fit (8x8 polyomino grid)
 - `/games/tile-match/` — Tile Match (3D flip pairs)
 - `/games/memory-pulse/` — Memory Pulse (3x3 pentatonic sequence)
 - `/games/reaction-tap/` — Reaction Tap (Green Light Reflex & Pulse Ring)
 - `/leaderboard/` — Global, Daily & Blitz Top 25 rankings
-- `/how-to-play/` — Interactive 3D RGB Color Mixing Lab
+- `/how-to-play/` — Guide to all 11 games & Interactive 3D RGB Color Mixing Lab
 
 ## Development
 ```bash

@@ -29,6 +29,72 @@ const CATEGORY_LABELS = {
 };
 
 function GameArtwork({ gameId }) {
+  if (gameId === 'stack-tower-3d') {
+    const layers = [
+      { y: 66, x: 46, w: 88, top: '#D97706', left: '#B45309', right: '#92400E' },
+      { y: 52, x: 52, w: 76, top: '#E5954A', left: '#C2742F', right: '#9A5A20' },
+      { y: 38, x: 58, w: 64, top: '#52B788', left: '#2D6A4F', right: '#1B4332' },
+      { y: 20, x: 74, w: 58, top: '#F59E0B', left: '#D97706', right: '#B45309' },
+    ];
+    return (
+      <svg viewBox="0 0 180 92" className="h-20 w-full" aria-hidden="true">
+        <rect x="28" y="8" width="124" height="76" rx="10" fill="currentColor" opacity="0.05" />
+        {layers.map((b, idx) => {
+          const cx = b.x + b.w / 2;
+          const half = b.w / 2;
+          const y = b.y;
+          return (
+            <g key={idx}>
+              <polygon
+                points={`${cx},${y - 8} ${cx + half},${y} ${cx},${y + 8} ${cx - half},${y}`}
+                fill={b.top}
+              />
+              <polygon
+                points={`${cx - half},${y} ${cx},${y + 8} ${cx},${y + 18} ${cx - half},${y + 10}`}
+                fill={b.left}
+              />
+              <polygon
+                points={`${cx + half},${y} ${cx},${y + 8} ${cx},${y + 18} ${cx + half},${y + 10}`}
+                fill={b.right}
+              />
+            </g>
+          );
+        })}
+      </svg>
+    );
+  }
+
+  if (gameId === 'marble-tilt-3d') {
+    return (
+      <svg viewBox="0 0 180 92" className="h-20 w-full" aria-hidden="true">
+        <rect x="34" y="10" width="112" height="72" rx="10" fill="#E4DDD0" stroke="#B8894D" strokeWidth="2.5" />
+        <rect x="52" y="20" width="8" height="36" rx="3" fill="#8A6538" />
+        <rect x="78" y="34" width="44" height="8" rx="3" fill="#8A6538" />
+        <rect x="92" y="54" width="8" height="22" rx="3" fill="#8A6538" />
+        <circle cx="70" cy="64" r="6" fill="#1F2421" opacity="0.75" />
+        <circle cx="126" cy="24" r="6.5" fill="#2D6A4F" />
+        <polygon points="104,22 108,28 104,34 100,28" fill="#F59E0B" />
+        <circle cx="44" cy="24" r="6.5" fill="#D97706" />
+        <circle cx="42" cy="22" r="2" fill="#FDE68A" />
+      </svg>
+    );
+  }
+
+  if (gameId === 'cube-runner-3d') {
+    return (
+      <svg viewBox="0 0 180 92" className="h-20 w-full" aria-hidden="true">
+        <polygon points="72,14 108,14 152,82 28,82" fill="#0D9488" opacity="0.14" />
+        <line x1="84" y1="14" x2="68" y2="82" stroke="#0D9488" strokeWidth="1.2" opacity="0.35" />
+        <line x1="96" y1="14" x2="112" y2="82" stroke="#0D9488" strokeWidth="1.2" opacity="0.35" />
+        <rect x="104" y="34" width="14" height="16" rx="3" fill="#D97706" opacity="0.85" />
+        <polygon points="68,36 73,43 68,50 63,43" fill="#F59E0B" />
+        <polygon points="90,52 104,58 90,64 76,58" fill="#52B788" />
+        <polygon points="76,58 90,64 90,77 76,71" fill="#2D6A4F" />
+        <polygon points="104,58 90,64 90,77 104,71" fill="#1B4332" />
+      </svg>
+    );
+  }
+
   if (gameId === 'color-tile') {
     return (
       <svg viewBox="0 0 180 92" className="h-20 w-full" aria-hidden="true">
@@ -321,7 +387,7 @@ export function HubPage({ onLaunchGame } = {}) {
                 Study Break
               </h1>
               <p className="max-w-xl text-xs sm:text-sm text-[var(--ink-muted)]">
-                Take five between chapters. Eight quiet browser games with zero accounts.
+                Take five between chapters. Eleven quiet browser games — four in 3D — with zero accounts.
               </p>
             </div>
 
@@ -383,7 +449,7 @@ export function HubPage({ onLaunchGame } = {}) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-lg sm:text-xl font-medium tracking-tight text-[var(--ink-primary)]">
-                Eight quiet games
+                Eleven quiet games
               </h2>
               <p className="text-xs text-[var(--ink-muted)]">
                 Pick a puzzle, zen, or reflex break that fits your study window.
@@ -445,6 +511,14 @@ export function HubPage({ onLaunchGame } = {}) {
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
+                        {game.is3D && (
+                          <span
+                            data-testid={`game-3d-badge-${game.id}`}
+                            className="rounded-full border border-[#2D6A4F]/35 bg-[#2D6A4F]/10 px-2 py-0.5 font-mono text-[11px] font-medium text-[#2D6A4F] dark:border-[#52B788]/35 dark:bg-[#52B788]/15 dark:text-[#52B788]"
+                          >
+                            3D
+                          </span>
+                        )}
                         <span
                           className="rounded-full px-2.5 py-0.5 text-[11px] font-medium"
                           style={{

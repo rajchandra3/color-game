@@ -2,7 +2,7 @@ export const SITE_ORIGIN = 'https://games.rajchandra.me';
 export const SITE_NAME = 'Study Break';
 export const OG_IMAGE_URL = `${SITE_ORIGIN}/images/og-study-break.png`;
 export const TWITTER_CREATOR = '@raj_chandra3';
-export const LASTMOD_DATE = '2026-12-13';
+export const LASTMOD_DATE = '2026-12-14';
 
 export const AUTHOR_ENTITY = Object.freeze({
   '@type': 'Person',
@@ -15,17 +15,17 @@ export const HUB_FAQS = Object.freeze([
   Object.freeze({
     question: 'What is Study Break?',
     answer:
-      'Study Break (games.rajchandra.me) is a free collection of eight browser games designed for 1-to-3-minute pauses between study or work sessions, with no accounts or downloads required.',
+      'Study Break (games.rajchandra.me) is a free collection of eleven browser games — including four in 3D — designed for 1-to-3-minute pauses between study or work sessions, with no accounts or downloads required.',
   }),
   Object.freeze({
     question: 'Which games are included on Study Break?',
     answer:
-      'Study Break includes Snake Zen, 2048 Chill, Word Sprint, Color Tile (Classic, Daily 5, and Blitz 60s), Block Fit, Tile Match, Memory Pulse, and Reaction Tap.',
+      'Study Break includes Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile (Classic, Daily 5, and Blitz 60s), Marble Tilt 3D, Cube Runner 3D, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.',
   }),
   Object.freeze({
     question: 'Do I need an account to play or save scores?',
     answer:
-      'No. All eight games run immediately in your browser and save best scores, daily streaks, and Break XP locally. Signing in is optional and only used to post verified Color Tile scores to the global leaderboard.',
+      'No. All eleven games run immediately in your browser and save best scores, daily streaks, and Break XP locally. Signing in is optional and only used to post verified Color Tile scores to the global leaderboard.',
   }),
   Object.freeze({
     question: 'Do Study Break games work on mobile phones and offline?',
@@ -40,7 +40,7 @@ export const HUB_FAQS = Object.freeze([
   Object.freeze({
     question: 'Are Study Break games free?',
     answer:
-      'Yes. All eight games and modes, including Daily 5 and Word Sprint Daily, are free to play with no paywalls or subscriptions.',
+      'Yes. All eleven games and modes, including Daily 5, Word Sprint Daily, and the four 3D games, are free to play with no paywalls or subscriptions.',
   }),
 ]);
 
@@ -58,7 +58,7 @@ export const HOW_TO_PLAY_FAQS = Object.freeze([
   Object.freeze({
     question: 'Where are my scores and streaks stored?',
     answer:
-      'Your Break XP, daily streak, and best scores across all eight games are stored locally in browser storage with no sign-in needed. Optional sign-in syncs verified Color Tile scores to the leaderboard.',
+      'Your Break XP, daily streak, and best scores across all eleven games are stored locally in browser storage with no sign-in needed. Optional sign-in syncs verified Color Tile scores to the leaderboard.',
   }),
 ]);
 
@@ -84,6 +84,16 @@ export const GUIDE_GAME_SUMMARIES = Object.freeze([
     tip: 'Anchor your highest tile in one corner and feed descending values beside it.',
   }),
   Object.freeze({
+    id: 'stack-tower-3d',
+    name: 'Stack Tower 3D',
+    href: '/games/stack-tower-3d/',
+    category: '3D · Reflex',
+    duration: '2 min',
+    summary: 'Drop alternating X and Z oscillating 3D ceramic slabs cleanly onto the tower below to trim overhangs and chain perfect streaks.',
+    controls: 'Click or tap the 3D stage, click Drop, or press Space or Enter; press R to restart.',
+    tip: 'Watch the edge corner alignment and stack five consecutive perfect drops to widen your slab.',
+  }),
+  Object.freeze({
     id: 'word-sprint',
     name: 'Word Sprint',
     href: '/games/word-sprint/',
@@ -97,11 +107,31 @@ export const GUIDE_GAME_SUMMARIES = Object.freeze([
     id: 'color-tile',
     name: 'Color Tile',
     href: '/color-tile/',
-    category: 'Puzzle',
+    category: '3D · Puzzle',
     duration: '2 min',
     summary: 'Read Red, Green, and Blue light clues and select the exact target swatch on a neutral achromatic stage in Classic, Daily 5, or Blitz 60s.',
     controls: 'Click or tap any swatch tile, or press keys 1 to 6; N or Space advances after a round.',
     tip: 'Find the dominant light channel first, then compare brightness (high sum equals lighter tile).',
+  }),
+  Object.freeze({
+    id: 'marble-tilt-3d',
+    name: 'Marble Tilt 3D',
+    href: '/games/marble-tilt-3d/',
+    category: '3D · Zen',
+    duration: '3 min',
+    summary: 'Tilt six handcrafted 3D wooden labyrinth boards to steer a rolling brass marble around recessed holes, collect stars, and reach the goal pocket.',
+    controls: 'Arrow keys, WASD, pointer drag across the 3D tabletop, or the on-screen tilt pad.',
+    tip: 'Use small opposite counter-tilts before narrow corners to brake marble momentum cleanly.',
+  }),
+  Object.freeze({
+    id: 'cube-runner-3d',
+    name: 'Cube Runner 3D',
+    href: '/games/cube-runner-3d/',
+    category: '3D · Reflex',
+    duration: '2 min',
+    summary: 'Glide along a sunlit three-lane 3D runway, switch lanes, hop low sandstone hurdles, and collect amber prisms in Zen or Sprint mode.',
+    controls: 'ArrowLeft/ArrowRight or A/D to switch lanes; Space, ArrowUp, or W to jump; swipe on touch.',
+    tip: 'Time jumps right in front of low hurdles so you land cleanly before the next lane wave.',
   }),
   Object.freeze({
     id: 'block-fit',
@@ -148,13 +178,13 @@ export const GUIDE_GAME_SUMMARIES = Object.freeze([
 export const ROUTE_SEO = Object.freeze({
   'index.html': Object.freeze({
     path: '/',
-    title: 'Study Break — Eight Quiet Free Browser Games',
+    title: 'Study Break — Eleven Quiet Free Browser Games',
     description:
-      'Take five between study chapters with eight free browser games: Snake Zen, 2048 Chill, Word Sprint, Color Tile, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.',
-    ogAlt: 'Study Break — Sunlit Desk collection of eight free browser games at games.rajchandra.me',
-    h1: 'Study Break — Eight Quiet Free Browser Games',
+      'Take five between study chapters with eleven free browser games — four in 3D — including Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, and Color Tile.',
+    ogAlt: 'Study Break — Sunlit Desk collection of eleven free browser games at games.rajchandra.me',
+    h1: 'Study Break — Eleven Quiet Free Browser Games',
     leadAnswer:
-      'Study Break is a calm, zero-account arcade of eight free browser games designed for short 1-to-3-minute study or work pauses on desktop and mobile.',
+      'Study Break is a calm, zero-account arcade of eleven free browser games — four in 3D — designed for short 1-to-3-minute study or work pauses on desktop and mobile.',
     changefreq: 'weekly',
     priority: '1.0',
     breadcrumbs: [{ name: 'Study Break', url: `${SITE_ORIGIN}/` }],
@@ -215,6 +245,35 @@ export const ROUTE_SEO = Object.freeze({
         { name: 'Slide all tiles', text: 'Swipe or press Arrow keys or WASD to slide every tile in one direction.' },
         { name: 'Merge equal numbers', text: 'When two tiles with the same value collide, they combine into double the value and add to your score.' },
         { name: 'Use Undo thoughtfully', text: 'Recover from an accidental slide with Undo and anchor your highest tile in one corner.' },
+      ],
+    },
+  }),
+  'games/stack-tower-3d/index.html': Object.freeze({
+    path: '/games/stack-tower-3d/',
+    title: 'Play Stack Tower 3D Free Online — Study Break',
+    description:
+      'Drop oscillating 3D ceramic slabs in rhythm on a Sunlit Desk isometric stage, trim overhangs, chain perfect combos, and build your highest tower.',
+    ogAlt: 'Stack Tower 3D on Study Break — isometric Three.js slab stacking game',
+    h1: 'Stack Tower 3D — Isometric 3D Slab Stacking',
+    leadAnswer:
+      'Drop alternating X and Z oscillating ceramic slabs onto your rising 3D tower in Zen or Precision mode, snapping perfect drops to build combos and widen narrow blocks.',
+    changefreq: 'weekly',
+    priority: '0.9',
+    breadcrumbs: [
+      { name: 'Study Break', url: `${SITE_ORIGIN}/` },
+      { name: 'Stack Tower 3D', url: `${SITE_ORIGIN}/games/stack-tower-3d/` },
+    ],
+    kind: 'game',
+    game: {
+      name: 'Stack Tower 3D',
+      genre: '3D Timing Arcade',
+      modes: ['Zen Mode', 'Precision Mode'],
+      controls: 'Click or tap the 3D stage, press Drop, or press Space or Enter; press R to restart.',
+      sessionLength: 'PT2M',
+      howToSteps: [
+        { name: 'Watch the gliding slab', text: 'Each new ceramic slab slides across the X or Z axis above the previous layer.' },
+        { name: 'Drop on alignment', text: 'Tap or press Space when the edges line up; overhanging trim falls away cleanly.' },
+        { name: 'Chain five perfects', text: 'Hit five consecutive perfect drops to widen your slab slightly and raise your score multiplier.' },
       ],
     },
   }),
@@ -333,6 +392,64 @@ export const ROUTE_SEO = Object.freeze({
         { name: 'Start the 60s clock', text: 'Click Start Blitz or press N to begin the one-minute RGB sprint.' },
         { name: 'Select quickly by channel', text: 'Spot the strongest R, G, or B channel first to pick the closest tile immediately.' },
         { name: 'Keep accuracy high', text: 'Build fast streaks to maximize points before the 60-second countdown reaches zero.' },
+      ],
+    },
+  }),
+  'games/marble-tilt-3d/index.html': Object.freeze({
+    path: '/games/marble-tilt-3d/',
+    title: 'Play Marble Tilt 3D Maze Free Online — Study Break',
+    description:
+      'Tilt six handcrafted 3D wooden labyrinth boards to roll a brass marble past recessed holes, gather golden stars, and reach the moss goal pocket.',
+    ogAlt: 'Marble Tilt 3D on Study Break — six-level 3D wooden labyrinth balance game',
+    h1: 'Marble Tilt 3D — Tabletop 3D Labyrinth Balance',
+    leadAnswer:
+      'Guide a rolling brass marble across six progressive 3D birch and walnut labyrinth boards, collecting golden stars while steering clear of recessed holes.',
+    changefreq: 'weekly',
+    priority: '0.9',
+    breadcrumbs: [
+      { name: 'Study Break', url: `${SITE_ORIGIN}/` },
+      { name: 'Marble Tilt 3D', url: `${SITE_ORIGIN}/games/marble-tilt-3d/` },
+    ],
+    kind: 'game',
+    game: {
+      name: 'Marble Tilt 3D',
+      genre: '3D Balance Puzzle',
+      modes: ['6 Handcrafted 3D Labyrinth Levels'],
+      controls: 'Arrow keys, WASD, pointer drag on the 3D board, or the mobile directional tilt pad.',
+      sessionLength: 'PT3M',
+      howToSteps: [
+        { name: 'Tilt the wooden board', text: 'Use Arrow keys, WASD, or pointer drag to angle the 3D labyrinth gently.' },
+        { name: 'Collect stars safely', text: 'Steer around recessed dark holes while picking up golden octahedron stars for bonus points.' },
+        { name: 'Reach the moss pocket', text: 'Guide the brass marble into the green goal pocket to clear the level and unlock higher boards.' },
+      ],
+    },
+  }),
+  'games/cube-runner-3d/index.html': Object.freeze({
+    path: '/games/cube-runner-3d/',
+    title: 'Play Cube Runner 3D Free Online — Study Break',
+    description:
+      'Glide down a calm three-lane 3D runway, switch lanes, jump low sandstone hurdles, and collect amber prisms in Zen or Sprint mode without an account.',
+    ogAlt: 'Cube Runner 3D on Study Break — sunlit three-lane 3D obstacle runner',
+    h1: 'Cube Runner 3D — Three-Lane Horizon Runner',
+    leadAnswer:
+      'Steer an emerald cube down a minimalist sunlit three-lane 3D runway, dodging sandstone pillars, hopping low hurdles, and grabbing amber prisms in Zen or Sprint mode.',
+    changefreq: 'weekly',
+    priority: '0.9',
+    breadcrumbs: [
+      { name: 'Study Break', url: `${SITE_ORIGIN}/` },
+      { name: 'Cube Runner 3D', url: `${SITE_ORIGIN}/games/cube-runner-3d/` },
+    ],
+    kind: 'game',
+    game: {
+      name: 'Cube Runner 3D',
+      genre: '3D Endless Runner',
+      modes: ['Zen Cruise', 'Sprint Mode'],
+      controls: 'ArrowLeft/ArrowRight or A/D to switch lanes; Space, ArrowUp, or W to jump; swipe or touch buttons.',
+      sessionLength: 'PT2M',
+      howToSteps: [
+        { name: 'Switch lanes smoothly', text: 'Move left or right across the three runway lanes to avoid tall sandstone pillars.' },
+        { name: 'Jump low hurdles', text: 'Press Space, Up, or W to leap over low barriers while banking near-miss combos.' },
+        { name: 'Collect amber prisms', text: 'Pick up floating amber prisms along safe lanes to boost your run score.' },
       ],
     },
   }),
@@ -471,10 +588,10 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'how-to-play/index.html': Object.freeze({
     path: '/how-to-play/',
-    title: 'How to Play All 8 Games & RGB Color Guide — Study Break',
+    title: 'How to Play All 11 Games & RGB Color Guide — Study Break',
     description:
-      'Learn rules and controls for all eight Study Break games — Snake Zen, 2048, Word Sprint, Color Tile, Block Fit, Tile Match, Memory Pulse, Reaction Tap — plus 3D RGB Lab.',
-    ogAlt: 'How to Play Study Break — Interactive 3D RGB Lab and rules for all eight browser games',
+      'Learn rules and controls for all eleven Study Break games — including four 3D titles, Snake Zen, 2048, Word Sprint, Block Fit, Tile Match — plus 3D RGB Lab.',
+    ogAlt: 'How to Play Study Break — Interactive 3D RGB Lab and rules for all eleven browser games',
     h1: 'How to Play Study Break & Interactive RGB Color Guide',
     leadAnswer:
       'Learn the controls, rules, and tips for every game on Study Break and experiment with additive Red, Green, and Blue light mixing using our interactive 3D color lab.',
@@ -665,8 +782,8 @@ export function buildRouteJsonLd(routeKey) {
         {
           '@type': 'HowToStep',
           position: 3,
-          name: 'Pick any of the eight Study Break games',
-          text: 'Launch Snake Zen, 2048 Chill, Word Sprint, Color Tile, Block Fit, Tile Match, Memory Pulse, or Reaction Tap straight from the guide.',
+          name: 'Pick any of the eleven Study Break games',
+          text: 'Launch Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile, Marble Tilt 3D, Cube Runner 3D, Block Fit, Tile Match, Memory Pulse, or Reaction Tap straight from the guide.',
         },
       ],
     });
@@ -746,7 +863,7 @@ export function buildStaticFallbackHtml(routeKey) {
     const faqsHtml = HUB_FAQS.map(
       (f) => `<dt><strong>${escapeHtml(f.question)}</strong></dt><dd>${escapeHtml(f.answer)}</dd>`
     ).join('');
-    detailHtml = `<h2>Eight quiet games</h2><ul>${gamesListHtml}</ul><h2>Common questions</h2><dl>${faqsHtml}</dl>`;
+    detailHtml = `<h2>Eleven quiet games</h2><ul>${gamesListHtml}</ul><h2>Common questions</h2><dl>${faqsHtml}</dl>`;
   } else if (entry.kind === 'game') {
     const stepsHtml = entry.game.howToSteps
       .map((s) => `<li><strong>${escapeHtml(s.name)}:</strong> ${escapeHtml(s.text)}</li>`)
@@ -760,7 +877,7 @@ export function buildStaticFallbackHtml(routeKey) {
     const faqsHtml = HOW_TO_PLAY_FAQS.map(
       (f) => `<dt><strong>${escapeHtml(f.question)}</strong></dt><dd>${escapeHtml(f.answer)}</dd>`
     ).join('');
-    detailHtml = `<h2>Guide to all eight games</h2><ul>${guideHtml}</ul><h2>Quick answers</h2><dl>${faqsHtml}</dl>`;
+    detailHtml = `<h2>Guide to all eleven games</h2><ul>${guideHtml}</ul><h2>Quick answers</h2><dl>${faqsHtml}</dl>`;
   } else {
     detailHtml =
       '<p>View verified top 25 Color Tile scores across Classic, Daily 5, and Blitz 60s modes. <a href="/color-tile/">Play Color Tile</a> or <a href="/daily/">try today’s Daily 5</a>.</p>';
@@ -785,14 +902,14 @@ export function buildLlmsTxt() {
   return [
     '# Study Break',
     '',
-    '> Free collection of eight quiet browser games for short 1-to-3-minute breaks between study or work sessions. Zero accounts required, mobile and desktop friendly, hosted at https://games.rajchandra.me.',
+    '> Free collection of eleven quiet browser games (four in 3D) for short 1-to-3-minute breaks between study or work sessions. Zero accounts required, mobile and desktop friendly, hosted at https://games.rajchandra.me.',
     '',
     '## Core Facts',
     '- URL: https://games.rajchandra.me/',
     '- Legacy domain redirect: https://color-tile.rajchandra.me/ permanently redirects (301) to https://games.rajchandra.me/',
     '- Price: Free with zero subscriptions or paywalls',
     '- Account requirement: None required; scores, streaks, and Break XP persist locally (optional Google sign-in syncs global Color Tile leaderboard scores)',
-    '- Offline support: Progressive Web App (PWA) with touch and keyboard controls across all eight games',
+    '- Offline support: Progressive Web App (PWA) with touch and keyboard controls across all eleven games',
     '',
     '## Games',
     gameLines,
@@ -800,7 +917,7 @@ export function buildLlmsTxt() {
     '## Color Tile Modes & Reference Pages',
     `- [Daily 5 Color Challenge](${SITE_ORIGIN}/daily/): Five deterministic UTC daily RGB color puzzles with shareable summary card`,
     `- [Blitz 60s Color Sprint](${SITE_ORIGIN}/blitz/): One-minute speed matching sprint on the neutral RGB studio stage`,
-    `- [How to Play & 3D RGB Lab](${SITE_ORIGIN}/how-to-play/): Complete guide to all eight games plus interactive Red, Green, and Blue additive light mixer`,
+    `- [How to Play & 3D RGB Lab](${SITE_ORIGIN}/how-to-play/): Complete guide to all eleven games plus interactive Red, Green, and Blue additive light mixer`,
     `- [Global Leaderboard](${SITE_ORIGIN}/leaderboard/): Top 25 verified Color Tile players across All-Time, Daily, and Blitz`,
     '',
     '## Extended Documentation',
@@ -817,7 +934,7 @@ export function buildLlmsFullTxt() {
     `Short overview: ${SITE_ORIGIN}/llms.txt`,
     'Author: Raj Chandra (https://rajchandra.me)',
     '',
-    'Study Break provides eight quiet browser games designed for focused 1-to-3-minute rests without account friction, notifications, or aggressive timers.',
+    'Study Break provides eleven quiet browser games — including four in 3D — designed for focused 1-to-3-minute rests without account friction, notifications, or aggressive timers.',
     '',
     '## Game Directory (Controls, Rules & Tips)',
     '',

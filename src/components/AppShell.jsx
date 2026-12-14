@@ -52,6 +52,9 @@ const PRIMARY_NAV_ITEMS = [
 
 const MORE_NAV_ITEMS = [
   { href: '/blitz/', key: 'blitz', label: 'Blitz 60s', tag: '60s' },
+  { href: '/games/stack-tower-3d/', key: 'game-stack-tower-3d', label: 'Stack Tower 3D', tag: '3D' },
+  { href: '/games/marble-tilt-3d/', key: 'game-marble-tilt-3d', label: 'Marble Tilt 3D', tag: '3D' },
+  { href: '/games/cube-runner-3d/', key: 'game-cube-runner-3d', label: 'Cube Runner 3D', tag: '3D' },
   { href: '/games/memory-pulse/', key: 'game-memory-pulse', label: 'Memory Pulse', tag: 'Zen' },
   { href: '/games/tile-match/', key: 'game-tile-match', label: 'Tile Match', tag: 'Zen' },
   { href: '/games/reaction-tap/', key: 'game-reaction-tap', label: 'Reaction Tap', tag: 'Reflex' },
@@ -68,6 +71,9 @@ const MOBILE_ALL_GAMES = [
   { href: '/daily/', key: 'daily', label: 'Daily 5' },
   { href: '/blitz/', key: 'blitz', label: 'Blitz 60s' },
   { href: '/games/2048/', key: 'game-2048', label: '2048 Chill' },
+  { href: '/games/stack-tower-3d/', key: 'game-stack-tower-3d', label: 'Stack Tower 3D' },
+  { href: '/games/marble-tilt-3d/', key: 'game-marble-tilt-3d', label: 'Marble Tilt 3D' },
+  { href: '/games/cube-runner-3d/', key: 'game-cube-runner-3d', label: 'Cube Runner 3D' },
   { href: '/games/block-fit/', key: 'game-block-fit', label: 'Block Fit' },
   { href: '/games/word-sprint/', key: 'game-word-sprint', label: 'Word Sprint' },
   { href: '/games/memory-pulse/', key: 'game-memory-pulse', label: 'Memory Pulse' },
@@ -83,6 +89,9 @@ const QUICK_SWITCH_GAMES = [
   { href: '/daily/', key: 'daily', label: 'Daily 5', tag: 'Daily', dot: '#10B981' },
   { href: '/blitz/', key: 'blitz', label: 'Blitz 60s', tag: '60s', dot: '#F97316' },
   { href: '/games/2048/', key: 'game-2048', label: '2048 Chill', tag: 'Puzzle', dot: '#F59E0B' },
+  { href: '/games/stack-tower-3d/', key: 'game-stack-tower-3d', label: 'Stack Tower 3D', tag: '3D', dot: '#D97706' },
+  { href: '/games/marble-tilt-3d/', key: 'game-marble-tilt-3d', label: 'Marble Tilt 3D', tag: '3D', dot: '#2D6A4F' },
+  { href: '/games/cube-runner-3d/', key: 'game-cube-runner-3d', label: 'Cube Runner 3D', tag: '3D', dot: '#0D9488' },
   { href: '/games/block-fit/', key: 'game-block-fit', label: 'Block Fit', tag: 'Puzzle', dot: '#0D9488' },
   { href: '/games/word-sprint/', key: 'game-word-sprint', label: 'Word Sprint', tag: 'Words', dot: '#10B981' },
   { href: '/games/memory-pulse/', key: 'game-memory-pulse', label: 'Memory Pulse', tag: 'Zen', dot: '#2F9E66' },
@@ -205,7 +214,7 @@ export function AppShell({
   const isMoreActive = MORE_NAV_KEYS.has(routeKey);
 
   useEffect(() => {
-    initAnalytics({ contentGroup, appVersion: '4.1.0', gameId });
+    initAnalytics({ contentGroup, appVersion: '5.0.0', gameId });
     initH5AdsPlacement();
     initAds({ trigger: 'boot' });
     const stopMilestones = startSessionMilestones();
@@ -652,7 +661,7 @@ export function AppShell({
             <a href="/leaderboard/" className="hover:underline">Leaderboard</a>
             <a href="/how-to-play/" className="hover:underline">How to Play</a>
             <a href="/llms.txt" className="hover:underline">llms.txt</a>
-            <span>v4.1.0</span>
+            <span>v5.0.0</span>
           </div>
         </div>
       </footer>

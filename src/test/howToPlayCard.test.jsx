@@ -89,7 +89,7 @@ describe('StudyBreakLogo and AppShell v4.0.0', () => {
     expect(screen.queryByText('Study Break')).not.toBeInTheDocument();
   });
 
-  it('renders 6-item nav, More dropdown, Quick-Switch rail on non-Color-Tile routes, and v4.0.0 footer without PromoCard', async () => {
+  it('renders 6-item nav, More dropdown, Quick-Switch rail on non-Color-Tile routes, and v5.0.0 footer without PromoCard', async () => {
     const fetchMock = vi.fn().mockRejectedValue(new Error('offline'));
     vi.stubGlobal('fetch', fetchMock);
 
@@ -106,7 +106,7 @@ describe('StudyBreakLogo and AppShell v4.0.0', () => {
     expect(screen.getByTestId('child-stage')).toBeInTheDocument();
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(screen.getAllByTestId('quick-switch-games-card').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('v4.1.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.0.0')).toBeInTheDocument();
 
     const moreBtn = screen.getByTestId('nav-more-btn');
     fireEvent.click(moreBtn);

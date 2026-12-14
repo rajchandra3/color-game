@@ -1,5 +1,6 @@
 export const GAME_CATEGORIES = Object.freeze([
   Object.freeze({ key: 'all', label: 'All' }),
+  Object.freeze({ key: '3d', label: '3D' }),
   Object.freeze({ key: 'puzzle', label: 'Puzzle' }),
   Object.freeze({ key: 'zen', label: 'Zen' }),
   Object.freeze({ key: 'reflex', label: 'Reflex' }),
@@ -14,6 +15,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
       'Steer an emerald snake across a 16x16 board in wrap-around Zen or Classic wall mode.',
     href: '/games/snake-zen/',
     featured: false,
+    is3D: false,
     category: 'reflex',
     duration: '2 min',
     accent: '#16A34A',
@@ -28,9 +30,25 @@ export const STUDY_BREAK_GAMES = Object.freeze([
       'Slide numbered tiles on a calm 4x4 board with undo support and smooth keyboard or swipe play.',
     href: '/games/2048/',
     featured: false,
+    is3D: false,
     category: 'puzzle',
     duration: '3 min',
     accent: '#F59E0B',
+    bestUnit: 'pts',
+    lowerIsBetter: false,
+  }),
+  Object.freeze({
+    id: 'stack-tower-3d',
+    title: 'Stack Tower 3D',
+    subtitle: 'Isometric slab stacking',
+    description:
+      'Drop oscillating ceramic slabs in rhythm to trim overhangs cleanly and raise a quiet 3D tower.',
+    href: '/games/stack-tower-3d/',
+    featured: false,
+    is3D: true,
+    category: 'reflex',
+    duration: '2 min',
+    accent: '#D97706',
     bestUnit: 'pts',
     lowerIsBetter: false,
   }),
@@ -42,6 +60,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
       'Solve Daily or Endless five-letter word puzzles in six tries with clean clue feedback.',
     href: '/games/word-sprint/',
     featured: false,
+    is3D: false,
     category: 'puzzle',
     duration: '2 min',
     accent: '#10B981',
@@ -56,6 +75,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
       'Read Red, Green, and Blue light levels and pick the matching tile across studio, Daily 5, and Blitz.',
     href: '/color-tile/',
     featured: false,
+    is3D: true,
     category: 'puzzle',
     duration: '2 min',
     accent: '#E5484D',
@@ -67,6 +87,36 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     ]),
   }),
   Object.freeze({
+    id: 'marble-tilt-3d',
+    title: 'Marble Tilt 3D',
+    subtitle: 'Tabletop labyrinth balance',
+    description:
+      'Tilt a warm wooden maze board to guide a rolling brass marble past holes and stars to the goal.',
+    href: '/games/marble-tilt-3d/',
+    featured: false,
+    is3D: true,
+    category: 'zen',
+    duration: '3 min',
+    accent: '#2D6A4F',
+    bestUnit: 'pts',
+    lowerIsBetter: false,
+  }),
+  Object.freeze({
+    id: 'cube-runner-3d',
+    title: 'Cube Runner 3D',
+    subtitle: 'Three-lane horizon glide',
+    description:
+      'Switch lanes and hop low sandstone hurdles along a calm sunlit 3D runway while collecting amber prisms.',
+    href: '/games/cube-runner-3d/',
+    featured: false,
+    is3D: true,
+    category: 'reflex',
+    duration: '2 min',
+    accent: '#0D9488',
+    bestUnit: 'pts',
+    lowerIsBetter: false,
+  }),
+  Object.freeze({
     id: 'block-fit',
     title: 'Block Fit',
     subtitle: '8x8 polyomino grid',
@@ -74,6 +124,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
       'Place balanced shapes onto an 8x8 board to clear full rows and columns at your own pace.',
     href: '/games/block-fit/',
     featured: false,
+    is3D: false,
     category: 'puzzle',
     duration: '3 min',
     accent: '#0D9488',
@@ -88,6 +139,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
       'Flip geometric icon cards to clear matching pairs in fewer moves and build steady combos.',
     href: '/games/tile-match/',
     featured: false,
+    is3D: false,
     category: 'zen',
     duration: '2 min',
     accent: '#2563EB',
@@ -102,6 +154,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
       'Watch and repeat glowing 3x3 harmonic sequences with gentle notes and unhurried rounds.',
     href: '/games/memory-pulse/',
     featured: false,
+    is3D: false,
     category: 'zen',
     duration: '2 min',
     accent: '#2F9E66',
@@ -116,6 +169,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
       'Measure millisecond response in five-round Green Light Reflex or tap along with Pulse Ring.',
     href: '/games/reaction-tap/',
     featured: false,
+    is3D: false,
     category: 'reflex',
     duration: '1 min',
     accent: '#2D6A4F',
@@ -130,6 +184,7 @@ export function getGameById(gameId) {
 
 export function filterGamesByCategory(category = 'all') {
   if (!category || category === 'all') return STUDY_BREAK_GAMES;
+  if (category === '3d') return STUDY_BREAK_GAMES.filter((game) => Boolean(game.is3D));
   return STUDY_BREAK_GAMES.filter((game) => game.category === category);
 }
 

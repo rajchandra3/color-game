@@ -14,8 +14,11 @@ const ALL_ROUTES = [
   'leaderboard/index.html',
   'how-to-play/index.html',
   'games/2048/index.html',
+  'games/stack-tower-3d/index.html',
   'games/block-fit/index.html',
   'games/word-sprint/index.html',
+  'games/marble-tilt-3d/index.html',
+  'games/cube-runner-3d/index.html',
   'games/memory-pulse/index.html',
   'games/tile-match/index.html',
   'games/reaction-tap/index.html',
@@ -30,7 +33,7 @@ describe('static & built artifacts compliance', () => {
     expect(existsSync(resolve(PUBLIC_DIR, '.nojekyll'))).toBe(true);
 
     const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
-    expect(pkg.version).toBe('4.1.0');
+    expect(pkg.version).toBe('5.0.0');
     expect(pkg.description).toContain('Study Break');
 
     const deployScript = readFileSync(resolve(ROOT, 'scripts/deploy-gh-pages.sh'), 'utf8');
@@ -61,6 +64,9 @@ describe('static & built artifacts compliance', () => {
     const llms = readFileSync(resolve(PUBLIC_DIR, 'llms.txt'), 'utf8');
     expect(llms).toContain('# Study Break');
     expect(llms).toContain('https://games.rajchandra.me/games/snake-zen/');
+    expect(llms).toContain('https://games.rajchandra.me/games/stack-tower-3d/');
+    expect(llms).toContain('https://games.rajchandra.me/games/marble-tilt-3d/');
+    expect(llms).toContain('https://games.rajchandra.me/games/cube-runner-3d/');
 
     const llmsFull = readFileSync(resolve(PUBLIC_DIR, 'llms-full.txt'), 'utf8');
     expect(llmsFull).toContain('Study Break — Full Game Rules, Controls & Reference');
@@ -78,13 +84,16 @@ describe('static & built artifacts compliance', () => {
     expect(JSON.stringify(manifest)).not.toMatch(/utm_/i);
 
     const sw = readFileSync(resolve(PUBLIC_DIR, 'serviceWorker.js'), 'utf8');
-    expect(sw).toContain("const CACHE_NAME = 'study-break-v4.1.0'");
+    expect(sw).toContain("const CACHE_NAME = 'study-break-v5.0.0'");
     expect(sw).toContain("key.startsWith('color-tile-')");
     expect(sw).toContain("key.startsWith('study-break-')");
     expect(sw).toContain('/color-tile/');
     expect(sw).toContain('/games/2048/');
+    expect(sw).toContain('/games/stack-tower-3d/');
     expect(sw).toContain('/games/block-fit/');
     expect(sw).toContain('/games/word-sprint/');
+    expect(sw).toContain('/games/marble-tilt-3d/');
+    expect(sw).toContain('/games/cube-runner-3d/');
     expect(sw).toContain('/games/memory-pulse/');
     expect(sw).toContain('/games/tile-match/');
     expect(sw).toContain('/games/reaction-tap/');
@@ -92,7 +101,7 @@ describe('static & built artifacts compliance', () => {
     expect(sw).toContain('api.rajchandra.me');
 
     const sitemap = readFileSync(resolve(PUBLIC_DIR, 'sitemap.xml'), 'utf8');
-    expect(sitemap).toContain('<lastmod>2026-12-13</lastmod>');
+    expect(sitemap).toContain('<lastmod>2026-12-14</lastmod>');
     expect(sitemap).toContain('https://games.rajchandra.me/');
     expect(sitemap).toContain('https://games.rajchandra.me/color-tile/');
     expect(sitemap).toContain('https://games.rajchandra.me/daily/');
@@ -100,15 +109,18 @@ describe('static & built artifacts compliance', () => {
     expect(sitemap).toContain('https://games.rajchandra.me/leaderboard/');
     expect(sitemap).toContain('https://games.rajchandra.me/how-to-play/');
     expect(sitemap).toContain('https://games.rajchandra.me/games/2048/');
+    expect(sitemap).toContain('https://games.rajchandra.me/games/stack-tower-3d/');
     expect(sitemap).toContain('https://games.rajchandra.me/games/block-fit/');
     expect(sitemap).toContain('https://games.rajchandra.me/games/word-sprint/');
+    expect(sitemap).toContain('https://games.rajchandra.me/games/marble-tilt-3d/');
+    expect(sitemap).toContain('https://games.rajchandra.me/games/cube-runner-3d/');
     expect(sitemap).toContain('https://games.rajchandra.me/games/memory-pulse/');
     expect(sitemap).toContain('https://games.rajchandra.me/games/tile-match/');
     expect(sitemap).toContain('https://games.rajchandra.me/games/reaction-tap/');
     expect(sitemap).toContain('https://games.rajchandra.me/games/snake-zen/');
   });
 
-  it('validates all 13 built routes, SEO/AEO tags, JSON-LD, fallback DOM, and bundle hygiene when dist/ exists', () => {
+  it('validates all 16 built routes, SEO/AEO tags, JSON-LD, fallback DOM, and bundle hygiene when dist/ exists', () => {
     if (!existsSync(resolve(DIST_DIR, 'index.html'))) {
       return;
     }
@@ -152,7 +164,7 @@ describe('static & built artifacts compliance', () => {
     expect(readFileSync(resolve(DIST_DIR, 'ads.txt'), 'utf8').trim()).toContain('pub-8598751574376549');
 
     const version = JSON.parse(readFileSync(resolve(DIST_DIR, 'version.json'), 'utf8'));
-    expect(version.version).toBe('4.1.0');
+    expect(version.version).toBe('5.0.0');
 
     const assetFiles = readdirSync(resolve(DIST_DIR, 'assets')).filter((f) => f.endsWith('.js'));
     const allJs = assetFiles.map((f) => readFileSync(resolve(DIST_DIR, 'assets', f), 'utf8')).join('\n');

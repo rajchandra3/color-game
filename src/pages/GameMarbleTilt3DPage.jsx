@@ -1,0 +1,769 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Compass,
+  RotateCcw,
+  Star,
+  Timer,
+  Trophy,
+} from 'lucide-react';
+import { AppShell } from '../components/AppShell.jsx';
+import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
+import { useAuth } from '../hooks/useAuth.js';
+import { useTheme } from '../hooks/useTheme.js';
+import { isWebGLAvailable } from '../scene/ColorStudioScene.js';
+import { MarbleTilt3DScene } from '../scene/MarbleTilt3DScene.js';
+import { unlockActionAds } from '../services/adsManager.js';
+import {
+  trackGameCompleted,
+  trackGameStarted,
+  trackUsageAction,
+} from '../services/analytics.js';
+import {
+  BOARD_HALF_SIZE,
+  MARBLE_LEVELS,
+  MARBLE_RADIUS,
+  createMarbleState,
+  getMarbleLevel,
+  stepMarblePhysics,
+} from '../services/games/marbleTilt3DEngine.js';
+import { requestInterRunBreak } from '../services/h5Ads.js';
+import {
+  playClickSound,
+  playLossSound,
+  playTilePressSound,
+  playWinSound,
+} from '../services/sound.js';
+import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
+
+const CANVAS_SIZE = 384;
+const BEST_SCORE_STORAGE_KEY = 'sb_marble_tilt_3d_best';
+
+const CROSS_GAMES = [
+  { id: 'hub', label: 'All Games', href: '/' },
+  { id: 'snake-zen', label: 'Snake Zen', href: '/games/snake-zen/' },
+  { id: '2048', label: '2048 Chill', href: '/games/2048/' },
+  { id: 'stack-tower-3d', label: 'Stack Tower 3D', href: '/games/stack-tower-3d/' },
+  { id: 'word-sprint', label: 'Word Sprint', href: '/games/word-sprint/' },
+  { id: 'color-tile', label: 'Color Tile', href: '/color-tile/' },
+  { id: 'cube-runner-3d', label: 'Cube Runner 3D', href: '/games/cube-runner-3d/' },
+  { id: 'block-fit', label: 'Block Fit', href: '/games/block-fit/' },
+  { id: 'tile-match', label: 'Tile Match', href: '/games/tile-match/' },
+  { id: 'memory-pulse', label: 'Memory Pulse', href: '/games/memory-pulse/' },
+  { id: 'reaction-tap', label: 'Reaction Tap', href: '/games/reaction-tap/' },
+];
+
+function readInitialBestScore() {
+  let localBest = 0;
+  try {
+    localBest = Number(window.localStorage?.getItem(BEST_SCORE_STORAGE_KEY) || 0) || 0;
+  } catch {
+    localBest = 0;
+  }
+  let profileBest = 0;
+  try {
+    const raw = readStudyBreakProfile()?.bestScores?.['marble-tilt-3d'];
+    profileBest = typeof raw === 'number' ? raw : Number(raw?.score || 0) || 0;
+  } catch {
+    profileBest = 0;
+  }
+  return Math.max(localBest, profileBest);
+}
+
+function persistBestScore(val) {
+  try {
+    window.localStorage?.setItem(BEST_SCORE_STORAGE_KEY, String(val));
+  } catch {
+    // Ignore storage issues
+  }
+}
+
+function draw2DTabletopFallback(canvas, sim, level, isDark) {
+  const ctx = canvas?.getContext?.('2d');
+  if (!ctx) return;
+
+  const w = canvas.width;
+  const h = canvas.height;
+  const half = level.halfSize || BOARD_HALF_SIZE;
+  const pad = 18;
+  const boardPx = w - pad * 2;
+  const toPx = (coord) => pad + ((coord + half) / (half * 2)) * boardPx;
+  const scaleLen = (len) => (len / (half * 2)) * boardPx;
+
+  // Background
+  ctx.fillStyle = isDark ? '#1E211E' : '#F3EFE6';
+  ctx.fillRect(0, 0, w, h);
+
+  // Tabletop surface
+  ctx.fillStyle = isDark ? '#3B2F24' : '#E6D3B3';
+  ctx.strokeStyle = isDark ? '#2A2119' : '#B08968';
+  ctx.lineWidth = 8;
+  ctx.fillRect(pad, pad, boardPx, boardPx);
+  ctx.strokeRect(pad, pad, boardPx, boardPx);
+
+  // Recessed holes
+  for (const hole of level.holes || []) {
+    const hx = toPx(hole.x);
+    const hz = toPx(hole.z);
+    const hr = scaleLen(hole.r || 0.44);
+    ctx.fillStyle = isDark ? '#241D17' : '#7F5539';
+    ctx.beginPath();
+    ctx.arc(hx, hz, hr + 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#11100E';
+    ctx.beginPath();
+    ctx.arc(hx, hz, hr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Moss goal pocket
+  const gx = toPx(level.goal.x);
+  const gz = toPx(level.goal.z);
+  const gr = scaleLen(level.goal.r || 0.5);
+  ctx.fillStyle = isDark ? '#52B788' : '#2D6A4F';
+  ctx.beginPath();
+  ctx.arc(gx, gz, gr, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = isDark ? '#A7F3D0' : '#1B4332';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Interior walls
+  ctx.fillStyle = isDark ? '#8B6B4D' : '#9C6644';
+  for (const wall of level.walls || []) {
+    const wx = toPx(wall.x - wall.w / 2);
+    const wz = toPx(wall.z - wall.h / 2);
+    ctx.fillRect(wx, wz, scaleLen(wall.w), scaleLen(wall.h));
+  }
+
+  // Stars
+  const collected = new Set(sim.collectedStarIds || []);
+  for (const star of level.stars || []) {
+    if (collected.has(star.id)) continue;
+    const sx = toPx(star.x);
+    const sz = toPx(star.z);
+    const sr = 8;
+    ctx.fillStyle = isDark ? '#F5B841' : '#D97706';
+    ctx.beginPath();
+    ctx.moveTo(sx, sz - sr);
+    ctx.lineTo(sx + sr, sz);
+    ctx.lineTo(sx, sz + sr);
+    ctx.lineTo(sx - sr, sz);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Brass marble
+  const mx = toPx(sim.x);
+  const mz = toPx(sim.z);
+  const mr = scaleLen(MARBLE_RADIUS);
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.beginPath();
+  ctx.arc(mx + 2, mz + 3, mr, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = isDark ? '#D9A74A' : '#C9933B';
+  ctx.beginPath();
+  ctx.arc(mx, mz, mr, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#FEF3C7';
+  ctx.beginPath();
+  ctx.arc(mx - mr * 0.3, mz - mr * 0.3, mr * 0.25, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
+  const auth = useAuth();
+  const { isDark } = useTheme();
+  const [webglReady] = useState(() => isWebGLAvailable());
+
+  const [levelIndex, setLevelIndex] = useState(() => getMarbleLevel(initialLevelIndex).id - 1);
+  const [simSnapshot, setSimSnapshot] = useState(() => createMarbleState(initialLevelIndex));
+  const [bestScore, setBestScore] = useState(() => readInitialBestScore());
+  const [isNewBest, setIsNewBest] = useState(false);
+  const [statusNotice, setStatusNotice] = useState('');
+  const [burstTick, setBurstTick] = useState(0);
+
+  const stageContainerRef = useRef(null);
+  const canvas2DRef = useRef(null);
+  const sceneRef = useRef(null);
+  const simRef = useRef(simSnapshot);
+  simRef.current = simSnapshot;
+
+  const keysHeldRef = useRef(new Set());
+  const padTiltRef = useRef({ x: 0, z: 0 });
+  const dragAnchorRef = useRef(null);
+  const dragTiltRef = useRef({ x: 0, z: 0 });
+  const rafRef = useRef(null);
+  const lastTsRef = useRef(typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const bestScoreRef = useRef(bestScore);
+  bestScoreRef.current = bestScore;
+
+  const level = getMarbleLevel(levelIndex);
+
+  // Track initial start
+  useEffect(() => {
+    trackGameStarted({ gameId: 'marble-tilt-3d', mode: `level_${level.id}`, restart: false });
+  }, []);
+
+  // Mount Three.js scene when WebGL is available
+  useEffect(() => {
+    if (!webglReady || !stageContainerRef.current) return undefined;
+    const scene = new MarbleTilt3DScene(stageContainerRef.current, {
+      isDark,
+      levelIndex,
+    });
+    sceneRef.current = scene;
+    return () => {
+      scene.dispose();
+      sceneRef.current = null;
+    };
+  }, [webglReady]);
+
+  // Sync theme to 3D scene
+  useEffect(() => {
+    sceneRef.current?.setTheme(isDark);
+  }, [isDark]);
+
+  // Sync level changes to 3D scene
+  useEffect(() => {
+    sceneRef.current?.setLevel(getMarbleLevel(levelIndex));
+  }, [levelIndex]);
+
+  const computeTiltVector = useCallback(() => {
+    const keys = keysHeldRef.current;
+    let kx = 0;
+    let kz = 0;
+    if (keys.has('ArrowLeft') || keys.has('a') || keys.has('A')) kx -= 1;
+    if (keys.has('ArrowRight') || keys.has('d') || keys.has('D')) kx += 1;
+    if (keys.has('ArrowUp') || keys.has('w') || keys.has('W')) kz -= 1;
+    if (keys.has('ArrowDown') || keys.has('s') || keys.has('S')) kz += 1;
+
+    const tx = Math.max(-1, Math.min(1, kx + padTiltRef.current.x + dragTiltRef.current.x));
+    const tz = Math.max(-1, Math.min(1, kz + padTiltRef.current.z + dragTiltRef.current.z));
+    return { tiltX: tx, tiltZ: tz };
+  }, []);
+
+  const loadLevel = useCallback((nextIdx, { carryScore = 0, restart = false } = {}) => {
+    const safeIdx = Math.max(0, Math.min(MARBLE_LEVELS.length - 1, nextIdx));
+    const nextState = createMarbleState(safeIdx, { carryScore });
+    simRef.current = nextState;
+    setLevelIndex(safeIdx);
+    setSimSnapshot(nextState);
+    setStatusNotice('');
+    setIsNewBest(false);
+    padTiltRef.current = { x: 0, z: 0 };
+    dragTiltRef.current = { x: 0, z: 0 };
+    dragAnchorRef.current = null;
+    sceneRef.current?.setLevel(getMarbleLevel(safeIdx));
+    sceneRef.current?.syncState(nextState);
+    trackGameStarted({
+      gameId: 'marble-tilt-3d',
+      mode: `level_${safeIdx + 1}`,
+      restart,
+    });
+  }, []);
+
+  const handleSelectLevel = (idx) => {
+    playClickSound();
+    loadLevel(idx, { carryScore: 0, restart: false });
+  };
+
+  const handleRestartLevel = useCallback(() => {
+    playClickSound();
+    loadLevel(levelIndex, { carryScore: 0, restart: true });
+  }, [levelIndex, loadLevel]);
+
+  const handleNextLevel = () => {
+    playClickSound();
+    if (levelIndex + 1 < MARBLE_LEVELS.length) {
+      loadLevel(levelIndex + 1, { carryScore: simSnapshot.score, restart: false });
+    } else {
+      loadLevel(0, { carryScore: 0, restart: true });
+    }
+  };
+
+  // Physics loop + 2D fallback canvas render
+  useEffect(() => {
+    lastTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    let active = true;
+
+    const tick = (nowTs) => {
+      if (!active) return;
+      const now = typeof nowTs === 'number' ? nowTs : Date.now();
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTsRef.current) / 1000));
+      lastTsRef.current = now;
+
+      const curr = simRef.current;
+      if (curr.status === 'playing') {
+        const { tiltX, tiltZ } = computeTiltVector();
+        const { state: nextState, events } = stepMarblePhysics(curr, { tiltX, tiltZ, dt });
+        simRef.current = nextState;
+
+        for (const ev of events) {
+          if (ev.type === 'star') {
+            playTilePressSound(nextState.collectedStarIds.length);
+          } else if (ev.type === 'hole') {
+            playLossSound();
+            setStatusNotice('Fell into a hole — returned to start.');
+          } else if (ev.type === 'goal') {
+            playWinSound(nextState.collectedStarIds.length);
+            setBurstTick((t) => t + 1);
+            setStatusNotice('');
+
+            const finalScore = nextState.score;
+            const beatLocal = finalScore > bestScoreRef.current;
+            if (beatLocal) {
+              bestScoreRef.current = finalScore;
+              setBestScore(finalScore);
+              persistBestScore(finalScore);
+            }
+
+            const rec = recordGameResult({
+              gameId: 'marble-tilt-3d',
+              score: finalScore,
+              label: `${finalScore} pts`,
+              xpEarned: 15,
+            });
+            const newBest = Boolean(rec?.isNewBest || beatLocal);
+            setIsNewBest(newBest);
+            if (rec?.profile?.bestScores?.['marble-tilt-3d']?.score > bestScoreRef.current) {
+              bestScoreRef.current = rec.profile.bestScores['marble-tilt-3d'].score;
+              setBestScore(bestScoreRef.current);
+            }
+
+            unlockActionAds({ trigger: 'marble_tilt_clear' });
+            requestInterRunBreak();
+            trackGameCompleted({
+              gameId: 'marble-tilt-3d',
+              mode: `level_${nextState.levelId}`,
+              score: finalScore,
+              durationSec: Math.max(1, Math.round(nextState.elapsedSec)),
+              level: nextState.levelId,
+              won: true,
+              isNewBest: newBest,
+              extra: {
+                stars_collected: nextState.collectedStarIds.length,
+                falls: nextState.falls,
+              },
+            });
+          }
+        }
+
+        setSimSnapshot(nextState);
+        sceneRef.current?.syncState(nextState);
+      }
+
+      if (!webglReady && canvas2DRef.current) {
+        draw2DTabletopFallback(
+          canvas2DRef.current,
+          simRef.current,
+          getMarbleLevel(simRef.current.levelIndex),
+          isDark
+        );
+      }
+
+      rafRef.current = requestAnimationFrame(tick);
+    };
+
+    if (!webglReady && canvas2DRef.current) {
+      draw2DTabletopFallback(canvas2DRef.current, simRef.current, level, isDark);
+    }
+    rafRef.current = requestAnimationFrame(tick);
+
+    return () => {
+      active = false;
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [computeTiltVector, isDark, level, webglReady]);
+
+  // Keyboard tilt & restart listeners
+  useEffect(() => {
+    const TILT_KEYS = new Set([
+      'ArrowUp',
+      'ArrowDown',
+      'ArrowLeft',
+      'ArrowRight',
+      'w',
+      'W',
+      'a',
+      'A',
+      's',
+      'S',
+      'd',
+      'D',
+    ]);
+
+    const onKeyDown = (e) => {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (document.querySelector('[role="dialog"], dialog[open]')) return;
+
+      if (TILT_KEYS.has(e.key)) {
+        e.preventDefault();
+        keysHeldRef.current.add(e.key);
+      } else if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        handleRestartLevel();
+      }
+    };
+
+    const onKeyUp = (e) => {
+      keysHeldRef.current.delete(e.key);
+    };
+
+    const onBlur = () => {
+      keysHeldRef.current.clear();
+      padTiltRef.current = { x: 0, z: 0 };
+      dragTiltRef.current = { x: 0, z: 0 };
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [handleRestartLevel]);
+
+  // Stage pointer drag tilt
+  const handleStagePointerDown = (e) => {
+    dragAnchorRef.current = { x: e.clientX, y: e.clientY };
+    dragTiltRef.current = { x: 0, z: 0 };
+  };
+
+  const handleStagePointerMove = (e) => {
+    if (!dragAnchorRef.current) return;
+    const dx = e.clientX - dragAnchorRef.current.x;
+    const dy = e.clientY - dragAnchorRef.current.y;
+    dragTiltRef.current = {
+      x: Math.max(-1, Math.min(1, dx / 75)),
+      z: Math.max(-1, Math.min(1, dy / 75)),
+    };
+  };
+
+  const handleStagePointerEnd = () => {
+    dragAnchorRef.current = null;
+    dragTiltRef.current = { x: 0, z: 0 };
+  };
+
+  const setPadTilt = (x, z) => {
+    padTiltRef.current = { x, z };
+  };
+
+  const clearPadTilt = () => {
+    padTiltRef.current = { x: 0, z: 0 };
+  };
+
+  const nudgeTilt = (tx, tz) => {
+    const curr = simRef.current;
+    if (curr.status !== 'playing') return;
+    const { state: nextState } = stepMarblePhysics(curr, { tiltX: tx, tiltZ: tz, dt: 0.04 });
+    simRef.current = nextState;
+    setSimSnapshot(nextState);
+    sceneRef.current?.syncState(nextState);
+  };
+
+  const starsCollected = simSnapshot.collectedStarIds.length;
+  const totalStars = level.stars.length;
+
+  return (
+    <AppShell
+      routeKey="game-marble-tilt-3d"
+      contentGroup="study_break_marble_tilt_3d"
+      gameId="marble-tilt-3d"
+      auth={auth}
+      localSessionStats={{ score: bestScore || simSnapshot.score, streak: levelIndex + 1 }}
+      showVaultRail={false}
+    >
+      <div className="space-y-4">
+        <section className="relative overflow-hidden rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
+          <CelebrationBurst trigger={burstTick} variant="win" />
+
+          {/* Header & Level Selector */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-paper-border dark:border-graphite-border">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                <Compass className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div>
+                <h1 className="font-display text-lg sm:text-xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
+                  Marble Tilt 3D
+                </h1>
+                <p className="text-xs text-paper-muted dark:text-graphite-muted">
+                  Board {level.id}: {level.name} — guide the brass marble into the moss goal
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Labyrinth levels">
+              {MARBLE_LEVELS.map((lvl, idx) => {
+                const active = idx === levelIndex;
+                return (
+                  <button
+                    key={lvl.id}
+                    type="button"
+                    data-testid={`marble-level-btn-${lvl.id}`}
+                    aria-pressed={active}
+                    onClick={() => handleSelectLevel(idx)}
+                    className={`min-h-[34px] min-w-[34px] rounded-xl px-2.5 py-1 font-mono text-xs font-medium tabular-nums transition-colors ${
+                      active
+                        ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
+                        : 'border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
+                    }`}
+                  >
+                    {lvl.id}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* HUD Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
+              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">Level</div>
+              <div data-testid="marble-level-hud" className="font-mono text-sm font-medium tabular-nums">
+                {level.id} / {MARBLE_LEVELS.length}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
+              <div className="flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
+                <Star className="h-3 w-3 text-amber-500" aria-hidden="true" />
+                <span>Stars</span>
+              </div>
+              <div data-testid="marble-stars-hud" className="font-mono text-sm font-medium tabular-nums">
+                {starsCollected} / {totalStars}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
+              <div className="flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
+                <Timer className="h-3 w-3" aria-hidden="true" />
+                <span>Time</span>
+              </div>
+              <div data-testid="marble-time-hud" className="font-mono text-sm font-medium tabular-nums">
+                {simSnapshot.elapsedSec.toFixed(1)}s
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
+              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">Score</div>
+              <div data-testid="marble-score-hud" className="font-mono text-sm font-medium tabular-nums">
+                {simSnapshot.score}
+              </div>
+            </div>
+
+            <div className="col-span-2 sm:col-span-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
+              <div className="flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
+                <Trophy className="h-3 w-3 text-amber-500" aria-hidden="true" />
+                <span>Best</span>
+              </div>
+              <div data-testid="marble-best-hud" className="font-mono text-sm font-medium tabular-nums">
+                {bestScore > 0 ? `${bestScore} pts` : '—'}
+              </div>
+            </div>
+          </div>
+
+          {/* 3D Tabletop Stage or 2D Canvas Fallback */}
+          <div className="relative mx-auto w-full max-w-[540px]">
+            <div
+              ref={stageContainerRef}
+              data-testid="marble-3d-stage"
+              onPointerDown={handleStagePointerDown}
+              onPointerMove={handleStagePointerMove}
+              onPointerUp={handleStagePointerEnd}
+              onPointerCancel={handleStagePointerEnd}
+              onPointerLeave={handleStagePointerEnd}
+              style={{ touchAction: 'none' }}
+              className="relative h-[320px] sm:h-[380px] w-full overflow-hidden rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface flex items-center justify-center select-none"
+            >
+              {!webglReady && (
+                <canvas
+                  ref={canvas2DRef}
+                  data-testid="marble-2d-canvas"
+                  width={CANVAS_SIZE}
+                  height={CANVAS_SIZE}
+                  className="h-full max-h-[360px] w-auto aspect-square rounded-xl"
+                />
+              )}
+
+              {simSnapshot.status === 'cleared' && (
+                <div
+                  data-testid="marble-clear-card"
+                  role="status"
+                  className="sb-tile-pop absolute inset-3 sm:inset-6 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl border border-emerald-600/35 bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur-sm p-5 text-center"
+                >
+                  {isNewBest && (
+                    <span
+                      data-testid="marble-new-best"
+                      className="rounded-full bg-amber-600 px-2.5 py-0.5 font-mono text-[11px] font-medium text-white"
+                    >
+                      New personal best
+                    </span>
+                  )}
+                  <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
+                    Board {level.id} cleared
+                  </h2>
+                  <p className="font-mono text-xs font-medium tabular-nums text-paper-muted dark:text-graphite-muted">
+                    {simSnapshot.score} pts · {starsCollected}/{totalStars} stars · {simSnapshot.elapsedSec.toFixed(1)}s · +15 XP
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      data-testid="marble-next-level-btn"
+                      onClick={handleNextLevel}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-600 transition-colors"
+                    >
+                      <span>{levelIndex + 1 < MARBLE_LEVELS.length ? 'Next level' : 'Play from board 1'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRestartLevel}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-medium"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Replay board</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Mobile Directional Tilt Pad + Restart Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+            <div
+              className="grid grid-cols-3 gap-1.5 w-[156px]"
+              role="group"
+              aria-label="Directional board tilt controls"
+            >
+              <span />
+              <button
+                type="button"
+                data-testid="marble-tilt-up"
+                aria-label="Tilt board up"
+                onPointerDown={() => setPadTilt(0, -1)}
+                onPointerUp={clearPadTilt}
+                onPointerLeave={clearPadTilt}
+                onClick={() => nudgeTilt(0, -1)}
+                className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
+              >
+                <ArrowUp className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <span />
+
+              <button
+                type="button"
+                data-testid="marble-tilt-left"
+                aria-label="Tilt board left"
+                onPointerDown={() => setPadTilt(-1, 0)}
+                onPointerUp={clearPadTilt}
+                onPointerLeave={clearPadTilt}
+                onClick={() => nudgeTilt(-1, 0)}
+                className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                data-testid="marble-tilt-down"
+                aria-label="Tilt board down"
+                onPointerDown={() => setPadTilt(0, 1)}
+                onPointerUp={clearPadTilt}
+                onPointerLeave={clearPadTilt}
+                onClick={() => nudgeTilt(0, 1)}
+                className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
+              >
+                <ArrowDown className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                data-testid="marble-tilt-right"
+                aria-label="Tilt board right"
+                onPointerDown={() => setPadTilt(1, 0)}
+                onPointerUp={clearPadTilt}
+                onPointerLeave={clearPadTilt}
+                onClick={() => nudgeTilt(1, 0)}
+                className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
+              >
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="flex flex-col items-end gap-2 ml-auto">
+              {statusNotice && (
+                <span data-testid="marble-status-notice" role="status" className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                  {statusNotice}
+                </span>
+              )}
+              <button
+                type="button"
+                data-testid="marble-restart-btn"
+                onClick={handleRestartLevel}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Restart board</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* How to play */}
+        <HowToPlayCard
+          storageKey="marble-tilt-3d"
+          defaultOpen={true}
+          goal="Tilt the wooden tabletop labyrinth to roll the brass marble into the moss goal pocket while collecting golden stars and avoiding recessed holes."
+          controls={[
+            { label: 'Keyboard tilt', value: 'Arrow keys or W A S D' },
+            { label: 'Pointer or touch', value: 'Drag on the board or hold the tilt pad' },
+            { label: 'Switch board', value: 'Select levels 1 to 6 or press R to restart' },
+          ]}
+          tips={[
+            'Use gentle counter-tilts to slow momentum before steering around recessed holes.',
+            'Collecting all three golden stars and finishing under par time raises your clear score.',
+          ]}
+        />
+
+        {/* Cross-game chill strip */}
+        <div
+          data-testid="cross-game-bar"
+          className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+        >
+          <span className="font-medium text-paper-muted dark:text-graphite-muted">
+            Switch Study Break game:
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {CROSS_GAMES.map((item) => (
+              <a
+                key={item.id}
+                href={item.href}
+                onClick={() =>
+                  trackUsageAction('cross_game_clicked', {
+                    from_game: 'marble_tilt_3d',
+                    to_game: item.id,
+                  })
+                }
+                className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-medium hover:border-paper-ink/40"
+              >
+                {item.label}
+              </a>
+            ))}
+          </div>
+        </div>
+      </div>
+    </AppShell>
+  );
+}

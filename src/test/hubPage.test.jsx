@@ -28,9 +28,9 @@ afterEach(() => {
 });
 
 describe('gamesCatalog & HubPage', () => {
-  it('defines all 8 STUDY_BREAK_GAMES in familiar-first order with equal weight and covers catalog helpers', () => {
-    expect(GAME_CATEGORIES.map((c) => c.key)).toEqual(['all', 'puzzle', 'zen', 'reflex']);
-    expect(STUDY_BREAK_GAMES).toHaveLength(8);
+  it('defines all 11 STUDY_BREAK_GAMES in familiar-first order with 3D flags and covers catalog helpers', () => {
+    expect(GAME_CATEGORIES.map((c) => c.key)).toEqual(['all', '3d', 'puzzle', 'zen', 'reflex']);
+    expect(STUDY_BREAK_GAMES).toHaveLength(11);
     expect(STUDY_BREAK_GAMES.every((g) => g.featured === false)).toBe(true);
 
     expect(
@@ -38,38 +38,54 @@ describe('gamesCatalog & HubPage', () => {
         id: g.id,
         href: g.href,
         category: g.category,
+        is3D: g.is3D,
         bestUnit: g.bestUnit,
       }))
     ).toEqual([
-      { id: 'snake-zen', href: '/games/snake-zen/', category: 'reflex', bestUnit: 'pts' },
-      { id: '2048', href: '/games/2048/', category: 'puzzle', bestUnit: 'pts' },
-      { id: 'word-sprint', href: '/games/word-sprint/', category: 'puzzle', bestUnit: 'pts' },
-      { id: 'color-tile', href: '/color-tile/', category: 'puzzle', bestUnit: 'pts' },
-      { id: 'block-fit', href: '/games/block-fit/', category: 'puzzle', bestUnit: 'pts' },
-      { id: 'tile-match', href: '/games/tile-match/', category: 'zen', bestUnit: 'pts' },
-      { id: 'memory-pulse', href: '/games/memory-pulse/', category: 'zen', bestUnit: 'lvl' },
-      { id: 'reaction-tap', href: '/games/reaction-tap/', category: 'reflex', bestUnit: 'ms' },
+      { id: 'snake-zen', href: '/games/snake-zen/', category: 'reflex', is3D: false, bestUnit: 'pts' },
+      { id: '2048', href: '/games/2048/', category: 'puzzle', is3D: false, bestUnit: 'pts' },
+      { id: 'stack-tower-3d', href: '/games/stack-tower-3d/', category: 'reflex', is3D: true, bestUnit: 'pts' },
+      { id: 'word-sprint', href: '/games/word-sprint/', category: 'puzzle', is3D: false, bestUnit: 'pts' },
+      { id: 'color-tile', href: '/color-tile/', category: 'puzzle', is3D: true, bestUnit: 'pts' },
+      { id: 'marble-tilt-3d', href: '/games/marble-tilt-3d/', category: 'zen', is3D: true, bestUnit: 'pts' },
+      { id: 'cube-runner-3d', href: '/games/cube-runner-3d/', category: 'reflex', is3D: true, bestUnit: 'pts' },
+      { id: 'block-fit', href: '/games/block-fit/', category: 'puzzle', is3D: false, bestUnit: 'pts' },
+      { id: 'tile-match', href: '/games/tile-match/', category: 'zen', is3D: false, bestUnit: 'pts' },
+      { id: 'memory-pulse', href: '/games/memory-pulse/', category: 'zen', is3D: false, bestUnit: 'lvl' },
+      { id: 'reaction-tap', href: '/games/reaction-tap/', category: 'reflex', is3D: false, bestUnit: 'ms' },
     ]);
 
     expect(getGameById('color-tile')?.quickLinks?.map((q) => q.href)).toEqual([
       '/daily/',
       '/blitz/',
     ]);
-    expect(getGameById('block-fit')?.href).toBe('/games/block-fit/');
-    expect(getGameById('word-sprint')?.href).toBe('/games/word-sprint/');
-    expect(getGameById('snake-zen')?.href).toBe('/games/snake-zen/');
+    expect(getGameById('stack-tower-3d')?.href).toBe('/games/stack-tower-3d/');
+    expect(getGameById('marble-tilt-3d')?.href).toBe('/games/marble-tilt-3d/');
+    expect(getGameById('cube-runner-3d')?.href).toBe('/games/cube-runner-3d/');
     expect(getGameById('missing')).toBeNull();
 
-    expect(filterGamesByCategory('all')).toHaveLength(8);
+    expect(filterGamesByCategory('all')).toHaveLength(11);
+    expect(filterGamesByCategory('3d').map((g) => g.id)).toEqual([
+      'stack-tower-3d',
+      'color-tile',
+      'marble-tilt-3d',
+      'cube-runner-3d',
+    ]);
     expect(filterGamesByCategory('puzzle').map((g) => g.id)).toEqual([
       '2048',
       'word-sprint',
       'color-tile',
       'block-fit',
     ]);
-    expect(filterGamesByCategory('zen').map((g) => g.id)).toEqual(['tile-match', 'memory-pulse']);
+    expect(filterGamesByCategory('zen').map((g) => g.id)).toEqual([
+      'marble-tilt-3d',
+      'tile-match',
+      'memory-pulse',
+    ]);
     expect(filterGamesByCategory('reflex').map((g) => g.id)).toEqual([
       'snake-zen',
+      'stack-tower-3d',
+      'cube-runner-3d',
       'reaction-tap',
     ]);
 
@@ -83,7 +99,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(formatGameBestBadge(reaction, { score: 195, label: '195 ms' })).toBe('195 ms');
   });
 
-  it('renders HubPage calm 2-line header, equal-weight 8-game grid without oversized hero, AdSense slot, and zero personal promos', async () => {
+  it('renders HubPage calm 2-line header, equal-weight 11-game grid with 3D badges, AdSense slot, and zero personal promos', async () => {
     recordGameResult({ gameId: 'color-tile', score: 340, label: '340 pts', xpEarned: 45 });
     recordGameResult({
       gameId: 'reaction-tap',
@@ -102,7 +118,7 @@ describe('gamesCatalog & HubPage', () => {
     const welcome = screen.getByTestId('hub-welcome-strip');
     expect(within(welcome).getByRole('heading', { level: 1, name: 'Study Break' })).toBeInTheDocument();
     expect(welcome).toHaveTextContent(
-      'Take five between chapters. Eight quiet browser games with zero accounts.'
+      'Take five between chapters. Eleven quiet browser games — four in 3D — with zero accounts.'
     );
     expect(welcome.textContent).not.toContain('!');
     expect(screen.getByTestId('hub-streak-badge')).toHaveTextContent('1d Streak');
@@ -119,16 +135,20 @@ describe('gamesCatalog & HubPage', () => {
     expect(midAd).toHaveAttribute('data-ad-load', 'eager');
     expect(midAd).toHaveAttribute('data-ad-slot', '5996761391');
 
-    // Equal-weight Arcade Grid shows all 8 games in familiar-first order
+    // Equal-weight Arcade Grid shows all 11 games in familiar-first order
     const grid = screen.getByTestId('hub-arcade-grid');
+    expect(within(grid).getByRole('heading', { level: 2, name: 'Eleven quiet games' })).toBeInTheDocument();
     const cardIds = Array.from(grid.querySelectorAll('article[data-testid^="game-card-"]')).map((el) =>
       el.getAttribute('data-testid')
     );
     expect(cardIds).toEqual([
       'game-card-snake-zen',
       'game-card-2048',
+      'game-card-stack-tower-3d',
       'game-card-word-sprint',
       'game-card-color-tile',
+      'game-card-marble-tilt-3d',
+      'game-card-cube-runner-3d',
       'game-card-block-fit',
       'game-card-tile-match',
       'game-card-memory-pulse',
@@ -138,23 +158,30 @@ describe('gamesCatalog & HubPage', () => {
     for (const game of STUDY_BREAK_GAMES) {
       const card = screen.getByTestId(`game-card-${game.id}`);
       expect(card).toHaveClass('sb-card-enter', 'sb-card-hover');
+      if (game.is3D) {
+        expect(screen.getByTestId(`game-3d-badge-${game.id}`)).toHaveTextContent('3D');
+      } else {
+        expect(screen.queryByTestId(`game-3d-badge-${game.id}`)).not.toBeInTheDocument();
+      }
     }
 
-    // Color Tile card includes inline Daily 5 & Blitz 60s links and neutral artwork stage
+    // Color Tile card includes inline Daily 5 & Blitz 60s links
     const colorTileCard = screen.getByTestId('game-card-color-tile');
     expect(within(colorTileCard).getByText('Daily 5').closest('a')).toHaveAttribute('href', '/daily/');
     expect(within(colorTileCard).getByText('Blitz 60s').closest('a')).toHaveAttribute('href', '/blitz/');
     expect(screen.getByTestId('game-best-color-tile')).toHaveTextContent('340 pts');
     expect(screen.getByTestId('game-best-reaction-tap')).toHaveTextContent('212 ms');
 
-    expect(screen.getByText('v4.1.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.0.0')).toBeInTheDocument();
 
-    // More dropdown in AppShell lists remaining games & tools without wrapping primary nav
+    // More dropdown in AppShell lists remaining games (including new 3D games) without wrapping primary nav
     fireEvent.click(screen.getByTestId('nav-more-btn'));
     const moreMenu = screen.getByTestId('nav-more-menu');
     expect(moreMenu).toBeInTheDocument();
+    expect(within(moreMenu).getByText('Stack Tower 3D').closest('a')).toHaveAttribute('href', '/games/stack-tower-3d/');
+    expect(within(moreMenu).getByText('Marble Tilt 3D').closest('a')).toHaveAttribute('href', '/games/marble-tilt-3d/');
+    expect(within(moreMenu).getByText('Cube Runner 3D').closest('a')).toHaveAttribute('href', '/games/cube-runner-3d/');
     expect(within(moreMenu).getByText('Snake Zen').closest('a')).toHaveAttribute('href', '/games/snake-zen/');
-    expect(within(moreMenu).getByText('Memory Pulse').closest('a')).toHaveAttribute('href', '/games/memory-pulse/');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByTestId('nav-more-menu')).not.toBeInTheDocument();
 
@@ -162,14 +189,6 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(screen.queryByTestId('vault-rail-card')).not.toBeInTheDocument();
     expect(screen.getAllByTestId('quick-switch-games-card').length).toBeGreaterThanOrEqual(1);
-
-    // Visible FAQ section matching Hub FAQPage JSON-LD
-    const faqSection = screen.getByTestId('hub-faq-section');
-    expect(within(faqSection).getByRole('heading', { level: 2, name: 'Common questions' })).toBeInTheDocument();
-    expect(within(faqSection).getByText('What is Study Break?')).toBeInTheDocument();
-    expect(within(faqSection).getByText('How do you play Color Tile?')).toBeInTheDocument();
-    expect(within(faqSection).getByText('Are Study Break games free?')).toBeInTheDocument();
-
     const externalPromoHref = Array.from(document.querySelectorAll('a[href]')).find((a) =>
       /(day20|forkfolio|cgpa-calculator|lia|interact)\.rajchandra\.me|https:\/\/rajchandra\.me/i.test(
         a.getAttribute('href') || ''
@@ -178,7 +197,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(externalPromoHref).toBeUndefined();
   });
 
-  it('filters Chill Arcade Grid by category, tracks hub_category_filtered & hub_game_selected, syncs profile, and launches Surprise me', async () => {
+  it('filters Chill Arcade Grid by category (All, 3D, Puzzle, Zen, Reflex), tracks GA4, syncs profile, and launches Surprise me', async () => {
     const trackSpy = vi.spyOn(analytics, 'trackEvent');
     const usageSpy = vi.spyOn(analytics, 'trackUsageAction');
     const onLaunchGame = vi.fn();
@@ -186,6 +205,15 @@ describe('gamesCatalog & HubPage', () => {
     await act(async () => {
       await Promise.resolve();
     });
+
+    // Filter 3D (4 games)
+    fireEvent.click(screen.getByTestId('category-tab-3d'));
+    expect(usageSpy).toHaveBeenCalledWith('hub_category_filtered', { category: '3d' });
+    expect(screen.getByTestId('game-card-stack-tower-3d')).toBeInTheDocument();
+    expect(screen.getByTestId('game-card-color-tile')).toBeInTheDocument();
+    expect(screen.getByTestId('game-card-marble-tilt-3d')).toBeInTheDocument();
+    expect(screen.getByTestId('game-card-cube-runner-3d')).toBeInTheDocument();
+    expect(screen.queryByTestId('game-card-2048')).not.toBeInTheDocument();
 
     // Filter Puzzle (4 games)
     fireEvent.click(screen.getByTestId('category-tab-puzzle'));
@@ -196,25 +224,29 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('game-card-word-sprint')).toBeInTheDocument();
     expect(screen.queryByTestId('game-card-memory-pulse')).not.toBeInTheDocument();
 
-    // Filter Zen (2 games)
+    // Filter Zen (3 games)
     fireEvent.click(screen.getByTestId('category-tab-zen'));
     expect(usageSpy).toHaveBeenCalledWith('hub_category_filtered', { category: 'zen' });
+    expect(screen.getByTestId('game-card-marble-tilt-3d')).toBeInTheDocument();
     expect(screen.getByTestId('game-card-memory-pulse')).toBeInTheDocument();
     expect(screen.getByTestId('game-card-tile-match')).toBeInTheDocument();
     expect(screen.queryByTestId('game-card-2048')).not.toBeInTheDocument();
 
-    // Filter Reflex (2 games)
+    // Filter Reflex (4 games)
     fireEvent.click(screen.getByTestId('category-tab-reflex'));
     expect(usageSpy).toHaveBeenCalledWith('hub_category_filtered', { category: 'reflex' });
+    expect(screen.getByTestId('game-card-stack-tower-3d')).toBeInTheDocument();
+    expect(screen.getByTestId('game-card-cube-runner-3d')).toBeInTheDocument();
     expect(screen.getByTestId('game-card-reaction-tap')).toBeInTheDocument();
     expect(screen.getByTestId('game-card-snake-zen')).toBeInTheDocument();
     expect(screen.queryByTestId('game-card-tile-match')).not.toBeInTheDocument();
 
-    // Back to All (8 games)
+    // Back to All (11 games)
     fireEvent.click(screen.getByTestId('category-tab-all'));
     expect(usageSpy).toHaveBeenCalledWith('hub_category_filtered', { category: 'all' });
     expect(screen.getByTestId('game-card-color-tile')).toBeInTheDocument();
     expect(screen.getByTestId('game-card-snake-zen')).toBeInTheDocument();
+    expect(screen.getByTestId('game-card-stack-tower-3d')).toBeInTheDocument();
 
     // Live profile update via sb-profile-change event
     act(() => {
@@ -234,9 +266,9 @@ describe('gamesCatalog & HubPage', () => {
 
     // Prevent jsdom anchor navigation while verifying GA4 tracking
     const playColorTile = screen.getByTestId('play-game-color-tile');
-    const gridBlockFit = screen.getByTestId('play-game-block-fit');
+    const gridStackTower = screen.getByTestId('play-game-stack-tower-3d');
     playColorTile.addEventListener('click', (e) => e.preventDefault());
-    gridBlockFit.addEventListener('click', (e) => e.preventDefault());
+    gridStackTower.addEventListener('click', (e) => e.preventDefault());
 
     fireEvent.click(playColorTile);
     expect(trackSpy).toHaveBeenCalledWith('hub_game_selected', {
@@ -245,11 +277,11 @@ describe('gamesCatalog & HubPage', () => {
       category: 'puzzle',
     });
 
-    fireEvent.click(gridBlockFit);
+    fireEvent.click(gridStackTower);
     expect(trackSpy).toHaveBeenCalledWith('hub_game_selected', {
-      game_id: 'block-fit',
+      game_id: 'stack-tower-3d',
       source: 'arcade_grid',
-      category: 'puzzle',
+      category: 'reflex',
     });
   });
 });

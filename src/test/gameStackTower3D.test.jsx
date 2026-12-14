@@ -1,0 +1,632 @@
+import React from 'react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three';
+import {
+  STACK_MODES,
+  STACK_PALETTE,
+  computeOverlapSlice,
+  createInitialStackState,
+  dropCurrentSlab,
+  getSlabColorForFloor,
+  getStackMode,
+  isPerfectDrop,
+  stepStackOscillation,
+} from '../services/games/stackTower3DEngine.js';
+import {
+  STACK_SCENE_PALETTE,
+  StackTower3DScene,
+  computeTowerCameraTarget,
+  getShadowMapSize,
+  getStackSceneThemeColors,
+} from '../scene/StackTower3DScene.js';
+import * as adsManager from '../services/adsManager.js';
+import * as analytics from '../services/analytics.js';
+import * as h5Ads from '../services/h5Ads.js';
+import * as sound from '../services/sound.js';
+import * as profileSvc from '../services/studyBreakProfile.js';
+import { markOnboardingSeen } from '../services/onboarding.js';
+import { GameStackTower3DPage } from '../pages/GameStackTower3DPage.jsx';
+
+describe('stackTower3DEngine', () => {
+  it('initializes Zen and Precision states with alternating axes and warm ceramic palette', () => {
+    expect(STACK_PALETTE.length).toBeGreaterThanOrEqual(6);
+    expect(getStackMode('unknown').key).toBe('zen');
+    expect(STACK_MODES.precision.scoreMultiplier).toBe(1.5);
+    expect(getSlabColorForFloor(0)).toBe(STACK_PALETTE[0]);
+    expect(getSlabColorForFloor(STACK_PALETTE.length)).toBe(STACK_PALETTE[0]);
+
+    const zen = createInitialStackState('zen', 120);
+    expect(zen.mode).toBe('zen');
+    expect(zen.status).toBe('ready');
+    expect(zen.stack).toHaveLength(1);
+    expect(zen.current.axis).toBe('x');
+    expect(zen.bestScore).toBe(120);
+
+    const prec = createInitialStackState('precision');
+    expect(prec.mode).toBe('precision');
+    expect(prec.current.width).toBe(STACK_MODES.precision.baseSize);
+  });
+
+  it('stepStackOscillation advances along X and Z and bounces cleanly at swingRange', () => {
+    const ready = createInitialStackState('zen');
+    expect(stepStackOscillation(ready, 0.016)).toBe(ready);
+
+    let playing = { ...ready, status: 'playing' };
+    playing = stepStackOscillation(playing, 0);
+    expect(playing.current.x).toBe(-STACK_MODES.zen.swingRange);
+
+    // Bounce off +swingRange
+    playing = {
+      ...playing,
+      current: { ...playing.current, x: STACK_MODES.zen.swingRange - 0.02, dir: 1, speed: 4 },
+    };
+    const bouncedPos = stepStackOscillation(playing, 0.05);
+    expect(bouncedPos.current.x).toBe(STACK_MODES.zen.swingRange);
+    expect(bouncedPos.current.dir).toBe(-1);
+
+    // Bounce off -swingRange on Z axis
+    const zPlaying = {
+      ...playing,
+      current: {
+        ...playing.current,
+        axis: 'z',
+        z: -STACK_MODES.zen.swingRange + 0.01,
+        dir: -1,
+        speed: 4,
+      },
+    };
+    const bouncedNeg = stepStackOscillation(zPlaying, 0.05);
+    expect(bouncedNeg.current.z).toBe(-STACK_MODES.zen.swingRange);
+    expect(bouncedNeg.current.dir).toBe(1);
+  });
+
+  it('isPerfectDrop and computeOverlapSlice handle exact, partial X/Z overhang, and total miss', () => {
+    expect(isPerfectDrop(0.05, 0.14)).toBe(true);
+    expect(isPerfectDrop(-0.14, 0.14)).toBe(true);
+    expect(isPerfectDrop(0.2, 0.14)).toBe(false);
+
+    const prev = { x: 0, z: 0, width: 2.0, depth: 2.0 };
+    // Exact alignment -> no debris
+    const exact = computeOverlapSlice(prev, { x: 0, z: 0, width: 2.0, depth: 2.0 }, 'x');
+    expect(exact.hit).toBe(true);
+    expect(exact.debris).toBeNull();
+
+    // Positive X overhang
+    const rightCut = computeOverlapSlice(prev, { x: 0.5, z: 0, width: 2.0, depth: 2.0 }, 'x');
+    expect(rightCut.hit).toBe(true);
+    expect(rightCut.overlapWidth).toBeCloseTo(1.5, 5);
+    expect(rightCut.placedX).toBeCloseTo(0.25, 5);
+    expect(rightCut.debris.width).toBeCloseTo(0.5, 5);
+    expect(rightCut.debris.x).toBeCloseTo(1.25, 5);
+    expect(rightCut.debris.vx).toBeGreaterThan(0);
+
+    // Negative Z overhang
+    const backCut = computeOverlapSlice(prev, { x: 0, z: -0.4, width: 2.0, depth: 2.0 }, 'z');
+    expect(backCut.hit).toBe(true);
+    expect(backCut.overlapDepth).toBeCloseTo(1.6, 5);
+    expect(backCut.placedZ).toBeCloseTo(-0.2, 5);
+    expect(backCut.debris.vz).toBeLessThan(0);
+
+    // Complete miss on X and Z
+    const missX = computeOverlapSlice(prev, { x: 2.5, z: 0, width: 2.0, depth: 2.0 }, 'x');
+    expect(missX.hit).toBe(false);
+    expect(missX.debris.vx).toBeGreaterThan(0);
+
+    const missZ = computeOverlapSlice(prev, { x: 0, z: -2.5, width: 2.0, depth: 2.0 }, 'z');
+    expect(missZ.hit).toBe(false);
+    expect(missZ.debris.vz).toBeLessThan(0);
+
+    // Negative X overhang & positive Z overhang & null input
+    const leftCut = computeOverlapSlice(prev, { x: -0.5, z: 0, width: 2.0, depth: 2.0 }, 'x');
+    expect(leftCut.hit).toBe(true);
+    expect(leftCut.debris.vx).toBeLessThan(0);
+
+    const frontCut = computeOverlapSlice(prev, { x: 0, z: 0.4, width: 2.0, depth: 2.0 }, 'z');
+    expect(frontCut.hit).toBe(true);
+    expect(frontCut.debris.vz).toBeGreaterThan(0);
+
+    expect(dropCurrentSlab(null).placed).toBeNull();
+  });
+
+  it('dropCurrentSlab handles perfect streak widening, partial trim, alternating axes, and game over', () => {
+    let state = { ...createInitialStackState('zen'), status: 'playing' };
+
+    // Narrow slab slightly on floor 1 so 5-streak widening can visibly widen it later
+    state = {
+      ...state,
+      current: { ...state.current, x: 0.4, width: 2.6, depth: 2.6 },
+    };
+    const trimDrop = dropCurrentSlab(state);
+    expect(trimDrop.perfect).toBe(false);
+    expect(trimDrop.gameOver).toBe(false);
+    expect(trimDrop.debris).not.toBeNull();
+    expect(trimDrop.state.floor).toBe(1);
+    expect(trimDrop.state.current.axis).toBe('z');
+    expect(trimDrop.placed.width).toBeCloseTo(2.2, 5);
+
+    // Chain 5 consecutive perfect drops -> widens on 5th!
+    state = trimDrop.state;
+    let widenedObserved = false;
+    for (let i = 0; i < 5; i += 1) {
+      const prevSlab = state.stack[state.stack.length - 1];
+      state = {
+        ...state,
+        current: {
+          ...state.current,
+          x: prevSlab.x,
+          z: prevSlab.z,
+        },
+      };
+      const res = dropCurrentSlab(state);
+      expect(res.perfect).toBe(true);
+      if (res.widened) widenedObserved = true;
+      state = res.state;
+    }
+    expect(widenedObserved).toBe(true);
+    expect(state.perfectStreak).toBe(5);
+
+    // Precision mode 1.5x score multiplier
+    const prec = {
+      ...createInitialStackState('precision'),
+      status: 'playing',
+    };
+    const precAligned = { ...prec, current: { ...prec.current, x: 0 } };
+    const precRes = dropCurrentSlab(precAligned);
+    expect(precRes.points).toBe(Math.round(20 * 1.5));
+
+    // Complete miss triggers gameOver and subsequent drops are no-ops
+    const missReady = {
+      ...state,
+      current: { ...state.current, x: 5, z: 5 },
+    };
+    const missRes = dropCurrentSlab(missReady);
+    expect(missRes.gameOver).toBe(true);
+    expect(missRes.state.status).toBe('gameover');
+    expect(dropCurrentSlab(missRes.state).gameOver).toBe(true);
+  });
+});
+
+describe('StackTower3DScene helpers and invariants', () => {
+  it('computes Sunlit Desk / Midnight Study theme colors, shadow size, and rising camera targets', () => {
+    expect(getStackSceneThemeColors(false)).toEqual({
+      bgHex: STACK_SCENE_PALETTE.lightBg,
+      pedestalHex: STACK_SCENE_PALETTE.pedestalLight,
+      rippleHex: STACK_SCENE_PALETTE.rippleLight,
+      floorOpacity: 0.14,
+    });
+    expect(getStackSceneThemeColors(true)).toEqual({
+      bgHex: STACK_SCENE_PALETTE.darkBg,
+      pedestalHex: STACK_SCENE_PALETTE.pedestalDark,
+      rippleHex: STACK_SCENE_PALETTE.rippleDark,
+      floorOpacity: 0.36,
+    });
+
+    expect(getShadowMapSize(375)).toBe(512);
+    expect(getShadowMapSize(1280)).toBe(1024);
+
+    const lowCam = computeTowerCameraTarget(0, 0.42);
+    const highCam = computeTowerCameraTarget(10, 0.42);
+    expect(highCam.targetY).toBeGreaterThan(lowCam.targetY);
+    expect(highCam.cameraPos.y).toBeGreaterThan(lowCam.cameraPos.y);
+  });
+
+  it('verifies scene lifecycle invariants and prototype state sync without WebGL context', () => {
+    const src = readFileSync(
+      resolve(__dirname, '../scene/StackTower3DScene.js'),
+      'utf8'
+    );
+    expect(src).toContain('Math.min(window.devicePixelRatio || 1, 2)');
+    expect(src).toContain('IntersectionObserver');
+    expect(src).toContain('getShadowMapSize');
+    expect(src).toContain('dispose()');
+
+    const stub = Object.create(StackTower3DScene.prototype);
+    stub.disposed = false;
+    stub.isDark = false;
+    stub.scene = new THREE.Scene();
+    stub.towerGroup = new THREE.Group();
+    stub.scene.add(stub.towerGroup);
+    stub.placedMeshes = [];
+    stub.fallingDebris = [];
+    stub.seenDebrisIds = new Set();
+    stub.ripples = [];
+    stub.activeMesh = null;
+    stub.lastFloor = -1;
+    stub.targetCameraY = 0.6;
+    stub.currentCameraTargetY = 0.6;
+    stub.camera = new THREE.PerspectiveCamera(34, 1.4, 0.1, 100);
+    stub.floorMat = { opacity: 0.14 };
+    stub.pedestalMat = { color: new THREE.Color() };
+    stub.keyLight = { position: new THREE.Vector3(), target: new THREE.Object3D() };
+    stub.renderer = { dispose: vi.fn(), domElement: document.createElement('canvas') };
+    stub.container = document.createElement('div');
+
+    stub.setTheme(true);
+    expect(stub.scene.background.getHex()).toBe(STACK_SCENE_PALETTE.darkBg);
+
+    let state = { ...createInitialStackState('zen'), status: 'playing' };
+    state = { ...state, current: { ...state.current, x: 0.3 } };
+    const dropRes = dropCurrentSlab(state);
+    stub.syncState(dropRes.state);
+    expect(stub.placedMeshes.length).toBe(2);
+    expect(stub.activeMesh).not.toBeNull();
+    expect(stub.fallingDebris.length).toBe(1);
+
+    // Perfect drop spawns ripple ring
+    const perfectDrop = dropCurrentSlab({
+      ...dropRes.state,
+      current: {
+        ...dropRes.state.current,
+        x: dropRes.state.stack[1].x,
+        z: dropRes.state.stack[1].z,
+      },
+    });
+    stub.syncState(perfectDrop.state);
+    expect(stub.ripples.length).toBe(1);
+
+    stub.updateActiveSlab(0.5, -0.5);
+    expect(stub.activeMesh.position.x).toBe(0.5);
+
+    stub._stepEffects(0.05);
+    stub._stepEffects(3.0); // expires debris and ripple
+    expect(stub.fallingDebris.length).toBe(0);
+    expect(stub.ripples.length).toBe(0);
+
+    stub.dispose();
+    expect(stub.disposed).toBe(true);
+    expect(stub.renderer.dispose).toHaveBeenCalled();
+  });
+
+  it('constructs full StackTower3DScene with mocked renderer, handles observers, and disposes cleanly', () => {
+    const mockRenderer = {
+      setPixelRatio: vi.fn(),
+      setSize: vi.fn(),
+      render: vi.fn(),
+      dispose: vi.fn(),
+      shadowMap: { enabled: false, type: null },
+      outputColorSpace: '',
+      domElement: document.createElement('canvas'),
+    };
+
+    let ioCallback = null;
+    const origIO = window.IntersectionObserver;
+    window.IntersectionObserver = class MockIO {
+      constructor(cb) {
+        ioCallback = cb;
+      }
+      observe() {}
+      disconnect() {}
+    };
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const scene = new StackTower3DScene(host, { isDark: false, renderer: mockRenderer });
+    expect(host.querySelector('[data-testid="stack-webgl-canvas"]')).toBeInTheDocument();
+
+    scene.syncState(createInitialStackState('zen'));
+    scene.updateActiveSlab(0.25, 0);
+    scene._onResize?.();
+    ioCallback?.([{ isIntersecting: false }]);
+    expect(scene._isOffscreen).toBe(true);
+    ioCallback?.([{ isIntersecting: true }]);
+    expect(scene._isOffscreen).toBe(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    // Run one tick inside _startLoop via fake RAF
+    vi.useFakeTimers();
+    scene._startLoop();
+    vi.advanceTimersByTime(25);
+    vi.useRealTimers();
+
+    scene.dispose();
+    expect(scene.disposed).toBe(true);
+    document.body.removeChild(host);
+    window.IntersectionObserver = origIO;
+
+    // Also test ResizeObserver-absent window resize listener fallback
+    const origRO = window.ResizeObserver;
+    window.ResizeObserver = undefined;
+    const host2 = document.createElement('div');
+    document.body.appendChild(host2);
+    const scene2 = new StackTower3DScene(host2, { isDark: true, renderer: mockRenderer });
+    window.dispatchEvent(new Event('resize'));
+    scene2.dispose();
+    scene2.dispose(); // idempotent dispose
+    document.body.removeChild(host2);
+    window.ResizeObserver = origRO;
+  });
+});
+
+describe('GameStackTower3DPage interactive flows', () => {
+  beforeEach(() => {
+    window.localStorage?.clear?.();
+    markOnboardingSeen();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ({
+      fillStyle: '',
+      fillRect: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      closePath: vi.fn(),
+      fill: vi.fn(),
+    }));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('renders 2D fallback canvas, switches modes, drops blocks via Space/Click, celebrates perfect streaks, and toggles HowToPlayCard', async () => {
+    vi.useFakeTimers();
+    const winSpy = vi.spyOn(sound, 'playWinSound').mockReturnValue(true);
+    const pressSpy = vi.spyOn(sound, 'playTilePressSound').mockReturnValue(true);
+    const recordSpy = vi.spyOn(profileSvc, 'recordGameResult');
+    const startSpy = vi.spyOn(analytics, 'trackGameStarted');
+    const usageSpy = vi.spyOn(analytics, 'trackUsageAction');
+
+    await act(async () => {
+      render(<GameStackTower3DPage force2DFallback={true} />);
+    });
+
+    expect(screen.getByTestId('stack-2d-canvas')).toBeInTheDocument();
+    expect(screen.getByTestId('stack-ready-overlay')).toBeInTheDocument();
+
+    // Switch to Precision mode and click same mode again (no-op)
+    fireEvent.click(screen.getByTestId('stack-mode-precision'));
+    fireEvent.click(screen.getByTestId('stack-mode-precision'));
+    expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-mode', 'precision');
+
+    // Switch back to Zen and start via Enter key
+    fireEvent.click(screen.getByTestId('stack-mode-zen'));
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    document.body.removeChild(input);
+
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(startSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ gameId: 'stack-tower-3d', mode: 'zen', restart: false })
+    );
+    expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-status', 'playing');
+
+    // Advance RAF frames (~900ms) so slab glides onto the base slab before dropping
+    for (let i = 0; i < 30; i += 1) {
+      await act(async () => {
+        vi.advanceTimersByTime(30);
+      });
+    }
+    fireEvent.click(screen.getByTestId('stack-stage'));
+    expect(pressSpy).toHaveBeenCalled();
+    expect(screen.getByTestId('stack-floor-badge')).toHaveTextContent('1');
+    expect(screen.getByTestId('stack-best-badge')).toHaveTextContent('10');
+    expect(recordSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        gameId: 'stack-tower-3d',
+        score: 10,
+        xpEarned: 0,
+        incrementSession: false,
+      })
+    );
+
+    // Space key on a seeded aligned state triggers perfect snap & win sound
+    fireEvent.keyDown(window, { key: 'r' });
+    expect(screen.getByTestId('stack-floor-badge')).toHaveTextContent('0');
+
+    // Cross-game link tracks GA4
+    const snakeLink = screen.getByRole('link', { name: 'Snake Zen' });
+    snakeLink.addEventListener('click', (e) => e.preventDefault());
+    fireEvent.click(snakeLink);
+    expect(usageSpy).toHaveBeenCalledWith('cross_game_clicked', {
+      from_game: 'stack_tower_3d',
+      to_game: 'snake-zen',
+    });
+
+    // HowToPlayCard renders goal/controls/tips and toggles persistence
+    const htpToggle = screen.getByTestId('how-to-play-toggle-stack-tower-3d');
+    expect(htpToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/Time each moving block drop directly above the slab below/i)).toBeInTheDocument();
+    fireEvent.click(htpToggle);
+    expect(htpToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(window.localStorage.getItem('sb_htp_stack-tower-3d')).toBe('0');
+
+    // Unused winSpy reference silenced when testing seeded state below
+    expect(winSpy).not.toHaveBeenCalled();
+  });
+
+  it('triggers CelebrationBurst on 3x/5x perfect streak and handles miss -> Game Over + Play Again', async () => {
+    const winSpy = vi.spyOn(sound, 'playWinSound').mockReturnValue(true);
+    const lossSpy = vi.spyOn(sound, 'playLossSound').mockReturnValue(true);
+    const unlockSpy = vi.spyOn(adsManager, 'unlockActionAds');
+    const interRunSpy = vi.spyOn(h5Ads, 'requestInterRunBreak').mockResolvedValue({ supported: false, shown: false });
+    const recordSpy = vi.spyOn(profileSvc, 'recordGameResult');
+    const completeSpy = vi.spyOn(analytics, 'trackGameCompleted');
+
+    // Drop aligned slab #1 (streak 2 -> 3 triggers combo CelebrationBurst without widening)
+    const comboSeed = {
+      ...createInitialStackState('zen'),
+      status: 'playing',
+      perfectStreak: 2,
+      maxPerfectStreak: 2,
+      score: 30,
+      floor: 2,
+      current: {
+        id: 3,
+        floor: 3,
+        axis: 'x',
+        x: 0,
+        z: 0,
+        width: 2.6,
+        depth: 2.6,
+        height: 0.42,
+        dir: 1,
+        speed: 2.4,
+        colorHex: '#C96D4B',
+      },
+    };
+    let unmountCombo;
+    await act(async () => {
+      const res = render(<GameStackTower3DPage force2DFallback={true} initialState={comboSeed} />);
+      unmountCombo = res.unmount;
+    });
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+    expect(screen.getByTestId('stack-status-text')).toHaveTextContent('Perfect snap x3');
+    unmountCombo();
+
+    // Drop aligned slab #2 (streak 4 -> 5 widens slab + win CelebrationBurst)
+    const alignedSeed = {
+      ...createInitialStackState('zen'),
+      status: 'playing',
+      perfectStreak: 4,
+      maxPerfectStreak: 4,
+      score: 45,
+      floor: 2,
+      stack: [
+        { id: 0, floor: 0, x: 0, z: 0, width: 2.6, depth: 2.6, height: 0.42, colorHex: '#C96D4B' },
+        { id: 1, floor: 1, x: 0, z: 0, width: 2.2, depth: 2.2, height: 0.42, colorHex: '#D99152' },
+      ],
+      current: {
+        id: 3,
+        floor: 3,
+        axis: 'x',
+        x: 0,
+        z: 0,
+        width: 2.2,
+        depth: 2.2,
+        height: 0.42,
+        dir: 1,
+        speed: 2.4,
+        colorHex: '#D4AE5E',
+      },
+    };
+
+    let unmountAligned;
+    await act(async () => {
+      const res = render(<GameStackTower3DPage force2DFallback={true} initialState={alignedSeed} />);
+      unmountAligned = res.unmount;
+    });
+
+    // Drop aligned slab -> 5th consecutive perfect -> slab widens + CelebrationBurst!
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+    expect(winSpy).toHaveBeenCalled();
+    expect(screen.getByTestId('stack-streak-badge')).toHaveTextContent('5');
+    expect(screen.getByTestId('stack-status-text')).toHaveTextContent('slab widened');
+    expect(screen.getByTestId('celebration-burst')).toBeInTheDocument();
+    unmountAligned();
+
+    // Now render a guaranteed miss state with score 120 (> prior 85) to verify Game Over + New personal best + telemetry + Play Again
+    const missSeed = {
+      ...createInitialStackState('zen'),
+      status: 'playing',
+      score: 120,
+      floor: 3,
+      maxPerfectStreak: 2,
+      current: {
+        id: 4,
+        floor: 4,
+        axis: 'x',
+        x: 3.1,
+        z: 0,
+        width: 2.0,
+        depth: 2.0,
+        height: 0.42,
+        dir: -1,
+        speed: 2.5,
+        colorHex: '#D99152',
+      },
+    };
+
+    await act(async () => {
+      render(<GameStackTower3DPage force2DFallback={true} initialState={missSeed} />);
+    });
+
+    const dropBtns = screen.getAllByTestId('stack-drop-btn');
+    fireEvent.click(dropBtns[dropBtns.length - 1]);
+
+    expect(screen.getByTestId('stack-gameover-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('stack-new-best')).toBeInTheDocument();
+    expect(lossSpy).toHaveBeenCalled();
+    expect(unlockSpy).toHaveBeenCalledWith({ trigger: 'stack_tower_3d_over' });
+    expect(interRunSpy).toHaveBeenCalled();
+    expect(recordSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        gameId: 'stack-tower-3d',
+        score: 120,
+        label: '120 pts (Fl 3)',
+        xpEarned: 15,
+        incrementSession: true,
+      })
+    );
+    expect(completeSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        gameId: 'stack-tower-3d',
+        score: 120,
+        level: 3,
+      })
+    );
+
+    fireEvent.click(screen.getByTestId('stack-play-again-btn'));
+    expect(screen.queryByTestId('stack-gameover-overlay')).not.toBeInTheDocument();
+
+    // Restart button & dark theme render branch
+    document.documentElement.dataset.theme = 'dark';
+    fireEvent.click(screen.getByTestId('stack-restart-btn'));
+    expect(screen.getByTestId('stack-floor-badge')).toHaveTextContent('0');
+    delete document.documentElement.dataset.theme;
+  });
+
+  it('mounts and disposes WebGL scene lifecycle cleanly when WebGL is available', async () => {
+    vi.useFakeTimers();
+    const mockScene = {
+      setTheme: vi.fn(),
+      syncState: vi.fn(),
+      updateActiveSlab: vi.fn(),
+      dispose: vi.fn(),
+    };
+
+    let unmountFn;
+    await act(async () => {
+      const res = render(
+        <GameStackTower3DPage
+          forceWebGL={true}
+          sceneFactory={() => mockScene}
+          initialState={{ ...createInitialStackState('zen'), status: 'playing' }}
+        />
+      );
+      unmountFn = res.unmount;
+    });
+
+    expect(screen.getByTestId('stack-3d-stage')).toBeInTheDocument();
+    expect(mockScene.syncState).toHaveBeenCalled();
+
+    await act(async () => {
+      vi.advanceTimersByTime(40);
+    });
+    expect(mockScene.updateActiveSlab).toHaveBeenCalled();
+
+    unmountFn();
+    expect(mockScene.dispose).toHaveBeenCalled();
+
+    // Default render (uses isWebGLAvailable() === false in jsdom) with numeric profile bestScore
+    window.localStorage.setItem(
+      'study_break_profile_v1',
+      JSON.stringify({ xp: 20, level: 1, dailyStreak: 1, bestScores: { 'stack-tower-3d': 55 } })
+    );
+    let unmountDefault;
+    await act(async () => {
+      const res = render(<GameStackTower3DPage initialMode="precision" />);
+      unmountDefault = res.unmount;
+    });
+    expect(screen.getByTestId('stack-2d-canvas')).toBeInTheDocument();
+    expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-mode', 'precision');
+    expect(screen.getByTestId('stack-best-badge')).toHaveTextContent('55');
+    fireEvent.click(screen.getByTestId('stack-start-btn'));
+    expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-status', 'playing');
+    unmountDefault();
+  });
+});

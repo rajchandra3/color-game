@@ -181,7 +181,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('game-best-color-tile')).toHaveTextContent('340 pts');
     expect(screen.getByTestId('game-best-reaction-tap')).toHaveTextContent('212 ms');
 
-    expect(screen.getByText('v5.5.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.5.1')).toBeInTheDocument();
 
     // Dummy Ad Boxes toggle & dismissible sticky bottom anchor
     const dummyToggle = screen.getByTestId('ad-dummy-toggle-btn');

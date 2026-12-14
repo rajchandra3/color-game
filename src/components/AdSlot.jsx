@@ -15,7 +15,15 @@ export function AdSlot({
   sizeLabel = 'Responsive',
   className = '',
   placeholder = true,
+  fullWidthResponsive,
 }) {
+  const responsiveAttr =
+    fullWidthResponsive !== undefined
+      ? String(fullWidthResponsive)
+      : format === 'horizontal' || format === 'rectangle'
+        ? 'false'
+        : undefined;
+
   return (
     <section
       ref={slotRef}
@@ -29,6 +37,7 @@ export function AdSlot({
       data-ad-min-width={minWidth ? String(minWidth) : undefined}
       data-ad-max-width={maxWidth ? String(maxWidth) : undefined}
       data-ad-format={format}
+      data-ad-full-width={responsiveAttr}
       data-ad-placeholder={placeholder ? 'true' : undefined}
     >
       <div className="ad-slot-bar">

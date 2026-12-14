@@ -347,7 +347,10 @@ export function mountAdSlot(
   ins.setAttribute('data-ad-client', AD_CLIENT);
   ins.setAttribute('data-ad-slot', slotId);
   ins.setAttribute('data-ad-format', format);
-  ins.setAttribute('data-full-width-responsive', 'true');
+  ins.setAttribute(
+    'data-full-width-responsive',
+    slotEl.dataset?.adFullWidth === 'false' ? 'false' : 'true'
+  );
   if (nonProd) {
     ins.setAttribute('data-adtest', 'on');
   }

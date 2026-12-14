@@ -256,7 +256,7 @@ describe('adsManager', () => {
         <div class="ad-dummy-status">Live Google Ad renders here</div>
         <div class="ad-frame"></div>
       </section>
-      <section id="eager-ph" class="ad-slot" data-ad-managed="true" data-ad-load="eager" data-ad-location="hub-mid" data-ad-slot="${AD_SLOTS.horizontal}" data-ad-placeholder="true">
+      <section id="eager-ph" class="ad-slot" data-ad-managed="true" data-ad-load="eager" data-ad-location="hub-mid" data-ad-slot="${AD_SLOTS.horizontal}" data-ad-full-width="false" data-ad-placeholder="true">
         <div class="ad-dummy-status">Live Google Ad renders here</div>
         <div class="ad-frame"></div>
       </section>

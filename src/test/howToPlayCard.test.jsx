@@ -106,7 +106,7 @@ describe('StudyBreakLogo and AppShell v4.0.0', () => {
     expect(screen.getByTestId('child-stage')).toBeInTheDocument();
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(screen.getAllByTestId('quick-switch-games-card').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('v5.5.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.5.1')).toBeInTheDocument();
 
     const moreBtn = screen.getByTestId('nav-more-btn');
     fireEvent.click(moreBtn);

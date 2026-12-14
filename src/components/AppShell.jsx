@@ -224,7 +224,7 @@ export function AppShell({
   const isMoreActive = MORE_NAV_KEYS.has(routeKey);
 
   useEffect(() => {
-    initAnalytics({ contentGroup, appVersion: '5.5.0', gameId });
+    initAnalytics({ contentGroup, appVersion: '5.5.1', gameId });
     initH5AdsPlacement();
     initAds({ trigger: 'boot' });
     const stopMilestones = startSessionMilestones();
@@ -598,10 +598,10 @@ export function AppShell({
               location="desktop-right-rail"
               slot={AD_SLOTS.desktopRail}
               minWidth={1280}
-              format="vertical"
+              format="rectangle"
               variant="sidebar-rect"
               title="Desktop Right Rail"
-              sizeLabel="300×250 / Vertical"
+              sizeLabel="300×250 Rectangle"
             />
           </div>
         </div>
@@ -623,7 +623,7 @@ export function AppShell({
 
       <footer
         className={`border-t border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface ${
-          stickyAnchorDismissed ? '' : 'pb-[108px] md:pb-[152px]'
+          stickyAnchorDismissed ? '' : 'pb-[88px] md:pb-[136px]'
         }`.trim()}
       >
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-paper-muted dark:text-graphite-muted sm:px-6">
@@ -646,7 +646,7 @@ export function AppShell({
             >
               {dummyAdsOn ? 'Ad Boxes: On' : 'Ad Boxes: Off'}
             </button>
-            <span>v5.5.0</span>
+            <span>v5.5.1</span>
           </div>
         </div>
       </footer>

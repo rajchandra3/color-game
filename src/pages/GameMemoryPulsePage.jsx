@@ -21,7 +21,7 @@ import {
   extendSequence,
 } from '../services/games/memoryPulseEngine.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
-import { playClickSound, playLossSound, playNoteSound, playWinSound } from '../services/sound.js';
+import { playClickSound, playLossSound, playNoteSound, playWinSound, triggerHaptic } from '../services/sound.js';
 import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
 
 const BEST_LEVEL_STORAGE_KEY = 'sb_memory_pulse_best';
@@ -285,6 +285,7 @@ export function GameMemoryPulsePage() {
       if (phase === 'showing' || phase === 'gameover') return;
 
       playNoteSound(padId);
+      triggerHaptic('tap');
       flashTapPad(padId);
 
       if (phase === 'idle') {

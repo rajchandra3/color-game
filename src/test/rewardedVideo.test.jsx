@@ -176,7 +176,7 @@ describe('rewardedVideo 3-tier waterfall & RewardedVideoModal', () => {
     expect(await gamFallbackPromise).toEqual({ granted: true, provider: 'house_showcase', reason: 'completed' });
   });
 
-  it('renders RewardedVideoModal countdown, enables Claim after 8s, and handles early close', () => {
+  it('renders RewardedVideoModal countdown, shortens to calm 2s fallback when ad slot cannot mount or is blocked, and hides mute button outside video mode', () => {
     vi.useFakeTimers();
     HTMLDialogElement.prototype.showModal = HTMLDialogElement.prototype.showModal || function () {
       this.open = true;
@@ -199,11 +199,20 @@ describe('rewardedVideo 3-tier waterfall & RewardedVideoModal', () => {
 
     const claimBtn = screen.getByTestId('rewarded-video-claim-btn');
     expect(claimBtn).toBeDisabled();
+    expect(screen.queryByLabelText('Mute break')).not.toBeInTheDocument();
     expect(screen.getByTestId('rewarded-ad-break-panel')).toBeInTheDocument();
     expect(screen.getByTestId('rewarded-fallback-ad-slot')).toBeInTheDocument();
 
+    // After 500ms with 0-width jsdom container, transitions calmly to 2s fallback notice
     act(() => {
-      vi.advanceTimersByTime(8000);
+      vi.advanceTimersByTime(600);
+    });
+    expect(screen.getByTestId('rewarded-fallback-notice')).toHaveTextContent(
+      'No ad available in this browser right now'
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
     });
 
     expect(screen.queryByTestId('rewarded-ad-break-panel')).not.toBeInTheDocument();
@@ -332,8 +341,9 @@ describe('rewardedVideo 3-tier waterfall & RewardedVideoModal', () => {
       expect(modal).toHaveTextContent('Gaming Hub Break');
       expect(screen.getByTestId('rewarded-ad-break-panel')).toBeInTheDocument();
       const adSlot = screen.getByTestId('rewarded-fallback-ad-slot');
-      expect(adSlot).toHaveAttribute('data-ad-format', 'rectangle');
-      expect(adSlot).toHaveAttribute('data-ad-full-width', 'false');
+      expect(adSlot).toHaveAttribute('data-ad-format', 'auto');
+      expect(adSlot).toHaveAttribute('data-ad-full-width', 'true');
+      expect(adSlot.querySelector('.ad-rewarded-loading')).toHaveTextContent('Loading sponsored break');
       expect(adSlot.querySelector('.ad-size-badge')).toBeNull();
       expect(modal.textContent).not.toMatch(
         /Study Break|Watch Showcase|Day20|ForkFolio|CGPA Calculator|Lia|Interact|rajchandra\.me|Half Page|300×250/i

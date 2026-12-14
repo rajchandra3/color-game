@@ -246,5 +246,28 @@ describe('h5Ads service', () => {
     const waterfallRes = await waterfallPromise;
     expect(waterfallRes).toEqual({ granted: true, provider: 'house_showcase', reason: 'completed' });
     vi.useRealTimers();
+
+    // 3) Cached session timeout short-circuits subsequent adBreak calls immediately (0ms)
+    expect(H5_AD_TIMEOUT_MS).toBe(900);
+    const cachedRes = await requestH5RewardedVideo({
+      placement: 'rewarded_hint',
+      win: silentWin,
+      doc: document,
+      env: { VITE_H5_ADS_ENABLED: 'true' },
+    });
+    expect(cachedRes).toEqual({ supported: false, granted: false, reason: 'timeout_cached' });
+
+    // 4) Pre-blocked adsbygoogle script fast-fails immediately (0ms)
+    resetH5AdsStateForTest();
+    document.head.innerHTML =
+      '<script src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js" data-ad-script-state="blocked"></script>';
+    const blockedRes = await requestH5RewardedVideo({
+      placement: 'rewarded_hint',
+      win: silentWin,
+      doc: document,
+      env: { VITE_H5_ADS_ENABLED: 'true' },
+    });
+    expect(blockedRes).toEqual({ supported: false, granted: false, reason: 'script_blocked' });
+    document.head.innerHTML = '';
   });
 });

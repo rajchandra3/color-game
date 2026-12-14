@@ -6,6 +6,7 @@ import {
   AD_FILL_TIMEOUT_MS,
   AD_SLOTS,
   ADSENSE_SCRIPT_SRC,
+  REWARDED_FILL_TIMEOUT_MS,
   getDummyContainersEnabled,
   getViewportBucket,
   initAds,
@@ -521,6 +522,74 @@ describe('adsManager', () => {
       mountAdSlot(blockedPerm, { doc: document, win: customWin });
       expect(blockedPerm.classList.contains('is-unfilled')).toBe(true);
       expect(blockedPerm.hidden).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('supports onStatusChange, REWARDED_FILL_TIMEOUT_MS, and iframe childList fill without data-ad-status', () => {
+    vi.useFakeTimers();
+    try {
+      expect(REWARDED_FILL_TIMEOUT_MS).toBe(3500);
+      document.head.innerHTML = '';
+      document.body.innerHTML = `
+        <section id="rewarded-slot" class="ad-slot ad-slot--rewarded" data-ad-managed="rewarded" data-ad-load="rewarded" data-ad-slot="${AD_SLOTS.desktopRail}" data-ad-format="auto">
+          <div class="ad-slot-stage"><div class="ad-frame"></div></div>
+        </section>
+        <section id="rewarded-timeout" class="ad-slot ad-slot--rewarded" data-ad-managed="rewarded" data-ad-load="rewarded" data-ad-slot="${AD_SLOTS.desktopRail}" data-ad-format="auto">
+          <div class="ad-slot-stage"><div class="ad-frame"></div></div>
+        </section>
+      `;
+
+      const rewardedSlot = document.getElementById('rewarded-slot');
+      const rewardedTimeout = document.getElementById('rewarded-timeout');
+      Object.defineProperty(rewardedSlot, 'offsetWidth', { configurable: true, value: 320 });
+      Object.defineProperty(rewardedTimeout, 'offsetWidth', { configurable: true, value: 320 });
+
+      const moCallbacks = [];
+      const win = {
+        innerWidth: 390,
+        location: { hostname: 'games.rajchandra.me', search: '' },
+        adsbygoogle: [],
+        setTimeout: (...args) => globalThis.setTimeout(...args),
+        clearTimeout: (...args) => globalThis.clearTimeout(...args),
+        MutationObserver: class {
+          constructor(cb) {
+            moCallbacks.push(cb);
+          }
+          observe() {}
+          disconnect() {}
+        },
+      };
+
+      const statuses = [];
+      mountAdSlot(rewardedSlot, {
+        doc: document,
+        win,
+        fillTimeoutMs: REWARDED_FILL_TIMEOUT_MS,
+        onStatusChange: (status) => statuses.push(status),
+      });
+      expect(statuses).toEqual(['loading']);
+
+      // Simulate browser injecting iframe without data-ad-status attribute
+      const ins = rewardedSlot.querySelector('ins.adsbygoogle');
+      const iframe = document.createElement('iframe');
+      Object.defineProperty(iframe, 'offsetHeight', { configurable: true, value: 250 });
+      ins.appendChild(iframe);
+      moCallbacks.forEach((cb) => cb());
+      expect(statuses).toEqual(['loading', 'filled']);
+      expect(rewardedSlot.classList.contains('is-filled')).toBe(true);
+
+      // Timeout fires unfilled callback at 3500ms
+      const timeoutStatuses = [];
+      mountAdSlot(rewardedTimeout, {
+        doc: document,
+        win,
+        fillTimeoutMs: REWARDED_FILL_TIMEOUT_MS,
+        onStatusChange: (status) => timeoutStatuses.push(status),
+      });
+      vi.advanceTimersByTime(REWARDED_FILL_TIMEOUT_MS + 10);
+      expect(timeoutStatuses).toEqual(['loading', 'unfilled']);
     } finally {
       vi.useRealTimers();
     }

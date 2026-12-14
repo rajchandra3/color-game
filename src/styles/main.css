@@ -313,7 +313,7 @@ html:not([data-ad-dummy="on"]) .ad-slot.is-awaiting-action {
 }
 
 /* Keep width measurable for AdSense while loading yet visually collapsed until filled (non-permanent inline slots) */
-html:not([data-ad-dummy="on"]) .ad-slot.is-loading:not([data-ad-permanent="true"]) {
+html:not([data-ad-dummy="on"]) .ad-slot.is-loading:not([data-ad-permanent="true"]):not([data-ad-managed="rewarded"]) {
   height: 0 !important;
   min-height: 0 !important;
   max-height: 0 !important;
@@ -324,8 +324,8 @@ html:not([data-ad-dummy="on"]) .ad-slot.is-loading:not([data-ad-permanent="true"
   pointer-events: none;
 }
 
-html:not([data-ad-dummy="on"]) .ad-slot.is-loading:not([data-ad-permanent="true"]) .ad-slot-bar,
-html:not([data-ad-dummy="on"]) .ad-slot.is-loading:not([data-ad-permanent="true"]) .ad-slot-stage {
+html:not([data-ad-dummy="on"]) .ad-slot.is-loading:not([data-ad-permanent="true"]):not([data-ad-managed="rewarded"]) .ad-slot-bar,
+html:not([data-ad-dummy="on"]) .ad-slot.is-loading:not([data-ad-permanent="true"]):not([data-ad-managed="rewarded"]) .ad-slot-stage {
   height: 0 !important;
   min-height: 0 !important;
   margin: 0 !important;
@@ -516,6 +516,37 @@ ins.adsbygoogle iframe {
 .ad-slot--post-run ins.adsbygoogle {
   max-height: 250px !important;
   overflow: hidden !important;
+}
+
+.ad-slot--rewarded .ad-slot-stage {
+  min-height: 250px;
+  max-height: 260px;
+  overflow: hidden;
+}
+
+.ad-slot--rewarded ins.adsbygoogle {
+  max-height: 250px !important;
+  overflow: hidden !important;
+}
+
+.ad-rewarded-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.ad-slot.is-filled .ad-rewarded-loading,
+.ad-slot.is-unfilled .ad-rewarded-loading,
+.ad-slot:has(.ad-preview-box) .ad-rewarded-loading {
+  display: none !important;
 }
 
 .ad-slot--horizontal .ad-slot-stage {

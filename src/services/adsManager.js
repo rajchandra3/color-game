@@ -15,6 +15,7 @@ export const AD_SLOTS = Object.freeze({
 
 export const DESKTOP_BREAKPOINT = 1280;
 export const AD_FILL_TIMEOUT_MS = 6000;
+export const REWARDED_FILL_TIMEOUT_MS = 3500;
 export const AD_DUMMY_STORAGE_KEY = 'study_break_ad_dummy_v1';
 export const AD_DUMMY_CHANGE_EVENT = 'sb-ad-dummy-change';
 
@@ -159,7 +160,7 @@ function wireScriptStateTracking(scriptEl) {
   });
 }
 
-function ensureAdSenseScript(doc, win, slotEl, meta) {
+function ensureAdSenseScript(doc, win, slotEl, meta, onStatusChange = null) {
   let reportedBlocked = false;
   const onBlocked = () => {
     if (reportedBlocked) return;
@@ -174,6 +175,7 @@ function ensureAdSenseScript(doc, win, slotEl, meta) {
     } else {
       slotEl.hidden = true;
     }
+    onStatusChange?.('blocked', { reason: 'script_blocked' });
     trackEvent('ad_slot_unfilled', { ...meta, reason: 'script_blocked' }, { win, doc });
   };
 
@@ -243,7 +245,14 @@ function hasRenderedAdIframe(insEl) {
   return false;
 }
 
-function observeAdStatus(insEl, slotEl, meta, win, doc) {
+function observeAdStatus(
+  insEl,
+  slotEl,
+  meta,
+  win,
+  doc,
+  { fillTimeoutMs = AD_FILL_TIMEOUT_MS, onStatusChange = null } = {}
+) {
   let viewabilityStarted = false;
   const startViewabilityOnce = () => {
     if (viewabilityStarted) return;
@@ -283,13 +292,14 @@ function observeAdStatus(insEl, slotEl, meta, win, doc) {
   let stageStyleObserver = null;
 
   const applyStatus = (status, unfilledReason = 'no_fill') => {
-    if (status === 'filled' || (status === 'unfill-optimized' && hasRenderedAdIframe(insEl))) {
+    if (status === 'filled' || (status === 'unfill-optimized' && hasRenderedAdIframe(insEl)) || hasRenderedAdIframe(insEl)) {
       disconnectObserver();
       stageStyleObserver?.disconnect?.();
       slotEl.hidden = false;
       slotEl.classList?.remove('is-loading', 'is-unfilled', 'is-awaiting-action');
       slotEl.classList?.add('is-filled');
       setDummyStatusText(slotEl, 'Live ad active');
+      onStatusChange?.('filled', { reason: 'filled' });
       trackEvent('ad_slot_filled', meta, { win, doc });
       startViewabilityOnce();
       return true;
@@ -312,6 +322,7 @@ function observeAdStatus(insEl, slotEl, meta, win, doc) {
       } else {
         slotEl.hidden = true;
       }
+      onStatusChange?.('unfilled', { reason: unfilledReason });
       trackEvent('ad_slot_unfilled', { ...meta, reason: unfilledReason }, { win, doc });
       return true;
     }
@@ -341,7 +352,12 @@ function observeAdStatus(insEl, slotEl, meta, win, doc) {
         if (!permanent) stageStyleObserver?.disconnect?.();
       },
     };
-    rawObserver.observe(insEl, { attributes: true, attributeFilter: ['data-ad-status'] });
+    rawObserver.observe(insEl, {
+      attributes: true,
+      attributeFilter: ['data-ad-status', 'style'],
+      childList: true,
+      subtree: true,
+    });
   }
 
   if (typeof win?.setTimeout === 'function') {
@@ -353,7 +369,7 @@ function observeAdStatus(insEl, slotEl, meta, win, doc) {
       } else {
         applyStatus('unfilled', 'timeout');
       }
-    }, AD_FILL_TIMEOUT_MS);
+    }, fillTimeoutMs);
   }
 }
 
@@ -383,6 +399,8 @@ export function mountAdSlot(
     trigger = 'boot',
     doc = typeof document !== 'undefined' ? document : null,
     win = typeof window !== 'undefined' ? window : null,
+    fillTimeoutMs = AD_FILL_TIMEOUT_MS,
+    onStatusChange = null,
   } = {}
 ) {
   const preview = isPreviewMode(win?.location?.search || '');
@@ -411,6 +429,7 @@ export function mountAdSlot(
 
   if (preview) {
     renderPreviewSlot(slotEl, doc, slotId, viewportWidth);
+    onStatusChange?.('filled', { reason: 'preview' });
     return { preview: true, activated: true, slot: slotId };
   }
 
@@ -425,7 +444,8 @@ export function mountAdSlot(
   };
 
   slotEl.classList?.add('is-loading');
-  const scriptStatus = ensureAdSenseScript(doc, win, slotEl, meta);
+  onStatusChange?.('loading', { reason: 'requested' });
+  const scriptStatus = ensureAdSenseScript(doc, win, slotEl, meta, onStatusChange);
 
   if (scriptStatus.blocked) {
     trackEvent('ad_slot_requested', meta, { win, doc });
@@ -457,7 +477,7 @@ export function mountAdSlot(
   }
 
   trackEvent('ad_slot_requested', meta, { win, doc });
-  observeAdStatus(ins, slotEl, meta, win, doc);
+  observeAdStatus(ins, slotEl, meta, win, doc, { fillTimeoutMs, onStatusChange });
 
   return { preview: false, activated: true, slot: slotId };
 }

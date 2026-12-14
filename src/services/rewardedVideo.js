@@ -105,7 +105,7 @@ export async function startRewardedVideoWaterfall({
   trackEvent('rewarded_video_offered', { placement, streak }, { win, doc });
 
   // Tier 1: Google H5 adBreak
-  const h5Res = await requestH5RewardedVideo({ placement, streak, win, env });
+  const h5Res = await requestH5RewardedVideo({ placement, streak, win, doc, env });
   if (h5Res.supported && h5Res.granted) {
     trackEvent('rewarded_video_reward_granted', { placement, provider: 'h5_adbreak' }, { win, doc });
     return { granted: true, provider: 'h5_adbreak', reason: 'viewed' };

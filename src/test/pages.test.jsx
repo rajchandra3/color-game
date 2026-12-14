@@ -549,7 +549,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
     render(<HowToPlayPage />);
 
     expect(screen.getByLabelText('Gaming Hub Home')).toHaveAttribute('href', '/');
-    expect(screen.getByText('v5.9.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.10.0')).toBeInTheDocument();
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(document.querySelectorAll('a[href*="day20.rajchandra.me"]')).toHaveLength(0);
     expect(document.querySelectorAll('a[href*="forkfolio.rajchandra.me"]')).toHaveLength(0);

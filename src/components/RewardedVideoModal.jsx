@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Gift, Volume2, VolumeX } from 'lucide-react';
-import { AD_SLOTS, mountAdSlot } from '../services/adsManager.js';
+import { CheckCircle2, Coffee, Gift, Volume2, VolumeX } from 'lucide-react';
+import { AD_SLOTS, REWARDED_FILL_TIMEOUT_MS, mountAdSlot } from '../services/adsManager.js';
 import { HOUSE_SHOWCASE_DURATION_SEC } from '../services/rewardedVideo.js';
 import { AdSlot } from './AdSlot.jsx';
 import { StudioDrawer } from './StudioDrawer.jsx';
@@ -64,6 +64,21 @@ const PLACEMENT_COPY = {
   },
 };
 
+const PLACEMENT_TIPS = {
+  rewarded_hint: 'Tip: Compare the strongest R, G, or B channel first to narrow tiles fast.',
+  streak_revive: 'Tip: Keep accuracy steady on Flow rounds to scale your multiplier.',
+  double_points: 'Tip: Combine a 2x round with an active streak for maximum score gain.',
+  mystery_crate: 'Tip: Opening crates advances your daily quest toward bonus power-ups.',
+  extra_undo: 'Tip: Keep your highest tile anchored in one corner while sliding.',
+  peek_replay: 'Tip: Say each pad position rhythmically as you watch the sequence.',
+  second_chance: 'Tip: Watch ahead two lanes on Cube Runner 3D to spot prism chains early.',
+  tile_peek: 'Tip: Scan pairs from top-left to bottom-right during the 2-second peek.',
+  refresh_tray: 'Tip: Save 3x3 pockets on the board before dropping large tray shapes.',
+  word_hint: 'Tip: Common consonants like R, S, T, L, N narrow candidate words quickly.',
+  snake_revive: 'Tip: Loop safely along outer walls when your tail grows long.',
+};
+
+const DEFAULT_FALLBACK_TIP = 'Tip: Take a deep breath — your reward will unlock in a moment.';
 const CRATE_SPINNER_SLOTS = ['+2 Prism Hints', '+1 Streak Shield', '+2 2x Surges', 'Hint + Surge'];
 
 export function RewardedVideoModal({
@@ -82,6 +97,7 @@ export function RewardedVideoModal({
   const [videoProgressPct, setVideoProgressPct] = useState(0);
   const [videoEnded, setVideoEnded] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [adState, setAdState] = useState('loading'); // 'loading' | 'filled' | 'fallback'
 
   const isDirectVideo = mode === 'direct_video' && Boolean(videoUrl);
   const elapsedSec = HOUSE_SHOWCASE_DURATION_SEC - secondsLeft;
@@ -90,6 +106,7 @@ export function RewardedVideoModal({
     title: title || baseCopy.title,
     rewardLabel: rewardLabel || baseCopy.rewardLabel,
   };
+  const fallbackTip = PLACEMENT_TIPS[placement] || DEFAULT_FALLBACK_TIP;
   const completed = isDirectVideo ? videoEnded : secondsLeft <= 0;
 
   useEffect(() => {
@@ -97,10 +114,11 @@ export function RewardedVideoModal({
     setSecondsLeft(HOUSE_SHOWCASE_DURATION_SEC);
     setVideoProgressPct(0);
     setVideoEnded(false);
+    setAdState('loading');
     return undefined;
   }, [open, videoUrl, mode]);
 
-  // 8-second countdown timer for fallback AdSense break
+  // Countdown timer for AdSense / calm fallback break
   useEffect(() => {
     if (!open || isDirectVideo || completed) return undefined;
     const id = window.setInterval(() => {
@@ -109,20 +127,89 @@ export function RewardedVideoModal({
     return () => window.clearInterval(id);
   }, [open, isDirectVideo, completed]);
 
-  // Mount timed AdSense slot once break drawer opens in fallback mode
+  // Layout-ready mount for AdSense break drawer across Chrome/Safari/Firefox/WebViews
   useEffect(() => {
     if (!open || isDirectVideo || completed) return undefined;
-    const mountBreakSlot = () => {
-      if (adSlotRef.current) {
-        mountAdSlot(adSlotRef.current, { trigger: 'rewarded_fallback_break' });
+
+    let cancelled = false;
+    let rafId = null;
+    let fallbackTimer = null;
+    let resizeObs = null;
+    let mounted = false;
+    let attempts = 0;
+
+    const triggerFallbackCountdown = () => {
+      if (cancelled) return;
+      setAdState('fallback');
+      setSecondsLeft((prev) => Math.min(prev, 2));
+    };
+
+    const attemptMount = () => {
+      if (cancelled || mounted) return true;
+      const el = adSlotRef.current;
+      if (!el) return false;
+      const width = typeof el.offsetWidth === 'number' ? el.offsetWidth : 0;
+      if (width <= 0) return false;
+
+      mounted = true;
+      resizeObs?.disconnect?.();
+      if (fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+
+      const res = mountAdSlot(el, {
+        trigger: 'rewarded_fallback_break',
+        fillTimeoutMs: REWARDED_FILL_TIMEOUT_MS,
+        onStatusChange: (status) => {
+          if (cancelled) return;
+          if (status === 'filled') {
+            setAdState('filled');
+          } else if (status === 'blocked' || status === 'unfilled') {
+            triggerFallbackCountdown();
+          }
+        },
+      });
+
+      if (res?.blocked || !res?.activated) {
+        triggerFallbackCountdown();
+      } else if (res?.preview) {
+        setAdState('filled');
+      }
+      return true;
+    };
+
+    const scheduleCheck = () => {
+      if (attemptMount() || cancelled) return;
+      attempts += 1;
+      if (attempts < 8 && typeof window?.requestAnimationFrame === 'function') {
+        rafId = window.requestAnimationFrame(scheduleCheck);
       }
     };
-    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
-      const rafId = window.requestAnimationFrame(mountBreakSlot);
-      return () => window.cancelAnimationFrame?.(rafId);
+
+    scheduleCheck();
+
+    if (!mounted && adSlotRef.current && typeof window?.ResizeObserver === 'function') {
+      resizeObs = new window.ResizeObserver(() => {
+        attemptMount();
+      });
+      resizeObs.observe(adSlotRef.current);
     }
-    mountBreakSlot();
-    return undefined;
+
+    if (!mounted && typeof window?.setTimeout === 'function') {
+      fallbackTimer = window.setTimeout(() => {
+        if (!mounted && !attemptMount()) {
+          triggerFallbackCountdown();
+        }
+      }, 500);
+    }
+
+    return () => {
+      cancelled = true;
+      if (rafId !== null) window.cancelAnimationFrame?.(rafId);
+      if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
+      resizeObs?.disconnect?.();
+    };
   }, [open, isDirectVideo, completed]);
 
   const handleCloseEarly = () => {
@@ -150,14 +237,16 @@ export function RewardedVideoModal({
       backdropDismiss={false}
       maxWidthClass="md:w-[min(90vw,420px)]"
       headerExtra={
-        <button
-          type="button"
-          onClick={() => setMuted((m) => !m)}
-          aria-label={muted ? 'Unmute break' : 'Mute break'}
-          className="rounded-lg p-1.5 text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink"
-        >
-          {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-        </button>
+        isDirectVideo ? (
+          <button
+            type="button"
+            onClick={() => setMuted((m) => !m)}
+            aria-label={muted ? 'Unmute break' : 'Mute break'}
+            className="rounded-lg p-1.5 text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink"
+          >
+            {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+          </button>
+        ) : null
       }
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -218,18 +307,36 @@ export function RewardedVideoModal({
             data-testid="rewarded-ad-break-panel"
             className="relative overflow-hidden rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-2"
           >
-            <AdSlot
-              slotRef={adSlotRef}
-              testId="rewarded-fallback-ad-slot"
-              managed="rewarded"
-              load="rewarded"
-              location="rewarded-fallback-ad"
-              slot={AD_SLOTS.desktopRail}
-              format="rectangle"
-              variant="sidebar-rect"
-            />
+            {adState === 'fallback' ? (
+              <div
+                data-testid="rewarded-fallback-notice"
+                className="flex flex-col items-center justify-center gap-2 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-4 py-6 text-center"
+              >
+                <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-paper-surface dark:bg-graphite-surface text-[var(--accent-primary)]">
+                  <Coffee className="h-4 w-4" aria-hidden="true" />
+                </div>
+                <p className="text-xs sm:text-sm font-medium text-paper-ink dark:text-graphite-ink">
+                  No ad available in this browser right now
+                </p>
+                <p className="text-xs text-paper-muted dark:text-graphite-muted max-w-[30ch]">
+                  {fallbackTip}
+                </p>
+              </div>
+            ) : (
+              <AdSlot
+                slotRef={adSlotRef}
+                testId="rewarded-fallback-ad-slot"
+                managed="rewarded"
+                load="rewarded"
+                location="rewarded-fallback-ad"
+                slot={AD_SLOTS.desktopRail}
+                format="auto"
+                fullWidthResponsive="true"
+                variant="rewarded"
+              />
+            )}
             <div className="mt-2 flex items-center justify-between px-1 text-xs text-paper-muted dark:text-graphite-muted">
-              <span>Break timer</span>
+              <span>{adState === 'fallback' ? 'Finishing short break' : 'Break timer'}</span>
               <span className="font-mono font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
                 {secondsLeft}s
               </span>

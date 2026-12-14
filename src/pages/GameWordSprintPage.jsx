@@ -38,7 +38,7 @@ import {
   pickRandomWord,
 } from '../services/games/wordSprintEngine.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
-import { playClickSound, playKeyTapSound, playLossSound, playWinSound } from '../services/sound.js';
+import { playClickSound, playKeyTapSound, playLossSound, playWinSound, triggerHaptic } from '../services/sound.js';
 import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
 
 const KEYBOARD_ROWS = [
@@ -370,6 +370,10 @@ export function GameWordSprintPage({
     setKeyStates(nextKeyStates);
     setStatus(nextStatus);
     setStatusNotice('');
+
+    if (!isWin && !isLoss) {
+      triggerHaptic('confirm');
+    }
 
     if (isWin || isLoss) {
       const nextStreak = isWin ? streak + 1 : 0;

@@ -51,6 +51,11 @@ export function AdSlot({
             <span className="ad-permanent-rule" />
           </div>
         )}
+        {managed === 'rewarded' && (
+          <div className="ad-rewarded-loading" aria-hidden="true">
+            <span>Loading sponsored break…</span>
+          </div>
+        )}
         <div className="ad-dummy-placeholder" aria-hidden="true">
           <span className="ad-dummy-status">Advertisement</span>
         </div>

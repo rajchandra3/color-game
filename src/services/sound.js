@@ -1,6 +1,57 @@
 const MUTE_STORAGE_KEY = 'color_tile_sound_muted';
 
+export const HAPTIC_COOLDOWN_MS = 45;
+export const HAPTIC_PATTERNS = Object.freeze({
+  tap: 10,
+  confirm: 14,
+  miss: 18,
+  perfect: [10, 35, 16],
+  loss: [22, 45, 28],
+});
+
+const HAPTIC_PRIORITY = Object.freeze({
+  tap: 1,
+  confirm: 2,
+  miss: 2,
+  perfect: 3,
+  loss: 3,
+});
+
 let audioCtx = null;
+let lastHapticAt = 0;
+let lastHapticPriority = 0;
+
+export function triggerHaptic(
+  preset = 'tap',
+  win = typeof window !== 'undefined' ? window : null,
+  { force = false, now = Date.now() } = {}
+) {
+  if (!win || isSoundMuted(win)) return false;
+  const vibrateFn = win?.navigator?.vibrate;
+  if (typeof vibrateFn !== 'function') return false;
+
+  const key = Object.prototype.hasOwnProperty.call(HAPTIC_PATTERNS, preset) ? preset : 'tap';
+  const pattern = HAPTIC_PATTERNS[key];
+  const priority = HAPTIC_PRIORITY[key] || 1;
+
+  if (!force && lastHapticAt > 0 && now - lastHapticAt < HAPTIC_COOLDOWN_MS && priority <= lastHapticPriority) {
+    return false;
+  }
+
+  try {
+    vibrateFn.call(win.navigator, pattern);
+    lastHapticAt = now;
+    lastHapticPriority = priority;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function resetHapticsForTest() {
+  lastHapticAt = 0;
+  lastHapticPriority = 0;
+}
 
 function getAudioContext(win = typeof window !== 'undefined' ? window : null) {
   if (!win) return null;
@@ -93,11 +144,7 @@ export function playTilePressSound(tileIndex = 0, win = typeof window !== 'undef
     { freq: 920 + idx * 48, endFreq: 420, duration: 0.032, type: 'triangle', gain: 0.06, delay: 0.004 },
     win
   );
-  try {
-    win?.navigator?.vibrate?.(10);
-  } catch {
-    // Ignore vibration errors
-  }
+  triggerHaptic('tap', win);
   return played;
 }
 
@@ -113,6 +160,7 @@ export function playWinSound(streak = 1, win = typeof window !== 'undefined' ? w
   if (streak >= 3) {
     playTone({ freq: 1318.5 + boost, duration: 0.22, type: 'triangle', gain: 0.065, delay: 0.22 }, win);
   }
+  triggerHaptic('perfect', win);
   return a;
 }
 
@@ -122,6 +170,7 @@ export function playWinSound(streak = 1, win = typeof window !== 'undefined' ? w
 export function playMissSound(win = typeof window !== 'undefined' ? window : null) {
   const a = playTone({ freq: 240, duration: 0.1, type: 'sawtooth', gain: 0.045, delay: 0 }, win);
   playTone({ freq: 185, duration: 0.13, type: 'sine', gain: 0.055, delay: 0.06 }, win);
+  triggerHaptic('miss', win);
   return a;
 }
 
@@ -132,6 +181,7 @@ export function playLossSound(win = typeof window !== 'undefined' ? window : nul
   const a = playTone({ freq: 260, endFreq: 210, duration: 0.12, type: 'triangle', gain: 0.07, delay: 0 }, win);
   playTone({ freq: 196, endFreq: 165, duration: 0.14, type: 'triangle', gain: 0.065, delay: 0.1 }, win);
   playTone({ freq: 130.8, endFreq: 98, duration: 0.24, type: 'sine', gain: 0.075, delay: 0.2 }, win);
+  triggerHaptic('loss', win);
   return a;
 }
 
@@ -168,6 +218,7 @@ export function playSlideSound(
   const baseFreq = 329.63 * Math.pow(1.06, safeTier - 1);
   const played = playTone({ freq: baseFreq, duration: 0.12, type: 'sine', gain: 0.07, delay: 0 }, win);
   playTone({ freq: baseFreq * 1.5, duration: 0.14, type: 'triangle', gain: 0.05, delay: 0.04 }, win);
+  triggerHaptic(safeTier >= 7 ? 'perfect' : 'tap', win);
   return played;
 }
 
@@ -185,6 +236,7 @@ export function playCardFlipSound(
   const boost = Math.min(Math.max(1, Number(combo) || 1), 8) * 32;
   const played = playTone({ freq: 523.25 + boost, duration: 0.11, type: 'sine', gain: 0.07, delay: 0 }, win);
   playTone({ freq: 659.25 + boost, duration: 0.14, type: 'triangle', gain: 0.06, delay: 0.045 }, win);
+  triggerHaptic('confirm', win);
   return played;
 }
 
@@ -198,15 +250,20 @@ export function playPulseHitSound(
 ) {
   const safeStreak = Math.min(Math.max(0, Number(streak) || 0), 8);
   if (quality === 'miss') {
-    return playTone({ freq: 196, endFreq: 130.8, duration: 0.15, type: 'sawtooth', gain: 0.045 }, win);
+    const played = playTone({ freq: 196, endFreq: 130.8, duration: 0.15, type: 'sawtooth', gain: 0.045 }, win);
+    triggerHaptic('miss', win);
+    return played;
   }
   if (quality === 'perfect') {
     const base = 783.99 + safeStreak * 18;
     const played = playTone({ freq: base, duration: 0.12, type: 'sine', gain: 0.075, delay: 0 }, win);
     playTone({ freq: base * 1.334, duration: 0.15, type: 'triangle', gain: 0.055, delay: 0.035 }, win);
+    triggerHaptic('perfect', win);
     return played;
   }
-  return playTone({ freq: 523.25 + safeStreak * 14, duration: 0.085, type: 'sine', gain: 0.065 }, win);
+  const played = playTone({ freq: 523.25 + safeStreak * 14, duration: 0.085, type: 'sine', gain: 0.065 }, win);
+  triggerHaptic('tap', win);
+  return played;
 }
 
 /**
@@ -234,6 +291,7 @@ export function playLineClearSound(
     );
     if (i === 0) played = ok;
   }
+  triggerHaptic(safeLines >= 2 ? 'perfect' : 'confirm', win);
   return played;
 }
 
@@ -257,13 +315,16 @@ export function playEatFruitSound(
     const ok = playTone({ freq: 587.33 + lift, duration: 0.1, type: 'sine', gain: 0.075, delay: 0 }, win);
     playTone({ freq: 880 + lift, duration: 0.11, type: 'triangle', gain: 0.065, delay: 0.045 }, win);
     playTone({ freq: 1174.66 + lift, duration: 0.16, type: 'sine', gain: 0.06, delay: 0.09 }, win);
+    triggerHaptic('perfect', win);
     return ok;
   }
   const ok = playTone({ freq: 440 + lift, duration: 0.08, type: 'sine', gain: 0.065, delay: 0 }, win);
   playTone({ freq: 659.25 + lift, duration: 0.1, type: 'triangle', gain: 0.055, delay: 0.035 }, win);
+  triggerHaptic('tap', win);
   return ok;
 }
 
 export function resetAudioContextForTest() {
   audioCtx = null;
+  resetHapticsForTest();
 }

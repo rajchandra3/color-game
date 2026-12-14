@@ -153,7 +153,7 @@ export function FocusArenaOverlay({
       data-testid="focus-arena-overlay"
       role="region"
       aria-label="Full-screen Focus Arena"
-      className="fixed inset-0 z-[60] flex flex-col h-dvh w-screen bg-paper-bg text-paper-ink dark:bg-graphite-bg dark:text-graphite-ink overflow-hidden overscroll-none"
+      className="fixed inset-0 !m-0 z-[60] flex flex-col h-dvh w-screen bg-paper-bg text-paper-ink dark:bg-graphite-bg dark:text-graphite-ink overflow-hidden overscroll-none"
     >
       {/* Minimalist Focus HUD */}
       <header className="relative z-20 flex flex-wrap items-center justify-between gap-2 border-b border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-2 sm:px-5">

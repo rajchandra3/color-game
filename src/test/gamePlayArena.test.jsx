@@ -136,6 +136,7 @@ describe('GamePlayArena', () => {
     );
 
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('game-play-arena')).toHaveClass('!m-0');
     const header = screen.getByTestId('arena-fullscreen-header');
     expect(header).toBeInTheDocument();
     expect(header).toHaveClass('bg-paper-surface');

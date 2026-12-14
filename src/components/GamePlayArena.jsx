@@ -117,7 +117,7 @@ export function GamePlayArena({
       aria-label={active ? (title ? `${title} Full-Screen Arena` : 'Full-Screen Game Arena') : undefined}
       className={
         active
-          ? 'fixed inset-0 z-[60] flex flex-col h-[100dvh] w-screen overflow-hidden overscroll-none bg-paper-bg text-paper-ink dark:bg-graphite-bg dark:text-graphite-ink'
+          ? 'fixed inset-0 !m-0 z-[60] flex flex-col h-[100dvh] w-screen overflow-hidden overscroll-none bg-paper-bg text-paper-ink dark:bg-graphite-bg dark:text-graphite-ink'
           : 'relative space-y-3'
       }
     >

@@ -408,11 +408,7 @@ describe('GameMarbleTilt3DPage', () => {
     expect(screen.queryByTestId('marble-restart-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('cross-game-bar')).not.toBeInTheDocument();
     expect(screen.queryByTestId('marble-endless-badge')).not.toBeInTheDocument();
-    expect(trackGameStarted).toHaveBeenCalledWith({
-      gameId: 'marble-tilt-3d',
-      mode: 'level_1',
-      restart: false,
-    });
+    expect(trackGameStarted).not.toHaveBeenCalled();
 
     // Stage stepper & selector: prev disabled at Stage 1, select Stage 3, step to 50 -> 51 Endless
     expect(screen.getByTestId('marble-prev-level-btn')).toBeDisabled();
@@ -433,10 +429,12 @@ describe('GameMarbleTilt3DPage', () => {
 
     fireEvent.click(screen.getByTestId('marble-prev-level-btn'));
     expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('50 / 50');
+    expect(trackGameStarted).not.toHaveBeenCalled();
     expect(screen.queryByTestId('marble-endless-badge')).not.toBeInTheDocument();
 
     fireEvent.change(levelSelect, { target: { value: '2' } });
     expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('3 / 50');
+    expect(trackGameStarted).not.toHaveBeenCalled();
 
     // Inline mode locks gameplay: tapping/keys outside fullscreen do not start or enter fullscreen
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
@@ -448,6 +446,11 @@ describe('GameMarbleTilt3DPage', () => {
     // Start Full Screen unlocks directional pad, keyboard controls & concise arena HUD (Stage, Stars)
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(trackGameStarted).toHaveBeenCalledWith({
+      gameId: 'marble-tilt-3d',
+      mode: 'level_3',
+      restart: false,
+    });
     expect(document.documentElement.style.overflow).toBe('hidden');
     expect(document.body.style.overflow).toBe('hidden');
     expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Stage');

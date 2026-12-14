@@ -182,10 +182,11 @@ describe('GameWordSprintPage interactive flows', () => {
       render(<GameWordSprintPage initialMode="daily" initialTargetWord="CRANE" dateKeyOverride="2026-12-13" />);
     });
 
-    expect(startSpy).toHaveBeenCalledWith(expect.objectContaining({ gameId: 'word-sprint', mode: 'daily' }));
+    expect(startSpy).not.toHaveBeenCalled();
 
     // Enter full screen before interacting with keyboard/board
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(startSpy).toHaveBeenCalledWith(expect.objectContaining({ gameId: 'word-sprint', mode: 'daily', restart: false }));
 
     // Short guess triggers shake
     fireEvent.click(screen.getByTestId('word-key-C'));

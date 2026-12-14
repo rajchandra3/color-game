@@ -154,7 +154,6 @@ export function GameBlockFitPage() {
   }, []);
 
   useEffect(() => {
-    trackGameStarted({ gameId: 'block-fit', mode: 'standard' });
     return () => {
       for (const id of timersRef.current) {
         window.clearTimeout(id);
@@ -192,9 +191,15 @@ export function GameBlockFitPage() {
   }, [enterFullscreen, resetExitPreference]);
 
   const handleStartFullscreen = useCallback(() => {
+    const firstStart = !hasStartedRef.current;
     playClickSound();
     setHasStarted(true);
     setIsPaused(false);
+    if (firstStart) {
+      startedAtRef.current = Date.now();
+      gameOverRecordedRef.current = false;
+      trackGameStarted({ gameId: 'block-fit', mode: 'standard', restart: false });
+    }
     enterFullscreen();
   }, [enterFullscreen]);
 

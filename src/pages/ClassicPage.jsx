@@ -214,7 +214,11 @@ export function ClassicPage() {
   }, []);
 
   const startRound = useCallback(
-    async (nextDifficulty = difficultyRef.current, targetStreak = streakRef.current) => {
+    async (
+      nextDifficulty = difficultyRef.current,
+      targetStreak = streakRef.current,
+      { trackStart = true } = {}
+    ) => {
       const effectiveDiff = resolveRoundDifficulty(nextDifficulty, targetStreak);
       const cached = prefetchedRef.current;
       if (cached && cached.difficulty === effectiveDiff) {
@@ -224,16 +228,18 @@ export function ClassicPage() {
         roundStartedAtRef.current = Date.now();
         setRound(nextRound);
         setLoading(false);
-        trackEvent('round_started', {
-          mode: 'classic',
-          difficulty: effectiveDiff,
-          source: nextRound.isLocal ? 'local' : 'api',
-        });
-        trackGameStarted({
-          gameId: 'color-tile',
-          mode: 'classic',
-          difficulty: effectiveDiff,
-        });
+        if (trackStart) {
+          trackEvent('round_started', {
+            mode: 'classic',
+            difficulty: effectiveDiff,
+            source: nextRound.isLocal ? 'local' : 'api',
+          });
+          trackGameStarted({
+            gameId: 'color-tile',
+            mode: 'classic',
+            difficulty: effectiveDiff,
+          });
+        }
         return;
       }
 
@@ -248,22 +254,24 @@ export function ClassicPage() {
       roundStartedAtRef.current = Date.now();
       setRound(nextRound);
       setLoading(false);
-      trackEvent('round_started', {
-        mode: 'classic',
-        difficulty: effectiveDiff,
-        source: nextRound.isLocal ? 'local' : 'api',
-      });
-      trackGameStarted({
-        gameId: 'color-tile',
-        mode: 'classic',
-        difficulty: effectiveDiff,
-      });
+      if (trackStart) {
+        trackEvent('round_started', {
+          mode: 'classic',
+          difficulty: effectiveDiff,
+          source: nextRound.isLocal ? 'local' : 'api',
+        });
+        trackGameStarted({
+          gameId: 'color-tile',
+          mode: 'classic',
+          difficulty: effectiveDiff,
+        });
+      }
     },
     [resetRoundBoardState]
   );
 
   useEffect(() => {
-    startRound(difficultyRef.current, 0);
+    startRound(difficultyRef.current, 0, { trackStart: false });
   }, [startRound]);
 
   useEffect(() => {
@@ -290,13 +298,29 @@ export function ClassicPage() {
   }, []);
 
   const handleStartFocus = useCallback(() => {
+    const firstStart = !sessionStartedRef.current;
     playClickSound();
     userExitedFocusRef.current = false;
     setSessionStarted(true);
     setIsPaused(false);
     setFocusMode(true);
+    if (firstStart) {
+      const activeDiff = round?.difficulty || difficultyRef.current;
+      roundStartedAtRef.current = Date.now();
+      trackEvent('round_started', {
+        mode: 'classic',
+        difficulty: activeDiff,
+        source: round?.isLocal ? 'local' : 'api',
+      });
+      trackGameStarted({
+        gameId: 'color-tile',
+        mode: 'classic',
+        difficulty: activeDiff,
+        restart: false,
+      });
+    }
     trackCgpaFunnelEngaged({ trigger: 'focus_mode' });
-  }, []);
+  }, [round]);
 
   const handleExitFocus = useCallback(() => {
     userExitedFocusRef.current = true;
@@ -321,7 +345,7 @@ export function ClassicPage() {
     setScore(0);
     setStreak(0);
     setRoundsCompleted(0);
-    startRound(difficultyRef.current, 0);
+    startRound(difficultyRef.current, 0, { trackStart: false });
   }, [startRound]);
 
   const handleToggleFocus = useCallback(() => {
@@ -329,8 +353,18 @@ export function ClassicPage() {
       const next = !prev;
       userExitedFocusRef.current = !next;
       if (next) {
+        const firstStart = !sessionStartedRef.current;
         setSessionStarted(true);
         setIsPaused(false);
+        if (firstStart) {
+          roundStartedAtRef.current = Date.now();
+          trackGameStarted({
+            gameId: 'color-tile',
+            mode: 'classic',
+            difficulty: difficultyRef.current,
+            restart: false,
+          });
+        }
         trackCgpaFunnelEngaged({ trigger: 'focus_mode' });
       } else if (sessionStartedRef.current) {
         setIsPaused(true);

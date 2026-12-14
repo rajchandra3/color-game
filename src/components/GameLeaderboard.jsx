@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Award, LogIn, RefreshCw, Trophy } from 'lucide-react';
 import { getGameLeaderboard, submitGameScore } from '../services/api.js';
+import { trackUsageAction } from '../services/analytics.js';
 import {
   GAMING_HUB_RUN_COMPLETED_EVENT,
   readStudyBreakProfile,
@@ -296,7 +297,10 @@ export function GameLeaderboard({
               <button
                 type="button"
                 data-testid="game-leaderboard-signin-btn"
-                onClick={() => auth.signIn()}
+                onClick={() => {
+                  trackUsageAction('leaderboard_signin_clicked', { game_id: gameId });
+                  auth.signIn();
+                }}
                 className="inline-flex w-full sm:w-auto shrink-0 min-h-[36px] items-center justify-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3.5 py-1.5 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
               >
                 <LogIn className="h-3.5 w-3.5" aria-hidden="true" />

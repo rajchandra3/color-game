@@ -192,12 +192,11 @@ export function GameWordSprintPage({
   hasStartedRef.current = hasStarted;
 
   useEffect(() => {
-    trackGameStarted({ gameId: 'word-sprint', mode: initialMode === 'endless' ? 'endless' : 'daily', restart: false });
     return () => {
       if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
-  }, [initialMode]);
+  }, []);
 
   const triggerShake = useCallback((rowIdx) => {
     setShakeRow(rowIdx);
@@ -240,7 +239,9 @@ export function GameWordSprintPage({
       setCopiedShare(false);
       resetExitPreference();
       startedAtRef.current = Date.now();
-      trackGameStarted({ gameId: 'word-sprint', mode: nextMode, restart: true });
+      if (hasStartedRef.current || isFullscreenRef.current) {
+        trackGameStarted({ gameId: 'word-sprint', mode: nextMode, restart: true });
+      }
     },
     [dailyTarget, initialTargetWord, resetExitPreference, targetWord]
   );
@@ -265,7 +266,9 @@ export function GameWordSprintPage({
         setStatusNotice('');
         setCopiedShare(false);
         startedAtRef.current = Date.now();
-        trackGameStarted({ gameId: 'word-sprint', mode: 'daily', restart: false });
+        if (hasStartedRef.current || isFullscreenRef.current) {
+          trackGameStarted({ gameId: 'word-sprint', mode: 'daily', restart: false });
+        }
       } else {
         startEndlessWord('endless', targetWord);
       }
@@ -274,11 +277,16 @@ export function GameWordSprintPage({
   );
 
   const handleStartFullscreen = useCallback(() => {
+    const firstStart = !hasStartedRef.current;
     playClickSound();
     setHasStarted(true);
     setIsPaused(false);
+    if (firstStart) {
+      startedAtRef.current = Date.now();
+      trackGameStarted({ gameId: 'word-sprint', mode, restart: false });
+    }
     enterFullscreen();
-  }, [enterFullscreen]);
+  }, [enterFullscreen, mode]);
 
   const handleExitFullscreen = useCallback(() => {
     if (hasStartedRef.current && status === 'playing') {

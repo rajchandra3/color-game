@@ -111,7 +111,6 @@ export function Game2048Page() {
   const maxTile = getHighestTile(board);
 
   useEffect(() => {
-    trackGameStarted({ gameId: '2048', mode: 'standard', restart: false });
     return () => {
       if (nudgeTimerRef.current) window.clearTimeout(nudgeTimerRef.current);
     };
@@ -151,9 +150,15 @@ export function Game2048Page() {
   }, [enterFullscreen, resetExitPreference]);
 
   const handleStartFullscreen = useCallback(() => {
+    const firstStart = !hasStartedRef.current;
     playClickSound();
     setHasStarted(true);
     setIsPaused(false);
+    if (firstStart) {
+      runStartRef.current = Date.now();
+      gameOverRecordedRef.current = false;
+      trackGameStarted({ gameId: '2048', mode: 'standard', restart: false });
+    }
     enterFullscreen();
   }, [enterFullscreen]);
 

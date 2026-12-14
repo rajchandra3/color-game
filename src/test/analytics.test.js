@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  APP_VERSION,
   DEFAULT_GA_MEASUREMENT_ID,
+  KEY_METRIC_EVENTS,
   applyAnalyticsUser,
   detectDisplayMode,
   hashUserId,
@@ -109,8 +111,13 @@ describe('analytics service', () => {
 
     const configCall = win.dataLayer.find((args) => args[0] === 'config');
     expect(configCall[2]).toEqual({
+      app_surface: 'app',
+      app_version: APP_VERSION,
       content_group: 'color_tile_classic',
       debug_mode: true,
+      display_mode: 'browser',
+      is_pwa: false,
+      launch_source: 'web',
       traffic_type: 'internal',
     });
   });
@@ -150,6 +157,17 @@ describe('analytics service', () => {
 
     const setCall = win.dataLayer.find((args) => args[0] === 'set');
     expect(setCall[1]).toEqual({
+      app_surface: 'app',
+      display_mode: 'pwa_standalone',
+      is_pwa: true,
+      launch_source: 'shortcut',
+      content_group: 'color_tile_daily',
+      app_version: '2.0.0',
+    });
+
+    const configCall = win.dataLayer.find((args) => args[0] === 'config');
+    expect(configCall[1]).toBe(DEFAULT_GA_MEASUREMENT_ID);
+    expect(configCall[2]).toEqual({
       app_surface: 'app',
       display_mode: 'pwa_standalone',
       is_pwa: true,
@@ -304,7 +322,12 @@ describe('analytics service', () => {
     expect(normalizeGameId('block-fit')).toBe('block_fit');
     expect(normalizeGameId('word-sprint')).toBe('word_sprint');
     expect(normalizeGameId('snake-zen')).toBe('snake_zen');
+    expect(normalizeGameId('stack-tower-3d')).toBe('stack_tower_3d');
+    expect(normalizeGameId('game-marble-tilt-3d')).toBe('marble_tilt_3d');
+    expect(normalizeGameId('game-cube-runner-3d')).toBe('cube_runner_3d');
     expect(normalizeGameId('Custom Mini Game')).toBe('custom_mini_game');
+    expect(KEY_METRIC_EVENTS).toEqual(['game_started', 'game_completed']);
+    expect(APP_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
 
     const { win, doc } = createMockEnv();
     const initRes = initAnalytics({
@@ -318,6 +341,9 @@ describe('analytics service', () => {
     const setCall = win.dataLayer.find((args) => args[0] === 'set');
     expect(setCall[1].game_id).toBe('block_fit');
     expect(setCall[1].app_version).toBe('4.0.0');
+    const cfgCall = win.dataLayer.find((args) => args[0] === 'config');
+    expect(cfgCall[2].game_id).toBe('block_fit');
+    expect(cfgCall[2].app_version).toBe('4.0.0');
 
     expect(trackGameStarted({ gameId: '' }, { win, doc })).toBe(false);
     expect(
@@ -370,6 +396,8 @@ describe('analytics service', () => {
       'level_up',
       'hub_game_selected',
     ]);
+    expect(events.find((e) => e[1] === 'game_started')[2].transport_type).toBe('beacon');
+    expect(events.find((e) => e[1] === 'game_completed')[2].transport_type).toBe('beacon');
     expect(events.find((e) => e[1] === 'post_score')[2].transport_type).toBe('beacon');
     expect(events.find((e) => e[1] === 'game_high_score')[2].transport_type).toBe('beacon');
     expect(events.find((e) => e[1] === 'level_up')[2].transport_type).toBe('beacon');

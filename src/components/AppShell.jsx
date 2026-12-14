@@ -17,6 +17,7 @@ import { useAutoNext } from '../hooks/useAutoNext.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { AD_SLOTS, initAds } from '../services/adsManager.js';
 import {
+  APP_VERSION,
   initAnalytics,
   startGameUsageTracker,
   startSessionMilestones,
@@ -148,7 +149,7 @@ export function AppShell({
     new URLSearchParams(window.location.search).get('category') === '3d';
 
   useEffect(() => {
-    initAnalytics({ contentGroup, appVersion: '5.8.2', gameId });
+    initAnalytics({ contentGroup, appVersion: APP_VERSION, gameId });
     initH5AdsPlacement();
     initAds({ trigger: 'boot' });
     const stopMilestones = startSessionMilestones();
@@ -455,7 +456,7 @@ export function AppShell({
           <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
             <span>games.rajchandra.me</span>
             <a href="/llms.txt" className="hover:underline">llms.txt</a>
-            <span>v5.11.0</span>
+            <span>{`v${APP_VERSION}`}</span>
           </div>
         </div>
       </footer>

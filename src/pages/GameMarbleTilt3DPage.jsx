@@ -212,11 +212,6 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
 
   const level = getMarbleLevel(levelIndex);
 
-  // Track initial start
-  useEffect(() => {
-    trackGameStarted({ gameId: 'marble-tilt-3d', mode: `level_${level.id}`, restart: false });
-  }, []);
-
   // Mount Three.js scene when WebGL is available
   useEffect(() => {
     if (!webglReady || !stageContainerRef.current) return undefined;
@@ -255,7 +250,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
     return { tiltX: tx, tiltZ: tz };
   }, []);
 
-  const loadLevel = useCallback((nextIdx, { carryScore = 0, restart = false } = {}) => {
+  const loadLevel = useCallback((nextIdx, { carryScore = 0, restart = false, trackStart = true } = {}) => {
     const safeIdx = Math.max(0, Math.floor(Number(nextIdx) || 0));
     const nextState = createMarbleState(safeIdx, { carryScore });
     simRef.current = nextState;
@@ -268,16 +263,18 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
     dragAnchorRef.current = null;
     sceneRef.current?.setLevel(getMarbleLevel(safeIdx));
     sceneRef.current?.syncState(nextState);
-    trackGameStarted({
-      gameId: 'marble-tilt-3d',
-      mode: `level_${safeIdx + 1}`,
-      restart,
-    });
+    if (trackStart) {
+      trackGameStarted({
+        gameId: 'marble-tilt-3d',
+        mode: `level_${safeIdx + 1}`,
+        restart,
+      });
+    }
   }, []);
 
   const handleSelectLevel = (idx) => {
     playClickSound();
-    loadLevel(idx, { carryScore: 0, restart: false });
+    loadLevel(idx, { carryScore: 0, restart: false, trackStart: hasStartedRef.current });
   };
 
   const handleRestartLevel = useCallback(() => {
@@ -290,12 +287,20 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
   }, [enterFullscreen, levelIndex, loadLevel, resetExitPreference]);
 
   const handleStartFullscreen = useCallback(() => {
+    const firstStart = !hasStartedRef.current;
     playClickSound();
     setHasStarted(true);
     setIsPaused(false);
     lastTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (firstStart) {
+      trackGameStarted({
+        gameId: 'marble-tilt-3d',
+        mode: `level_${levelIndex + 1}`,
+        restart: false,
+      });
+    }
     enterFullscreen();
-  }, [enterFullscreen]);
+  }, [enterFullscreen, levelIndex]);
 
   const handleExitFullscreen = useCallback(() => {
     if (hasStartedRef.current && simRef.current.status === 'playing') {

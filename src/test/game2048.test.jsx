@@ -261,11 +261,7 @@ describe('Game2048Page interactive flows', () => {
       render(<Game2048Page />);
     });
 
-    expect(trackStartSpy).toHaveBeenCalledWith({
-      gameId: '2048',
-      mode: 'standard',
-      restart: false,
-    });
+    expect(trackStartSpy).not.toHaveBeenCalled();
 
     expect(screen.queryByTestId('2048-fullscreen-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('new-run-2048-btn')).not.toBeInTheDocument();
@@ -284,6 +280,11 @@ describe('Game2048Page interactive flows', () => {
     expect(screen.getByTestId('score-2048-badge')).toHaveTextContent('0');
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(trackStartSpy).toHaveBeenCalledWith({
+      gameId: '2048',
+      mode: 'standard',
+      restart: false,
+    });
     expect(screen.getByTestId('arena-undo-2048-btn')).toBeDisabled();
 
     // Blocked move up nudges board

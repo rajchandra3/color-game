@@ -113,6 +113,8 @@ export function DailyPage() {
   const [burstTick, setBurstTick] = useState(0);
   const [burstVariant, setBurstVariant] = useState('win');
   const dailyCompletionRecordedRef = useRef(false);
+  const dailyStartedAtRef = useRef(Date.now());
+  const dailyStartTrackedRef = useRef(false);
   const userExitedFocusRef = useRef(false);
   const focusModeRef = useRef(focusMode);
   focusModeRef.current = focusMode;
@@ -177,8 +179,6 @@ export function DailyPage() {
           completed: Boolean(data.completed),
         };
         setDailyMeta(normalized);
-        trackEvent('daily_started', { day_number: normalized.dayNumber });
-        trackGameStarted({ gameId: 'color-tile', mode: 'daily' });
         const nextIdx = [0, 1, 2, 3, 4].find((i) => !normalized.completedIndices.includes(i));
         const startIdx = nextIdx !== undefined ? nextIdx : 0;
         setActiveIndex(startIdx);
@@ -200,8 +200,6 @@ export function DailyPage() {
           completed: false,
         };
         setDailyMeta(localSaved);
-        trackEvent('daily_started', { day_number: localSaved.dayNumber });
-        trackGameStarted({ gameId: 'color-tile', mode: 'daily' });
         const nextIdx = [0, 1, 2, 3, 4].find((i) => !localSaved.completedIndices.includes(i));
         const startIdx = nextIdx !== undefined ? nextIdx : 0;
         setActiveIndex(startIdx);
@@ -223,6 +221,14 @@ export function DailyPage() {
     setSessionStarted(true);
     setIsPaused(false);
     setFocusMode(true);
+    if (!dailyStartTrackedRef.current && !dailyMeta?.completed) {
+      dailyStartTrackedRef.current = true;
+      dailyStartedAtRef.current = Date.now();
+      trackEvent('daily_started', {
+        day_number: dailyMeta?.dayNumber || getDailyDayNumber(getIstDateKey()),
+      });
+      trackGameStarted({ gameId: 'color-tile', mode: 'daily', restart: false });
+    }
   };
 
   const handleExitFocus = () => {
@@ -254,6 +260,14 @@ export function DailyPage() {
           if (next) {
             setSessionStarted(true);
             setIsPaused(false);
+            if (!dailyStartTrackedRef.current && !dailyMeta?.completed) {
+              dailyStartTrackedRef.current = true;
+              dailyStartedAtRef.current = Date.now();
+              trackEvent('daily_started', {
+                day_number: dailyMeta?.dayNumber || getDailyDayNumber(getIstDateKey()),
+              });
+              trackGameStarted({ gameId: 'color-tile', mode: 'daily', restart: false });
+            }
           } else if (sessionStartedRef.current) {
             setIsPaused(true);
           }
@@ -447,6 +461,7 @@ export function DailyPage() {
       gameId: 'color-tile',
       mode: 'daily',
       score: dailyMeta.totalScore || 0,
+      durationSec: Math.max(1, Math.round((Date.now() - dailyStartedAtRef.current) / 1000)),
       won: true,
       isNewBest: Boolean(rec?.isNewBest),
       extra: { day_number: dailyMeta.dayNumber },

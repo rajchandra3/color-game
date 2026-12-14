@@ -1,5 +1,9 @@
+import pkg from '../../package.json' with { type: 'json' };
+
 export const DEFAULT_GA_MEASUREMENT_ID = 'G-MCNWDRV68J';
 export const PRODUCTION_HOST = 'games.rajchandra.me';
+export const APP_VERSION = pkg.version || '5.11.1';
+export const KEY_METRIC_EVENTS = Object.freeze(['game_started', 'game_completed']);
 
 const LAUNCH_SOURCE_STORAGE_KEY = 'color_tile_launch_source';
 const LAUNCH_SHORTCUT_STORAGE_KEY = 'color_tile_launch_shortcut';
@@ -37,9 +41,13 @@ const BEACON_EVENTS = new Set([
   'select_promotion',
   'outbound_link_clicked',
   'sign_in_clicked',
+  'leaderboard_signin_clicked',
   'hub_game_selected',
   'quick_switch_game',
+  'ps5_switcher_game',
   'cross_game_clicked',
+  'game_started',
+  'game_completed',
   'game_session_end',
   'level_up',
   'post_score',
@@ -73,6 +81,15 @@ const GAME_ID_ALIASES = {
   'snake-zen': 'snake_zen',
   snake_zen: 'snake_zen',
   'game-snake-zen': 'snake_zen',
+  'stack-tower-3d': 'stack_tower_3d',
+  stack_tower_3d: 'stack_tower_3d',
+  'game-stack-tower-3d': 'stack_tower_3d',
+  'marble-tilt-3d': 'marble_tilt_3d',
+  marble_tilt_3d: 'marble_tilt_3d',
+  'game-marble-tilt-3d': 'marble_tilt_3d',
+  'cube-runner-3d': 'cube_runner_3d',
+  cube_runner_3d: 'cube_runner_3d',
+  'game-cube-runner-3d': 'cube_runner_3d',
 };
 
 export function normalizeGameId(raw) {
@@ -365,7 +382,7 @@ function injectGtagScript(doc, measurementId) {
 
 export function initAnalytics({
   contentGroup = 'color_tile_classic',
-  appVersion = '3.1.0',
+  appVersion = APP_VERSION,
   gameId = '',
   user = null,
   win = typeof window !== 'undefined' ? window : null,
@@ -410,9 +427,10 @@ export function initAnalytics({
   if (normalizedGameId) {
     setPayload.game_id = normalizedGameId;
   }
-  gtag('set', sanitizeParams(setPayload));
+  const cleanDefaults = sanitizeParams(setPayload);
+  gtag('set', cleanDefaults);
 
-  const cfg = { content_group: contentGroup };
+  const cfg = { ...cleanDefaults };
   if (isGaDebugEnabled({ win, doc, user })) {
     cfg.debug_mode = true;
     cfg.traffic_type = 'internal';

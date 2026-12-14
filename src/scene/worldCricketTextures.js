@@ -1,0 +1,1220 @@
+import * as THREE from 'three';
+
+/**
+ * Deterministic Mulberry32 PRNG for reproducible procedural PBR textures.
+ */
+export function createSeededNoise(seed = 1337) {
+  let state = (Number(seed) || 1) >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Safely creates an offscreen 2D canvas. Returns null in headless / non-canvas environments.
+ */
+export function createCanvas2D(width, height) {
+  if (typeof document === 'undefined') return null;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    return { canvas, ctx };
+  } catch {
+    return null;
+  }
+}
+
+function toTexture(canvas, {
+  srgb = true,
+  repeatX = 1,
+  repeatY = 1,
+  wrapS = THREE.ClampToEdgeWrapping,
+  wrapT = THREE.ClampToEdgeWrapping,
+  anisotropy = 4,
+} = {}) {
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  texture.wrapS = wrapS;
+  texture.wrapT = wrapT;
+  if (repeatX !== 1 || repeatY !== 1) {
+    texture.repeat.set(repeatX, repeatY);
+  }
+  texture.anisotropy = anisotropy;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/**
+ * Rolled clay turf cricket pitch PBR maps (albedo, roughness, bump).
+ * Pitch mesh spans width ~3.3m (U: 0..1) and length ~23.2m (V: 0..1, centered at z = 0).
+ * Stumps sit at z = ±10.06m -> normalized offset 10.06 / 23.2 = 0.4336 from center (0.5).
+ * Popping creases sit at z = ±8.84m -> normalized offset 8.84 / 23.2 = 0.3810 from center.
+ */
+export function createPitchTextures() {
+  const albedoPair = createCanvas2D(512, 1024);
+  if (!albedoPair) {
+    return { map: null, roughnessMap: null, bumpMap: null };
+  }
+  const roughPair = createCanvas2D(512, 1024);
+  const bumpPair = createCanvas2D(512, 1024);
+
+  const { canvas: aCanvas, ctx: aCtx } = albedoPair;
+  const W = aCanvas.width;
+  const H = aCanvas.height;
+  const rand = createSeededNoise(202601);
+
+  // Base rolled clay gradient (warm sun-baked tan-ochre with grassy verge)
+  const baseGrad = aCtx.createLinearGradient(0, 0, W, 0);
+  baseGrad.addColorStop(0, '#3e6931');
+  baseGrad.addColorStop(0.055, '#9d8c60');
+  baseGrad.addColorStop(0.13, '#c4a678');
+  baseGrad.addColorStop(0.5, '#ceb489');
+  baseGrad.addColorStop(0.87, '#c1a274');
+  baseGrad.addColorStop(0.945, '#99895d');
+  baseGrad.addColorStop(1, '#3e6931');
+  aCtx.fillStyle = baseGrad;
+  aCtx.fillRect(0, 0, W, H);
+
+  // Lengthwise heavy-roller sheen bands
+  for (let i = 0; i < 14; i += 1) {
+    const x = W * (0.1 + (i / 14) * 0.8);
+    const bandW = W * (0.03 + rand() * 0.04);
+    aCtx.fillStyle = i % 2 === 0 ? 'rgba(255, 245, 224, 0.06)' : 'rgba(128, 96, 56, 0.055)';
+    aCtx.fillRect(x, 0, bandW, H);
+  }
+
+  // Subtle organic clay mottling and grass tufts near edges & ends
+  for (let i = 0; i < 1600; i += 1) {
+    const x = rand() * W;
+    const y = rand() * H;
+    const edgeFactor = Math.min(x / W, 1 - x / W);
+    const endFactor = Math.min(y / H, 1 - y / H);
+    if (edgeFactor < 0.14 || endFactor < 0.05) {
+      aCtx.fillStyle = rand() > 0.45 ? 'rgba(67, 114, 49, 0.24)' : 'rgba(138, 146, 78, 0.18)';
+      aCtx.fillRect(x, y, 2 + rand() * 5, 2 + rand() * 8);
+    } else {
+      aCtx.fillStyle = rand() > 0.5 ? 'rgba(145, 116, 74, 0.12)' : 'rgba(235, 220, 190, 0.11)';
+      aCtx.fillRect(x, y, 2 + rand() * 4, 2 + rand() * 6);
+    }
+  }
+
+  // Realistic darker worn bowler landing footmarks & crease scuff rough patches
+  const drawFootmarks = (centerY, dir) => {
+    for (let i = 0; i < 42; i += 1) {
+      const fx = W * (0.28 + rand() * 0.44);
+      const fy = centerY + dir * (rand() * H * 0.085);
+      const rx = 6 + rand() * 13;
+      const ry = 9 + rand() * 18;
+      aCtx.fillStyle = `rgba(92, 66, 38, ${(0.1 + rand() * 0.13).toFixed(3)})`;
+      aCtx.beginPath();
+      aCtx.ellipse(fx, fy, rx, ry, (rand() - 0.5) * 0.45, 0, Math.PI * 2);
+      aCtx.fill();
+    }
+  };
+  drawFootmarks(H * 0.115, 1);
+  drawFootmarks(H * 0.885, -1);
+
+  // Delicate sun-baked hairline cracks on the good-length corridor
+  const crackSeeds = [];
+  for (let i = 0; i < 42; i += 1) {
+    const cx = W * (0.2 + rand() * 0.6);
+    const cy = H * (0.18 + rand() * 0.64);
+    const segments = [];
+    let px = cx;
+    let py = cy;
+    segments.push([px, py]);
+    for (let s = 0; s < 5; s += 1) {
+      px += (rand() - 0.5) * 20;
+      py += (rand() - 0.5) * 26;
+      segments.push([px, py]);
+    }
+    crackSeeds.push(segments);
+    aCtx.strokeStyle = 'rgba(104, 79, 48, 0.22)';
+    aCtx.lineWidth = 0.9 + rand() * 0.8;
+    aCtx.beginPath();
+    aCtx.moveTo(segments[0][0], segments[0][1]);
+    for (let s = 1; s < segments.length; s += 1) {
+      aCtx.lineTo(segments[s][0], segments[s][1]);
+    }
+    aCtx.stroke();
+  }
+
+  // Painted white chalk creases (real cricket markings scaled to 3.3m x 23.2m pitch)
+  const drawEndCreases = (stumpNormY, towardsCenterSign) => {
+    const stumpY = H * stumpNormY;
+    const popY = H * (stumpNormY + towardsCenterSign * (1.22 / 23.2));
+    const backY = H * (stumpNormY - towardsCenterSign * (1.22 / 23.2));
+    const returnHalfW = W * (1.32 / 3.3);
+    const popHalfW = W * (1.52 / 3.3);
+    const wideHalfW = W * (0.89 / 3.3);
+    const cx = W * 0.5;
+
+    aCtx.strokeStyle = 'rgba(248, 246, 239, 0.92)';
+    aCtx.lineWidth = 4.2;
+    aCtx.lineCap = 'butt';
+
+    // Bowling crease (through stumps)
+    aCtx.beginPath();
+    aCtx.moveTo(cx - returnHalfW, stumpY);
+    aCtx.lineTo(cx + returnHalfW, stumpY);
+    aCtx.stroke();
+
+    // Popping crease (extended white line in front of stumps)
+    aCtx.lineWidth = 4.6;
+    aCtx.beginPath();
+    aCtx.moveTo(cx - popHalfW, popY);
+    aCtx.lineTo(cx + popHalfW, popY);
+    aCtx.stroke();
+
+    // Left & right return creases
+    aCtx.lineWidth = 3.8;
+    aCtx.beginPath();
+    aCtx.moveTo(cx - returnHalfW, popY);
+    aCtx.lineTo(cx - returnHalfW, backY);
+    aCtx.moveTo(cx + returnHalfW, popY);
+    aCtx.lineTo(cx + returnHalfW, backY);
+    aCtx.stroke();
+
+    // Subtle wide guidelines between bowling and popping crease
+    aCtx.strokeStyle = 'rgba(248, 246, 239, 0.65)';
+    aCtx.lineWidth = 2.6;
+    aCtx.beginPath();
+    aCtx.moveTo(cx - wideHalfW, stumpY);
+    aCtx.lineTo(cx - wideHalfW, popY);
+    aCtx.moveTo(cx + wideHalfW, stumpY);
+    aCtx.lineTo(cx + wideHalfW, popY);
+    aCtx.stroke();
+  };
+
+  // Top end (bowler, z = -10.06 -> v ≈ 0.0664) & bottom end (batter, z = +10.06 -> v ≈ 0.9336)
+  drawEndCreases(0.5 - 10.06 / 23.2, 1);
+  drawEndCreases(0.5 + 10.06 / 23.2, -1);
+
+  // Roughness map: smoother rolled central strip, rougher grass borders & footmarks
+  let roughnessMap = null;
+  if (roughPair) {
+    const rCtx = roughPair.ctx;
+    const rGrad = rCtx.createLinearGradient(0, 0, W, 0);
+    rGrad.addColorStop(0, '#ededed');
+    rGrad.addColorStop(0.14, '#c4c4c4');
+    rGrad.addColorStop(0.5, '#b2b2b2');
+    rGrad.addColorStop(0.86, '#c4c4c4');
+    rGrad.addColorStop(1, '#ededed');
+    rCtx.fillStyle = rGrad;
+    rCtx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 650; i += 1) {
+      const gx = rand() * W;
+      const gy = rand() * H;
+      const shade = Math.round(160 + rand() * 75);
+      rCtx.fillStyle = `rgb(${shade},${shade},${shade})`;
+      rCtx.fillRect(gx, gy, 3 + rand() * 6, 3 + rand() * 9);
+    }
+    roughnessMap = toTexture(roughPair.canvas, { srgb: false, anisotropy: 4 });
+  }
+
+  // Bump map: subtle clay stipple + recessed cracks
+  let bumpMap = null;
+  if (bumpPair) {
+    const bCtx = bumpPair.ctx;
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 1200; i += 1) {
+      const bx = rand() * W;
+      const by = rand() * H;
+      const v = Math.round(112 + rand() * 34);
+      bCtx.fillStyle = `rgb(${v},${v},${v})`;
+      bCtx.fillRect(bx, by, 2 + rand() * 4, 2 + rand() * 5);
+    }
+    bCtx.strokeStyle = '#383838';
+    bCtx.lineWidth = 1.4;
+    for (const segs of crackSeeds) {
+      bCtx.beginPath();
+      bCtx.moveTo(segs[0][0], segs[0][1]);
+      for (let s = 1; s < segs.length; s += 1) {
+        bCtx.lineTo(segs[s][0], segs[s][1]);
+      }
+      bCtx.stroke();
+    }
+    bumpMap = toTexture(bumpPair.canvas, { srgb: false, anisotropy: 4 });
+  }
+
+  const map = toTexture(aCanvas, { srgb: true, anisotropy: 8 });
+  return { map, roughnessMap, bumpMap };
+}
+
+/**
+ * Mowed lush stadium outfield textures (albedo + anisotropic mowing-stripe roughness).
+ * Mapped onto a 152m × 152m ground disc (radius 76m; boundary rope at r = 68m).
+ */
+export function createOutfieldTextures(isDark = false) {
+  const albedoPair = createCanvas2D(1024, 1024);
+  if (!albedoPair) {
+    return { map: null, roughnessMap: null };
+  }
+  const roughPair = createCanvas2D(512, 512);
+  const { canvas: aCanvas, ctx: aCtx } = albedoPair;
+  const W = aCanvas.width;
+  const H = aCanvas.height;
+  const rand = createSeededNoise(isDark ? 8842 : 4412);
+
+  // Two-tone natural turf mowing stripes (rich jewel-emerald floodlit T20 vs deep sunlit Lord's heritage emerald)
+  const lightStripe = isDark ? '#1b5e36' : '#317a34';
+  const darkStripe = isDark ? '#144a2a' : '#25642a';
+  const stripeCount = 26;
+  const stripeW = W / stripeCount;
+
+  for (let i = 0; i < stripeCount; i += 1) {
+    aCtx.fillStyle = i % 2 === 0 ? lightStripe : darkStripe;
+    aCtx.fillRect(i * stripeW, 0, stripeW + 1, H);
+  }
+
+  // Subtle concentric mowing ring sheen (classic Test match circular mowing overlay)
+  const cx = W * 0.5;
+  const cy = H * 0.5;
+  for (let r = 80; r < W * 0.5; r += 36) {
+    aCtx.strokeStyle = r % 72 === 8
+      ? (isDark ? 'rgba(64, 152, 92, 0.07)' : 'rgba(154, 206, 98, 0.075)')
+      : 'rgba(10, 32, 14, 0.065)';
+    aCtx.lineWidth = 18;
+    aCtx.beginPath();
+    aCtx.arc(cx, cy, r, 0, Math.PI * 2);
+    aCtx.stroke();
+  }
+
+  // Fine organic grass micro-grain
+  for (let i = 0; i < 3800; i += 1) {
+    const gx = rand() * W;
+    const gy = rand() * H;
+    aCtx.fillStyle = rand() > 0.5
+      ? (isDark ? 'rgba(56, 132, 82, 0.14)' : 'rgba(116, 174, 82, 0.14)')
+      : 'rgba(10, 34, 14, 0.16)';
+    aCtx.fillRect(gx, gy, 2, 2 + rand() * 3);
+  }
+
+  // Dramatic floodlit stadium radial focus vignette in Night T20 (bright central square, moody outer edge)
+  if (isDark) {
+    const vig = aCtx.createRadialGradient(cx, cy, W * 0.1, cx, cy, W * 0.52);
+    vig.addColorStop(0, 'rgba(72, 168, 108, 0.12)');
+    vig.addColorStop(0.58, 'rgba(8, 28, 18, 0.08)');
+    vig.addColorStop(1, 'rgba(4, 14, 10, 0.48)');
+    aCtx.fillStyle = vig;
+    aCtx.fillRect(0, 0, W, H);
+  }
+
+  // Center turf square slightly lighter closely mown table
+  const metersToPx = W / 152;
+  const sqW = 14 * metersToPx;
+  const sqH = 26 * metersToPx;
+  aCtx.fillStyle = isDark ? 'rgba(84, 132, 72, 0.18)' : 'rgba(154, 188, 102, 0.2)';
+  aCtx.fillRect(cx - sqW / 2, cy - sqH / 2, sqW, sqH);
+
+  // 30-yard dashed white fielding circle (27.43m semicircles around z = ±10.06m)
+  const r30 = 27.43 * metersToPx;
+  const stumpOffsetPx = 10.06 * metersToPx;
+  aCtx.save();
+  aCtx.strokeStyle = isDark ? 'rgba(232, 240, 234, 0.78)' : 'rgba(250, 250, 245, 0.85)';
+  aCtx.lineWidth = 3.2;
+  aCtx.setLineDash([11, 10]);
+  aCtx.beginPath();
+  aCtx.arc(cx, cy - stumpOffsetPx, r30, Math.PI, 0, false);
+  aCtx.lineTo(cx + r30, cy + stumpOffsetPx);
+  aCtx.arc(cx, cy + stumpOffsetPx, r30, 0, Math.PI, false);
+  aCtx.closePath();
+  aCtx.stroke();
+  aCtx.restore();
+
+  // Crisp boundary chalk line at 67.6m (just inside the 68m rope cushions)
+  aCtx.strokeStyle = isDark ? 'rgba(235, 242, 238, 0.72)' : 'rgba(252, 251, 246, 0.84)';
+  aCtx.lineWidth = 3.6;
+  aCtx.beginPath();
+  aCtx.arc(cx, cy, 67.6 * metersToPx, 0, Math.PI * 2);
+  aCtx.stroke();
+
+  // Outer warm dark warning-track apron outside boundary (r > 69m)
+  aCtx.strokeStyle = isDark ? 'rgba(16, 26, 20, 0.65)' : 'rgba(42, 74, 38, 0.35)';
+  aCtx.lineWidth = 8 * metersToPx;
+  aCtx.beginPath();
+  aCtx.arc(cx, cy, 73 * metersToPx, 0, Math.PI * 2);
+  aCtx.stroke();
+
+  // Roughness map encoding alternating mowing-direction sheen
+  let roughnessMap = null;
+  if (roughPair) {
+    const rCtx = roughPair.ctx;
+    const rW = roughPair.canvas.width;
+    const rH = roughPair.canvas.height;
+    const rStripeW = rW / stripeCount;
+    for (let i = 0; i < stripeCount; i += 1) {
+      rCtx.fillStyle = i % 2 === 0 ? '#bababa' : '#dcdcdc';
+      rCtx.fillRect(i * rStripeW, 0, rStripeW + 1, rH);
+    }
+    roughnessMap = toTexture(roughPair.canvas, { srgb: false, anisotropy: 4 });
+  }
+
+  const map = toTexture(aCanvas, { srgb: true, anisotropy: 8 });
+  return { map, roughnessMap };
+}
+
+/**
+ * Hand-grained English Willow cricket bat textures (blade albedo + bump, chevron rubber grip albedo + bump).
+ */
+export function createWillowBatTextures() {
+  const bladePair = createCanvas2D(512, 1024);
+  if (!bladePair) {
+    return { map: null, bumpMap: null, gripMap: null, gripBumpMap: null };
+  }
+  const bumpPair = createCanvas2D(512, 1024);
+  const gripPair = createCanvas2D(256, 512);
+  const gripBumpPair = createCanvas2D(256, 512);
+
+  const { canvas: bCanvas, ctx: bCtx } = bladePair;
+  const W = bCanvas.width;
+  const H = bCanvas.height;
+  const rand = createSeededNoise(90125);
+
+  // Rich honey-blonde English willow base with crisp darker heartwood & beveled edge contrast
+  const willowGrad = bCtx.createLinearGradient(0, 0, W, 0);
+  willowGrad.addColorStop(0, '#a67238');
+  willowGrad.addColorStop(0.07, '#edd49d');
+  willowGrad.addColorStop(0.52, '#f0d8a4');
+  willowGrad.addColorStop(0.8, '#dfb26f');
+  willowGrad.addColorStop(0.93, '#c48b48');
+  willowGrad.addColorStop(1, '#8c5c28');
+  bCtx.fillStyle = willowGrad;
+  bCtx.fillRect(0, 0, W, H);
+
+  // 12 straight vertical English willow growth grain lines
+  const grainPositions = [];
+  for (let i = 0; i < 12; i += 1) {
+    const gx = W * (0.08 + (i / 11) * 0.84) + (rand() - 0.5) * 7;
+    grainPositions.push(gx);
+    bCtx.strokeStyle = i > 8 ? 'rgba(116, 72, 28, 0.46)' : 'rgba(142, 96, 44, 0.36)';
+    bCtx.lineWidth = 2.0 + rand() * 1.5;
+    bCtx.beginPath();
+    bCtx.moveTo(gx, 0);
+    for (let y = 64; y <= H; y += 64) {
+      bCtx.lineTo(gx + Math.sin(y * 0.008 + i) * 3.5, y);
+    }
+    bCtx.stroke();
+  }
+
+  // Fine longitudinal wood micro-fibers
+  for (let i = 0; i < 420; i += 1) {
+    const fx = rand() * W;
+    const fy = rand() * H;
+    bCtx.fillStyle = rand() > 0.5 ? 'rgba(255, 248, 232, 0.14)' : 'rgba(148, 108, 58, 0.1)';
+    bCtx.fillRect(fx, fy, 1.4, 24 + rand() * 90);
+  }
+
+  // Tasteful minimal heritage shoulder/waist crest graphics (upper-mid region)
+  const bandTop = H * 0.24;
+  const bandH = H * 0.16;
+  bCtx.fillStyle = '#14492c';
+  bCtx.beginPath();
+  bCtx.moveTo(W * 0.1, bandTop);
+  bCtx.lineTo(W * 0.9, bandTop);
+  bCtx.lineTo(W * 0.9, bandTop + bandH * 0.68);
+  bCtx.lineTo(W * 0.5, bandTop + bandH);
+  bCtx.lineTo(W * 0.1, bandTop + bandH * 0.68);
+  bCtx.closePath();
+  bCtx.fill();
+
+  bCtx.strokeStyle = '#c8a24c';
+  bCtx.lineWidth = 5;
+  bCtx.stroke();
+
+  bCtx.fillStyle = '#f6eed9';
+  bCtx.font = '600 42px "Plus Jakarta Sans", system-ui, sans-serif';
+  bCtx.textAlign = 'center';
+  bCtx.textBaseline = 'middle';
+  bCtx.fillText('WCL', W * 0.5, bandTop + bandH * 0.42);
+
+  bCtx.fillStyle = '#d7b76a';
+  bCtx.font = '500 18px "Plus Jakarta Sans", system-ui, sans-serif';
+  bCtx.fillText('GRADE ONE WILLOW', W * 0.5, bandTop + bandH * 0.68);
+
+  // Subtle seasoned leather ball impact scuff marks near sweet spot
+  for (let i = 0; i < 14; i += 1) {
+    const sx = W * (0.32 + rand() * 0.36);
+    const sy = H * (0.56 + rand() * 0.24);
+    const sr = 9 + rand() * 14;
+    bCtx.fillStyle = i % 3 === 0 ? 'rgba(240, 236, 224, 0.16)' : 'rgba(145, 36, 36, 0.11)';
+    bCtx.beginPath();
+    bCtx.arc(sx, sy, sr, 0, Math.PI * 2);
+    bCtx.fill();
+  }
+
+  // Dark rubber toe guard strip along bottom edge
+  bCtx.fillStyle = '#1e2220';
+  bCtx.fillRect(0, H * 0.955, W, H * 0.045);
+
+  let bumpMap = null;
+  if (bumpPair) {
+    const bmCtx = bumpPair.ctx;
+    bmCtx.fillStyle = '#808080';
+    bmCtx.fillRect(0, 0, W, H);
+    bmCtx.strokeStyle = '#626262';
+    bmCtx.lineWidth = 2;
+    for (const gx of grainPositions) {
+      bmCtx.beginPath();
+      bmCtx.moveTo(gx, 0);
+      bmCtx.lineTo(gx, H);
+      bmCtx.stroke();
+    }
+    bumpMap = toTexture(bumpPair.canvas, { srgb: false, anisotropy: 4 });
+  }
+
+  // Ribbed chevron rubber grip for handle
+  let gripMap = null;
+  let gripBumpMap = null;
+  if (gripPair) {
+    const gCtx = gripPair.ctx;
+    const gW = gripPair.canvas.width;
+    const gH = gripPair.canvas.height;
+    gCtx.fillStyle = '#1a201e';
+    gCtx.fillRect(0, 0, gW, gH);
+
+    // Subtle team-emerald top/bottom collar bands
+    gCtx.fillStyle = '#1c5e3a';
+    gCtx.fillRect(0, 0, gW, 24);
+    gCtx.fillRect(0, gH - 28, gW, 28);
+
+    // Repeating chevron rubber ridges
+    gCtx.strokeStyle = '#2c3531';
+    gCtx.lineWidth = 5;
+    for (let y = 32; y < gH - 32; y += 20) {
+      gCtx.beginPath();
+      gCtx.moveTo(0, y + 10);
+      gCtx.lineTo(gW * 0.5, y);
+      gCtx.lineTo(gW, y + 10);
+      gCtx.stroke();
+    }
+    gripMap = toTexture(gripPair.canvas, {
+      srgb: true,
+      wrapS: THREE.RepeatWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+    });
+  }
+
+  if (gripBumpPair) {
+    const gbCtx = gripBumpPair.ctx;
+    const gW = gripBumpPair.canvas.width;
+    const gH = gripBumpPair.canvas.height;
+    gbCtx.fillStyle = '#585858';
+    gbCtx.fillRect(0, 0, gW, gH);
+    gbCtx.strokeStyle = '#e0e0e0';
+    gbCtx.lineWidth = 6;
+    for (let y = 32; y < gH - 32; y += 20) {
+      gbCtx.beginPath();
+      gbCtx.moveTo(0, y + 10);
+      gbCtx.lineTo(gW * 0.5, y);
+      gbCtx.lineTo(gW, y + 10);
+      gbCtx.stroke();
+    }
+    gripBumpMap = toTexture(gripBumpPair.canvas, {
+      srgb: false,
+      wrapS: THREE.RepeatWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+    });
+  }
+
+  const map = toTexture(bCanvas, { srgb: true, anisotropy: 8 });
+  return { map, bumpMap, gripMap, gripBumpMap };
+}
+
+/**
+ * Hand-stitched glossy leather cricket ball textures (albedo, bump, roughness).
+ * Light = Cherry Red Test Ball with white linen seam.
+ * Dark = Kookaburra White Night T20 Ball with dark-emerald & gold primary seam.
+ */
+export function createCricketBallTextures(isDark = false) {
+  const albedoPair = createCanvas2D(512, 256);
+  if (!albedoPair) {
+    return { map: null, bumpMap: null, roughnessMap: null };
+  }
+  const bumpPair = createCanvas2D(512, 256);
+  const roughPair = createCanvas2D(512, 256);
+
+  const { canvas: aCanvas, ctx: aCtx } = albedoPair;
+  const W = aCanvas.width;
+  const H = aCanvas.height;
+  const eqY = H * 0.5;
+  const rand = createSeededNoise(isDark ? 7711 : 3309);
+
+  // Two-hemisphere leather shading (slightly shinier top half, subtly scuffed bottom half)
+  const leatherGrad = aCtx.createLinearGradient(0, 0, 0, H);
+  if (isDark) {
+    leatherGrad.addColorStop(0, '#f7f5ee');
+    leatherGrad.addColorStop(0.48, '#f3f1ea');
+    leatherGrad.addColorStop(0.52, '#ede9de');
+    leatherGrad.addColorStop(1, '#e4dfd2');
+  } else {
+    leatherGrad.addColorStop(0, '#99181e');
+    leatherGrad.addColorStop(0.48, '#8b1419');
+    leatherGrad.addColorStop(0.52, '#7d1116');
+    leatherGrad.addColorStop(1, '#6f0f13');
+  }
+  aCtx.fillStyle = leatherGrad;
+  aCtx.fillRect(0, 0, W, H);
+
+  // Fine organic leather micro-grain pores
+  for (let i = 0; i < 1400; i += 1) {
+    const lx = rand() * W;
+    const ly = rand() * H;
+    aCtx.fillStyle = isDark
+      ? (rand() > 0.5 ? 'rgba(205, 198, 182, 0.16)' : 'rgba(255, 255, 255, 0.18)')
+      : (rand() > 0.5 ? 'rgba(60, 4, 8, 0.14)' : 'rgba(190, 48, 52, 0.12)');
+    aCtx.fillRect(lx, ly, 2, 2);
+  }
+
+  // Subtle recessed equatorial seam channel
+  aCtx.fillStyle = isDark ? 'rgba(42, 68, 52, 0.35)' : 'rgba(48, 5, 8, 0.48)';
+  aCtx.fillRect(0, eqY - 7, W, 14);
+
+  // Quarter-seam subtle meridian lines at U = 0.25 and U = 0.75
+  aCtx.strokeStyle = isDark ? 'rgba(128, 122, 108, 0.22)' : 'rgba(54, 7, 10, 0.32)';
+  aCtx.lineWidth = 2;
+  aCtx.beginPath();
+  aCtx.moveTo(W * 0.25, 0);
+  aCtx.lineTo(W * 0.25, H);
+  aCtx.moveTo(W * 0.75, 0);
+  aCtx.lineTo(W * 0.75, H);
+  aCtx.stroke();
+
+  // Primary double-row angled linen stitches along equator
+  const stitchPrimary = isDark ? '#1e5335' : '#f7f3e6';
+  const stitchSecondary = isDark ? '#b5923d' : '#ded6c0';
+  const stitchCount = 56;
+  const stepX = W / stitchCount;
+
+  for (let i = 0; i < stitchCount; i += 1) {
+    const sx = i * stepX + stepX * 0.2;
+    for (const rowOffset of [-4.2, 4.2]) {
+      aCtx.strokeStyle = i % 2 === 0 ? stitchPrimary : stitchSecondary;
+      aCtx.lineWidth = 2.4;
+      aCtx.beginPath();
+      aCtx.moveTo(sx, eqY + rowOffset - 1.5);
+      aCtx.lineTo(sx + stepX * 0.56, eqY + rowOffset + 1.5);
+      aCtx.stroke();
+    }
+    // Inner fine center lock-stitch
+    aCtx.strokeStyle = stitchPrimary;
+    aCtx.lineWidth = 1.6;
+    aCtx.beginPath();
+    aCtx.moveTo(sx + stepX * 0.15, eqY);
+    aCtx.lineTo(sx + stepX * 0.52, eqY);
+    aCtx.stroke();
+  }
+
+  // Bump map: pronounced raised stitched seam + fine leather pores
+  let bumpMap = null;
+  if (bumpPair) {
+    const bCtx = bumpPair.ctx;
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 900; i += 1) {
+      const px = rand() * W;
+      const py = rand() * H;
+      const v = Math.round(118 + rand() * 20);
+      bCtx.fillStyle = `rgb(${v},${v},${v})`;
+      bCtx.fillRect(px, py, 2, 2);
+    }
+    bCtx.fillStyle = '#404040';
+    bCtx.fillRect(0, eqY - 2, W, 4);
+    bCtx.strokeStyle = '#ffffff';
+    bCtx.lineWidth = 3;
+    for (let i = 0; i < stitchCount; i += 1) {
+      const sx = i * stepX + stepX * 0.2;
+      for (const rowOffset of [-4.2, 4.2]) {
+        bCtx.beginPath();
+        bCtx.moveTo(sx, eqY + rowOffset - 1.5);
+        bCtx.lineTo(sx + stepX * 0.56, eqY + rowOffset + 1.5);
+        bCtx.stroke();
+      }
+    }
+    bumpMap = toTexture(bumpPair.canvas, {
+      srgb: false,
+      wrapS: THREE.RepeatWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+    });
+  }
+
+  // Roughness map: polished leather (0.24) vs rougher matte linen thread (0.85)
+  let roughnessMap = null;
+  if (roughPair) {
+    const rCtx = roughPair.ctx;
+    rCtx.fillStyle = '#3d3d3d';
+    rCtx.fillRect(0, 0, W, H);
+    // Slightly scuffed lower hemisphere
+    rCtx.fillStyle = '#585858';
+    rCtx.fillRect(0, eqY + 8, W, H - eqY - 8);
+    // Matte seam stitching band
+    rCtx.fillStyle = '#d8d8d8';
+    rCtx.fillRect(0, eqY - 7, W, 14);
+    roughnessMap = toTexture(roughPair.canvas, {
+      srgb: false,
+      wrapS: THREE.RepeatWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+    });
+  }
+
+  const map = toTexture(aCanvas, {
+    srgb: true,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+    anisotropy: 8,
+  });
+  return { map, bumpMap, roughnessMap };
+}
+
+/**
+ * Broadcast-grade natural blonde ash-wood stump vertical grain texture (albedo + bump).
+ * Features authentic fine timber grain and a razor-slim refined mid-height WCL collar pinstripe.
+ */
+export function createAshStumpTextures() {
+  const albedoPair = createCanvas2D(128, 512);
+  if (!albedoPair) {
+    return { map: null, bumpMap: null };
+  }
+  const bumpPair = createCanvas2D(128, 512);
+  const { canvas, ctx } = albedoPair;
+  const W = canvas.width;
+  const H = canvas.height;
+  const rand = createSeededNoise(5541);
+
+  const woodGrad = ctx.createLinearGradient(0, 0, W, 0);
+  woodGrad.addColorStop(0, '#e5d1ad');
+  woodGrad.addColorStop(0.5, '#f2e4c7');
+  woodGrad.addColorStop(1, '#e1cba4');
+  ctx.fillStyle = woodGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  for (let i = 0; i < 28; i += 1) {
+    const gx = (i / 28) * W + (rand() - 0.5) * 3;
+    ctx.strokeStyle = i % 3 === 0 ? 'rgba(162, 130, 82, 0.3)' : 'rgba(196, 166, 118, 0.2)';
+    ctx.lineWidth = 1.0 + rand() * 0.9;
+    ctx.beginPath();
+    ctx.moveTo(gx, 0);
+    ctx.lineTo(gx + (rand() - 0.5) * 2.5, H);
+    ctx.stroke();
+  }
+
+  // Slim refined mid-height WCL collar mark (clean broadcast detail, never thick blocky bands)
+  ctx.fillStyle = 'rgba(30, 41, 59, 0.72)';
+  ctx.fillRect(0, H * 0.565, W, H * 0.032);
+  ctx.fillStyle = '#c9a349';
+  ctx.fillRect(0, H * 0.565, W, 2.5);
+  ctx.fillRect(0, H * 0.597 - 2.5, W, 2.5);
+
+  let bumpMap = null;
+  if (bumpPair) {
+    const bCtx = bumpPair.ctx;
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 20; i += 1) {
+      bCtx.fillStyle = i % 2 === 0 ? '#969696' : '#6c6c6c';
+      bCtx.fillRect(i * (W / 20), 0, 2, H);
+    }
+    bumpMap = toTexture(bumpPair.canvas, { srgb: false });
+  }
+
+  const map = toTexture(canvas, { srgb: true });
+  return { map, bumpMap };
+}
+
+/**
+ * Stadium perimeter LED boundary advertising cushions texture.
+ * Single spacious centered banner tile with generous padding so text NEVER overlaps across tile repeats.
+ */
+export function createBoundaryBoardTexture(isDark = false) {
+  const pair = createCanvas2D(1024, 128);
+  if (!pair) return null;
+  const { canvas, ctx } = pair;
+  const W = canvas.width;
+  const H = canvas.height;
+
+  // Deep heritage emerald-to-navy LED gradient panel
+  const bg = ctx.createLinearGradient(0, 0, W, 0);
+  if (isDark) {
+    bg.addColorStop(0, '#0a1f1b');
+    bg.addColorStop(0.5, '#0f293c');
+    bg.addColorStop(1, '#0a1f1b');
+  } else {
+    bg.addColorStop(0, '#123e27');
+    bg.addColorStop(0.5, '#162945');
+    bg.addColorStop(1, '#123e27');
+  }
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Crisp gold top & bottom LED borders
+  ctx.fillStyle = isDark ? '#e6c15c' : '#d2ab4c';
+  ctx.fillRect(0, 0, W, 8);
+  ctx.fillRect(0, H - 8, W, 8);
+
+  // Clean gold end-cap vertical dividers inside tile margin
+  ctx.fillStyle = 'rgba(230, 193, 92, 0.55)';
+  ctx.fillRect(10, 14, 4, H - 28);
+  ctx.fillRect(W - 14, 14, 4, H - 28);
+
+  // Generously padded centered single-line typography (zero overlap across 360° wrap)
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f8f5ec';
+  ctx.font = '600 28px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('WORLD CRICKET LEAGUE   •   GAMING HUB   •   WCL STADIUM', W * 0.5, H * 0.52, W - 96);
+
+  return toTexture(canvas, {
+    srgb: true,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+    repeatX: 10,
+    repeatY: 1,
+    anisotropy: 4,
+  });
+}
+
+/**
+ * Low-draw-call procedural multi-tier stadium seating & crowd stipple texture.
+ */
+export function createStadiumCrowdTexture(isDark = false) {
+  const pair = createCanvas2D(512, 256);
+  if (!pair) return null;
+  const { canvas, ctx } = pair;
+  const W = canvas.width;
+  const H = canvas.height;
+  const rand = createSeededNoise(isDark ? 9921 : 6143);
+
+  // Concrete tier base (dramatically deeper shadow in Night T20 stands)
+  ctx.fillStyle = isDark ? '#0b121e' : '#323f4d';
+  ctx.fillRect(0, 0, W, H);
+
+  // Horizontal stepped seating rows
+  const rows = 20;
+  const rowH = H / rows;
+  const crowdPalette = isDark
+    ? ['#6c809a', '#264d84', '#1d6240', '#9c7730', '#7e3236', '#3d4d63', '#8c8a82', '#17263a']
+    : ['#ebe6dc', '#2860a8', '#227246', '#cf9832', '#b03c3c', '#63768c', '#dfd0b4', '#263a54'];
+
+  for (let r = 0; r < rows; r += 1) {
+    const y = r * rowH;
+    // Step concrete shadow
+    ctx.fillStyle = isDark ? 'rgba(4, 8, 16, 0.72)' : 'rgba(20, 26, 34, 0.36)';
+    ctx.fillRect(0, y, W, rowH * 0.38);
+
+    // Individual seated spectators
+    const seats = 64;
+    const seatW = W / seats;
+    for (let s = 0; s < seats; s += 1) {
+      if (s % 16 === 0) continue;
+      if (rand() < 0.08) continue;
+      const sx = s * seatW + 1;
+      const color = crowdPalette[Math.floor(rand() * crowdPalette.length)];
+      ctx.fillStyle = color;
+      ctx.fillRect(sx, y + rowH * 0.34, seatW * 0.72, rowH * 0.52);
+      ctx.fillStyle = isDark ? 'rgba(164, 144, 124, 0.45)' : 'rgba(222, 192, 158, 0.75)';
+      ctx.fillRect(sx + seatW * 0.16, y + rowH * 0.16, seatW * 0.38, rowH * 0.22);
+    }
+  }
+
+  // Concrete vertical stair aisles
+  ctx.fillStyle = isDark ? '#141d2b' : '#6c7987';
+  for (let a = 0; a < 4; a += 1) {
+    ctx.fillRect(a * (W / 4), 0, 7, H);
+  }
+
+  // Subtle upper-tier depth gradient + night camera flash glints
+  if (isDark) {
+    const shadeGrad = ctx.createLinearGradient(0, 0, 0, H);
+    shadeGrad.addColorStop(0, 'rgba(3, 8, 18, 0.56)');
+    shadeGrad.addColorStop(0.55, 'rgba(4, 10, 20, 0.22)');
+    shadeGrad.addColorStop(1, 'rgba(4, 10, 20, 0.35)');
+    ctx.fillStyle = shadeGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Occasional bright broadcast camera flashes in Night T20 crowd
+    for (let f = 0; f < 16; f += 1) {
+      const fx = rand() * W;
+      const fy = H * (0.12 + rand() * 0.76);
+      ctx.fillStyle = 'rgba(240, 248, 255, 0.85)';
+      ctx.beginPath();
+      ctx.arc(fx, fy, 1.4 + rand() * 1.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Upper tier concrete fascia divider line
+  ctx.fillStyle = isDark ? '#1c2a3e' : '#bcc4cc';
+  ctx.fillRect(0, H * 0.48, W, 5);
+
+  return toTexture(canvas, {
+    srgb: true,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+    repeatX: 12,
+    repeatY: 1,
+    anisotropy: 4,
+  });
+}
+
+/**
+ * Mid-tier 360-degree stadium LED fascia ribbon texture (subtle broadcast stadium trim).
+ */
+export function createFasciaRibbonTexture(isDark = false) {
+  const pair = createCanvas2D(512, 64);
+  if (!pair) return null;
+  const { canvas, ctx } = pair;
+  const W = canvas.width;
+  const H = canvas.height;
+
+  if (isDark) {
+    const grad = ctx.createLinearGradient(0, 0, W, 0);
+    grad.addColorStop(0, '#0c273b');
+    grad.addColorStop(0.32, '#0f4c3a');
+    grad.addColorStop(0.68, '#173654');
+    grad.addColorStop(1, '#0c273b');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Crisp luminous top & bottom LED accent strips
+    ctx.fillStyle = '#34d399';
+    ctx.fillRect(0, 0, W, 5);
+    ctx.fillStyle = '#f5b841';
+    ctx.fillRect(0, H - 5, W, 5);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#e0f2fe';
+    ctx.font = '600 22px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText('WCL NIGHT T20   •   FLOODLIT ARENA', W * 0.5, H * 0.52, W - 48);
+  } else {
+    ctx.fillStyle = '#cfd5dc';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#184d31';
+    ctx.fillRect(0, 8, W, H - 16);
+    ctx.fillStyle = '#d4af52';
+    ctx.fillRect(0, 8, W, 4);
+    ctx.fillRect(0, H - 12, W, 4);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#f5f1e6';
+    ctx.font = '600 20px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText('WORLD CRICKET LEAGUE   •   TEST ARENA', W * 0.5, H * 0.52, W - 48);
+  }
+
+  return toTexture(canvas, {
+    srgb: true,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+    repeatX: 16,
+    repeatY: 1,
+    anisotropy: 4,
+  });
+}
+
+/**
+ * Multi-bulb stadium floodlight head matrix texture (realistic LED stanchion face).
+ */
+export function createFloodlightHeadTexture(isDark = false) {
+  const pair = createCanvas2D(256, 128);
+  if (!pair) return null;
+  const { canvas, ctx } = pair;
+  const W = canvas.width;
+  const H = canvas.height;
+
+  ctx.fillStyle = isDark ? '#1a2434' : '#3c4654';
+  ctx.fillRect(0, 0, W, H);
+
+  const cols = 10;
+  const rows = 5;
+  const cellW = (W - 20) / cols;
+  const cellH = (H - 16) / rows;
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      const cx = 10 + (c + 0.5) * cellW;
+      const cy = 8 + (r + 0.5) * cellH;
+      const rad = Math.min(cellW, cellH) * 0.34;
+      ctx.fillStyle = isDark ? '#f8fcff' : '#cfd6de';
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      ctx.fill();
+      if (isDark) {
+        ctx.strokeStyle = 'rgba(180, 220, 255, 0.7)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    }
+  }
+
+  return toTexture(canvas, { srgb: true });
+}
+
+/**
+ * Sky dome gradient texture (Golden Hour Test Match vs Floodlit Night T20).
+ */
+export function createSkyDomeTexture(isDark = false) {
+  const pair = createCanvas2D(512, 512);
+  if (!pair) return null;
+  const { canvas, ctx } = pair;
+  const W = canvas.width;
+  const H = canvas.height;
+  const rand = createSeededNoise(isDark ? 4040 : 1010);
+
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  if (isDark) {
+    grad.addColorStop(0.0, '#030712');
+    grad.addColorStop(0.28, '#071022');
+    grad.addColorStop(0.42, '#0e1d3b');
+    grad.addColorStop(0.51, '#192d52');
+    grad.addColorStop(0.64, '#0b1322');
+    grad.addColorStop(1.0, '#050912');
+  } else {
+    // Rich sunlit azure zenith fading into warm golden-amber late-afternoon horizon right above stadium rim
+    grad.addColorStop(0.0, '#1452a6');
+    grad.addColorStop(0.26, '#2b77d2');
+    grad.addColorStop(0.39, '#5aa2e4');
+    grad.addColorStop(0.455, '#ecc88d');
+    grad.addColorStop(0.50, '#f5b35c');
+    grad.addColorStop(0.56, '#e7bc7d');
+    grad.addColorStop(0.68, '#8fa67c');
+    grad.addColorStop(1.0, '#3e5e3a');
+  }
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  if (isDark) {
+    // Crisp subtle pinpoint night stars in upper sky dome
+    for (let i = 0; i < 240; i += 1) {
+      const sx = rand() * W;
+      const sy = rand() * H * 0.42;
+      const alpha = 0.25 + rand() * 0.65;
+      const r = rand() > 0.85 ? 1.5 : 0.9;
+      ctx.fillStyle = `rgba(235, 244, 255, ${alpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    // Warm sunlit golden-hour cirrus streaks
+    for (let i = 0; i < 24; i += 1) {
+      const cx = rand() * W;
+      const cy = H * (0.28 + rand() * 0.18);
+      const rx = 28 + rand() * 72;
+      const ry = 5 + rand() * 11;
+      ctx.fillStyle = `rgba(255, 238, 204, ${(0.12 + rand() * 0.16).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  return toTexture(canvas, {
+    srgb: true,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+  });
+}
+
+/**
+ * Soft radial luminous halo texture for floodlight lamp arrays.
+ */
+export function createFloodlightGlowTexture() {
+  const pair = createCanvas2D(256, 256);
+  if (!pair) return null;
+  const { canvas, ctx } = pair;
+  const cx = 128;
+  const cy = 128;
+  const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, 124);
+  grad.addColorStop(0, 'rgba(255, 252, 240, 0.96)');
+  grad.addColorStop(0.24, 'rgba(226, 240, 255, 0.5)');
+  grad.addColorStop(0.58, 'rgba(180, 215, 255, 0.14)');
+  grad.addColorStop(1, 'rgba(160, 200, 255, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  return toTexture(canvas, { srgb: true });
+}
+
+/**
+ * Soft vertical-fade volumetric floodlight beam gradient texture (zero hard polygon edges).
+ */
+export function createFloodlightBeamTexture() {
+  const pair = createCanvas2D(128, 256);
+  if (!pair) return null;
+  const { canvas, ctx } = pair;
+  const W = canvas.width;
+  const H = canvas.height;
+
+  // ConeGeometry apex is at v = 1 (canvas top y = 0); base is at v = 0 (canvas bottom y = H).
+  const vGrad = ctx.createLinearGradient(0, 0, 0, H);
+  vGrad.addColorStop(0.0, 'rgba(240, 248, 255, 0.58)');
+  vGrad.addColorStop(0.22, 'rgba(216, 236, 255, 0.28)');
+  vGrad.addColorStop(0.58, 'rgba(184, 218, 255, 0.08)');
+  vGrad.addColorStop(0.88, 'rgba(160, 200, 255, 0.015)');
+  vGrad.addColorStop(1.0, 'rgba(160, 200, 255, 0)');
+  ctx.fillStyle = vGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  return toTexture(canvas, { srgb: true });
+}
+
+/**
+ * Procedural LED stadium jumbotron scoreboard texture (replaces blank panel above far stand).
+ */
+export function createJumbotronTexture(isDark = false) {
+  const pair = createCanvas2D(512, 192);
+  if (!pair) return null;
+  const { canvas, ctx } = pair;
+  const W = canvas.width;
+  const H = canvas.height;
+
+  // Deep stadium LED screen backing
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, isDark ? '#091526' : '#0f2036');
+  bg.addColorStop(1, isDark ? '#0e2238' : '#16314f');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle LED gold header rule & green heritage strip
+  ctx.fillStyle = '#156038';
+  ctx.fillRect(0, 0, W, 46);
+  ctx.fillStyle = '#d9b14e';
+  ctx.fillRect(0, 46, W, 4);
+
+  // Header title & live indicator dot
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f6f2e8';
+  ctx.font = '600 22px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('WORLD CRICKET LEAGUE', 22, 24);
+
+  // Live dot + label
+  ctx.fillStyle = '#22c55e';
+  ctx.beginPath();
+  ctx.arc(W - 86, 24, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#dcfce7';
+  ctx.font = '600 18px "IBM Plex Mono", monospace';
+  ctx.fillText('LIVE', W - 72, 24);
+
+  // Scoreboard graphic cards (left broadcast crest, center pitch readout, right speed/turf strip)
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+  ctx.fillRect(20, 66, 168, 72);
+  ctx.fillRect(200, 66, 136, 72);
+  ctx.fillRect(348, 66, 144, 72);
+
+  ctx.fillStyle = '#f3d27a';
+  ctx.font = '600 16px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('CHAMPIONSHIP', 32, 92);
+  ctx.fillStyle = '#e2edf8';
+  ctx.font = '500 20px "IBM Plex Mono", monospace';
+  ctx.fillText('WCL STADIUM', 32, 120);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#93c5fd';
+  ctx.font = '500 15px "IBM Plex Mono", monospace';
+  ctx.fillText('TURF PITCH', 268, 90);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '600 24px "IBM Plex Mono", monospace';
+  ctx.fillText('20.12 M', 268, 120);
+
+  ctx.fillStyle = '#86efac';
+  ctx.font = '500 15px "IBM Plex Mono", monospace';
+  ctx.fillText(isDark ? 'NIGHT T20' : 'TEST MATCH', 420, 90);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '600 22px "IBM Plex Mono", monospace';
+  ctx.fillText(isDark ? 'FLOODLIT' : 'GOLDEN HR', 420, 120);
+
+  // Bottom LED broadcast ticker bar
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  ctx.fillRect(0, H - 36, W, 36);
+  ctx.fillStyle = '#d9b14e';
+  ctx.fillRect(0, H - 36, W, 2);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '500 15px "IBM Plex Mono", monospace';
+  ctx.fillText('GAMING HUB  ·  HAWK-EYE TRACKING  ·  ZING LED WICKETS', W * 0.5, H - 17);
+
+  return toTexture(canvas, { srgb: true, anisotropy: 4 });
+}
+
+/**
+ * Procedural broadcast cricket jersey fabric texture for the foreground batter.
+ * Features subtle sports-mesh shading, shoulder/collar trim, accent waist band,
+ * and a crisp back jersey number ('10') aligned to the camera-facing back of the torso.
+ */
+export function createBatterJerseyTexture(primaryHex = 0x1b5fd1, accentHex = 0xf58220, numberStr = '10') {
+  const pair = createCanvas2D(512, 512);
+  if (!pair) return null;
+  const { canvas, ctx } = pair;
+  const W = canvas.width;
+  const H = canvas.height;
+
+  const toCss = (hex, fallback) => {
+    const n = Number(hex);
+    if (!Number.isFinite(n)) return fallback;
+    return `#${(n & 0xffffff).toString(16).padStart(6, '0')}`;
+  };
+  const primaryCss = toCss(primaryHex, '#1b5fd1');
+  const accentCss = toCss(accentHex, '#f58220');
+
+  // Base jersey fabric fill
+  ctx.fillStyle = primaryCss;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle vertical jersey seam shading & woven mesh micro-stripes
+  const shadeGrad = ctx.createLinearGradient(0, 0, 0, H);
+  shadeGrad.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+  shadeGrad.addColorStop(0.5, 'rgba(0, 0, 0, 0)');
+  shadeGrad.addColorStop(1, 'rgba(0, 0, 0, 0.22)');
+  ctx.fillStyle = shadeGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Crisp collar neckband along top & tailored hem trim along bottom
+  ctx.fillStyle = accentCss;
+  ctx.fillRect(0, 0, W, 24);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.26)';
+  ctx.fillRect(0, 24, W, 5);
+  ctx.fillStyle = accentCss;
+  ctx.fillRect(0, H - 30, W, 16);
+  ctx.fillStyle = 'rgba(12, 18, 28, 0.38)';
+  ctx.fillRect(0, H - 14, W, 14);
+
+  // Side-panel athletic contour stripes (at u = 0.25 and u = 0.75)
+  ctx.fillStyle = accentCss;
+  ctx.fillRect(W * 0.235, 28, W * 0.032, H - 60);
+  ctx.fillRect(W * 0.733, 28, W * 0.032, H - 60);
+
+  // Back-of-jersey detail centered at u = 0.5 (CylinderGeometry front/back +Z faces camera at u = 0.5!)
+  const backX = W * 0.5;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // Subtle heritage player surname/league line above number
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+  ctx.font = '600 28px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('WCL PRO', backX, H * 0.26);
+
+  // Crisp broadcast jersey number ('10') with subtle accent outline
+  ctx.font = '600 168px "IBM Plex Mono", monospace';
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = 'rgba(12, 18, 28, 0.35)';
+  if (typeof ctx.strokeText === 'function') {
+    ctx.strokeText(String(numberStr), backX, H * 0.56);
+  }
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillText(String(numberStr), backX, H * 0.56);
+
+  // Subtle accent bar below number
+  ctx.fillStyle = accentCss;
+  ctx.fillRect(backX - 58, H * 0.76, 116, 8);
+
+  return toTexture(canvas, { srgb: true, anisotropy: 4 });
+}

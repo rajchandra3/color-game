@@ -13,10 +13,11 @@ const SERVER_AUTHORITATIVE_GAMES = new Set(['color-tile', 'color-tile-daily']);
 function isScoreValidForGame(gameId, score) {
   const num = Number(score);
   if (!Number.isFinite(num)) return false;
-  if (gameId === 'reaction-tap') return num >= 100 && num <= 10000;
+  if (gameId === 'reaction-tap') return num >= 1 && num <= 10000;
   if (gameId === '2048') return num >= 2 && num <= 1000000;
   if (gameId === 'memory-pulse') return num >= 1 && num <= 500;
   if (gameId === 'color-tile-blitz') return num >= 1 && num <= 100000;
+  if (gameId === 'world-cricket-league') return num >= 1 && num <= 5000;
   return num >= 1 && num <= 500000;
 }
 
@@ -25,6 +26,7 @@ function formatLocalBest(gameId, score) {
   if (!Number.isFinite(num) || num <= 0) return null;
   if (gameId === 'reaction-tap') return `${Math.round(num)} ms`;
   if (gameId === 'memory-pulse') return `Lvl ${Math.round(num)}`;
+  if (gameId === 'world-cricket-league') return `${Math.round(num)} runs`;
   return `${Math.round(num)} pts`;
 }
 
@@ -90,16 +92,24 @@ export function GameLeaderboard({
       const data = await loadLeaderboard({ silent: false });
       if (!active || !data) return;
 
-      // Auto-sync an existing valid local personal best once when signed in & unranked
+      // Auto-sync an existing valid local personal best when signed in and unranked or strictly better than server best
       if (
         isAuthenticated &&
         !isServerAuthGame &&
-        data.currentUserRank === null &&
         !syncedLocalForRef.current.has(gameId)
       ) {
         const localRecord = readStudyBreakProfile()?.bestScores?.[gameId];
         const candidateScore = localRecord?.score ?? localBest;
-        if (isScoreValidForGame(gameId, candidateScore)) {
+        const serverScore = data.currentUserEntry?.score;
+        const isStrictlyBetterThanServer =
+          typeof serverScore === 'number' && Number.isFinite(Number(candidateScore))
+            ? data.lowerIsBetter
+              ? Number(candidateScore) < serverScore
+              : Number(candidateScore) > serverScore
+            : false;
+        const shouldBackfill = data.currentUserRank === null || isStrictlyBetterThanServer;
+
+        if (shouldBackfill && isScoreValidForGame(gameId, candidateScore)) {
           syncedLocalForRef.current.add(gameId);
           try {
             await submitGameScore(gameId, {

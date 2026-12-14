@@ -2,7 +2,7 @@ import pkg from '../../package.json' with { type: 'json' };
 
 export const DEFAULT_GA_MEASUREMENT_ID = 'G-MCNWDRV68J';
 export const PRODUCTION_HOST = 'games.rajchandra.me';
-export const APP_VERSION = pkg.version || '5.11.1';
+export const APP_VERSION = pkg.version || '5.12.0';
 export const KEY_METRIC_EVENTS = Object.freeze(['game_started', 'game_completed']);
 
 const LAUNCH_SOURCE_STORAGE_KEY = 'color_tile_launch_source';
@@ -90,6 +90,9 @@ const GAME_ID_ALIASES = {
   'cube-runner-3d': 'cube_runner_3d',
   cube_runner_3d: 'cube_runner_3d',
   'game-cube-runner-3d': 'cube_runner_3d',
+  'world-cricket-league': 'world_cricket_league',
+  world_cricket_league: 'world_cricket_league',
+  'game-world-cricket-league': 'world_cricket_league',
 };
 
 export function normalizeGameId(raw) {

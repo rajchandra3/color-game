@@ -13,6 +13,7 @@ import {
   Play,
   SpellCheck,
   Spline,
+  Trophy,
   Zap,
 } from 'lucide-react';
 import { STUDY_BREAK_GAMES } from '../config/gamesCatalog.js';
@@ -26,6 +27,7 @@ const GAME_ICON_MAP = {
   'color-tile': Palette,
   'marble-tilt-3d': Compass,
   'cube-runner-3d': Cuboid,
+  'world-cricket-league': Trophy,
   'block-fit': Blocks,
   'tile-match': FlipHorizontal2,
   'memory-pulse': AudioWaveform,

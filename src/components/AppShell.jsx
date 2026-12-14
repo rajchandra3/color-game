@@ -51,6 +51,7 @@ const QUICK_SWITCH_GAMES = [
   { href: '/color-tile/', key: 'classic', label: 'Color Tile', tag: 'RGB', dot: '#E5484D' },
   { href: '/games/marble-tilt-3d/', key: 'game-marble-tilt-3d', label: 'Marble Tilt 3D', tag: '3D', dot: '#2D6A4F' },
   { href: '/games/cube-runner-3d/', key: 'game-cube-runner-3d', label: 'Cube Runner 3D', tag: '3D', dot: '#0D9488' },
+  { href: '/games/world-cricket-league/', key: 'game-world-cricket-league', label: 'World Cricket League', tag: '3D', dot: '#15803D' },
   { href: '/games/block-fit/', key: 'game-block-fit', label: 'Block Fit', tag: 'Puzzle', dot: '#0D9488' },
   { href: '/games/tile-match/', key: 'game-tile-match', label: 'Tile Match', tag: 'Zen', dot: '#2563EB' },
   { href: '/games/memory-pulse/', key: 'game-memory-pulse', label: 'Memory Pulse', tag: 'Zen', dot: '#2F9E66' },
@@ -537,7 +538,7 @@ export function AppShell({
                 </div>
               </div>
 
-              {/* All 11 Games (equal weight) */}
+              {/* All 12 Games (equal weight) */}
               <div className="space-y-1.5">
                 <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
                   All games

@@ -174,7 +174,7 @@ export function HubPageSkeleton() {
       aria-label="Loading Gaming Hub games"
       className="space-y-6"
     >
-      {/* Subtle unboxed header row + category filter pills + 11-card arcade grid */}
+      {/* Subtle unboxed header row + category filter pills + 12-card arcade grid */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="space-y-2 min-w-[200px]">
@@ -188,7 +188,7 @@ export function HubPageSkeleton() {
           </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {Array.from({ length: 11 }).map((_, idx) => (
+          {Array.from({ length: 12 }).map((_, idx) => (
             <div
               key={idx}
               className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 space-y-3"

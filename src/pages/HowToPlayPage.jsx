@@ -126,11 +126,11 @@ export function HowToPlayPage() {
             How to Play
           </h1>
           <p className="text-[13px] sm:text-sm leading-relaxed text-pretty text-paper-muted dark:text-graphite-muted">
-            Rules, controls, and quick tips for all eleven games on Gaming Hub.
+            Rules, controls, and quick tips for all twelve games on Gaming Hub.
           </p>
         </div>
 
-        {/* Guide to All Eleven Gaming Hub Games */}
+        {/* Guide to All Twelve Gaming Hub Games */}
         <section
           data-testid="all-games-guide"
           aria-labelledby="all-games-guide-heading"
@@ -141,7 +141,7 @@ export function HowToPlayPage() {
               id="all-games-guide-heading"
               className="font-display text-lg sm:text-xl font-medium tracking-tight text-balance text-paper-ink dark:text-graphite-ink"
             >
-              Guide to all eleven games
+              Guide to all twelve games
             </h2>
             <p className="text-[13px] sm:text-sm leading-relaxed text-pretty text-paper-muted dark:text-graphite-muted">
               Pick any game below to learn its rules, keyboard/touch controls, and scoring tips.

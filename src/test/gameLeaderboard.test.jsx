@@ -456,4 +456,137 @@ describe('GameLeaderboard component', () => {
     expect(spotlight.children).toHaveLength(2);
     expect(container.innerHTML).not.toContain('font-bold');
   });
+
+  it('formats world-cricket-league local best in runs and validates scores in 1..5000 on run completion', async () => {
+    const calls = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url, init) => {
+        calls.push({ url: String(url), method: init?.method || 'GET', body: init?.body ? JSON.parse(init.body) : null });
+        return jsonResponse(200, {
+          error: false,
+          data: {
+            gameId: 'world-cricket-league',
+            gameName: 'World Cricket League',
+            unit: 'runs',
+            lowerIsBetter: false,
+            totalPlayers: 0,
+            currentUserRank: null,
+            currentUserEntry: null,
+            entries: [],
+          },
+        });
+      })
+    );
+
+    render(
+      <GameLeaderboard
+        gameId="world-cricket-league"
+        gameName="World Cricket League"
+        auth={{ isAuthenticated: true }}
+        localBest={84}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('game-leaderboard')).toBeInTheDocument();
+    });
+
+    expect(calls.some((c) => c.url.endsWith('/leaderboards/world-cricket-league/score') && c.method === 'POST' && c.body?.label === '84 runs')).toBe(true);
+
+    const postsBeforeInvalid = calls.filter((c) => c.method === 'POST').length;
+    await act(async () => {
+      window.dispatchEvent(
+        new CustomEvent(GAMING_HUB_RUN_COMPLETED_EVENT, {
+          detail: { gameId: 'world-cricket-league', score: 9999 },
+        })
+      );
+    });
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(postsBeforeInvalid);
+  });
+
+  it('accepts sub-100ms reaction-tap scores like 21 ms and auto-syncs strictly faster local best over slower server entry', async () => {
+    const calls = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url, init) => {
+        const parsed = init?.body ? JSON.parse(init.body) : null;
+        calls.push({ url: String(url), method: init?.method || 'GET', body: parsed });
+        const hasPostedFast = calls.some((c) => c.method === 'POST' && c.body?.score === 21);
+        return jsonResponse(200, {
+          error: false,
+          data: {
+            gameId: 'reaction-tap',
+            gameName: 'Reaction Tap',
+            unit: 'ms',
+            lowerIsBetter: true,
+            totalPlayers: 5,
+            currentUserRank: hasPostedFast ? 1 : 4,
+            currentUserEntry: {
+              rank: hasPostedFast ? 1 : 4,
+              displayName: 'Raj',
+              score: hasPostedFast ? 21 : 180,
+              label: hasPostedFast ? '21 ms' : '180 ms',
+              gamesPlayed: hasPostedFast ? 2 : 1,
+              isCurrentUser: true,
+            },
+            entries: [
+              {
+                rank: 1,
+                displayName: 'Raj',
+                score: hasPostedFast ? 21 : 180,
+                label: hasPostedFast ? '21 ms' : '180 ms',
+                gamesPlayed: 1,
+                isCurrentUser: hasPostedFast,
+              },
+            ],
+          },
+        });
+      })
+    );
+
+    render(
+      <GameLeaderboard
+        gameId="reaction-tap"
+        gameName="Reaction Tap"
+        auth={{ isAuthenticated: true }}
+        localBest={21}
+      />
+    );
+
+    await waitFor(() => {
+      expect(
+        calls.some(
+          (c) =>
+            c.url.endsWith('/leaderboards/reaction-tap/score') &&
+            c.method === 'POST' &&
+            c.body?.score === 21 &&
+            c.body?.label === '21 ms'
+        )
+      ).toBe(true);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('game-leaderboard-user-position')).toHaveTextContent('#1 of 5');
+      expect(screen.getByTestId('game-leaderboard-user-position')).toHaveTextContent('21 ms');
+    });
+
+    // Live completion event with sub-100ms score (18 ms) also submits cleanly; 0 ms is ignored
+    const postCountBefore = calls.filter((c) => c.method === 'POST').length;
+    await act(async () => {
+      window.dispatchEvent(
+        new CustomEvent(GAMING_HUB_RUN_COMPLETED_EVENT, {
+          detail: { gameId: 'reaction-tap', score: 0, label: '0 ms' },
+        })
+      );
+      window.dispatchEvent(
+        new CustomEvent(GAMING_HUB_RUN_COMPLETED_EVENT, {
+          detail: { gameId: 'reaction-tap', score: 18, label: '18 ms' },
+        })
+      );
+    });
+    const postCalls = calls.filter((c) => c.method === 'POST');
+    expect(postCalls).toHaveLength(postCountBefore + 1);
+    expect(postCalls[postCalls.length - 1].body).toEqual({ score: 18, label: '18 ms' });
+  });
 });

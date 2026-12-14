@@ -117,6 +117,21 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     lowerIsBetter: false,
   }),
   Object.freeze({
+    id: 'world-cricket-league',
+    title: 'World Cricket League',
+    subtitle: 'Photorealistic 3D batting',
+    description:
+      'Face express pace, swing, and spin on a sunlit or floodlit 3D pitch across Blitz, World League, and Endless innings.',
+    href: '/games/world-cricket-league/',
+    featured: false,
+    is3D: true,
+    category: 'reflex',
+    duration: '2 min',
+    accent: '#15803D',
+    bestUnit: 'runs',
+    lowerIsBetter: false,
+  }),
+  Object.freeze({
     id: 'block-fit',
     title: 'Block Fit',
     subtitle: '8x8 polyomino grid',

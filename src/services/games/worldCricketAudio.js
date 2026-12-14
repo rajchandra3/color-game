@@ -1,0 +1,521 @@
+import { isSoundMuted, triggerHaptic } from '../sound.js';
+
+let cricketAudioCtx = null;
+let cachedWhiteBuffer = null;
+let cachedPinkBuffer = null;
+
+function clamp(val, min, max) {
+  return Math.max(min, Math.min(max, val));
+}
+
+function getCricketAudioContext(win = typeof window !== 'undefined' ? window : null) {
+  if (!win) return null;
+  if (cricketAudioCtx) return cricketAudioCtx;
+  const Ctx = win.AudioContext || win.webkitAudioContext;
+  if (typeof Ctx !== 'function') return null;
+  try {
+    cricketAudioCtx = new Ctx();
+    return cricketAudioCtx;
+  } catch {
+    return null;
+  }
+}
+
+function wakeContext(ctx) {
+  if (ctx.state === 'suspended') {
+    ctx.resume?.().catch(() => {});
+  }
+}
+
+function getNoiseBuffer(ctx, kind = 'white') {
+  if (kind === 'pink' && cachedPinkBuffer) return cachedPinkBuffer;
+  if (kind === 'white' && cachedWhiteBuffer) return cachedWhiteBuffer;
+  if (typeof ctx.createBuffer !== 'function') return null;
+
+  const sampleRate = Number(ctx.sampleRate) || 44100;
+  const length = Math.max(1024, Math.floor(sampleRate * 1.5));
+  const buffer = ctx.createBuffer(1, length, sampleRate);
+  const data = buffer?.getChannelData?.(0);
+  if (!data) return null;
+
+  if (kind === 'pink') {
+    // Paul Kellet pink-noise approximation for warm organic stadium crowd roar
+    let b0 = 0;
+    let b1 = 0;
+    let b2 = 0;
+    let b3 = 0;
+    let b4 = 0;
+    let b5 = 0;
+    let b6 = 0;
+    for (let i = 0; i < length; i += 1) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + white * 0.0555179;
+      b1 = 0.99332 * b1 + white * 0.0750759;
+      b2 = 0.96900 * b2 + white * 0.1538520;
+      b3 = 0.86650 * b3 + white * 0.3104856;
+      b4 = 0.55000 * b4 + white * 0.5329522;
+      b5 = -0.7616 * b5 - white * 0.0168980;
+      data[i] = clamp((b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11, -1, 1);
+      b6 = white * 0.115926;
+    }
+    cachedPinkBuffer = buffer;
+    return cachedPinkBuffer;
+  }
+
+  for (let i = 0; i < length; i += 1) {
+    data[i] = Math.random() * 2 - 1;
+  }
+  cachedWhiteBuffer = buffer;
+  return cachedWhiteBuffer;
+}
+
+function scheduleTone(
+  ctx,
+  {
+    freq = 320,
+    endFreq = null,
+    duration = 0.08,
+    type = 'sine',
+    gain = 0.08,
+    delay = 0,
+    attack = 0.006,
+  } = {}
+) {
+  const now = ctx.currentTime + delay;
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(Math.max(30, freq), now);
+  if (typeof endFreq === 'number' && typeof osc.frequency.exponentialRampToValueAtTime === 'function') {
+    osc.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), now + duration);
+  }
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.001, gain), now + Math.min(attack, duration * 0.45));
+  g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  osc.connect(g);
+  g.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + duration + 0.02);
+}
+
+function scheduleFilteredNoise(
+  ctx,
+  {
+    kind = 'white',
+    filterType = 'bandpass',
+    freq = 900,
+    endFreq = null,
+    q = 1.2,
+    duration = 0.12,
+    attack = 0.015,
+    peakGain = 0.08,
+    delay = 0,
+  } = {}
+) {
+  if (typeof ctx.createBufferSource !== 'function' || typeof ctx.createBiquadFilter !== 'function') {
+    return false;
+  }
+  const buffer = getNoiseBuffer(ctx, kind);
+  if (!buffer) return false;
+
+  const now = ctx.currentTime + delay;
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = filterType;
+  filter.frequency.setValueAtTime(Math.max(60, freq), now);
+  if (typeof endFreq === 'number' && typeof filter.frequency.exponentialRampToValueAtTime === 'function') {
+    filter.frequency.exponentialRampToValueAtTime(Math.max(60, endFreq), now + duration);
+  }
+  if (filter.Q && typeof filter.Q.setValueAtTime === 'function') {
+    filter.Q.setValueAtTime(q, now);
+  }
+
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.001, peakGain), now + Math.min(attack, duration * 0.45));
+  g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+  src.connect(filter);
+  filter.connect(g);
+  g.connect(ctx.destination);
+  src.start(now);
+  src.stop(now + duration + 0.03);
+  return true;
+}
+
+/**
+ * Rolled-clay pitch turf impact thud + short grit transient.
+ */
+export function playPitchBounceSound(
+  intensity = 0.75,
+  win = typeof window !== 'undefined' ? window : null
+) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+
+  const level = clamp(Number(intensity) || 0.75, 0.2, 1.0);
+  try {
+    wakeContext(ctx);
+    scheduleTone(ctx, {
+      freq: 135 + level * 42,
+      endFreq: 54,
+      duration: 0.062,
+      type: 'sine',
+      gain: 0.055 + level * 0.055,
+      attack: 0.004,
+    });
+    scheduleFilteredNoise(ctx, {
+      kind: 'white',
+      filterType: 'bandpass',
+      freq: 680 + level * 260,
+      endFreq: 340,
+      q: 1.5,
+      duration: 0.042,
+      attack: 0.004,
+      peakGain: 0.035 + level * 0.04,
+    });
+    if (level >= 0.35) {
+      triggerHaptic('tap', win);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Physical English willow bat strike synthesizer:
+ * - Sweet-spot ('perfect' | 'good'): deep woody knock + resonant willow body + crisp leather crack
+ * - Edge / mistime ('early' | 'late' | 'edge'): thin high-pitched wooden clack
+ * - Miss ('miss'): subtle bat swing whoosh
+ */
+export function playWillowHitSound(
+  { timingGrade = 'good', loft = false } = {},
+  win = typeof window !== 'undefined' ? window : null
+) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+
+  const isSweet = timingGrade === 'perfect' || timingGrade === 'good';
+  const isPerfect = timingGrade === 'perfect';
+  const isMiss = timingGrade === 'miss';
+
+  try {
+    wakeContext(ctx);
+    if (isMiss) {
+      scheduleFilteredNoise(ctx, {
+        kind: 'white',
+        filterType: 'bandpass',
+        freq: 540,
+        endFreq: 210,
+        q: 1.8,
+        duration: 0.095,
+        attack: 0.02,
+        peakGain: 0.04,
+      });
+      scheduleTone(ctx, {
+        freq: 210,
+        endFreq: 125,
+        duration: 0.08,
+        type: 'sine',
+        gain: 0.025,
+      });
+      triggerHaptic('miss', win);
+      return true;
+    }
+
+    if (isSweet) {
+      const loftBoost = loft ? 1.12 : 1.0;
+      const bodyGain = (isPerfect ? 0.13 : 0.095) * loftBoost;
+      // Deep willow core resonance
+      scheduleTone(ctx, {
+        freq: (isPerfect ? 310 : 275) * loftBoost,
+        endFreq: 112,
+        duration: isPerfect ? 0.115 : 0.085,
+        type: 'triangle',
+        gain: bodyGain,
+        attack: 0.003,
+      });
+      // Warm wooden harmonic ring
+      scheduleTone(ctx, {
+        freq: isPerfect ? 640 : 540,
+        endFreq: 245,
+        duration: 0.068,
+        type: 'sine',
+        gain: isPerfect ? 0.075 : 0.05,
+        delay: 0.002,
+        attack: 0.003,
+      });
+      // Crisp leather-on-willow crack transient
+      scheduleTone(ctx, {
+        freq: isPerfect ? 1480 : 1220,
+        endFreq: 480,
+        duration: 0.028,
+        type: 'triangle',
+        gain: isPerfect ? 0.08 : 0.055,
+        attack: 0.002,
+      });
+      scheduleFilteredNoise(ctx, {
+        kind: 'white',
+        filterType: 'bandpass',
+        freq: isPerfect ? 1950 : 1650,
+        endFreq: 850,
+        q: 2.2,
+        duration: 0.026,
+        attack: 0.002,
+        peakGain: isPerfect ? 0.095 : 0.065,
+      });
+      triggerHaptic('confirm', win);
+      return true;
+    }
+
+    // Thin outside/inside edge clack
+    scheduleTone(ctx, {
+      freq: 1720,
+      endFreq: 840,
+      duration: 0.034,
+      type: 'triangle',
+      gain: 0.065,
+      attack: 0.002,
+    });
+    scheduleFilteredNoise(ctx, {
+      kind: 'white',
+      filterType: 'highpass',
+      freq: 2200,
+      q: 1.4,
+      duration: 0.024,
+      attack: 0.002,
+      peakGain: 0.06,
+    });
+    triggerHaptic('miss', win);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Multi-transient ash-wood timber knock + glowing LED Zing bail metallic chime.
+ */
+export function playStumpShatterSound(win = typeof window !== 'undefined' ? window : null) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+
+  try {
+    wakeContext(ctx);
+    // 3 staggered ash timber strikes
+    scheduleTone(ctx, { freq: 660, endFreq: 210, duration: 0.075, type: 'triangle', gain: 0.12, delay: 0 });
+    scheduleTone(ctx, { freq: 520, endFreq: 175, duration: 0.08, type: 'sawtooth', gain: 0.075, delay: 0.028 });
+    scheduleTone(ctx, { freq: 790, endFreq: 260, duration: 0.065, type: 'triangle', gain: 0.085, delay: 0.062 });
+    // Timber clatter transient
+    scheduleFilteredNoise(ctx, {
+      kind: 'white',
+      filterType: 'bandpass',
+      freq: 1350,
+      endFreq: 520,
+      q: 1.6,
+      duration: 0.11,
+      attack: 0.004,
+      peakGain: 0.09,
+    });
+    // Metallic LED Zing bail chime
+    scheduleTone(ctx, { freq: 2480, endFreq: 2120, duration: 0.22, type: 'sine', gain: 0.048, delay: 0.012 });
+    scheduleTone(ctx, { freq: 3720, endFreq: 3180, duration: 0.16, type: 'triangle', gain: 0.03, delay: 0.02 });
+    triggerHaptic('loss', win);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Bandpass-filtered pink-noise stadium crowd swell + musical accent for 4s, 6s, wickets & milestones.
+ */
+export function playCrowdCheerSound(
+  { kind = 'four' } = {},
+  win = typeof window !== 'undefined' ? window : null
+) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+
+  try {
+    wakeContext(ctx);
+    if (kind === 'six') {
+      scheduleFilteredNoise(ctx, {
+        kind: 'pink',
+        filterType: 'bandpass',
+        freq: 560,
+        endFreq: 1320,
+        q: 0.85,
+        duration: 1.25,
+        attack: 0.16,
+        peakGain: 0.14,
+      });
+      scheduleFilteredNoise(ctx, {
+        kind: 'pink',
+        filterType: 'bandpass',
+        freq: 1120,
+        endFreq: 760,
+        q: 1.1,
+        duration: 1.05,
+        attack: 0.22,
+        peakGain: 0.08,
+        delay: 0.12,
+      });
+      // Triumphant 3-note stadium horn lift
+      scheduleTone(ctx, { freq: 523.25, duration: 0.12, type: 'triangle', gain: 0.065, delay: 0.04 });
+      scheduleTone(ctx, { freq: 659.25, duration: 0.14, type: 'triangle', gain: 0.07, delay: 0.13 });
+      scheduleTone(ctx, { freq: 1046.5, duration: 0.26, type: 'sine', gain: 0.08, delay: 0.23 });
+      triggerHaptic('perfect', win);
+      return true;
+    }
+
+    if (kind === 'milestone') {
+      scheduleFilteredNoise(ctx, {
+        kind: 'pink',
+        filterType: 'bandpass',
+        freq: 680,
+        endFreq: 1180,
+        q: 0.9,
+        duration: 1.35,
+        attack: 0.2,
+        peakGain: 0.13,
+      });
+      scheduleTone(ctx, { freq: 523.25, duration: 0.11, type: 'sine', gain: 0.07, delay: 0 });
+      scheduleTone(ctx, { freq: 659.25, duration: 0.11, type: 'sine', gain: 0.07, delay: 0.09 });
+      scheduleTone(ctx, { freq: 783.99, duration: 0.12, type: 'triangle', gain: 0.075, delay: 0.18 });
+      scheduleTone(ctx, { freq: 1046.5, duration: 0.28, type: 'sine', gain: 0.085, delay: 0.28 });
+      triggerHaptic('perfect', win);
+      return true;
+    }
+
+    if (kind === 'wicket') {
+      scheduleFilteredNoise(ctx, {
+        kind: 'pink',
+        filterType: 'bandpass',
+        freq: 940,
+        endFreq: 440,
+        q: 1.0,
+        duration: 0.95,
+        attack: 0.09,
+        peakGain: 0.11,
+      });
+      scheduleTone(ctx, { freq: 290, endFreq: 196, duration: 0.18, type: 'triangle', gain: 0.055, delay: 0.08 });
+      triggerHaptic('loss', win);
+      return true;
+    }
+
+    // Default: 'four'
+    scheduleFilteredNoise(ctx, {
+      kind: 'pink',
+      filterType: 'bandpass',
+      freq: 640,
+      endFreq: 980,
+      q: 0.95,
+      duration: 0.78,
+      attack: 0.11,
+      peakGain: 0.105,
+    });
+    scheduleTone(ctx, { freq: 587.33, duration: 0.1, type: 'sine', gain: 0.055, delay: 0.03 });
+    scheduleTone(ctx, { freq: 880, duration: 0.16, type: 'triangle', gain: 0.06, delay: 0.11 });
+    triggerHaptic('confirm', win);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function playSingleRunTap(win) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+  try {
+    wakeContext(ctx);
+    scheduleTone(ctx, { freq: 480, endFreq: 660, duration: 0.065, type: 'sine', gain: 0.045 });
+    triggerHaptic('tap', win);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function playBowlerReleaseSound(win) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+  try {
+    wakeContext(ctx);
+    scheduleFilteredNoise(ctx, {
+      kind: 'white',
+      filterType: 'highpass',
+      freq: 1400,
+      q: 1.0,
+      duration: 0.038,
+      attack: 0.006,
+      peakGain: 0.025,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Dispatches any simulation event (or array of events) from stepCricketSimulation to physical foley audio.
+ */
+export function playCricketEventAudio(event, win = typeof window !== 'undefined' ? window : null) {
+  if (!event) return false;
+  if (Array.isArray(event)) {
+    let playedAny = false;
+    for (const item of event) {
+      if (playCricketEventAudio(item, win)) {
+        playedAny = true;
+      }
+    }
+    return playedAny;
+  }
+
+  switch (event.type) {
+    case 'bowler_release':
+      return playBowlerReleaseSound(win);
+    case 'pitch_bounce':
+      return playPitchBounceSound(event.intensity, win);
+    case 'bat_sweet':
+      return playWillowHitSound({ timingGrade: event.timingGrade || 'perfect', loft: Boolean(event.loft) }, win);
+    case 'bat_edge':
+      return playWillowHitSound({ timingGrade: 'edge', loft: Boolean(event.loft) }, win);
+    case 'bat_miss':
+      return playWillowHitSound({ timingGrade: 'miss' }, win);
+    case 'runs_scored':
+      return playSingleRunTap(win);
+    case 'boundary_4':
+      return playCrowdCheerSound({ kind: 'four' }, win);
+    case 'boundary_6':
+      return playCrowdCheerSound({ kind: 'six' }, win);
+    case 'wicket_bowled': {
+      const timber = playStumpShatterSound(win);
+      playCrowdCheerSound({ kind: 'wicket' }, win);
+      return timber;
+    }
+    case 'wicket_caught':
+    case 'wicket_lbw':
+      return playCrowdCheerSound({ kind: 'wicket' }, win);
+    case 'milestone':
+    case 'stage_won':
+      return playCrowdCheerSound({ kind: 'milestone' }, win);
+    default:
+      return false;
+  }
+}
+
+export function resetCricketAudioForTest() {
+  cricketAudioCtx = null;
+  cachedWhiteBuffer = null;
+  cachedPinkBuffer = null;
+}

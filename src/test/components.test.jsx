@@ -159,7 +159,9 @@ describe('UI components', () => {
     expect(screen.getAllByTestId('studio-stage-skeleton')).toHaveLength(2);
     expect(screen.getByTestId('game-leaderboard-skeleton')).toBeInTheDocument();
     expect(screen.getByTestId('profile-drawer-skeleton')).toBeInTheDocument();
-    expect(screen.getByTestId('hub-page-skeleton')).toBeInTheDocument();
+    const hubSkeleton = screen.getByTestId('hub-page-skeleton');
+    expect(hubSkeleton).toBeInTheDocument();
+    expect(hubSkeleton.querySelector('.grid.grid-cols-1.sm\\:grid-cols-2.lg\\:grid-cols-3').children).toHaveLength(12);
     expect(screen.getByTestId('mini-game-stage-skeleton')).toBeInTheDocument();
   });
 

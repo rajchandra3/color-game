@@ -30,6 +30,7 @@ const EXPECTED_ROUTES = [
   'games/word-sprint/index.html',
   'games/marble-tilt-3d/index.html',
   'games/cube-runner-3d/index.html',
+  'games/world-cricket-league/index.html',
   'games/memory-pulse/index.html',
   'games/tile-match/index.html',
   'games/reaction-tap/index.html',
@@ -37,12 +38,12 @@ const EXPECTED_ROUTES = [
 ];
 
 describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt builders', () => {
-  it('defines SEO/AEO metadata for all 15 routes without exclamation marks or oversized titles', () => {
+  it('defines SEO/AEO metadata for all 16 routes without exclamation marks or oversized titles', () => {
     expect(SITE_NAME).toBe('Gaming Hub');
     expect(Object.keys(ROUTE_SEO).sort()).toEqual([...EXPECTED_ROUTES].sort());
     expect(HUB_FAQS).toHaveLength(6);
     expect(HOW_TO_PLAY_FAQS).toHaveLength(3);
-    expect(GUIDE_GAME_SUMMARIES).toHaveLength(11);
+    expect(GUIDE_GAME_SUMMARIES).toHaveLength(12);
     expect(GUIDE_GAME_SUMMARIES.map((g) => g.id)).toEqual([
       'snake-zen',
       '2048',
@@ -51,6 +52,7 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
       'color-tile',
       'marble-tilt-3d',
       'cube-runner-3d',
+      'world-cricket-league',
       'block-fit',
       'tile-match',
       'memory-pulse',
@@ -90,6 +92,13 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
     expect(snakeTypes).toContain('HowTo');
     expect(snakeTypes).toContain('BreadcrumbList');
 
+    const cricket = buildRouteJsonLd('games/world-cricket-league/index.html');
+    const cricketTypes = cricket['@graph'].flatMap((n) => (Array.isArray(n['@type']) ? n['@type'] : [n['@type']]));
+    expect(cricketTypes).toContain('VideoGame');
+    expect(cricketTypes).toContain('WebApplication');
+    expect(cricketTypes).toContain('HowTo');
+    expect(cricketTypes).toContain('BreadcrumbList');
+
     const guide = buildRouteJsonLd('how-to-play/index.html');
     const guideFaq = guide['@graph'].find((n) => n['@type'] === 'FAQPage');
     expect(guideFaq.mainEntity).toHaveLength(HOW_TO_PLAY_FAQS.length);
@@ -124,15 +133,18 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
 
     const llms = buildLlmsTxt();
     expect(llms).toContain('# Gaming Hub');
+    expect(llms).toContain('twelve quiet browser games (five in 3D)');
     expect(llms).toContain('https://games.rajchandra.me/games/snake-zen/');
     expect(llms).toContain('https://games.rajchandra.me/games/stack-tower-3d/');
     expect(llms).toContain('https://games.rajchandra.me/games/marble-tilt-3d/');
     expect(llms).toContain('https://games.rajchandra.me/games/cube-runner-3d/');
+    expect(llms).toContain('https://games.rajchandra.me/games/world-cricket-league/');
     expect(llms).toContain('https://games.rajchandra.me/llms-full.txt');
 
     const llmsFull = buildLlmsFullTxt();
     expect(llmsFull).toContain('# Gaming Hub — Full Game Rules, Controls & Reference');
     expect(llmsFull).toContain('### Snake Zen');
+    expect(llmsFull).toContain('### World Cricket League');
     expect(llmsFull).toContain('## Frequently Asked Questions');
     expect(llmsFull).toContain('What is Gaming Hub?');
 

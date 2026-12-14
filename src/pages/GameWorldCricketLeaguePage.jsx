@@ -1,0 +1,1891 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ArrowUpRight,
+  Award,
+  ChevronRight,
+  Flame,
+  Gauge,
+  Play,
+  RotateCcw,
+  SlidersHorizontal,
+  Target,
+  Trophy,
+  X,
+} from 'lucide-react';
+import { AppShell } from '../components/AppShell.jsx';
+import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import { GamePlayArena } from '../components/GamePlayArena.jsx';
+import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
+import { useAuth } from '../hooks/useAuth.js';
+import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
+import { useTheme } from '../hooks/useTheme.js';
+import {
+  WorldCricketLeague3DScene,
+  isWebGLAvailable,
+} from '../scene/WorldCricketLeague3DScene.js';
+import { unlockActionAds } from '../services/adsManager.js';
+import {
+  trackGameCompleted,
+  trackGameStarted,
+  trackLevelUp,
+} from '../services/analytics.js';
+import { playCricketEventAudio } from '../services/games/worldCricketAudio.js';
+import {
+  BATTER_CREASE_Z,
+  BATTER_STUMPS_Z,
+  BAT_CONTACT_Z,
+  BOUNDARY_RADIUS_M,
+  BOWLER_CREASE_Z,
+  BOWLER_STUMPS_Z,
+  INNER_CIRCLE_RADIUS_M,
+  WCL_LEAGUE_STAGES,
+  WCL_MODES,
+  WCL_TEAMS,
+  advanceLeagueStage,
+  createCricketMatchState,
+  getCricketMode,
+  setAimDirection,
+  setShotMode,
+  stepCricketSimulation,
+  triggerBatSwing,
+} from '../services/games/worldCricketLeagueEngine.js';
+import { requestInterRunBreak } from '../services/h5Ads.js';
+import { playClickSound } from '../services/sound.js';
+import {
+  readStudyBreakProfile,
+  recordGameResult,
+} from '../services/studyBreakProfile.js';
+
+export const BEST_SCORE_STORAGE_KEY = 'sb_world_cricket_league_best';
+const FALLBACK_WIDTH = 560;
+const FALLBACK_HEIGHT = 380;
+const SWIPE_TRIGGER_PX = 28;
+const SWIPE_RELEASE_MIN_PX = 16;
+
+function readInitialBestScore() {
+  let localBest = 0;
+  try {
+    localBest = Number(window.localStorage?.getItem(BEST_SCORE_STORAGE_KEY) || 0) || 0;
+  } catch {
+    localBest = 0;
+  }
+  let profileBest = 0;
+  try {
+    const profile = readStudyBreakProfile?.();
+    const raw = profile?.bestScores?.['world-cricket-league'];
+    profileBest = typeof raw === 'number' ? raw : Number(raw?.score || 0) || 0;
+  } catch {
+    profileBest = 0;
+  }
+  return Math.max(localBest, profileBest);
+}
+
+function persistBestScore(val) {
+  try {
+    window.localStorage?.setItem(BEST_SCORE_STORAGE_KEY, String(val));
+  } catch {
+    // Ignore storage issues
+  }
+}
+
+function nextMatchSeed() {
+  return (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
+}
+
+function getPointerCoords(e) {
+  const touch = e?.changedTouches?.[0] || e?.touches?.[0];
+  const x = touch ? touch.clientX : e?.clientX;
+  const y = touch ? touch.clientY : e?.clientY;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  return { x, y };
+}
+
+/**
+ * Maps a pointer swipe delta (dx, dy) on the stage to cricket shot directionDeg in [-75, +75].
+ * Left = negative (Leg side), Up = 0 (Straight), Right = positive (Off side).
+ */
+export function computeSwipeDirectionDeg(dx, dy) {
+  const safeDx = Number(dx) || 0;
+  const safeDy = Number(dy) || 0;
+  const forward = safeDy < 0 ? -safeDy : Math.max(10, Math.abs(safeDx) * 0.25);
+  const deg = (Math.atan2(safeDx, forward) * 180) / Math.PI;
+  return Math.round(Math.max(-75, Math.min(75, deg)));
+}
+
+/**
+ * Formats a concise TV broadcast shot callout with zero exclamation marks.
+ */
+export function formatShotCallout(lastShot, milestoneRuns = null) {
+  if (!lastShot) {
+    if (milestoneRuns) {
+      return {
+        tone: 'milestone',
+        headline:
+          milestoneRuns === 100
+            ? 'Century · 100 Runs'
+            : milestoneRuns === 50
+              ? 'Half-Century · 50 Runs'
+              : `Milestone · ${milestoneRuns} Runs`,
+      };
+    }
+    return null;
+  }
+
+  if (lastShot.isWicket) {
+    if (lastShot.dismissalType === 'bowled') {
+      return { tone: 'wicket', headline: 'Bowled · Timber' };
+    }
+    if (lastShot.dismissalType === 'lbw') {
+      return { tone: 'wicket', headline: 'LBW · Trapped in front' };
+    }
+    const caughtDetail = lastShot.caughtBy
+      ? /^Deep|Long-/i.test(lastShot.caughtBy)
+        ? 'Caught in the deep'
+        : `Caught · ${lastShot.caughtBy}`
+      : 'Caught in the deep';
+    return { tone: 'wicket', headline: caughtDetail };
+  }
+
+  const timingLabel =
+    lastShot.timingGrade === 'perfect'
+      ? 'Perfect'
+      : lastShot.timingGrade === 'good'
+        ? 'Good'
+        : lastShot.timingGrade === 'early'
+          ? 'Early'
+          : lastShot.timingGrade === 'late'
+            ? 'Late'
+            : '';
+
+  if (lastShot.isSix) {
+    const parts = [lastShot.shotName, `${lastShot.distanceM}m`, 'Six'];
+    if (timingLabel) parts.push(timingLabel);
+    return { tone: 'six', headline: parts.join(' · ') };
+  }
+
+  if (lastShot.isBoundary4) {
+    const parts = [lastShot.shotName, `${lastShot.distanceM}m`, 'Four'];
+    if (timingLabel) parts.push(timingLabel);
+    return { tone: 'four', headline: parts.join(' · ') };
+  }
+
+  if (lastShot.runs > 0) {
+    const runText = lastShot.runs === 1 ? '1 run' : `${lastShot.runs} runs`;
+    const parts = [lastShot.shotName, `${lastShot.distanceM}m`, runText];
+    if (timingLabel) parts.push(timingLabel);
+    return { tone: 'runs', headline: parts.join(' · ') };
+  }
+
+  return {
+    tone: 'dot',
+    headline: `${lastShot.shotName || 'Dot ball'} · Dot ball`,
+  };
+}
+
+/**
+ * Projects stadium world coordinates (meters, +x = off, +z = batter) onto 2D broadcast canvas.
+ */
+export function projectCricket2D(worldX, worldZ, width = FALLBACK_WIDTH, height = FALLBACK_HEIGHT) {
+  const cx = width / 2;
+  const cy = height / 2;
+  const rx = width * 0.44;
+  const ry = height * 0.44;
+  const nx = (Number(worldX) || 0) / BOUNDARY_RADIUS_M;
+  const nz = (Number(worldZ) || 0) / BOUNDARY_RADIUS_M;
+  return {
+    x: cx + nx * rx,
+    y: cy + nz * ry,
+    rx,
+    ry,
+  };
+}
+
+function getBounceColor2D(length) {
+  switch (length) {
+    case 'yorker':
+      return '#D4A024';
+    case 'full':
+      return '#2E8B57';
+    case 'short':
+      return '#C85A32';
+    case 'good':
+    default:
+      return '#C98A2E';
+  }
+}
+
+/**
+ * Renders the playable 2D Canvas broadcast pitch view when WebGL is unavailable.
+ */
+export function draw2DCricketBroadcast(canvas, sim, isDark = false, swipeVisual = null) {
+  const ctx = canvas?.getContext?.('2d');
+  if (!ctx || !sim) return;
+
+  const w = canvas.width || FALLBACK_WIDTH;
+  const h = canvas.height || FALLBACK_HEIGHT;
+  const cx = w / 2;
+  const cy = h / 2;
+  const rx = w * 0.44;
+  const ry = h * 0.44;
+
+  // Stadium apron / surrounding stands backdrop
+  ctx.fillStyle = isDark ? '#111827' : '#E7E2D6';
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle dark-mode corner floodlight glows
+  if (isDark && typeof ctx.createRadialGradient === 'function') {
+    const corners = [
+      [w * 0.08, h * 0.1],
+      [w * 0.92, h * 0.1],
+      [w * 0.08, h * 0.9],
+      [w * 0.92, h * 0.9],
+    ];
+    for (const [fx, fy] of corners) {
+      const grad = ctx.createRadialGradient(fx, fy, 2, fx, fy, 74);
+      grad.addColorStop(0, 'rgba(226, 240, 255, 0.28)');
+      grad.addColorStop(1, 'rgba(226, 240, 255, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(fx, fy, 74, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Outer stadium bowl ring
+  ctx.fillStyle = isDark ? '#1E293B' : '#D4CCBC';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx + 14, ry + 11, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Oval grass outfield base
+  ctx.fillStyle = isDark ? '#144226' : '#2D7A43';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx + 4, ry + 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Alternating concentric mowed turf stripes
+  const stripeRings = [0.86, 0.68, 0.5, 0.34];
+  stripeRings.forEach((factor, idx) => {
+    ctx.fillStyle =
+      idx % 2 === 0
+        ? isDark
+          ? 'rgba(34, 102, 58, 0.45)'
+          : 'rgba(58, 148, 82, 0.45)'
+        : isDark
+          ? 'rgba(15, 58, 32, 0.42)'
+          : 'rgba(36, 110, 58, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx * factor, ry * factor, 0, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // White boundary rope
+  ctx.strokeStyle = isDark ? 'rgba(241, 245, 249, 0.85)' : 'rgba(255, 255, 255, 0.92)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 30-yard inner fielding circle (dashed)
+  const innerFactor = INNER_CIRCLE_RADIUS_M / BOUNDARY_RADIUS_M;
+  ctx.save?.();
+  ctx.setLineDash?.([5, 4]);
+  ctx.strokeStyle = isDark ? 'rgba(226, 232, 240, 0.42)' : 'rgba(255, 255, 255, 0.55)';
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx * innerFactor, ry * innerFactor, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore?.();
+
+  // 22-yard rolled clay turf pitch (slightly widened for crisp broadcast visibility)
+  const pitchTop = projectCricket2D(0, BOWLER_STUMPS_Z - 1.4, w, h);
+  const pitchBot = projectCricket2D(0, BATTER_STUMPS_Z + 1.4, w, h);
+  const pitchW = 24;
+  ctx.fillStyle = isDark ? '#9E8C6E' : '#D9C39A';
+  ctx.strokeStyle = isDark ? '#786A53' : '#BFA476';
+  ctx.lineWidth = 1;
+  ctx.fillRect(cx - pitchW / 2, pitchTop.y, pitchW, pitchBot.y - pitchTop.y);
+  ctx.strokeRect(cx - pitchW / 2, pitchTop.y, pitchW, pitchBot.y - pitchTop.y);
+
+  // Popping creases
+  const bowlerCreaseY = projectCricket2D(0, BOWLER_CREASE_Z, w, h).y;
+  const batterCreaseY = projectCricket2D(0, BATTER_CREASE_Z, w, h).y;
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(cx - pitchW * 0.46, bowlerCreaseY);
+  ctx.lineTo(cx + pitchW * 0.46, bowlerCreaseY);
+  ctx.moveTo(cx - pitchW * 0.46, batterCreaseY);
+  ctx.lineTo(cx + pitchW * 0.46, batterCreaseY);
+  ctx.stroke();
+
+  // Subtle pitch bounce ring marker during runup/flight
+  if (sim.delivery?.pitchSpot && (sim.phase === 'ready' || sim.phase === 'runup' || sim.phase === 'flight')) {
+    const spot = sim.delivery.pitchSpot;
+    const spotPx = projectCricket2D(spot.x * 5, spot.z, w, h);
+    ctx.strokeStyle = getBounceColor2D(spot.length);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(spotPx.x, spotPx.y, 5.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = getBounceColor2D(spot.length);
+    ctx.beginPath();
+    ctx.arc(spotPx.x, spotPx.y, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Stumps (both ends; LED Zing crimson flash when bowled)
+  const bowlerStumps = projectCricket2D(0, BOWLER_STUMPS_Z, w, h);
+  const batterStumps = projectCricket2D(0, BATTER_STUMPS_Z, w, h);
+  const isBowled = sim.phase === 'bowled' || Boolean(sim.stumpDebris?.some((d) => d.hit));
+
+  for (const offset of [-4, 0, 4]) {
+    ctx.fillStyle = isDark ? '#E7D6B8' : '#F3E5CA';
+    ctx.fillRect(bowlerStumps.x + offset - 1, bowlerStumps.y - 2, 2, 4);
+
+    ctx.fillStyle = isBowled ? '#EF4444' : isDark ? '#38BDF8' : '#F3E5CA';
+    const scatter = isBowled ? offset * 1.4 : 0;
+    ctx.fillRect(batterStumps.x + offset + scatter - 1, batterStumps.y - 2, 2.2, 4.5);
+  }
+
+  // Hawk-Eye delivery trail
+  if (Array.isArray(sim.hawkEyeDelivery) && sim.hawkEyeDelivery.length > 1) {
+    ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.55)' : 'rgba(180, 35, 45, 0.45)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    sim.hawkEyeDelivery.forEach((pt, idx) => {
+      const p = projectCricket2D(pt.x * 5, pt.z, w, h);
+      if (idx === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+    ctx.stroke();
+  }
+
+  // Hawk-Eye shot trail
+  if (Array.isArray(sim.hawkEyeShot) && sim.hawkEyeShot.length > 1) {
+    const isSixTrail = Boolean(sim.lastShot?.isSix || (sim.ball && !sim.ball.hasBouncedInPlay && sim.ball.y > 2.5));
+    const isFourTrail = Boolean(sim.lastShot?.isBoundary4);
+    ctx.strokeStyle = isSixTrail
+      ? '#F59E0B'
+      : isFourTrail
+        ? '#34D399'
+        : isDark
+          ? '#60A5FA'
+          : '#0EA5E9';
+    ctx.lineWidth = isSixTrail ? 3 : 2.2;
+    ctx.beginPath();
+    sim.hawkEyeShot.forEach((pt, idx) => {
+      const p = projectCricket2D(pt.x, pt.z, w, h);
+      if (idx === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+    ctx.stroke();
+  }
+
+  // 9 Fielders around oval in opponent team primary color
+  const oppPrimary = sim.opponentTeam?.primaryHex || '#1C3B7A';
+  const oppAccent = sim.opponentTeam?.accentHex || '#E5B82E';
+  for (const f of sim.fielders || []) {
+    const fp = projectCricket2D(f.x, f.z, w, h);
+    if (f.isChasing) {
+      ctx.strokeStyle = oppAccent;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(fp.x, fp.y, 7.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = oppPrimary;
+    ctx.beginPath();
+    ctx.arc(fp.x, fp.y, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  // Bowler marker running in
+  if (sim.bowler) {
+    const bp = projectCricket2D(sim.bowler.x * 4, sim.bowler.z, w, h);
+    ctx.fillStyle = oppPrimary;
+    ctx.beginPath();
+    ctx.arc(bp.x, bp.y, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = oppAccent;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  // Batter aim direction indicator + willow bat swing arc at contact crease
+  const batOrigin = projectCricket2D(0, BAT_CONTACT_Z, w, h);
+  const aimRad = ((sim.aimDirectionDeg || 0) * Math.PI) / 180;
+  const aimLen = sim.shotLoft ? 42 : 30;
+  ctx.strokeStyle = sim.shotLoft
+    ? 'rgba(245, 158, 11, 0.72)'
+    : isDark
+      ? 'rgba(167, 243, 208, 0.62)'
+      : 'rgba(21, 128, 61, 0.65)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(batOrigin.x, batOrigin.y);
+  ctx.lineTo(
+    batOrigin.x + Math.sin(aimRad) * aimLen,
+    batOrigin.y - Math.cos(aimRad) * aimLen
+  );
+  ctx.stroke();
+
+  // Animated willow bat blade arc
+  const swingProg = sim.bat?.isSwinging ? sim.bat.swingProgress || 0 : 0;
+  const batAngle =
+    ((sim.bat?.swingDirectionDeg ?? sim.aimDirectionDeg ?? 0) * Math.PI) / 180 +
+    (swingProg > 0 ? (swingProg - 0.5) * 1.35 : 0);
+  const bladeLen = 13;
+  ctx.strokeStyle = '#E6C792';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(batOrigin.x, batOrigin.y + 2);
+  ctx.lineTo(
+    batOrigin.x + Math.sin(batAngle) * bladeLen,
+    batOrigin.y - Math.cos(batAngle) * bladeLen
+  );
+  ctx.stroke();
+
+  // Player batter dot
+  ctx.fillStyle = sim.playerTeam?.primaryHex || '#1B5FD1';
+  ctx.beginPath();
+  ctx.arc(batOrigin.x - 4, batOrigin.y + 3, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = sim.playerTeam?.accentHex || '#F58220';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Animated stitched leather ball + height-scaled shadow
+  if (sim.ball?.visible) {
+    const scaleX = sim.phase === 'flight' ? sim.ball.x * 5 : sim.ball.x;
+    const bp = projectCricket2D(scaleX, sim.ball.z, w, h);
+    const heightPx = Math.min(26, Math.max(0, (sim.ball.y || 0) * 1.4));
+    const ballR = Math.min(7, 3.6 + (sim.ball.y || 0) * 0.14);
+
+    // Shadow on grass
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(bp.x + 2, bp.y + 2, ballR * 0.9, ballR * 0.55, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Red cherry (Light) or glossy white Kookaburra (Dark)
+    ctx.fillStyle = isDark ? '#F8FAFC' : '#9B1C1C';
+    ctx.beginPath();
+    ctx.arc(bp.x, bp.y - heightPx, ballR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = isDark ? '#64748B' : '#F8FAFC';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  // Active swipe indicator arrow on 2D canvas
+  if (swipeVisual && swipeVisual.active) {
+    const sRad = (swipeVisual.directionDeg * Math.PI) / 180;
+    ctx.strokeStyle = isDark ? '#38BDF8' : '#0F766E';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(batOrigin.x, batOrigin.y);
+    ctx.lineTo(batOrigin.x + Math.sin(sRad) * 52, batOrigin.y - Math.cos(sRad) * 52);
+    ctx.stroke();
+  }
+}
+
+function getTokenBadgeClass(token) {
+  if (token === '6') {
+    return 'bg-emerald-600 text-white border-emerald-600';
+  }
+  if (token === '4') {
+    return 'bg-sky-600 text-white border-sky-600';
+  }
+  if (token === 'W') {
+    return 'bg-rose-600 text-white border-rose-600';
+  }
+  if (token === '•') {
+    return 'bg-paper-surface/90 dark:bg-graphite-surface/90 text-paper-muted dark:text-graphite-muted border-paper-border dark:border-graphite-border';
+  }
+  return 'bg-paper-card/90 dark:bg-graphite-card/90 text-paper-ink dark:text-graphite-ink border-paper-border dark:border-graphite-border';
+}
+
+export function GameWorldCricketLeaguePage({
+  initialMode = 'blitz',
+  initialTeamId = 'ind',
+  initialStageIndex = 0,
+  initialState = null,
+  force2DFallback = false,
+  forceWebGL = false,
+  sceneFactory = null,
+} = {}) {
+  const auth = useAuth();
+  const { isDark } = useTheme();
+  const {
+    isFullscreen,
+    enterFullscreen,
+    exitFullscreen,
+    resetExitPreference,
+  } = useGameFullscreen(false);
+
+  const [webglSupported, setWebglSupported] = useState(() =>
+    force2DFallback ? false : forceWebGL ? true : isWebGLAvailable()
+  );
+  const [simState, setSimState] = useState(
+    () =>
+      initialState ||
+      createCricketMatchState({
+        mode: initialMode,
+        teamId: initialTeamId,
+        stageIndex: initialStageIndex,
+        seed: 2026,
+      })
+  );
+  const [hasStarted, setHasStarted] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [bestScore, setBestScore] = useState(() => readInitialBestScore());
+  const [isNewBest, setIsNewBest] = useState(false);
+  const [burstTick, setBurstTick] = useState(0);
+  const [burstVariant, setBurstVariant] = useState('win');
+  const [shotCallout, setShotCallout] = useState(null);
+  const [swipeFeedback, setSwipeFeedback] = useState(null);
+
+  const webglHostRef = useRef(null);
+  const canvas2DRef = useRef(null);
+  const sceneRef = useRef(null);
+  const simRef = useRef(simState);
+  simRef.current = simState;
+  const hasStartedRef = useRef(hasStarted);
+  hasStartedRef.current = hasStarted;
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
+  const setupOpenRef = useRef(setupOpen);
+  setupOpenRef.current = setupOpen;
+  const isFullscreenRef = useRef(isFullscreen);
+  isFullscreenRef.current = isFullscreen;
+  const isDarkRef = useRef(isDark);
+  isDarkRef.current = isDark;
+  const bestScoreRef = useRef(bestScore);
+  bestScoreRef.current = bestScore;
+
+  const startedAtRef = useRef(Date.now());
+  const runRecordedKeyRef = useRef('');
+  const rafRef = useRef(null);
+  const lastFrameTsRef = useRef(typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const swipeStartRef = useRef(null);
+  const swipeVisualRef = useRef(null);
+  const shiftHeldLoftRef = useRef(null);
+
+  // Mount Three.js 3D stadium scene when WebGL is supported
+  useEffect(() => {
+    if (!webglSupported || !webglHostRef.current) return undefined;
+    try {
+      const curr = simRef.current;
+      const options = {
+        isDark: isDarkRef.current,
+        playerTeam: curr.playerTeam,
+        opponentTeam: curr.opponentTeam,
+      };
+      const scene = sceneFactory
+        ? sceneFactory(webglHostRef.current, options)
+        : new WorldCricketLeague3DScene(webglHostRef.current, options);
+      sceneRef.current = scene;
+      scene.syncState?.(curr);
+      scene.setPaused?.(!isFullscreenRef.current || isPausedRef.current || setupOpenRef.current);
+      return () => {
+        scene.dispose?.();
+        if (sceneRef.current === scene) {
+          sceneRef.current = null;
+        }
+      };
+    } catch {
+      setWebglSupported(false);
+      return undefined;
+    }
+  }, [sceneFactory, webglSupported]);
+
+  // Sync theme to 3D scene and 2D fallback
+  useEffect(() => {
+    sceneRef.current?.setTheme?.(isDark);
+    if (!webglSupported && canvas2DRef.current) {
+      draw2DCricketBroadcast(canvas2DRef.current, simRef.current, isDark, swipeVisualRef.current);
+    }
+  }, [isDark, webglSupported]);
+
+  // Sync teams to 3D scene when player or opponent changes
+  useEffect(() => {
+    sceneRef.current?.setTeams?.({
+      playerTeam: simState.playerTeam,
+      opponentTeam: simState.opponentTeam,
+    });
+  }, [simState.playerTeam, simState.opponentTeam]);
+
+  // Sync pause & resize when fullscreen / pause / setup drawer changes
+  useEffect(() => {
+    const pausedScene = !isFullscreen || isPaused || setupOpen;
+    sceneRef.current?.setPaused?.(pausedScene);
+    if (isFullscreen) {
+      sceneRef.current?.resize?.();
+    }
+    if (!webglSupported && canvas2DRef.current) {
+      draw2DCricketBroadcast(canvas2DRef.current, simRef.current, isDark, swipeVisualRef.current);
+    }
+  }, [isDark, isFullscreen, isPaused, setupOpen, webglSupported]);
+
+  const recordOutcomeIfNeeded = useCallback((endedState, outcomeKind) => {
+    const key = `${endedState.mode}:${endedState.stageIndex}:${endedState.ballsBowled}:${endedState.score}:${outcomeKind}`;
+    if (runRecordedKeyRef.current === key) return;
+    runRecordedKeyRef.current = key;
+
+    const finalScore = Math.max(0, Math.round(Number(endedState.score) || 0));
+    const durationSec = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
+    const beatLocal = finalScore > 0 && finalScore > bestScoreRef.current;
+
+    if (beatLocal) {
+      bestScoreRef.current = finalScore;
+      setBestScore(finalScore);
+      persistBestScore(finalScore);
+    }
+
+    const isStageWin = outcomeKind === 'stage_won';
+    const xpEarned = isStageWin ? 25 : finalScore > 0 ? 15 : 5;
+
+    const rec = recordGameResult({
+      gameId: 'world-cricket-league',
+      score: finalScore,
+      label: `${finalScore} runs`,
+      xpEarned,
+    });
+
+    const wonNewBest = Boolean(rec?.isNewBest || beatLocal);
+    if (wonNewBest) {
+      const nextBest = Math.max(bestScoreRef.current, finalScore);
+      bestScoreRef.current = nextBest;
+      setBestScore(nextBest);
+      persistBestScore(nextBest);
+      setIsNewBest(true);
+    }
+
+    if (isStageWin) {
+      setBurstVariant('win');
+      setBurstTick((t) => t + 1);
+      if (!rec?.leveledUp) {
+        trackLevelUp({
+          level: endedState.stageIndex + 2,
+          xp: rec?.profile?.xp || 0,
+          gameId: 'world-cricket-league',
+          dailyStreak: rec?.profile?.dailyStreak || 0,
+        });
+      }
+    } else if (wonNewBest) {
+      setBurstVariant('milestone');
+      setBurstTick((t) => t + 1);
+    }
+
+    unlockActionAds({
+      trigger: isStageWin ? 'world_cricket_stage_won' : 'world_cricket_innings_over',
+    });
+    requestInterRunBreak();
+
+    trackGameCompleted({
+      gameId: 'world-cricket-league',
+      mode: endedState.mode,
+      score: finalScore,
+      durationSec,
+      moves: endedState.ballsBowled,
+      level: endedState.mode === 'league' ? endedState.stageIndex + 1 : endedState.endlessTier,
+      won: isStageWin || (endedState.mode !== 'league' && endedState.runs >= 20),
+      isNewBest: wonNewBest,
+      extra: {
+        runs: endedState.runs,
+        wickets: endedState.wickets,
+        sixes: endedState.sixes,
+        fours: endedState.fours,
+        strike_rate: endedState.strikeRate,
+        longest_shot_m: endedState.highestShotM,
+        team: endedState.playerTeam?.id || 'ind',
+      },
+    });
+  }, []);
+
+  const resetMatch = useCallback(
+    ({
+      mode = simRef.current.mode,
+      teamId = simRef.current.playerTeam?.id || 'ind',
+      stageIndex = 0,
+      restart = false,
+      trackStart = false,
+    } = {}) => {
+      const fresh = createCricketMatchState({
+        mode,
+        teamId,
+        stageIndex,
+        seed: nextMatchSeed(),
+      });
+      simRef.current = fresh;
+      setSimState(fresh);
+      setIsNewBest(false);
+      setShotCallout(null);
+      setSwipeFeedback(null);
+      swipeStartRef.current = null;
+      swipeVisualRef.current = null;
+      shiftHeldLoftRef.current = null;
+      runRecordedKeyRef.current = '';
+      startedAtRef.current = Date.now();
+      lastFrameTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      sceneRef.current?.setTeams?.({
+        playerTeam: fresh.playerTeam,
+        opponentTeam: fresh.opponentTeam,
+      });
+      sceneRef.current?.syncState?.(fresh);
+      if (trackStart) {
+        trackGameStarted({
+          gameId: 'world-cricket-league',
+          mode: fresh.mode,
+          restart,
+        });
+      }
+      return fresh;
+    },
+    []
+  );
+
+  const handleStartFullscreen = useCallback(() => {
+    const firstStart = !hasStartedRef.current;
+    playClickSound();
+    setHasStarted(true);
+    setIsPaused(false);
+    setSetupOpen(false);
+    startedAtRef.current = Date.now();
+    lastFrameTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (firstStart) {
+      trackGameStarted({
+        gameId: 'world-cricket-league',
+        mode: simRef.current.mode,
+        restart: false,
+      });
+    }
+    enterFullscreen();
+  }, [enterFullscreen]);
+
+  const handleExitFullscreen = useCallback(() => {
+    if (hasStartedRef.current && simRef.current.status === 'playing') {
+      setIsPaused(true);
+    }
+    setSetupOpen(false);
+    swipeStartRef.current = null;
+    swipeVisualRef.current = null;
+    setSwipeFeedback(null);
+    shiftHeldLoftRef.current = null;
+    exitFullscreen();
+  }, [exitFullscreen]);
+
+  const handleResumeFullscreen = useCallback(() => {
+    playClickSound();
+    setHasStarted(true);
+    setIsPaused(false);
+    setSetupOpen(false);
+    lastFrameTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    enterFullscreen();
+  }, [enterFullscreen]);
+
+  const handleEndGame = useCallback(() => {
+    playClickSound();
+    resetMatch({
+      mode: simRef.current.mode,
+      teamId: simRef.current.playerTeam?.id || 'ind',
+      stageIndex: 0,
+      restart: false,
+      trackStart: false,
+    });
+    setHasStarted(false);
+    setIsPaused(false);
+    setSetupOpen(false);
+    exitFullscreen();
+  }, [exitFullscreen, resetMatch]);
+
+  const handleRestartMatch = useCallback(() => {
+    playClickSound();
+    resetExitPreference();
+    setHasStarted(true);
+    setIsPaused(false);
+    setSetupOpen(false);
+    resetMatch({
+      mode: simRef.current.mode,
+      teamId: simRef.current.playerTeam?.id || 'ind',
+      stageIndex: 0,
+      restart: true,
+      trackStart: true,
+    });
+    enterFullscreen();
+  }, [enterFullscreen, resetExitPreference, resetMatch]);
+
+  const handleNextLeagueStage = useCallback(() => {
+    playClickSound();
+    resetExitPreference();
+    const advanced = advanceLeagueStage(simRef.current);
+    simRef.current = advanced;
+    setSimState(advanced);
+    setIsNewBest(false);
+    setShotCallout(null);
+    setSetupOpen(false);
+    setHasStarted(true);
+    setIsPaused(false);
+    runRecordedKeyRef.current = '';
+    startedAtRef.current = Date.now();
+    lastFrameTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    sceneRef.current?.setTeams?.({
+      playerTeam: advanced.playerTeam,
+      opponentTeam: advanced.opponentTeam,
+    });
+    sceneRef.current?.syncState?.(advanced);
+    enterFullscreen();
+    trackGameStarted({
+      gameId: 'world-cricket-league',
+      mode: advanced.mode,
+      restart: false,
+    });
+  }, [enterFullscreen, resetExitPreference]);
+
+  const handleSelectMode = useCallback(
+    (nextMode) => {
+      playClickSound();
+      setHasStarted(true);
+      setIsPaused(false);
+      setSetupOpen(false);
+      resetMatch({
+        mode: nextMode,
+        teamId: simRef.current.playerTeam?.id || 'ind',
+        stageIndex: 0,
+        restart: true,
+        trackStart: true,
+      });
+    },
+    [resetMatch]
+  );
+
+  const handleSelectTeam = useCallback(
+    (nextTeamId) => {
+      playClickSound();
+      setHasStarted(true);
+      setIsPaused(false);
+      setSetupOpen(false);
+      resetMatch({
+        mode: simRef.current.mode,
+        teamId: nextTeamId,
+        stageIndex: 0,
+        restart: true,
+        trackStart: true,
+      });
+    },
+    [resetMatch]
+  );
+
+  const handleToggleSetup = useCallback(() => {
+    playClickSound();
+    setSetupOpen((prev) => !prev);
+  }, []);
+
+  const applyShotSwing = useCallback((directionDeg, loftOverride) => {
+    if (!isFullscreenRef.current || isPausedRef.current || setupOpenRef.current) return;
+    const curr = simRef.current;
+    if (curr.status !== 'playing') return;
+
+    const loft = loftOverride !== undefined ? Boolean(loftOverride) : curr.shotLoft;
+    const next = triggerBatSwing(curr, {
+      directionDeg,
+      loft,
+      timestamp: Date.now(),
+    });
+    simRef.current = next;
+    setSimState(next);
+    sceneRef.current?.syncState?.(next);
+  }, []);
+
+  const handleToggleLoft = useCallback((forcedValue) => {
+    if (!isFullscreenRef.current || isPausedRef.current) return;
+    const curr = simRef.current;
+    const nextLoft = typeof forcedValue === 'boolean' ? forcedValue : !curr.shotLoft;
+    const next = setShotMode(curr, nextLoft);
+    simRef.current = next;
+    setSimState(next);
+    sceneRef.current?.syncState?.(next);
+  }, []);
+
+  // Main 60fps simulation loop
+  useEffect(() => {
+    lastFrameTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    let active = true;
+
+    const tick = (nowTs) => {
+      if (!active) return;
+      const now = typeof nowTs === 'number' ? nowTs : Date.now();
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTsRef.current) / 1000));
+      lastFrameTsRef.current = now;
+
+      const curr = simRef.current;
+      if (
+        curr.status === 'playing' &&
+        isFullscreenRef.current &&
+        !isPausedRef.current &&
+        !setupOpenRef.current
+      ) {
+        const prevPhase = curr.phase;
+        const { state: nextState, events } = stepCricketSimulation(curr, dt);
+        simRef.current = nextState;
+
+        if (events.length > 0) {
+          playCricketEventAudio(events);
+
+          let milestoneHit = null;
+          for (const ev of events) {
+            if (ev.type === 'bat_sweet' || ev.type === 'bat_edge') {
+              const label =
+                ev.timingGrade === 'perfect'
+                  ? 'Perfect'
+                  : ev.timingGrade === 'good'
+                    ? 'Good'
+                    : ev.type === 'bat_edge'
+                      ? 'Edge'
+                      : '';
+              const parts = [ev.shotName || 'Shot'];
+              if (ev.exitSpeedKmh) parts.push(`${ev.exitSpeedKmh} km/h`);
+              if (label) parts.push(label);
+              setShotCallout({
+                tone: ev.type === 'bat_sweet' ? 'runs' : 'dot',
+                headline: parts.join(' · '),
+              });
+            } else if (ev.type === 'bat_miss') {
+              const missHeadline =
+                typeof ev.timingDeltaMs === 'number'
+                  ? ev.timingDeltaMs < 0
+                    ? 'Early swing · Missed'
+                    : 'Late swing · Missed'
+                  : 'Play and Miss';
+              setShotCallout({ tone: 'dot', headline: missHeadline });
+            } else if (ev.type === 'boundary_6') {
+              setBurstVariant('combo');
+              setBurstTick((t) => t + 1);
+            } else if (ev.type === 'milestone') {
+              milestoneHit = ev.milestone;
+              setBurstVariant('milestone');
+              setBurstTick((t) => t + 1);
+            }
+          }
+
+          if (nextState.lastShot && (nextState.phase === 'ball_result' || nextState.phase === 'bowled' || nextState.phase === 'lbw')) {
+            const formatted = formatShotCallout(nextState.lastShot, milestoneHit);
+            if (formatted) {
+              setShotCallout({
+                ...formatted,
+                milestone: milestoneHit,
+              });
+            }
+          } else if (milestoneHit) {
+            setShotCallout(formatShotCallout(null, milestoneHit));
+          }
+        }
+
+        if (prevPhase !== 'runup' && nextState.phase === 'runup') {
+          setShotCallout(null);
+        }
+
+        if (nextState.score > bestScoreRef.current) {
+          bestScoreRef.current = nextState.score;
+          setBestScore(nextState.score);
+          persistBestScore(nextState.score);
+        }
+
+        if (nextState.status === 'stage_won') {
+          recordOutcomeIfNeeded(nextState, 'stage_won');
+        } else if (nextState.status === 'innings_over') {
+          recordOutcomeIfNeeded(nextState, 'innings_over');
+        }
+
+        setSimState(nextState);
+        sceneRef.current?.syncState?.(nextState, events);
+      }
+
+      if (!webglSupported && canvas2DRef.current) {
+        draw2DCricketBroadcast(
+          canvas2DRef.current,
+          simRef.current,
+          isDarkRef.current,
+          swipeVisualRef.current
+        );
+      }
+
+      rafRef.current = requestAnimationFrame(tick);
+    };
+
+    if (!webglSupported && canvas2DRef.current) {
+      draw2DCricketBroadcast(canvas2DRef.current, simRef.current, isDark, swipeVisualRef.current);
+    }
+    rafRef.current = requestAnimationFrame(tick);
+
+    return () => {
+      active = false;
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [isDark, recordOutcomeIfNeeded, webglSupported]);
+
+  // Desktop keyboard batting controls (ignored outside fullscreen or when paused/setup open)
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (!isFullscreenRef.current || isPausedRef.current || setupOpenRef.current) return;
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (document.querySelector('[role="dialog"], dialog[open]')) return;
+
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+        e.preventDefault();
+        applyShotSwing(-42);
+      } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+        e.preventDefault();
+        applyShotSwing(0);
+      } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        e.preventDefault();
+        applyShotSwing(42);
+      } else if (e.key === 'Enter') {
+        if (tag === 'BUTTON' || tag === 'A') return;
+        e.preventDefault();
+        applyShotSwing(0);
+      } else if (e.key === ' ' || e.code === 'Space') {
+        if (tag === 'BUTTON' || tag === 'A') return;
+        e.preventDefault();
+        shiftHeldLoftRef.current = null;
+        handleToggleLoft();
+      } else if (e.key === 'Shift' && !e.repeat) {
+        if (shiftHeldLoftRef.current === null) {
+          shiftHeldLoftRef.current = simRef.current.shotLoft;
+          if (!simRef.current.shotLoft) {
+            handleToggleLoft(true);
+          }
+        }
+      } else if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        handleRestartMatch();
+      }
+    };
+
+    const onKeyUp = (e) => {
+      if (e.key === 'Shift' && shiftHeldLoftRef.current !== null) {
+        const restoreLoft = shiftHeldLoftRef.current;
+        shiftHeldLoftRef.current = null;
+        if (isFullscreenRef.current && simRef.current.shotLoft !== restoreLoft) {
+          handleToggleLoft(restoreLoft);
+        }
+      }
+    };
+
+    const onBlur = () => {
+      swipeStartRef.current = null;
+      swipeVisualRef.current = null;
+      setSwipeFeedback(null);
+      shiftHeldLoftRef.current = null;
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [applyShotSwing, handleRestartMatch, handleToggleLoft]);
+
+  // Direct canvas directional swipe (mobile touch & desktop mouse drag)
+  const handleStagePointerDown = (e) => {
+    if (!isFullscreenRef.current || isPausedRef.current || setupOpenRef.current) return;
+    if (simRef.current.status !== 'playing') return;
+    const pt = getPointerCoords(e);
+    if (!pt) return;
+    swipeStartRef.current = {
+      x: pt.x,
+      y: pt.y,
+      swung: false,
+      directionDeg: simRef.current.aimDirectionDeg || 0,
+    };
+  };
+
+  const handleStagePointerMove = (e) => {
+    const start = swipeStartRef.current;
+    if (!start || !isFullscreenRef.current || isPausedRef.current || setupOpenRef.current) return;
+    const pt = getPointerCoords(e);
+    if (!pt) return;
+    const dx = pt.x - start.x;
+    const dy = pt.y - start.y;
+    const dist = Math.hypot(dx, dy);
+    if (!Number.isFinite(dist) || dist < 10) return;
+
+    const dirDeg = computeSwipeDirectionDeg(dx, dy);
+    start.directionDeg = dirDeg;
+    const visual = { active: true, directionDeg: dirDeg };
+    swipeVisualRef.current = visual;
+    setSwipeFeedback(visual);
+
+    const curr = simRef.current;
+    if (!start.swung && curr.phase === 'flight' && !curr.bat.hasSwungThisBall && dist >= SWIPE_TRIGGER_PX) {
+      start.swung = true;
+      applyShotSwing(dirDeg);
+    } else if (!start.swung) {
+      const aimed = setAimDirection(curr, dirDeg);
+      simRef.current = aimed;
+      setSimState(aimed);
+      sceneRef.current?.syncState?.(aimed);
+    }
+  };
+
+  const handleStagePointerUp = (e) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    swipeVisualRef.current = null;
+    setSwipeFeedback(null);
+
+    if (!start || !isFullscreenRef.current || isPausedRef.current || setupOpenRef.current) return;
+    if (start.swung || simRef.current.status !== 'playing') return;
+
+    const pt = getPointerCoords(e);
+    const dx = (pt ? pt.x : start.x) - start.x;
+    const dy = (pt ? pt.y : start.y) - start.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (Number.isFinite(dist) && dist >= SWIPE_RELEASE_MIN_PX) {
+      const dirDeg = computeSwipeDirectionDeg(dx, dy);
+      applyShotSwing(dirDeg);
+    } else if (simRef.current.phase === 'flight' && !simRef.current.bat.hasSwungThisBall) {
+      applyShotSwing(simRef.current.aimDirectionDeg || 0);
+    }
+  };
+
+  const handleStagePointerCancel = () => {
+    swipeStartRef.current = null;
+    swipeVisualRef.current = null;
+    setSwipeFeedback(null);
+  };
+
+  const modeCfg = getCricketMode(simState.mode);
+  const currentOverSlots = useMemo(() => {
+    const tokens = Array.isArray(simState.currentOver) ? simState.currentOver.slice(-6) : [];
+    return Array.from({ length: 6 }, (_, i) => tokens[i] ?? null);
+  }, [simState.currentOver]);
+
+  const isFinalLeagueStage =
+    simState.mode === 'league' && simState.stageIndex >= WCL_LEAGUE_STAGES.length - 1;
+  const isMatchEnded = simState.status === 'innings_over' || simState.status === 'stage_won';
+  const targetLabel =
+    simState.targetRuns !== null
+      ? `Need ${simState.runsNeeded} off ${simState.ballsRemaining}`
+      : null;
+
+  const arenaMetrics = useMemo(
+    () => [
+      {
+        label: 'Runs',
+        value: `${simState.runs}/${simState.wickets}`,
+        accent: true,
+      },
+      simState.targetRuns !== null
+        ? {
+            label: 'Need',
+            value: `${simState.runsNeeded} (${simState.ballsRemaining}b)`,
+          }
+        : {
+            label: 'Overs',
+            value: simState.maxBalls
+              ? `${simState.oversText}/${simState.maxBalls / 6}`
+              : simState.oversText,
+          },
+    ],
+    [
+      simState.ballsRemaining,
+      simState.maxBalls,
+      simState.oversText,
+      simState.runs,
+      simState.runsNeeded,
+      simState.targetRuns,
+      simState.wickets,
+    ]
+  );
+
+  const calloutClass =
+    shotCallout?.tone === 'six'
+      ? 'border-amber-500/60 bg-amber-500/90 text-slate-950'
+      : shotCallout?.tone === 'four'
+        ? 'border-emerald-600/60 bg-emerald-600/90 text-white'
+        : shotCallout?.tone === 'wicket'
+          ? 'border-rose-600/60 bg-rose-600/95 text-white'
+          : shotCallout?.tone === 'milestone'
+            ? 'border-amber-500/60 bg-paper-card/95 dark:bg-graphite-card/95 text-amber-700 dark:text-amber-300'
+            : 'border-paper-border/85 dark:border-graphite-border/85 bg-paper-card/90 dark:bg-graphite-card/90 text-paper-ink dark:text-graphite-ink';
+
+  return (
+    <AppShell
+      routeKey="game-world-cricket-league"
+      contentGroup="study_break_world_cricket_league"
+      gameId="world-cricket-league"
+      auth={auth}
+      showVaultRail={false}
+      localSessionStats={{
+        score: Math.max(bestScore, simState.score),
+        streak: simState.bestBoundaryStreak || simState.streakBoundaries,
+      }}
+    >
+      <div className="space-y-4">
+        <section className="relative overflow-hidden rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
+          <CelebrationBurst trigger={burstTick} variant={burstVariant} />
+
+          {/* Clean Editorial Header (zero outside-stage action buttons) */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-paper-border dark:border-graphite-border">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#15803D]/15 text-[#15803D] dark:text-[#52B788]">
+                <Trophy className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h1 className="font-display text-lg sm:text-xl font-medium tracking-tight text-balance text-paper-ink dark:text-graphite-ink">
+                  World Cricket League
+                </h1>
+                <p
+                  data-testid="cricket-matchup-subtitle"
+                  className="text-xs text-pretty text-paper-muted dark:text-graphite-muted"
+                >
+                  {modeCfg.label} · {simState.playerTeam.code} vs {simState.opponentTeam.code} — face express pace, swing, and spin
+                </p>
+              </div>
+            </div>
+
+            <div
+              data-testid="cricket-best-hud"
+              className="inline-flex self-start sm:self-auto min-h-[34px] items-center gap-1.5 rounded-xl border border-[#15803D]/35 bg-[#15803D]/10 px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-[#15803D] dark:text-[#52B788]"
+            >
+              <Award className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Best {bestScore > 0 ? `${bestScore} runs` : '—'}</span>
+            </div>
+          </div>
+
+          {/* 4-Tile Scoreboard Summary Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
+              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
+                Runs
+              </div>
+              <div
+                data-testid="cricket-runs-hud"
+                className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink"
+              >
+                {simState.runs}/{simState.wickets}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
+              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
+                Overs
+              </div>
+              <div
+                data-testid="cricket-overs-hud"
+                className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink"
+              >
+                {simState.maxBalls
+                  ? `${simState.oversText} / ${simState.maxBalls / 6}.0`
+                  : simState.oversText}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
+              <div className="flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
+                <Gauge className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>Strike Rate</span>
+              </div>
+              <div
+                data-testid="cricket-sr-hud"
+                className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink"
+              >
+                {simState.strikeRate.toFixed(1)}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
+              <div className="flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
+                <Flame className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                <span>4s / 6s</span>
+              </div>
+              <div
+                data-testid="cricket-boundaries-hud"
+                className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink"
+              >
+                {simState.fours} / {simState.sixes}
+              </div>
+            </div>
+          </div>
+
+          {/* Fullscreen-Only Cricket Arena */}
+          <GamePlayArena
+            active={isFullscreen}
+            requireFullscreen={true}
+            paused={isPaused && simState.status === 'playing'}
+            ended={isMatchEnded}
+            overlayControls={true}
+            musicMood="arcade"
+            musicPlaying={isFullscreen && !isPaused && !setupOpen && simState.status === 'playing'}
+            title="World Cricket League"
+            metrics={arenaMetrics}
+            headerActions={
+              <button
+                type="button"
+                data-testid="cricket-setup-btn"
+                aria-expanded={setupOpen}
+                aria-label="Open match mode and team selector"
+                onClick={handleToggleSetup}
+                className="sb-touch-hit shrink-0 inline-flex h-8 items-center gap-1 md:gap-1.5 whitespace-nowrap rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 md:bg-paper-card md:dark:bg-graphite-card backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none px-2 md:px-2.5 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:opacity-90"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="font-mono text-[11px] tabular-nums">
+                  {simState.playerTeam.code} · {modeCfg.shortLabel}
+                </span>
+              </button>
+            }
+            onStartFullscreen={handleStartFullscreen}
+            onResume={handleResumeFullscreen}
+            onEndGame={handleEndGame}
+            onExit={handleExitFullscreen}
+            stageClassName={isFullscreen ? 'w-full h-full' : ''}
+            controls={
+              <div className="flex flex-col items-center gap-1.5 w-full">
+                <div
+                  role="group"
+                  aria-label="Batting direction and shot elevation controls"
+                  className={`pointer-events-auto mx-auto flex w-full max-w-[460px] items-center justify-center gap-1.5 sm:gap-2 rounded-2xl border border-paper-border/80 dark:border-graphite-border/80 p-1.5 ${
+                    isFullscreen
+                      ? 'bg-paper-card/80 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm'
+                      : 'bg-paper-surface dark:bg-graphite-surface'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    data-testid="cricket-btn-leg"
+                    aria-label="Swing leg side"
+                    onClick={() => applyShotSwing(-42)}
+                    className="inline-flex flex-1 min-w-0 min-h-[44px] items-center justify-center gap-1 rounded-xl border border-paper-border/85 dark:border-graphite-border/85 bg-paper-card/85 dark:bg-graphite-card/85 px-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 active:scale-95 transition-transform"
+                  >
+                    <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="whitespace-nowrap">Leg</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="cricket-btn-straight"
+                    aria-label="Swing straight"
+                    onClick={() => applyShotSwing(0)}
+                    className="inline-flex flex-1 min-w-0 min-h-[44px] items-center justify-center gap-1 rounded-xl border border-paper-border/85 dark:border-graphite-border/85 bg-paper-card/85 dark:bg-graphite-card/85 px-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 active:scale-95 transition-transform"
+                  >
+                    <ArrowUp className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="whitespace-nowrap">Straight</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="cricket-btn-off"
+                    aria-label="Swing off side"
+                    onClick={() => applyShotSwing(42)}
+                    className="inline-flex flex-1 min-w-0 min-h-[44px] items-center justify-center gap-1 rounded-xl border border-paper-border/85 dark:border-graphite-border/85 bg-paper-card/85 dark:bg-graphite-card/85 px-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 active:scale-95 transition-transform"
+                  >
+                    <span className="whitespace-nowrap">Off</span>
+                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="cricket-btn-loft"
+                    aria-pressed={simState.shotLoft}
+                    aria-label={
+                      simState.shotLoft
+                        ? 'Loft shot selected, toggle to ground shot'
+                        : 'Ground shot selected, toggle to loft shot'
+                    }
+                    onClick={() => handleToggleLoft()}
+                    className={`inline-flex flex-1 min-w-0 min-h-[44px] items-center justify-center gap-1 rounded-xl border px-2 text-xs font-semibold active:scale-95 transition-colors ${
+                      simState.shotLoft
+                        ? 'border-[#15803D] bg-[#15803D] text-white dark:border-[#52B788] dark:bg-[#52B788] dark:text-[#0F1411]'
+                        : 'border-paper-border/85 dark:border-graphite-border/85 bg-paper-surface/90 dark:bg-graphite-surface/90 text-paper-ink dark:text-graphite-ink'
+                    }`}
+                  >
+                    {simState.shotLoft ? (
+                      <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Target className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    <span className="whitespace-nowrap">
+                      {simState.shotLoft ? 'Loft' : 'Ground'}
+                    </span>
+                  </button>
+                </div>
+
+                {isFullscreen && (
+                  <p className="hidden md:block text-[11px] text-paper-muted dark:text-graphite-muted text-center">
+                    Swipe canvas or press <kbd className="font-mono">A</kbd>/<kbd className="font-mono">W</kbd>/<kbd className="font-mono">D</kbd>, Arrows, or <kbd className="font-mono">Enter</kbd> to swing · <kbd className="font-mono">Space</kbd> or hold <kbd className="font-mono">Shift</kbd> for Loft
+                  </p>
+                )}
+              </div>
+            }
+          >
+            <div
+              data-testid="world-cricket-stage"
+              data-phase={simState.phase}
+              data-status={simState.status}
+              data-mode={simState.mode}
+              data-team={simState.playerTeam.id}
+              data-loft={simState.shotLoft ? 'true' : 'false'}
+              data-aim={simState.aimDirectionDeg}
+              data-renderer={webglSupported ? 'webgl' : 'canvas2d'}
+              onPointerDown={handleStagePointerDown}
+              onPointerMove={handleStagePointerMove}
+              onPointerUp={handleStagePointerUp}
+              onPointerCancel={handleStagePointerCancel}
+              onPointerLeave={handleStagePointerCancel}
+              style={{ touchAction: 'none' }}
+              className={`sb-play-surface touch-none overscroll-none relative mx-auto overflow-hidden bg-paper-surface dark:bg-graphite-surface select-none ${
+                isFullscreen
+                  ? 'w-full h-full rounded-none border-0 md:rounded-2xl md:border md:border-paper-border md:dark:border-graphite-border md:max-w-[1200px]'
+                  : 'w-full max-w-[540px] h-[300px] sm:h-[360px] rounded-2xl border border-paper-border dark:border-graphite-border'
+              }`}
+            >
+              {/* 3D WebGL Stadium OR Playable 2D Canvas Broadcast Pitch */}
+              {webglSupported ? (
+                <div
+                  ref={webglHostRef}
+                  data-testid="world-cricket-webgl-host"
+                  className="w-full h-full"
+                />
+              ) : (
+                <canvas
+                  ref={canvas2DRef}
+                  width={FALLBACK_WIDTH}
+                  height={FALLBACK_HEIGHT}
+                  data-testid="world-cricket-2d-canvas"
+                  aria-label="World Cricket League 2D broadcast pitch"
+                  className="block w-full h-full object-contain"
+                />
+              )}
+
+              {/* Floating Broadcast Telemetry Strip inside Fullscreen */}
+              {isFullscreen && (
+                <div
+                  data-testid="cricket-broadcast-strip"
+                  className="pointer-events-none absolute inset-x-2.5 md:inset-x-4 top-14 md:top-3 z-10 flex flex-wrap items-center justify-between gap-1.5"
+                >
+                  {/* Live Bowler Tag + League Target */}
+                  <div
+                    data-testid="cricket-bowler-pill"
+                    className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/90 dark:bg-graphite-card/90 backdrop-blur-md px-2.5 py-1 text-[11px] font-medium text-paper-ink dark:text-graphite-ink shadow-sm"
+                  >
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: simState.opponentTeam.primaryHex }}
+                      aria-hidden="true"
+                    />
+                    <span className="font-mono tabular-nums whitespace-nowrap">
+                      {simState.delivery?.speedKmh || 132} km/h
+                    </span>
+                    <span className="text-paper-muted dark:text-graphite-muted">·</span>
+                    <span className="truncate">
+                      {simState.delivery?.bowlerLabel || 'Swing'}
+                    </span>
+                    {targetLabel && (
+                      <>
+                        <span className="text-paper-muted dark:text-graphite-muted">·</span>
+                        <span
+                          data-testid="cricket-target-badge"
+                          className="font-mono tabular-nums text-[#15803D] dark:text-[#52B788] whitespace-nowrap"
+                        >
+                          {targetLabel}
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Ball-by-Ball Over Strip */}
+                  <div
+                    data-testid="cricket-over-strip"
+                    aria-label="Current over ball outcomes"
+                    className="inline-flex items-center gap-1 rounded-full border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/90 dark:bg-graphite-card/90 backdrop-blur-md px-2 py-1 shadow-sm"
+                  >
+                    {simState.leagueStage && (
+                      <span
+                        data-testid="cricket-stage-chip"
+                        className="pr-1 font-mono text-[10px] font-medium text-paper-muted dark:text-graphite-muted whitespace-nowrap"
+                      >
+                        {simState.leagueStage.shortName}
+                      </span>
+                    )}
+                    {currentOverSlots.map((tok, idx) => (
+                      <span
+                        key={idx}
+                        data-testid={`cricket-over-ball-${idx}`}
+                        aria-hidden={tok === null ? 'true' : undefined}
+                        className={`inline-flex h-5 w-5 items-center justify-center rounded-full border font-mono text-[10px] font-medium tabular-nums ${
+                          tok !== null
+                            ? getTokenBadgeClass(tok)
+                            : 'border-paper-ink/30 dark:border-graphite-ink/35 bg-paper-surface/60 dark:bg-graphite-surface/60'
+                        }`}
+                      >
+                        {tok ?? ''}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Transient Shot Callout Pill */}
+              {isFullscreen && shotCallout && !isMatchEnded && !setupOpen && (
+                <div
+                  data-testid="cricket-shot-callout"
+                  role="status"
+                  aria-live="polite"
+                  className={`sb-tile-pop pointer-events-none absolute left-1/2 -translate-x-1/2 top-24 md:top-14 z-10 max-w-[90%] rounded-full border px-3.5 py-1 text-center font-mono text-xs font-medium tabular-nums shadow-md backdrop-blur-md ${calloutClass}`}
+                >
+                  {shotCallout.headline}
+                </div>
+              )}
+
+              {/* Active Swipe Direction Pill */}
+              {isFullscreen && swipeFeedback?.active && !setupOpen && (
+                <div
+                  data-testid="cricket-swipe-indicator"
+                  className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-20 md:bottom-4 z-10 rounded-full border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/85 dark:bg-graphite-card/85 backdrop-blur-md px-3 py-1 font-mono text-[11px] font-medium tabular-nums text-paper-ink dark:text-graphite-ink shadow-sm"
+                >
+                  {swipeFeedback.directionDeg < -14
+                    ? `Leg · ${Math.abs(swipeFeedback.directionDeg)} deg`
+                    : swipeFeedback.directionDeg > 14
+                      ? `Off · ${swipeFeedback.directionDeg} deg`
+                      : 'Straight · 0 deg'}
+                </div>
+              )}
+
+              {/* In-Stage Mode & Team Selector Overlay */}
+              {isFullscreen && setupOpen && (
+                <div
+                  data-testid="cricket-setup-overlay"
+                  role="region"
+                  aria-label="Match setup"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="absolute inset-0 z-20 flex items-center justify-center bg-paper-bg/80 dark:bg-graphite-bg/85 backdrop-blur-sm p-3 sm:p-5 overflow-y-auto"
+                >
+                  <div className="w-full max-w-[560px] rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-5 shadow-xl space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h2 className="font-display text-lg font-medium text-balance text-paper-ink dark:text-graphite-ink">
+                          Match Setup
+                        </h2>
+                        <p className="text-xs text-paper-muted dark:text-graphite-muted">
+                          Choose format and national team inside the stadium.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid="cricket-setup-close-btn"
+                        aria-label="Close match setup"
+                        onClick={() => setSetupOpen(false)}
+                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:opacity-85"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+
+                    {/* Format / Mode Switcher */}
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                        Format
+                      </div>
+                      <div
+                        role="tablist"
+                        aria-label="Cricket match formats"
+                        className="grid grid-cols-3 gap-1.5"
+                      >
+                        {Object.values(WCL_MODES).map((m) => {
+                          const active = simState.mode === m.id;
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              role="tab"
+                              aria-selected={active}
+                              data-testid={`cricket-mode-${m.id}`}
+                              onClick={() => handleSelectMode(m.id)}
+                              className={`min-h-[44px] rounded-xl border px-2 py-1.5 text-xs font-semibold transition-colors ${
+                                active
+                                  ? 'border-[#15803D] bg-[#15803D] text-white dark:border-[#52B788] dark:bg-[#52B788] dark:text-[#0F1411]'
+                                  : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40'
+                              }`}
+                            >
+                              {m.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* 8 National Teams Grid */}
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                        National Team
+                      </div>
+                      <div
+                        role="group"
+                        aria-label="Select national team"
+                        className="grid grid-cols-2 sm:grid-cols-4 gap-1.5"
+                      >
+                        {WCL_TEAMS.map((team) => {
+                          const selected = simState.playerTeam.id === team.id;
+                          return (
+                            <button
+                              key={team.id}
+                              type="button"
+                              aria-pressed={selected}
+                              data-testid={`cricket-team-${team.id}`}
+                              onClick={() => handleSelectTeam(team.id)}
+                              className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-2 py-1.5 text-left transition-colors ${
+                                selected
+                                  ? 'border-[#15803D] bg-[#15803D]/15 text-paper-ink dark:border-[#52B788] dark:bg-[#52B788]/15 dark:text-graphite-ink'
+                                  : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/35'
+                              }`}
+                            >
+                              <span
+                                className="h-3.5 w-3.5 shrink-0 rounded-full border-2"
+                                style={{
+                                  backgroundColor: team.primaryHex,
+                                  borderColor: team.accentHex,
+                                }}
+                                aria-hidden="true"
+                              />
+                              <span className="min-w-0">
+                                <span className="block font-mono text-[11px] font-medium leading-tight">
+                                  {team.code}
+                                </span>
+                                <span className="block text-[11px] leading-tight text-paper-muted dark:text-graphite-muted whitespace-nowrap">
+                                  {team.name}
+                                </span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Actions inside setup sheet */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        data-testid="cricket-setup-restart-btn"
+                        onClick={handleRestartMatch}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Restart Innings</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid="cricket-setup-resume-btn"
+                        onClick={() => setSetupOpen(false)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#15803D] dark:bg-[#52B788] px-4 py-2 text-xs font-semibold text-white dark:text-[#0F1411] hover:opacity-90"
+                      >
+                        <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                        <span>Back to Pitch</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Match Summary / Stage Won Overlay */}
+              {isMatchEnded && !setupOpen && (
+                <div
+                  data-testid="cricket-summary-overlay"
+                  role="status"
+                  aria-live="polite"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="sb-tile-pop absolute inset-2.5 sm:inset-6 z-20 flex flex-col items-center justify-center gap-3 rounded-2xl border border-[#15803D]/35 bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur-md p-4 sm:p-6 text-center shadow-xl overflow-y-auto"
+                >
+                  {isNewBest && (
+                    <span
+                      data-testid="cricket-new-best"
+                      className="rounded-full bg-amber-600 px-3 py-0.5 font-mono text-[11px] font-medium text-white"
+                    >
+                      New personal best
+                    </span>
+                  )}
+
+                  <div className="space-y-1">
+                    <h2
+                      data-testid="cricket-summary-heading"
+                      className="font-display text-xl sm:text-2xl font-medium text-balance text-paper-ink dark:text-graphite-ink"
+                    >
+                      {simState.status === 'stage_won'
+                        ? isFinalLeagueStage
+                          ? 'World League Champions'
+                          : `${simState.leagueStage?.name || 'Stage'} Won`
+                        : simState.mode === 'league'
+                          ? `Chased Short · ${simState.leagueStage?.name || 'League'}`
+                          : 'Innings Complete'}
+                    </h2>
+                    <p className="text-xs text-paper-muted dark:text-graphite-muted">
+                      {simState.playerTeam.name} vs {simState.opponentTeam.name} ·{' '}
+                      {simState.status === 'stage_won'
+                        ? `Target ${simState.targetRuns} chased`
+                        : simState.inningsOverReason === 'all_out'
+                          ? 'All out'
+                          : 'Overs complete'}
+                    </p>
+                  </div>
+
+                  {/* Match Telemetry Summary Grid */}
+                  <div className="grid w-full max-w-[420px] grid-cols-2 sm:grid-cols-3 gap-2">
+                    <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
+                      <div className="text-[11px] text-paper-muted dark:text-graphite-muted">
+                        Total Runs
+                      </div>
+                      <div
+                        data-testid="cricket-summary-runs"
+                        className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink"
+                      >
+                        {simState.runs}/{simState.wickets}
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
+                      <div className="text-[11px] text-paper-muted dark:text-graphite-muted">
+                        Overs
+                      </div>
+                      <div className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink">
+                        {simState.oversText}
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
+                      <div className="text-[11px] text-paper-muted dark:text-graphite-muted">
+                        Strike Rate
+                      </div>
+                      <div className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink">
+                        {simState.strikeRate.toFixed(1)}
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
+                      <div className="text-[11px] text-paper-muted dark:text-graphite-muted">
+                        4s / 6s
+                      </div>
+                      <div className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink">
+                        {simState.fours} / {simState.sixes}
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
+                      <div className="text-[11px] text-paper-muted dark:text-graphite-muted">
+                        Longest Six
+                      </div>
+                      <div
+                        data-testid="cricket-summary-longest"
+                        className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink"
+                      >
+                        {simState.highestShotM > 0 ? `${simState.highestShotM}m` : '—'}
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
+                      <div className="text-[11px] text-paper-muted dark:text-graphite-muted">
+                        Score
+                      </div>
+                      <div className="font-mono text-sm font-medium tabular-nums text-[#15803D] dark:text-[#52B788]">
+                        {simState.score} runs
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    {simState.status === 'stage_won' && !isFinalLeagueStage && (
+                      <button
+                        type="button"
+                        data-testid="cricket-next-stage-btn"
+                        onClick={handleNextLeagueStage}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#15803D] dark:bg-[#52B788] px-4 py-2 text-xs font-semibold text-white dark:text-[#0F1411] hover:opacity-90"
+                      >
+                        <span>Next Match</span>
+                        <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      data-testid="cricket-play-again-btn"
+                      onClick={handleRestartMatch}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Play Again</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid="cricket-summary-setup-btn"
+                      onClick={() => {
+                        enterFullscreen();
+                        setSetupOpen(true);
+                      }}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Team and Mode</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </GamePlayArena>
+        </section>
+
+        <GameLeaderboard
+          gameId="world-cricket-league"
+          gameName="World Cricket League"
+          auth={auth}
+          localBest={bestScore}
+        />
+
+        <HowToPlayCard
+          storageKey="world-cricket-league"
+          defaultOpen={true}
+          goal="Read each delivery off the pitch, time your swing as the ball reaches the popping crease, and pierce the field for boundaries across 2-Over Blitz, World League knockouts, and Endless innings."
+          controls={[
+            {
+              label: 'Swipe shot',
+              value: 'Drag left (Leg), up (Straight), or right (Off) on the stadium canvas',
+            },
+            {
+              label: 'Quick pads',
+              value: 'Tap Leg, Straight, or Off and toggle Ground or Loft in the bottom bar',
+            },
+            {
+              label: 'Keyboard',
+              value: 'A / W / D, Arrow keys, or Enter to swing; Space or hold Shift for Loft',
+            },
+            {
+              label: 'Teams and formats',
+              value: 'Open the header setup pill inside full screen to pick from 8 teams and 3 modes',
+            },
+          ]}
+          tips={[
+            'Watch the subtle pitch bounce ring to judge yorkers, full drives, and short pull shots before swinging.',
+            'Use Ground shots to thread gaps safely, and toggle Loft on full or good lengths to clear the 68m boundary rope for six.',
+          ]}
+        />
+      </div>
+    </AppShell>
+  );
+}

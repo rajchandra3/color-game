@@ -4,7 +4,7 @@ Canonical site: https://games.rajchandra.me/
 Short overview: https://games.rajchandra.me/llms.txt
 Author: Raj Chandra (https://rajchandra.me)
 
-Gaming Hub provides eleven quiet browser games — including four in 3D — designed for focused 1-to-3-minute sessions without account friction, notifications, or aggressive timers.
+Gaming Hub provides twelve quiet browser games — including five in 3D — designed for focused 1-to-3-minute sessions without account friction, notifications, or aggressive timers.
 
 ## Game Directory (Controls, Rules & Tips)
 
@@ -57,6 +57,13 @@ Gaming Hub provides eleven quiet browser games — including four in 3D — desi
 - Controls: ArrowLeft/ArrowRight or A/D to switch lanes; Space, ArrowUp, or W to jump; swipe on touch.
 - Tip: Time jumps right in front of low hurdles so you land cleanly before the next lane wave.
 
+### World Cricket League
+- URL: https://games.rajchandra.me/games/world-cricket-league/
+- Category: 3D · Reflex | Typical break: 2 min
+- Summary: Face express pace, swing, and spin on a sunlit or floodlit 3D pitch across 2-Over Blitz, World League knockout stages, and Endless innings.
+- Controls: Swipe across the pitch or press ArrowLeft/A (Leg), ArrowUp/W (Straight), ArrowRight/D (Off); Space or Shift toggles Loft; Enter quick-swings.
+- Tip: Read the subtle pitch bounce marker early and pick Ground drives for safe gaps or Loft for clearing the 68m boundary rope.
+
 ### Block Fit
 - URL: https://games.rajchandra.me/games/block-fit/
 - Category: Puzzle | Typical break: 3 min
@@ -94,13 +101,13 @@ Gaming Hub provides eleven quiet browser games — including four in 3D — desi
 ## Frequently Asked Questions
 
 ### What is Gaming Hub?
-Gaming Hub (games.rajchandra.me) is a free collection of eleven browser games — including four in 3D — designed for quick 1-to-3-minute sessions on desktop and mobile, with no accounts or downloads required.
+Gaming Hub (games.rajchandra.me) is a free collection of twelve browser games — including five in 3D — designed for quick 1-to-3-minute sessions on desktop and mobile, with no accounts or downloads required.
 
 ### Which games are included on Gaming Hub?
-Gaming Hub includes Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile (Classic, Daily 5, and Blitz 60s), Marble Tilt 3D, Cube Runner 3D, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.
+Gaming Hub includes Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile (Classic, Daily 5, and Blitz 60s), Marble Tilt 3D, Cube Runner 3D, World Cricket League, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.
 
 ### Do I need an account to play or save scores?
-No. All eleven games run immediately in your browser and save best scores, daily streaks, and XP locally. Signing in is optional and only used to post scores and view your live rank on each game leaderboard.
+No. All twelve games run immediately in your browser and save best scores, daily streaks, and XP locally. Signing in is optional and only used to post scores and view your live rank on each game leaderboard.
 
 ### Do Gaming Hub games work on mobile phones and offline?
 Yes. Every game supports touch controls (swipes, taps, or on-screen pads) and works as a Progressive Web App (PWA) so cached games load quickly on mobile and desktop.
@@ -109,7 +116,7 @@ Yes. Every game supports touch controls (swipes, taps, or on-screen pads) and wo
 Color Tile gives Red, Green, and Blue light percentages (or 0 to 255 channel values on Hard) and asks you to pick the matching color swatch on a neutral, color-calibrated stage.
 
 ### Are Gaming Hub games free?
-Yes. All eleven games and modes, including Daily 5, Word Sprint Daily, and the four 3D games, are free to play with no paywalls or subscriptions.
+Yes. All twelve games and modes, including Daily 5, Word Sprint Daily, and the five 3D games, are free to play with no paywalls or subscriptions.
 
 ### How does additive RGB color mixing work in Color Tile?
 Digital screens mix Red, Green, and Blue light additively from 0 to 255. Equal values produce neutral gray or white, Red plus Green produces yellow, Green plus Blue produces cyan, and Red plus Blue produces magenta.
@@ -118,4 +125,4 @@ Digital screens mix Red, Green, and Blue light additively from 0 to 255. Equal v
 Easy shows two swatches with R/G/B percentages (50 pts). Medium shows four swatches with one percentage clue and two raw 0 to 255 numbers (100 pts). Hard shows six closer swatches with raw values only (160 pts), and Flow ramps precision dynamically.
 
 ### Where are my scores and streaks stored?
-Your Break XP, daily streak, and best scores across all eleven games are stored locally in browser storage with no sign-in needed. Optional sign-in syncs your scores and shows your position on each per-game leaderboard.
+Your Break XP, daily streak, and best scores across all twelve games are stored locally in browser storage with no sign-in needed. Optional sign-in syncs your scores and shows your position on each per-game leaderboard.

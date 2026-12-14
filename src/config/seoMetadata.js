@@ -15,17 +15,17 @@ export const HUB_FAQS = Object.freeze([
   Object.freeze({
     question: 'What is Gaming Hub?',
     answer:
-      'Gaming Hub (games.rajchandra.me) is a free collection of eleven browser games — including four in 3D — designed for quick 1-to-3-minute sessions on desktop and mobile, with no accounts or downloads required.',
+      'Gaming Hub (games.rajchandra.me) is a free collection of twelve browser games — including five in 3D — designed for quick 1-to-3-minute sessions on desktop and mobile, with no accounts or downloads required.',
   }),
   Object.freeze({
     question: 'Which games are included on Gaming Hub?',
     answer:
-      'Gaming Hub includes Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile (Classic, Daily 5, and Blitz 60s), Marble Tilt 3D, Cube Runner 3D, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.',
+      'Gaming Hub includes Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile (Classic, Daily 5, and Blitz 60s), Marble Tilt 3D, Cube Runner 3D, World Cricket League, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.',
   }),
   Object.freeze({
     question: 'Do I need an account to play or save scores?',
     answer:
-      'No. All eleven games run immediately in your browser and save best scores, daily streaks, and XP locally. Signing in is optional and only used to post scores and view your live rank on each game leaderboard.',
+      'No. All twelve games run immediately in your browser and save best scores, daily streaks, and XP locally. Signing in is optional and only used to post scores and view your live rank on each game leaderboard.',
   }),
   Object.freeze({
     question: 'Do Gaming Hub games work on mobile phones and offline?',
@@ -40,7 +40,7 @@ export const HUB_FAQS = Object.freeze([
   Object.freeze({
     question: 'Are Gaming Hub games free?',
     answer:
-      'Yes. All eleven games and modes, including Daily 5, Word Sprint Daily, and the four 3D games, are free to play with no paywalls or subscriptions.',
+      'Yes. All twelve games and modes, including Daily 5, Word Sprint Daily, and the five 3D games, are free to play with no paywalls or subscriptions.',
   }),
 ]);
 
@@ -58,7 +58,7 @@ export const HOW_TO_PLAY_FAQS = Object.freeze([
   Object.freeze({
     question: 'Where are my scores and streaks stored?',
     answer:
-      'Your Break XP, daily streak, and best scores across all eleven games are stored locally in browser storage with no sign-in needed. Optional sign-in syncs your scores and shows your position on each per-game leaderboard.',
+      'Your Break XP, daily streak, and best scores across all twelve games are stored locally in browser storage with no sign-in needed. Optional sign-in syncs your scores and shows your position on each per-game leaderboard.',
   }),
 ]);
 
@@ -134,6 +134,16 @@ export const GUIDE_GAME_SUMMARIES = Object.freeze([
     tip: 'Time jumps right in front of low hurdles so you land cleanly before the next lane wave.',
   }),
   Object.freeze({
+    id: 'world-cricket-league',
+    name: 'World Cricket League',
+    href: '/games/world-cricket-league/',
+    category: '3D · Reflex',
+    duration: '2 min',
+    summary: 'Face express pace, swing, and spin on a sunlit or floodlit 3D pitch across 2-Over Blitz, World League knockout stages, and Endless innings.',
+    controls: 'Swipe across the pitch or press ArrowLeft/A (Leg), ArrowUp/W (Straight), ArrowRight/D (Off); Space or Shift toggles Loft; Enter quick-swings.',
+    tip: 'Read the subtle pitch bounce marker early and pick Ground drives for safe gaps or Loft for clearing the 68m boundary rope.',
+  }),
+  Object.freeze({
     id: 'block-fit',
     name: 'Block Fit',
     href: '/games/block-fit/',
@@ -178,13 +188,13 @@ export const GUIDE_GAME_SUMMARIES = Object.freeze([
 export const ROUTE_SEO = Object.freeze({
   'index.html': Object.freeze({
     path: '/',
-    title: 'Gaming Hub — Eleven Quiet Free Browser Games',
+    title: 'Gaming Hub — Twelve Quiet Free Browser Games',
     description:
-      'Play eleven free browser games — four in 3D — including Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, and Color Tile with zero accounts.',
-    ogAlt: 'Gaming Hub — Sunlit Desk collection of eleven free browser games at games.rajchandra.me',
-    h1: 'Gaming Hub — Eleven Quiet Free Browser Games',
+      'Play twelve free browser games — five in 3D — including World Cricket League, Snake Zen, 2048 Chill, Stack Tower 3D, and Color Tile with zero accounts.',
+    ogAlt: 'Gaming Hub — Sunlit Desk collection of twelve free browser games at games.rajchandra.me',
+    h1: 'Gaming Hub — Twelve Quiet Free Browser Games',
     leadAnswer:
-      'Gaming Hub is a calm, zero-account arcade of eleven free browser games — four in 3D — designed for short 1-to-3-minute sessions on desktop and mobile.',
+      'Gaming Hub is a calm, zero-account arcade of twelve free browser games — five in 3D — designed for short 1-to-3-minute sessions on desktop and mobile.',
     changefreq: 'weekly',
     priority: '1.0',
     breadcrumbs: [{ name: 'Gaming Hub', url: `${SITE_ORIGIN}/` }],
@@ -453,6 +463,35 @@ export const ROUTE_SEO = Object.freeze({
       ],
     },
   }),
+  'games/world-cricket-league/index.html': Object.freeze({
+    path: '/games/world-cricket-league/',
+    title: 'Play World Cricket League 3D Free Online — Gaming Hub',
+    description:
+      'Face express pace, swing, and spin on a sunlit or floodlit 3D stadium pitch across 2-Over Blitz, World League, and Endless innings with zero accounts.',
+    ogAlt: 'World Cricket League on Gaming Hub — photorealistic 3D stadium batting game',
+    h1: 'World Cricket League — Photorealistic 3D Batting',
+    leadAnswer:
+      'Step onto a sunlit Test Match or floodlit Night T20 3D stadium pitch, read pace, swing, and spin off the turf, and time lofted sixes or ground drives across Blitz, World League, and Endless modes.',
+    changefreq: 'weekly',
+    priority: '0.9',
+    breadcrumbs: [
+      { name: 'Gaming Hub', url: `${SITE_ORIGIN}/` },
+      { name: 'World Cricket League', url: `${SITE_ORIGIN}/games/world-cricket-league/` },
+    ],
+    kind: 'game',
+    game: {
+      name: 'World Cricket League',
+      genre: '3D Sports Arcade',
+      modes: ['2-Over Blitz', 'World League Championship', 'Endless Innings'],
+      controls: 'Swipe in any shot direction on touch or mouse, use Leg/Straight/Off pads, or press ArrowLeft/A, ArrowUp/W, ArrowRight/D with Space/Shift to toggle Loft.',
+      sessionLength: 'PT2M',
+      howToSteps: [
+        { name: 'Pick your mode and team', text: 'Choose 2-Over Super Blitz, the 5-stage World League Championship, or Endless Innings and select from eight national teams.' },
+        { name: 'Read line, length, and turn', text: 'Watch the bowler run up and read the pitch bounce marker to anticipate express pace, late swing, off-spin, or leg-spin.' },
+        { name: 'Time your shot cleanly', text: 'Swipe toward Leg, Straight, or Off (or press A/W/D and toggle Loft) as the ball reaches the crease to split gaps for fours and clear the rope for sixes.' },
+      ],
+    },
+  }),
   'games/block-fit/index.html': Object.freeze({
     path: '/games/block-fit/',
     title: 'Play Block Fit 8x8 Puzzle Free Online — Gaming Hub',
@@ -571,10 +610,10 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'how-to-play/index.html': Object.freeze({
     path: '/how-to-play/',
-    title: 'How to Play All 11 Games & RGB Color Guide — Gaming Hub',
+    title: 'How to Play All 12 Games & RGB Color Guide — Gaming Hub',
     description:
-      'Learn rules and controls for all eleven Gaming Hub games — including four 3D titles, Snake Zen, 2048, Word Sprint, Block Fit, Tile Match — plus 3D RGB Lab.',
-    ogAlt: 'How to Play Gaming Hub — Guide to all eleven browser games and 3D RGB Lab',
+      'Learn rules and controls for all twelve Gaming Hub games — including five 3D titles, World Cricket League, Snake Zen, 2048, Word Sprint — plus 3D RGB Lab.',
+    ogAlt: 'How to Play Gaming Hub — Guide to all twelve browser games and 3D RGB Lab',
     h1: 'How to Play Gaming Hub Games & Interactive RGB Guide',
     leadAnswer:
       'Learn the controls, rules, and tips for every game on Gaming Hub and experiment with additive Red, Green, and Blue light mixing using our interactive 3D color lab.',
@@ -765,8 +804,8 @@ export function buildRouteJsonLd(routeKey) {
         {
           '@type': 'HowToStep',
           position: 3,
-          name: 'Pick any of the eleven Gaming Hub games',
-          text: 'Launch Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile, Marble Tilt 3D, Cube Runner 3D, Block Fit, Tile Match, Memory Pulse, or Reaction Tap straight from the guide.',
+          name: 'Pick any of the twelve Gaming Hub games',
+          text: 'Launch Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile, Marble Tilt 3D, Cube Runner 3D, World Cricket League, Block Fit, Tile Match, Memory Pulse, or Reaction Tap straight from the guide.',
         },
       ],
     });
@@ -848,7 +887,7 @@ export function buildStaticFallbackHtml(routeKey) {
     const faqsHtml = HUB_FAQS.map(
       (f) => `<dt><strong>${escapeHtml(f.question)}</strong></dt><dd>${escapeHtml(f.answer)}</dd>`
     ).join('');
-    detailHtml = `<h2>Eleven quiet games</h2><ul>${gamesListHtml}</ul><h2>Common questions</h2><dl>${faqsHtml}</dl>`;
+    detailHtml = `<h2>Twelve quiet games</h2><ul>${gamesListHtml}</ul><h2>Common questions</h2><dl>${faqsHtml}</dl>`;
   } else if (entry.kind === 'game') {
     const stepsHtml = entry.game.howToSteps
       .map((s) => `<li><strong>${escapeHtml(s.name)}:</strong> ${escapeHtml(s.text)}</li>`)
@@ -862,7 +901,7 @@ export function buildStaticFallbackHtml(routeKey) {
     const faqsHtml = HOW_TO_PLAY_FAQS.map(
       (f) => `<dt><strong>${escapeHtml(f.question)}</strong></dt><dd>${escapeHtml(f.answer)}</dd>`
     ).join('');
-    detailHtml = `<h2>Guide to all eleven games</h2><ul>${guideHtml}</ul><h2>Quick answers</h2><dl>${faqsHtml}</dl>`;
+    detailHtml = `<h2>Guide to all twelve games</h2><ul>${guideHtml}</ul><h2>Quick answers</h2><dl>${faqsHtml}</dl>`;
   } else {
     detailHtml = '';
   }
@@ -886,14 +925,14 @@ export function buildLlmsTxt() {
   return [
     '# Gaming Hub',
     '',
-    '> Free collection of eleven quiet browser games (four in 3D) for quick 1-to-3-minute sessions. Zero accounts required, mobile and desktop friendly, hosted at https://games.rajchandra.me.',
+    '> Free collection of twelve quiet browser games (five in 3D) for quick 1-to-3-minute sessions. Zero accounts required, mobile and desktop friendly, hosted at https://games.rajchandra.me.',
     '',
     '## Core Facts',
     '- URL: https://games.rajchandra.me/',
     '- Legacy domain redirect: https://color-tile.rajchandra.me/ permanently redirects (301) to https://games.rajchandra.me/',
     '- Price: Free with zero subscriptions or paywalls',
     '- Account requirement: None required; scores, streaks, and XP persist locally (optional Google sign-in syncs scores and ranks on per-game leaderboards)',
-    '- Offline support: Progressive Web App (PWA) with touch and keyboard controls across all eleven games',
+    '- Offline support: Progressive Web App (PWA) with touch and keyboard controls across all twelve games',
     '',
     '## Games',
     gameLines,
@@ -901,7 +940,7 @@ export function buildLlmsTxt() {
     '## Color Tile Modes & Reference Pages',
     `- [Daily 5 Color Challenge](${SITE_ORIGIN}/daily/): Five deterministic UTC daily RGB color puzzles with shareable summary card`,
     `- [Blitz 60s Color Sprint](${SITE_ORIGIN}/blitz/): One-minute speed matching sprint on the neutral RGB studio stage`,
-    `- [How to Play & 3D RGB Lab](${SITE_ORIGIN}/how-to-play/): Complete guide to all eleven games plus interactive Red, Green, and Blue additive light mixer`,
+    `- [How to Play & 3D RGB Lab](${SITE_ORIGIN}/how-to-play/): Complete guide to all twelve games plus interactive Red, Green, and Blue additive light mixer`,
     '',
     '## Extended Documentation',
     `- [Full Rules, Controls & FAQ Reference](${SITE_ORIGIN}/llms-full.txt): Complete rules, controls, scoring, RGB formulas, and frequently asked questions`,
@@ -917,7 +956,7 @@ export function buildLlmsFullTxt() {
     `Short overview: ${SITE_ORIGIN}/llms.txt`,
     'Author: Raj Chandra (https://rajchandra.me)',
     '',
-    'Gaming Hub provides eleven quiet browser games — including four in 3D — designed for focused 1-to-3-minute sessions without account friction, notifications, or aggressive timers.',
+    'Gaming Hub provides twelve quiet browser games — including five in 3D — designed for focused 1-to-3-minute sessions without account friction, notifications, or aggressive timers.',
     '',
     '## Game Directory (Controls, Rules & Tips)',
     '',

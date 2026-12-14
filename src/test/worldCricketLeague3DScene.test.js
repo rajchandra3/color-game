@@ -1,0 +1,747 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three';
+import {
+  createAshStumpTextures,
+  createBatterJerseyTexture,
+  createBoundaryBoardTexture,
+  createCanvas2D,
+  createCricketBallTextures,
+  createFasciaRibbonTexture,
+  createFloodlightBeamTexture,
+  createFloodlightGlowTexture,
+  createFloodlightHeadTexture,
+  createJumbotronTexture,
+  createOutfieldTextures,
+  createPitchTextures,
+  createSeededNoise,
+  createSkyDomeTexture,
+  createStadiumCrowdTexture,
+  createWillowBatTextures,
+} from '../scene/worldCricketTextures.js';
+import {
+  BALL_RADIUS_VISUAL,
+  PITCH_STUMP_Z,
+  POPPING_CREASE_Z,
+  WorldCricketLeague3DScene,
+  computeCricketCameraFraming,
+  computeShadowMapSize,
+  getBounceMarkerHex,
+  getCricketThemePalette,
+  isWebGLAvailable,
+  normalizeTeamColors,
+} from '../scene/WorldCricketLeague3DScene.js';
+import {
+  WCL_TEAMS,
+  createCricketMatchState,
+  prepareNextDelivery,
+  stepCricketSimulation,
+  triggerBatSwing,
+} from '../services/games/worldCricketLeagueEngine.js';
+
+function createMock2DContext() {
+  const gradientStub = { addColorStop: vi.fn() };
+  return {
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    lineCap: 'butt',
+    font: '',
+    textAlign: 'left',
+    textBaseline: 'alphabetic',
+    createLinearGradient: vi.fn(() => gradientStub),
+    createRadialGradient: vi.fn(() => gradientStub),
+    fillRect: vi.fn(),
+    strokeRect: vi.fn(),
+    beginPath: vi.fn(),
+    closePath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    arc: vi.fn(),
+    ellipse: vi.fn(),
+    fill: vi.fn(),
+    stroke: vi.fn(),
+    fillText: vi.fn(),
+    strokeText: vi.fn(),
+    setLineDash: vi.fn(),
+    save: vi.fn(),
+    restore: vi.fn(),
+  };
+}
+
+function createFakeRendererFactory({ withCapabilities = false } = {}) {
+  const fakeCanvas = document.createElement('canvas');
+  const spies = {
+    setPixelRatio: vi.fn(),
+    setSize: vi.fn(),
+    render: vi.fn(),
+    dispose: vi.fn(),
+  };
+  const factory = () => {
+    const renderer = {
+      domElement: fakeCanvas,
+      shadowMap: { enabled: false, type: 0 },
+      toneMapping: 0,
+      toneMappingExposure: 1,
+      outputColorSpace: '',
+      ...spies,
+    };
+    if (withCapabilities) {
+      renderer.getContext = vi.fn(() => ({}));
+      renderer.compile = vi.fn();
+      renderer.capabilities = { isWebGL2: true };
+    }
+    return renderer;
+  };
+  return { factory, fakeCanvas, spies };
+}
+
+function createSizedContainer(width = 1280, height = 720) {
+  const container = document.createElement('div');
+  Object.defineProperty(container, 'clientWidth', { value: width, configurable: true });
+  Object.defineProperty(container, 'clientHeight', { value: height, configurable: true });
+  return container;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  // Suppress jsdom's unimplemented getContext stderr noise by returning null cleanly by default
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('worldCricketTextures', () => {
+  it('generates deterministic seeded noise values in [0, 1)', () => {
+    const a = createSeededNoise(42);
+    const b = createSeededNoise(42);
+    const seqA = [a(), a(), a(), a()];
+    const seqB = [b(), b(), b(), b()];
+    expect(seqA).toEqual(seqB);
+    for (const v of seqA) {
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThan(1);
+    }
+    // Zero/invalid seed falls back cleanly
+    const fallback = createSeededNoise(0);
+    expect(fallback()).toBeGreaterThanOrEqual(0);
+  });
+
+  it('falls back gracefully to null textures when 2D canvas context is unavailable or throws', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    expect(createCanvas2D(64, 64)).toBeNull();
+    expect(createPitchTextures()).toEqual({ map: null, roughnessMap: null, bumpMap: null });
+    expect(createOutfieldTextures(false)).toEqual({ map: null, roughnessMap: null });
+    expect(createWillowBatTextures()).toEqual({
+      map: null,
+      bumpMap: null,
+      gripMap: null,
+      gripBumpMap: null,
+    });
+    expect(createCricketBallTextures(false)).toEqual({
+      map: null,
+      bumpMap: null,
+      roughnessMap: null,
+    });
+    expect(createAshStumpTextures()).toEqual({ map: null, bumpMap: null });
+    expect(createBoundaryBoardTexture(false)).toBeNull();
+    expect(createStadiumCrowdTexture(false)).toBeNull();
+    expect(createFasciaRibbonTexture(false)).toBeNull();
+    expect(createFloodlightHeadTexture(false)).toBeNull();
+    expect(createSkyDomeTexture(false)).toBeNull();
+    expect(createFloodlightGlowTexture()).toBeNull();
+    expect(createFloodlightBeamTexture()).toBeNull();
+    expect(createJumbotronTexture(false)).toBeNull();
+    expect(createBatterJerseyTexture(0x1b5fd1, 0xf58220, '10')).toBeNull();
+
+    // Exception inside getContext is caught safely
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => {
+      throw new Error('canvas blocked');
+    });
+    expect(createCanvas2D(64, 64)).toBeNull();
+  });
+
+  it('generates all procedural PBR CanvasTextures in light and dark modes with proper color spaces', () => {
+    const mockCtx = createMock2DContext();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((type) =>
+      type === '2d' ? mockCtx : null
+    );
+
+    const pitch = createPitchTextures();
+    expect(pitch.map).toBeInstanceOf(THREE.CanvasTexture);
+    expect(pitch.map.colorSpace).toBe(THREE.SRGBColorSpace);
+    expect(pitch.roughnessMap.colorSpace).toBe(THREE.NoColorSpace);
+    expect(pitch.bumpMap.colorSpace).toBe(THREE.NoColorSpace);
+
+    const outfieldLight = createOutfieldTextures(false);
+    const outfieldDark = createOutfieldTextures(true);
+    expect(outfieldLight.map).toBeInstanceOf(THREE.CanvasTexture);
+    expect(outfieldLight.roughnessMap).toBeInstanceOf(THREE.CanvasTexture);
+    expect(outfieldDark.map).toBeInstanceOf(THREE.CanvasTexture);
+
+    const willow = createWillowBatTextures();
+    expect(willow.map).toBeInstanceOf(THREE.CanvasTexture);
+    expect(willow.bumpMap).toBeInstanceOf(THREE.CanvasTexture);
+    expect(willow.gripMap.wrapS).toBe(THREE.RepeatWrapping);
+    expect(willow.gripBumpMap.colorSpace).toBe(THREE.NoColorSpace);
+
+    const redBall = createCricketBallTextures(false);
+    const whiteBall = createCricketBallTextures(true);
+    expect(redBall.map.colorSpace).toBe(THREE.SRGBColorSpace);
+    expect(redBall.bumpMap.colorSpace).toBe(THREE.NoColorSpace);
+    expect(redBall.roughnessMap.colorSpace).toBe(THREE.NoColorSpace);
+    expect(whiteBall.map.wrapS).toBe(THREE.RepeatWrapping);
+
+    const stump = createAshStumpTextures();
+    expect(stump.map).toBeInstanceOf(THREE.CanvasTexture);
+    expect(stump.bumpMap).toBeInstanceOf(THREE.CanvasTexture);
+
+    const boundaryL = createBoundaryBoardTexture(false);
+    const boundaryD = createBoundaryBoardTexture(true);
+    expect(boundaryL.repeat.x).toBe(10);
+    expect(boundaryD.wrapS).toBe(THREE.RepeatWrapping);
+
+    const crowdL = createStadiumCrowdTexture(false);
+    const crowdD = createStadiumCrowdTexture(true);
+    expect(crowdL.repeat.x).toBe(12);
+    expect(crowdD).toBeInstanceOf(THREE.CanvasTexture);
+
+    const fasciaL = createFasciaRibbonTexture(false);
+    const fasciaD = createFasciaRibbonTexture(true);
+    expect(fasciaL.repeat.x).toBe(16);
+    expect(fasciaD).toBeInstanceOf(THREE.CanvasTexture);
+
+    const headL = createFloodlightHeadTexture(false);
+    const headD = createFloodlightHeadTexture(true);
+    expect(headL).toBeInstanceOf(THREE.CanvasTexture);
+    expect(headD).toBeInstanceOf(THREE.CanvasTexture);
+
+    const skyL = createSkyDomeTexture(false);
+    const skyD = createSkyDomeTexture(true);
+    expect(skyL).toBeInstanceOf(THREE.CanvasTexture);
+    expect(skyD).toBeInstanceOf(THREE.CanvasTexture);
+
+    const glow = createFloodlightGlowTexture();
+    expect(glow).toBeInstanceOf(THREE.CanvasTexture);
+
+    const beam = createFloodlightBeamTexture();
+    expect(beam).toBeInstanceOf(THREE.CanvasTexture);
+
+    const jumboL = createJumbotronTexture(false);
+    const jumboD = createJumbotronTexture(true);
+    expect(jumboL).toBeInstanceOf(THREE.CanvasTexture);
+    expect(jumboD).toBeInstanceOf(THREE.CanvasTexture);
+
+    const jerseyTex = createBatterJerseyTexture(0x1b5fd1, 0xf58220, '10');
+    const jerseyFallback = createBatterJerseyTexture(NaN, NaN, '7');
+    expect(jerseyTex).toBeInstanceOf(THREE.CanvasTexture);
+    expect(jerseyFallback).toBeInstanceOf(THREE.CanvasTexture);
+
+    expect(mockCtx.fillText).toHaveBeenCalledWith('WCL', expect.any(Number), expect.any(Number));
+    expect(mockCtx.fillText).toHaveBeenCalledWith(
+      'WORLD CRICKET LEAGUE   •   GAMING HUB   •   WCL STADIUM',
+      expect.any(Number),
+      expect.any(Number),
+      expect.any(Number)
+    );
+    expect(mockCtx.fillText).toHaveBeenCalledWith('WORLD CRICKET LEAGUE', expect.any(Number), expect.any(Number));
+    expect(mockCtx.fillText).toHaveBeenCalledWith('LIVE', expect.any(Number), expect.any(Number));
+    expect(mockCtx.fillText).toHaveBeenCalledWith('WCL PRO', expect.any(Number), expect.any(Number));
+    expect(mockCtx.fillText).toHaveBeenCalledWith('10', expect.any(Number), expect.any(Number));
+  });
+});
+
+describe('WorldCricketLeague3DScene pure helpers', () => {
+  it('computes responsive shadow map size, bounce marker hues, team colors, and light/dark palettes', () => {
+    expect(typeof isWebGLAvailable).toBe('function');
+    expect(computeShadowMapSize(390)).toBe(512);
+    expect(computeShadowMapSize(767)).toBe(512);
+    expect(computeShadowMapSize(768)).toBe(1024);
+    expect(computeShadowMapSize(1440)).toBe(1024);
+
+    expect(getBounceMarkerHex('yorker')).toBe(0xd4a024);
+    expect(getBounceMarkerHex('full')).toBe(0x2e8b57);
+    expect(getBounceMarkerHex('short')).toBe(0xc85a32);
+    expect(getBounceMarkerHex('good')).toBe(0xc98a2e);
+    expect(getBounceMarkerHex('other')).toBe(0xc98a2e);
+
+    expect(normalizeTeamColors({ primaryHex: '#1b5fd1', accentHex: '#f58220' })).toEqual({
+      primary: 0x1b5fd1,
+      accent: 0xf58220,
+    });
+    expect(normalizeTeamColors({ primary: 0x112233, accent: 'abcdef' })).toEqual({
+      primary: 0x112233,
+      accent: 0xabcdef,
+    });
+    expect(normalizeTeamColors({ primaryHex: '', accentHex: 'not-hex' }, 0x101010, 0x202020)).toEqual({
+      primary: 0x101010,
+      accent: 0x202020,
+    });
+    expect(normalizeTeamColors(null, 0x333333, 0x444444)).toEqual({
+      primary: 0x333333,
+      accent: 0x444444,
+    });
+
+    const light = getCricketThemePalette(false);
+    const dark = getCricketThemePalette(true);
+    expect(light.ballColor).toBe(0x8b1419);
+    expect(light.ballClearcoat).toBe(0.92);
+    expect(light.showFloodlightCones).toBe(false);
+    expect(light.bailIdleEmissiveIntensity).toBe(0);
+
+    expect(dark.ballColor).toBe(0xf3f1ea);
+    expect(dark.ballClearcoat).toBe(0.9);
+    expect(dark.showFloodlightCones).toBe(true);
+    expect(dark.bailIdleEmissiveIntensity).toBeGreaterThan(0);
+  });
+
+  it('computes responsive Batter-Eye camera framing for desktop landscape and mobile portrait', () => {
+    const desktop = computeCricketCameraFraming(1440 / 900);
+    expect(desktop.fov).toBe(45);
+    expect(desktop.position).toEqual([0.16, 2.65, 16.4]);
+
+    const mobile = computeCricketCameraFraming(390 / 844);
+    expect(mobile.fov).toBeGreaterThan(56);
+    expect(mobile.fov).toBeLessThanOrEqual(59);
+    expect(mobile.position[1]).toBeGreaterThan(desktop.position[1]);
+    expect(mobile.position[2]).toBeGreaterThan(desktop.position[2]);
+
+    const square = computeCricketCameraFraming(1);
+    expect(square.fov).toBe(45);
+
+    const invalid = computeCricketCameraFraming(NaN);
+    expect(invalid.fov).toBe(45);
+  });
+});
+
+describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings', () => {
+  it('constructs with PBR ACES tone mapping, 4 floodlight towers, 9 fielders, switches themes & teams, and disposes cleanly', () => {
+    const mockCtx = createMock2DContext();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((type) =>
+      type === '2d' ? mockCtx : null
+    );
+
+    let rafCb = null;
+    vi.stubGlobal('requestAnimationFrame', vi.fn((cb) => {
+      rafCb = cb;
+      return 101;
+    }));
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+
+    const { factory, fakeCanvas, spies } = createFakeRendererFactory();
+    const container = createSizedContainer(1440, 900);
+
+    const scene = new WorldCricketLeague3DScene(container, {
+      isDark: false,
+      playerTeam: WCL_TEAMS[0],
+      opponentTeam: WCL_TEAMS[1],
+      rendererFactory: factory,
+    });
+
+    expect(container.querySelector('[data-testid="world-cricket-webgl-canvas"]')).toBe(fakeCanvas);
+    expect(scene.renderer.toneMapping).toBe(THREE.ACESFilmicToneMapping);
+    expect(scene.renderer.outputColorSpace).toBe(THREE.SRGBColorSpace);
+    expect(scene.renderer.shadowMap.enabled).toBe(true);
+    expect(scene.renderer.shadowMap.type).toBe(THREE.PCFSoftShadowMap);
+    expect(spies.setPixelRatio).toHaveBeenCalledWith(Math.min(window.devicePixelRatio || 1, 2));
+    expect(scene.floodlightTowers).toHaveLength(4);
+    expect(scene.fielderNodes).toHaveLength(9);
+    expect(scene.batterStumps).toHaveLength(3);
+    expect(scene.batterBails).toHaveLength(2);
+    expect(scene.floodlightTowers.every((t) => !t.halo.visible && !t.scatter.visible)).toBe(true);
+    // All 4 floodlight towers sit strictly outside the 96m stadium roof canopy ring
+    for (const t of scene.floodlightTowers) {
+      expect(Math.hypot(t.tower.position.x, t.tower.position.z)).toBeGreaterThan(96);
+    }
+
+    // Constructor renders initial frame immediately so dimmed inline preview is never blank
+    expect(spies.render).toHaveBeenCalledTimes(1);
+
+    // Boundary LED wall uses inward-facing FrontSide with left-to-right non-mirrored UVs
+    expect(scene.boundaryMat.side).toBe(THREE.FrontSide);
+    const bPos = scene.boundaryMesh.geometry.attributes.position;
+    const bUv = scene.boundaryMesh.geometry.attributes.uv;
+    let leftFarU = null;
+    let rightFarU = null;
+    for (let i = 0; i < bPos.count; i += 1) {
+      if (bPos.getY(i) > 0 && bPos.getZ(i) < -40) {
+        if (bPos.getX(i) < -20 && leftFarU === null) leftFarU = bUv.getX(i);
+        if (bPos.getX(i) > 20 && rightFarU === null) rightFarU = bUv.getX(i);
+      }
+    }
+    expect(leftFarU).not.toBeNull();
+    expect(rightFarU).not.toBeNull();
+    expect(rightFarU).toBeGreaterThan(leftFarU);
+
+    // Grounded pro batter stands on leg-side guard clear of all 3 batter stumps with 2-segment bent arms & jersey back texture
+    expect(scene.batterGroup.position.x).toBeLessThanOrEqual(-0.6);
+    expect(scene.batterFrontArm.scale.y).toBeGreaterThan(0.08);
+    expect(scene.batterFrontForearm.scale.y).toBeGreaterThan(0.08);
+    expect(scene.batterBackArm.scale.y).toBeGreaterThan(0.08);
+    expect(scene.batterBackForearm.scale.y).toBeGreaterThan(0.08);
+    expect(scene.batterFrontElbow.position.x).toBeGreaterThan(scene.batterGroup.position.x);
+    expect(scene.batterBackElbow.position.x).toBeGreaterThan(scene.batterGroup.position.x);
+    expect(scene.playerTorsoMat.map).toBeInstanceOf(THREE.CanvasTexture);
+    expect(scene.batterShadowMesh).toBeTruthy();
+    expect(scene.batShadowMesh).toBeTruthy();
+    expect(scene.playerJerseyMat.color.getHex()).toBe(0x1b5fd1);
+
+    // Trigger one RAF tick
+    expect(typeof rafCb).toBe('function');
+    rafCb(performance.now() + 16);
+    expect(spies.render).toHaveBeenCalledTimes(2);
+
+    // Switch to Floodlit Night T20 mode: outer floodlight halos & sky scatter visible, LED Zing bails & fascia glowing
+    scene.setTheme(true);
+    expect(scene.isDark).toBe(true);
+    expect(scene.floodlightTowers.every((t) => t.halo.visible && t.scatter.visible)).toBe(true);
+    expect(scene.batterBailMats[0].emissiveIntensity).toBeGreaterThanOrEqual(2.0);
+    expect(scene.stumpLedCollarMat.emissiveIntensity).toBeGreaterThan(0.5);
+    expect(scene.fasciaMat.emissiveIntensity).toBeGreaterThan(1.0);
+    expect(scene.sightscreenMat.color.getHex()).toBe(0x171f2c);
+    expect(scene.jumboScreenMat.map).toBeInstanceOf(THREE.CanvasTexture);
+
+    // Switch back to Golden Hour Test Match
+    scene.setTheme(false);
+    expect(scene.floodlightTowers.every((t) => !t.halo.visible && !t.scatter.visible)).toBe(true);
+    expect(scene.stumpLedCollarMat.emissiveIntensity).toBe(0);
+    expect(scene.sightscreenMat.color.getHex()).toBe(0xf4f2ea);
+
+    // Switch team kits (triggers immediate render and syncs both batter & opponent kits)
+    const rendersBeforeTeams = spies.render.mock.calls.length;
+    scene.setTeams({ playerTeam: WCL_TEAMS[2], opponentTeam: WCL_TEAMS[3] });
+    expect(scene.opponentJerseyMat.color.getHex()).toBe(0x126b3f);
+    expect(scene.opponentAccentMat.color.getHex()).toBe(0xe5b82e);
+    expect(scene.playerJerseyMat.color.getHex()).toBe(0x1c3b7a);
+    expect(scene.playerHelmetMat.color.getHex()).toBe(0x1c3b7a);
+    expect(scene.batCollarMat.color.getHex()).toBe(0xc82333);
+    expect(spies.render.mock.calls.length).toBeGreaterThan(rendersBeforeTeams);
+
+    // Resize to mobile portrait 390x844 (triggers immediate render)
+    const rendersBeforeResize = spies.render.mock.calls.length;
+    Object.defineProperty(container, 'clientWidth', { value: 390, configurable: true });
+    Object.defineProperty(container, 'clientHeight', { value: 844, configurable: true });
+    scene.resize();
+    expect(scene.camera.fov).toBeGreaterThan(55);
+    expect(spies.setSize).toHaveBeenCalledWith(390, 844);
+    expect(spies.render.mock.calls.length).toBeGreaterThan(rendersBeforeResize);
+
+    // Pause stops RAF, syncState while paused still renders frame immediately, resume restarts RAF
+    scene.setPaused(true);
+    expect(scene.rafId).toBeNull();
+    const rendersWhilePaused = spies.render.mock.calls.length;
+    scene.syncState({ phase: 'ready', ballsBowled: 0, delivery: { ballNumber: 1 } });
+    expect(spies.render.mock.calls.length).toBeGreaterThan(rendersWhilePaused);
+    scene.setPaused(false);
+    expect(scene.rafId).not.toBeNull();
+
+    // Dispose is idempotent and removes canvas
+    scene.dispose();
+    scene.dispose();
+    expect(spies.dispose).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-testid="world-cricket-webgl-canvas"]')).toBeNull();
+  });
+
+  it('guards PMREM RoomEnvironment IBL cleanly when capabilities exist and catches renderer errors', () => {
+    const disposeTarget = vi.fn();
+    const fromSceneSpy = vi
+      .spyOn(THREE.PMREMGenerator.prototype, 'fromScene')
+      .mockReturnValue({ texture: new THREE.Texture(), dispose: disposeTarget });
+    const pmremDisposeSpy = vi.spyOn(THREE.PMREMGenerator.prototype, 'dispose').mockImplementation(() => {});
+
+    const { factory } = createFakeRendererFactory({ withCapabilities: true });
+    const container = createSizedContainer(800, 600);
+    const scene = new WorldCricketLeague3DScene(container, { rendererFactory: factory });
+
+    expect(fromSceneSpy).toHaveBeenCalledTimes(1);
+    expect(pmremDisposeSpy).toHaveBeenCalledTimes(1);
+    expect(scene.scene.environment).toBeTruthy();
+
+    scene.dispose();
+    expect(disposeTarget).toHaveBeenCalledTimes(1);
+
+    // Graceful catch if PMREM throws
+    fromSceneSpy.mockImplementation(() => {
+      throw new Error('pmrem unsupported');
+    });
+    const scene2 = new WorldCricketLeague3DScene(createSizedContainer(800, 600), {
+      rendererFactory: factory,
+    });
+    expect(scene2.envRenderTarget).toBeNull();
+    scene2.dispose();
+  });
+
+  it('pauses and resumes cleanly via ResizeObserver, window resize fallback, and IntersectionObserver', () => {
+    let resizeCb = null;
+    let intersectCb = null;
+    const roDisconnect = vi.fn();
+    const ioDisconnect = vi.fn();
+
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb) {
+          resizeCb = cb;
+        }
+        observe() {}
+        disconnect() {
+          roDisconnect();
+        }
+      }
+    );
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(cb) {
+          intersectCb = cb;
+        }
+        observe() {}
+        disconnect() {
+          ioDisconnect();
+        }
+      }
+    );
+
+    const { factory, spies } = createFakeRendererFactory();
+    const container = createSizedContainer(1024, 600);
+    const scene = new WorldCricketLeague3DScene(container, { rendererFactory: factory });
+
+    resizeCb();
+    expect(spies.setSize).toHaveBeenCalled();
+
+    // Empty entries no-op
+    intersectCb([]);
+    // Offscreen stops loop
+    intersectCb([{ isIntersecting: false }]);
+    expect(scene._isOffscreen).toBe(true);
+    expect(scene.rafId).toBeNull();
+    // Back onscreen resumes loop
+    intersectCb([{ isIntersecting: true }]);
+    expect(scene._isOffscreen).toBe(false);
+    expect(scene.rafId).not.toBeNull();
+
+    scene.dispose();
+    expect(roDisconnect).toHaveBeenCalledTimes(1);
+    expect(ioDisconnect).toHaveBeenCalledTimes(1);
+
+    // Fallback window resize listener when ResizeObserver is absent
+    vi.stubGlobal('ResizeObserver', undefined);
+    const addSpy = vi.spyOn(window, 'addEventListener');
+    const removeSpy = vi.spyOn(window, 'removeEventListener');
+    const sceneFallback = new WorldCricketLeague3DScene(createSizedContainer(900, 500), {
+      rendererFactory: factory,
+    });
+    expect(addSpy).toHaveBeenCalledWith('resize', expect.any(Function));
+    sceneFallback.dispose();
+    expect(removeSpy).toHaveBeenCalledWith('resize', expect.any(Function));
+  });
+
+  it('drives bowler runup, ball bounce turf dust, willow bat swing, Hawk-Eye ribbon, chasing fielders, and broadcast camera from real engine states', () => {
+    const { factory } = createFakeRendererFactory();
+    const container = createSizedContainer(1280, 720);
+    const scene = new WorldCricketLeague3DScene(container, {
+      isDark: false,
+      rendererFactory: factory,
+    });
+
+    // Null syncState is a safe no-op
+    scene.syncState(null);
+
+    let state = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 2026 });
+    scene.syncState(state);
+    scene._update(0.016);
+    expect(scene.bounceMarkerGroup.visible).toBe(true);
+    expect(scene.opponentJerseyMat.color.getHex()).toBe(0xd4a017); // AUS opponent auto-synced
+
+    // Step through ready -> runup (early stride + gather leap) -> flight -> pitch bounce
+    let events = [];
+    for (let i = 0; i < 180; i += 1) {
+      const res = stepCricketSimulation(state, 0.02);
+      state = res.state;
+      events = res.events;
+      scene.syncState(state, events);
+      scene._update(0.02);
+      if (state.phase === 'flight' && state.delivery.hasBounced) break;
+    }
+
+    expect(state.phase).toBe('flight');
+    expect(state.delivery.hasBounced).toBe(true);
+    // Bounce dust puff spawned & bounce marker hidden after pitch bounce
+    expect(scene.particles.length).toBeGreaterThan(0);
+    expect(scene.bounceMarkerGroup.visible).toBe(false);
+
+    // Step closer to optimal contact and trigger a lofted cover drive swing
+    while (
+      state.phase === 'flight' &&
+      state.delivery.flightElapsedSec < state.delivery.optimalContactTimeSec - 0.015
+    ) {
+      const res = stepCricketSimulation(state, 0.01);
+      state = res.state;
+      scene.syncState(state, res.events);
+      scene._update(0.01);
+    }
+
+    state = triggerBatSwing(state, { directionDeg: 28, loft: true, timestamp: 1234 });
+    scene.syncState(state);
+    scene._update(0.016);
+
+    // Step into ball_in_play and watch Hawk-Eye ribbon, willow sparks, fielders, and camera follow
+    let sawBallInPlay = false;
+    let sawRibbon = false;
+    for (let i = 0; i < 160; i += 1) {
+      const res = stepCricketSimulation(state, 0.02);
+      state = res.state;
+      scene.syncState(state, res.events);
+      scene._update(0.02);
+      if (state.phase === 'ball_in_play') {
+        sawBallInPlay = true;
+        if (scene.hawkEyeMesh) sawRibbon = true;
+      }
+      if (state.phase === 'ball_result') break;
+    }
+
+    expect(sawBallInPlay).toBe(true);
+    expect(sawRibbon).toBe(true);
+    expect(scene.camera.position.y).toBeGreaterThan(2.4);
+
+    // Step particles until expired & cleaned up
+    for (let i = 0; i < 35; i += 1) {
+      scene._update(0.03);
+    }
+    expect(scene.particles.length).toBe(0);
+
+    // Next delivery resets Hawk-Eye ribbon cleanly
+    const nextState = prepareNextDelivery(state);
+    scene.syncState(nextState);
+    expect(scene.hawkEyeMesh).toBeNull();
+
+    scene.dispose();
+  });
+
+  it('handles bowled LED Zing stump shatter (engine debris & fallback physics), edge hits, fallback ball spin, and custom ribbon colors', () => {
+    const { factory } = createFakeRendererFactory();
+    const container = createSizedContainer(1024, 640);
+    const scene = new WorldCricketLeague3DScene(container, {
+      isDark: true,
+      rendererFactory: factory,
+    });
+
+    // 1. Engine-driven 5-piece stumpDebris shatter with Zing LED glow
+    const bowledState = {
+      phase: 'bowled',
+      ballsBowled: 2,
+      delivery: { ballNumber: 2, pitchSpot: { x: 0, z: 5.5, length: 'full' } },
+      ball: { x: 0, y: 0.4, z: PITCH_STUMP_Z + 0.3, visible: true }, // no rotation -> exercises fallback spin rate
+      stumpDebris: [
+        { id: 'leg_stump', hit: false, zingLit: false, x: -0.114, y: 0.36, z: PITCH_STUMP_Z, rx: 0, ry: 0, rz: 0 },
+        { id: 'middle_stump', hit: true, zingLit: true, x: 0.12, y: 0.55, z: PITCH_STUMP_Z + 1.1, rx: 1.4, ry: 0.4, rz: 0.2 },
+        { id: 'off_stump', hit: true, zingLit: true, x: 0.28, y: 0.48, z: PITCH_STUMP_Z + 0.7, rx: 0.9, ry: -0.3, rz: -0.6 },
+        { id: 'leg_bail', hit: true, zingLit: true, x: -0.35, y: 1.2, z: PITCH_STUMP_Z + 0.9, rx: 3.1, ry: 2.2, rz: 1.8 },
+        { id: 'off_bail', hit: true, zingLit: true, x: 0.42, y: 1.35, z: PITCH_STUMP_Z + 1.0, rx: -2.8, ry: 3.4, rz: -2.1 },
+      ],
+      fielders: [{ x: 10, z: -10, vx: 0, vz: 0, isChasing: false }], // no facingRad -> exercises lookAt fallback
+    };
+
+    scene.syncState(bowledState, [{ type: 'wicket_bowled' }]);
+    scene._update(0.02);
+    expect(scene.bowledAnim.active).toBe(true);
+    expect(scene.batterStumpMats[1].emissive.getHex()).toBe(0xff1635);
+    expect(scene.batterBailMats[0].emissiveIntensity).toBe(4.5);
+    expect(scene.batterStumps[1].position.z).toBeCloseTo(PITCH_STUMP_Z + 1.1, 2);
+    expect(scene.batterStumps[0].position.z).toBeCloseTo(PITCH_STUMP_Z, 2);
+
+    // While bowled, setTheme preserves active crimson Zing emissive
+    scene.setTheme(false);
+    expect(scene.batterBailMats[0].emissiveIntensity).toBe(4.5);
+
+    // Transitioning back to ready resets stumps & bails
+    scene.syncState({
+      phase: 'ready',
+      ballsBowled: 3,
+      delivery: { ballNumber: 3, pitchSpot: { x: 0.1, z: 3.2, length: 'good' } },
+    });
+    expect(scene.bowledAnim.active).toBe(false);
+    expect(scene.batterStumps[1].position.z).toBeCloseTo(PITCH_STUMP_Z, 2);
+    expect(scene.batterStumpMats[1].emissiveIntensity).toBe(0);
+
+    // 2. Fallback shatter physics when stumpDebris has no hit pieces
+    scene.syncState({
+      phase: 'bowled',
+      ballsBowled: 4,
+      delivery: { ballNumber: 4 },
+      ball: { x: 0, y: 0.4, z: PITCH_STUMP_Z },
+      events: ['wicket_bowled'],
+    });
+    expect(scene.bowledAnim.pieces.length).toBe(4);
+    for (let i = 0; i < 45; i += 1) {
+      scene._update(0.03);
+    }
+    expect(scene.batterStumps[1].position.z).toBeGreaterThan(PITCH_STUMP_Z + 0.5);
+
+    // 3. Transition directly into ball_in_play without bat.isSwinging -> fallback swing animation + Six gold & Four emerald Hawk-Eye ribbon
+    scene.syncState(
+      {
+        phase: 'ball_in_play',
+        ballsBowled: 5,
+        delivery: { ballNumber: 5 },
+        aimDirectionDeg: -35,
+        shotLoft: false,
+        ball: { x: -4, y: 2.5, z: -12, visible: true },
+        activeShotContext: { timingGrade: 'late', isEdge: true, exitSpeedKmh: 98, launchAngleDeg: 14 },
+        hawkEyeShot: [
+          { x: 0, y: 0.7, z: POPPING_CREASE_Z },
+          { x: 0, y: 0.7, z: POPPING_CREASE_Z }, // duplicate point filtered cleanly
+          { x: -4, y: 2.5, z: -12 },
+          { x: -12, y: 1.2, z: -45 },
+        ],
+        fielders: [
+          { x: -10, z: -15, vx: -5, vz: -4, isChasing: true }, // exercises atan2 sprint without facingRad
+        ],
+      },
+      [{ type: 'bat_edge' }]
+    );
+    expect(scene.swingAnim.active).toBe(true);
+    expect(scene.hawkEyeMesh).toBeTruthy();
+    expect(scene.hawkEyeMesh.material.color.getHex()).toBe(0x34d399); // emerald Four / crisp drive
+
+    // Advance fallback swing animation to completion (downswing + follow-through)
+    for (let i = 0; i < 20; i += 1) {
+      scene._update(0.025);
+    }
+    expect(scene.swingAnim.active).toBe(false);
+
+    // Six result updates ribbon to gold when point count changes
+    scene.syncState({
+      phase: 'ball_result',
+      ballsBowled: 5,
+      delivery: { ballNumber: 5 },
+      ball: { x: -18, y: BALL_RADIUS_VISUAL, z: -72, visible: true },
+      lastShot: { isSix: true, runs: 6 },
+      hawkEyeShot: [
+        { x: 0, y: 0.7, z: POPPING_CREASE_Z },
+        { x: -6, y: 12, z: -20 },
+        { x: -12, y: 14, z: -46 },
+        { x: -18, y: 2, z: -72 },
+      ],
+    });
+    expect(scene.hawkEyeMesh.material.color.getHex()).toBe(0xf5b841);
+
+    // Single duplicate-point ribbon clears cleanly without throwing
+    scene._updateHawkEyeRibbon([{ x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: 0 }]);
+    expect(scene.hawkEyeMesh).toBeNull();
+
+    // Verify floodlight heads aim toward pitch center (not straight down)
+    const northernHeadDir = new THREE.Vector3(0, 0, 1).applyQuaternion(
+      scene.floodlightTowers[0].head.quaternion
+    );
+    expect(northernHeadDir.z).toBeGreaterThan(0.8);
+
+    // Trigger active particles & dispose while particles are still alive to verify clean teardown
+    scene._spawnTurfDust(0, 3);
+    expect(scene.particles.length).toBeGreaterThan(0);
+    scene.dispose();
+    expect(scene.particles.length).toBe(0);
+  });
+});

@@ -30,9 +30,9 @@ afterEach(() => {
 });
 
 describe('gamesCatalog & HubPage', () => {
-  it('defines all 11 STUDY_BREAK_GAMES in familiar-first order with 3D flags and covers catalog helpers', () => {
+  it('defines all 12 STUDY_BREAK_GAMES in familiar-first order with 3D flags and covers catalog helpers', () => {
     expect(GAME_CATEGORIES.map((c) => c.key)).toEqual(['all', '3d', 'puzzle', 'zen', 'reflex']);
-    expect(STUDY_BREAK_GAMES).toHaveLength(11);
+    expect(STUDY_BREAK_GAMES).toHaveLength(12);
     expect(STUDY_BREAK_GAMES.every((g) => g.featured === false)).toBe(true);
 
     expect(
@@ -51,6 +51,7 @@ describe('gamesCatalog & HubPage', () => {
       { id: 'color-tile', href: '/color-tile/', category: 'puzzle', is3D: true, bestUnit: 'pts' },
       { id: 'marble-tilt-3d', href: '/games/marble-tilt-3d/', category: 'zen', is3D: true, bestUnit: 'pts' },
       { id: 'cube-runner-3d', href: '/games/cube-runner-3d/', category: 'reflex', is3D: true, bestUnit: 'pts' },
+      { id: 'world-cricket-league', href: '/games/world-cricket-league/', category: 'reflex', is3D: true, bestUnit: 'runs' },
       { id: 'block-fit', href: '/games/block-fit/', category: 'puzzle', is3D: false, bestUnit: 'pts' },
       { id: 'tile-match', href: '/games/tile-match/', category: 'zen', is3D: false, bestUnit: 'pts' },
       { id: 'memory-pulse', href: '/games/memory-pulse/', category: 'zen', is3D: false, bestUnit: 'lvl' },
@@ -64,14 +65,16 @@ describe('gamesCatalog & HubPage', () => {
     expect(getGameById('stack-tower-3d')?.href).toBe('/games/stack-tower-3d/');
     expect(getGameById('marble-tilt-3d')?.href).toBe('/games/marble-tilt-3d/');
     expect(getGameById('cube-runner-3d')?.href).toBe('/games/cube-runner-3d/');
+    expect(getGameById('world-cricket-league')?.href).toBe('/games/world-cricket-league/');
     expect(getGameById('missing')).toBeNull();
 
-    expect(filterGamesByCategory('all')).toHaveLength(11);
+    expect(filterGamesByCategory('all')).toHaveLength(12);
     expect(filterGamesByCategory('3d').map((g) => g.id)).toEqual([
       'stack-tower-3d',
       'color-tile',
       'marble-tilt-3d',
       'cube-runner-3d',
+      'world-cricket-league',
     ]);
     expect(filterGamesByCategory('puzzle').map((g) => g.id)).toEqual([
       '2048',
@@ -88,6 +91,7 @@ describe('gamesCatalog & HubPage', () => {
       'snake-zen',
       'stack-tower-3d',
       'cube-runner-3d',
+      'world-cricket-league',
       'reaction-tap',
     ]);
 
@@ -95,13 +99,15 @@ describe('gamesCatalog & HubPage', () => {
     expect(pickRandomGame({ random: () => 0.99 }).id).toBe('reaction-tap');
 
     const reaction = getGameById('reaction-tap');
+    const cricket = getGameById('world-cricket-league');
     expect(formatGameBestBadge(null, null)).toBe('New');
     expect(formatGameBestBadge(reaction, null)).toBe('New');
     expect(formatGameBestBadge(reaction, { score: 195 })).toBe('195 ms');
     expect(formatGameBestBadge(reaction, { score: 195, label: '195 ms' })).toBe('195 ms');
+    expect(formatGameBestBadge(cricket, { score: 64 })).toBe('64 runs');
   });
 
-  it('renders HubPage subtle Gaming Hub header, 4-link nav, equal-weight 11-game grid with 3D badges, AdSense slot, and zero personal promos', async () => {
+  it('renders HubPage subtle Gaming Hub header, 3-link nav, equal-weight 12-game grid with 3D badges, AdSense slot, and zero personal promos', async () => {
     recordGameResult({ gameId: 'color-tile', score: 340, label: '340 pts', xpEarned: 45 });
     recordGameResult({
       gameId: 'reaction-tap',
@@ -128,7 +134,7 @@ describe('gamesCatalog & HubPage', () => {
 
     const grid = screen.getByTestId('hub-arcade-grid');
     expect(within(grid).getByRole('heading', { level: 1, name: 'Gaming Hub' })).toBeInTheDocument();
-    expect(grid).toHaveTextContent('Eleven free browser games — pick one and play instantly.');
+    expect(grid).toHaveTextContent('Twelve free browser games — pick one and play instantly.');
     expect(grid.textContent).not.toContain('!');
 
     // Policy-safe mid-hub horizontal Google AdSense slot wrapped in .ad-section-wrap
@@ -147,7 +153,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(document.querySelector('[data-ad-location="desktop-left-rail-primary"]')).not.toBeNull();
     expect(document.querySelector('[data-ad-location="desktop-right-rail"]')).not.toBeNull();
 
-    // Equal-weight Arcade Grid shows all 11 games in familiar-first order
+    // Equal-weight Arcade Grid shows all 12 games in familiar-first order
     const cardIds = Array.from(grid.querySelectorAll('article[data-testid^="game-card-"]')).map((el) =>
       el.getAttribute('data-testid')
     );
@@ -159,6 +165,7 @@ describe('gamesCatalog & HubPage', () => {
       'game-card-color-tile',
       'game-card-marble-tilt-3d',
       'game-card-cube-runner-3d',
+      'game-card-world-cricket-league',
       'game-card-block-fit',
       'game-card-tile-match',
       'game-card-memory-pulse',
@@ -183,7 +190,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('game-best-reaction-tap')).toHaveTextContent('212 ms');
 
     // Standard non-repetitive footer & zero ad-dummy toggle
-    expect(screen.getByText('v5.11.1')).toBeInTheDocument();
+    expect(screen.getByText('v5.12.0')).toBeInTheDocument();
     expect(screen.getByText('Free browser games')).toBeInTheDocument();
     expect(screen.getByText('games.rajchandra.me')).toBeInTheDocument();
     expect(screen.queryByTestId('ad-dummy-toggle-btn')).not.toBeInTheDocument();
@@ -243,6 +250,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('game-card-color-tile')).toBeInTheDocument();
     expect(screen.getByTestId('game-card-marble-tilt-3d')).toBeInTheDocument();
     expect(screen.getByTestId('game-card-cube-runner-3d')).toBeInTheDocument();
+    expect(screen.getByTestId('game-card-world-cricket-league')).toBeInTheDocument();
     expect(screen.queryByTestId('game-card-2048')).not.toBeInTheDocument();
 
     // Filter Puzzle (4 games)
@@ -262,16 +270,17 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('game-card-tile-match')).toBeInTheDocument();
     expect(screen.queryByTestId('game-card-2048')).not.toBeInTheDocument();
 
-    // Filter Reflex (4 games)
+    // Filter Reflex (5 games)
     fireEvent.click(screen.getByTestId('category-tab-reflex'));
     expect(usageSpy).toHaveBeenCalledWith('hub_category_filtered', { category: 'reflex' });
     expect(screen.getByTestId('game-card-stack-tower-3d')).toBeInTheDocument();
     expect(screen.getByTestId('game-card-cube-runner-3d')).toBeInTheDocument();
+    expect(screen.getByTestId('game-card-world-cricket-league')).toBeInTheDocument();
     expect(screen.getByTestId('game-card-reaction-tap')).toBeInTheDocument();
     expect(screen.getByTestId('game-card-snake-zen')).toBeInTheDocument();
     expect(screen.queryByTestId('game-card-tile-match')).not.toBeInTheDocument();
 
-    // Back to All (11 games)
+    // Back to All (12 games)
     fireEvent.click(screen.getByTestId('category-tab-all'));
     expect(usageSpy).toHaveBeenCalledWith('hub_category_filtered', { category: 'all' });
     expect(screen.getByTestId('game-card-color-tile')).toBeInTheDocument();

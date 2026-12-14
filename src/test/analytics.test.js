@@ -325,6 +325,8 @@ describe('analytics service', () => {
     expect(normalizeGameId('stack-tower-3d')).toBe('stack_tower_3d');
     expect(normalizeGameId('game-marble-tilt-3d')).toBe('marble_tilt_3d');
     expect(normalizeGameId('game-cube-runner-3d')).toBe('cube_runner_3d');
+    expect(normalizeGameId('world-cricket-league')).toBe('world_cricket_league');
+    expect(normalizeGameId('game-world-cricket-league')).toBe('world_cricket_league');
     expect(normalizeGameId('Custom Mini Game')).toBe('custom_mini_game');
     expect(KEY_METRIC_EVENTS).toEqual(['game_started', 'game_completed']);
     expect(APP_VERSION).toMatch(/^\d+\.\d+\.\d+$/);

@@ -13,6 +13,7 @@ export default {
     './games/word-sprint/index.html',
     './games/marble-tilt-3d/index.html',
     './games/cube-runner-3d/index.html',
+    './games/world-cricket-league/index.html',
     './games/memory-pulse/index.html',
     './games/tile-match/index.html',
     './games/reaction-tap/index.html',

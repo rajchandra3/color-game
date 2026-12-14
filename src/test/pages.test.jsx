@@ -256,7 +256,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders HowToPlayPage 11-game guide & FAQ first, followed by secondary RGB lab with working sliders/presets', () => {
+  it('renders HowToPlayPage 12-game guide & FAQ first, followed by secondary RGB lab with working sliders/presets', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<HowToPlayPage />);
 
@@ -274,8 +274,13 @@ describe('Multi-page routes smoke & interactive flows', () => {
     expect(screen.getByTestId('lab-friendly-name')).toHaveTextContent('Ocean Teal');
 
     expect(guide).toHaveTextContent('Snake Zen');
+    expect(guide).toHaveTextContent('World Cricket League');
     expect(guide).toHaveTextContent('Reaction Tap');
     expect(screen.getByRole('link', { name: 'Play Snake Zen' })).toHaveAttribute('href', '/games/snake-zen/');
+    expect(screen.getByRole('link', { name: 'Play World Cricket League' })).toHaveAttribute(
+      'href',
+      '/games/world-cricket-league/'
+    );
     expect(screen.getByRole('link', { name: 'Play Color Tile' })).toHaveAttribute('href', '/color-tile/');
 
     expect(faq).toHaveTextContent('How does additive RGB color mixing work in Color Tile?');
@@ -551,7 +556,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
     render(<HowToPlayPage />);
 
     expect(screen.getByLabelText('Gaming Hub Home')).toHaveAttribute('href', '/');
-    expect(screen.getByText('v5.11.1')).toBeInTheDocument();
+    expect(screen.getByText('v5.12.0')).toBeInTheDocument();
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(document.querySelectorAll('a[href*="day20.rajchandra.me"]')).toHaveLength(0);
     expect(document.querySelectorAll('a[href*="forkfolio.rajchandra.me"]')).toHaveLength(0);

@@ -91,6 +91,31 @@ function GameArtwork({ gameId }) {
     );
   }
 
+  if (gameId === 'world-cricket-league') {
+    return (
+      <svg viewBox="0 0 180 92" className="h-20 w-full" aria-hidden="true">
+        <ellipse cx="90" cy="48" rx="64" ry="34" fill="#15803D" opacity="0.18" />
+        <ellipse cx="90" cy="48" rx="44" ry="23" fill="none" stroke="#15803D" strokeWidth="1.2" strokeDasharray="3 3" opacity="0.45" />
+        <polygon points="82,22 98,22 105,74 75,74" fill="#D4B483" opacity="0.92" />
+        <line x1="78" y1="64" x2="102" y2="64" stroke="#FFFFFF" strokeWidth="1.4" opacity="0.9" />
+        <line x1="82" y1="30" x2="98" y2="30" stroke="#FFFFFF" strokeWidth="1.2" opacity="0.85" />
+        <g stroke="#B45309" strokeWidth="2.1" strokeLinecap="round">
+          <line x1="86" y1="58" x2="86" y2="73" />
+          <line x1="90" y1="58" x2="90" y2="73" />
+          <line x1="94" y1="58" x2="94" y2="73" />
+        </g>
+        <line x1="85" y1="58" x2="95" y2="58" stroke="#F59E0B" strokeWidth="2" strokeLinecap="round" />
+        <path d="M90 62 Q112 36 136 26" fill="none" stroke="#D97706" strokeWidth="1.8" strokeDasharray="3 2.5" opacity="0.85" />
+        <g transform="translate(58 50) rotate(-26)">
+          <rect x="-4" y="-14" width="8" height="24" rx="2" fill="#E8C99B" stroke="#9A6B37" strokeWidth="1.2" />
+          <rect x="-1.5" y="-23" width="3" height="10" rx="1" fill="#1F2421" />
+        </g>
+        <circle cx="136" cy="26" r="6" fill="#991B1B" />
+        <path d="M131.5 23.5 Q136 26 140.5 28.5" fill="none" stroke="#F8FAFC" strokeWidth="1.2" strokeDasharray="1.8 1.5" />
+      </svg>
+    );
+  }
+
   if (gameId === 'color-tile') {
     return (
       <svg viewBox="0 0 180 92" className="h-20 w-full" aria-hidden="true">
@@ -359,7 +384,7 @@ export function HubPage() {
       auth={auth}
     >
       <div className="space-y-6">
-        {/* Subtle Single-Focus Landing Header + Equal-Weight 11-Game Arcade Grid */}
+        {/* Subtle Single-Focus Landing Header + Equal-Weight 12-Game Arcade Grid */}
         <section data-testid="hub-arcade-grid" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="space-y-1">
@@ -367,7 +392,7 @@ export function HubPage() {
                 Gaming Hub
               </h1>
               <p className="text-xs sm:text-sm text-[var(--ink-muted)]">
-                Eleven free browser games — pick one and play instantly.
+                Twelve free browser games — pick one and play instantly.
               </p>
             </div>
 

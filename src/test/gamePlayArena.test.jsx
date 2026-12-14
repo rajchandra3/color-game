@@ -365,8 +365,11 @@ describe('GamePlayArena', () => {
         </GamePlayArena>
       );
 
-      expect(leftRail).toHaveClass('hidden', 'xl:flex');
+      expect(leftRail).toHaveClass('hidden', 'xl:flex', 'min-[1440px]:w-[324px]');
       expect(leftRail).toHaveAttribute('aria-hidden', 'false');
+      expect(leftRail).toHaveTextContent('Advertisement');
+      expect(rightRail).toHaveTextContent('Advertisement');
+      expect(leftSlot).toHaveAttribute('data-ad-placeholder', 'true');
       expect(window.adsbygoogle).toHaveLength(0);
       expect(leftSlot.querySelectorAll('ins.adsbygoogle')).toHaveLength(0);
 
@@ -439,8 +442,10 @@ describe('GamePlayArena', () => {
 
       const leftRail = screen.getByTestId('focus-left-ad-rail');
       const rightRail = screen.getByTestId('focus-right-ad-rail');
-      expect(leftRail).toHaveClass('hidden', 'xl:flex');
-      expect(rightRail).toHaveClass('hidden', 'xl:flex');
+      expect(leftRail).toHaveClass('hidden', 'xl:flex', 'min-[1440px]:w-[324px]');
+      expect(rightRail).toHaveClass('hidden', 'xl:flex', 'min-[1440px]:w-[324px]');
+      expect(leftRail).toHaveTextContent('Advertisement');
+      expect(rightRail).toHaveTextContent('Advertisement');
       expect(leftRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-min-width', '1280');
       expect(leftRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-slot', '6993669367');
       expect(rightRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-format', 'vertical');

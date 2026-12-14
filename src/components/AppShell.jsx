@@ -14,10 +14,17 @@ import {
   User,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { useAutoNext } from '../hooks/useAutoNext.js';
 import { useTheme } from '../hooks/useTheme.js';
-import { AD_SLOTS, initAds } from '../services/adsManager.js';
+import {
+  AD_DUMMY_CHANGE_EVENT,
+  AD_SLOTS,
+  getDummyContainersEnabled,
+  initAds,
+  setDummyContainersEnabled,
+} from '../services/adsManager.js';
 import {
   initAnalytics,
   startGameUsageTracker,
@@ -34,6 +41,7 @@ import {
   getLevelProgress,
   readStudyBreakProfile,
 } from '../services/studyBreakProfile.js';
+import { AdSlot } from './AdSlot.jsx';
 import { OnboardingGuide } from './OnboardingGuide.jsx';
 import { PowerUpVaultModal, VaultRailCard } from './PowerUpVault.jsx';
 import { ProfileDrawer } from './ProfileDrawer.jsx';
@@ -206,6 +214,8 @@ export function AppShell({
   const [onboardingSource, setOnboardingSource] = useState('manual');
   const [vault, setVault] = useState(() => readLocalVault());
   const [sbProfile, setSbProfile] = useState(() => readStudyBreakProfile());
+  const [dummyAdsOn, setDummyAdsOn] = useState(() => getDummyContainersEnabled());
+  const [stickyAnchorDismissed, setStickyAnchorDismissed] = useState(false);
   const moreMenuRef = useRef(null);
 
   const shouldShowVault =
@@ -214,7 +224,7 @@ export function AppShell({
   const isMoreActive = MORE_NAV_KEYS.has(routeKey);
 
   useEffect(() => {
-    initAnalytics({ contentGroup, appVersion: '5.4.0', gameId });
+    initAnalytics({ contentGroup, appVersion: '5.5.0', gameId });
     initH5AdsPlacement();
     initAds({ trigger: 'boot' });
     const stopMilestones = startSessionMilestones();
@@ -227,6 +237,9 @@ export function AppShell({
       if (e?.detail) setSbProfile(e.detail);
       else setSbProfile(readStudyBreakProfile());
     };
+    const onDummyChange = (e) => {
+      setDummyAdsOn(Boolean(e?.detail?.enabled ?? getDummyContainersEnabled()));
+    };
     const onOpenVault = () => setVaultOpen(true);
     const onOpenOnboarding = () => {
       setOnboardingSource('manual');
@@ -234,6 +247,7 @@ export function AppShell({
     };
     window.addEventListener('ct-vault-change', onVaultChange);
     window.addEventListener(STUDY_BREAK_PROFILE_EVENT, onProfileChange);
+    window.addEventListener(AD_DUMMY_CHANGE_EVENT, onDummyChange);
     window.addEventListener('ct-open-vault', onOpenVault);
     window.addEventListener('ct-open-onboarding', onOpenOnboarding);
     loadVault({ syncRemote: true, bestStreak: localSessionStats?.streak || 0 })
@@ -249,6 +263,7 @@ export function AppShell({
       stopUsageTracker();
       window.removeEventListener('ct-vault-change', onVaultChange);
       window.removeEventListener(STUDY_BREAK_PROFILE_EVENT, onProfileChange);
+      window.removeEventListener(AD_DUMMY_CHANGE_EVENT, onDummyChange);
       window.removeEventListener('ct-open-vault', onOpenVault);
       window.removeEventListener('ct-open-onboarding', onOpenOnboarding);
     };
@@ -509,49 +524,21 @@ export function AppShell({
         </div>
       </header>
 
-      {/* Main Layout: Desktop (>=1280px) 3-column [260px | Stage | 300px]; Mobile (<1280px) stage-first above the fold */}
-      <main className="mx-auto w-full max-w-[1520px] flex-1 px-3 py-3 sm:px-6 sm:py-6">
-        {/* Desktop (>=1280px) Top Horizontal Leaderboard */}
-        <div className="hidden xl:block mb-5">
-          <div
-            className="ad-slot"
-            data-ad-managed="true"
-            data-ad-load="eager"
-            data-ad-location="desktop-top-leaderboard"
-            data-ad-slot={AD_SLOTS.horizontal}
-            data-ad-min-width="1280"
-            data-ad-format="horizontal"
-          >
-            <div className="ad-frame" />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[260px_minmax(0,1fr)_300px] xl:items-start">
-          {/* Desktop (>=1280px) Left Rail (260px): Eager + Lazy */}
-          <aside className="hidden xl:flex flex-col gap-5" aria-label="Left studio rail">
-            <div
-              className="ad-slot"
-              data-ad-managed="true"
-              data-ad-load="eager"
-              data-ad-location="desktop-left-rail-primary"
-              data-ad-slot={AD_SLOTS.desktopRail}
-              data-ad-min-width="1280"
-              data-ad-format="vertical"
-            >
-              <div className="ad-frame" />
-            </div>
-
-            <div
-              className="ad-slot"
-              data-ad-managed="true"
-              data-ad-load="lazy"
-              data-ad-location="desktop-left-rail-lazy"
-              data-ad-slot={AD_SLOTS.desktopRail}
-              data-ad-min-width="1280"
-              data-ad-format="vertical"
-            >
-              <div className="ad-frame" />
-            </div>
+      {/* Main Layout: Desktop (>=1280px) 3-column [Rail | Stage | Rail]; Mobile (<1280px) stage-first above the fold */}
+      <main className="mx-auto w-full max-w-[1600px] flex-1 px-3 py-3 sm:px-6 sm:py-6">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[240px_minmax(0,1fr)_280px] min-[1440px]:grid-cols-[300px_minmax(0,1fr)_300px] xl:items-start">
+          {/* Desktop (>=1280px) Left Rail */}
+          <aside className="hidden xl:flex flex-col gap-5 xl:sticky xl:top-4" aria-label="Left studio rail">
+            <AdSlot
+              testId="shell-left-rail-ad"
+              location="desktop-left-rail-primary"
+              slot={AD_SLOTS.desktopRail}
+              minWidth={1280}
+              format="vertical"
+              variant="sidebar-tall"
+              title="Desktop Left Rail"
+              sizeLabel="300×600 Half Page"
+            />
           </aside>
 
           {/* Center Stage */}
@@ -560,17 +547,17 @@ export function AppShell({
 
             {/* Mobile (<1280px) Padded Action-Unlocked Post-Run Slot (>=24px below controls, zero overlap) */}
             <div className="xl:hidden mt-6 pt-6 border-t border-paper-border dark:border-graphite-border">
-              <div
-                className="ad-slot"
-                data-ad-managed="true"
-                data-ad-load="action"
-                data-ad-location="mobile-post-run"
-                data-ad-slot={AD_SLOTS.horizontal}
-                data-ad-max-width="1279"
-                data-ad-format="horizontal"
-              >
-                <div className="ad-frame" />
-              </div>
+              <AdSlot
+                testId="shell-mobile-post-run-ad"
+                location="mobile-post-run"
+                load="action"
+                slot={AD_SLOTS.horizontal}
+                maxWidth={1279}
+                format="horizontal"
+                variant="post-run"
+                title="Mobile Post-Run"
+                sizeLabel="300×250 Rectangle"
+              />
             </div>
 
             {/* Mobile (<1280px) Power-Up Vault or Quick-Switch Games */}
@@ -585,21 +572,20 @@ export function AppShell({
 
             {/* Below-stage Horizontal Ad Unit */}
             <div className="mt-6 pt-6 border-t border-paper-border dark:border-graphite-border">
-              <div
-                className="ad-slot"
-                data-ad-managed="true"
-                data-ad-load="eager"
-                data-ad-location="below-stage-horizontal"
-                data-ad-slot={AD_SLOTS.horizontal}
-                data-ad-format="horizontal"
-              >
-                <div className="ad-frame" />
-              </div>
+              <AdSlot
+                testId="shell-below-stage-ad"
+                location="below-stage-horizontal"
+                slot={AD_SLOTS.horizontal}
+                format="horizontal"
+                variant="horizontal"
+                title="Below-Stage Banner"
+                sizeLabel="728×90 / 320×100"
+              />
             </div>
           </div>
 
-          {/* Desktop (>=1280px) Right Rail (300px): VaultRailCard/Quick-Switch + Eager + Lazy */}
-          <div className="hidden xl:flex flex-col gap-5">
+          {/* Desktop (>=1280px) Right Rail: VaultRailCard/Quick-Switch + Primary Unit */}
+          <div className="hidden xl:flex flex-col gap-5 xl:sticky xl:top-4">
             {shouldShowVault ? (
               <VaultRailCard vault={vault} onOpen={() => setVaultOpen(true)} />
             ) : (
@@ -607,49 +593,40 @@ export function AppShell({
             )}
             {PERSONAL_PROMOS_ENABLED && <PromoCard route={routeKey} />}
 
-            <div
-              className="ad-slot"
-              data-ad-managed="true"
-              data-ad-load="eager"
-              data-ad-location="desktop-right-rail"
-              data-ad-slot={AD_SLOTS.desktopRail}
-              data-ad-min-width="1280"
-              data-ad-format="vertical"
-            >
-              <div className="ad-frame" />
-            </div>
-
-            <div
-              className="ad-slot"
-              data-ad-managed="true"
-              data-ad-load="lazy"
-              data-ad-location="desktop-right-rail-lazy"
-              data-ad-slot={AD_SLOTS.desktopRail}
-              data-ad-min-width="1280"
-              data-ad-format="vertical"
-            >
-              <div className="ad-frame" />
-            </div>
+            <AdSlot
+              testId="shell-right-rail-ad"
+              location="desktop-right-rail"
+              slot={AD_SLOTS.desktopRail}
+              minWidth={1280}
+              format="vertical"
+              variant="sidebar-rect"
+              title="Desktop Right Rail"
+              sizeLabel="300×250 / Vertical"
+            />
           </div>
         </div>
 
         {/* Footer Lazy Horizontal Ad Unit */}
         <div className="mt-6 pt-6 border-t border-paper-border dark:border-graphite-border">
-          <div
-            className="ad-slot"
-            data-ad-managed="true"
-            data-ad-load="lazy"
-            data-ad-location="footer-lazy-horizontal"
-            data-ad-slot={AD_SLOTS.horizontal}
-            data-ad-format="horizontal"
-          >
-            <div className="ad-frame" />
-          </div>
+          <AdSlot
+            testId="shell-footer-ad"
+            location="footer-lazy-horizontal"
+            load="lazy"
+            slot={AD_SLOTS.horizontal}
+            format="horizontal"
+            variant="horizontal"
+            title="Footer Banner"
+            sizeLabel="728×90 / 320×100"
+          />
         </div>
       </main>
 
-      <footer className="border-t border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface">
-        <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-paper-muted dark:text-graphite-muted sm:px-6">
+      <footer
+        className={`border-t border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface ${
+          stickyAnchorDismissed ? '' : 'pb-[108px] md:pb-[152px]'
+        }`.trim()}
+      >
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-paper-muted dark:text-graphite-muted sm:px-6">
           <div className="flex items-center gap-2">
             <span className="font-medium text-paper-ink dark:text-graphite-ink">Study Break</span>
             <span aria-hidden="true">·</span>
@@ -661,10 +638,47 @@ export function AppShell({
             <a href="/leaderboard/" className="hover:underline">Leaderboard</a>
             <a href="/how-to-play/" className="hover:underline">How to Play</a>
             <a href="/llms.txt" className="hover:underline">llms.txt</a>
-            <span>v5.4.0</span>
+            <button
+              type="button"
+              data-testid="ad-dummy-toggle-btn"
+              onClick={() => setDummyAdsOn(setDummyContainersEnabled(!dummyAdsOn))}
+              className="rounded-md border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 py-0.5 text-[11px] font-medium text-paper-ink dark:text-graphite-ink hover:opacity-85 transition-opacity"
+            >
+              {dummyAdsOn ? 'Ad Boxes: On' : 'Ad Boxes: Off'}
+            </button>
+            <span>v5.5.0</span>
           </div>
         </div>
       </footer>
+
+      {!stickyAnchorDismissed && (
+        <div
+          data-testid="sticky-bottom-anchor"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-paper-border dark:border-graphite-border bg-paper-surface/95 dark:bg-graphite-surface/95 backdrop-blur px-2.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-sm"
+        >
+          <div className="mx-auto flex w-full max-w-[780px] items-start gap-2">
+            <AdSlot
+              testId="sticky-bottom-anchor-ad"
+              location="sticky-bottom-anchor"
+              slot={AD_SLOTS.horizontal}
+              format="horizontal"
+              variant="anchor"
+              title="Sticky Anchor Banner"
+              sizeLabel="728×90 / 320×50"
+              className="flex-1"
+            />
+            <button
+              type="button"
+              data-testid="sticky-ad-dismiss-btn"
+              onClick={() => setStickyAnchorDismissed(true)}
+              aria-label="Hide bottom advertisement"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink transition-colors"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Mobile Studio Menu Drawer (StudioDrawer bottom sheet on mobile) */}
       <StudioDrawer

@@ -128,12 +128,21 @@ describe('gamesCatalog & HubPage', () => {
     // No oversized Featured #1 Color Tile hero block
     expect(screen.queryByTestId('hub-hero-color-tile')).not.toBeInTheDocument();
 
-    // Policy-safe mid-hub horizontal Google AdSense slot
+    // Policy-safe mid-hub horizontal Google AdSense slot with Advertisement label
     const midAd = document.querySelector('[data-ad-location="hub-mid-horizontal"]');
     expect(midAd).not.toBeNull();
     expect(midAd).toHaveAttribute('data-ad-managed', 'true');
     expect(midAd).toHaveAttribute('data-ad-load', 'eager');
     expect(midAd).toHaveAttribute('data-ad-slot', '5996761391');
+    expect(midAd).toHaveAttribute('data-ad-placeholder', 'true');
+    expect(within(midAd).getByText('Advertisement')).toBeInTheDocument();
+
+    // Competing shell slots deduplicated
+    expect(document.querySelector('[data-ad-location="desktop-top-leaderboard"]')).toBeNull();
+    expect(document.querySelector('[data-ad-location="desktop-left-rail-lazy"]')).toBeNull();
+    expect(document.querySelector('[data-ad-location="desktop-right-rail-lazy"]')).toBeNull();
+    expect(document.querySelector('[data-ad-location="desktop-left-rail-primary"]')).not.toBeNull();
+    expect(document.querySelector('[data-ad-location="desktop-right-rail"]')).not.toBeNull();
 
     // Equal-weight Arcade Grid shows all 11 games in familiar-first order
     const grid = screen.getByTestId('hub-arcade-grid');
@@ -172,7 +181,23 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('game-best-color-tile')).toHaveTextContent('340 pts');
     expect(screen.getByTestId('game-best-reaction-tap')).toHaveTextContent('212 ms');
 
-    expect(screen.getByText('v5.4.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.5.0')).toBeInTheDocument();
+
+    // Dummy Ad Boxes toggle & dismissible sticky bottom anchor
+    const dummyToggle = screen.getByTestId('ad-dummy-toggle-btn');
+    expect(dummyToggle).toHaveTextContent('Ad Boxes: On');
+    expect(document.documentElement.getAttribute('data-ad-dummy')).toBe('on');
+    fireEvent.click(dummyToggle);
+    expect(dummyToggle).toHaveTextContent('Ad Boxes: Off');
+    expect(document.documentElement.getAttribute('data-ad-dummy')).toBe('off');
+    fireEvent.click(dummyToggle);
+    expect(dummyToggle).toHaveTextContent('Ad Boxes: On');
+
+    const stickyAnchor = screen.getByTestId('sticky-bottom-anchor');
+    expect(stickyAnchor).toBeInTheDocument();
+    expect(within(stickyAnchor).getByText('Advertisement')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('sticky-ad-dismiss-btn'));
+    expect(screen.queryByTestId('sticky-bottom-anchor')).not.toBeInTheDocument();
 
     // More dropdown in AppShell lists remaining games (including new 3D games) without wrapping primary nav
     fireEvent.click(screen.getByTestId('nav-more-btn'));

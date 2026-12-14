@@ -7,6 +7,7 @@ import {
   Trophy,
   Zap,
 } from 'lucide-react';
+import { AdSlot } from '../components/AdSlot.jsx';
 import { AppShell } from '../components/AppShell.jsx';
 import {
   GAME_CATEGORIES,
@@ -593,16 +594,16 @@ export function HubPage({ onLaunchGame } = {}) {
 
         {/* Policy-Safe Mid-Hub Horizontal Google AdSense Slot */}
         <div className="my-6 py-4 border-y border-[var(--border-hairline)]">
-          <div
-            className="ad-slot"
-            data-ad-managed="true"
-            data-ad-load="eager"
-            data-ad-location="hub-mid-horizontal"
-            data-ad-slot={AD_SLOTS.horizontal}
-            data-ad-format="horizontal"
-          >
-            <div className="ad-frame" />
-          </div>
+          <AdSlot
+            testId="hub-mid-ad"
+            location="hub-mid-horizontal"
+            load="eager"
+            slot={AD_SLOTS.horizontal}
+            format="horizontal"
+            variant="horizontal"
+            title="Hub Mid-Page Banner"
+            sizeLabel="728×90 / 320×100"
+          />
         </div>
 
         {/* Common Questions (AEO / Visible FAQ matching FAQPage JSON-LD) */}

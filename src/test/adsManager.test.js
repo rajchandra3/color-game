@@ -1,13 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   AD_CLIENT,
+  AD_DUMMY_CHANGE_EVENT,
+  AD_DUMMY_STORAGE_KEY,
   AD_SLOTS,
+  getDummyContainersEnabled,
   getViewportBucket,
   initAds,
   isPreviewMode,
   mountAdSlot,
   resolveAdFormat,
   resolveSlotId,
+  setDummyContainersEnabled,
   unlockActionAds,
 } from '../services/adsManager.js';
 
@@ -206,5 +210,116 @@ describe('adsManager', () => {
     const blockedRes = mountAdSlot(extra, { doc: document, win });
     expect(blockedRes.blocked).toBe(true);
     expect(extra.hidden).toBe(true);
+  });
+
+  it('keeps placeholder-enabled containers visible on unfilled/action/blocked states and toggles live mode cleanly', () => {
+    document.head.innerHTML = '';
+    const store = new Map();
+    const events = [];
+    const customWin = {
+      innerWidth: 390,
+      location: { hostname: 'games.rajchandra.me', search: '' },
+      adsbygoogle: [],
+      navigator: { webdriver: false },
+      localStorage: {
+        getItem: (k) => (store.has(k) ? store.get(k) : null),
+        setItem: (k, v) => store.set(k, String(v)),
+      },
+      CustomEvent: class CustomEvent {
+        constructor(type, init) {
+          this.type = type;
+          this.detail = init?.detail;
+        }
+      },
+      dispatchEvent: (ev) => events.push(ev),
+      setTimeout: vi.fn((cb) => {
+        cb();
+        return 1;
+      }),
+      clearTimeout: vi.fn(),
+    };
+
+    expect(getDummyContainersEnabled(customWin)).toBe(true);
+    expect(getDummyContainersEnabled({ location: { search: '?ads=live' } })).toBe(false);
+    expect(getDummyContainersEnabled({ location: { search: '?ads=dummy' } })).toBe(true);
+    expect(
+      getDummyContainersEnabled({
+        location: { search: '' },
+        get localStorage() {
+          throw new Error('blocked');
+        },
+      })
+    ).toBe(true);
+
+    document.body.innerHTML = `
+      <section id="action-ph" class="ad-slot" data-ad-managed="true" data-ad-load="action" data-ad-location="mobile-post-run" data-ad-slot="${AD_SLOTS.horizontal}" data-ad-placeholder="true">
+        <div class="ad-dummy-status">Live Google Ad renders here</div>
+        <div class="ad-frame"></div>
+      </section>
+      <section id="eager-ph" class="ad-slot" data-ad-managed="true" data-ad-load="eager" data-ad-location="hub-mid" data-ad-slot="${AD_SLOTS.horizontal}" data-ad-placeholder="true">
+        <div class="ad-dummy-status">Live Google Ad renders here</div>
+        <div class="ad-frame"></div>
+      </section>
+    `;
+
+    const actionPh = document.getElementById('action-ph');
+    const eagerPh = document.getElementById('eager-ph');
+    Object.defineProperty(actionPh, 'offsetWidth', { configurable: true, value: 340 });
+    Object.defineProperty(eagerPh, 'offsetWidth', { configurable: true, value: 340 });
+
+    let moCb = null;
+    customWin.MutationObserver = class {
+      constructor(cb) {
+        moCb = cb;
+      }
+      observe() {}
+      disconnect() {}
+    };
+
+    const res = initAds({ doc: document, win: customWin });
+    expect(document.documentElement.getAttribute('data-ad-dummy')).toBe('on');
+    expect(res.actionCount).toBe(1);
+    expect(actionPh.hidden).toBe(false);
+    expect(actionPh.classList.contains('is-awaiting-action')).toBe(true);
+    expect(actionPh.querySelector('ins.adsbygoogle')).toBeNull();
+
+    // Unfilled placeholder stays visible with clear status text
+    const eagerIns = eagerPh.querySelector('ins.adsbygoogle');
+    eagerIns.setAttribute('data-ad-status', 'unfilled');
+    moCb();
+    expect(eagerPh.classList.contains('is-unfilled')).toBe(true);
+    expect(eagerPh.hidden).toBe(false);
+    expect(eagerPh.querySelector('.ad-dummy-status').textContent).toContain('Placeholder active');
+
+    // Filled transitions cleanly to live ad active
+    eagerIns.setAttribute('data-ad-status', 'filled');
+    moCb();
+    expect(eagerPh.classList.contains('is-filled')).toBe(true);
+    expect(eagerPh.querySelector('.ad-dummy-status').textContent).toBe('Live ad active');
+
+    // Script blocked preserves placeholder visibility when dummy mode is on
+    const script = document.querySelector('script[src*="adsbygoogle.js"]');
+    script.dispatchEvent(new Event('error'));
+    const blockedPh = document.createElement('section');
+    blockedPh.className = 'ad-slot';
+    blockedPh.dataset.adSlot = AD_SLOTS.horizontal;
+    blockedPh.dataset.adPlaceholder = 'true';
+    blockedPh.innerHTML = '<div class="ad-dummy-status"></div><div class="ad-frame"></div>';
+    Object.defineProperty(blockedPh, 'offsetWidth', { value: 340 });
+    document.body.appendChild(blockedPh);
+    mountAdSlot(blockedPh, { doc: document, win: customWin });
+    expect(blockedPh.hidden).toBe(false);
+    expect(blockedPh.querySelector('.ad-dummy-status').textContent).toContain('Ad script blocked');
+
+    // Toggling dummy mode off persists '0' and updates html attribute & event
+    expect(setDummyContainersEnabled(false, { win: customWin, doc: document })).toBe(false);
+    expect(store.get(AD_DUMMY_STORAGE_KEY)).toBe('0');
+    expect(getDummyContainersEnabled(customWin)).toBe(false);
+    expect(document.documentElement.getAttribute('data-ad-dummy')).toBe('off');
+    expect(events[0].type).toBe(AD_DUMMY_CHANGE_EVENT);
+    expect(events[0].detail.enabled).toBe(false);
+
+    // Clean storage/event exceptions safely handled
+    expect(setDummyContainersEnabled(true, { win: {}, doc: document })).toBe(true);
   });
 });

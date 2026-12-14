@@ -11,11 +11,72 @@ export const AD_SLOTS = Object.freeze({
 });
 
 export const DESKTOP_BREAKPOINT = 1280;
+export const AD_DUMMY_STORAGE_KEY = 'study_break_ad_dummy_v1';
+export const AD_DUMMY_CHANGE_EVENT = 'sb-ad-dummy-change';
 
 const mountedSlots = new WeakSet();
 const lazyObservers = new WeakMap();
 const scriptLoadStates = new WeakMap();
 const scriptErrorListeners = new WeakMap();
+
+export function getDummyContainersEnabled(win = typeof window !== 'undefined' ? window : null) {
+  const search = typeof win?.location?.search === 'string' ? win.location.search : '';
+  if (search) {
+    const mode = new URLSearchParams(search).get('ads');
+    if (mode === 'live') return false;
+    if (mode === 'preview' || mode === 'dummy') return true;
+  }
+  try {
+    const stored = win?.localStorage?.getItem?.(AD_DUMMY_STORAGE_KEY);
+    return stored !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function syncDummyContainersAttribute(
+  enabled,
+  doc = typeof document !== 'undefined' ? document : null
+) {
+  doc?.documentElement?.setAttribute?.('data-ad-dummy', enabled ? 'on' : 'off');
+}
+
+export function setDummyContainersEnabled(
+  enabled,
+  {
+    win = typeof window !== 'undefined' ? window : null,
+    doc = typeof document !== 'undefined' ? document : null,
+  } = {}
+) {
+  const next = Boolean(enabled);
+  try {
+    win?.localStorage?.setItem?.(AD_DUMMY_STORAGE_KEY, next ? '1' : '0');
+  } catch {
+    // Ignore storage quota or private browsing errors
+  }
+  syncDummyContainersAttribute(next, doc);
+  try {
+    if (typeof win?.dispatchEvent === 'function' && typeof win?.CustomEvent === 'function') {
+      win.dispatchEvent(new win.CustomEvent(AD_DUMMY_CHANGE_EVENT, { detail: { enabled: next } }));
+    } else if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+      win?.dispatchEvent?.(new CustomEvent(AD_DUMMY_CHANGE_EVENT, { detail: { enabled: next } }));
+    }
+  } catch {
+    // Ignore custom event dispatch errors in stub windows
+  }
+  return next;
+}
+
+function shouldKeepPlaceholderVisible(slotEl, win) {
+  return Boolean(slotEl?.dataset?.adPlaceholder === 'true' && getDummyContainersEnabled(win));
+}
+
+function setDummyStatusText(slotEl, text) {
+  const statusEl = slotEl?.querySelector?.('.ad-dummy-status');
+  if (statusEl) {
+    statusEl.textContent = text;
+  }
+}
 
 export function getViewportBucket(viewportWidth) {
   if (viewportWidth >= DESKTOP_BREAKPOINT) return 'desktop';
@@ -90,9 +151,14 @@ function ensureAdSenseScript(doc, win, slotEl, meta) {
   const onBlocked = () => {
     if (reportedBlocked) return;
     reportedBlocked = true;
-    slotEl.classList?.remove('is-loading');
+    slotEl.classList?.remove('is-loading', 'is-filled');
     slotEl.classList?.add('is-unfilled');
-    slotEl.hidden = true;
+    if (shouldKeepPlaceholderVisible(slotEl, win)) {
+      slotEl.hidden = false;
+      setDummyStatusText(slotEl, 'Ad script blocked · placeholder active');
+    } else {
+      slotEl.hidden = true;
+    }
     trackEvent('ad_slot_unfilled', { ...meta, reason: 'script_blocked' }, { win, doc });
   };
 
@@ -159,37 +225,39 @@ function observeAdStatus(insEl, slotEl, meta, win, doc) {
     observeAdViewability(slotEl, meta, win, doc);
   };
 
-  const initialStatus = insEl.getAttribute('data-ad-status');
-  if (initialStatus === 'filled') {
-    slotEl.hidden = false;
-    slotEl.classList?.remove('is-loading', 'is-unfilled');
-    trackEvent('ad_slot_filled', meta, { win, doc });
-    startViewabilityOnce();
-    return;
-  }
-  if (initialStatus === 'unfilled') {
-    slotEl.classList?.remove('is-loading');
-    slotEl.classList?.add('is-unfilled');
-    slotEl.hidden = true;
-    trackEvent('ad_slot_unfilled', { ...meta, reason: 'no_fill' }, { win, doc });
+  const applyStatus = (status) => {
+    if (status === 'filled') {
+      slotEl.hidden = false;
+      slotEl.classList?.remove('is-loading', 'is-unfilled', 'is-awaiting-action');
+      slotEl.classList?.add('is-filled');
+      setDummyStatusText(slotEl, 'Live ad active');
+      trackEvent('ad_slot_filled', meta, { win, doc });
+      startViewabilityOnce();
+      return true;
+    }
+    if (status === 'unfilled') {
+      slotEl.classList?.remove('is-loading', 'is-filled');
+      slotEl.classList?.add('is-unfilled');
+      if (shouldKeepPlaceholderVisible(slotEl, win)) {
+        slotEl.hidden = false;
+        setDummyStatusText(slotEl, 'Placeholder active · awaiting live ad fill');
+      } else {
+        slotEl.hidden = true;
+      }
+      trackEvent('ad_slot_unfilled', { ...meta, reason: 'no_fill' }, { win, doc });
+      return true;
+    }
+    return false;
+  };
+
+  if (applyStatus(insEl.getAttribute('data-ad-status'))) {
     return;
   }
 
   if (typeof win?.MutationObserver !== 'function') return;
 
   const observer = new win.MutationObserver(() => {
-    const status = insEl.getAttribute('data-ad-status');
-    if (status === 'filled') {
-      slotEl.hidden = false;
-      slotEl.classList?.remove('is-loading', 'is-unfilled');
-      trackEvent('ad_slot_filled', meta, { win, doc });
-      startViewabilityOnce();
-      observer.disconnect();
-    } else if (status === 'unfilled') {
-      slotEl.classList?.remove('is-loading');
-      slotEl.classList?.add('is-unfilled');
-      slotEl.hidden = true;
-      trackEvent('ad_slot_unfilled', { ...meta, reason: 'no_fill' }, { win, doc });
+    if (applyStatus(insEl.getAttribute('data-ad-status'))) {
       observer.disconnect();
     }
   });
@@ -234,6 +302,7 @@ export function mountAdSlot(
   }
 
   slotEl.hidden = false;
+  slotEl.classList?.remove('is-awaiting-action');
 
   // Visibility guard: NEVER push hidden or zero-width AdSense slots
   if (typeof slotEl.offsetWidth === 'number' && slotEl.offsetWidth <= 0) {
@@ -305,6 +374,8 @@ export function initAds({
 } = {}) {
   if (!doc || !win) return { preview: false, mountedCount: 0, lazyCount: 0, actionCount: 0, slots: [] };
 
+  syncDummyContainersAttribute(getDummyContainersEnabled(win), doc);
+
   const preview = isPreviewMode(win?.location?.search || '');
   const viewportWidth = Number(win?.innerWidth || doc?.documentElement?.clientWidth || 0);
 
@@ -329,7 +400,12 @@ export function initAds({
 
     const loadMode = slotEl.dataset?.adLoad || 'eager';
     if (loadMode === 'action' && !preview) {
-      slotEl.hidden = true;
+      if (shouldKeepPlaceholderVisible(slotEl, win)) {
+        slotEl.hidden = false;
+        slotEl.classList?.add('is-awaiting-action');
+      } else {
+        slotEl.hidden = true;
+      }
       actionCount += 1;
       continue;
     }

@@ -258,16 +258,113 @@ body {
   }
 }
 
-/* AdSense managed slots & preview box */
+/* Labeled CGPA-style AdSense containers, explicit IAB sizing & Dummy Exercise Mode */
 .ad-slot {
   display: block;
   width: 100%;
   min-width: 0;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 0.75rem;
+  padding: 0.375rem 0.5rem 0.5rem;
+  overflow: hidden;
 }
 
 .ad-slot[hidden],
-.ad-slot.is-unfilled,
-ins.adsbygoogle[data-ad-status="unfilled"] {
+ins.adsbygoogle[data-ad-status="unfilled"],
+.ad-slot.is-unfilled:not([data-ad-placeholder="true"]),
+html[data-ad-dummy="off"] .ad-slot.is-unfilled,
+html[data-ad-dummy="off"] .ad-slot.is-awaiting-action {
+  display: none !important;
+}
+
+.ad-slot-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding-inline: 0.25rem;
+  margin-block-end: 0.375rem;
+  min-block-size: 1.25rem;
+}
+
+.ad-label {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+  line-height: 1;
+}
+
+.ad-size-badge {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-hairline);
+  border-radius: 999px;
+  background-color: var(--bg-card);
+  color: var(--ink-muted);
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.625rem;
+  line-height: 1;
+  padding: 0.1875rem 0.4375rem;
+}
+
+.ad-slot-stage {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ad-frame {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  min-width: 0;
+}
+
+.ad-dummy-placeholder {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.75rem;
+  border: 1.5px dashed var(--border-hairline);
+  border-radius: 0.5rem;
+  background-color: color-mix(in srgb, var(--bg-card) 74%, var(--bg-surface));
+  color: var(--ink-muted);
+  text-align: center;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+.ad-dummy-title {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.ad-dummy-dims {
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.6875rem;
+}
+
+.ad-dummy-status {
+  font-size: 0.6875rem;
+  opacity: 0.85;
+}
+
+.ad-slot.is-filled .ad-dummy-placeholder,
+.ad-slot.is-filled .ad-size-badge,
+.ad-slot:has(.ad-preview-box) .ad-dummy-placeholder,
+.ad-slot:has(ins.adsbygoogle[data-ad-status="filled"]) .ad-dummy-placeholder,
+html[data-ad-dummy="off"] .ad-dummy-placeholder,
+html[data-ad-dummy="off"] .ad-size-badge {
   display: none !important;
 }
 
@@ -280,11 +377,14 @@ ins.adsbygoogle iframe {
 .ad-preview-box {
   display: flex;
   flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
   gap: 0.25rem;
   padding: 0.875rem 1rem;
   border: 1.5px dashed var(--border-hairline);
-  border-radius: 0.75rem;
-  background-color: var(--bg-surface);
+  border-radius: 0.5rem;
+  background-color: var(--bg-card);
   color: var(--ink-muted);
   font-size: 0.75rem;
   line-height: 1.4;
@@ -295,22 +395,76 @@ ins.adsbygoogle iframe {
   font-weight: 600;
 }
 
-/* Quiet vertical ad rails inside Zen/Focus full-screen arenas (>=1280px only) */
-.sb-zen-ad-rail .ad-slot {
-  width: 100%;
-  max-height: min(600px, calc(100dvh - 5rem));
+/* Explicit IAB container proportions (collapses cleanly when placeholder is off & unfilled) */
+.ad-slot--zen-rail .ad-slot-stage {
+  min-height: min(600px, calc(100dvh - 6.5rem));
+  max-height: min(600px, calc(100dvh - 6.5rem));
   overflow: hidden;
 }
 
-.sb-zen-ad-rail .ad-preview-box {
-  min-height: 460px;
-  justify-content: center;
-  text-align: center;
+.ad-slot--sidebar-tall .ad-slot-stage {
+  min-height: 600px;
 }
 
-/* Collapse empty Zen rail gracefully if its ad slot is hidden or unfilled */
+.ad-slot--sidebar-rect .ad-slot-stage,
+.ad-slot--post-run .ad-slot-stage {
+  min-height: 250px;
+}
+
+.ad-slot--horizontal .ad-slot-stage {
+  min-height: 100px;
+}
+
+@media (min-width: 768px) {
+  .ad-slot--horizontal .ad-slot-stage {
+    min-height: 90px;
+  }
+}
+
+.ad-slot--anchor {
+  padding: 0.25rem 0.5rem 0.375rem;
+  border-radius: 0.625rem;
+}
+
+.ad-slot--anchor .ad-slot-bar {
+  margin-block-end: 0.25rem;
+  min-block-size: 1rem;
+}
+
+.ad-slot--anchor .ad-slot-stage {
+  min-height: 50px;
+}
+
+@media (min-width: 768px) {
+  .ad-slot--anchor .ad-slot-stage {
+    min-height: 90px;
+  }
+}
+
+@media (max-width: 767px) {
+  .ad-slot--anchor .ad-dummy-placeholder {
+    flex-direction: row;
+    gap: 0.5rem;
+    padding: 0.25rem 0.5rem;
+  }
+
+  .ad-slot--anchor .ad-dummy-status {
+    display: none;
+  }
+}
+
+/* Quiet vertical ad rails inside Zen/Focus full-screen arenas (>=1280px only) */
+.sb-zen-ad-rail .ad-slot {
+  width: 100%;
+}
+
+.sb-zen-ad-rail .ad-preview-box {
+  min-height: min(560px, calc(100dvh - 7rem));
+}
+
+/* Collapse empty Zen rail gracefully when slot is hidden or placeholder mode is off & unfilled */
 .sb-zen-ad-rail:has(> .ad-slot[hidden]),
-.sb-zen-ad-rail:has(> .ad-slot.is-unfilled) {
+html[data-ad-dummy="off"] .sb-zen-ad-rail:has(> .ad-slot.is-unfilled) {
   display: none;
 }
 

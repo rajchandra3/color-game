@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Minimize2, Music, VolumeX } from 'lucide-react';
 import { AD_SLOTS, DESKTOP_BREAKPOINT, mountAdSlot } from '../services/adsManager.js';
+import { AdSlot } from './AdSlot.jsx';
 import {
   AUDIO_CHANGE_EVENT,
   isMusicMuted,
@@ -234,22 +235,23 @@ export function GamePlayArena({
           aria-hidden={!active}
           className={
             active
-              ? 'sb-zen-ad-rail hidden xl:flex w-[184px] 2xl:w-[240px] shrink-0 flex-col items-center justify-center px-3 py-4 overflow-hidden'
+              ? 'sb-zen-ad-rail hidden xl:flex w-[224px] min-[1440px]:w-[324px] shrink-0 flex-col items-center justify-center px-3 py-3 overflow-hidden'
               : 'hidden'
           }
         >
-          <div
-            ref={leftAdSlotRef}
-            className="ad-slot"
-            data-ad-managed="zen"
-            data-ad-load="zen"
-            data-ad-location="zen-arena-left"
-            data-ad-slot={AD_SLOTS.desktopRail}
-            data-ad-min-width={String(DESKTOP_BREAKPOINT)}
-            data-ad-format="vertical"
-          >
-            <div className="ad-frame" />
-          </div>
+          <AdSlot
+            slotRef={leftAdSlotRef}
+            testId="zen-left-ad-slot"
+            managed="zen"
+            load="zen"
+            location="zen-arena-left"
+            slot={AD_SLOTS.desktopRail}
+            minWidth={DESKTOP_BREAKPOINT}
+            format="vertical"
+            variant="zen-rail"
+            title="Zen Left Rail"
+            sizeLabel="300×600 Half Page"
+          />
         </aside>
 
         <div
@@ -286,22 +288,23 @@ export function GamePlayArena({
           aria-hidden={!active}
           className={
             active
-              ? 'sb-zen-ad-rail hidden xl:flex w-[184px] 2xl:w-[240px] shrink-0 flex-col items-center justify-center px-3 py-4 overflow-hidden'
+              ? 'sb-zen-ad-rail hidden xl:flex w-[224px] min-[1440px]:w-[324px] shrink-0 flex-col items-center justify-center px-3 py-3 overflow-hidden'
               : 'hidden'
           }
         >
-          <div
-            ref={rightAdSlotRef}
-            className="ad-slot"
-            data-ad-managed="zen"
-            data-ad-load="zen"
-            data-ad-location="zen-arena-right"
-            data-ad-slot={AD_SLOTS.desktopRail}
-            data-ad-min-width={String(DESKTOP_BREAKPOINT)}
-            data-ad-format="vertical"
-          >
-            <div className="ad-frame" />
-          </div>
+          <AdSlot
+            slotRef={rightAdSlotRef}
+            testId="zen-right-ad-slot"
+            managed="zen"
+            load="zen"
+            location="zen-arena-right"
+            slot={AD_SLOTS.desktopRail}
+            minWidth={DESKTOP_BREAKPOINT}
+            format="vertical"
+            variant="zen-rail"
+            title="Zen Right Rail"
+            sizeLabel="300×600 Half Page"
+          />
         </aside>
       </div>
     </div>

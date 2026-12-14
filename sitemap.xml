@@ -85,12 +85,6 @@
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://games.rajchandra.me/leaderboard/</loc>
-    <lastmod>2026-12-14</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
     <loc>https://games.rajchandra.me/how-to-play/</loc>
     <lastmod>2026-12-14</lastmod>
     <changefreq>monthly</changefreq>

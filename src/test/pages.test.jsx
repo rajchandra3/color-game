@@ -511,12 +511,12 @@ describe('Multi-page routes smoke & interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders Gaming Hub v5.6.0 shell branding, ProfileDrawer local progress, and suppresses personal promo cards across pages', async () => {
+  it('renders Gaming Hub v5.6.1 shell branding, ProfileDrawer local progress, and suppresses personal promo cards across pages', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<HowToPlayPage />);
 
     expect(screen.getByLabelText('Gaming Hub Home')).toHaveAttribute('href', '/');
-    expect(screen.getByText('v5.6.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.6.1')).toBeInTheDocument();
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(document.querySelectorAll('a[href*="day20.rajchandra.me"]')).toHaveLength(0);
     expect(document.querySelectorAll('a[href*="forkfolio.rajchandra.me"]')).toHaveLength(0);

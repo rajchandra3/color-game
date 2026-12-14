@@ -70,6 +70,12 @@ export function initH5AdsPlacement({
       script.async = true;
       script.src = H5_ADS_SCRIPT_SRC;
       script.crossOrigin = 'anonymous';
+      script.addEventListener?.('load', () => {
+        if (script.dataset) script.dataset.adScriptState = 'loaded';
+      });
+      script.addEventListener?.('error', () => {
+        if (script.dataset) script.dataset.adScriptState = 'blocked';
+      });
     }
     script.setAttribute('data-ad-frequency-hint', '30s');
     const host = String(win.location?.hostname || '');

@@ -77,7 +77,7 @@ describe('HowToPlayCard', () => {
   });
 });
 
-describe('StudyBreakLogo and AppShell v5.6.0', () => {
+describe('StudyBreakLogo and AppShell v5.6.1', () => {
   it('renders StudyBreakLogo with Gaming Hub wordmark and configurable size/compact flags', () => {
     const { rerender } = render(<StudyBreakLogo size={36} showWordmark={true} />);
     const svg = screen.getByTestId('study-break-logo-svg');
@@ -89,7 +89,7 @@ describe('StudyBreakLogo and AppShell v5.6.0', () => {
     expect(screen.queryByText('Gaming Hub')).not.toBeInTheDocument();
   });
 
-  it('renders 4-link primary nav, Games rail on non-Color-Tile routes, gates Guide/Vault, and renders v5.6.0 footer', async () => {
+  it('renders 4-link primary nav, Games rail on non-Color-Tile routes, gates Guide/Vault, and renders v5.6.1 footer', async () => {
     const fetchMock = vi.fn().mockRejectedValue(new Error('offline'));
     vi.stubGlobal('fetch', fetchMock);
 
@@ -114,7 +114,7 @@ describe('StudyBreakLogo and AppShell v5.6.0', () => {
     const rails = screen.getAllByTestId('quick-switch-games-card');
     expect(rails.length).toBeGreaterThanOrEqual(1);
     expect(rails[0]).not.toHaveTextContent('Break XP');
-    expect(screen.getByText('v5.6.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.6.1')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('sound-toggle-btn'));
     fireEvent.click(screen.getByTestId('theme-toggle-btn'));

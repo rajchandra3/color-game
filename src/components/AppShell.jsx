@@ -148,7 +148,7 @@ export function AppShell({
     new URLSearchParams(window.location.search).get('category') === '3d';
 
   useEffect(() => {
-    initAnalytics({ contentGroup, appVersion: '5.6.0', gameId });
+    initAnalytics({ contentGroup, appVersion: '5.6.1', gameId });
     initH5AdsPlacement();
     initAds({ trigger: 'boot' });
     const stopMilestones = startSessionMilestones();
@@ -438,11 +438,7 @@ export function AppShell({
         </div>
       </main>
 
-      <footer
-        className={`border-t border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface ${
-          stickyAnchorDismissed ? '' : 'pb-[72px] md:pb-[104px]'
-        }`.trim()}
-      >
+      <footer className="border-t border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-paper-muted dark:text-graphite-muted sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-paper-ink dark:text-graphite-ink">Gaming Hub</span>
@@ -454,7 +450,7 @@ export function AppShell({
           <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
             <span>games.rajchandra.me</span>
             <a href="/llms.txt" className="hover:underline">llms.txt</a>
-            <span>v5.6.0</span>
+            <span>v5.6.1</span>
           </div>
         </div>
       </footer>

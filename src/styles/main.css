@@ -278,6 +278,44 @@ html:not([data-ad-dummy="on"]) .ad-slot.is-awaiting-action {
   display: none !important;
 }
 
+/* Keep width measurable for AdSense while loading yet visually collapsed until filled */
+html:not([data-ad-dummy="on"]) .ad-slot.is-loading {
+  height: 0 !important;
+  min-height: 0 !important;
+  max-height: 0 !important;
+  padding: 0 !important;
+  border-width: 0 !important;
+  margin: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
+html:not([data-ad-dummy="on"]) .ad-slot.is-loading .ad-slot-bar,
+html:not([data-ad-dummy="on"]) .ad-slot.is-loading .ad-slot-stage {
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+}
+
+html:not([data-ad-dummy="on"]) .sb-sticky-anchor:not(:has(.ad-slot.is-filled)),
+html:not([data-ad-dummy="on"]) .ad-section-wrap:not(:has(.ad-slot.is-filled)) {
+  height: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-width: 0 !important;
+  overflow: hidden !important;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.sb-sticky-anchor:has(.ad-slot.is-filled),
+.ad-section-wrap:has(.ad-slot.is-filled),
+html[data-ad-dummy="on"] .sb-sticky-anchor,
+html[data-ad-dummy="on"] .ad-section-wrap {
+  opacity: 1;
+}
+
 .ad-slot-bar {
   display: flex;
   align-items: center;
@@ -486,6 +524,19 @@ html:not([data-ad-dummy="on"]) .sb-sticky-anchor:has(.ad-slot.is-unfilled),
 html:not([data-ad-dummy="on"]) .ad-section-wrap:has(> .ad-slot.is-unfilled),
 html:not([data-ad-dummy="on"]) .ad-section-wrap:has(> .ad-slot.is-awaiting-action) {
   display: none !important;
+}
+
+/* Only reserve bottom footer clearance when the sticky anchor is actually visible (filled or Dummy mode) */
+html[data-ad-dummy="on"] body:has(.sb-sticky-anchor) footer,
+body:has(.sb-sticky-anchor .ad-slot.is-filled) footer {
+  padding-bottom: 5rem;
+}
+
+@media (min-width: 768px) {
+  html[data-ad-dummy="on"] body:has(.sb-sticky-anchor) footer,
+  body:has(.sb-sticky-anchor .ad-slot.is-filled) footer {
+    padding-bottom: 7.5rem;
+  }
 }
 
 /* 3D flip card utility for 2D Lite miss reveal */

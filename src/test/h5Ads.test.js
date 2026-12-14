@@ -175,6 +175,10 @@ describe('h5Ads service', () => {
     expect(typeof mockWin.adConfig).toBe('function');
     mockWin.adBreak({ type: 'reward', name: 'test' });
     expect(mockWin.adsbygoogle.length).toBeGreaterThanOrEqual(2);
+    script.dispatchEvent(new Event('load'));
+    expect(script.dataset.adScriptState).toBe('loaded');
+    script.dispatchEvent(new Event('error'));
+    expect(script.dataset.adScriptState).toBe('blocked');
 
     // Idempotent second call does not inject duplicate script, enriches existing tag, and omits data-adbreak-test on prod
     expect(initH5AdsPlacement({ doc: document, win: mockWin, env: { VITE_H5_ADS_ENABLED: 'true' } })).toBe(true);

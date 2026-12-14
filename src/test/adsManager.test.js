@@ -5,6 +5,7 @@ import {
   AD_DUMMY_STORAGE_KEY,
   AD_FILL_TIMEOUT_MS,
   AD_SLOTS,
+  ADSENSE_SCRIPT_SRC,
   getDummyContainersEnabled,
   getViewportBucket,
   initAds,
@@ -394,5 +395,24 @@ describe('adsManager', () => {
 
     // Clean storage/event exceptions safely handled
     expect(setDummyContainersEnabled(true, { win: {}, doc: document })).toBe(true);
+
+    // Pre-existing script created earlier (e.g. by h5Ads.js) with pre-recorded blocked state is respected
+    document.head.innerHTML = '';
+    document.body.innerHTML = `
+      <section id="preblocked-ph" class="ad-slot" data-ad-managed="true" data-ad-load="eager" data-ad-slot="${AD_SLOTS.horizontal}" data-ad-placeholder="true">
+        <div class="ad-dummy-status"></div>
+        <div class="ad-frame"></div>
+      </section>
+    `;
+    const preBlockedScript = document.createElement('script');
+    preBlockedScript.src = ADSENSE_SCRIPT_SRC;
+    preBlockedScript.dataset.adScriptState = 'blocked';
+    document.head.appendChild(preBlockedScript);
+    const preblockedPh = document.getElementById('preblocked-ph');
+    Object.defineProperty(preblockedPh, 'offsetWidth', { configurable: true, value: 340 });
+    store.set(AD_DUMMY_STORAGE_KEY, '0');
+    initAds({ doc: document, win: customWin });
+    expect(preblockedPh.classList.contains('is-unfilled')).toBe(true);
+    expect(preblockedPh.hidden).toBe(true);
   });
 });

@@ -130,6 +130,10 @@ function mountIntoFrame(slotEl, node) {
 }
 
 function wireScriptStateTracking(scriptEl) {
+  const preRecordedState = scriptEl?.dataset?.adScriptState;
+  if (preRecordedState === 'blocked' || preRecordedState === 'loaded') {
+    scriptLoadStates.set(scriptEl, preRecordedState);
+  }
   if (scriptErrorListeners.has(scriptEl)) return;
   const callbacks = new Set();
   scriptErrorListeners.set(scriptEl, callbacks);

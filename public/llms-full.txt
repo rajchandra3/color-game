@@ -1,10 +1,10 @@
-# Study Break — Full Game Rules, Controls & Reference
+# Gaming Hub — Full Game Rules, Controls & Reference
 
 Canonical site: https://games.rajchandra.me/
 Short overview: https://games.rajchandra.me/llms.txt
 Author: Raj Chandra (https://rajchandra.me)
 
-Study Break provides eleven quiet browser games — including four in 3D — designed for focused 1-to-3-minute rests without account friction, notifications, or aggressive timers.
+Gaming Hub provides eleven quiet browser games — including four in 3D — designed for focused 1-to-3-minute sessions without account friction, notifications, or aggressive timers.
 
 ## Game Directory (Controls, Rules & Tips)
 
@@ -93,22 +93,22 @@ Study Break provides eleven quiet browser games — including four in 3D — des
 
 ## Frequently Asked Questions
 
-### What is Study Break?
-Study Break (games.rajchandra.me) is a free collection of eleven browser games — including four in 3D — designed for 1-to-3-minute pauses between study or work sessions, with no accounts or downloads required.
+### What is Gaming Hub?
+Gaming Hub (games.rajchandra.me) is a free collection of eleven browser games — including four in 3D — designed for quick 1-to-3-minute sessions on desktop and mobile, with no accounts or downloads required.
 
-### Which games are included on Study Break?
-Study Break includes Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile (Classic, Daily 5, and Blitz 60s), Marble Tilt 3D, Cube Runner 3D, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.
+### Which games are included on Gaming Hub?
+Gaming Hub includes Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile (Classic, Daily 5, and Blitz 60s), Marble Tilt 3D, Cube Runner 3D, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.
 
 ### Do I need an account to play or save scores?
-No. All eleven games run immediately in your browser and save best scores, daily streaks, and Break XP locally. Signing in is optional and only used to post verified Color Tile scores to the global leaderboard.
+No. All eleven games run immediately in your browser and save best scores, daily streaks, and XP locally. Signing in is optional and only used to post verified Color Tile scores to the global rankings.
 
-### Do Study Break games work on mobile phones and offline?
+### Do Gaming Hub games work on mobile phones and offline?
 Yes. Every game supports touch controls (swipes, taps, or on-screen pads) and works as a Progressive Web App (PWA) so cached games load quickly on mobile and desktop.
 
 ### How do you play Color Tile?
 Color Tile gives Red, Green, and Blue light percentages (or 0 to 255 channel values on Hard) and asks you to pick the matching color swatch on a neutral, color-calibrated stage.
 
-### Are Study Break games free?
+### Are Gaming Hub games free?
 Yes. All eleven games and modes, including Daily 5, Word Sprint Daily, and the four 3D games, are free to play with no paywalls or subscriptions.
 
 ### How does additive RGB color mixing work in Color Tile?

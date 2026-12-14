@@ -2,9 +2,17 @@ import React, { useEffect, useState } from 'react';
 import { LogIn, Trophy } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { LeaderboardSkeleton } from '../components/Skeletons.jsx';
+import {
+  STUDY_BREAK_GAMES,
+  formatGameBestBadge,
+} from '../config/gamesCatalog.js';
 import { useAuth } from '../hooks/useAuth.js';
 import { trackEvent } from '../services/analytics.js';
 import { getLeaderboard } from '../services/api.js';
+import {
+  STUDY_BREAK_PROFILE_EVENT,
+  readStudyBreakProfile,
+} from '../services/studyBreakProfile.js';
 
 const SCOPES = [
   { key: 'all', label: 'All-Time' },
@@ -18,6 +26,17 @@ export function LeaderboardPage() {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const [localProfile, setLocalProfile] = useState(() => readStudyBreakProfile());
+
+  useEffect(() => {
+    const syncLocal = () => setLocalProfile(readStudyBreakProfile());
+    window.addEventListener(STUDY_BREAK_PROFILE_EVENT, syncLocal);
+    window.addEventListener('storage', syncLocal);
+    return () => {
+      window.removeEventListener(STUDY_BREAK_PROFILE_EVENT, syncLocal);
+      window.removeEventListener('storage', syncLocal);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -44,15 +63,15 @@ export function LeaderboardPage() {
   const currentUserRank = data?.currentUserRank;
 
   return (
-    <AppShell routeKey="leaderboard" contentGroup="color_tile_leaderboard" auth={auth}>
+    <AppShell routeKey="leaderboard" contentGroup="gaming_hub_leaderboard" auth={auth}>
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="font-display text-2xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
-              Global Rankings
+              Gaming Hub Rankings
             </h1>
             <p className="text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
-              Top 25 studio players across Classic, Daily Challenge, and 60s Blitz.
+              Top 25 Gaming Hub players across Color Tile Classic, Daily Challenge, and 60s Blitz.
             </p>
           </div>
 
@@ -84,12 +103,49 @@ export function LeaderboardPage() {
           </div>
         </div>
 
+        <section
+          data-testid="arcade-local-bests"
+          aria-labelledby="arcade-local-bests-heading"
+          className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 space-y-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2
+              id="arcade-local-bests-heading"
+              className="font-display text-sm sm:text-base font-medium text-paper-ink dark:text-graphite-ink"
+            >
+              Your Best Scores
+            </h2>
+            <span className="font-mono text-xs tabular-nums text-paper-muted dark:text-graphite-muted">
+              {localProfile.xp || 0} Break XP
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+            {STUDY_BREAK_GAMES.map((game) => {
+              const bestText = formatGameBestBadge(game, localProfile.bestScores?.[game.id]);
+              return (
+                <a
+                  key={game.id}
+                  href={game.href}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
+                >
+                  <span className="truncate font-medium text-paper-ink dark:text-graphite-ink">
+                    {game.title}
+                  </span>
+                  <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-paper-muted dark:text-graphite-muted">
+                    {bestText}
+                  </span>
+                </a>
+              );
+            })}
+          </div>
+        </section>
+
         {!auth.isAuthenticated && !auth.loading && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4">
             <div>
               <p className="text-sm font-semibold">Want your name on the board?</p>
               <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                Sign in with Raj Chandra Identity to track verified scores and streaks.
+                Sign in with a Gaming Hub account to track verified scores and streaks.
               </p>
             </div>
             <button
@@ -137,7 +193,7 @@ export function LeaderboardPage() {
                 >
                   <table className="ct-table text-left text-xs sm:text-sm">
                     <caption id="leaderboard-caption" className="sr-only">
-                      Top 25 Color Tile players
+                      Top 25 Gaming Hub players
                     </caption>
                     <thead>
                       <tr className="border-b border-paper-border dark:border-graphite-border text-xs text-paper-muted dark:text-graphite-muted">

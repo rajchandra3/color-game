@@ -5,6 +5,7 @@ import {
   HUB_FAQS,
   OG_IMAGE_URL,
   ROUTE_SEO,
+  SITE_NAME,
   SITE_ORIGIN,
   buildLlmsFullTxt,
   buildLlmsTxt,
@@ -38,6 +39,7 @@ const EXPECTED_ROUTES = [
 
 describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt builders', () => {
   it('defines SEO/AEO metadata for all 16 routes without exclamation marks or oversized titles', () => {
+    expect(SITE_NAME).toBe('Gaming Hub');
     expect(Object.keys(ROUTE_SEO).sort()).toEqual([...EXPECTED_ROUTES].sort());
     expect(HUB_FAQS).toHaveLength(6);
     expect(HOW_TO_PLAY_FAQS).toHaveLength(3);
@@ -111,18 +113,21 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
       expect(head).toContain(`<link rel="canonical" href="${SITE_ORIGIN}${ROUTE_SEO[key].path}" />`);
       expect(head).toContain(OG_IMAGE_URL);
       expect(head).toContain('content="summary_large_image"');
-      expect(head).toContain('href="https://games.rajchandra.me/llms.txt"');
+      expect(head).toContain('type="text/plain" href="https://games.rajchandra.me/llms.txt"');
+      expect(head).toContain('html.gh-js .gh-static-fallback{display:none!important}');
+      expect(head).toContain("document.documentElement.classList.add('gh-js')");
       expect(head).toContain('<script type="application/ld+json">');
 
       const fallback = buildStaticFallbackHtml(key);
-      expect(fallback).toContain('<main');
+      expect(fallback).toContain('<main class="gh-static-fallback"');
+      expect(fallback).toContain('Gaming Hub — Free Browser Games');
       expect(fallback).toContain('<h1');
       expect(fallback).toContain('/games/snake-zen/');
       expect(fallback).toContain('/how-to-play/');
     }
 
     const llms = buildLlmsTxt();
-    expect(llms).toContain('# Study Break');
+    expect(llms).toContain('# Gaming Hub');
     expect(llms).toContain('https://games.rajchandra.me/games/snake-zen/');
     expect(llms).toContain('https://games.rajchandra.me/games/stack-tower-3d/');
     expect(llms).toContain('https://games.rajchandra.me/games/marble-tilt-3d/');
@@ -130,11 +135,13 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
     expect(llms).toContain('https://games.rajchandra.me/llms-full.txt');
 
     const llmsFull = buildLlmsFullTxt();
+    expect(llmsFull).toContain('# Gaming Hub — Full Game Rules, Controls & Reference');
     expect(llmsFull).toContain('### Snake Zen');
     expect(llmsFull).toContain('## Frequently Asked Questions');
-    expect(llmsFull).toContain('What is Study Break?');
+    expect(llmsFull).toContain('What is Gaming Hub?');
 
     const robots = buildRobotsTxt();
+    expect(robots).toContain('# Gaming Hub — Search & AI Answer Engine Crawl Policy');
     expect(robots).toContain('User-agent: OAI-SearchBot');
     expect(robots).toContain('User-agent: PerplexityBot');
     expect(robots).toContain('User-agent: ClaudeBot');

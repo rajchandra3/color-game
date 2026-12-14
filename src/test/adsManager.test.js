@@ -3,6 +3,7 @@ import {
   AD_CLIENT,
   AD_DUMMY_CHANGE_EVENT,
   AD_DUMMY_STORAGE_KEY,
+  AD_FILL_TIMEOUT_MS,
   AD_SLOTS,
   getDummyContainersEnabled,
   getViewportBucket,
@@ -41,16 +42,26 @@ function createAdDom({ width = 1440, hostname = 'games.rajchandra.me', search = 
   Object.defineProperty(lazyFooter, 'offsetWidth', { configurable: true, value: 640 });
   Object.defineProperty(mobileAction, 'offsetWidth', { configurable: true, value: width < 1280 ? 340 : 0 });
 
+  const timers = new Map();
+  let nextTimerId = 1;
   const win = {
     innerWidth: width,
     location: { hostname, search },
     adsbygoogle: [],
     navigator: { webdriver: false },
-    setTimeout: vi.fn((cb) => {
-      cb();
-      return 1;
+    _timers: timers,
+    setTimeout: vi.fn((cb, delay) => {
+      const id = nextTimerId++;
+      if (delay < AD_FILL_TIMEOUT_MS) {
+        cb();
+        return id;
+      }
+      timers.set(id, { cb, delay });
+      return id;
     }),
-    clearTimeout: vi.fn(),
+    clearTimeout: vi.fn((id) => {
+      timers.delete(id);
+    }),
   };
 
   return { rail, horiz, lazyFooter, mobileAction, win };
@@ -212,10 +223,63 @@ describe('adsManager', () => {
     expect(extra.hidden).toBe(true);
   });
 
-  it('keeps placeholder-enabled containers visible on unfilled/action/blocked states and toggles live mode cleanly', () => {
+  it('collapses unfilled slots on AD_FILL_TIMEOUT_MS (6000ms), keeps iframe-rendered slots filled, and cancels timer on early fill', () => {
+    document.head.innerHTML = '';
+    expect(AD_FILL_TIMEOUT_MS).toBe(6000);
+    const { rail, horiz, win } = createAdDom({ width: 1440 });
+
+    let moCallback = null;
+    win.MutationObserver = class {
+      constructor(cb) {
+        moCallback = cb;
+      }
+      observe() {}
+      disconnect() {}
+    };
+
+    // Mount rail without status -> firing 6000ms timer marks it unfilled & hidden
+    mountAdSlot(rail, { doc: document, win });
+    expect(win._timers.size).toBe(1);
+    const firstTimer = Array.from(win._timers.values())[0];
+    expect(firstTimer.delay).toBe(6000);
+    firstTimer.cb();
+    expect(rail.classList.contains('is-unfilled')).toBe(true);
+    expect(rail.hidden).toBe(true);
+
+    // Mount horiz and inject an active iframe (>10px tall) before timeout fires -> marks filled
+    win._timers.clear();
+    mountAdSlot(horiz, { doc: document, win });
+    const horizIns = horiz.querySelector('ins.adsbygoogle');
+    const iframe = document.createElement('iframe');
+    Object.defineProperty(iframe, 'offsetHeight', { value: 90 });
+    horizIns.appendChild(iframe);
+    const secondTimer = Array.from(win._timers.values())[0];
+    secondTimer.cb();
+    expect(horiz.classList.contains('is-filled')).toBe(true);
+    expect(horiz.hidden).toBe(false);
+
+    // Early MutationObserver filled clears the pending 6000ms timer
+    win._timers.clear();
+    const extra = document.createElement('div');
+    extra.className = 'ad-slot';
+    extra.dataset.adSlot = AD_SLOTS.horizontal;
+    Object.defineProperty(extra, 'offsetWidth', { value: 320 });
+    extra.innerHTML = '<div class="ad-frame"></div>';
+    document.body.appendChild(extra);
+    mountAdSlot(extra, { doc: document, win });
+    expect(win._timers.size).toBe(1);
+    extra.querySelector('ins.adsbygoogle').setAttribute('data-ad-status', 'filled');
+    moCallback();
+    expect(win.clearTimeout).toHaveBeenCalled();
+    expect(win._timers.size).toBe(0);
+  });
+
+  it('defaults dummy containers off in production and preserves placeholder visibility only when explicitly enabled', () => {
     document.head.innerHTML = '';
     const store = new Map();
     const events = [];
+    const customTimers = new Map();
+    let timerSeq = 1;
     const customWin = {
       innerWidth: 390,
       location: { hostname: 'games.rajchandra.me', search: '' },
@@ -232,15 +296,21 @@ describe('adsManager', () => {
         }
       },
       dispatchEvent: (ev) => events.push(ev),
-      setTimeout: vi.fn((cb) => {
-        cb();
-        return 1;
+      setTimeout: vi.fn((cb, delay) => {
+        const id = timerSeq++;
+        if (delay < AD_FILL_TIMEOUT_MS) {
+          cb();
+          return id;
+        }
+        customTimers.set(id, cb);
+        return id;
       }),
-      clearTimeout: vi.fn(),
+      clearTimeout: vi.fn((id) => customTimers.delete(id)),
     };
 
-    expect(getDummyContainersEnabled(customWin)).toBe(true);
+    expect(getDummyContainersEnabled(customWin)).toBe(false);
     expect(getDummyContainersEnabled({ location: { search: '?ads=live' } })).toBe(false);
+    expect(getDummyContainersEnabled({ location: { search: '?ads=preview' } })).toBe(true);
     expect(getDummyContainersEnabled({ location: { search: '?ads=dummy' } })).toBe(true);
     expect(
       getDummyContainersEnabled({
@@ -249,15 +319,18 @@ describe('adsManager', () => {
           throw new Error('blocked');
         },
       })
-    ).toBe(true);
+    ).toBe(false);
+
+    store.set(AD_DUMMY_STORAGE_KEY, '1');
+    expect(getDummyContainersEnabled(customWin)).toBe(true);
 
     document.body.innerHTML = `
       <section id="action-ph" class="ad-slot" data-ad-managed="true" data-ad-load="action" data-ad-location="mobile-post-run" data-ad-slot="${AD_SLOTS.horizontal}" data-ad-placeholder="true">
-        <div class="ad-dummy-status">Live Google Ad renders here</div>
+        <div class="ad-dummy-status">Advertisement</div>
         <div class="ad-frame"></div>
       </section>
       <section id="eager-ph" class="ad-slot" data-ad-managed="true" data-ad-load="eager" data-ad-location="hub-mid" data-ad-slot="${AD_SLOTS.horizontal}" data-ad-full-width="false" data-ad-placeholder="true">
-        <div class="ad-dummy-status">Live Google Ad renders here</div>
+        <div class="ad-dummy-status">Advertisement</div>
         <div class="ad-frame"></div>
       </section>
     `;

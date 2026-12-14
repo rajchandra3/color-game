@@ -47,7 +47,7 @@ if git -C "$WORKTREE_DIR" diff --cached --quiet; then
   echo "[deploy-gh-pages] No changes to publish to gh-pages."
 else
   VERSION_STR="$(node -e "console.log(JSON.parse(require('fs').readFileSync('dist/version.json','utf8')).version)")"
-  git -C "$WORKTREE_DIR" commit -m "deploy: Study Break v${VERSION_STR}"
+  git -C "$WORKTREE_DIR" commit -m "deploy: Gaming Hub v${VERSION_STR}"
 fi
 
 git -C "$WORKTREE_DIR" push -f origin gh-pages

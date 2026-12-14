@@ -67,7 +67,7 @@ export function VaultRailCard({ vault = readLocalVault(), onOpen }) {
 
       <div className="space-y-1">
         <div className="flex items-center justify-between text-[11px]">
-          <span className="text-paper-muted dark:text-graphite-muted">Daily Video Quest</span>
+          <span className="text-paper-muted dark:text-graphite-muted">Daily Break Quest</span>
           <span className="font-mono font-semibold tabular-nums">
             {vault.dailyQuest?.current || 0}/{vault.dailyQuest?.target || 5}
           </span>
@@ -157,7 +157,7 @@ export function PowerUpVaultModal({ open = false, onClose, bestStreak = 0 }) {
     try {
       const adRes = await rewarded.runRewardedVideo({ placement: rewardType });
       if (!adRes.granted) {
-        setNotice('Watch the full showcase to unlock this reward.');
+        setNotice('Complete the short break to unlock this reward.');
         return;
       }
 
@@ -243,7 +243,7 @@ export function PowerUpVaultModal({ open = false, onClose, bestStreak = 0 }) {
       >
         <div className="space-y-5">
           <p className="text-xs text-paper-muted dark:text-graphite-muted">
-            Opt-in rewarded showcases only · {remainingVideos}/{vault.dailyVideoCap || 10} video claims left today
+            Opt-in short breaks only · {remainingVideos}/{vault.dailyVideoCap || 10} reward claims left today
           </p>
           {/* Live Inventory Strip */}
           <div className="grid grid-cols-3 gap-2.5">
@@ -281,9 +281,9 @@ export function PowerUpVaultModal({ open = false, onClose, bestStreak = 0 }) {
           <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="font-display text-sm font-bold">Daily Video Quest</h2>
+                <h2 className="font-display text-sm font-bold">Daily Break Quest</h2>
                 <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                  Watch {questTarget} opt-in videos today to unlock the Bonus Chest (+2 Hints, +1 Shield, +2 2x Surges).
+                  Complete {questTarget} opt-in breaks today to unlock the Bonus Chest (+2 Hints, +1 Shield, +2 2x Surges).
                 </p>
               </div>
               <span className="font-mono text-sm font-bold tabular-nums" data-testid="daily-quest-counter">
@@ -318,7 +318,7 @@ export function PowerUpVaultModal({ open = false, onClose, bestStreak = 0 }) {
             <div>
               <h2 className="font-display text-sm font-bold">Mystery Reward Crate</h2>
               <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                Watch a short showcase to spin for Hints, Streak Shields, or 2x Surges.
+                Take a short break to spin for Hints, Streak Shields, or 2x Surges.
               </p>
             </div>
             <button
@@ -329,7 +329,7 @@ export function PowerUpVaultModal({ open = false, onClose, bestStreak = 0 }) {
               className="inline-flex w-full min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg disabled:opacity-45"
             >
               <Film className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{remainingVideos > 0 ? 'Watch Video → Open Crate' : 'Daily Cap Reached'}</span>
+              <span>{remainingVideos > 0 ? 'Short Break → Open Crate' : 'Daily Cap Reached'}</span>
             </button>
 
             <div className="grid grid-cols-3 gap-2" data-testid="crate-prize-spinner">
@@ -360,7 +360,7 @@ export function PowerUpVaultModal({ open = false, onClose, bestStreak = 0 }) {
 
           {/* Direct Video Pickers */}
           <div className="space-y-2">
-            <h2 className="font-display text-sm font-bold">Direct Power-Up Video Pickers</h2>
+            <h2 className="font-display text-sm font-bold">Quick Power-Up Pickers</h2>
             <div className="grid grid-cols-1 gap-2">
               {DIRECT_PICKERS.map((picker) => {
                 const Icon = picker.icon;
@@ -381,7 +381,7 @@ export function PowerUpVaultModal({ open = false, onClose, bestStreak = 0 }) {
                       </div>
                     </div>
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 text-[11px] font-semibold text-paper-ink dark:text-graphite-ink">
-                      <Film className="h-3 w-3" aria-hidden="true" /> Watch
+                      <Film className="h-3 w-3" aria-hidden="true" /> Short Break
                     </span>
                   </button>
                 );

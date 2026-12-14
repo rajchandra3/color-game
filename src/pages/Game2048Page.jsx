@@ -295,7 +295,7 @@ export function Game2048Page() {
     playClickSound();
     restoreHistory();
     setFreeUndoUsed(true);
-    setStatusNotice('Free undo used — watch a short showcase for extra undos.');
+    setStatusNotice('Free undo used — take a short break for extra undos.');
     trackEvent('game_2048_undo', { type: 'free' });
   }, [freeUndoUsed, history, restoreHistory]);
 

@@ -425,8 +425,6 @@ export function FocusArenaOverlay({
             minWidth={DESKTOP_BREAKPOINT}
             format="vertical"
             variant="zen-rail"
-            title="Focus Left Rail"
-            sizeLabel="300×600 Half Page"
           />
         </aside>
 
@@ -462,8 +460,6 @@ export function FocusArenaOverlay({
             minWidth={DESKTOP_BREAKPOINT}
             format="vertical"
             variant="zen-rail"
-            title="Focus Right Rail"
-            sizeLabel="300×600 Half Page"
           />
         </aside>
       </div>

@@ -1,9 +1,9 @@
-# Study Break (`v5.5.1`)
+# Gaming Hub (`v5.6.0`)
 
 Eleven quiet browser games (four in 3D) built with **Vite 6 + React 18 + Tailwind CSS + Three.js**, deployed on GitHub Pages at [games.rajchandra.me](https://games.rajchandra.me).
 
 ## Routes
-- `/` — Study Break 11-game equal-weight hub with `All`, `3D`, `Puzzle`, `Zen`, and `Reflex` filters
+- `/` — Gaming Hub 11-game equal-weight hub with `All`, `3D`, `Puzzle`, `Zen`, and `Reflex` filters
 - `/games/snake-zen/` — Snake Zen (16x16 Zen wrap & Classic wall modes)
 - `/games/2048/` — 2048 Chill (4x4 tactile number merge)
 - `/games/stack-tower-3d/` — Stack Tower 3D (isometric Three.js slab stacking)
@@ -17,7 +17,7 @@ Eleven quiet browser games (four in 3D) built with **Vite 6 + React 18 + Tailwin
 - `/games/tile-match/` — Tile Match (3D flip pairs)
 - `/games/memory-pulse/` — Memory Pulse (3x3 pentatonic sequence)
 - `/games/reaction-tap/` — Reaction Tap (Green Light Reflex & Pulse Ring)
-- `/leaderboard/` — Global, Daily & Blitz Top 25 rankings
+- `/leaderboard/` — Personal bests & Global, Daily & Blitz Top 25 rankings
 - `/how-to-play/` — Guide to all 11 games & Interactive 3D RGB Color Mixing Lab
 
 ## Development

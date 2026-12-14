@@ -823,7 +823,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
           className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
         >
           <span className="font-medium text-paper-muted dark:text-graphite-muted">
-            Switch Study Break game:
+            Switch game:
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
             {CROSS_GAMES.map((item) => (

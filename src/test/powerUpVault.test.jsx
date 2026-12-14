@@ -54,6 +54,7 @@ describe('PowerUpVault UI & 2D skin framing', () => {
 
     const onClose = vi.fn();
     render(<PowerUpVaultModal open={true} onClose={onClose} bestStreak={5} />);
+    expect(screen.getByTestId('vault-mystery-crate-btn')).toHaveTextContent('Short Break → Open Crate');
 
     // Watch video for Mystery Crate (fake timers for 8s Studio Reel)
     vi.useFakeTimers();

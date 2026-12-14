@@ -6,13 +6,12 @@ export function StudyBreakLogo({
   compact = false,
   className = '',
 }) {
-  const safeSize = Number(size) > 0 ? Number(size) : 28;
-
+  const px = Number(size) || 28;
   return (
-    <span className={`inline-flex items-center ${compact ? 'gap-1.5' : 'gap-2'} whitespace-nowrap ${className}`}>
+    <span className={`inline-flex items-center gap-2 select-none ${className}`}>
       <svg
-        width={safeSize}
-        height={safeSize}
+        width={px}
+        height={px}
         viewBox="0 0 40 40"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
@@ -20,7 +19,6 @@ export function StudyBreakLogo({
         data-testid="study-break-logo-svg"
         className="shrink-0"
       >
-        {/* Warm desk notebook / study card frame */}
         <rect
           x="2"
           y="2"
@@ -29,31 +27,31 @@ export function StudyBreakLogo({
           rx="10"
           fill="#F3EFE6"
           stroke="#E4DDD0"
-          strokeWidth="1.5"
+          strokeWidth="2"
         />
-        {/* Forest spine accent */}
-        <rect x="6.5" y="7" width="4.5" height="26" rx="2.25" fill="#2D6A4F" />
-        {/* Warm paper ruled break lines + pigment square */}
-        <rect x="14.5" y="9" width="18" height="8.5" rx="3" fill="#FFFFFF" stroke="#E4DDD0" strokeWidth="1" />
-        <rect x="17.5" y="12.25" width="7" height="2" rx="1" fill="#2D6A4F" />
-        <rect x="26.5" y="12.25" width="3" height="2" rx="1" fill="#D97706" />
-
-        {/* Calm four-tile desk coaster accent */}
-        <rect x="14.5" y="21" width="8" height="5.2" rx="2" fill="#E5484D" />
-        <rect x="24.5" y="21" width="8" height="5.2" rx="2" fill="#2D6A4F" />
-        <rect x="14.5" y="27.8" width="8" height="5.2" rx="2" fill="#2563EB" />
-        <rect x="24.5" y="27.8" width="8" height="5.2" rx="2" fill="#D97706" />
+        <rect
+          x="7"
+          y="12"
+          width="26"
+          height="16"
+          rx="8"
+          fill="#FFFFFF"
+          stroke="#2D6A4F"
+          strokeWidth="2"
+        />
+        <rect x="13" y="16" width="3" height="8" rx="1" fill="#2D6A4F" />
+        <rect x="10.5" y="18.5" width="8" height="3" rx="1" fill="#2D6A4F" />
+        <circle cx="25.5" cy="18" r="2" fill="#D97706" />
+        <circle cx="28.5" cy="21.5" r="2" fill="#2D6A4F" />
       </svg>
 
       {showWordmark && (
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            className={`font-display font-medium tracking-tight text-paper-ink dark:text-graphite-ink ${
-              compact ? 'text-sm sm:text-base' : 'text-base sm:text-lg'
-            }`}
-          >
-            Study Break
-          </span>
+        <span
+          className={`font-display tracking-tight text-paper-text dark:text-graphite-text ${
+            compact ? 'text-sm font-medium' : 'text-base sm:text-lg font-medium'
+          }`}
+        >
+          Gaming Hub
         </span>
       )}
     </span>

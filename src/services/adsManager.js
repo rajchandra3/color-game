@@ -11,6 +11,7 @@ export const AD_SLOTS = Object.freeze({
 });
 
 export const DESKTOP_BREAKPOINT = 1280;
+export const AD_FILL_TIMEOUT_MS = 6000;
 export const AD_DUMMY_STORAGE_KEY = 'study_break_ad_dummy_v1';
 export const AD_DUMMY_CHANGE_EVENT = 'sb-ad-dummy-change';
 
@@ -28,9 +29,9 @@ export function getDummyContainersEnabled(win = typeof window !== 'undefined' ? 
   }
   try {
     const stored = win?.localStorage?.getItem?.(AD_DUMMY_STORAGE_KEY);
-    return stored !== '0';
+    return stored === '1';
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -68,7 +69,8 @@ export function setDummyContainersEnabled(
 }
 
 function shouldKeepPlaceholderVisible(slotEl, win) {
-  return Boolean(slotEl?.dataset?.adPlaceholder === 'true' && getDummyContainersEnabled(win));
+  if (!getDummyContainersEnabled(win)) return false;
+  return slotEl?.dataset?.adPlaceholder !== 'false';
 }
 
 function setDummyStatusText(slotEl, text) {
@@ -217,6 +219,17 @@ function observeAdViewability(slotEl, meta, win, doc) {
   observer.observe(slotEl);
 }
 
+function hasRenderedAdIframe(insEl) {
+  const frames = insEl?.querySelectorAll?.('iframe');
+  if (!frames || frames.length === 0) return false;
+  for (const frame of frames) {
+    if (Number(frame?.offsetHeight || 0) > 10) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function observeAdStatus(insEl, slotEl, meta, win, doc) {
   let viewabilityStarted = false;
   const startViewabilityOnce = () => {
@@ -225,8 +238,22 @@ function observeAdStatus(insEl, slotEl, meta, win, doc) {
     observeAdViewability(slotEl, meta, win, doc);
   };
 
-  const applyStatus = (status) => {
+  let fillTimer = null;
+  let observer = null;
+  const clearFillTimer = () => {
+    if (fillTimer !== null) {
+      win.clearTimeout?.(fillTimer);
+      fillTimer = null;
+    }
+  };
+  const disconnectObserver = () => {
+    clearFillTimer();
+    observer?.disconnect?.();
+  };
+
+  const applyStatus = (status, unfilledReason = 'no_fill') => {
     if (status === 'filled') {
+      disconnectObserver();
       slotEl.hidden = false;
       slotEl.classList?.remove('is-loading', 'is-unfilled', 'is-awaiting-action');
       slotEl.classList?.add('is-filled');
@@ -236,6 +263,7 @@ function observeAdStatus(insEl, slotEl, meta, win, doc) {
       return true;
     }
     if (status === 'unfilled') {
+      disconnectObserver();
       slotEl.classList?.remove('is-loading', 'is-filled');
       slotEl.classList?.add('is-unfilled');
       if (shouldKeepPlaceholderVisible(slotEl, win)) {
@@ -244,7 +272,7 @@ function observeAdStatus(insEl, slotEl, meta, win, doc) {
       } else {
         slotEl.hidden = true;
       }
-      trackEvent('ad_slot_unfilled', { ...meta, reason: 'no_fill' }, { win, doc });
+      trackEvent('ad_slot_unfilled', { ...meta, reason: unfilledReason }, { win, doc });
       return true;
     }
     return false;
@@ -254,15 +282,31 @@ function observeAdStatus(insEl, slotEl, meta, win, doc) {
     return;
   }
 
-  if (typeof win?.MutationObserver !== 'function') return;
+  if (typeof win?.MutationObserver === 'function') {
+    const rawObserver = new win.MutationObserver(() => {
+      applyStatus(insEl.getAttribute('data-ad-status'));
+    });
+    const origDisconnect = rawObserver.disconnect?.bind(rawObserver);
+    observer = {
+      disconnect: () => {
+        clearFillTimer();
+        origDisconnect?.();
+      },
+    };
+    rawObserver.observe(insEl, { attributes: true, attributeFilter: ['data-ad-status'] });
+  }
 
-  const observer = new win.MutationObserver(() => {
-    if (applyStatus(insEl.getAttribute('data-ad-status'))) {
-      observer.disconnect();
-    }
-  });
-
-  observer.observe(insEl, { attributes: true, attributeFilter: ['data-ad-status'] });
+  if (typeof win?.setTimeout === 'function') {
+    fillTimer = win.setTimeout(() => {
+      fillTimer = null;
+      const currentStatus = insEl.getAttribute?.('data-ad-status');
+      if (currentStatus === 'filled' || hasRenderedAdIframe(insEl)) {
+        applyStatus('filled');
+      } else {
+        applyStatus('unfilled', 'timeout');
+      }
+    }, AD_FILL_TIMEOUT_MS);
+  }
 }
 
 function renderPreviewSlot(slotEl, doc, slotId, viewportWidth) {

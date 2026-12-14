@@ -33,8 +33,8 @@ describe('static & built artifacts compliance', () => {
     expect(existsSync(resolve(PUBLIC_DIR, '.nojekyll'))).toBe(true);
 
     const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
-    expect(pkg.version).toBe('5.5.1');
-    expect(pkg.description).toContain('Study Break');
+    expect(pkg.version).toBe('5.6.0');
+    expect(pkg.description).toContain('Gaming Hub');
 
     const deployScript = readFileSync(resolve(ROOT, 'scripts/deploy-gh-pages.sh'), 'utf8');
     expect(deployScript).toContain('G-MCNWDRV68J');
@@ -43,7 +43,7 @@ describe('static & built artifacts compliance', () => {
     expect(deployScript).toContain('gh-pages');
     expect(deployScript).toContain('.nojekyll');
     expect(deployScript).toContain('dist/${required}');
-    expect(deployScript).toContain('deploy: Study Break v${VERSION_STR}');
+    expect(deployScript).toContain('deploy: Gaming Hub v${VERSION_STR}');
     for (const r of ALL_ROUTES) {
       expect(deployScript).toContain(r);
     }
@@ -62,31 +62,32 @@ describe('static & built artifacts compliance', () => {
     expect(robots).toContain('GPTBot');
 
     const llms = readFileSync(resolve(PUBLIC_DIR, 'llms.txt'), 'utf8');
-    expect(llms).toContain('# Study Break');
+    expect(llms).toContain('# Gaming Hub');
     expect(llms).toContain('https://games.rajchandra.me/games/snake-zen/');
     expect(llms).toContain('https://games.rajchandra.me/games/stack-tower-3d/');
     expect(llms).toContain('https://games.rajchandra.me/games/marble-tilt-3d/');
     expect(llms).toContain('https://games.rajchandra.me/games/cube-runner-3d/');
 
     const llmsFull = readFileSync(resolve(PUBLIC_DIR, 'llms-full.txt'), 'utf8');
-    expect(llmsFull).toContain('Study Break — Full Game Rules, Controls & Reference');
+    expect(llmsFull).toContain('Gaming Hub — Full Game Rules, Controls & Reference');
 
     const manifest = JSON.parse(readFileSync(resolve(PUBLIC_DIR, 'manifest.json'), 'utf8'));
-    expect(manifest.name).toBe('Study Break');
-    expect(manifest.short_name).toBe('Study Break');
+    expect(manifest.name).toBe('Gaming Hub');
+    expect(manifest.short_name).toBe('Gaming Hub');
     expect(manifest.start_url).toBe('/?pwa_launch=homescreen');
     expect(manifest.shortcuts.map((s) => s.url)).toEqual([
-      '/color-tile/?pwa_launch=shortcut_color_tile',
-      '/daily/?pwa_launch=shortcut_daily',
+      '/games/snake-zen/?pwa_launch=shortcut_snake',
       '/games/2048/?pwa_launch=shortcut_2048',
+      '/games/stack-tower-3d/?pwa_launch=shortcut_stack_tower',
       '/games/block-fit/?pwa_launch=shortcut_block_fit',
     ]);
     expect(JSON.stringify(manifest)).not.toMatch(/utm_/i);
 
     const sw = readFileSync(resolve(PUBLIC_DIR, 'serviceWorker.js'), 'utf8');
-    expect(sw).toContain("const CACHE_NAME = 'study-break-v5.5.1'");
+    expect(sw).toContain("const CACHE_NAME = 'gaming-hub-v5.6.0'");
     expect(sw).toContain("key.startsWith('color-tile-')");
     expect(sw).toContain("key.startsWith('study-break-')");
+    expect(sw).toContain("key.startsWith('gaming-hub-')");
     expect(sw).toContain('/color-tile/');
     expect(sw).toContain('/games/2048/');
     expect(sw).toContain('/games/stack-tower-3d/');
@@ -150,8 +151,10 @@ describe('static & built artifacts compliance', () => {
       expect(jsonLd['@context']).toBe('https://schema.org');
       expect(Array.isArray(jsonLd['@graph']) && jsonLd['@graph'].length).toBeGreaterThanOrEqual(2);
 
-      // Non-empty visible first-byte static fallback inside #root
-      expect(html).toContain('<div id="root"><main');
+      // Non-empty visible first-byte static fallback inside #root + no-flash guard
+      expect(html).toContain('html.gh-js .gh-static-fallback{display:none!important}');
+      expect(html).toContain("document.documentElement.classList.add('gh-js')");
+      expect(html).toContain('<div id="root"><main class="gh-static-fallback"');
       expect(html).toContain('<h1');
       expect(html).toContain('<a href="/games/snake-zen/">');
     }
@@ -164,7 +167,7 @@ describe('static & built artifacts compliance', () => {
     expect(readFileSync(resolve(DIST_DIR, 'ads.txt'), 'utf8').trim()).toContain('pub-8598751574376549');
 
     const version = JSON.parse(readFileSync(resolve(DIST_DIR, 'version.json'), 'utf8'));
-    expect(version.version).toBe('5.5.1');
+    expect(version.version).toBe('5.6.0');
 
     const assetFiles = readdirSync(resolve(DIST_DIR, 'assets')).filter((f) => f.endsWith('.js'));
     const allJs = assetFiles.map((f) => readFileSync(resolve(DIST_DIR, 'assets', f), 'utf8')).join('\n');

@@ -1,75 +1,70 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, CheckCircle2, Coffee, Gift, Volume2, VolumeX } from 'lucide-react';
-import {
-  FIRST_PARTY_PROMOS,
-  PERSONAL_PROMOS_ENABLED,
-  resolvePromoLinkRel,
-} from '../services/promos.js';
+import { CheckCircle2, Gift, Volume2, VolumeX } from 'lucide-react';
+import { AD_SLOTS, mountAdSlot } from '../services/adsManager.js';
 import { HOUSE_SHOWCASE_DURATION_SEC } from '../services/rewardedVideo.js';
+import { AdSlot } from './AdSlot.jsx';
 import { StudioDrawer } from './StudioDrawer.jsx';
 
 const PLACEMENT_COPY = {
   rewarded_hint: {
-    title: 'Watch Showcase for 0%-Penalty 50/50 Hint',
+    title: 'Short Break for 0%-Penalty 50/50 Hint',
     rewardLabel: 'Claim Free 50/50 Hint',
   },
   streak_revive: {
-    title: 'Watch Showcase to Revive Your Streak',
+    title: 'Short Break to Revive Your Streak',
     rewardLabel: 'Revive Streak Now',
   },
   double_points: {
-    title: 'Watch Showcase for 2x Round Points',
+    title: 'Short Break for 2x Round Points',
     rewardLabel: 'Activate 2x Points',
   },
   mystery_crate: {
-    title: 'Watch Showcase & Spin Mystery Crate',
+    title: 'Short Break & Spin Mystery Crate',
     rewardLabel: 'Open Mystery Crate',
   },
   hint_pack: {
-    title: 'Watch Showcase for +2 Prism Hints',
+    title: 'Short Break for +2 Prism Hints',
     rewardLabel: 'Claim +2 Hints',
   },
   streak_shield: {
-    title: 'Watch Showcase for +1 Streak Shield',
+    title: 'Short Break for +1 Streak Shield',
     rewardLabel: 'Claim +1 Shield',
   },
   double_points_pack: {
-    title: 'Watch Showcase for +2 Chromatic 2x Surges',
+    title: 'Short Break for +2 Chromatic 2x Surges',
     rewardLabel: 'Claim +2 2x Surges',
   },
   extra_undo: {
-    title: 'Watch Showcase for Extra Undo',
+    title: 'Short Break for Extra Undo',
     rewardLabel: 'Unlock Extra Undo',
   },
   peek_replay: {
-    title: 'Watch Showcase to Peek Sequence',
+    title: 'Short Break to Peek Sequence',
     rewardLabel: 'Replay Sequence',
   },
   second_chance: {
-    title: 'Watch Showcase for Second Chance',
+    title: 'Short Break for Second Chance',
     rewardLabel: 'Continue Run',
   },
   tile_peek: {
-    title: 'Watch Showcase for 2s Board Peek',
+    title: 'Short Break for 2s Board Peek',
     rewardLabel: 'Activate 2s Peek',
   },
   refresh_tray: {
-    title: 'Watch Showcase to Refresh Block Tray',
+    title: 'Short Break to Refresh Block Tray',
     rewardLabel: 'Refresh Tray Now',
   },
   word_hint: {
-    title: 'Watch Showcase to Reveal 1 Letter',
+    title: 'Short Break to Reveal 1 Letter',
     rewardLabel: 'Reveal 1 Letter',
   },
   snake_revive: {
-    title: 'Watch Showcase to Revive Snake Run',
+    title: 'Short Break to Revive Snake Run',
     rewardLabel: 'Revive Snake',
   },
 };
 
-const STUDIO_REEL_APPS = FIRST_PARTY_PROMOS.slice(0, 5);
 const CRATE_SPINNER_SLOTS = ['+2 Prism Hints', '+1 Streak Shield', '+2 2x Surges', 'Hint + Surge'];
-const RECHARGE_DOT_COLORS = ['#E5484D', '#2F9E66', '#2563EB', '#F59E0B'];
 
 export function RewardedVideoModal({
   open = false,
@@ -81,18 +76,15 @@ export function RewardedVideoModal({
   onComplete,
   onDismiss,
 }) {
-  const canvasRef = useRef(null);
+  const adSlotRef = useRef(null);
   const videoRef = useRef(null);
   const [secondsLeft, setSecondsLeft] = useState(HOUSE_SHOWCASE_DURATION_SEC);
   const [videoProgressPct, setVideoProgressPct] = useState(0);
   const [videoEnded, setVideoEnded] = useState(false);
   const [muted, setMuted] = useState(false);
-  const [startOffset] = useState(() => Math.floor(Math.random() * STUDIO_REEL_APPS.length));
 
   const isDirectVideo = mode === 'direct_video' && Boolean(videoUrl);
   const elapsedSec = HOUSE_SHOWCASE_DURATION_SEC - secondsLeft;
-  const sceneIndex = (startOffset + Math.floor(elapsedSec / 2)) % STUDIO_REEL_APPS.length;
-  const promo = STUDIO_REEL_APPS[sceneIndex];
   const baseCopy = PLACEMENT_COPY[placement] || PLACEMENT_COPY.rewarded_hint;
   const copy = {
     title: title || baseCopy.title,
@@ -108,7 +100,7 @@ export function RewardedVideoModal({
     return undefined;
   }, [open, videoUrl, mode]);
 
-  // 8-second countdown timer for Tier 4 Studio Reel
+  // 8-second countdown timer for fallback AdSense break
   useEffect(() => {
     if (!open || isDirectVideo || completed) return undefined;
     const id = window.setInterval(() => {
@@ -117,40 +109,21 @@ export function RewardedVideoModal({
     return () => window.clearInterval(id);
   }, [open, isDirectVideo, completed]);
 
-  // Animated RGB prism showcase canvas (Tier 4 Studio Reel)
+  // Mount timed AdSense slot once break drawer opens in fallback mode
   useEffect(() => {
-    if (!open || isDirectVideo) return undefined;
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext?.('2d');
-    if (!canvas || !ctx) return undefined;
-
-    let rafId = null;
-    let phase = 0;
-    const renderFrame = () => {
-      phase += 0.035;
-      const w = canvas.width;
-      const h = canvas.height;
-      ctx.fillStyle = '#121316';
-      ctx.fillRect(0, 0, w, h);
-
-      const bars = [
-        { color: '#E5484D', y: 34, amp: 0.5 + 0.4 * Math.sin(phase) },
-        { color: '#2F9E66', y: 78, amp: 0.5 + 0.4 * Math.sin(phase + 2.1) },
-        { color: '#2563EB', y: 122, amp: 0.5 + 0.4 * Math.sin(phase + 4.2) },
-      ];
-      for (const b of bars) {
-        ctx.fillStyle = 'rgba(255,255,255,0.08)';
-        ctx.fillRect(28, b.y, w - 56, 22);
-        ctx.fillStyle = b.color;
-        ctx.fillRect(28, b.y, Math.max(24, (w - 56) * b.amp), 22);
+    if (!open || isDirectVideo || completed) return undefined;
+    const mountBreakSlot = () => {
+      if (adSlotRef.current) {
+        mountAdSlot(adSlotRef.current, { trigger: 'rewarded_fallback_break' });
       }
-      rafId = requestAnimationFrame(renderFrame);
     };
-    rafId = requestAnimationFrame(renderFrame);
-    return () => {
-      if (rafId !== null) cancelAnimationFrame(rafId);
-    };
-  }, [open, isDirectVideo]);
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      const rafId = window.requestAnimationFrame(mountBreakSlot);
+      return () => window.cancelAnimationFrame?.(rafId);
+    }
+    mountBreakSlot();
+    return undefined;
+  }, [open, isDirectVideo, completed]);
 
   const handleCloseEarly = () => {
     onDismiss?.({ granted: false, reason: 'dismissed' });
@@ -180,7 +153,7 @@ export function RewardedVideoModal({
         <button
           type="button"
           onClick={() => setMuted((m) => !m)}
-          aria-label={muted ? 'Unmute showcase' : 'Mute showcase'}
+          aria-label={muted ? 'Unmute break' : 'Mute break'}
           className="rounded-lg p-1.5 text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink"
         >
           {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
@@ -188,27 +161,9 @@ export function RewardedVideoModal({
       }
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {!isDirectVideo ? (
-            PERSONAL_PROMOS_ENABLED ? (
-              <a
-                href={promo.ctaUrl}
-                target="_blank"
-                rel={resolvePromoLinkRel(promo.ctaUrl)}
-                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border px-3 py-2 text-xs font-semibold hover:border-paper-ink/40"
-              >
-                <span>{promo.ctaLabel}</span>
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </a>
-            ) : (
-              <span className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
-                Study Break Recharge
-              </span>
-            )
-          ) : (
-            <span className="text-xs text-paper-muted dark:text-graphite-muted">
-              Sponsored Video Feed
-            </span>
-          )}
+          <span className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
+            {isDirectVideo ? 'Sponsored Video Feed' : 'Gaming Hub Break'}
+          </span>
 
           <button
             type="button"
@@ -230,8 +185,8 @@ export function RewardedVideoModal({
       }
     >
       <div className="space-y-4">
-        <div className="relative overflow-hidden rounded-xl border border-graphite-border bg-graphite-bg">
-          {isDirectVideo ? (
+        {isDirectVideo ? (
+          <div className="relative overflow-hidden rounded-xl border border-graphite-border bg-graphite-bg">
             <video
               ref={videoRef}
               src={videoUrl}
@@ -254,69 +209,44 @@ export function RewardedVideoModal({
               }}
               className="block w-full h-[180px] object-cover bg-black"
             />
-          ) : (
-            <>
-              <canvas ref={canvasRef} width={420} height={190} className="block w-full h-[176px]" />
-              {PERSONAL_PROMOS_ENABLED ? (
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent p-3 text-white space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-white/85">
-                      <Coffee className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
-                      Studio Reel · {promo.name}
-                    </span>
-                    <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-medium text-white">
-                      {promo.badge}
-                    </span>
-                  </div>
-                  <div className="font-display text-sm font-medium">{promo.title}</div>
-                  <div className="flex items-center gap-1" aria-hidden="true">
-                    {STUDIO_REEL_APPS.map((item, idx) => (
-                      <span
-                        key={item.id}
-                        className={`h-1 rounded-full transition-all ${
-                          idx === sceneIndex ? 'w-5 bg-white' : 'w-2 bg-white/30'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div
-                  data-testid="study-break-recharge-overlay"
-                  className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent p-3 text-white space-y-1.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-white/85">
-                      <Coffee className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
-                      Study Break Recharge
-                    </span>
-                    <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-medium text-white">
-                      Focus Reset
-                    </span>
-                  </div>
-                  <div className="font-display text-sm font-medium">
-                    Take a quick breather while your boost loads
-                  </div>
-                  <div className="flex items-center gap-1.5" aria-hidden="true">
-                    {RECHARGE_DOT_COLORS.map((hex, idx) => {
-                      const active = elapsedSec % RECHARGE_DOT_COLORS.length === idx;
-                      return (
-                        <span
-                          key={hex}
-                          className={`h-1.5 rounded-full transition-all ${active ? 'w-5' : 'w-2 opacity-50'}`}
-                          style={{ backgroundColor: hex }}
-                        />
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-          <div className="absolute right-2.5 top-2.5 rounded-full bg-black/75 px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-white">
-            {completed ? 'Reward ready' : isDirectVideo ? `${videoProgressPct}%` : `${secondsLeft}s`}
+            <div className="absolute right-2.5 top-2.5 rounded-full bg-black/75 px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-white">
+              {completed ? 'Reward ready' : `${videoProgressPct}%`}
+            </div>
           </div>
-        </div>
+        ) : !completed ? (
+          <div
+            data-testid="rewarded-ad-break-panel"
+            className="relative overflow-hidden rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-2"
+          >
+            <AdSlot
+              slotRef={adSlotRef}
+              testId="rewarded-fallback-ad-slot"
+              managed="rewarded"
+              load="rewarded"
+              location="rewarded-fallback-ad"
+              slot={AD_SLOTS.desktopRail}
+              format="rectangle"
+              variant="sidebar-rect"
+            />
+            <div className="mt-2 flex items-center justify-between px-1 text-xs text-paper-muted dark:text-graphite-muted">
+              <span>Break timer</span>
+              <span className="font-mono font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
+                {secondsLeft}s
+              </span>
+            </div>
+          </div>
+        ) : (
+          <div
+            data-testid="rewarded-break-complete-panel"
+            className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs font-medium text-emerald-700 dark:text-emerald-300"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Break complete · Reward ready</span>
+            </span>
+            <span className="font-mono tabular-nums">100%</span>
+          </div>
+        )}
 
         {placement === 'mystery_crate' && (
           <div

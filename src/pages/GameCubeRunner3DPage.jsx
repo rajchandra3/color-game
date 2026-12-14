@@ -931,7 +931,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
         <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="inline-flex items-center gap-1.5 font-medium text-paper-muted dark:text-graphite-muted">
             <Compass className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Switch Study Break game:</span>
+            <span>Switch game:</span>
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
             {CROSS_GAMES.map((game) => (

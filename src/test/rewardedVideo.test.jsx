@@ -2,7 +2,6 @@ import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
-import { PERSONAL_PROMOS_ENABLED } from '../services/promos.js';
 import {
   getDirectRewardedVideoUrl,
   getGamRewardedUnitPath,
@@ -200,11 +199,17 @@ describe('rewardedVideo 3-tier waterfall & RewardedVideoModal', () => {
 
     const claimBtn = screen.getByTestId('rewarded-video-claim-btn');
     expect(claimBtn).toBeDisabled();
+    expect(screen.getByTestId('rewarded-ad-break-panel')).toBeInTheDocument();
+    expect(screen.getByTestId('rewarded-fallback-ad-slot')).toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(8000);
     });
 
+    expect(screen.queryByTestId('rewarded-ad-break-panel')).not.toBeInTheDocument();
+    expect(screen.getByTestId('rewarded-break-complete-panel')).toHaveTextContent(
+      'Break complete · Reward ready'
+    );
     expect(claimBtn).not.toBeDisabled();
     fireEvent.click(claimBtn);
     expect(onComplete).toHaveBeenCalledWith({ granted: true, reason: 'completed' });
@@ -285,14 +290,25 @@ describe('rewardedVideo 3-tier waterfall & RewardedVideoModal', () => {
     );
     const videoEl = screen.getByTestId('rewarded-direct-video');
     expect(videoEl).toHaveAttribute('src', 'https://cdn.example.com/ad.mp4');
+    Object.defineProperty(videoEl, 'duration', { configurable: true, value: 10 });
+    Object.defineProperty(videoEl, 'currentTime', { configurable: true, value: 5 });
+    fireEvent.timeUpdate(videoEl);
+    expect(screen.getByText('50%')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Mute break'));
+    expect(screen.getByLabelText('Unmute break')).toBeInTheDocument();
+
+    fireEvent.error(videoEl);
+    expect(onDismiss).toHaveBeenCalledWith({ granted: false, reason: 'video_error' });
+
     fireEvent.ended(videoEl);
     fireEvent.click(screen.getByTestId('rewarded-video-claim-btn'));
     expect(onComplete).toHaveBeenCalledWith({ granted: true, reason: 'completed' });
   });
 
-  it('renders neutral Study Break Recharge canvas with zero personal promos when PERSONAL_PROMOS_ENABLED is false', () => {
-    expect(PERSONAL_PROMOS_ENABLED).toBe(false);
-
+  it('renders timed AdSlot break with zero personal promos or dimension labels across all placements', () => {
+    const origRaf = window.requestAnimationFrame;
+    window.requestAnimationFrame = undefined;
     HTMLDialogElement.prototype.showModal = HTMLDialogElement.prototype.showModal || function () {
       this.open = true;
     };
@@ -300,66 +316,77 @@ describe('rewardedVideo 3-tier waterfall & RewardedVideoModal', () => {
       this.open = false;
     };
 
-    const { rerender } = render(
-      <RewardedVideoModal
-        open={true}
-        placement="tile_peek"
-        mode="house_showcase"
-        onComplete={vi.fn()}
-        onDismiss={vi.fn()}
-      />
-    );
+    try {
+      const { rerender } = render(
+        <RewardedVideoModal
+          open={true}
+          placement="tile_peek"
+          mode="house_showcase"
+          onComplete={vi.fn()}
+          onDismiss={vi.fn()}
+        />
+      );
 
-    const modal = screen.getByTestId('rewarded-video-modal');
-    expect(modal).toHaveTextContent('Watch Showcase for 2s Board Peek');
-    expect(screen.getByTestId('study-break-recharge-overlay')).toHaveTextContent('Study Break Recharge');
-    expect(modal.textContent).not.toMatch(/Day20|ForkFolio|CGPA Calculator|Lia|Interact|rajchandra\.me/i);
-    expect(modal.querySelectorAll('a[href]')).toHaveLength(0);
+      const modal = screen.getByTestId('rewarded-video-modal');
+      expect(modal).toHaveTextContent('Short Break for 2s Board Peek');
+      expect(modal).toHaveTextContent('Gaming Hub Break');
+      expect(screen.getByTestId('rewarded-ad-break-panel')).toBeInTheDocument();
+      const adSlot = screen.getByTestId('rewarded-fallback-ad-slot');
+      expect(adSlot).toHaveAttribute('data-ad-format', 'rectangle');
+      expect(adSlot).toHaveAttribute('data-ad-full-width', 'false');
+      expect(adSlot.querySelector('.ad-size-badge')).toBeNull();
+      expect(modal.textContent).not.toMatch(
+        /Study Break|Watch Showcase|Day20|ForkFolio|CGPA Calculator|Lia|Interact|rajchandra\.me|Half Page|300×250/i
+      );
+      expect(modal.querySelectorAll('a[href]')).toHaveLength(0);
 
-    rerender(
-      <RewardedVideoModal
-        open={true}
-        placement="refresh_tray"
-        mode="house_showcase"
-        onComplete={vi.fn()}
-        onDismiss={vi.fn()}
-      />
-    );
-    expect(modal).toHaveTextContent(/Refresh Block Tray/i);
+      rerender(
+        <RewardedVideoModal
+          open={true}
+          placement="refresh_tray"
+          mode="house_showcase"
+          onComplete={vi.fn()}
+          onDismiss={vi.fn()}
+        />
+      );
+      expect(modal).toHaveTextContent('Short Break to Refresh Block Tray');
 
-    rerender(
-      <RewardedVideoModal
-        open={true}
-        placement="word_hint"
-        mode="house_showcase"
-        onComplete={vi.fn()}
-        onDismiss={vi.fn()}
-      />
-    );
-    expect(modal).toHaveTextContent(/Reveal 1 Letter/i);
+      rerender(
+        <RewardedVideoModal
+          open={true}
+          placement="word_hint"
+          mode="house_showcase"
+          onComplete={vi.fn()}
+          onDismiss={vi.fn()}
+        />
+      );
+      expect(modal).toHaveTextContent('Short Break to Reveal 1 Letter');
 
-    rerender(
-      <RewardedVideoModal
-        open={true}
-        placement="snake_revive"
-        mode="house_showcase"
-        onComplete={vi.fn()}
-        onDismiss={vi.fn()}
-      />
-    );
-    expect(modal).toHaveTextContent(/Revive Snake Run/i);
+      rerender(
+        <RewardedVideoModal
+          open={true}
+          placement="snake_revive"
+          mode="house_showcase"
+          onComplete={vi.fn()}
+          onDismiss={vi.fn()}
+        />
+      );
+      expect(modal).toHaveTextContent('Short Break to Revive Snake Run');
 
-    rerender(
-      <RewardedVideoModal
-        open={true}
-        placement="extra_undo"
-        title="Custom Study Break Recharge"
-        rewardLabel="Claim Bonus"
-        mode="house_showcase"
-        onComplete={vi.fn()}
-        onDismiss={vi.fn()}
-      />
-    );
-    expect(modal).toHaveTextContent('Custom Study Break Recharge');
+      rerender(
+        <RewardedVideoModal
+          open={true}
+          placement="extra_undo"
+          title="Custom Short Break"
+          rewardLabel="Claim Bonus"
+          mode="house_showcase"
+          onComplete={vi.fn()}
+          onDismiss={vi.fn()}
+        />
+      );
+      expect(modal).toHaveTextContent('Custom Short Break');
+    } finally {
+      window.requestAnimationFrame = origRaf;
+    }
   });
 });

@@ -3,6 +3,7 @@ import { act, fireEvent, render, renderHook, screen } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
+import { AdSlot } from '../components/AdSlot.jsx';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { isMusicMuted, resetMusicEngineForTest, setMusicMuted } from '../services/music.js';
 
@@ -304,11 +305,41 @@ describe('GamePlayArena', () => {
     expect(screen.queryByTestId('focus-more-menu')).not.toBeInTheDocument();
     expect(onExit).not.toHaveBeenCalled();
 
-    // Reopen and click difficulty inside More
+    // Reopen and click difficulty, Guide, Vault, ViewMode, and SFX inside More
     fireEvent.click(screen.getByTestId('focus-more-btn'));
     fireEvent.click(screen.getByText('Hard'));
     expect(onDifficultyChange).toHaveBeenCalledWith('hard');
     expect(screen.queryByTestId('focus-more-menu')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('focus-more-btn'));
+    fireEvent.click(screen.getByTestId('focus-guide-btn'));
+    fireEvent.click(screen.getByTestId('focus-more-btn'));
+    fireEvent.click(screen.getByTestId('focus-vault-btn'));
+    fireEvent.click(screen.getByTestId('focus-more-btn'));
+    fireEvent.click(screen.getByText('2D Lite'));
+    expect(onToggleViewMode).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('focus-more-btn'));
+    fireEvent.click(screen.getByText('SFX On'));
+    expect(onToggleMute).toHaveBeenCalledTimes(1);
+
+    // Explicit AdSlot prop variations (placeholder & fullWidthResponsive)
+    const { container } = render(
+      <AdSlot
+        testId="custom-ad-slot"
+        location="custom-loc"
+        slot="12345"
+        format="auto"
+        minWidth={320}
+        maxWidth={960}
+        placeholder={true}
+        fullWidthResponsive={true}
+      />
+    );
+    const customSlot = container.querySelector('[data-testid="custom-ad-slot"]');
+    expect(customSlot).toHaveAttribute('data-ad-placeholder', 'true');
+    expect(customSlot).toHaveAttribute('data-ad-full-width', 'true');
+    expect(customSlot).toHaveAttribute('data-ad-min-width', '320');
+    expect(customSlot).toHaveAttribute('data-ad-max-width', '960');
   });
 
   it('mounts desktop-only (>=1280px) vertical Zen ad rails without remounting children or double-pushing on re-entry', () => {
@@ -369,7 +400,9 @@ describe('GamePlayArena', () => {
       expect(leftRail).toHaveAttribute('aria-hidden', 'false');
       expect(leftRail).toHaveTextContent('Advertisement');
       expect(rightRail).toHaveTextContent('Advertisement');
-      expect(leftSlot).toHaveAttribute('data-ad-placeholder', 'true');
+      expect(leftRail.querySelector('.ad-size-badge')).toBeNull();
+      expect(leftRail.textContent).not.toMatch(/Half Page|300×600|Responsive/i);
+      expect(leftSlot).not.toHaveAttribute('data-ad-placeholder');
       expect(window.adsbygoogle).toHaveLength(0);
       expect(leftSlot.querySelectorAll('ins.adsbygoogle')).toHaveLength(0);
 
@@ -446,6 +479,8 @@ describe('GamePlayArena', () => {
       expect(rightRail).toHaveClass('hidden', 'xl:flex', 'min-[1440px]:w-[324px]');
       expect(leftRail).toHaveTextContent('Advertisement');
       expect(rightRail).toHaveTextContent('Advertisement');
+      expect(leftRail.querySelector('.ad-size-badge')).toBeNull();
+      expect(leftRail.textContent).not.toMatch(/Half Page|300×600|Responsive/i);
       expect(leftRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-min-width', '1280');
       expect(leftRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-slot', '6993669367');
       expect(rightRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-format', 'vertical');

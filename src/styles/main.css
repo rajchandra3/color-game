@@ -273,8 +273,8 @@ body {
 .ad-slot[hidden],
 ins.adsbygoogle[data-ad-status="unfilled"],
 .ad-slot.is-unfilled:not([data-ad-placeholder="true"]),
-html[data-ad-dummy="off"] .ad-slot.is-unfilled,
-html[data-ad-dummy="off"] .ad-slot.is-awaiting-action {
+html:not([data-ad-dummy="on"]) .ad-slot.is-unfilled,
+html:not([data-ad-dummy="on"]) .ad-slot.is-awaiting-action {
   display: none !important;
 }
 
@@ -293,19 +293,6 @@ html[data-ad-dummy="off"] .ad-slot.is-awaiting-action {
   font-weight: 500;
   color: var(--ink-muted);
   line-height: 1;
-}
-
-.ad-size-badge {
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--border-hairline);
-  border-radius: 999px;
-  background-color: var(--bg-card);
-  color: var(--ink-muted);
-  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
-  font-size: 0.625rem;
-  line-height: 1;
-  padding: 0.1875rem 0.4375rem;
 }
 
 .ad-slot-stage {
@@ -344,27 +331,15 @@ html[data-ad-dummy="off"] .ad-slot.is-awaiting-action {
   pointer-events: none;
 }
 
-.ad-dummy-title {
-  color: var(--ink-primary);
-  font-weight: 600;
-}
-
-.ad-dummy-dims {
-  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
-  font-size: 0.6875rem;
-}
-
 .ad-dummy-status {
   font-size: 0.6875rem;
   opacity: 0.85;
 }
 
 .ad-slot.is-filled .ad-dummy-placeholder,
-.ad-slot.is-filled .ad-size-badge,
 .ad-slot:has(.ad-preview-box) .ad-dummy-placeholder,
 .ad-slot:has(ins.adsbygoogle[data-ad-status="filled"]) .ad-dummy-placeholder,
-html[data-ad-dummy="off"] .ad-dummy-placeholder,
-html[data-ad-dummy="off"] .ad-size-badge {
+html:not([data-ad-dummy="on"]) .ad-dummy-placeholder {
   display: none !important;
 }
 
@@ -502,10 +477,15 @@ ins.adsbygoogle iframe {
   min-height: min(560px, calc(100dvh - 7rem));
 }
 
-/* Collapse empty Zen rail gracefully when slot is hidden or placeholder mode is off & unfilled */
+/* Collapse empty rails, sticky anchor, and section wrappers gracefully when unfilled or hidden */
 .sb-zen-ad-rail:has(> .ad-slot[hidden]),
-html[data-ad-dummy="off"] .sb-zen-ad-rail:has(> .ad-slot.is-unfilled) {
-  display: none;
+html:not([data-ad-dummy="on"]) .sb-zen-ad-rail:has(> .ad-slot.is-unfilled),
+.sb-sticky-anchor:has(.ad-slot[hidden]),
+html:not([data-ad-dummy="on"]) .sb-sticky-anchor:has(.ad-slot.is-unfilled),
+.ad-section-wrap:has(> .ad-slot[hidden]),
+html:not([data-ad-dummy="on"]) .ad-section-wrap:has(> .ad-slot.is-unfilled),
+html:not([data-ad-dummy="on"]) .ad-section-wrap:has(> .ad-slot.is-awaiting-action) {
+  display: none !important;
 }
 
 /* 3D flip card utility for 2D Lite miss reveal */

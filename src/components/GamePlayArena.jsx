@@ -249,8 +249,6 @@ export function GamePlayArena({
             minWidth={DESKTOP_BREAKPOINT}
             format="vertical"
             variant="zen-rail"
-            title="Zen Left Rail"
-            sizeLabel="300×600 Half Page"
           />
         </aside>
 
@@ -302,8 +300,6 @@ export function GamePlayArena({
             minWidth={DESKTOP_BREAKPOINT}
             format="vertical"
             variant="zen-rail"
-            title="Zen Right Rail"
-            sizeLabel="300×600 Half Page"
           />
         </aside>
       </div>

@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Award, Flame, LogIn, LogOut, Trophy } from 'lucide-react';
+import { Award, Flame, LogIn, LogOut, Trophy, Zap } from 'lucide-react';
 import { getMyStats } from '../services/api.js';
+import {
+  STUDY_BREAK_PROFILE_EVENT,
+  getLevelProgress,
+  readStudyBreakProfile,
+} from '../services/studyBreakProfile.js';
 import { ProfileDrawerSkeleton } from './Skeletons.jsx';
 import { StudioDrawer } from './StudioDrawer.jsx';
 
@@ -16,6 +21,18 @@ export function ProfileDrawer({
   const [loading, setLoading] = useState(false);
   const [statsData, setStatsData] = useState(null);
   const [error, setError] = useState('');
+  const [sbProfile, setSbProfile] = useState(() => readStudyBreakProfile());
+
+  useEffect(() => {
+    const syncLocal = () => setSbProfile(readStudyBreakProfile());
+    if (open) syncLocal();
+    window.addEventListener(STUDY_BREAK_PROFILE_EVENT, syncLocal);
+    window.addEventListener('storage', syncLocal);
+    return () => {
+      window.removeEventListener(STUDY_BREAK_PROFILE_EVENT, syncLocal);
+      window.removeEventListener('storage', syncLocal);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open || !isAuthenticated) return;
@@ -39,7 +56,8 @@ export function ProfileDrawer({
 
   const stats = statsData?.stats || null;
   const recent = statsData?.recentGameplays || [];
-  const displayName = user?.name?.fullName || user?.name || 'Studio Player';
+  const displayName = user?.name?.fullName || user?.name || 'Gaming Hub Player';
+  const levelInfo = getLevelProgress(sbProfile?.xp || 0);
 
   return (
     <StudioDrawer
@@ -50,7 +68,32 @@ export function ProfileDrawer({
       testId="profile-drawer"
       closeButtonTestId="profile-drawer-close-btn"
     >
-      <div>
+      <div className="space-y-4">
+        <div
+          data-testid="profile-local-progress"
+          className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-3 space-y-2"
+        >
+          <div className="flex items-center justify-between gap-2 text-xs font-semibold">
+            <span className="inline-flex items-center gap-1.5 text-paper-ink dark:text-graphite-ink">
+              <Zap className="h-3.5 w-3.5 text-pigment-green" aria-hidden="true" />
+              <span>Lv {levelInfo.level}</span>
+              <span className="font-mono text-[11px] text-paper-muted dark:text-graphite-muted">
+                {sbProfile?.xp || 0} Break XP
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1 font-mono text-amber-700 dark:text-amber-400">
+              <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+              {sbProfile?.dailyStreak || 0}d Daily Streak
+            </span>
+          </div>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-paper-border dark:bg-graphite-border">
+            <div
+              className="h-full rounded-full bg-pigment-green transition-[width] duration-300"
+              style={{ width: `${levelInfo.pct}%` }}
+            />
+          </div>
+        </div>
+
         {!isAuthenticated ? (
           <div className="space-y-4">
             <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-4">
@@ -58,7 +101,7 @@ export function ProfileDrawer({
                 Playing as Guest
               </p>
               <p className="mt-1 text-xs text-paper-muted dark:text-graphite-muted">
-                Sign in with your Raj Chandra account to save streaks, unlock global rankings, and sync Daily Challenge history across devices.
+                Sign in with your Gaming Hub account to save streaks, unlock global rankings, and sync Daily Challenge history across devices.
               </p>
               <button
                 type="button"
@@ -105,7 +148,7 @@ export function ProfileDrawer({
                     {displayName}
                   </div>
                   <div className="text-xs text-paper-muted dark:text-graphite-muted">
-                    Synced Identity v2 Profile
+                    Synced Gaming Hub Account
                   </div>
                 </div>
               </div>
@@ -157,12 +200,12 @@ export function ProfileDrawer({
             )}
 
             <div>
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted mb-2">
+              <h2 className="text-xs font-semibold text-paper-muted dark:text-graphite-muted mb-2">
                 Recent Rounds
               </h2>
               {recent.length === 0 ? (
                 <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                  Complete a round to build your studio history.
+                  Complete a round to build your play history.
                 </p>
               ) : (
                 <ul className="space-y-2">

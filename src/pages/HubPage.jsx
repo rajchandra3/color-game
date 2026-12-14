@@ -1,27 +1,22 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Clock,
-  Flame,
   Play,
-  Shuffle,
   Trophy,
-  Zap,
 } from 'lucide-react';
 import { AdSlot } from '../components/AdSlot.jsx';
 import { AppShell } from '../components/AppShell.jsx';
 import {
   GAME_CATEGORIES,
-  STUDY_BREAK_GAMES,
   filterGamesByCategory,
   formatGameBestBadge,
-  pickRandomGame,
 } from '../config/gamesCatalog.js';
 import { HUB_FAQS } from '../config/seoMetadata.js';
 import { useAuth } from '../hooks/useAuth.js';
 import { AD_SLOTS } from '../services/adsManager.js';
 import { trackEvent, trackUsageAction } from '../services/analytics.js';
 import { playClickSound } from '../services/sound.js';
-import { getLevelProgress, readStudyBreakProfile } from '../services/studyBreakProfile.js';
+import { readStudyBreakProfile } from '../services/studyBreakProfile.js';
 
 const CATEGORY_LABELS = {
   puzzle: 'Puzzle',
@@ -317,10 +312,18 @@ function GameArtwork({ gameId }) {
   );
 }
 
-export function HubPage({ onLaunchGame } = {}) {
+const VALID_CATEGORIES = new Set(['all', '3d', 'puzzle', 'zen', 'reflex']);
+
+function readInitialCategory() {
+  if (typeof window === 'undefined') return 'all';
+  const raw = new URLSearchParams(window.location.search).get('category');
+  return raw && VALID_CATEGORIES.has(raw) ? raw : 'all';
+}
+
+export function HubPage() {
   const auth = useAuth();
   const [profile, setProfile] = useState(() => readStudyBreakProfile());
-  const [activeCategory, setActiveCategory] = useState('all');
+  const [activeCategory, setActiveCategory] = useState(() => readInitialCategory());
 
   useEffect(() => {
     const syncProfile = () => {
@@ -334,7 +337,6 @@ export function HubPage({ onLaunchGame } = {}) {
     };
   }, []);
 
-  const levelProgress = useMemo(() => getLevelProgress(profile.xp), [profile.xp]);
   const filteredGames = useMemo(
     () => filterGamesByCategory(activeCategory),
     [activeCategory]
@@ -349,111 +351,23 @@ export function HubPage({ onLaunchGame } = {}) {
     });
   };
 
-  const handleSurpriseMe = () => {
-    const picked = pickRandomGame();
-    playClickSound();
-    trackEvent('hub_game_selected', {
-      game_id: picked.id,
-      source: 'surprise_me',
-      category: picked.category,
-    });
-    if (typeof onLaunchGame === 'function') {
-      onLaunchGame(picked);
-      return;
-    }
-    try {
-      window.location.assign(picked.href);
-    } catch {
-      window.location.href = picked.href;
-    }
-  };
-
   return (
     <AppShell
       routeKey="hub"
-      contentGroup="study_break_hub"
+      contentGroup="gaming_hub"
       showVaultRail={false}
       auth={auth}
-      localSessionStats={{ score: profile.xp, streak: profile.dailyStreak }}
     >
       <div className="space-y-6">
-        {/* Top Welcome Strip */}
-        <section
-          data-testid="hub-welcome-strip"
-          className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-4 sm:p-6 shadow-sm"
-        >
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="space-y-1.5">
-              <h1 className="font-display text-2xl sm:text-3xl font-medium tracking-tight text-[var(--ink-primary)]">
-                Study Break
-              </h1>
-              <p className="max-w-xl text-xs sm:text-sm text-[var(--ink-muted)]">
-                Take five between chapters. Eleven quiet browser games — four in 3D — with zero accounts.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              {/* Daily Break Streak */}
-              <div
-                data-testid="hub-streak-badge"
-                className="flex items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2"
-              >
-                <Flame className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
-                <div className="leading-tight">
-                  <div className="font-mono text-xs font-medium tabular-nums text-[var(--ink-primary)]">
-                    {profile.dailyStreak}d Streak
-                  </div>
-                  <div className="text-[10px] text-[var(--ink-muted)]">
-                    {profile.gamesPlayedToday} today
-                  </div>
-                </div>
-              </div>
-
-              {/* Level / XP bar */}
-              <div
-                data-testid="hub-level-progress"
-                className="min-w-[156px] rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 space-y-1"
-              >
-                <div className="flex items-center justify-between gap-2 text-[11px] font-medium">
-                  <span className="inline-flex items-center gap-1 text-[var(--ink-primary)]">
-                    <Zap className="h-3 w-3 text-[var(--accent-primary)]" aria-hidden="true" />
-                    Lv {levelProgress.level}
-                  </span>
-                  <span className="font-mono text-[10px] tabular-nums text-[var(--ink-muted)]">
-                    {levelProgress.currentLevelXp}/{levelProgress.nextLevelXp} XP
-                  </span>
-                </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--border-hairline)]">
-                  <div
-                    className="h-full rounded-full bg-[var(--accent-primary)] transition-[width] duration-300"
-                    style={{ width: `${levelProgress.pct}%` }}
-                  />
-                </div>
-              </div>
-
-              {/* Surprise Me Launcher */}
-              <button
-                type="button"
-                onClick={handleSurpriseMe}
-                data-testid="surprise-me-btn"
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:opacity-90 transition-opacity"
-              >
-                <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Surprise me</span>
-              </button>
-            </div>
-          </div>
-        </section>
-
-        {/* Equal-Weight 8-Game Arcade Grid */}
+        {/* Subtle Single-Focus Landing Header + Equal-Weight 11-Game Arcade Grid */}
         <section data-testid="hub-arcade-grid" className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-display text-lg sm:text-xl font-medium tracking-tight text-[var(--ink-primary)]">
-                Eleven quiet games
-              </h2>
-              <p className="text-xs text-[var(--ink-muted)]">
-                Pick a puzzle, zen, or reflex break that fits your study window.
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="space-y-1">
+              <h1 className="font-display text-2xl sm:text-3xl font-medium tracking-tight text-[var(--ink-primary)]">
+                Gaming Hub
+              </h1>
+              <p className="text-xs sm:text-sm text-[var(--ink-muted)]">
+                Eleven free browser games — pick one and play instantly.
               </p>
             </div>
 
@@ -593,7 +507,7 @@ export function HubPage({ onLaunchGame } = {}) {
         </section>
 
         {/* Policy-Safe Mid-Hub Horizontal Google AdSense Slot */}
-        <div className="my-6 py-4 border-y border-[var(--border-hairline)]">
+        <div className="ad-section-wrap my-6 py-4 border-y border-[var(--border-hairline)]">
           <AdSlot
             testId="hub-mid-ad"
             location="hub-mid-horizontal"
@@ -601,8 +515,6 @@ export function HubPage({ onLaunchGame } = {}) {
             slot={AD_SLOTS.horizontal}
             format="horizontal"
             variant="horizontal"
-            title="Hub Mid-Page Banner"
-            sizeLabel="728×90 / 320×100"
           />
         </div>
 
@@ -620,7 +532,7 @@ export function HubPage({ onLaunchGame } = {}) {
               Common questions
             </h2>
             <p className="text-xs text-[var(--ink-muted)]">
-              Quick answers on how Study Break works, saving scores, and offline play.
+              Quick answers on how Gaming Hub works, saving scores, and offline play.
             </p>
           </div>
 

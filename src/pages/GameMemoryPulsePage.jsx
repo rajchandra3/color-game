@@ -758,7 +758,7 @@ export function GameMemoryPulsePage() {
         {/* Cross-Game Quick Switch */}
         <div className="pt-3 border-t border-paper-border dark:border-graphite-border flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-medium text-paper-muted dark:text-graphite-muted">
-            Take another Study Break:
+            Switch game:
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
             {CROSS_GAMES.map((g) => (

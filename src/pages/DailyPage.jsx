@@ -423,7 +423,7 @@ export function DailyPage() {
     try {
       if (typeof navigator.share === 'function') {
         await navigator.share({
-          title: `Study Break · Color Tile Daily #${dailyMeta.dayNumber}`,
+          title: `Gaming Hub · Color Tile Daily #${dailyMeta.dayNumber}`,
           text,
         });
         trackEvent('daily_shared', { method: 'web_share' });
@@ -800,7 +800,7 @@ export function DailyPage() {
 
             <div className="pt-4 border-t border-paper-border dark:border-graphite-border space-y-2">
               <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
-                More Study Break games
+                More Gaming Hub games
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {[

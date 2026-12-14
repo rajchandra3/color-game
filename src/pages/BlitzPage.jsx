@@ -588,7 +588,7 @@ export function BlitzPage() {
 
             <div className="pt-4 border-t border-paper-border dark:border-graphite-border text-center space-y-2">
               <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
-                More Study Break games
+                More Gaming Hub games
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {[

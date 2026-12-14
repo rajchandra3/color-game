@@ -1,7 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  ChevronDown,
-  Coffee,
   Flame,
   Gamepad2,
   Gift,
@@ -18,13 +16,7 @@ import {
 } from 'lucide-react';
 import { useAutoNext } from '../hooks/useAutoNext.js';
 import { useTheme } from '../hooks/useTheme.js';
-import {
-  AD_DUMMY_CHANGE_EVENT,
-  AD_SLOTS,
-  getDummyContainersEnabled,
-  initAds,
-  setDummyContainersEnabled,
-} from '../services/adsManager.js';
+import { AD_SLOTS, initAds } from '../services/adsManager.js';
 import {
   initAnalytics,
   startGameUsageTracker,
@@ -36,11 +28,6 @@ import { configureH5Ads, initH5AdsPlacement } from '../services/h5Ads.js';
 import { PERSONAL_PROMOS_ENABLED } from '../services/promos.js';
 import { loadVault, readLocalVault } from '../services/rewardsVault.js';
 import { isSoundMuted, setSoundMuted } from '../services/sound.js';
-import {
-  STUDY_BREAK_PROFILE_EVENT,
-  getLevelProgress,
-  readStudyBreakProfile,
-} from '../services/studyBreakProfile.js';
 import { AdSlot } from './AdSlot.jsx';
 import { OnboardingGuide } from './OnboardingGuide.jsx';
 import { PowerUpVaultModal, VaultRailCard } from './PowerUpVault.jsx';
@@ -51,102 +38,40 @@ import { StudioDrawer } from './StudioDrawer.jsx';
 
 const PRIMARY_NAV_ITEMS = [
   { href: '/', key: 'hub', label: 'Games' },
-  { href: '/color-tile/', key: 'classic', label: 'Color Tile' },
-  { href: '/daily/', key: 'daily', label: 'Daily' },
-  { href: '/games/2048/', key: 'game-2048', label: '2048' },
-  { href: '/games/block-fit/', key: 'game-block-fit', label: 'Blocks' },
-  { href: '/games/word-sprint/', key: 'game-word-sprint', label: 'Words' },
-];
-
-const MORE_NAV_ITEMS = [
-  { href: '/blitz/', key: 'blitz', label: 'Blitz 60s', tag: '60s' },
-  { href: '/games/stack-tower-3d/', key: 'game-stack-tower-3d', label: 'Stack Tower 3D', tag: '3D' },
-  { href: '/games/marble-tilt-3d/', key: 'game-marble-tilt-3d', label: 'Marble Tilt 3D', tag: '3D' },
-  { href: '/games/cube-runner-3d/', key: 'game-cube-runner-3d', label: 'Cube Runner 3D', tag: '3D' },
-  { href: '/games/memory-pulse/', key: 'game-memory-pulse', label: 'Memory Pulse', tag: 'Zen' },
-  { href: '/games/tile-match/', key: 'game-tile-match', label: 'Tile Match', tag: 'Zen' },
-  { href: '/games/reaction-tap/', key: 'game-reaction-tap', label: 'Reaction Tap', tag: 'Reflex' },
-  { href: '/games/snake-zen/', key: 'game-snake-zen', label: 'Snake Zen', tag: 'Reflex' },
-  { href: '/leaderboard/', key: 'leaderboard', label: 'Leaderboard', tag: 'Ranks' },
-  { href: '/how-to-play/', key: 'how-to-play', label: 'Color Lab', tag: 'Lab' },
-];
-
-const MORE_NAV_KEYS = new Set(MORE_NAV_ITEMS.map((item) => item.key));
-
-const MOBILE_ALL_GAMES = [
-  { href: '/', key: 'hub', label: 'All Games' },
-  { href: '/color-tile/', key: 'classic', label: 'Color Tile' },
-  { href: '/daily/', key: 'daily', label: 'Daily 5' },
-  { href: '/blitz/', key: 'blitz', label: 'Blitz 60s' },
-  { href: '/games/2048/', key: 'game-2048', label: '2048 Chill' },
-  { href: '/games/stack-tower-3d/', key: 'game-stack-tower-3d', label: 'Stack Tower 3D' },
-  { href: '/games/marble-tilt-3d/', key: 'game-marble-tilt-3d', label: 'Marble Tilt 3D' },
-  { href: '/games/cube-runner-3d/', key: 'game-cube-runner-3d', label: 'Cube Runner 3D' },
-  { href: '/games/block-fit/', key: 'game-block-fit', label: 'Block Fit' },
-  { href: '/games/word-sprint/', key: 'game-word-sprint', label: 'Word Sprint' },
-  { href: '/games/memory-pulse/', key: 'game-memory-pulse', label: 'Memory Pulse' },
-  { href: '/games/tile-match/', key: 'game-tile-match', label: 'Tile Match' },
-  { href: '/games/reaction-tap/', key: 'game-reaction-tap', label: 'Reaction Tap' },
-  { href: '/games/snake-zen/', key: 'game-snake-zen', label: 'Snake Zen' },
-  { href: '/leaderboard/', key: 'leaderboard', label: 'Leaderboard' },
-  { href: '/how-to-play/', key: 'how-to-play', label: 'Color Lab' },
+  { href: '/?category=3d', key: 'hub-3d', label: '3D' },
+  { href: '/leaderboard/', key: 'leaderboard', label: 'Rankings' },
+  { href: '/how-to-play/', key: 'how-to-play', label: 'How to Play' },
 ];
 
 const QUICK_SWITCH_GAMES = [
-  { href: '/color-tile/', key: 'classic', label: 'Color Tile 3D', tag: 'RGB', dot: '#E5484D' },
-  { href: '/daily/', key: 'daily', label: 'Daily 5', tag: 'Daily', dot: '#10B981' },
-  { href: '/blitz/', key: 'blitz', label: 'Blitz 60s', tag: '60s', dot: '#F97316' },
+  { href: '/games/snake-zen/', key: 'game-snake-zen', label: 'Snake Zen', tag: 'Reflex', dot: '#16A34A' },
   { href: '/games/2048/', key: 'game-2048', label: '2048 Chill', tag: 'Puzzle', dot: '#F59E0B' },
   { href: '/games/stack-tower-3d/', key: 'game-stack-tower-3d', label: 'Stack Tower 3D', tag: '3D', dot: '#D97706' },
+  { href: '/games/word-sprint/', key: 'game-word-sprint', label: 'Word Sprint', tag: 'Words', dot: '#10B981' },
+  { href: '/color-tile/', key: 'classic', label: 'Color Tile', tag: 'RGB', dot: '#E5484D' },
   { href: '/games/marble-tilt-3d/', key: 'game-marble-tilt-3d', label: 'Marble Tilt 3D', tag: '3D', dot: '#2D6A4F' },
   { href: '/games/cube-runner-3d/', key: 'game-cube-runner-3d', label: 'Cube Runner 3D', tag: '3D', dot: '#0D9488' },
   { href: '/games/block-fit/', key: 'game-block-fit', label: 'Block Fit', tag: 'Puzzle', dot: '#0D9488' },
-  { href: '/games/word-sprint/', key: 'game-word-sprint', label: 'Word Sprint', tag: 'Words', dot: '#10B981' },
-  { href: '/games/memory-pulse/', key: 'game-memory-pulse', label: 'Memory Pulse', tag: 'Zen', dot: '#2F9E66' },
   { href: '/games/tile-match/', key: 'game-tile-match', label: 'Tile Match', tag: 'Zen', dot: '#2563EB' },
+  { href: '/games/memory-pulse/', key: 'game-memory-pulse', label: 'Memory Pulse', tag: 'Zen', dot: '#2F9E66' },
   { href: '/games/reaction-tap/', key: 'game-reaction-tap', label: 'Reaction Tap', tag: 'Reflex', dot: '#8B5CF6' },
-  { href: '/games/snake-zen/', key: 'game-snake-zen', label: 'Snake Zen', tag: 'Reflex', dot: '#16A34A' },
 ];
 
 const CANONICAL_HOST = 'games.rajchandra.me';
-const COLOR_TILE_ROUTES = new Set(['classic', 'daily', 'blitz', 'leaderboard', 'how-to-play']);
+const COLOR_TILE_ROUTES = new Set(['classic', 'daily', 'blitz']);
 
-function QuickSwitchGamesCard({ activeRouteKey, profile }) {
-  const levelInfo = getLevelProgress(profile?.xp || 0);
+function QuickSwitchGamesCard({ activeRouteKey }) {
   return (
     <section
       data-testid="quick-switch-games-card"
-      aria-label="Study Break Quick-switch games"
+      aria-label="Gaming Hub Games"
       className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 shadow-sm space-y-3"
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <Gamepad2 className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
-          <h2 className="font-display text-sm font-medium text-paper-ink dark:text-graphite-ink">
-            Quick switch
-          </h2>
-        </div>
-        <span className="inline-flex items-center gap-1 rounded-full bg-paper-surface dark:bg-graphite-surface px-2 py-0.5 font-mono text-[10px] font-semibold text-paper-muted dark:text-graphite-muted">
-          Lvl {levelInfo.level}
-        </span>
-      </div>
-
-      <div className="space-y-1">
-        <div className="flex items-center justify-between text-[11px]">
-          <span className="text-paper-muted dark:text-graphite-muted">
-            Break XP ({levelInfo.currentLevelXp}/{levelInfo.nextLevelXp})
-          </span>
-          <span className="inline-flex items-center gap-0.5 font-mono font-semibold text-amber-600 dark:text-amber-400">
-            <Flame className="h-3 w-3" aria-hidden="true" />
-            {profile?.dailyStreak || 0}d
-          </span>
-        </div>
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-paper-border/70 dark:bg-graphite-border/70">
-          <div
-            className="h-full rounded-full bg-pigment-green transition-[width] duration-300"
-            style={{ width: `${levelInfo.pct}%` }}
-          />
-        </div>
+      <div className="flex items-center gap-1.5">
+        <Gamepad2 className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+        <h2 className="font-display text-sm font-medium text-paper-ink dark:text-graphite-ink">
+          Games
+        </h2>
       </div>
 
       <div className="grid grid-cols-1 gap-1.5">
@@ -209,22 +134,21 @@ export function AppShell({
   const [profileOpen, setProfileOpen] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingSource, setOnboardingSource] = useState('manual');
   const [vault, setVault] = useState(() => readLocalVault());
-  const [sbProfile, setSbProfile] = useState(() => readStudyBreakProfile());
-  const [dummyAdsOn, setDummyAdsOn] = useState(() => getDummyContainersEnabled());
   const [stickyAnchorDismissed, setStickyAnchorDismissed] = useState(false);
-  const moreMenuRef = useRef(null);
 
+  const isColorTileRoute = COLOR_TILE_ROUTES.has(routeKey);
   const shouldShowVault =
-    typeof showVaultRail === 'boolean' ? showVaultRail : COLOR_TILE_ROUTES.has(routeKey);
-  const sbLevel = getLevelProgress(sbProfile?.xp || 0);
-  const isMoreActive = MORE_NAV_KEYS.has(routeKey);
+    typeof showVaultRail === 'boolean' ? showVaultRail : isColorTileRoute;
+  const is3dCategory =
+    routeKey === 'hub' &&
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('category') === '3d';
 
   useEffect(() => {
-    initAnalytics({ contentGroup, appVersion: '5.5.1', gameId });
+    initAnalytics({ contentGroup, appVersion: '5.6.0', gameId });
     initH5AdsPlacement();
     initAds({ trigger: 'boot' });
     const stopMilestones = startSessionMilestones();
@@ -233,21 +157,12 @@ export function AppShell({
     const onVaultChange = (e) => {
       if (e?.detail) setVault(e.detail);
     };
-    const onProfileChange = (e) => {
-      if (e?.detail) setSbProfile(e.detail);
-      else setSbProfile(readStudyBreakProfile());
-    };
-    const onDummyChange = (e) => {
-      setDummyAdsOn(Boolean(e?.detail?.enabled ?? getDummyContainersEnabled()));
-    };
     const onOpenVault = () => setVaultOpen(true);
     const onOpenOnboarding = () => {
       setOnboardingSource('manual');
       setOnboardingOpen(true);
     };
     window.addEventListener('ct-vault-change', onVaultChange);
-    window.addEventListener(STUDY_BREAK_PROFILE_EVENT, onProfileChange);
-    window.addEventListener(AD_DUMMY_CHANGE_EVENT, onDummyChange);
     window.addEventListener('ct-open-vault', onOpenVault);
     window.addEventListener('ct-open-onboarding', onOpenOnboarding);
     loadVault({ syncRemote: true, bestStreak: localSessionStats?.streak || 0 })
@@ -262,32 +177,10 @@ export function AppShell({
       stopMilestones();
       stopUsageTracker();
       window.removeEventListener('ct-vault-change', onVaultChange);
-      window.removeEventListener(STUDY_BREAK_PROFILE_EVENT, onProfileChange);
-      window.removeEventListener(AD_DUMMY_CHANGE_EVENT, onDummyChange);
       window.removeEventListener('ct-open-vault', onOpenVault);
       window.removeEventListener('ct-open-onboarding', onOpenOnboarding);
     };
   }, [contentGroup, routeKey, gameId]);
-
-  useEffect(() => {
-    if (!moreMenuOpen) return undefined;
-    const onPointerDown = (e) => {
-      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target)) {
-        setMoreMenuOpen(false);
-      }
-    };
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        setMoreMenuOpen(false);
-      }
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [moreMenuOpen]);
 
   const handleToggleMute = () => {
     const next = !muted;
@@ -322,41 +215,31 @@ export function AppShell({
             href="/"
             onClick={() => trackUsageAction('nav_game_clicked', { target_key: 'hub', from_route: routeKey })}
             className="flex items-center gap-2 shrink-0 whitespace-nowrap"
-            aria-label="Study Break Home"
+            aria-label="Gaming Hub Home"
           >
             <StudyBreakLogo size={28} showWordmark={true} compact />
           </a>
 
-          {/* Mobile (< lg) live score/streak pill + single Menu button */}
+          {/* Mobile (< lg) live score/streak pill (when in active game) + Menu button */}
           <div className="flex lg:hidden items-center gap-2 shrink-0">
-            <div
-              data-testid="mobile-score-pill"
-              className="inline-flex h-8 items-center gap-2 rounded-full border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 font-mono text-[11px] font-semibold tabular-nums text-paper-ink dark:text-graphite-ink"
-            >
-              {localSessionStats ? (
-                <>
-                  <span>{localSessionStats.score ?? 0} pts</span>
-                  <span className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400">
-                    <Flame className="h-3 w-3" aria-hidden="true" />
-                    {localSessionStats.streak ?? 0}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span>Lvl {sbLevel.level}</span>
-                  <span className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400">
-                    <Flame className="h-3 w-3" aria-hidden="true" />
-                    {sbProfile.dailyStreak || 0}d
-                  </span>
-                </>
-              )}
-            </div>
+            {localSessionStats && (
+              <div
+                data-testid="mobile-score-pill"
+                className="inline-flex h-8 items-center gap-2 rounded-full border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 font-mono text-[11px] font-semibold tabular-nums text-paper-ink dark:text-graphite-ink"
+              >
+                <span>{localSessionStats.score ?? 0} pts</span>
+                <span className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400">
+                  <Flame className="h-3 w-3" aria-hidden="true" />
+                  {localSessionStats.streak ?? 0}
+                </span>
+              </div>
+            )}
 
             <button
               type="button"
               onClick={handleOpenMobileMenu}
               data-testid="mobile-menu-btn"
-              aria-label="Open Studio Menu"
+              aria-label="Open Gaming Hub Menu"
               aria-expanded={mobileMenuOpen}
               className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-ink dark:text-graphite-ink"
             >
@@ -368,9 +251,14 @@ export function AppShell({
             aria-label="Primary navigation"
             className="hidden lg:block min-w-0"
           >
-            <ul className="flex flex-nowrap items-center gap-0.5 xl:gap-1">
+            <ul className="flex flex-nowrap items-center gap-1">
               {PRIMARY_NAV_ITEMS.map((item) => {
-                const active = item.key === routeKey;
+                const active =
+                  item.key === 'hub-3d'
+                    ? is3dCategory
+                    : item.key === 'hub'
+                      ? routeKey === 'hub' && !is3dCategory
+                      : item.key === routeKey;
                 return (
                   <li key={item.key} className="flex-none">
                     <a
@@ -382,7 +270,7 @@ export function AppShell({
                           from_route: routeKey,
                         })
                       }
-                      className={`inline-flex min-h-[34px] items-center whitespace-nowrap rounded-lg px-2.5 xl:px-3 py-1.5 text-xs xl:text-sm font-medium transition-colors ${
+                      className={`inline-flex min-h-[34px] items-center whitespace-nowrap rounded-lg px-3 py-1.5 text-xs xl:text-sm font-medium transition-colors ${
                         active
                           ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
                           : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
@@ -393,102 +281,41 @@ export function AppShell({
                   </li>
                 );
               })}
-
-              <li className="relative flex-none" ref={moreMenuRef}>
-                <button
-                  type="button"
-                  data-testid="nav-more-btn"
-                  aria-haspopup="menu"
-                  aria-expanded={moreMenuOpen}
-                  onClick={() => setMoreMenuOpen((prev) => !prev)}
-                  className={`inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-lg px-2.5 xl:px-3 py-1.5 text-xs xl:text-sm font-medium transition-colors ${
-                    isMoreActive
-                      ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                      : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
-                  }`}
-                >
-                  <span>More</span>
-                  <ChevronDown
-                    className={`h-3.5 w-3.5 transition-transform ${moreMenuOpen ? 'rotate-180' : ''}`}
-                    aria-hidden="true"
-                  />
-                </button>
-
-                {moreMenuOpen && (
-                  <div
-                    role="menu"
-                    data-testid="nav-more-menu"
-                    aria-label="More games and studio tools"
-                    className="absolute right-0 mt-1.5 w-52 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-1.5 shadow-lg z-50"
-                  >
-                    {MORE_NAV_ITEMS.map((item) => {
-                      const active = item.key === routeKey;
-                      return (
-                        <a
-                          key={item.key}
-                          role="menuitem"
-                          href={item.href}
-                          aria-current={active ? 'page' : undefined}
-                          onClick={() => {
-                            setMoreMenuOpen(false);
-                            trackUsageAction('nav_game_clicked', {
-                              target_key: item.key,
-                              from_route: routeKey,
-                            });
-                          }}
-                          className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
-                            active
-                              ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                              : 'text-paper-ink dark:text-graphite-ink hover:bg-paper-surface dark:hover:bg-graphite-surface'
-                          }`}
-                        >
-                          <span>{item.label}</span>
-                          <span
-                            className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] ${
-                              active
-                                ? 'bg-white/15 text-current'
-                                : 'bg-paper-surface dark:bg-graphite-surface text-paper-muted dark:text-graphite-muted'
-                            }`}
-                          >
-                            {item.tag}
-                          </span>
-                        </a>
-                      );
-                    })}
-                  </div>
-                )}
-              </li>
             </ul>
           </nav>
 
           <div className="hidden lg:flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setOnboardingSource('manual');
-                setOnboardingOpen(true);
-              }}
-              data-testid="onboarding-guide-btn"
-              aria-label="Open Lumi Interactive Guide"
-              className="inline-flex h-9 px-2.5 items-center justify-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-xs font-semibold text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink transition-colors"
-            >
-              <HelpCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Guide</span>
-            </button>
+            {isColorTileRoute && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOnboardingSource('manual');
+                    setOnboardingOpen(true);
+                  }}
+                  data-testid="onboarding-guide-btn"
+                  aria-label="Open Lumi Interactive Guide"
+                  className="inline-flex h-9 px-2.5 items-center justify-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-xs font-semibold text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink transition-colors"
+                >
+                  <HelpCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Guide</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => setVaultOpen(true)}
-              data-testid="header-vault-btn"
-              aria-label="Open Power-Up Vault"
-              className="inline-flex h-9 items-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition-colors shrink-0"
-            >
-              <Gift className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Vault</span>
-              <span className="rounded-full bg-paper-card dark:bg-graphite-card px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
-                {(vault.hints || 0) + (vault.shields || 0) + (vault.boosters || 0)}
-              </span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setVaultOpen(true)}
+                  data-testid="header-vault-btn"
+                  aria-label="Open Power-Up Vault"
+                  className="inline-flex h-9 items-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition-colors shrink-0"
+                >
+                  <Gift className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Vault</span>
+                  <span className="rounded-full bg-paper-card dark:bg-graphite-card px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
+                    {(vault.hints || 0) + (vault.shields || 0) + (vault.boosters || 0)}
+                  </span>
+                </button>
+              </>
+            )}
 
             <button
               type="button"
@@ -536,8 +363,6 @@ export function AppShell({
               minWidth={1280}
               format="vertical"
               variant="sidebar-tall"
-              title="Desktop Left Rail"
-              sizeLabel="300×600 Half Page"
             />
           </aside>
 
@@ -546,7 +371,7 @@ export function AppShell({
             {children}
 
             {/* Mobile (<1280px) Padded Action-Unlocked Post-Run Slot (>=24px below controls, zero overlap) */}
-            <div className="xl:hidden mt-6 pt-6 border-t border-paper-border dark:border-graphite-border">
+            <div className="ad-section-wrap xl:hidden mt-6 pt-6 border-t border-paper-border dark:border-graphite-border">
               <AdSlot
                 testId="shell-mobile-post-run-ad"
                 location="mobile-post-run"
@@ -555,8 +380,6 @@ export function AppShell({
                 maxWidth={1279}
                 format="horizontal"
                 variant="post-run"
-                title="Mobile Post-Run"
-                sizeLabel="300×250 Rectangle"
               />
             </div>
 
@@ -565,21 +388,19 @@ export function AppShell({
               {shouldShowVault ? (
                 <VaultRailCard vault={vault} onOpen={() => setVaultOpen(true)} />
               ) : (
-                <QuickSwitchGamesCard activeRouteKey={routeKey} profile={sbProfile} />
+                <QuickSwitchGamesCard activeRouteKey={routeKey} />
               )}
               {PERSONAL_PROMOS_ENABLED && <PromoCard route={routeKey} />}
             </div>
 
             {/* Below-stage Horizontal Ad Unit */}
-            <div className="mt-6 pt-6 border-t border-paper-border dark:border-graphite-border">
+            <div className="ad-section-wrap mt-6 pt-6 border-t border-paper-border dark:border-graphite-border">
               <AdSlot
                 testId="shell-below-stage-ad"
                 location="below-stage-horizontal"
                 slot={AD_SLOTS.horizontal}
                 format="horizontal"
                 variant="horizontal"
-                title="Below-Stage Banner"
-                sizeLabel="728×90 / 320×100"
               />
             </div>
           </div>
@@ -589,7 +410,7 @@ export function AppShell({
             {shouldShowVault ? (
               <VaultRailCard vault={vault} onOpen={() => setVaultOpen(true)} />
             ) : (
-              <QuickSwitchGamesCard activeRouteKey={routeKey} profile={sbProfile} />
+              <QuickSwitchGamesCard activeRouteKey={routeKey} />
             )}
             {PERSONAL_PROMOS_ENABLED && <PromoCard route={routeKey} />}
 
@@ -600,14 +421,12 @@ export function AppShell({
               minWidth={1280}
               format="rectangle"
               variant="sidebar-rect"
-              title="Desktop Right Rail"
-              sizeLabel="300×250 Rectangle"
             />
           </div>
         </div>
 
         {/* Footer Lazy Horizontal Ad Unit */}
-        <div className="mt-6 pt-6 border-t border-paper-border dark:border-graphite-border">
+        <div className="ad-section-wrap mt-6 pt-6 border-t border-paper-border dark:border-graphite-border">
           <AdSlot
             testId="shell-footer-ad"
             location="footer-lazy-horizontal"
@@ -615,38 +434,27 @@ export function AppShell({
             slot={AD_SLOTS.horizontal}
             format="horizontal"
             variant="horizontal"
-            title="Footer Banner"
-            sizeLabel="728×90 / 320×100"
           />
         </div>
       </main>
 
       <footer
         className={`border-t border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface ${
-          stickyAnchorDismissed ? '' : 'pb-[88px] md:pb-[136px]'
+          stickyAnchorDismissed ? '' : 'pb-[72px] md:pb-[104px]'
         }`.trim()}
       >
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-paper-muted dark:text-graphite-muted sm:px-6">
-          <div className="flex items-center gap-2">
-            <span className="font-medium text-paper-ink dark:text-graphite-ink">Study Break</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium text-paper-ink dark:text-graphite-ink">Gaming Hub</span>
             <span aria-hidden="true">·</span>
-            <span>Quiet desk resets</span>
+            <span>Free browser games</span>
+            <span aria-hidden="true">·</span>
+            <span>© 2026</span>
           </div>
           <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
-            <a href="/" className="hover:underline">All games</a>
-            <a href="/color-tile/" className="hover:underline">Color Tile</a>
-            <a href="/leaderboard/" className="hover:underline">Leaderboard</a>
-            <a href="/how-to-play/" className="hover:underline">How to Play</a>
+            <span>games.rajchandra.me</span>
             <a href="/llms.txt" className="hover:underline">llms.txt</a>
-            <button
-              type="button"
-              data-testid="ad-dummy-toggle-btn"
-              onClick={() => setDummyAdsOn(setDummyContainersEnabled(!dummyAdsOn))}
-              className="rounded-md border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 py-0.5 text-[11px] font-medium text-paper-ink dark:text-graphite-ink hover:opacity-85 transition-opacity"
-            >
-              {dummyAdsOn ? 'Ad Boxes: On' : 'Ad Boxes: Off'}
-            </button>
-            <span>v5.5.1</span>
+            <span>v5.6.0</span>
           </div>
         </div>
       </footer>
@@ -654,7 +462,7 @@ export function AppShell({
       {!stickyAnchorDismissed && (
         <div
           data-testid="sticky-bottom-anchor"
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-paper-border dark:border-graphite-border bg-paper-surface/95 dark:bg-graphite-surface/95 backdrop-blur px-2.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-sm"
+          className="sb-sticky-anchor fixed inset-x-0 bottom-0 z-40 border-t border-paper-border dark:border-graphite-border bg-paper-surface/95 dark:bg-graphite-surface/95 backdrop-blur px-2.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-sm"
         >
           <div className="mx-auto flex w-full max-w-[780px] items-start gap-2">
             <AdSlot
@@ -663,8 +471,6 @@ export function AppShell({
               slot={AD_SLOTS.horizontal}
               format="horizontal"
               variant="anchor"
-              title="Sticky Anchor Banner"
-              sizeLabel="728×90 / 320×50"
               className="flex-1"
             />
             <button
@@ -680,51 +486,30 @@ export function AppShell({
         </div>
       )}
 
-      {/* Mobile Studio Menu Drawer (StudioDrawer bottom sheet on mobile) */}
+      {/* Mobile Menu Drawer (StudioDrawer bottom sheet on mobile) */}
       <StudioDrawer
         open={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
-        title="Study Break"
+        title="Gaming Hub"
         titleId="mobile-menu-drawer-title"
         testId="mobile-menu-drawer"
         closeButtonTestId="mobile-menu-close-btn"
         maxWidthClass="md:w-[min(86vw,340px)]"
       >
         <div className="space-y-5">
-              {/* Study Break XP & Streak */}
-              <div
-                data-testid="mobile-study-break-stats"
-                className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-3 space-y-2"
-              >
-                <div className="flex items-center justify-between gap-2 text-xs font-semibold">
-                  <span className="inline-flex items-center gap-1.5 text-paper-ink dark:text-graphite-ink">
-                    <Coffee className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
-                    <span>Level {sbLevel.level}</span>
-                    <span className="font-mono text-[11px] text-paper-muted dark:text-graphite-muted">
-                      ({sbProfile.xp} XP)
-                    </span>
-                  </span>
-                  <span className="inline-flex items-center gap-1 font-mono text-amber-700 dark:text-amber-400">
-                    <Flame className="h-3.5 w-3.5" aria-hidden="true" />
-                    {sbProfile.dailyStreak || 0}d streak
-                  </span>
-                </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-paper-border dark:bg-graphite-border">
-                  <div
-                    className="h-full rounded-full bg-pigment-green transition-[width] duration-300"
-                    style={{ width: `${sbLevel.pct}%` }}
-                  />
-                </div>
-              </div>
-
-              {/* All Games */}
+              {/* Primary portal links */}
               <div className="space-y-1.5">
                 <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
-                  All games
+                  Explore
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
-                  {MOBILE_ALL_GAMES.map((item) => {
-                    const active = item.key === routeKey;
+                  {PRIMARY_NAV_ITEMS.map((item) => {
+                    const active =
+                      item.key === 'hub-3d'
+                        ? is3dCategory
+                        : item.key === 'hub'
+                          ? routeKey === 'hub' && !is3dCategory
+                          : item.key === routeKey;
                     return (
                       <a
                         key={item.key}
@@ -749,93 +534,153 @@ export function AppShell({
                 </div>
               </div>
 
-              {/* Difficulty */}
+              {/* All 11 Games (equal weight) */}
               <div className="space-y-1.5">
                 <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
-                  Classic difficulty
+                  All games
                 </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {[
-                    { key: 'easy', label: 'Easy (2)' },
-                    { key: 'medium', label: 'Med (4)' },
-                    { key: 'hard', label: 'Hard (6)' },
-                  ].map((d) => (
-                    <button
-                      key={d.key}
-                      type="button"
-                      data-testid={`mobile-difficulty-${d.key}`}
-                      onClick={() => {
-                        setMobileMenuOpen(false);
-                        if (routeKey === 'classic') {
-                          window.dispatchEvent(new CustomEvent('ct-set-difficulty', { detail: { difficulty: d.key } }));
-                        } else {
-                          window.location.href = `/color-tile/?difficulty=${d.key}`;
-                        }
-                      }}
-                      className="min-h-[38px] rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-1.5 text-xs font-semibold"
-                    >
-                      {d.label}
-                    </button>
-                  ))}
+                <div className="grid grid-cols-2 gap-1.5">
+                  {QUICK_SWITCH_GAMES.map((item) => {
+                    const active = item.key === routeKey;
+                    return (
+                      <a
+                        key={item.key}
+                        href={item.href}
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          trackUsageAction('nav_game_clicked', {
+                            target_key: item.key,
+                            from_route: routeKey,
+                          });
+                        }}
+                        className={`flex min-h-[38px] items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold ${
+                          active
+                            ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
+                            : 'bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink'
+                        }`}
+                      >
+                        <span className="truncate">{item.label}</span>
+                      </a>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* Quick Actions: Vault, Guide, Focus, 3D/2D, Sound */}
+              {/* Color Tile tools ONLY on Color Tile routes */}
+              {isColorTileRoute && (
+                <>
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                      Classic difficulty
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {[
+                        { key: 'easy', label: 'Easy (2)' },
+                        { key: 'medium', label: 'Med (4)' },
+                        { key: 'hard', label: 'Hard (6)' },
+                      ].map((d) => (
+                        <button
+                          key={d.key}
+                          type="button"
+                          data-testid={`mobile-difficulty-${d.key}`}
+                          onClick={() => {
+                            setMobileMenuOpen(false);
+                            if (routeKey === 'classic') {
+                              window.dispatchEvent(new CustomEvent('ct-set-difficulty', { detail: { difficulty: d.key } }));
+                            } else {
+                              window.location.href = `/color-tile/?difficulty=${d.key}`;
+                            }
+                          }}
+                          className="min-h-[38px] rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-1.5 text-xs font-semibold"
+                        >
+                          {d.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                      Color Tile tools
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          setVaultOpen(true);
+                        }}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
+                      >
+                        <Gift className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Vault ({(vault.hints || 0) + (vault.shields || 0) + (vault.boosters || 0)})</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid="mobile-guide-btn"
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          setOnboardingSource('manual');
+                          setOnboardingOpen(true);
+                        }}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold"
+                      >
+                        <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Lumi Guide</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          window.dispatchEvent(new CustomEvent('ct-toggle-focus'));
+                        }}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold"
+                      >
+                        <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Focus Mode</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          window.dispatchEvent(new CustomEvent('ct-toggle-view-mode'));
+                        }}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold"
+                      >
+                        <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>3D / 2D Lite</span>
+                      </button>
+                    </div>
+
+                    {routeKey === 'classic' && (
+                      <button
+                        type="button"
+                        onClick={toggleAutoNext}
+                        data-testid="auto-next-toggle"
+                        aria-pressed={autoNext}
+                        className={`mt-1 w-full inline-flex min-h-[40px] items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                          autoNext
+                            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                            : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink'
+                        }`}
+                      >
+                        <span>Auto-Next on Win (0.95s)</span>
+                        <span className="font-mono text-[11px]">{autoNext ? 'On' : 'Off'}</span>
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {/* Sound & Profile */}
               <div className="space-y-2">
                 <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
-                  Desk tools
+                  Preferences
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      setVaultOpen(true);
-                    }}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
-                  >
-                    <Gift className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Vault ({(vault.hints || 0) + (vault.shields || 0) + (vault.boosters || 0)})</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    data-testid="mobile-guide-btn"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      setOnboardingSource('manual');
-                      setOnboardingOpen(true);
-                    }}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold"
-                  >
-                    <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Lumi Guide</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      window.dispatchEvent(new CustomEvent('ct-toggle-focus'));
-                    }}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold"
-                  >
-                    <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Focus Mode</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      window.dispatchEvent(new CustomEvent('ct-toggle-view-mode'));
-                    }}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold"
-                  >
-                    <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>3D / 2D Lite</span>
-                  </button>
-
                   <button
                     type="button"
                     onClick={handleToggleMute}
@@ -857,23 +702,6 @@ export function AppShell({
                     <span>{auth?.isAuthenticated ? 'Profile' : 'Sign In'}</span>
                   </button>
                 </div>
-
-                {routeKey === 'classic' && (
-                  <button
-                    type="button"
-                    onClick={toggleAutoNext}
-                    data-testid="auto-next-toggle"
-                    aria-pressed={autoNext}
-                    className={`mt-1 w-full inline-flex min-h-[40px] items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                      autoNext
-                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                        : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink'
-                    }`}
-                  >
-                    <span>Auto-Next on Win (0.95s)</span>
-                    <span className="font-mono text-[11px]">{autoNext ? 'On' : 'Off'}</span>
-                  </button>
-                )}
               </div>
 
               {/* Theme: Light / Dark / Auto */}

@@ -18,11 +18,13 @@ import {
 
 beforeEach(() => {
   window.localStorage?.clear?.();
+  window.history.replaceState({}, '', '/');
   resetStudyBreakProfileForTest();
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline in unit test')));
 });
 
 afterEach(() => {
+  window.history.replaceState({}, '', '/');
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -99,7 +101,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(formatGameBestBadge(reaction, { score: 195, label: '195 ms' })).toBe('195 ms');
   });
 
-  it('renders HubPage calm 2-line header, equal-weight 11-game grid with 3D badges, AdSense slot, and zero personal promos', async () => {
+  it('renders HubPage subtle Gaming Hub header, 4-link nav, equal-weight 11-game grid with 3D badges, AdSense slot, and zero personal promos', async () => {
     recordGameResult({ gameId: 'color-tile', score: 340, label: '340 pts', xpEarned: 45 });
     recordGameResult({
       gameId: 'reaction-tap',
@@ -114,28 +116,29 @@ describe('gamesCatalog & HubPage', () => {
       await Promise.resolve();
     });
 
-    // Welcome strip & profile (calm copy, no exclamation marks)
-    const welcome = screen.getByTestId('hub-welcome-strip');
-    expect(within(welcome).getByRole('heading', { level: 1, name: 'Study Break' })).toBeInTheDocument();
-    expect(welcome).toHaveTextContent(
-      'Take five between chapters. Eleven quiet browser games — four in 3D — with zero accounts.'
-    );
-    expect(welcome.textContent).not.toContain('!');
-    expect(screen.getByTestId('hub-streak-badge')).toHaveTextContent('1d Streak');
-    expect(screen.getByTestId('hub-level-progress')).toHaveTextContent('Lv 1');
-    expect(screen.getByTestId('hub-level-progress')).toHaveTextContent('65/150 XP');
-
-    // No oversized Featured #1 Color Tile hero block
+    // Subtle unboxed Gaming Hub header (no welcome strip, streak badge, XP bar, surprise me, or mobile score pill)
+    expect(screen.queryByTestId('hub-welcome-strip')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('hub-streak-badge')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('hub-level-progress')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('surprise-me-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('hub-hero-color-tile')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mobile-score-pill')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('onboarding-guide-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('header-vault-btn')).not.toBeInTheDocument();
 
-    // Policy-safe mid-hub horizontal Google AdSense slot with Advertisement label
+    const grid = screen.getByTestId('hub-arcade-grid');
+    expect(within(grid).getByRole('heading', { level: 1, name: 'Gaming Hub' })).toBeInTheDocument();
+    expect(grid).toHaveTextContent('Eleven free browser games — pick one and play instantly.');
+    expect(grid.textContent).not.toContain('!');
+
+    // Policy-safe mid-hub horizontal Google AdSense slot wrapped in .ad-section-wrap
     const midAd = document.querySelector('[data-ad-location="hub-mid-horizontal"]');
     expect(midAd).not.toBeNull();
+    expect(midAd.closest('.ad-section-wrap')).not.toBeNull();
     expect(midAd).toHaveAttribute('data-ad-managed', 'true');
     expect(midAd).toHaveAttribute('data-ad-load', 'eager');
     expect(midAd).toHaveAttribute('data-ad-slot', '5996761391');
-    expect(midAd).toHaveAttribute('data-ad-placeholder', 'true');
-    expect(within(midAd).getByText('Advertisement')).toBeInTheDocument();
+    expect(within(midAd).getAllByText('Advertisement').length).toBeGreaterThanOrEqual(1);
 
     // Competing shell slots deduplicated
     expect(document.querySelector('[data-ad-location="desktop-top-leaderboard"]')).toBeNull();
@@ -145,8 +148,6 @@ describe('gamesCatalog & HubPage', () => {
     expect(document.querySelector('[data-ad-location="desktop-right-rail"]')).not.toBeNull();
 
     // Equal-weight Arcade Grid shows all 11 games in familiar-first order
-    const grid = screen.getByTestId('hub-arcade-grid');
-    expect(within(grid).getByRole('heading', { level: 2, name: 'Eleven quiet games' })).toBeInTheDocument();
     const cardIds = Array.from(grid.querySelectorAll('article[data-testid^="game-card-"]')).map((el) =>
       el.getAttribute('data-testid')
     );
@@ -181,34 +182,28 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('game-best-color-tile')).toHaveTextContent('340 pts');
     expect(screen.getByTestId('game-best-reaction-tap')).toHaveTextContent('212 ms');
 
-    expect(screen.getByText('v5.5.1')).toBeInTheDocument();
-
-    // Dummy Ad Boxes toggle & dismissible sticky bottom anchor
-    const dummyToggle = screen.getByTestId('ad-dummy-toggle-btn');
-    expect(dummyToggle).toHaveTextContent('Ad Boxes: On');
-    expect(document.documentElement.getAttribute('data-ad-dummy')).toBe('on');
-    fireEvent.click(dummyToggle);
-    expect(dummyToggle).toHaveTextContent('Ad Boxes: Off');
-    expect(document.documentElement.getAttribute('data-ad-dummy')).toBe('off');
-    fireEvent.click(dummyToggle);
-    expect(dummyToggle).toHaveTextContent('Ad Boxes: On');
+    // Standard non-repetitive footer & zero ad-dummy toggle
+    expect(screen.getByText('v5.6.0')).toBeInTheDocument();
+    expect(screen.getByText('Free browser games')).toBeInTheDocument();
+    expect(screen.getByText('games.rajchandra.me')).toBeInTheDocument();
+    expect(screen.queryByTestId('ad-dummy-toggle-btn')).not.toBeInTheDocument();
 
     const stickyAnchor = screen.getByTestId('sticky-bottom-anchor');
-    expect(stickyAnchor).toBeInTheDocument();
-    expect(within(stickyAnchor).getByText('Advertisement')).toBeInTheDocument();
+    expect(stickyAnchor).toHaveClass('sb-sticky-anchor');
+    expect(within(stickyAnchor).getAllByText('Advertisement').length).toBeGreaterThanOrEqual(1);
     fireEvent.click(screen.getByTestId('sticky-ad-dismiss-btn'));
     expect(screen.queryByTestId('sticky-bottom-anchor')).not.toBeInTheDocument();
 
-    // More dropdown in AppShell lists remaining games (including new 3D games) without wrapping primary nav
-    fireEvent.click(screen.getByTestId('nav-more-btn'));
-    const moreMenu = screen.getByTestId('nav-more-menu');
-    expect(moreMenu).toBeInTheDocument();
-    expect(within(moreMenu).getByText('Stack Tower 3D').closest('a')).toHaveAttribute('href', '/games/stack-tower-3d/');
-    expect(within(moreMenu).getByText('Marble Tilt 3D').closest('a')).toHaveAttribute('href', '/games/marble-tilt-3d/');
-    expect(within(moreMenu).getByText('Cube Runner 3D').closest('a')).toHaveAttribute('href', '/games/cube-runner-3d/');
-    expect(within(moreMenu).getByText('Snake Zen').closest('a')).toHaveAttribute('href', '/games/snake-zen/');
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByTestId('nav-more-menu')).not.toBeInTheDocument();
+    // Standard 4-link primary desktop nav (no More dropdown)
+    expect(screen.queryByTestId('nav-more-btn')).not.toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'Primary navigation' });
+    const navLinks = within(nav).getAllByRole('link');
+    expect(navLinks.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['Games', '/'],
+      ['3D', '/?category=3d'],
+      ['Rankings', '/leaderboard/'],
+      ['How to Play', '/how-to-play/'],
+    ]);
 
     // Zero personal promo cards or external rajchandra.me promo links and VaultRailCard is hidden
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
@@ -222,18 +217,18 @@ describe('gamesCatalog & HubPage', () => {
     expect(externalPromoHref).toBeUndefined();
   });
 
-  it('filters Chill Arcade Grid by category (All, 3D, Puzzle, Zen, Reflex), tracks GA4, syncs profile, and launches Surprise me', async () => {
+  it('initializes category from ?category=3d, filters Chill Arcade Grid, tracks GA4, and syncs live scores', async () => {
     const trackSpy = vi.spyOn(analytics, 'trackEvent');
     const usageSpy = vi.spyOn(analytics, 'trackUsageAction');
-    const onLaunchGame = vi.fn();
-    render(<HubPage onLaunchGame={onLaunchGame} />);
+
+    window.history.replaceState({}, '', '/?category=3d');
+    render(<HubPage />);
     await act(async () => {
       await Promise.resolve();
     });
 
-    // Filter 3D (4 games)
-    fireEvent.click(screen.getByTestId('category-tab-3d'));
-    expect(usageSpy).toHaveBeenCalledWith('hub_category_filtered', { category: '3d' });
+    // Initialized directly into 3D filter from query param
+    expect(screen.getByTestId('category-tab-3d')).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('game-card-stack-tower-3d')).toBeInTheDocument();
     expect(screen.getByTestId('game-card-color-tile')).toBeInTheDocument();
     expect(screen.getByTestId('game-card-marble-tilt-3d')).toBeInTheDocument();
@@ -277,17 +272,7 @@ describe('gamesCatalog & HubPage', () => {
     act(() => {
       recordGameResult({ gameId: '2048', score: 1024, label: '1,024 pts', xpEarned: 160 });
     });
-    expect(screen.getByTestId('hub-level-progress')).toHaveTextContent('Lv 2');
     expect(screen.getByTestId('game-best-2048')).toHaveTextContent('1,024 pts');
-
-    // Click Surprise me
-    fireEvent.click(screen.getByTestId('surprise-me-btn'));
-    expect(onLaunchGame).toHaveBeenCalledTimes(1);
-    expect(STUDY_BREAK_GAMES.map((g) => g.id)).toContain(onLaunchGame.mock.calls[0][0].id);
-    expect(trackSpy).toHaveBeenCalledWith(
-      'hub_game_selected',
-      expect.objectContaining({ source: 'surprise_me' })
-    );
 
     // Prevent jsdom anchor navigation while verifying GA4 tracking
     const playColorTile = screen.getByTestId('play-game-color-tile');

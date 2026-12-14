@@ -161,25 +161,21 @@ export function HubPageSkeleton() {
     <div
       data-testid="hub-page-skeleton"
       aria-busy="true"
-      aria-label="Loading Study Break games hub"
+      aria-label="Loading Gaming Hub games"
       className="space-y-6"
     >
-      {/* Top welcome strip placeholder */}
-      <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-2 flex-1 min-w-[200px]">
-          <div className="ct-skeleton-block h-7 w-44 rounded-lg" />
-          <div className="ct-skeleton-block h-4 w-72 max-w-full rounded" />
-          <div className="ct-skeleton-block h-2.5 w-52 rounded-full" />
-        </div>
-        <div className="ct-skeleton-block h-10 w-36 rounded-xl shrink-0" />
-      </div>
-
-      {/* Category filter tabs + equal-weight 11-card arcade grid */}
+      {/* Subtle unboxed header row + category filter pills + 11-card arcade grid */}
       <div className="space-y-4">
-        <div className="flex items-center gap-2">
-          {['all', '3d', 'puzzle', 'zen', 'reflex'].map((tab) => (
-            <div key={tab} className="ct-skeleton-block h-9 w-20 rounded-xl" />
-          ))}
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="space-y-2 min-w-[200px]">
+            <div className="ct-skeleton-block h-8 w-44 rounded-lg" />
+            <div className="ct-skeleton-block h-4 w-72 max-w-full rounded" />
+          </div>
+          <div className="flex items-center gap-2">
+            {['all', '3d', 'puzzle', 'zen', 'reflex'].map((tab) => (
+              <div key={tab} className="ct-skeleton-block h-9 w-16 rounded-xl" />
+            ))}
+          </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {Array.from({ length: 11 }).map((_, idx) => (

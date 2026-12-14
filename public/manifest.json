@@ -1,7 +1,7 @@
 {
-  "name": "Study Break",
-  "short_name": "Study Break",
-  "description": "Eleven quiet free browser games (four in 3D) with zero accounts: Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile, Marble Tilt 3D, Cube Runner 3D, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.",
+  "name": "Gaming Hub",
+  "short_name": "Gaming Hub",
+  "description": "Eleven free browser games (four in 3D) with zero accounts: Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile, Marble Tilt 3D, Cube Runner 3D, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.",
   "start_url": "/?pwa_launch=homescreen",
   "scope": "/",
   "display": "standalone",
@@ -10,23 +10,10 @@
   "orientation": "portrait-primary",
   "shortcuts": [
     {
-      "name": "Color Tile 3D",
-      "short_name": "Color Tile",
-      "description": "Mix Red, Green, and Blue light to match the target tile",
-      "url": "/color-tile/?pwa_launch=shortcut_color_tile",
-      "icons": [
-        {
-          "src": "/images/icons/icon-96x96.png",
-          "sizes": "96x96",
-          "type": "image/png"
-        }
-      ]
-    },
-    {
-      "name": "Daily Color Challenge",
-      "short_name": "Daily",
-      "description": "Play today's 5 deterministic RGB color puzzles",
-      "url": "/daily/?pwa_launch=shortcut_daily",
+      "name": "Snake Zen",
+      "short_name": "Snake Zen",
+      "description": "Steer through 16x16 Zen wrap or Classic walls with bonus apples",
+      "url": "/games/snake-zen/?pwa_launch=shortcut_snake",
       "icons": [
         {
           "src": "/images/icons/icon-96x96.png",
@@ -40,6 +27,19 @@
       "short_name": "2048 Chill",
       "description": "Slide and merge warm numbered tiles at your own pace",
       "url": "/games/2048/?pwa_launch=shortcut_2048",
+      "icons": [
+        {
+          "src": "/images/icons/icon-96x96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Stack Tower 3D",
+      "short_name": "Stack Tower 3D",
+      "description": "Drop oscillating 3D ceramic slabs and build your highest tower",
+      "url": "/games/stack-tower-3d/?pwa_launch=shortcut_stack_tower",
       "icons": [
         {
           "src": "/images/icons/icon-96x96.png",

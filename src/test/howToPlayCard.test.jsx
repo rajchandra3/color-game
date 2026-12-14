@@ -77,24 +77,24 @@ describe('HowToPlayCard', () => {
   });
 });
 
-describe('StudyBreakLogo and AppShell v4.0.0', () => {
-  it('renders StudyBreakLogo with configurable size and compact/wordmark flags', () => {
+describe('StudyBreakLogo and AppShell v5.6.0', () => {
+  it('renders StudyBreakLogo with Gaming Hub wordmark and configurable size/compact flags', () => {
     const { rerender } = render(<StudyBreakLogo size={36} showWordmark={true} />);
     const svg = screen.getByTestId('study-break-logo-svg');
     expect(svg).toHaveAttribute('width', '36');
-    expect(screen.getByText('Study Break')).toBeInTheDocument();
+    expect(screen.getByText('Gaming Hub')).toBeInTheDocument();
 
     rerender(<StudyBreakLogo size={0} showWordmark={false} compact />);
     expect(screen.getByTestId('study-break-logo-svg')).toHaveAttribute('width', '28');
-    expect(screen.queryByText('Study Break')).not.toBeInTheDocument();
+    expect(screen.queryByText('Gaming Hub')).not.toBeInTheDocument();
   });
 
-  it('renders 6-item nav, More dropdown, Quick-Switch rail on non-Color-Tile routes, and v5.0.0 footer without PromoCard', async () => {
+  it('renders 4-link primary nav, Games rail on non-Color-Tile routes, gates Guide/Vault, and renders v5.6.0 footer', async () => {
     const fetchMock = vi.fn().mockRejectedValue(new Error('offline'));
     vi.stubGlobal('fetch', fetchMock);
 
     render(
-      <AppShell routeKey="game-2048" contentGroup="study_break_2048" gameId="2048" showVaultRail={false}>
+      <AppShell routeKey="game-2048" contentGroup="gaming_hub_2048" gameId="2048" showVaultRail={false}>
         <div data-testid="child-stage">Stage</div>
       </AppShell>
     );
@@ -105,26 +105,24 @@ describe('StudyBreakLogo and AppShell v4.0.0', () => {
 
     expect(screen.getByTestId('child-stage')).toBeInTheDocument();
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
-    expect(screen.getAllByTestId('quick-switch-games-card').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('v5.5.1')).toBeInTheDocument();
+    expect(screen.queryByTestId('nav-more-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('onboarding-guide-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('header-vault-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mobile-score-pill')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ad-dummy-toggle-btn')).not.toBeInTheDocument();
 
-    const moreBtn = screen.getByTestId('nav-more-btn');
-    fireEvent.click(moreBtn);
-    expect(screen.getByTestId('nav-more-menu')).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: /Snake Zen/i })).toHaveAttribute('href', '/games/snake-zen/');
-
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByTestId('nav-more-menu')).not.toBeInTheDocument();
-
-    fireEvent.click(moreBtn);
-    expect(screen.getByTestId('nav-more-menu')).toBeInTheDocument();
-    fireEvent.pointerDown(document.body);
-    expect(screen.queryByTestId('nav-more-menu')).not.toBeInTheDocument();
+    const rails = screen.getAllByTestId('quick-switch-games-card');
+    expect(rails.length).toBeGreaterThanOrEqual(1);
+    expect(rails[0]).not.toHaveTextContent('Break XP');
+    expect(screen.getByText('v5.6.0')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('sound-toggle-btn'));
     fireEvent.click(screen.getByTestId('theme-toggle-btn'));
     fireEvent.click(screen.getByTestId('mobile-menu-btn'));
-    expect(screen.getByTestId('mobile-menu-drawer')).toBeInTheDocument();
+    const drawer = screen.getByTestId('mobile-menu-drawer');
+    expect(drawer).toBeInTheDocument();
+    expect(drawer).toHaveTextContent('Gaming Hub');
+    expect(screen.queryByTestId('mobile-guide-btn')).not.toBeInTheDocument();
 
     vi.unstubAllGlobals();
   });

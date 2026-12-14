@@ -227,10 +227,13 @@ describe('Multi-page routes smoke & interactive flows', () => {
     );
 
     render(<LeaderboardPage />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Gaming Hub Rankings' })).toBeInTheDocument();
+    expect(screen.getByTestId('arcade-local-bests')).toHaveTextContent('Your Best Scores');
     await waitFor(() => {
       expect(screen.getByText('Alice')).toBeInTheDocument();
       expect(screen.getAllByText('#2').length).toBeGreaterThanOrEqual(2);
     });
+    expect(screen.getByText('Top 25 Gaming Hub players')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('scope-tab-blitz'));
     await waitFor(() => {
@@ -240,22 +243,28 @@ describe('Multi-page routes smoke & interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders HowToPlayPage RGB mixing lab, 8-game guide links, FAQ section, and updates sliders/presets', () => {
+  it('renders HowToPlayPage 11-game guide & FAQ first, followed by secondary RGB lab with working sliders/presets', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<HowToPlayPage />);
+
+    const mainHeading = screen.getByRole('heading', { level: 1, name: 'How to Play' });
+    const guide = screen.getByTestId('all-games-guide');
+    const faq = screen.getByTestId('how-to-play-faq');
+    const labHeading = screen.getByRole('heading', { level: 2, name: /Color Tile · Interactive 3D RGB Lab/i });
+    expect(mainHeading.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(guide.compareDocumentPosition(faq) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(faq.compareDocumentPosition(labHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     expect(screen.getByTestId('lab-preview-fallback')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Pure Cyan'));
     expect(screen.getByText(/#00DCDC/)).toBeInTheDocument();
     expect(screen.getByTestId('lab-friendly-name')).toHaveTextContent('Ocean Teal');
 
-    const guide = screen.getByTestId('all-games-guide');
     expect(guide).toHaveTextContent('Snake Zen');
     expect(guide).toHaveTextContent('Reaction Tap');
     expect(screen.getByRole('link', { name: 'Play Snake Zen' })).toHaveAttribute('href', '/games/snake-zen/');
     expect(screen.getByRole('link', { name: 'Play Color Tile' })).toHaveAttribute('href', '/color-tile/');
 
-    const faq = screen.getByTestId('how-to-play-faq');
     expect(faq).toHaveTextContent('How does additive RGB color mixing work in Color Tile?');
     vi.unstubAllGlobals();
   });
@@ -502,15 +511,22 @@ describe('Multi-page routes smoke & interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders Study Break v5.0.0 shell branding and suppresses personal promo cards across pages', async () => {
+  it('renders Gaming Hub v5.6.0 shell branding, ProfileDrawer local progress, and suppresses personal promo cards across pages', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<HowToPlayPage />);
 
-    expect(screen.getByLabelText('Study Break Home')).toHaveAttribute('href', '/');
-    expect(screen.getByText('v5.5.1')).toBeInTheDocument();
+    expect(screen.getByLabelText('Gaming Hub Home')).toHaveAttribute('href', '/');
+    expect(screen.getByText('v5.6.0')).toBeInTheDocument();
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(document.querySelectorAll('a[href*="day20.rajchandra.me"]')).toHaveLength(0);
     expect(document.querySelectorAll('a[href*="forkfolio.rajchandra.me"]')).toHaveLength(0);
+
+    fireEvent.click(screen.getByTestId('profile-drawer-btn'));
+    expect(screen.getByTestId('profile-drawer')).toBeInTheDocument();
+    expect(screen.getByTestId('profile-local-progress')).toHaveTextContent('Lv 1');
+    expect(screen.getByTestId('profile-local-progress')).toHaveTextContent('Break XP');
+    expect(screen.getByTestId('profile-local-progress')).toHaveTextContent('Daily Streak');
+    expect(screen.getByTestId('profile-drawer')).toHaveTextContent('Gaming Hub account');
 
     vi.unstubAllGlobals();
   });

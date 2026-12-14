@@ -11,10 +11,8 @@ export function AdSlot({
   minWidth,
   maxWidth,
   variant = 'horizontal',
-  title = 'Display Ad',
-  sizeLabel = 'Responsive',
   className = '',
-  placeholder = true,
+  placeholder = false,
   fullWidthResponsive,
 }) {
   const responsiveAttr =
@@ -42,17 +40,10 @@ export function AdSlot({
     >
       <div className="ad-slot-bar">
         <span className="ad-label">Advertisement</span>
-        <span className="ad-size-badge" aria-hidden="true">
-          {sizeLabel}
-        </span>
       </div>
       <div className="ad-slot-stage">
         <div className="ad-dummy-placeholder" aria-hidden="true">
-          <strong className="ad-dummy-title">{title}</strong>
-          <span className="ad-dummy-dims">
-            {sizeLabel} · {location}
-          </span>
-          <span className="ad-dummy-status">Live Google Ad renders here</span>
+          <span className="ad-dummy-status">Advertisement</span>
         </div>
         <div className="ad-frame" />
       </div>

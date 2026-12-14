@@ -456,7 +456,7 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
 
     expect(screen.getByTestId('blitz-summary-card')).toBeInTheDocument();
     expect(screen.getByTestId('blitz-new-best-pill')).toHaveTextContent('New best');
-    expect(screen.getByText('More Study Break games')).toBeInTheDocument();
+    expect(screen.getByText('More Gaming Hub games')).toBeInTheDocument();
     expect(readStudyBreakProfile().bestScores['color-tile'].score).toBe(75);
   });
 

@@ -68,6 +68,48 @@ function persistBestScore(score) {
   }
 }
 
+export function resolveDraggedGridAnchor({
+  clientX,
+  clientY,
+  gridRect,
+  piece,
+  pointerType = 'touch',
+}) {
+  if (
+    !Number.isFinite(clientX) ||
+    !Number.isFinite(clientY) ||
+    !gridRect ||
+    !piece ||
+    gridRect.width <= 0 ||
+    gridRect.height <= 0
+  ) {
+    return null;
+  }
+  const yOffset = pointerType === 'touch' ? 56 : 0;
+  const targetY = clientY - yOffset;
+  if (
+    clientX < gridRect.left ||
+    clientX > gridRect.right ||
+    targetY < gridRect.top ||
+    targetY > gridRect.bottom
+  ) {
+    return null;
+  }
+  const cellW = gridRect.width / BOARD_SIZE;
+  const cellH = gridRect.height / BOARD_SIZE;
+  const pointerCol = (clientX - gridRect.left) / cellW - 0.5;
+  const pointerRow = (targetY - gridRect.top) / cellH - 0.5;
+  const row = Math.max(
+    0,
+    Math.min(BOARD_SIZE - piece.rows, Math.round(pointerRow - (piece.rows - 1) / 2))
+  );
+  const col = Math.max(
+    0,
+    Math.min(BOARD_SIZE - piece.cols, Math.round(pointerCol - (piece.cols - 1) / 2))
+  );
+  return { row, col };
+}
+
 export function GameBlockFitPage() {
   const auth = useAuth();
   const rewarded = useRewardedShowcase();
@@ -97,10 +139,15 @@ export function GameBlockFitPage() {
   const [shakeBoard, setShakeBoard] = useState(false);
   const [burstTick, setBurstTick] = useState(0);
   const [burstVariant, setBurstVariant] = useState('win');
+  const [dragGhost, setDragGhost] = useState(null);
 
   const startedAtRef = useRef(Date.now());
   const gameOverRecordedRef = useRef(false);
   const timersRef = useRef([]);
+  const gridRef = useRef(null);
+  const lastPointerTypeRef = useRef('mouse');
+  const dragSessionRef = useRef(null);
+  const suppressNextTrayClickRef = useRef(false);
 
   const scheduleTimer = useCallback((fn, ms) => {
     const id = window.setTimeout(fn, ms);
@@ -172,6 +219,10 @@ export function GameBlockFitPage() {
 
   const handleSelectTray = useCallback(
     (idx) => {
+      if (suppressNextTrayClickRef.current) {
+        suppressNextTrayClickRef.current = false;
+        return;
+      }
       if (gameOver || !tray[idx]) return;
       playClickSound();
       requestAutoFullscreen();
@@ -199,21 +250,22 @@ export function GameBlockFitPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [gameOver, handleSelectTray, tray]);
 
-  const handleCellClick = useCallback(
-    (row, col) => {
-      if (gameOver || !selectedPiece) return;
+  const placePieceAt = useCallback(
+    (row, col, piece = selectedPiece, trayIdx = selectedTrayIndex) => {
+      if (gameOver || !piece) return;
       requestAutoFullscreen();
 
-      const res = placePiece(grid, selectedPiece, row, col, combo + 1);
+      const res = placePiece(grid, piece, row, col, combo + 1);
       if (!res.valid) {
         playMissSound();
         setShakeBoard(true);
+        setPreviewAnchor(null);
         setStatusNotice("Doesn't fit there — pick another spot.");
         scheduleTimer(() => setShakeBoard(false), 420);
         return;
       }
 
-      playTilePressSound(selectedTrayIndex ?? 0);
+      playTilePressSound(trayIdx ?? 0);
 
       const nextCombo = res.linesCleared > 0 ? combo + 1 : 0;
       const nextLines = linesCleared + res.linesCleared;
@@ -277,7 +329,7 @@ export function GameBlockFitPage() {
         });
       }
 
-      const remainingTray = tray.map((p, idx) => (idx === selectedTrayIndex ? null : p));
+      const remainingTray = tray.map((p, idx) => (idx === trayIdx ? null : p));
       const trayEmpty = remainingTray.every((p) => p === null);
       const nextTray = trayEmpty ? generateTray(res.grid) : remainingTray;
       setTray(nextTray);
@@ -336,6 +388,97 @@ export function GameBlockFitPage() {
     ]
   );
 
+  const handleCellClick = useCallback(
+    (row, col) => {
+      placePieceAt(row, col, selectedPiece, selectedTrayIndex);
+    },
+    [placePieceAt, selectedPiece, selectedTrayIndex]
+  );
+
+  const handleTrayPointerDown = useCallback(
+    (e, idx) => {
+      const piece = tray[idx];
+      if (!piece || gameOver) return;
+      const pointerType = e.pointerType || (lastPointerTypeRef.current === 'touch' ? 'touch' : 'mouse');
+      if (e.pointerType) {
+        lastPointerTypeRef.current = e.pointerType;
+      }
+      dragSessionRef.current = {
+        idx,
+        piece,
+        pointerType,
+        startX: e.clientX,
+        startY: e.clientY,
+        active: false,
+      };
+    },
+    [gameOver, tray]
+  );
+
+  useEffect(() => {
+    const onPointerMove = (e) => {
+      const sess = dragSessionRef.current;
+      if (!sess || !Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
+      const dist = Math.hypot(e.clientX - sess.startX, e.clientY - sess.startY);
+      if (!sess.active) {
+        if (dist <= 10) return;
+        sess.active = true;
+        setSelectedTrayIndex(sess.idx);
+        setStatusNotice('');
+        requestAutoFullscreen();
+      }
+      const yOffset = sess.pointerType === 'touch' ? 56 : 0;
+      setDragGhost({ piece: sess.piece, x: e.clientX, y: e.clientY - yOffset });
+      const rect = gridRef.current?.getBoundingClientRect();
+      const anchor = resolveDraggedGridAnchor({
+        clientX: e.clientX,
+        clientY: e.clientY,
+        gridRect: rect,
+        piece: sess.piece,
+        pointerType: sess.pointerType,
+      });
+      setPreviewAnchor(anchor);
+    };
+
+    const finishDrag = (e, shouldPlace) => {
+      const sess = dragSessionRef.current;
+      if (!sess) return;
+      dragSessionRef.current = null;
+      setDragGhost(null);
+      if (!sess.active) return;
+      suppressNextTrayClickRef.current = true;
+      window.setTimeout(() => {
+        suppressNextTrayClickRef.current = false;
+      }, 60);
+      const rect = gridRef.current?.getBoundingClientRect();
+      const anchor = shouldPlace
+        ? resolveDraggedGridAnchor({
+            clientX: e.clientX,
+            clientY: e.clientY,
+            gridRect: rect,
+            piece: sess.piece,
+            pointerType: sess.pointerType,
+          })
+        : null;
+      setPreviewAnchor(null);
+      if (anchor) {
+        placePieceAt(anchor.row, anchor.col, sess.piece, sess.idx);
+      }
+    };
+
+    const onPointerUp = (e) => finishDrag(e, true);
+    const onPointerCancel = (e) => finishDrag(e, false);
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+    };
+  }, [placePieceAt, requestAutoFullscreen]);
+
   const handleRefreshTray = useCallback(async () => {
     playClickSound();
     const res = await rewarded.runRewardedVideo({
@@ -362,11 +505,11 @@ export function GameBlockFitPage() {
       showVaultRail={false}
       localSessionStats={{ score, streak: combo }}
     >
-      <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
+      <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-2.5 sm:p-6 space-y-3 sm:space-y-4">
         <CelebrationBurst trigger={burstTick} variant={burstVariant} />
 
         {/* Compact Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-paper-border dark:border-graphite-border">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 sm:pb-3 border-b border-paper-border dark:border-graphite-border">
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 dark:text-teal-300">
               <Grid3x3 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -429,22 +572,24 @@ export function GameBlockFitPage() {
 
         {/* Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={handleRefreshTray}
               data-testid="refresh-tray-btn"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition-colors"
+              className="inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition-colors"
             >
               <Film className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Refresh Tray</span>
+              <span>
+                Refresh<span className="hidden sm:inline"> Tray</span>
+              </span>
             </button>
 
             <button
               type="button"
               onClick={enterFullscreen}
               data-testid="block-fit-fullscreen-btn"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+              className="inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
             >
               <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Full screen</span>
@@ -454,10 +599,12 @@ export function GameBlockFitPage() {
               type="button"
               onClick={handleNewGame}
               data-testid="new-run-block-fit-btn"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3.5 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
+              className="inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-xl bg-paper-ink dark:bg-graphite-ink px-2.5 sm:px-3.5 py-1.5 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>New Run</span>
+              <span>
+                New<span className="hidden sm:inline"> Run</span>
+              </span>
             </button>
           </div>
 
@@ -482,17 +629,34 @@ export function GameBlockFitPage() {
           onExit={exitFullscreen}
           controls={
             <div className="mx-auto w-full max-w-[460px] space-y-2">
-              <div className="flex items-center justify-between text-[11px] font-semibold text-paper-muted dark:text-graphite-muted">
+              <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-paper-muted dark:text-graphite-muted">
                 <span className="inline-flex items-center gap-1">
                   <Zap className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" aria-hidden="true" />
-                  Piece Tray (keys 1–3)
+                  <span>
+                    Piece Tray<span className="hidden md:inline"> (keys 1–3)</span>
+                  </span>
                 </span>
-                <span>{selectedPiece ? `Selected: ${selectedPiece.label}` : 'Place pieces to deal next tray'}</span>
+                <div className="flex items-center gap-2">
+                  <span className="truncate max-w-[160px] sm:max-w-none">
+                    {selectedPiece ? `Selected: ${selectedPiece.label}` : 'Place pieces to deal'}
+                  </span>
+                  {isFullscreen && (
+                    <button
+                      type="button"
+                      onClick={handleRefreshTray}
+                      data-testid="block-fit-arena-refresh-btn"
+                      className="md:hidden inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
+                    >
+                      <Film className="h-3 w-3" aria-hidden="true" />
+                      <span>Refresh</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div
                 data-testid="block-fit-tray"
-                className="sb-play-surface touch-none overscroll-none grid grid-cols-3 gap-2.5"
+                className="sb-play-surface touch-none overscroll-none grid grid-cols-3 gap-2 sm:gap-2.5"
                 role="group"
                 aria-label="Block Fit piece tray"
               >
@@ -504,11 +668,15 @@ export function GameBlockFitPage() {
                       key={piece ? piece.uid : `empty-${idx}`}
                       type="button"
                       disabled={!piece || gameOver}
+                      onTouchStart={() => {
+                        lastPointerTypeRef.current = 'touch';
+                      }}
+                      onPointerDown={(e) => handleTrayPointerDown(e, idx)}
                       onClick={() => handleSelectTray(idx)}
                       data-testid={`tray-piece-${idx}`}
                       aria-pressed={active}
                       aria-label={piece ? `${piece.label} (Key ${idx + 1})` : `Placed piece slot ${idx + 1}`}
-                      className={`relative flex min-h-[82px] sm:min-h-[88px] flex-col items-center justify-center rounded-2xl border p-2.5 transition-all ${
+                      className={`relative flex min-h-[78px] sm:min-h-[88px] flex-col items-center justify-center rounded-2xl border p-2 sm:p-2.5 transition-all select-none touch-none ${
                         !piece
                           ? 'border-dashed border-paper-border/60 dark:border-graphite-border/60 bg-paper-surface/40 dark:bg-graphite-surface/40 opacity-45 cursor-not-allowed'
                           : active
@@ -516,7 +684,7 @@ export function GameBlockFitPage() {
                             : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 dark:hover:border-graphite-ink/40'
                       }`}
                     >
-                      <kbd className="absolute right-2 top-1.5 rounded border border-paper-border dark:border-graphite-border px-1 py-0.5 font-mono text-[10px] leading-none text-paper-muted dark:text-graphite-muted">
+                      <kbd className="hidden md:inline-flex absolute right-2 top-1.5 rounded border border-paper-border dark:border-graphite-border px-1 py-0.5 font-mono text-[10px] leading-none text-paper-muted dark:text-graphite-muted">
                         {idx + 1}
                       </kbd>
 
@@ -559,7 +727,7 @@ export function GameBlockFitPage() {
         >
           <div
             className={`relative mx-auto ${
-              isFullscreen ? 'w-[min(92vw,52dvh)] max-w-[520px]' : 'w-full max-w-[400px]'
+              isFullscreen ? 'w-[min(94vw,54dvh)] max-w-[520px]' : 'w-full max-w-[400px]'
             }`}
           >
             {clearPopup && (
@@ -573,10 +741,12 @@ export function GameBlockFitPage() {
             )}
 
             <div
+              ref={gridRef}
               data-testid="block-fit-grid"
               role="grid"
               aria-label="Block Fit 8 by 8 puzzle grid"
               onMouseLeave={() => setPreviewAnchor(null)}
+              onPointerLeave={() => setPreviewAnchor(null)}
               className={`sb-play-surface touch-none overscroll-none grid grid-cols-8 gap-1 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-bg dark:bg-graphite-bg p-2 sm:p-2.5 select-none ${
                 shakeBoard ? 'ct-loss-shake' : ''
               }`}
@@ -609,8 +779,24 @@ export function GameBlockFitPage() {
                       data-filled={cellColor ? 'true' : 'false'}
                       data-preview={isPreview ? (previewMeta.valid ? 'valid' : 'invalid') : 'none'}
                       aria-label={`Row ${r + 1} Column ${c + 1}${cellColor ? ' filled' : ' empty'}`}
-                      onMouseEnter={() => setPreviewAnchor({ row: r, col: c })}
-                      onFocus={() => setPreviewAnchor({ row: r, col: c })}
+                      onTouchStart={() => {
+                        lastPointerTypeRef.current = 'touch';
+                      }}
+                      onPointerDown={(e) => {
+                        if (e.pointerType) {
+                          lastPointerTypeRef.current = e.pointerType;
+                        }
+                      }}
+                      onMouseEnter={() => {
+                        if (lastPointerTypeRef.current !== 'touch') {
+                          setPreviewAnchor({ row: r, col: c });
+                        }
+                      }}
+                      onFocus={() => {
+                        if (lastPointerTypeRef.current !== 'touch') {
+                          setPreviewAnchor({ row: r, col: c });
+                        }
+                      }}
                       onClick={() => handleCellClick(r, c)}
                       style={style}
                       className={`aspect-square rounded-md border transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
@@ -629,6 +815,37 @@ export function GameBlockFitPage() {
                 })
               )}
             </div>
+
+            {dragGhost && (
+              <div
+                data-testid="block-fit-drag-ghost"
+                aria-hidden="true"
+                className="pointer-events-none fixed z-[80] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-teal-500/40 bg-paper-card/90 dark:bg-graphite-card/90 p-1.5 shadow-md"
+                style={{ left: dragGhost.x, top: dragGhost.y }}
+              >
+                <div
+                  className="grid gap-1"
+                  style={{
+                    gridTemplateColumns: `repeat(${dragGhost.piece.cols}, minmax(0, 1fr))`,
+                  }}
+                >
+                  {Array.from({ length: dragGhost.piece.rows }).map((_, pr) =>
+                    Array.from({ length: dragGhost.piece.cols }).map((__, pc) => {
+                      const hasCell = dragGhost.piece.cells.some(([cr, cc]) => cr === pr && cc === pc);
+                      return (
+                        <span
+                          key={`${pr}-${pc}`}
+                          className="h-4 w-4 rounded-[3px]"
+                          style={{
+                            backgroundColor: hasCell ? dragGhost.piece.color : 'transparent',
+                          }}
+                        />
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
 
             {gameOver && (
               <div

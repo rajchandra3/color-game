@@ -254,6 +254,7 @@ export function DailyPage() {
       }
 
       setRoundResult(res);
+      setNotice('');
       if (typeof document !== 'undefined' && document.activeElement?.tagName === 'BUTTON') {
         document.activeElement.blur();
       }
@@ -524,11 +525,21 @@ export function DailyPage() {
   const renderStage = (isFocus) => (
     <div className="relative space-y-3 sb-play-surface touch-none overscroll-none">
       {isFocus && round && (
-        <div className="flex items-center justify-between text-xs text-paper-muted dark:text-graphite-muted">
+        <div className="flex items-center justify-between gap-2 text-xs text-paper-muted dark:text-graphite-muted">
           <span>
             Puzzle {activeIndex + 1} of 5 · <strong className="capitalize font-semibold text-paper-ink dark:text-graphite-ink">{round.difficulty}</strong>
           </span>
-          {notice && <span className="text-amber-600 dark:text-amber-400">{notice}</span>}
+          <div className="flex items-center gap-2">
+            {loading && (
+              <span
+                data-testid="daily-loading-pill"
+                className="rounded-full border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-0.5 text-[11px] font-medium"
+              >
+                Loading…
+              </span>
+            )}
+            {notice && <span className="text-amber-600 dark:text-amber-400">{notice}</span>}
+          </div>
         </div>
       )}
       {popupBanner && (
@@ -556,7 +567,7 @@ export function DailyPage() {
           selectedTileId={selectedTileId}
           pressedTileId={pressedTileId}
           streak={activeIndex + 1}
-          disabled={submitting || Boolean(roundResult)}
+          disabled={loading || submitting || Boolean(roundResult)}
           focusMode={isFocus}
           onSelectTile={handleSelectTile}
           onFallback2D={() => setViewMode('2d')}
@@ -571,7 +582,7 @@ export function DailyPage() {
           selectedTileId={selectedTileId}
           pressedTileId={pressedTileId}
           streak={activeIndex + 1}
-          disabled={submitting || Boolean(roundResult)}
+          disabled={loading || submitting || Boolean(roundResult)}
           onSelectTile={handleSelectTile}
         />
       )}
@@ -819,7 +830,7 @@ export function DailyPage() {
               </div>
             </div>
           </div>
-        ) : loading ? (
+        ) : loading && !focusMode ? (
           <StudioStageSkeleton tileCount={activeIndex === 0 ? 2 : activeIndex <= 2 ? 4 : 6} />
         ) : round && !focusMode ? (
           <div
@@ -827,11 +838,38 @@ export function DailyPage() {
             data-testid="daily-stage-card"
             className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4"
           >
-            <div className="flex items-center justify-between text-xs text-paper-muted dark:text-graphite-muted pb-3 border-b border-paper-border dark:border-graphite-border">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-paper-muted dark:text-graphite-muted pb-3 border-b border-paper-border dark:border-graphite-border">
               <span>
                 Puzzle {activeIndex + 1} of 5 · <strong className="capitalize text-paper-ink dark:text-graphite-ink">{round.difficulty}</strong>
               </span>
-              {notice && <span className="text-amber-600 dark:text-amber-400">{notice}</span>}
+              <div className="flex items-center gap-1.5">
+                {notice && <span className="text-amber-600 dark:text-amber-400">{notice}</span>}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = viewMode === '3d' ? '2d' : '3d';
+                    setViewMode(next);
+                    trackEvent('view_mode_toggled', { mode: 'daily', view_mode: next });
+                  }}
+                  data-testid="mobile-view-mode-toggle"
+                  className="sm:hidden inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-1 text-xs font-medium text-paper-ink dark:text-graphite-ink"
+                >
+                  {viewMode === '3d' ? <Layers className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  <span>{viewMode === '3d' ? '2D' : '3D'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    userExitedFocusRef.current = false;
+                    setFocusMode(true);
+                  }}
+                  data-testid="mobile-focus-btn"
+                  className="sm:hidden inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-paper-ink dark:bg-graphite-ink px-2.5 py-1 text-xs font-semibold text-paper-card dark:text-graphite-bg"
+                >
+                  <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Focus</span>
+                </button>
+              </div>
             </div>
 
             {renderStage(false)}
@@ -871,7 +909,7 @@ export function DailyPage() {
       </section>
 
       <FocusArenaOverlay
-        open={focusMode && !loading && Boolean(round)}
+        open={focusMode && (!loading || Boolean(round))}
         activeMode="daily"
         score={dailyMeta?.totalScore || 0}
         streak={dailyMeta?.completedIndices?.length || 0}

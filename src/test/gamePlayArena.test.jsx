@@ -79,7 +79,9 @@ describe('GamePlayArena', () => {
     const onUnmount = vi.fn();
     const onExit = vi.fn();
     const resizeSpy = vi.fn();
+    const scrollToSpy = vi.fn();
     window.addEventListener('resize', resizeSpy);
+    window.scrollTo = scrollToSpy;
 
     let capturedNode = null;
     const NodeCapture = () => {
@@ -137,9 +139,11 @@ describe('GamePlayArena', () => {
 
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     expect(screen.getByTestId('game-play-arena')).toHaveClass('!m-0');
+    expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
     const header = screen.getByTestId('arena-fullscreen-header');
     expect(header).toBeInTheDocument();
     expect(header).toHaveClass('bg-paper-surface');
+    expect(screen.getByTestId('arena-metrics')).toHaveClass('min-w-0', 'overflow-hidden');
     expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
 
     // Capped at 2 metrics
@@ -213,6 +217,9 @@ describe('GamePlayArena', () => {
   it('dispatches resize synchronously when requestAnimationFrame is unavailable and handles FocusArenaOverlay More popover & music toggle', () => {
     const origRaf = window.requestAnimationFrame;
     window.requestAnimationFrame = undefined;
+    window.scrollTo = () => {
+      throw new Error('scrollTo unsupported');
+    };
     const resizeSpy = vi.fn();
     window.addEventListener('resize', resizeSpy);
 
@@ -233,7 +240,7 @@ describe('GamePlayArena', () => {
     const onToggleMute = vi.fn();
     const onHint = vi.fn();
 
-    render(
+    const { rerender } = render(
       <FocusArenaOverlay
         open={true}
         activeMode="classic"
@@ -251,6 +258,34 @@ describe('GamePlayArena', () => {
         <div>Focus Child</div>
       </FocusArenaOverlay>
     );
+
+    const stageContainer = screen.getByTestId('focus-stage-container');
+    expect(stageContainer).toHaveClass('min-h-full', 'touch-pan-y');
+    expect(stageContainer).not.toHaveClass('min-h-0');
+    expect(screen.getByTestId('focus-header-hint-btn')).toBeInTheDocument();
+
+    rerender(
+      <FocusArenaOverlay
+        open={true}
+        activeMode="classic"
+        difficulty="easy"
+        onDifficultyChange={onDifficultyChange}
+        viewMode="3d"
+        onToggleViewMode={onToggleViewMode}
+        muted={false}
+        onToggleMute={onToggleMute}
+        canHint={true}
+        hintUsed={false}
+        onHint={onHint}
+        bottomBar={<div>Bottom Hint Bar</div>}
+        onExit={onExit}
+      >
+        <div>Focus Child</div>
+      </FocusArenaOverlay>
+    );
+
+    expect(screen.queryByTestId('focus-header-hint-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('focus-bottom-bar')).toHaveTextContent('Bottom Hint Bar');
 
     const focusMusicBtn = screen.getByTestId('focus-music-btn');
     expect(focusMusicBtn).toHaveAttribute('aria-pressed', 'true');

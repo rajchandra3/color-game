@@ -182,6 +182,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
   const handleModeChange = (nextMode) => {
     if (nextMode === mode && !won) return;
     playClickSound();
+    resetExitPreference();
     startNewBoard(nextMode);
   };
 
@@ -369,11 +370,19 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                   </button>
                 );
               })}
+
+              <div
+                data-testid="tile-match-best"
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-paper-ink dark:text-graphite-ink"
+              >
+                <Trophy className="h-3 w-3 text-amber-500" aria-hidden="true" />
+                <span>Best {bestScore > 0 ? `${bestScore} pts` : '—'}</span>
+              </div>
             </div>
           </div>
 
-          {/* HUD Strip */}
-          <div className="relative grid grid-cols-2 sm:grid-cols-5 gap-2">
+          {/* HUD Strip (4 balanced tiles) */}
+          <div className="relative grid grid-cols-2 sm:grid-cols-4 gap-2">
             {comboPopup && (
               <div
                 key={comboPopup.id}
@@ -384,19 +393,19 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
               </div>
             )}
 
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
+            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
               <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">Pairs</div>
               <div data-testid="tile-match-pairs" className="font-mono text-sm font-medium tabular-nums">
                 {matchedPairs} / {modeConfig.pairs}
               </div>
             </div>
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
+            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
               <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">Moves</div>
               <div data-testid="tile-match-moves" className="font-mono text-sm font-medium tabular-nums">
                 {moves}
               </div>
             </div>
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
+            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
               <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">Combo</div>
               <div
                 data-testid="tile-match-combo"
@@ -407,22 +416,13 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                 {combo > 1 ? `${combo}x streak` : `${combo}x`}
               </div>
             </div>
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
+            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
               <div className="flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
                 <Timer className="h-3 w-3" aria-hidden="true" />
                 <span>Time</span>
               </div>
               <div data-testid="tile-match-timer" className="font-mono text-sm font-medium tabular-nums">
                 {formatDuration(elapsedSec)}
-              </div>
-            </div>
-            <div className="col-span-2 sm:col-span-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
-              <div className="flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                <Trophy className="h-3 w-3 text-amber-500" aria-hidden="true" />
-                <span>Best</span>
-              </div>
-              <div data-testid="tile-match-best" className="font-mono text-sm font-medium tabular-nums">
-                {bestScore > 0 ? `${bestScore} pts` : '—'}
               </div>
             </div>
           </div>
@@ -440,15 +440,38 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
             headerActions={null}
             onExit={exitFullscreen}
             controls={
-              isFullscreen ? null : (
+              isFullscreen ? (
+                <div className="mx-auto flex w-full max-w-[680px] flex-wrap items-center justify-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    data-testid="tile-match-peek-btn"
+                    onClick={handlePeek}
+                    disabled={won || peekActive || peekUsed}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed hover:bg-amber-500/15 transition-colors"
+                  >
+                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{peekActive ? 'Peeking…' : peekUsed ? 'Peek Used' : '2s Peek (Reward)'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="tile-match-restart-btn"
+                    onClick={handleRestart}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>New Board</span>
+                  </button>
+                </div>
+              ) : (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-paper-border dark:border-graphite-border">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                     <button
                       type="button"
                       data-testid="tile-match-peek-btn"
                       onClick={handlePeek}
                       disabled={won || peekActive || peekUsed}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed hover:bg-amber-500/15 transition-colors"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed hover:bg-amber-500/15 transition-colors"
                     >
                       <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{peekActive ? 'Peeking…' : peekUsed ? 'Peek Used' : '2s Peek (Reward)'}</span>
@@ -458,7 +481,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                       type="button"
                       data-testid="tile-match-fullscreen-btn"
                       onClick={enterFullscreen}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
                     >
                       <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Full screen</span>
@@ -468,7 +491,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                       type="button"
                       data-testid="tile-match-restart-btn"
                       onClick={handleRestart}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
                     >
                       <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>New Board</span>
@@ -509,14 +532,28 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                           : `Tile ${idx + 1}, face down`
                       }
                       aria-pressed={isRevealed}
-                      className={`sb-3d-scene group relative block min-h-[76px] sm:min-h-[92px] w-full rounded-2xl select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      className={`sb-3d-scene group relative block w-full rounded-2xl select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                        mode === 'relaxed'
+                          ? 'aspect-[5/4] min-h-[76px] sm:aspect-auto sm:min-h-[92px]'
+                          : mode === 'flow'
+                            ? isFullscreen
+                              ? 'min-h-[70px] sm:min-h-[86px]'
+                              : 'min-h-[64px] sm:min-h-[86px]'
+                            : 'min-h-[76px] sm:min-h-[92px]'
+                      } ${
                         isMismatch ? 'ct-loss-shake' : isJustMatched ? 'sb-merge-spring' : ''
                       }`}
                     >
                       <span
-                        className={`sb-3d-card block relative h-full w-full min-h-[76px] sm:min-h-[92px] ${
-                          isRevealed ? 'is-flipped' : ''
-                        }`}
+                        className={`sb-3d-card block relative h-full w-full ${
+                          mode === 'relaxed'
+                            ? 'min-h-[76px] sm:min-h-[92px]'
+                            : mode === 'flow'
+                              ? isFullscreen
+                                ? 'min-h-[70px] sm:min-h-[86px]'
+                                : 'min-h-[64px] sm:min-h-[86px]'
+                              : 'min-h-[76px] sm:min-h-[92px]'
+                        } ${isRevealed ? 'is-flipped' : ''}`}
                       >
                         {/* Face-down Front */}
                         <span

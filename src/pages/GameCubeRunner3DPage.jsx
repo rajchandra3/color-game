@@ -738,16 +738,24 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
             controls={
               <div
                 className={`flex flex-col items-center gap-2 pt-1 ${
-                  isFullscreen ? 'md:hidden' : ''
+                  isFullscreen ? 'md:hidden w-full' : ''
                 }`}
               >
-                <div className="flex flex-wrap items-center justify-center gap-2">
+                <div
+                  className={
+                    isFullscreen
+                      ? 'w-full max-w-[380px] flex items-center justify-center gap-2.5'
+                      : 'flex flex-wrap items-center justify-center gap-2'
+                  }
+                >
                   <button
                     type="button"
                     data-testid="cube-btn-left"
                     aria-label="Move left lane"
                     onClick={() => handleLaneInput(-1)}
-                    className="inline-flex h-11 min-w-[64px] items-center justify-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink active:scale-95"
+                    className={`inline-flex items-center justify-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink active:scale-95 ${
+                      isFullscreen ? 'flex-1 max-w-[116px] h-12' : 'h-11 min-w-[64px]'
+                    }`}
                   >
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                     <span className={isFullscreen ? 'sr-only' : ''}>Left</span>
@@ -757,7 +765,9 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                     data-testid="cube-btn-jump"
                     aria-label="Jump over hurdle"
                     onClick={handleJumpInput}
-                    className="inline-flex h-11 min-w-[76px] items-center justify-center gap-1 rounded-xl border border-[#2D6A4F]/40 bg-[#2D6A4F]/10 px-4 text-xs font-semibold text-[#2D6A4F] dark:text-[#52B788] active:scale-95"
+                    className={`inline-flex items-center justify-center gap-1 rounded-xl border border-[#2D6A4F]/40 bg-[#2D6A4F]/10 px-4 text-xs font-semibold text-[#2D6A4F] dark:text-[#52B788] active:scale-95 ${
+                      isFullscreen ? 'flex-1 max-w-[116px] h-12' : 'h-11 min-w-[76px]'
+                    }`}
                   >
                     <ArrowUp className="h-4 w-4" aria-hidden="true" />
                     <span className={isFullscreen ? 'sr-only' : ''}>Jump</span>
@@ -767,7 +777,9 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                     data-testid="cube-btn-right"
                     aria-label="Move right lane"
                     onClick={() => handleLaneInput(1)}
-                    className="inline-flex h-11 min-w-[64px] items-center justify-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink active:scale-95"
+                    className={`inline-flex items-center justify-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink active:scale-95 ${
+                      isFullscreen ? 'flex-1 max-w-[116px] h-12' : 'h-11 min-w-[64px]'
+                    }`}
                   >
                     <span className={isFullscreen ? 'sr-only' : ''}>Right</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -828,8 +840,8 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                   <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
                     Ready on the runway
                   </h2>
-                  <p className="text-xs text-paper-muted dark:text-graphite-muted max-w-[260px]">
-                    Press A/D or Arrow keys to switch lanes, Space or W to jump over low hurdles.
+                  <p className="text-xs text-paper-muted dark:text-graphite-muted max-w-[270px]">
+                    Swipe left/right/up or tap arrows below. Keys: A/D, Arrows & Space.
                   </p>
                   <button
                     type="button"

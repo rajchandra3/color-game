@@ -304,7 +304,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     pulsePhaseRef.current = 'playing';
     pulseLastTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (isRestart) resetExitPreference();
-    requestAutoFullscreen();
+    enterFullscreen();
     trackGameStarted({ gameId: 'reaction-tap', mode: 'pulse', restart: Boolean(isRestart) });
 
     const tick = (ts) => {
@@ -329,7 +329,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     };
 
     pulseRafRef.current = requestAnimationFrame(tick);
-  }, [finishPulseRun, requestAutoFullscreen, resetExitPreference, stopPulseLoop]);
+  }, [enterFullscreen, finishPulseRun, resetExitPreference, stopPulseLoop]);
 
   const handlePulseTap = useCallback(() => {
     const phase = pulsePhaseRef.current;
@@ -421,6 +421,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     setHitPopup(null);
     setReflexPhase('idle');
     setPulsePhase('idle');
+    resetExitPreference();
     setGameMode(nextMode);
   };
 
@@ -466,13 +467,13 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                 aria-selected={gameMode === 'reflex'}
                 data-testid="mode-tab-reflex"
                 onClick={() => switchGameMode('reflex')}
-                className={`min-h-[36px] rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`min-h-[36px] rounded-xl px-2.5 sm:px-3 py-1.5 text-xs font-semibold transition-colors ${
                   gameMode === 'reflex'
                     ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
                     : 'border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
                 }`}
               >
-                Green Light Reflex
+                <span className="hidden sm:inline">Green Light </span>Reflex
               </button>
               <button
                 type="button"
@@ -480,7 +481,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                 aria-selected={gameMode === 'pulse'}
                 data-testid="mode-tab-pulse"
                 onClick={() => switchGameMode('pulse')}
-                className={`min-h-[36px] rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`min-h-[36px] rounded-xl px-2.5 sm:px-3 py-1.5 text-xs font-semibold transition-colors ${
                   gameMode === 'pulse'
                     ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
                     : 'border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
@@ -492,7 +493,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                 type="button"
                 data-testid="reaction-fullscreen-btn"
                 onClick={enterFullscreen}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 sm:px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
               >
                 <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Full Screen</span>
@@ -792,7 +793,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                       <svg
                         data-testid="pulse-ring-svg"
                         viewBox="0 0 220 220"
-                        className="h-52 w-52 sm:h-56 sm:w-56"
+                        className={isFullscreen ? 'h-64 w-64 sm:h-72 sm:w-72' : 'h-52 w-52 sm:h-56 sm:w-56'}
                         aria-hidden="true"
                       >
                         {/* Outer boundary */}

@@ -41,6 +41,8 @@ export function BlitzPage() {
   const [roundsPlayed, setRoundsPlayed] = useState(0);
   const [roundsWon, setRoundsWon] = useState(0);
   const [bonusFlash, setBonusFlash] = useState('');
+  const [bonusFlashVariant, setBonusFlashVariant] = useState('win');
+  const [starting, setStarting] = useState(false);
   const [outcome, setOutcome] = useState('idle');
   const [selectedTileId, setSelectedTileId] = useState(null);
   const [doublePointsActive, setDoublePointsActive] = useState(false);
@@ -117,10 +119,13 @@ export function BlitzPage() {
   );
 
   const startBlitz = async () => {
+    if (starting) return;
     playClickSound();
     prefetchedRef.current = null;
     summaryRecordedRef.current = false;
     userExitedFocusRef.current = false;
+    setStarting(true);
+    setRound(null);
     setIsNewBest(false);
     setScore(0);
     setStreak(0);
@@ -128,13 +133,18 @@ export function BlitzPage() {
     setRoundsPlayed(0);
     setRoundsWon(0);
     setBonusFlash('');
+    setBonusFlashVariant('win');
     setTimeLeft(BLITZ_DURATION_SEC);
     setPhase('playing');
     phaseRef.current = 'playing';
     setFocusMode(true);
     trackEvent('blitz_started', { duration_sec: BLITZ_DURATION_SEC });
     trackGameStarted({ gameId: 'color-tile', mode: 'blitz', restart: roundsPlayed > 0 });
-    await dealNextRound(0);
+    try {
+      await dealNextRound(0);
+    } finally {
+      setStarting(false);
+    }
   };
 
   const swipeNextHandlers = useSwipeNextRound({
@@ -147,8 +157,10 @@ export function BlitzPage() {
     prefetchedRef.current = null;
   }, [auth.isAuthenticated]);
 
+  const hasRound = Boolean(round);
+
   useEffect(() => {
-    if (phase !== 'playing') return undefined;
+    if (phase !== 'playing' || !hasRound) return undefined;
     const timer = window.setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
@@ -164,7 +176,7 @@ export function BlitzPage() {
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [phase]);
+  }, [phase, hasRound]);
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -268,6 +280,7 @@ export function BlitzPage() {
       if (!res.gameOver) {
         playMissSound();
         setStreak(0);
+        setBonusFlashVariant('loss');
         setBonusFlash('Miss — next round…');
         await dealNextRound(0);
         return;
@@ -293,6 +306,7 @@ export function BlitzPage() {
         setStreak(nextStreak);
         setBestStreak((b) => Math.max(b, nextStreak));
         setRoundsWon((w) => w + 1);
+        setBonusFlashVariant('win');
         if (nextStreak >= 2) {
           setTimeLeft((t) => t + 2);
           setBonusFlash(`+${res.pointsAwarded || 0} pts · +2s streak bonus`);
@@ -315,8 +329,10 @@ export function BlitzPage() {
         setStreak(nextStreak);
         if (shieldSaved) {
           trackEvent('powerup_used', { type: 'shield', mode: 'blitz', preserved_streak: streak });
+          setBonusFlashVariant('win');
           setBonusFlash('Shield saved streak — keep moving…');
         } else {
+          setBonusFlashVariant('loss');
           setBonusFlash('Missed — keep moving…');
         }
         await dealNextRound(nextStreak);
@@ -324,11 +340,14 @@ export function BlitzPage() {
     } catch (err) {
       if (isForbiddenRoundError(err)) {
         prefetchedRef.current = null;
+        setBonusFlashVariant('loss');
         setBonusFlash('Session refreshed — starting a fresh round.');
         await dealNextRound(streak);
       } else if (err?.code === 'TOO_FAST' || err?.status === 422) {
+        setBonusFlashVariant('loss');
         setBonusFlash('Hold on — too fast. Try again.');
       } else {
+        setBonusFlashVariant('loss');
         setBonusFlash(err?.message || 'Unable to submit guess.');
       }
     } finally {
@@ -417,7 +436,7 @@ export function BlitzPage() {
           </div>
         </div>
 
-        {phase === 'idle' && (
+        {(phase === 'idle' || (phase === 'playing' && !round)) && (
           <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-6 sm:p-8 text-center space-y-4">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-paper-surface dark:bg-graphite-surface border border-paper-border dark:border-graphite-border">
               <Zap className="h-6 w-6 text-amber-500" aria-hidden="true" />
@@ -428,12 +447,13 @@ export function BlitzPage() {
             </p>
             <button
               type="button"
+              disabled={starting}
               onClick={startBlitz}
               data-testid="start-blitz-btn"
-              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-paper-ink dark:bg-graphite-ink px-6 py-3 text-sm font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90"
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-paper-ink dark:bg-graphite-ink px-6 py-3 text-sm font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 disabled:opacity-60"
             >
               <Play className="h-4 w-4" aria-hidden="true" />
-              <span>Start 60s Blitz</span>
+              <span>{starting ? 'Starting 60s Blitz…' : 'Start 60s Blitz'}</span>
               <kbd className="hidden sm:inline-block rounded border border-current/25 px-1.5 py-0.5 font-mono text-[10px] leading-none">
                 N
               </kbd>
@@ -478,8 +498,9 @@ export function BlitzPage() {
               </div>
               {bonusFlash && (
                 <span
+                  data-testid="blitz-bonus-flash"
                   className={`font-mono font-semibold ${
-                    outcome === 'loss' ? 'ct-drop-down text-pigment-red' : 'text-pigment-green'
+                    bonusFlashVariant === 'loss' ? 'ct-drop-down text-pigment-red' : 'text-pigment-green'
                   }`}
                   role="status"
                 >
@@ -636,8 +657,9 @@ export function BlitzPage() {
         bottomBar={
           bonusFlash ? (
             <div
+              data-testid="blitz-bonus-flash"
               className={`text-center font-mono text-xs font-semibold ${
-                outcome === 'loss' ? 'ct-drop-down text-pigment-red' : 'text-pigment-green'
+                bonusFlashVariant === 'loss' ? 'ct-drop-down text-pigment-red' : 'text-pigment-green'
               }`}
               role="status"
             >

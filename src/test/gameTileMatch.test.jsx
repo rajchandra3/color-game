@@ -152,11 +152,23 @@ describe('GameTileMatchPage', () => {
 
     fireEvent.click(screen.getByTestId('tile-match-mode-relaxed'));
     expect(screen.getAllByTestId(/^tile-match-card-/)).toHaveLength(12);
+    expect(screen.getByTestId('tile-match-card-0').className).toContain('aspect-[5/4]');
     expect(screen.getByTestId('tile-match-pairs')).toHaveTextContent('0 / 6');
 
     fireEvent.click(screen.getByTestId('tile-match-mode-flow'));
     expect(screen.getAllByTestId(/^tile-match-card-/)).toHaveLength(24);
     expect(screen.getByTestId('tile-match-pairs')).toHaveTextContent('0 / 12');
+
+    // Clicking a 6x4 card after mode switch enters fullscreen cleanly
+    fireEvent.click(screen.getByTestId('tile-match-card-0'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+
+    // Switching mode after prior Exit re-arms auto-fullscreen so next tap enters fullscreen
+    fireEvent.click(screen.getByTestId('tile-match-mode-standard'));
+    fireEvent.click(screen.getByTestId('tile-match-card-0'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
 
     // Cross-game links include new v3.1.0 games and trackUsageAction
     const blockFitLink = screen.getByRole('link', { name: 'Block Fit' });
@@ -193,7 +205,8 @@ describe('GameTileMatchPage', () => {
     expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Pairs');
     expect(screen.getByTestId('arena-music-btn')).toBeInTheDocument();
     expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('tile-match-peek-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('tile-match-peek-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('tile-match-restart-btn')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('tile-match-card-0')); // duplicate click ignored
     fireEvent.click(screen.getByTestId('tile-match-card-1'));
 

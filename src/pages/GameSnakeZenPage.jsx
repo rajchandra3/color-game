@@ -758,14 +758,14 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                 data-testid="snake-dpad-controls"
                 className={`flex flex-col items-center gap-2 pt-1 ${isFullscreen ? 'md:hidden' : ''}`}
               >
-                <div className="grid grid-cols-3 gap-1.5 w-[156px]">
+                <div className="grid grid-cols-3 gap-2 w-full max-w-[180px]">
                   <div />
                   <button
                     type="button"
                     onClick={() => handleDirectionInput('up')}
                     data-testid="snake-dpad-up"
                     aria-label="Steer snake up"
-                    className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
+                    className="inline-flex h-12 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
                   >
                     <ArrowUp className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -775,7 +775,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                     onClick={() => handleDirectionInput('left')}
                     data-testid="snake-dpad-left"
                     aria-label="Steer snake left"
-                    className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
+                    className="inline-flex h-12 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
                   >
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -784,7 +784,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                     onClick={() => handleDirectionInput('down')}
                     data-testid="snake-dpad-down"
                     aria-label="Steer snake down"
-                    className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
+                    className="inline-flex h-12 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
                   >
                     <ArrowDown className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -793,7 +793,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                     onClick={() => handleDirectionInput('right')}
                     data-testid="snake-dpad-right"
                     aria-label="Steer snake right"
-                    className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
+                    className="inline-flex h-12 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink active:scale-95"
                   >
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </button>

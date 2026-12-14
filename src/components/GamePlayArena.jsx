@@ -62,6 +62,12 @@ export function GamePlayArena({
     htmlStyle.overscrollBehavior = 'none';
     bodyStyle.overscrollBehavior = 'none';
 
+    try {
+      window.scrollTo?.(0, 0);
+    } catch {
+      // Ignore jsdom scrollTo limitations
+    }
+
     const stageEl = stageRef.current;
     const preventStageScroll = (e) => {
       if (e.cancelable) {
@@ -126,25 +132,28 @@ export function GamePlayArena({
           data-testid="arena-fullscreen-header"
           className="shrink-0 h-11 px-3 sm:px-5 flex items-center justify-between gap-2 flex-nowrap border-b border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface"
         >
-          <div className="flex items-center gap-2 min-w-0 flex-nowrap">
+          <div className="flex items-center gap-2 min-w-0 flex-nowrap overflow-hidden">
             {title && (
               <h2 className="hidden sm:inline font-display text-sm font-medium text-paper-ink dark:text-graphite-ink truncate">
                 {title}
               </h2>
             )}
             {visibleMetrics.length > 0 && (
-              <div className="flex items-center gap-1.5 flex-nowrap shrink-0">
+              <div
+                data-testid="arena-metrics"
+                className="min-w-0 flex items-center gap-1.5 flex-nowrap overflow-hidden"
+              >
                 {visibleMetrics.map((m, idx) => (
                   <span
                     key={`${m.label}-${idx}`}
-                    className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-0.5 font-mono text-[11px] sm:text-xs tabular-nums ${
+                    className={`inline-flex items-center gap-1 min-w-0 whitespace-nowrap rounded-lg border px-2 py-0.5 font-mono text-[11px] sm:text-xs tabular-nums ${
                       m.accent
                         ? 'border-emerald-600/40 bg-emerald-600/10 text-emerald-800 dark:border-emerald-400/40 dark:text-emerald-300'
                         : 'border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-ink dark:text-graphite-ink'
                     }`}
                   >
-                    <span className="text-paper-muted dark:text-graphite-muted">{m.label}</span>
-                    <span className="font-medium">{m.value}</span>
+                    <span className="text-paper-muted dark:text-graphite-muted truncate">{m.label}</span>
+                    <span className="font-medium shrink-0">{m.value}</span>
                   </span>
                 ))}
               </div>

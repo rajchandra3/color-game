@@ -213,12 +213,15 @@ describe('GameReactionTapPage', () => {
 
     render(<GameReactionTapPage />);
 
-    // Switch to Pulse Ring tab
+    // Switch to Pulse Ring tab (even after previously exiting Reflex fullscreen)
+    expect(screen.getByRole('tab', { name: /Green Light Reflex/i })).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('mode-tab-pulse'));
     expect(screen.getByTestId('pulse-ring-svg')).toBeInTheDocument();
 
-    // Start Pulse Ring
+    // Start Pulse Ring -> auto-enters fullscreen with larger target ring SVG
     fireEvent.click(screen.getByTestId('pulse-tap-pad'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('pulse-ring-svg')).toHaveClass('h-64', 'w-64');
     expect(screen.getByTestId('pulse-tap-pad')).toHaveAttribute('data-phase', 'playing');
     const pulseHeader = screen.getByTestId('arena-fullscreen-header');
     expect(pulseHeader).toHaveTextContent('Score');

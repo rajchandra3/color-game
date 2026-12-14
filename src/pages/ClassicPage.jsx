@@ -808,7 +808,15 @@ export function ClassicPage() {
             className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink disabled:opacity-45 disabled:cursor-not-allowed hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
           >
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{hintUsed ? '50/50 Used' : '50/50 Hint (H)'}</span>
+            <span>
+              {hintUsed ? (
+                '50/50 Used'
+              ) : (
+                <>
+                  50/50 Hint <span className="hidden sm:inline">(H)</span>
+                </>
+              )}
+            </span>
           </button>
 
           {!hintUsed && (vault.hints || 0) > 0 && (
@@ -1110,7 +1118,7 @@ export function ClassicPage() {
             }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-paper-border dark:border-graphite-border">
-              <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-paper-muted dark:text-graphite-muted">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs font-medium text-paper-muted dark:text-graphite-muted">
                 <button
                   type="button"
                   onClick={() => {
@@ -1125,7 +1133,7 @@ export function ClassicPage() {
                   aria-label={`Difficulty ${
                     difficulty === 'flow' ? 'Flow' : DIFFICULTIES[difficulty]?.label || difficulty
                   }. Tap to cycle difficulty`}
-                  className="sm:hidden inline-flex items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-semibold text-paper-ink dark:text-graphite-ink"
+                  className="sm:hidden inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-semibold text-paper-ink dark:text-graphite-ink"
                 >
                   <span>
                     {difficulty === 'flow' ? 'Flow' : DIFFICULTIES[difficulty]?.label || 'Easy'} (
@@ -1153,6 +1161,26 @@ export function ClassicPage() {
                     Loading…
                   </span>
                 )}
+              </div>
+              <div className="sm:hidden flex items-center gap-1.5 ml-auto">
+                <button
+                  type="button"
+                  onClick={handleToggleViewMode}
+                  data-testid="mobile-view-mode-toggle"
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-1 text-xs font-medium text-paper-ink dark:text-graphite-ink"
+                >
+                  {viewMode === '3d' ? <Layers className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  <span>{viewMode === '3d' ? '2D' : '3D'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleToggleFocus}
+                  data-testid="mobile-focus-btn"
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-paper-ink dark:bg-graphite-ink px-2.5 py-1 text-xs font-semibold text-paper-card dark:text-graphite-bg"
+                >
+                  <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Focus</span>
+                </button>
               </div>
               {statusNotice && (
                 <span className="text-xs font-medium text-amber-600 dark:text-amber-400" role="status">

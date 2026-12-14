@@ -41,6 +41,27 @@ export function computeCameraTilt(playerX = 0, lane = 0) {
   };
 }
 
+export function computePortraitCameraSpec(aspect = 1) {
+  const safeAspect = Number(aspect) > 0 ? Number(aspect) : 1;
+  if (safeAspect >= 0.75) {
+    return {
+      fov: 48,
+      cameraY: 4.4,
+      cameraZ: 7.2,
+      lookAtY: 0.9,
+      lookAtZ: -12,
+    };
+  }
+  const t = Math.min(1, Math.max(0, (0.75 - safeAspect) / 0.28));
+  return {
+    fov: Math.round((48 + t * 18) * 10) / 10,
+    cameraY: Math.round((4.4 + t * 0.75) * 100) / 100,
+    cameraZ: Math.round((7.2 + t * 1.75) * 100) / 100,
+    lookAtY: Math.round((0.9 - t * 0.55) * 100) / 100,
+    lookAtZ: Math.round((-12 - t * 2.2) * 10) / 10,
+  };
+}
+
 export class CubeRunner3DScene {
   constructor(container, { isDark = false } = {}) {
     this.container = container;
@@ -58,11 +79,12 @@ export class CubeRunner3DScene {
 
     const width = Math.max(container.clientWidth || 640, 280);
     const height = Math.max(container.clientHeight || 380, 240);
+    this._camSpec = computePortraitCameraSpec(width / height);
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 110);
-    this.camera.position.set(0, 4.4, 7.2);
-    this.camera.lookAt(0, 0.9, -12);
+    this.camera = new THREE.PerspectiveCamera(this._camSpec.fov, width / height, 0.1, 110);
+    this.camera.position.set(0, this._camSpec.cameraY, this._camSpec.cameraZ);
+    this.camera.lookAt(0, this._camSpec.lookAtY, this._camSpec.lookAtZ);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -248,8 +270,9 @@ export class CubeRunner3DScene {
     }
 
     const camTilt = computeCameraTilt(state.playerX, state.lane);
-    this.camera.position.x = camTilt.cameraX;
-    this.camera.lookAt(camTilt.cameraX * 0.5, 0.9, -12);
+    const camSpec = this._camSpec || computePortraitCameraSpec(this.camera.aspect);
+    this.camera.position.set(camTilt.cameraX, camSpec.cameraY, camSpec.cameraZ);
+    this.camera.lookAt(camTilt.cameraX * 0.5, camSpec.lookAtY, camSpec.lookAtZ);
     this.camera.rotation.z = camTilt.rollZ;
 
     // Scroll lane dividers
@@ -310,8 +333,15 @@ export class CubeRunner3DScene {
       if (!this.container || this.disposed) return;
       const w = Math.max(this.container.clientWidth || 640, 280);
       const h = Math.max(this.container.clientHeight || 380, 240);
-      this.camera.aspect = w / h;
+      const aspect = w / h;
+      this._camSpec = computePortraitCameraSpec(aspect);
+      this.camera.fov = this._camSpec.fov;
+      this.camera.aspect = aspect;
       this.camera.updateProjectionMatrix();
+      if (!this.latestState) {
+        this.camera.position.set(0, this._camSpec.cameraY, this._camSpec.cameraZ);
+        this.camera.lookAt(0, this._camSpec.lookAtY, this._camSpec.lookAtZ);
+      }
       this.renderer.setSize(w, h);
     };
 

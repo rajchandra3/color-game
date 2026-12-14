@@ -57,14 +57,14 @@ export function Board2DLite({
 
   return (
     <div
-      className={`space-y-4 ${stageOutcomeClass}`}
+      className={`space-y-2.5 sm:space-y-4 ${stageOutcomeClass}`}
       data-testid="board-2d-lite"
       data-outcome={effectiveOutcome}
       data-skin={activeSkin}
     >
       {/* 2D Chromatic Orbs + Central Mystery Diamond (Zero Jargon) */}
       <div
-        className="rounded-2xl border border-paper-border dark:border-graphite-border bg-[#f7f7f7] dark:bg-[#161616] p-3 sm:p-4 space-y-3"
+        className="rounded-2xl border border-paper-border dark:border-graphite-border bg-[#f7f7f7] dark:bg-[#161616] p-2.5 sm:p-4 space-y-2 sm:space-y-3"
         aria-label="RGB target mixture"
       >
         <div className="grid grid-cols-3 gap-2 sm:gap-4 items-center">
@@ -82,8 +82,8 @@ export function Board2DLite({
                   : Math.round(185 + pct * 0.7);
             const glowColor = style.rgb(Math.min(255, floorByte));
             return (
-              <div key={ch.channel} className="flex flex-col items-center gap-2">
-                <div className="flex h-14 items-center justify-center" aria-hidden="true">
+              <div key={ch.channel} className="flex flex-col items-center gap-1.5 sm:gap-2">
+                <div className="flex h-11 sm:h-14 items-center justify-center" aria-hidden="true">
                   <div
                     data-testid={`clue-orb-${ch.channel}`}
                     className="rounded-full transition-all duration-300 border border-white/30"
@@ -135,7 +135,7 @@ export function Board2DLite({
       </div>
 
       {/* Tactile 2D Color Swatch Grid */}
-      <div className={`grid ${gridCols} gap-3 sm:gap-4`} role="group" aria-label="Color tile choices">
+      <div className={`grid ${gridCols} gap-2 sm:gap-4`} role="group" aria-label="Color tile choices">
         {tiles.map((tile, idx) => {
           const isEliminated = eliminatedIds.includes(tile.id);
           const miss = revealedMisses[tile.id];
@@ -174,10 +174,16 @@ export function Board2DLite({
               data-testid={`tile-card-${idx + 1}`}
               data-pressed={isPressed ? 'true' : 'false'}
               aria-label={`Tile ${idx + 1}${isWinner ? ' (Winner)' : isAnswerReveal ? ' (Answer)' : miss ? ' (Wrong guess)' : isEliminated ? ' (Eliminated)' : ''}`}
-              className={`ct-card-flip group relative flex min-h-[48px] flex-col rounded-2xl border p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${cardStateClass}`}
+              className={`ct-card-flip group relative flex ${
+                tiles.length === 6 ? 'min-h-[82px] sm:min-h-[124px]' : 'min-h-[48px]'
+              } flex-col rounded-2xl border p-1.5 sm:p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${cardStateClass}`}
             >
               {miss ? (
-                <div className="flex h-24 sm:h-28 w-full flex-col items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-2 text-center gap-1.5">
+                <div
+                  className={`flex ${
+                    tiles.length === 6 ? 'h-14 sm:h-24' : 'h-24 sm:h-28'
+                  } w-full flex-col items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-1.5 sm:p-2 text-center gap-1`}
+                >
                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-pigment-red">
                     <X className="h-3.5 w-3.5" aria-hidden="true" /> Not this one
                   </span>
@@ -198,7 +204,9 @@ export function Board2DLite({
                 </div>
               ) : (
                 <div
-                  className="relative h-24 sm:h-28 w-full rounded-xl border border-black/10"
+                  className={`relative ${
+                    tiles.length === 6 ? 'h-12 sm:h-24' : 'h-24 sm:h-28'
+                  } w-full rounded-xl border border-black/10`}
                   style={{ backgroundColor: exactBg }}
                 >
                   {isWinner && (
@@ -219,12 +227,12 @@ export function Board2DLite({
                 </div>
               )}
 
-              <div className="mt-2 flex items-center justify-between px-1">
+              <div className="mt-1.5 sm:mt-2 flex items-center justify-between px-1">
                 <span className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
                   Tile {idx + 1}
                 </span>
                 <kbd
-                  className={`inline-flex items-center justify-center min-w-[20px] rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums leading-none transition-colors ${
+                  className={`hidden sm:inline-flex items-center justify-center min-w-[20px] rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums leading-none transition-colors ${
                     isPressed
                       ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg border-transparent'
                       : 'border-paper-border dark:border-graphite-border text-paper-muted dark:text-graphite-muted'

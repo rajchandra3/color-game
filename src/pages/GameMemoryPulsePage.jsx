@@ -659,6 +659,26 @@ export function GameMemoryPulsePage() {
             }`}
           >
             <CelebrationBurst trigger={burstTick} variant={burstVariant} />
+            {isFullscreen && phase !== 'gameover' && (
+              <div className="mb-3 flex justify-center">
+                <span
+                  data-testid="memory-turn-pill"
+                  className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1 text-xs font-medium ${
+                    phase === 'input'
+                      ? 'border-emerald-600/40 bg-emerald-600/10 text-emerald-800 dark:border-emerald-400/40 dark:text-emerald-300'
+                      : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink'
+                  }`}
+                >
+                  {phase === 'showing'
+                    ? level > 1
+                      ? `Nice — Level ${level} · Watch ${sequence.length} notes`
+                      : `Listen closely · ${sequence.length} ${sequence.length === 1 ? 'note' : 'notes'}`
+                    : phase === 'input'
+                      ? `Your turn · ${inputIndex} / ${sequence.length}`
+                      : 'Tap Start Pulse to begin'}
+                </span>
+              </div>
+            )}
             <div
               data-testid="pulse-pad-grid"
               className={`grid grid-cols-3 gap-2.5 sm:gap-3 rounded-2xl p-1.5 transition-shadow ${
@@ -700,7 +720,7 @@ export function GameMemoryPulsePage() {
                         style={isLit ? undefined : { backgroundColor: pad.hex }}
                         aria-hidden="true"
                       />
-                      <kbd className="rounded border border-current/20 px-1.5 py-0.5 font-mono text-[10px] opacity-75">
+                      <kbd className="hidden sm:inline-flex rounded border border-current/20 px-1.5 py-0.5 font-mono text-[10px] opacity-75">
                         {pad.keyHint}
                       </kbd>
                     </div>

@@ -32,6 +32,30 @@ export function computeShadowMapSize(viewportWidth = 1024) {
   return Number(viewportWidth) < 768 ? 512 : 1024;
 }
 
+const BASE_PORTRAIT_FOV_DEG = 44;
+const BASE_LANDSCAPE_FOV_DEG = 38;
+const MAX_PORTRAIT_FOV_DEG = 74;
+
+export function computeMarbleCameraFraming(aspect = 1) {
+  const safeAspect = Math.max(0.4, Math.min(2.5, Number(aspect) || 1));
+  if (safeAspect < 1.0) {
+    const halfFovRad = (BASE_PORTRAIT_FOV_DEG * Math.PI) / 360;
+    const clampedAspect = Math.max(safeAspect, 0.52);
+    const compensatedRad = 2 * Math.atan(Math.tan(halfFovRad) / clampedAspect);
+    const fov = Math.min(MAX_PORTRAIT_FOV_DEG, (compensatedRad * 180) / Math.PI);
+    return {
+      fov,
+      position: [0, 15.6, 10.4],
+      lookAt: [0, 0, 0.25],
+    };
+  }
+  return {
+    fov: BASE_LANDSCAPE_FOV_DEG,
+    position: [0, 11.8, 8.4],
+    lookAt: [0, 0, 0.25],
+  };
+}
+
 export function clampTiltAngle(tilt = 0, maxRad = 0.14) {
   const safe = Math.max(-1, Math.min(1, Number(tilt) || 0));
   return safe * maxRad;
@@ -125,15 +149,11 @@ export class MarbleTilt3DScene {
 
   _applyCameraForAspect(aspect) {
     if (!this.camera) return;
+    const { fov, position, lookAt } = computeMarbleCameraFraming(aspect);
     this.camera.aspect = aspect;
-    if (aspect < 1.0) {
-      this.camera.fov = 44;
-      this.camera.position.set(0, 13.8, 9.8);
-    } else {
-      this.camera.fov = 38;
-      this.camera.position.set(0, 11.8, 8.4);
-    }
-    this.camera.lookAt(0, 0, 0.25);
+    this.camera.fov = fov;
+    this.camera.position.set(position[0], position[1], position[2]);
+    this.camera.lookAt(lookAt[0], lookAt[1], lookAt[2]);
     this.camera.updateProjectionMatrix();
   }
 

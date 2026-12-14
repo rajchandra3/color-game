@@ -131,6 +131,8 @@ describe('GameMemoryPulsePage interactive flows', () => {
     fireEvent.click(musicBtn);
     expect(musicBtn).toHaveAttribute('aria-pressed', initialPressed);
 
+    expect(screen.getByTestId('memory-turn-pill')).toHaveTextContent('Listen closely · 1 note');
+    expect(screen.getByTestId('pulse-pad-0').querySelector('kbd')).toHaveClass('hidden', 'sm:inline-flex');
     fireEvent.click(screen.getByTestId('arena-exit-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     fireEvent.click(screen.getByTestId('memory-fullscreen-btn'));
@@ -146,6 +148,7 @@ describe('GameMemoryPulsePage interactive flows', () => {
       vi.advanceTimersByTime(900);
     });
     expect(screen.getByTestId('pulse-status-text')).toHaveTextContent('Your turn');
+    expect(screen.getByTestId('memory-turn-pill')).toHaveTextContent('Your turn · 0 / 1');
     expect(screen.getByTestId('pulse-peek-btn')).toBeInTheDocument();
 
     // Tap pad 2 via keyboard '3' -> completes Level 1, shows LEVEL UP! +150 & syncs mid-run best
@@ -155,6 +158,7 @@ describe('GameMemoryPulsePage interactive flows', () => {
     expect(screen.getByTestId('pulse-level-badge')).toHaveTextContent('2');
     expect(screen.getByTestId('pulse-best-badge')).toHaveTextContent('1');
     expect(screen.getByTestId('pulse-levelup-burst')).toHaveTextContent('Level up +150');
+    expect(screen.getByTestId('memory-turn-pill')).toHaveTextContent('Nice — Level 2');
     expect(recordSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         gameId: 'memory-pulse',

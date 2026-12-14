@@ -243,10 +243,11 @@ export function FocusArenaOverlay({
               )}
             </button>
 
-            {canHint && !hintUsed && (
+            {canHint && !hintUsed && !bottomBar && (
               <button
                 type="button"
                 onClick={onHint}
+                data-testid="focus-header-hint-btn"
                 aria-label="Use 50/50 Hint"
                 className="whitespace-nowrap shrink-0 inline-flex h-7 sm:h-8 items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 text-xs font-semibold"
               >
@@ -379,10 +380,16 @@ export function FocusArenaOverlay({
 
       {/* Full-bleed responsive stage */}
       <main className="flex-1 min-h-0 flex flex-col p-3 sm:p-5 overflow-y-auto overscroll-none">
-        <div className="mx-auto flex w-full max-w-[1100px] flex-1 min-h-0 flex-col justify-between gap-3 touch-none">
-          {children}
+        <div
+          data-testid="focus-stage-container"
+          className="mx-auto flex w-full max-w-[1100px] min-h-full flex-col justify-between gap-3 touch-pan-y"
+        >
+          <div className="w-full shrink-0">{children}</div>
           {bottomBar && (
-            <div className="shrink-0 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-4 py-3">
+            <div
+              data-testid="focus-bottom-bar"
+              className="shrink-0 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-4 py-3"
+            >
               {bottomBar}
             </div>
           )}

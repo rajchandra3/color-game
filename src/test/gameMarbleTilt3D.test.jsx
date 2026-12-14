@@ -13,6 +13,7 @@ import {
 import {
   MarbleTilt3DScene,
   clampTiltAngle,
+  computeMarbleCameraFraming,
   computeShadowMapSize,
   getBoardThemePalette,
 } from '../scene/MarbleTilt3DScene.js';
@@ -225,6 +226,21 @@ describe('MarbleTilt3DScene helpers', () => {
     expect(clampTiltAngle(2)).toBeCloseTo(0.14, 4);
     expect(clampTiltAngle(-2)).toBeCloseTo(-0.14, 4);
     expect(clampTiltAngle(0)).toBe(0);
+
+    const landscape = computeMarbleCameraFraming(1.4);
+    expect(landscape.fov).toBe(38);
+    expect(landscape.position).toEqual([0, 11.8, 8.4]);
+
+    const portrait667 = computeMarbleCameraFraming(357 / 495);
+    expect(portrait667.fov).toBeGreaterThan(55);
+    expect(portrait667.position).toEqual([0, 15.6, 10.4]);
+
+    const portrait844 = computeMarbleCameraFraming(372 / 672);
+    expect(portrait844.fov).toBeGreaterThan(70);
+    expect(portrait844.fov).toBeLessThanOrEqual(74);
+
+    const ultraTall = computeMarbleCameraFraming(0.4);
+    expect(ultraTall.fov).toBe(74);
   });
 
   it('constructs, updates theme/level/state, and disposes cleanly with mocked rendererFactory', () => {
@@ -246,12 +262,18 @@ describe('MarbleTilt3DScene helpers', () => {
     });
 
     const container = document.createElement('div');
-    Object.defineProperty(container, 'clientWidth', { value: 500 });
-    Object.defineProperty(container, 'clientHeight', { value: 380 });
+    Object.defineProperty(container, 'clientWidth', { value: 500, configurable: true });
+    Object.defineProperty(container, 'clientHeight', { value: 380, configurable: true });
 
     const scene = new MarbleTilt3DScene(container, { isDark: false, levelIndex: 0, rendererFactory });
     expect(setPixelRatio).toHaveBeenCalledWith(Math.min(window.devicePixelRatio || 1, 2));
     expect(container.querySelector('[data-testid="marble-webgl-canvas"]')).toBe(fakeCanvas);
+    expect(scene.camera.fov).toBe(38);
+
+    Object.defineProperty(container, 'clientWidth', { value: 372, configurable: true });
+    Object.defineProperty(container, 'clientHeight', { value: 672, configurable: true });
+    scene._onResize();
+    expect(scene.camera.fov).toBeGreaterThan(70);
 
     scene.setTheme(true);
     scene.setLevel(getMarbleLevel(2));
@@ -319,6 +341,9 @@ describe('GameMarbleTilt3DPage', () => {
     expect(screen.getByTestId('arena-music-btn')).toBeInTheDocument();
     expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('marble-restart-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('marble-arena-restart-btn')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('marble-arena-restart-btn'));
+    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('3 / 6');
     fireEvent.click(screen.getByTestId('arena-music-btn'));
 
     // Exit via Escape -> stays exited on subsequent tilt within same board, re-enters via Full screen btn

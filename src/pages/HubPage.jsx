@@ -475,7 +475,7 @@ export function HubPage({ onLaunchGame } = {}) {
                       setActiveCategory(cat.key);
                       trackUsageAction('hub_category_filtered', { category: cat.key });
                     }}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                    className={`inline-flex min-h-[36px] items-center rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                       active
                         ? 'bg-[var(--accent-primary)] text-[var(--accent-ink)]'
                         : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
@@ -563,7 +563,7 @@ export function HubPage({ onLaunchGame } = {}) {
                             onClick={() =>
                               handleLaunchGame(game, `card_quick_${ql.label.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`)
                             }
-                            className="inline-flex min-h-[30px] items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] font-medium text-[var(--ink-primary)] hover:border-[var(--ink-muted)]/50 transition-colors"
+                            className="inline-flex min-h-[36px] items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink-primary)] hover:border-[var(--ink-muted)]/50 transition-colors"
                           >
                             {ql.label}
                           </a>

@@ -490,6 +490,7 @@ describe('GameSnakeZenPage interactive flows', () => {
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
     expect(stage).toHaveClass('sb-play-surface', 'touch-none', 'overscroll-none');
     expect(screen.getByTestId('snake-dpad-controls')).not.toHaveClass('md:hidden');
+    expect(screen.getByTestId('snake-dpad-up')).toHaveClass('h-12');
 
     // D-pad input from ready auto-starts AND auto-enters fullscreen
     fireEvent.click(screen.getByTestId('snake-dpad-up'));

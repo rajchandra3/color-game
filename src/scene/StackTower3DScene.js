@@ -25,16 +25,41 @@ export function getShadowMapSize(viewportWidth = 1024) {
   return Number(viewportWidth) < 768 ? 512 : 1024;
 }
 
-export function computeTowerCameraTarget(floor = 0, slabHeight = 0.42) {
+export function computeTowerCameraFraming(aspect = 1, baseFov = 34) {
+  const safeAspect = Math.max(0.38, Number(aspect) || 1);
+  const safeBaseFov = Math.max(20, Number(baseFov) || 34);
+  if (safeAspect >= 1.25) {
+    const halfTan = safeAspect * Math.tan((safeBaseFov * Math.PI) / 360);
+    return {
+      fov: safeBaseFov,
+      distanceScale: 1,
+      halfWidthAtTarget: Number((9.87 * halfTan).toFixed(2)),
+    };
+  }
+
+  const rawFov = (2 * Math.atan(0.32 / safeAspect) * 180) / Math.PI;
+  const fov = Math.min(54, Math.max(safeBaseFov, rawFov));
+  const halfTan = safeAspect * Math.tan((fov * Math.PI) / 360);
+  const distanceScale = Math.min(2.1, Math.max(1, 0.46 / Math.max(halfTan, 0.12)));
+
+  return {
+    fov: Number(fov.toFixed(2)),
+    distanceScale: Number(distanceScale.toFixed(3)),
+    halfWidthAtTarget: Number((9.87 * halfTan * distanceScale).toFixed(2)),
+  };
+}
+
+export function computeTowerCameraTarget(floor = 0, slabHeight = 0.42, distanceScale = 1) {
   const safeFloor = Math.max(0, Number(floor) || 0);
   const safeH = Math.max(0.1, Number(slabHeight) || 0.42);
+  const safeScale = Math.max(1, Number(distanceScale) || 1);
   const targetY = Math.max(0.6, safeFloor * safeH + 0.45);
   return {
     targetY,
     cameraPos: {
-      x: 6.1,
-      y: targetY + 4.8,
-      z: 6.1,
+      x: 6.1 * safeScale,
+      y: targetY + 4.8 * safeScale,
+      z: 6.1 * safeScale,
     },
   };
 }
@@ -59,10 +84,12 @@ export class StackTower3DScene {
 
     const width = Math.max(container?.clientWidth || 560, 280);
     const height = Math.max(container?.clientHeight || 380, 240);
+    const framing = computeTowerCameraFraming(width / height, 34);
+    this.distanceScale = framing.distanceScale;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 120);
-    const camInit = computeTowerCameraTarget(0, 0.42);
+    this.camera = new THREE.PerspectiveCamera(framing.fov, width / height, 0.1, 140);
+    const camInit = computeTowerCameraTarget(0, 0.42, this.distanceScale);
     this.camera.position.set(camInit.cameraPos.x, camInit.cameraPos.y, camInit.cameraPos.z);
     this.camera.lookAt(0, camInit.targetY, 0);
 
@@ -141,9 +168,10 @@ export class StackTower3DScene {
   setTheme(isDark) {
     this.isDark = Boolean(isDark);
     const colors = getStackSceneThemeColors(this.isDark);
+    const fogScale = this.distanceScale || 1;
     if (this.scene) {
       this.scene.background = new THREE.Color(colors.bgHex);
-      this.scene.fog = new THREE.Fog(colors.bgHex, 14, 34);
+      this.scene.fog = new THREE.Fog(colors.bgHex, 14 * fogScale, 36 * fogScale);
     }
     if (this.floorMat) {
       this.floorMat.opacity = colors.floorOpacity;
@@ -283,8 +311,15 @@ export class StackTower3DScene {
       if (this.disposed || !this.container) return;
       const w = Math.max(this.container.clientWidth || 560, 280);
       const h = Math.max(this.container.clientHeight || 380, 240);
+      const framing = computeTowerCameraFraming(w / h, 34);
+      this.distanceScale = framing.distanceScale;
+      this.camera.fov = framing.fov;
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
+      if (this.scene?.fog) {
+        this.scene.fog.near = 14 * framing.distanceScale;
+        this.scene.fog.far = 36 * framing.distanceScale;
+      }
       this.renderer.setSize(w, h);
     };
 
@@ -337,7 +372,8 @@ export class StackTower3DScene {
 
   _stepEffects(dt) {
     this.currentCameraTargetY += (this.targetCameraY - this.currentCameraTargetY) * Math.min(1, dt * 6);
-    this.camera.position.set(6.1, this.currentCameraTargetY + 4.8, 6.1);
+    const scale = this.distanceScale || 1;
+    this.camera.position.set(6.1 * scale, this.currentCameraTargetY + 4.8 * scale, 6.1 * scale);
     this.camera.lookAt(0, this.currentCameraTargetY, 0);
     if (this.keyLight) {
       this.keyLight.position.set(6, this.currentCameraTargetY + 14, 8);

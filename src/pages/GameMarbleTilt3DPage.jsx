@@ -545,16 +545,16 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
             </div>
           </div>
 
-          {/* HUD Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
+          {/* HUD Strip (4 balanced tiles) */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
               <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">Level</div>
               <div data-testid="marble-level-hud" className="font-mono text-sm font-medium tabular-nums">
                 {level.id} / {MARBLE_LEVELS.length}
               </div>
             </div>
 
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
+            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
               <div className="flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
                 <Star className="h-3 w-3 text-amber-500" aria-hidden="true" />
                 <span>Stars</span>
@@ -564,7 +564,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
               </div>
             </div>
 
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
+            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
               <div className="flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
                 <Timer className="h-3 w-3" aria-hidden="true" />
                 <span>Time</span>
@@ -574,23 +574,47 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
               </div>
             </div>
 
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
+            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
               <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">Score</div>
               <div data-testid="marble-score-hud" className="font-mono text-sm font-medium tabular-nums">
                 {simSnapshot.score}
               </div>
             </div>
+          </div>
 
-            <div className="col-span-2 sm:col-span-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
-              <div className="flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                <Trophy className="h-3 w-3 text-amber-500" aria-hidden="true" />
-                <span>Best</span>
+          {/* Inline Action Toolbar Above Stage */}
+          {!isFullscreen && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="marble-fullscreen-btn"
+                  onClick={enterFullscreen}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+                >
+                  <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Full screen</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="marble-restart-btn"
+                  onClick={handleRestartLevel}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Restart board</span>
+                </button>
               </div>
-              <div data-testid="marble-best-hud" className="font-mono text-sm font-medium tabular-nums">
-                {bestScore > 0 ? `${bestScore} pts` : '—'}
+
+              <div
+                data-testid="marble-best-hud"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-paper-ink dark:text-graphite-ink"
+              >
+                <Trophy className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                <span>Best {bestScore > 0 ? `${bestScore} pts` : '—'}</span>
               </div>
             </div>
-          </div>
+          )}
 
           {/* 3D Tabletop Stage + Directional Tilt Pad inside GamePlayArena */}
           <GamePlayArena
@@ -607,14 +631,14 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
             stageClassName={isFullscreen ? 'flex-col' : ''}
             controls={
               <div
-                className={`flex flex-wrap items-center justify-between gap-4 ${
-                  isFullscreen ? 'mx-auto w-full max-w-[1100px] md:hidden' : 'pt-1'
+                className={`flex flex-col items-center gap-2 ${
+                  isFullscreen ? 'mx-auto w-full max-w-[440px] md:hidden' : 'pt-1'
                 }`}
               >
                 <div
                   className={`${
                     isFullscreen ? 'md:hidden ' : ''
-                  }sb-play-surface touch-none overscroll-none grid grid-cols-3 gap-1.5 w-[156px]`}
+                  }sb-play-surface touch-none overscroll-none mx-auto grid grid-cols-3 gap-2 w-[172px]`}
                   role="group"
                   aria-label="Directional board tilt controls"
                 >
@@ -627,7 +651,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                     onPointerUp={clearPadTilt}
                     onPointerLeave={clearPadTilt}
                     onClick={() => nudgeTilt(0, -1)}
-                    className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
+                    className="inline-flex h-12 min-w-[52px] items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
                   >
                     <ArrowUp className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -641,7 +665,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                     onPointerUp={clearPadTilt}
                     onPointerLeave={clearPadTilt}
                     onClick={() => nudgeTilt(-1, 0)}
-                    className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
+                    className="inline-flex h-12 min-w-[52px] items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
                   >
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -653,7 +677,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                     onPointerUp={clearPadTilt}
                     onPointerLeave={clearPadTilt}
                     onClick={() => nudgeTilt(0, 1)}
-                    className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
+                    className="inline-flex h-12 min-w-[52px] items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
                   >
                     <ArrowDown className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -665,34 +689,26 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                     onPointerUp={clearPadTilt}
                     onPointerLeave={clearPadTilt}
                     onClick={() => nudgeTilt(1, 0)}
-                    className="inline-flex h-11 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
+                    className="inline-flex h-12 min-w-[52px] items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 active:bg-paper-border/40"
                   >
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
 
-                {!isFullscreen && (
-                  <div className="flex flex-col items-end gap-2 ml-auto">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        data-testid="marble-fullscreen-btn"
-                        onClick={enterFullscreen}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
-                      >
-                        <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Full screen</span>
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="marble-restart-btn"
-                        onClick={handleRestartLevel}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Restart board</span>
-                      </button>
-                    </div>
+                {isFullscreen && (
+                  <div className="flex items-center justify-center gap-3 pt-0.5">
+                    <span className="text-[11px] text-paper-muted dark:text-graphite-muted">
+                      Drag board or tap arrows
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="marble-arena-restart-btn"
+                      onClick={handleRestartLevel}
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Restart</span>
+                    </button>
                   </div>
                 )}
               </div>

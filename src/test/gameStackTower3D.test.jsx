@@ -18,6 +18,7 @@ import {
 import {
   STACK_SCENE_PALETTE,
   StackTower3DScene,
+  computeTowerCameraFraming,
   computeTowerCameraTarget,
   getShadowMapSize,
   getStackSceneThemeColors,
@@ -211,6 +212,18 @@ describe('StackTower3DScene helpers and invariants', () => {
     const highCam = computeTowerCameraTarget(10, 0.42);
     expect(highCam.targetY).toBeGreaterThan(lowCam.targetY);
     expect(highCam.cameraPos.y).toBeGreaterThan(lowCam.cameraPos.y);
+
+    const desktopFraming = computeTowerCameraFraming(1.6, 34);
+    expect(desktopFraming.fov).toBe(34);
+    expect(desktopFraming.distanceScale).toBe(1);
+
+    const portraitFraming = computeTowerCameraFraming(374 / 784, 34);
+    expect(portraitFraming.fov).toBeGreaterThan(48);
+    expect(portraitFraming.distanceScale).toBeGreaterThan(1.4);
+    expect(portraitFraming.halfWidthAtTarget).toBeGreaterThanOrEqual(4.4);
+
+    const compactFraming = computeTowerCameraFraming(359 / 570, 34);
+    expect(compactFraming.halfWidthAtTarget).toBeGreaterThanOrEqual(4.4);
   });
 
   it('verifies scene lifecycle invariants and prototype state sync without WebGL context', () => {
@@ -308,7 +321,12 @@ describe('StackTower3DScene helpers and invariants', () => {
 
     scene.syncState(createInitialStackState('zen'));
     scene.updateActiveSlab(0.25, 0);
+    Object.defineProperty(host, 'clientWidth', { configurable: true, value: 374 });
+    Object.defineProperty(host, 'clientHeight', { configurable: true, value: 784 });
     scene._onResize?.();
+    expect(scene.distanceScale).toBeGreaterThan(1.4);
+    expect(scene.camera.fov).toBeGreaterThan(48);
+    expect(scene.scene.fog.far).toBeGreaterThan(45);
     ioCallback?.([{ isIntersecting: false }]);
     expect(scene._isOffscreen).toBe(true);
     ioCallback?.([{ isIntersecting: true }]);

@@ -93,9 +93,12 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     const overlay = screen.getByTestId('focus-arena-overlay');
     expect(overlay.parentElement).toBe(document.body);
     expect(container.querySelector('[data-testid="focus-arena-overlay"]')).toBeNull();
-    expect(overlay).toHaveClass('z-[60]');
+    expect(overlay).toHaveClass('z-[60]', '!m-0');
+    expect(screen.getByTestId('focus-stage-container')).toHaveClass('min-h-full', 'touch-pan-y');
+    expect(screen.getByTestId('focus-stage-container')).not.toHaveClass('min-h-0');
     expect(screen.getByTestId('focus-hud-row-2')).toBeInTheDocument();
     expect(screen.getByText('Classic').closest('a')).toHaveAttribute('href', '/color-tile/?focus=1');
+    expect(document.documentElement.style.overflow).toBe('hidden');
     expect(document.body.style.overflow).toBe('hidden');
 
     rerender(

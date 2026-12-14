@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BlitzPage } from '../pages/BlitzPage.jsx';
 import { ClassicPage } from '../pages/ClassicPage.jsx';
@@ -507,10 +507,275 @@ describe('Multi-page routes smoke & interactive flows', () => {
     render(<HowToPlayPage />);
 
     expect(screen.getByLabelText('Study Break Home')).toHaveAttribute('href', '/');
-    expect(screen.getByText('v5.2.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.3.0')).toBeInTheDocument();
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(document.querySelectorAll('a[href*="day20.rajchandra.me"]')).toHaveLength(0);
     expect(document.querySelectorAll('a[href*="forkfolio.rajchandra.me"]')).toHaveLength(0);
+
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps Blitz countdown paused while start is pending and renders miss bonusFlash in text-pigment-red', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let resolveStart;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url, init) => {
+        const s = String(url);
+        if (s.includes('/color-tile/rounds/start')) {
+          return new Promise((resolve) => {
+            resolveStart = () =>
+              resolve({
+                ok: true,
+                status: 201,
+                text: async () =>
+                  JSON.stringify({
+                    error: false,
+                    data: {
+                      roundId: 'blitz-r1',
+                      mode: 'blitz',
+                      difficulty: 'easy',
+                      maxAttempts: 1,
+                      clue: {
+                        channels: [
+                          { channel: 'red', value: 200, percentage: 78, showPercentage: true },
+                          { channel: 'green', value: 40, percentage: 16, showPercentage: true },
+                          { channel: 'blue', value: 40, percentage: 16, showPercentage: true },
+                        ],
+                      },
+                      tiles: [
+                        { id: 'bt1', rgb: { r: 200, g: 40, b: 40 } },
+                        { id: 'bt2', rgb: { r: 40, g: 40, b: 200 } },
+                      ],
+                    },
+                  }),
+              });
+          });
+        }
+        if (s.includes('/guess')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            text: async () =>
+              JSON.stringify({
+                error: false,
+                data: {
+                  correct: false,
+                  gameOver: true,
+                  attemptsUsed: 1,
+                  pointsAwarded: 0,
+                  streak: 0,
+                  revealedAnswer: { tileId: 'bt1', rgb: { r: 200, g: 40, b: 40 } },
+                },
+              }),
+          });
+        }
+        return Promise.resolve({
+          ok: false,
+          status: 401,
+          text: async () => JSON.stringify({ error: true, code: 'NO_TOKEN' }),
+        });
+      })
+    );
+
+    render(<BlitzPage />);
+    fireEvent.click(screen.getByTestId('start-blitz-btn'));
+    expect(screen.getByTestId('start-blitz-btn')).toBeDisabled();
+
+    // Advance 2s while round start is still pending — clock must stay at 60s
+    await act(async () => {
+      vi.advanceTimersByTime(2200);
+    });
+    expect(screen.getByTestId('blitz-timer')).toHaveTextContent('60s');
+
+    // Resolve round start -> FocusArenaOverlay mounts and countdown begins
+    await act(async () => {
+      resolveStart?.();
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+    });
+
+    // Miss on wrong tile -> bonusFlashVariant='loss' stays text-pigment-red even after outcome resets
+    fireEvent.click(screen.getByTestId('tile-card-2'));
+    await waitFor(() => {
+      expect(screen.getByTestId('blitz-bonus-flash')).toHaveTextContent(/Missed — keep moving/i);
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+    });
+    expect(screen.getByTestId('blitz-bonus-flash')).toHaveClass('text-pigment-red');
+
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps DailyPage FocusArenaOverlay mounted between puzzles and clears stale attempt notice on settle', async () => {
+    let startCount = 0;
+    let resolveSecondPuzzle;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url, init) => {
+        const s = String(url);
+        if (s.includes('/color-tile/daily/today')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            text: async () =>
+              JSON.stringify({
+                error: false,
+                data: {
+                  dayNumber: 9,
+                  date: '2026-12-14',
+                  completedIndices: [],
+                  results: [],
+                  totalScore: 0,
+                },
+              }),
+          });
+        }
+        if (s.includes('/color-tile/rounds/start')) {
+          startCount += 1;
+          const payload = {
+            ok: true,
+            status: 201,
+            text: async () =>
+              JSON.stringify({
+                error: false,
+                data: {
+                  roundId: `daily-r-${startCount}`,
+                  mode: 'daily',
+                  difficulty: startCount === 1 ? 'easy' : 'medium',
+                  maxAttempts: startCount === 1 ? 2 : 2,
+                  clue: {
+                    channels: [
+                      { channel: 'red', value: 40, percentage: 16, showPercentage: true },
+                      { channel: 'green', value: 180, percentage: 71, showPercentage: true },
+                      { channel: 'blue', value: 80, percentage: 31, showPercentage: true },
+                    ],
+                  },
+                  tiles:
+                    startCount === 1
+                      ? [
+                          { id: 'dt1', rgb: { r: 40, g: 180, b: 80 } },
+                          { id: 'dt2', rgb: { r: 180, g: 40, b: 80 } },
+                        ]
+                      : [
+                          { id: 'dt3', rgb: { r: 40, g: 180, b: 80 } },
+                          { id: 'dt4', rgb: { r: 180, g: 40, b: 80 } },
+                          { id: 'dt5', rgb: { r: 40, g: 80, b: 180 } },
+                          { id: 'dt6', rgb: { r: 180, g: 180, b: 40 } },
+                        ],
+                },
+              }),
+          };
+          if (startCount === 1) return Promise.resolve(payload);
+          return new Promise((resolve) => {
+            resolveSecondPuzzle = () => resolve(payload);
+          });
+        }
+        if (s.includes('/guess')) {
+          const body = init?.body ? JSON.parse(init.body) : {};
+          if (body.tileId === 'dt2') {
+            return Promise.resolve({
+              ok: true,
+              status: 200,
+              text: async () =>
+                JSON.stringify({
+                  error: false,
+                  data: {
+                    correct: false,
+                    gameOver: false,
+                    attemptsUsed: 1,
+                    attemptsRemaining: 1,
+                    guessedTile: { rgb: { r: 180, g: 40, b: 80 } },
+                  },
+                }),
+            });
+          }
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            text: async () =>
+              JSON.stringify({
+                error: false,
+                data: {
+                  correct: true,
+                  gameOver: true,
+                  attemptsUsed: 2,
+                  pointsAwarded: 40,
+                  revealedAnswer: { tileId: 'dt1', rgb: { r: 40, g: 180, b: 80 } },
+                },
+              }),
+          });
+        }
+        return Promise.resolve({
+          ok: false,
+          status: 401,
+          text: async () => JSON.stringify({ error: true, code: 'NO_TOKEN' }),
+        });
+      })
+    );
+
+    render(<DailyPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId('mobile-focus-btn')).toBeInTheDocument();
+    });
+
+    // Miss once to trigger "1 attempt left." and auto-enter Focus Mode
+    fireEvent.click(screen.getByTestId('tile-card-2'));
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByText('1 attempt left.')).toBeInTheDocument();
+    });
+
+    // Solve puzzle #1 -> notice clears immediately
+    fireEvent.click(screen.getByTestId('tile-card-1'));
+    await waitFor(() => {
+      expect(screen.getByTestId('daily-next-puzzle-btn')).toBeInTheDocument();
+      expect(screen.queryByText('1 attempt left.')).not.toBeInTheDocument();
+    });
+
+    // Advance to puzzle #2 -> FocusArenaOverlay stays mounted with loading pill (no skeleton flash)
+    fireEvent.click(screen.getByTestId('daily-next-puzzle-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('daily-loading-pill')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('studio-stage-skeleton')).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveSecondPuzzle?.();
+    });
+    await waitFor(() => {
+      expect(screen.getByText(/Puzzle 2 of 5/i)).toBeInTheDocument();
+    });
+
+    vi.unstubAllGlobals();
+  });
+
+  it('exposes Classic mobile Focus/2D toggles, cycles Flow difficulty, and compacts 6-tile 2D Lite cards', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    render(<ClassicPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId('mobile-focus-btn')).toBeInTheDocument();
+    });
+
+    const diffBtn = screen.getByTestId('mobile-stage-difficulty-btn');
+    fireEvent.click(diffBtn); // easy -> medium
+    fireEvent.click(diffBtn); // medium -> hard
+    await waitFor(() => {
+      expect(screen.getByTestId('tile-card-6')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('tile-card-6').className).toContain('min-h-[82px]');
+
+    fireEvent.click(diffBtn); // hard -> flow
+    expect(diffBtn).toHaveTextContent(/Flow/i);
+
+    fireEvent.click(screen.getByTestId('mobile-focus-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+    });
 
     vi.unstubAllGlobals();
   });

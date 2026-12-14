@@ -17,6 +17,7 @@ import {
 import * as cubeScene from '../scene/CubeRunner3DScene.js';
 import {
   computeCameraTilt,
+  computePortraitCameraSpec,
   getRunnerThemeSpec,
   isWebGLAvailable,
 } from '../scene/CubeRunner3DScene.js';
@@ -173,6 +174,21 @@ describe('CubeRunner3DScene helpers', () => {
     expect(tilt.cameraX).toBeCloseTo(0.42, 2);
     expect(tilt.rollZ).toBeLessThan(0);
     expect(isWebGLAvailable()).toBe(false);
+
+    const desktopCam = computePortraitCameraSpec(1.6);
+    expect(desktopCam).toEqual({
+      fov: 48,
+      cameraY: 4.4,
+      cameraZ: 7.2,
+      lookAtY: 0.9,
+      lookAtZ: -12,
+    });
+    const portraitCam = computePortraitCameraSpec(0.52);
+    expect(portraitCam.fov).toBeGreaterThan(58);
+    expect(portraitCam.cameraY).toBeGreaterThan(4.8);
+    expect(portraitCam.cameraZ).toBeGreaterThan(8.2);
+    expect(portraitCam.lookAtY).toBeLessThan(0.6);
+    expect(computePortraitCameraSpec(0)).toEqual(desktopCam);
   });
 });
 
@@ -258,6 +274,9 @@ describe('GameCubeRunner3DPage interactive flows', () => {
     expect(screen.getByTestId('cube-arena-pause-btn')).toBeInTheDocument();
     const arenaControls = screen.getByTestId('arena-controls');
     expect(arenaControls.firstElementChild).toHaveClass('md:hidden');
+    expect(screen.getByTestId('cube-btn-left')).toHaveClass('h-12', 'flex-1');
+    expect(screen.getByTestId('cube-btn-jump')).toHaveClass('h-12', 'flex-1');
+    expect(screen.getByTestId('cube-btn-right')).toHaveClass('h-12', 'flex-1');
     const musicBtn = screen.getByTestId('arena-music-btn');
     const initialPressed = musicBtn.getAttribute('aria-pressed');
     fireEvent.click(musicBtn);

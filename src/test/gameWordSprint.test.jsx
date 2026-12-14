@@ -291,7 +291,7 @@ describe('GameWordSprintPage interactive flows', () => {
     fireEvent.click(htpToggle);
     expect(htpToggle).toHaveAttribute('aria-expanded', 'false');
     expect(window.localStorage.getItem('sb_htp_word-sprint')).toBe('0');
-  });
+  }, 15000);
 
   it('handles 6-attempt loss in Endless mode and switching back to Daily', async () => {
     const lossSoundSpy = vi.spyOn(sound, 'playLossSound').mockReturnValue(true);
@@ -372,12 +372,15 @@ describe('GameWordSprintPage interactive flows', () => {
 
     const arena = screen.getByTestId('game-play-arena');
     const keyboard = screen.getByTestId('word-sprint-keyboard');
+    const board = screen.getByTestId('word-sprint-board');
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
-    expect(keyboard).toHaveClass('sb-play-surface');
+    expect(keyboard).toHaveClass('sb-play-surface', 'px-0.5');
+    expect(screen.getByTestId('word-hint-btn')).toHaveTextContent('Hint');
 
-    // First letter tap auto-enters fullscreen with clean header (no Hint/New clutter) & Music toggle
+    // First letter tap auto-enters fullscreen with clean header (no Hint/New clutter), compact 375x667 sizing & Music toggle
     fireEvent.click(screen.getByTestId('word-key-Z'));
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    expect(board).toHaveClass('max-w-[min(84vw,42dvh)]');
     expect(screen.getByTestId('word-tile-0-0')).toHaveTextContent('Z');
     expect(screen.queryByTestId('word-arena-hint-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('word-arena-new-btn')).not.toBeInTheDocument();

@@ -471,10 +471,18 @@ describe('Game2048Page interactive flows', () => {
     }
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
 
-    // Arena Undo + Music toggle (no New Run clutter in header, D-pad md:hidden on desktop)
+    // Arena Undo + Music toggle (no New Run clutter in header, D-pad md:hidden on desktop, compact labels)
+    expect(screen.getByTestId('undo-2048-btn')).toHaveTextContent('Undo (1)');
     expect(screen.getByTestId('arena-undo-2048-btn')).toBeInTheDocument();
     expect(screen.queryByTestId('arena-new-run-2048-btn')).not.toBeInTheDocument();
     expect(screen.getByTestId('2048-dpad-controls')).toHaveClass('md:hidden');
+    expect(screen.getByTestId('2048-dpad-controls')).toHaveTextContent('Swipe or tap arrows');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Max');
+
+    // Spending Free Undo switches fullscreen button to compact Undo+
+    fireEvent.click(screen.getByTestId('arena-undo-2048-btn'));
+    expect(screen.getByTestId('arena-rewarded-undo-2048-btn')).toHaveTextContent('Undo+');
+
     const musicBtn = screen.getByTestId('arena-music-btn');
     expect(musicBtn).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(musicBtn);

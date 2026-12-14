@@ -610,7 +610,7 @@ export function GameWordSprintPage({
                 className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed hover:bg-amber-500/15 transition-colors"
               >
                 <Film className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{hintUsed ? 'Letter Revealed' : 'Reveal 1 Letter'}</span>
+                <span>{hintUsed ? 'Hint Used' : 'Hint'}</span>
               </button>
 
               {mode === 'endless' && (
@@ -656,7 +656,7 @@ export function GameWordSprintPage({
               <div
                 data-testid="word-sprint-keyboard"
                 aria-label="On-screen QWERTY keyboard"
-                className="sb-play-surface mx-auto w-full max-w-[490px] space-y-1.5 pt-1 select-none"
+                className="sb-play-surface -mx-1.5 px-0.5 sm:mx-auto sm:px-0 w-[calc(100%+0.75rem)] sm:w-full max-w-[490px] space-y-1.5 pt-1 select-none"
               >
                 {KEYBOARD_ROWS.map((rowKeys, rowIdx) => (
                   <div key={rowIdx} className="flex items-center justify-center gap-1 sm:gap-1.5">
@@ -699,8 +699,10 @@ export function GameWordSprintPage({
             data-testid="word-sprint-board"
             role="grid"
             aria-label="Word Sprint 6 by 5 letter board"
-            className={`mx-auto space-y-2 select-none ${
-              isFullscreen ? 'w-[min(90vw,360px)]' : 'w-full max-w-[330px]'
+            className={`mx-auto select-none ${
+              isFullscreen
+                ? 'w-full max-w-[min(84vw,42dvh)] sm:max-w-[340px] space-y-1.5 sm:space-y-2'
+                : 'w-full max-w-[330px] space-y-2'
             }`}
           >
             {Array.from({ length: MAX_ATTEMPTS }, (_, r) => {
@@ -713,7 +715,7 @@ export function GameWordSprintPage({
                   key={r}
                   role="row"
                   data-testid={`word-row-${r}`}
-                  className={`grid grid-cols-5 gap-2 ${isShaking ? 'ct-loss-shake' : ''}`}
+                  className={`grid grid-cols-5 gap-1.5 sm:gap-2 ${isShaking ? 'ct-loss-shake' : ''}`}
                 >
                   {Array.from({ length: WORD_LENGTH }, (_, c) => {
                     const letter = submitted
@@ -765,7 +767,7 @@ export function GameWordSprintPage({
             <div
               data-testid="word-sprint-result"
               role="status"
-              className={`sb-tile-pop rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3 ${
+              className={`sb-tile-pop rounded-2xl border p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 ${
                 status === 'won'
                   ? 'border-emerald-500/40 bg-emerald-500/10'
                   : 'border-pigment-red/40 bg-pigment-red/10'

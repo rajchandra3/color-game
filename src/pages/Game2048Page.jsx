@@ -426,7 +426,7 @@ export function Game2048Page() {
                 className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink disabled:opacity-45 disabled:cursor-not-allowed hover:border-paper-ink/40 transition-colors"
               >
                 <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Free Undo (1 left)</span>
+                <span>Undo (1)</span>
               </button>
             ) : (
               <button
@@ -477,7 +477,7 @@ export function Game2048Page() {
           musicPlaying={!gameOver}
           metrics={[
             { label: 'Score', value: score, accent: true },
-            { label: 'High tile', value: maxTile },
+            { label: 'Max', value: maxTile },
           ]}
           headerActions={
             isFullscreen ? (
@@ -501,7 +501,7 @@ export function Game2048Page() {
                   className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <Film className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Extra Undo</span>
+                  <span>Undo+</span>
                 </button>
               )
             ) : null
@@ -553,7 +553,21 @@ export function Game2048Page() {
                 </button>
               </div>
               <p className="text-[11px] text-paper-muted dark:text-graphite-muted text-center">
-                Swipe board, tap arrows, or press <kbd className="font-mono">WASD</kbd> / Arrow keys
+                {isFullscreen ? (
+                  <>
+                    <span>Swipe or tap arrows</span>
+                    <span className="hidden sm:block">
+                      Press <kbd className="font-mono">WASD</kbd> / Arrow keys
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span>Swipe board or tap arrows</span>
+                    <span className="hidden sm:block">
+                      or press <kbd className="font-mono">WASD</kbd> / Arrow keys
+                    </span>
+                  </>
+                )}
               </p>
             </div>
           }

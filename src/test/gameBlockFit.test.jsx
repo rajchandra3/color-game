@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GameBlockFitPage } from '../pages/GameBlockFitPage.jsx';
+import { GameBlockFitPage, resolveDraggedGridAnchor } from '../pages/GameBlockFitPage.jsx';
 import * as blockFitEngine from '../services/games/blockFitEngine.js';
 import {
   BOARD_SIZE,
@@ -198,8 +198,78 @@ describe('GameBlockFitPage', () => {
     // New Run resets board, score, and auto-enters fullscreen
     fireEvent.click(screen.getByTestId('new-run-block-fit-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('block-fit-arena-refresh-btn')).toBeInTheDocument();
     expect(screen.getByTestId('score-block-fit-badge')).toHaveTextContent('0');
     expect(screen.getByTestId('lines-block-fit-badge')).toHaveTextContent('0');
+  });
+
+  it('supports touch drag-to-place with upward offset and clears sticky touch previews', () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    const dot = { ...PIECE_SHAPES.find((p) => p.key === 'dot'), uid: 'drag-dot', rows: 1, cols: 1 };
+    const line3hA = { ...PIECE_SHAPES.find((p) => p.key === 'line-3h'), uid: 'drag-l3-a', rows: 1, cols: 3 };
+    const line3hB = { ...PIECE_SHAPES.find((p) => p.key === 'line-3h'), uid: 'drag-l3-b', rows: 1, cols: 3 };
+    vi.spyOn(blockFitEngine, 'generateTray').mockImplementation(() => [dot, line3hA, line3hB]);
+
+    const gridRect = { left: 10, top: 100, right: 330, bottom: 420, width: 320, height: 320 };
+    expect(resolveDraggedGridAnchor({ clientX: 50, clientY: 160, gridRect: null, piece: dot })).toBeNull();
+    expect(
+      resolveDraggedGridAnchor({ clientX: 5, clientY: 160, gridRect, piece: dot, pointerType: 'touch' })
+    ).toBeNull();
+    // Touch subtracts 56px upward thumb offset before mapping onto grid rows
+    const touchAnchor = resolveDraggedGridAnchor({
+      clientX: 30,
+      clientY: 176,
+      gridRect,
+      piece: dot,
+      pointerType: 'touch',
+    });
+    expect(touchAnchor).toEqual({ row: 0, col: 0 });
+
+    render(<GameBlockFitPage />);
+    const gridEl = screen.getByTestId('block-fit-grid');
+    vi.spyOn(gridEl, 'getBoundingClientRect').mockReturnValue(gridRect);
+
+    const dispatchPointer = (target, type, init = {}) => {
+      const ev = new Event(type, { bubbles: true, cancelable: true });
+      Object.assign(ev, init);
+      target.dispatchEvent(ev);
+    };
+
+    // Touch tap should not leave sticky preview on cell
+    const touchCell = screen.getByTestId('block-fit-cell-7-7');
+    fireEvent.touchStart(touchCell);
+    dispatchPointer(touchCell, 'pointerdown', { pointerType: 'touch', clientX: 310, clientY: 400 });
+    fireEvent.mouseEnter(touchCell);
+    fireEvent.focus(touchCell);
+    expect(touchCell).toHaveAttribute('data-preview', 'none');
+
+    // Drag tray-piece-0 across grid and release to place
+    const tray0 = screen.getByTestId('tray-piece-0');
+    act(() => {
+      dispatchPointer(tray0, 'pointerdown', { pointerType: 'touch', clientX: 50, clientY: 500 });
+    });
+    act(() => {
+      dispatchPointer(window, 'pointermove', { pointerType: 'touch', clientX: 70, clientY: 216 });
+    });
+    expect(screen.getByTestId('block-fit-drag-ghost')).toBeInTheDocument();
+    act(() => {
+      dispatchPointer(window, 'pointerup', { pointerType: 'touch', clientX: 70, clientY: 216 });
+    });
+    expect(screen.queryByTestId('block-fit-drag-ghost')).not.toBeInTheDocument();
+    expect(screen.getByTestId('block-fit-cell-1-1')).toHaveAttribute('data-filled', 'true');
+
+    // Drag and cancel restores cleanly without placing
+    const tray1 = screen.getByTestId('tray-piece-1');
+    act(() => {
+      dispatchPointer(tray1, 'pointerdown', { pointerType: 'touch', clientX: 160, clientY: 500 });
+    });
+    act(() => {
+      dispatchPointer(window, 'pointermove', { pointerType: 'touch', clientX: 150, clientY: 240 });
+    });
+    act(() => {
+      dispatchPointer(window, 'pointercancel', { pointerType: 'touch', clientX: 150, clientY: 240 });
+    });
+    expect(screen.queryByTestId('block-fit-drag-ghost')).not.toBeInTheDocument();
   });
 
   it('triggers Game Over when tray has no valid placements and supports Rewarded Refresh Tray', async () => {

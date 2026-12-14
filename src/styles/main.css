@@ -469,6 +469,14 @@ ins.adsbygoogle iframe {
   overflow: clip;
 }
 
+.ad-slot--sidebar-tall[data-ad-permanent="true"] {
+  min-height: 644px;
+}
+
+.ad-slot--sidebar-rect[data-ad-permanent="true"] {
+  min-height: 294px;
+}
+
 .ad-slot--sidebar-rect .ad-slot-stage,
 .ad-slot--post-run .ad-slot-stage {
   height: 250px;

@@ -265,10 +265,27 @@ function observeAdStatus(insEl, slotEl, meta, win, doc) {
   };
 
   const permanent = isPermanentSlot(slotEl);
+  const stageEl = slotEl.querySelector?.('.ad-slot-stage');
+
+  const preservePermanentStageSize = () => {
+    if (!permanent || slotEl.classList?.contains('is-filled')) return;
+    for (const target of [stageEl, slotEl]) {
+      const st = target?.style;
+      if (!st) continue;
+      if (st.height || st.minHeight || st.maxHeight) {
+        st.removeProperty('height');
+        st.removeProperty('min-height');
+        st.removeProperty('max-height');
+      }
+    }
+  };
+
+  let stageStyleObserver = null;
 
   const applyStatus = (status, unfilledReason = 'no_fill') => {
     if (status === 'filled' || (status === 'unfill-optimized' && hasRenderedAdIframe(insEl))) {
       disconnectObserver();
+      stageStyleObserver?.disconnect?.();
       slotEl.hidden = false;
       slotEl.classList?.remove('is-loading', 'is-unfilled', 'is-awaiting-action');
       slotEl.classList?.add('is-filled');
@@ -291,6 +308,7 @@ function observeAdStatus(insEl, slotEl, meta, win, doc) {
         setDummyStatusText(slotEl, 'Placeholder active · awaiting live ad fill');
       } else if (permanent) {
         slotEl.hidden = false;
+        preservePermanentStageSize();
       } else {
         slotEl.hidden = true;
       }
@@ -299,6 +317,13 @@ function observeAdStatus(insEl, slotEl, meta, win, doc) {
     }
     return false;
   };
+
+  if (permanent && stageEl && typeof win?.MutationObserver === 'function') {
+    stageStyleObserver = new win.MutationObserver(() => {
+      preservePermanentStageSize();
+    });
+    stageStyleObserver.observe(stageEl, { attributes: true, attributeFilter: ['style'] });
+  }
 
   if (applyStatus(insEl.getAttribute('data-ad-status'))) {
     return;
@@ -313,6 +338,7 @@ function observeAdStatus(insEl, slotEl, meta, win, doc) {
       disconnect: () => {
         clearFillTimer();
         origDisconnect?.();
+        if (!permanent) stageStyleObserver?.disconnect?.();
       },
     };
     rawObserver.observe(insEl, { attributes: true, attributeFilter: ['data-ad-status'] });

@@ -426,10 +426,10 @@ describe('adsManager', () => {
       document.head.innerHTML = '';
       document.body.innerHTML = `
         <section id="perm-left" class="ad-slot" data-ad-managed="true" data-ad-load="eager" data-ad-permanent="true" data-ad-slot="${AD_SLOTS.desktopLeftRail}" data-ad-min-width="1280" data-ad-format="auto">
-          <div class="ad-frame"></div>
+          <div class="ad-slot-stage"><div class="ad-frame"></div></div>
         </section>
         <section id="perm-right" class="ad-slot" data-ad-managed="true" data-ad-load="eager" data-ad-permanent="true" data-ad-slot="${AD_SLOTS.desktopRightRail}" data-ad-min-width="1280" data-ad-format="auto">
-          <div class="ad-frame"></div>
+          <div class="ad-slot-stage"><div class="ad-frame"></div></div>
         </section>
         <section id="non-perm" class="ad-slot" data-ad-managed="true" data-ad-load="eager" data-ad-slot="${AD_SLOTS.horizontal}" data-ad-format="horizontal">
           <div class="ad-frame"></div>
@@ -493,6 +493,15 @@ describe('adsManager', () => {
       callbacks.forEach((cb) => cb());
       expect(permLeft.classList.contains('is-filled')).toBe(true);
       expect(permLeft.hidden).toBe(false);
+
+      // AdSense inline collapse styles on .ad-slot-stage are stripped on unfilled permanent slots
+      const permRightStage = permRight.querySelector('.ad-slot-stage');
+      permRightStage.style.cssText = 'height: auto !important; min-height: 0px !important;';
+      permRight.style.cssText = 'height: 44px;';
+      callbacks.forEach((cb) => cb());
+      expect(permRightStage.style.minHeight).toBe('');
+      expect(permRightStage.style.height).toBe('');
+      expect(permRight.style.height).toBe('');
 
       // Late fill after timeout on permanent right rail still transitions cleanly
       rightIns.setAttribute('data-ad-status', 'filled');

@@ -149,7 +149,7 @@ export function AppShell({
     new URLSearchParams(window.location.search).get('category') === '3d';
 
   useEffect(() => {
-    initAnalytics({ contentGroup, appVersion: '5.8.0', gameId });
+    initAnalytics({ contentGroup, appVersion: '5.8.1', gameId });
     initH5AdsPlacement();
     initAds({ trigger: 'boot' });
     const stopMilestones = startSessionMilestones();
@@ -360,7 +360,7 @@ export function AppShell({
 
       {/* Main Layout: Desktop (>=1280px) symmetric 3-column [Rail | Stage | Rail]; Mobile (<1280px) stage-first above the fold */}
       <main className="mx-auto w-full max-w-[1600px] flex-1 px-3 py-3 sm:px-6 sm:py-6">
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[240px_minmax(0,1fr)_240px] min-[1440px]:grid-cols-[300px_minmax(0,1fr)_300px] xl:items-start">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[240px_minmax(0,1fr)_240px] min-[1440px]:grid-cols-[316px_minmax(0,1fr)_316px] xl:items-start">
           {/* Desktop (>=1280px) Persistent Left Rail */}
           <aside className="hidden xl:flex flex-col gap-5 xl:sticky xl:top-4" aria-label="Left studio rail">
             {!suppressShellRailAds && (
@@ -452,7 +452,7 @@ export function AppShell({
           <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
             <span>games.rajchandra.me</span>
             <a href="/llms.txt" className="hover:underline">llms.txt</a>
-            <span>v5.8.0</span>
+            <span>v5.8.1</span>
           </div>
         </div>
       </footer>

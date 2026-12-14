@@ -430,7 +430,7 @@ describe('GamePlayArena', () => {
         </GamePlayArena>
       );
 
-      expect(leftRail).toHaveClass('hidden', 'xl:flex', 'w-[240px]', 'min-[1440px]:w-[324px]');
+      expect(leftRail).toHaveClass('hidden', 'xl:flex', 'w-[240px]', 'min-[1440px]:w-[340px]');
       expect(leftRail).toHaveAttribute('aria-hidden', 'false');
       expect(leftRail).toHaveTextContent('Advertisement');
       expect(rightRail).toHaveTextContent('Advertisement');
@@ -509,8 +509,8 @@ describe('GamePlayArena', () => {
 
       const leftRail = screen.getByTestId('focus-left-ad-rail');
       const rightRail = screen.getByTestId('focus-right-ad-rail');
-      expect(leftRail).toHaveClass('hidden', 'xl:flex', 'w-[240px]', 'min-[1440px]:w-[324px]');
-      expect(rightRail).toHaveClass('hidden', 'xl:flex', 'min-[1440px]:w-[324px]');
+      expect(leftRail).toHaveClass('hidden', 'xl:flex', 'w-[240px]', 'min-[1440px]:w-[340px]');
+      expect(rightRail).toHaveClass('hidden', 'xl:flex', 'min-[1440px]:w-[340px]');
       expect(leftRail).toHaveTextContent('Advertisement');
       expect(rightRail).toHaveTextContent('Advertisement');
       expect(leftRail.querySelector('.ad-size-badge')).toBeNull();

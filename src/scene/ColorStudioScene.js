@@ -237,7 +237,7 @@ export class ColorStudioScene {
       powerPreference: 'high-performance',
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.setSize(width, height);
+    this.renderer.setSize(width, height, false);
     // CRITICAL COLOR-ACCURACY INVARIANT
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -1131,7 +1131,7 @@ export class ColorStudioScene {
       const w = Math.max(this.container.clientWidth || 640, 280);
       const h = Math.max(this.container.clientHeight || 400, 220);
       this._applyCameraForAspect(w / h);
-      this.renderer.setSize(w, h);
+      this.renderer.setSize(w, h, false);
     };
 
     this._onVisibilityChange = () => {

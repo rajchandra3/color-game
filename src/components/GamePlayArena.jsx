@@ -266,7 +266,7 @@ export function GamePlayArena({
           aria-hidden={!active}
           className={
             active
-              ? 'sb-zen-ad-rail hidden xl:flex w-[240px] min-[1440px]:w-[324px] shrink-0 flex-col items-center justify-center px-3 py-3 overflow-clip'
+              ? 'sb-zen-ad-rail hidden xl:flex w-[240px] min-[1440px]:w-[340px] shrink-0 flex-col items-center justify-center px-3 py-3 overflow-clip'
               : 'hidden'
           }
         >
@@ -389,7 +389,7 @@ export function GamePlayArena({
           aria-hidden={!active}
           className={
             active
-              ? 'sb-zen-ad-rail hidden xl:flex w-[240px] min-[1440px]:w-[324px] shrink-0 flex-col items-center justify-center px-3 py-3 overflow-clip'
+              ? 'sb-zen-ad-rail hidden xl:flex w-[240px] min-[1440px]:w-[340px] shrink-0 flex-col items-center justify-center px-3 py-3 overflow-clip'
               : 'hidden'
           }
         >

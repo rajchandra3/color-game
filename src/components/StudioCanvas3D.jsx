@@ -150,7 +150,7 @@ export function StudioCanvas3D({
       <div
         className={`grid grid-cols-3 gap-1.5 sm:gap-3 ${
           focusMode
-            ? 'relative z-10 pointer-events-none px-2.5 pt-[max(3.5rem,calc(env(safe-area-inset-top)+3rem))] sm:p-0'
+            ? 'relative z-10 pointer-events-none px-2.5 pt-0 sm:p-0'
             : ''
         }`.trim()}
         aria-label="RGB target clue channels"
@@ -208,7 +208,7 @@ export function StudioCanvas3D({
         ref={containerRef}
         className={
           focusMode
-            ? 'absolute inset-0 z-0 w-full h-full rounded-none border-0 overflow-hidden bg-[#f7f7f7] dark:bg-[#161616] sm:static sm:flex-1 sm:min-h-[300px] sm:rounded-2xl sm:border sm:border-paper-border sm:dark:border-graphite-border'
+            ? 'absolute inset-0 z-0 w-full h-full rounded-none border-0 overflow-hidden bg-[#f7f7f7] dark:bg-[#161616] sm:static sm:flex-1 sm:min-h-[280px] sm:max-h-[440px] sm:rounded-2xl sm:border sm:border-paper-border sm:dark:border-graphite-border'
             : 'relative w-full rounded-2xl border border-paper-border dark:border-graphite-border overflow-hidden bg-[#f7f7f7] dark:bg-[#161616] h-[220px] sm:h-[310px]'
         }
       />

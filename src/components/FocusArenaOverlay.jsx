@@ -454,7 +454,7 @@ export function FocusArenaOverlay({
         <aside
           data-testid="focus-left-ad-rail"
           aria-label="Advertisement"
-          className="sb-zen-ad-rail hidden xl:flex w-[240px] min-[1440px]:w-[324px] shrink-0 flex-col items-center justify-center px-3 py-3 overflow-clip"
+          className="sb-zen-ad-rail hidden xl:flex w-[240px] min-[1440px]:w-[340px] shrink-0 flex-col items-center justify-center px-3 py-3 overflow-clip"
         >
           <AdSlot
             slotRef={leftAdSlotRef}
@@ -470,7 +470,7 @@ export function FocusArenaOverlay({
           />
         </aside>
 
-        <main className="flex-1 min-w-0 min-h-0 flex flex-col p-0 sm:p-5 overflow-y-auto overscroll-none">
+        <main className="flex-1 min-w-0 min-h-0 flex flex-col pt-[calc(env(safe-area-inset-top)+3.25rem)] px-0 pb-0 sm:p-5 overflow-y-auto overscroll-none">
           <div
             data-testid="focus-stage-container"
             className="mx-auto flex w-full max-w-[1100px] min-h-full flex-1 flex-col justify-between gap-0 sm:gap-3 touch-pan-y"
@@ -490,7 +490,7 @@ export function FocusArenaOverlay({
         <aside
           data-testid="focus-right-ad-rail"
           aria-label="Advertisement"
-          className="sb-zen-ad-rail hidden xl:flex w-[240px] min-[1440px]:w-[324px] shrink-0 flex-col items-center justify-center px-3 py-3 overflow-clip"
+          className="sb-zen-ad-rail hidden xl:flex w-[240px] min-[1440px]:w-[340px] shrink-0 flex-col items-center justify-center px-3 py-3 overflow-clip"
         >
           <AdSlot
             slotRef={rightAdSlotRef}

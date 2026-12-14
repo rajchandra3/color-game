@@ -295,6 +295,25 @@ ins.adsbygoogle iframe {
   font-weight: 600;
 }
 
+/* Quiet vertical ad rails inside Zen/Focus full-screen arenas (>=1280px only) */
+.sb-zen-ad-rail .ad-slot {
+  width: 100%;
+  max-height: min(600px, calc(100dvh - 5rem));
+  overflow: hidden;
+}
+
+.sb-zen-ad-rail .ad-preview-box {
+  min-height: 460px;
+  justify-content: center;
+  text-align: center;
+}
+
+/* Collapse empty Zen rail gracefully if its ad slot is hidden or unfilled */
+.sb-zen-ad-rail:has(> .ad-slot[hidden]),
+.sb-zen-ad-rail:has(> .ad-slot.is-unfilled) {
+  display: none;
+}
+
 /* 3D flip card utility for 2D Lite miss reveal */
 .ct-card-flip {
   transition: border-color 150ms ease, box-shadow 150ms ease, opacity 150ms ease;

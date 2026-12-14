@@ -12,6 +12,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { AD_SLOTS, DESKTOP_BREAKPOINT, mountAdSlot } from '../services/adsManager.js';
 import { trackEvent } from '../services/analytics.js';
 import { DIFFICULTIES } from '../services/colorEngine.js';
 import {
@@ -52,6 +53,8 @@ export function FocusArenaOverlay({
 }) {
   const containerRef = useRef(null);
   const moreRef = useRef(null);
+  const leftAdSlotRef = useRef(null);
+  const rightAdSlotRef = useRef(null);
   const enteredAtRef = useRef(null);
   const [vault, setVault] = useState(() => readLocalVault());
   const [moreOpen, setMoreOpen] = useState(false);
@@ -94,6 +97,32 @@ export function FocusArenaOverlay({
     document.addEventListener('pointerdown', onPointerDown);
     return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [moreOpen]);
+
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') return undefined;
+    const mountFocusRails = () => {
+      if (window.innerWidth < DESKTOP_BREAKPOINT) return;
+      if (leftAdSlotRef.current) {
+        mountAdSlot(leftAdSlotRef.current, { trigger: 'focus_arena_enter' });
+      }
+      if (rightAdSlotRef.current) {
+        mountAdSlot(rightAdSlotRef.current, { trigger: 'focus_arena_enter' });
+      }
+    };
+    let rafId;
+    if (typeof window.requestAnimationFrame === 'function') {
+      rafId = window.requestAnimationFrame(mountFocusRails);
+    } else {
+      mountFocusRails();
+    }
+    window.addEventListener('resize', mountFocusRails);
+    return () => {
+      if (rafId !== undefined) {
+        window.cancelAnimationFrame?.(rafId);
+      }
+      window.removeEventListener('resize', mountFocusRails);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -378,23 +407,63 @@ export function FocusArenaOverlay({
         </div>
       </header>
 
-      {/* Full-bleed responsive stage */}
-      <main className="flex-1 min-h-0 flex flex-col p-3 sm:p-5 overflow-y-auto overscroll-none">
-        <div
-          data-testid="focus-stage-container"
-          className="mx-auto flex w-full max-w-[1100px] min-h-full flex-col justify-between gap-3 touch-pan-y"
+      {/* Full-bleed responsive stage flanked on >=1280px by quiet vertical ad rails */}
+      <div data-testid="focus-arena-body" className="flex-1 min-h-0 w-full flex items-stretch overflow-hidden">
+        <aside
+          data-testid="focus-left-ad-rail"
+          aria-label="Advertisement"
+          className="sb-zen-ad-rail hidden xl:flex w-[184px] 2xl:w-[240px] shrink-0 flex-col items-center justify-center px-3 py-4 overflow-hidden"
         >
-          <div className="w-full shrink-0">{children}</div>
-          {bottomBar && (
-            <div
-              data-testid="focus-bottom-bar"
-              className="shrink-0 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-4 py-3"
-            >
-              {bottomBar}
-            </div>
-          )}
-        </div>
-      </main>
+          <div
+            ref={leftAdSlotRef}
+            className="ad-slot"
+            data-ad-managed="zen"
+            data-ad-load="zen"
+            data-ad-location="focus-arena-left"
+            data-ad-slot={AD_SLOTS.desktopRail}
+            data-ad-min-width={String(DESKTOP_BREAKPOINT)}
+            data-ad-format="vertical"
+          >
+            <div className="ad-frame" />
+          </div>
+        </aside>
+
+        <main className="flex-1 min-w-0 min-h-0 flex flex-col p-3 sm:p-5 overflow-y-auto overscroll-none">
+          <div
+            data-testid="focus-stage-container"
+            className="mx-auto flex w-full max-w-[1100px] min-h-full flex-col justify-between gap-3 touch-pan-y"
+          >
+            <div className="w-full shrink-0">{children}</div>
+            {bottomBar && (
+              <div
+                data-testid="focus-bottom-bar"
+                className="shrink-0 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-4 py-3"
+              >
+                {bottomBar}
+              </div>
+            )}
+          </div>
+        </main>
+
+        <aside
+          data-testid="focus-right-ad-rail"
+          aria-label="Advertisement"
+          className="sb-zen-ad-rail hidden xl:flex w-[184px] 2xl:w-[240px] shrink-0 flex-col items-center justify-center px-3 py-4 overflow-hidden"
+        >
+          <div
+            ref={rightAdSlotRef}
+            className="ad-slot"
+            data-ad-managed="zen"
+            data-ad-load="zen"
+            data-ad-location="focus-arena-right"
+            data-ad-slot={AD_SLOTS.desktopRail}
+            data-ad-min-width={String(DESKTOP_BREAKPOINT)}
+            data-ad-format="vertical"
+          >
+            <div className="ad-frame" />
+          </div>
+        </aside>
+      </div>
     </div>
   );
 

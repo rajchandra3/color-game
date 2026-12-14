@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Minimize2, Music, VolumeX } from 'lucide-react';
+import { AD_SLOTS, DESKTOP_BREAKPOINT, mountAdSlot } from '../services/adsManager.js';
 import {
   AUDIO_CHANGE_EVENT,
   isMusicMuted,
@@ -22,6 +23,8 @@ export function GamePlayArena({
 }) {
   const containerRef = useRef(null);
   const stageRef = useRef(null);
+  const leftAdSlotRef = useRef(null);
+  const rightAdSlotRef = useRef(null);
   const onExitRef = useRef(onExit);
   onExitRef.current = onExit;
 
@@ -112,6 +115,33 @@ export function GamePlayArena({
     return undefined;
   }, [active]);
 
+  // Mount desktop-only (>= 1280px) vertical Zen side-rail ads once per DOM node
+  useEffect(() => {
+    if (!active || typeof window === 'undefined') return undefined;
+    const mountZenRails = () => {
+      if (window.innerWidth < DESKTOP_BREAKPOINT) return;
+      if (leftAdSlotRef.current) {
+        mountAdSlot(leftAdSlotRef.current, { trigger: 'zen_arena_enter' });
+      }
+      if (rightAdSlotRef.current) {
+        mountAdSlot(rightAdSlotRef.current, { trigger: 'zen_arena_enter' });
+      }
+    };
+    let rafId;
+    if (typeof window.requestAnimationFrame === 'function') {
+      rafId = window.requestAnimationFrame(mountZenRails);
+    } else {
+      mountZenRails();
+    }
+    window.addEventListener('resize', mountZenRails);
+    return () => {
+      if (rafId !== undefined) {
+        window.cancelAnimationFrame?.(rafId);
+      }
+      window.removeEventListener('resize', mountZenRails);
+    };
+  }, [active]);
+
   const visibleMetrics = Array.isArray(metrics) ? metrics.slice(0, 2) : [];
 
   return (
@@ -195,27 +225,85 @@ export function GamePlayArena({
       ) : null}
 
       <div
-        ref={stageRef}
-        data-testid="arena-stage"
-        className={
-          active
-            ? `flex-1 min-h-0 w-full flex items-center justify-center p-2 sm:p-4 touch-none overscroll-none overflow-hidden ${stageClassName}`.trim()
-            : stageClassName || undefined
-        }
+        data-testid="arena-body"
+        className={active ? 'flex-1 min-h-0 w-full flex items-stretch overflow-hidden' : 'space-y-3'}
       >
-        {children}
-      </div>
-
-      {controls ? (
-        <div
-          data-testid="arena-controls"
+        <aside
+          data-testid="arena-left-ad-rail"
+          aria-label="Advertisement"
+          aria-hidden={!active}
           className={
-            active ? 'shrink-0 px-3 pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom))]' : undefined
+            active
+              ? 'sb-zen-ad-rail hidden xl:flex w-[184px] 2xl:w-[240px] shrink-0 flex-col items-center justify-center px-3 py-4 overflow-hidden'
+              : 'hidden'
           }
         >
-          {controls}
+          <div
+            ref={leftAdSlotRef}
+            className="ad-slot"
+            data-ad-managed="zen"
+            data-ad-load="zen"
+            data-ad-location="zen-arena-left"
+            data-ad-slot={AD_SLOTS.desktopRail}
+            data-ad-min-width={String(DESKTOP_BREAKPOINT)}
+            data-ad-format="vertical"
+          >
+            <div className="ad-frame" />
+          </div>
+        </aside>
+
+        <div
+          data-testid="arena-center"
+          className={active ? 'flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden' : 'space-y-3'}
+        >
+          <div
+            ref={stageRef}
+            data-testid="arena-stage"
+            className={
+              active
+                ? `flex-1 min-h-0 w-full flex items-center justify-center p-2 sm:p-4 touch-none overscroll-none overflow-hidden ${stageClassName}`.trim()
+                : stageClassName || undefined
+            }
+          >
+            {children}
+          </div>
+
+          {controls ? (
+            <div
+              data-testid="arena-controls"
+              className={
+                active ? 'shrink-0 px-3 pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom))]' : undefined
+              }
+            >
+              {controls}
+            </div>
+          ) : null}
         </div>
-      ) : null}
+
+        <aside
+          data-testid="arena-right-ad-rail"
+          aria-label="Advertisement"
+          aria-hidden={!active}
+          className={
+            active
+              ? 'sb-zen-ad-rail hidden xl:flex w-[184px] 2xl:w-[240px] shrink-0 flex-col items-center justify-center px-3 py-4 overflow-hidden'
+              : 'hidden'
+          }
+        >
+          <div
+            ref={rightAdSlotRef}
+            className="ad-slot"
+            data-ad-managed="zen"
+            data-ad-load="zen"
+            data-ad-location="zen-arena-right"
+            data-ad-slot={AD_SLOTS.desktopRail}
+            data-ad-min-width={String(DESKTOP_BREAKPOINT)}
+            data-ad-format="vertical"
+          >
+            <div className="ad-frame" />
+          </div>
+        </aside>
+      </div>
     </div>
   );
 }

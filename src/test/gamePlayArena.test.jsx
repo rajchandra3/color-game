@@ -310,4 +310,178 @@ describe('GamePlayArena', () => {
     expect(onDifficultyChange).toHaveBeenCalledWith('hard');
     expect(screen.queryByTestId('focus-more-menu')).not.toBeInTheDocument();
   });
+
+  it('mounts desktop-only (>=1280px) vertical Zen ad rails without remounting children or double-pushing on re-entry', () => {
+    const origInnerWidth = window.innerWidth;
+    const origOffsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+    const origRaf = window.requestAnimationFrame;
+    const origCancelRaf = window.cancelAnimationFrame;
+    const onMount = vi.fn();
+    const onUnmount = vi.fn();
+
+    window.requestAnimationFrame = (cb) => {
+      cb();
+      return 1;
+    };
+    window.cancelAnimationFrame = vi.fn();
+    window.adsbygoogle = [];
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+      configurable: true,
+      get() {
+        if (this.classList?.contains('ad-slot') && window.innerWidth >= 1280) {
+          return 160;
+        }
+        return 0;
+      },
+    });
+
+    try {
+      // Narrow (< 1280px): rails stay hidden and never push ads
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+
+      const { rerender, unmount } = render(
+        <GamePlayArena active={false} title="Block Fit" onExit={vi.fn()}>
+          <ChildProbe onMount={onMount} onUnmount={onUnmount} />
+        </GamePlayArena>
+      );
+
+      const leftRail = screen.getByTestId('arena-left-ad-rail');
+      const rightRail = screen.getByTestId('arena-right-ad-rail');
+      const leftSlot = leftRail.querySelector('.ad-slot');
+      const rightSlot = rightRail.querySelector('.ad-slot');
+
+      expect(leftRail).toHaveClass('hidden');
+      expect(leftRail).toHaveAttribute('aria-hidden', 'true');
+      expect(rightRail).toHaveClass('hidden');
+      expect(leftSlot).toHaveAttribute('data-ad-min-width', '1280');
+      expect(leftSlot).toHaveAttribute('data-ad-slot', '6993669367');
+      expect(leftSlot).toHaveAttribute('data-ad-format', 'vertical');
+      expect(leftSlot).toHaveAttribute('data-ad-managed', 'zen');
+      expect(rightSlot).toHaveAttribute('data-ad-slot', '6993669367');
+
+      rerender(
+        <GamePlayArena active={true} title="Block Fit" onExit={vi.fn()}>
+          <ChildProbe onMount={onMount} onUnmount={onUnmount} />
+        </GamePlayArena>
+      );
+
+      expect(leftRail).toHaveClass('hidden', 'xl:flex');
+      expect(leftRail).toHaveAttribute('aria-hidden', 'false');
+      expect(window.adsbygoogle).toHaveLength(0);
+      expect(leftSlot.querySelectorAll('ins.adsbygoogle')).toHaveLength(0);
+
+      // Widening window >= 1280px while active mounts both vertical rails once
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+      act(() => {
+        window.dispatchEvent(new Event('resize'));
+      });
+
+      expect(leftSlot.querySelectorAll('ins.adsbygoogle')).toHaveLength(1);
+      expect(rightSlot.querySelectorAll('ins.adsbygoogle')).toHaveLength(1);
+      expect(window.adsbygoogle).toHaveLength(2);
+
+      // Exiting and re-entering fullscreen reuses existing AdSense slots without double-push or remount
+      rerender(
+        <GamePlayArena active={false} title="Block Fit" onExit={vi.fn()}>
+          <ChildProbe onMount={onMount} onUnmount={onUnmount} />
+        </GamePlayArena>
+      );
+      rerender(
+        <GamePlayArena active={true} title="Block Fit" onExit={vi.fn()}>
+          <ChildProbe onMount={onMount} onUnmount={onUnmount} />
+        </GamePlayArena>
+      );
+
+      expect(leftSlot.querySelectorAll('ins.adsbygoogle')).toHaveLength(1);
+      expect(rightSlot.querySelectorAll('ins.adsbygoogle')).toHaveLength(1);
+      expect(window.adsbygoogle).toHaveLength(2);
+      expect(onMount).toHaveBeenCalledTimes(1);
+      expect(onUnmount).not.toHaveBeenCalled();
+
+      unmount();
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth });
+      if (origOffsetWidth) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetWidth', origOffsetWidth);
+      } else {
+        delete HTMLElement.prototype.offsetWidth;
+      }
+      window.requestAnimationFrame = origRaf;
+      window.cancelAnimationFrame = origCancelRaf;
+      delete window.adsbygoogle;
+    }
+  });
+
+  it('mounts desktop-only (>=1280px) vertical rails inside FocusArenaOverlay and skips mobile', () => {
+    const origInnerWidth = window.innerWidth;
+    const origOffsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+    const origRaf = window.requestAnimationFrame;
+
+    window.requestAnimationFrame = undefined;
+    window.adsbygoogle = [];
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+      configurable: true,
+      get() {
+        if (this.classList?.contains('ad-slot') && window.innerWidth >= 1280) {
+          return 160;
+        }
+        return 0;
+      },
+    });
+
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+      const { rerender, unmount } = render(
+        <FocusArenaOverlay open={true} activeMode="blitz" onExit={vi.fn()}>
+          <div>Focus Swatch Stage</div>
+        </FocusArenaOverlay>
+      );
+
+      const leftRail = screen.getByTestId('focus-left-ad-rail');
+      const rightRail = screen.getByTestId('focus-right-ad-rail');
+      expect(leftRail).toHaveClass('hidden', 'xl:flex');
+      expect(rightRail).toHaveClass('hidden', 'xl:flex');
+      expect(leftRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-min-width', '1280');
+      expect(leftRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-slot', '6993669367');
+      expect(rightRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-format', 'vertical');
+      expect(window.adsbygoogle).toHaveLength(0);
+
+      // Resize to wide desktop -> mounts once
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+      act(() => {
+        window.dispatchEvent(new Event('resize'));
+      });
+      expect(window.adsbygoogle).toHaveLength(2);
+      expect(leftRail.querySelectorAll('ins.adsbygoogle')).toHaveLength(1);
+      expect(rightRail.querySelectorAll('ins.adsbygoogle')).toHaveLength(1);
+
+      // Also cover synchronous RAF path when RAF exists
+      window.requestAnimationFrame = (cb) => {
+        cb();
+        return 7;
+      };
+      rerender(
+        <FocusArenaOverlay open={false} activeMode="blitz" onExit={vi.fn()}>
+          <div>Focus Swatch Stage</div>
+        </FocusArenaOverlay>
+      );
+      rerender(
+        <FocusArenaOverlay open={true} activeMode="blitz" onExit={vi.fn()}>
+          <div>Focus Swatch Stage</div>
+        </FocusArenaOverlay>
+      );
+      expect(screen.getByTestId('focus-left-ad-rail').querySelectorAll('ins.adsbygoogle')).toHaveLength(1);
+
+      unmount();
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth });
+      if (origOffsetWidth) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetWidth', origOffsetWidth);
+      } else {
+        delete HTMLElement.prototype.offsetWidth;
+      }
+      window.requestAnimationFrame = origRaf;
+      delete window.adsbygoogle;
+    }
+  });
 });

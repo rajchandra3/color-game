@@ -415,4 +415,105 @@ describe('adsManager', () => {
     expect(preblockedPh.classList.contains('is-unfilled')).toBe(true);
     expect(preblockedPh.hidden).toBe(true);
   });
+
+  it('keeps data-ad-permanent rails visible across unfilled, blocked, timeout, late fill, and unfill-optimized iframe states', () => {
+    vi.useFakeTimers();
+    try {
+      expect(AD_SLOTS.desktopLeftRail).toBe('7637288848');
+      expect(AD_SLOTS.desktopRightRail).toBe('6993669367');
+      expect(AD_SLOTS.horizontalSecondary).toBe('4654433674');
+
+      document.head.innerHTML = '';
+      document.body.innerHTML = `
+        <section id="perm-left" class="ad-slot" data-ad-managed="true" data-ad-load="eager" data-ad-permanent="true" data-ad-slot="${AD_SLOTS.desktopLeftRail}" data-ad-min-width="1280" data-ad-format="auto">
+          <div class="ad-frame"></div>
+        </section>
+        <section id="perm-right" class="ad-slot" data-ad-managed="true" data-ad-load="eager" data-ad-permanent="true" data-ad-slot="${AD_SLOTS.desktopRightRail}" data-ad-min-width="1280" data-ad-format="auto">
+          <div class="ad-frame"></div>
+        </section>
+        <section id="non-perm" class="ad-slot" data-ad-managed="true" data-ad-load="eager" data-ad-slot="${AD_SLOTS.horizontal}" data-ad-format="horizontal">
+          <div class="ad-frame"></div>
+        </section>
+      `;
+
+      const permLeft = document.getElementById('perm-left');
+      const permRight = document.getElementById('perm-right');
+      const nonPerm = document.getElementById('non-perm');
+      Object.defineProperty(permLeft, 'offsetWidth', { configurable: true, value: 300 });
+      Object.defineProperty(permRight, 'offsetWidth', { configurable: true, value: 300 });
+      Object.defineProperty(nonPerm, 'offsetWidth', { configurable: true, value: 728 });
+
+      const callbacks = [];
+      let disconnected = 0;
+      const customWin = {
+        innerWidth: 1440,
+        location: { hostname: 'games.rajchandra.me', search: '' },
+        setTimeout: (...args) => globalThis.setTimeout(...args),
+        clearTimeout: (...args) => globalThis.clearTimeout(...args),
+        MutationObserver: class {
+          constructor(cb) {
+            this.cb = cb;
+            callbacks.push(cb);
+          }
+          observe() {}
+          disconnect() {
+            disconnected += 1;
+          }
+        },
+        adsbygoogle: [],
+        localStorage: {
+          getItem: (k) => (k === AD_DUMMY_STORAGE_KEY ? '0' : null),
+          setItem: () => {},
+        },
+      };
+
+      initAds({ doc: document, win: customWin });
+      const leftIns = permLeft.querySelector('ins.adsbygoogle');
+      const rightIns = permRight.querySelector('ins.adsbygoogle');
+
+      // Timeout marks slots unfilled, collapses non-permanent, keeps permanent visible and observing
+      vi.advanceTimersByTime(AD_FILL_TIMEOUT_MS + 10);
+      expect(permLeft.classList.contains('is-unfilled')).toBe(true);
+      expect(permLeft.hidden).toBe(false);
+      expect(permRight.hidden).toBe(false);
+      expect(nonPerm.hidden).toBe(true);
+      expect(disconnected).toBe(1); // Only non-permanent disconnects on timeout
+
+      // unfill-optimized without iframe stays unfilled & permanent visible
+      leftIns.setAttribute('data-ad-status', 'unfill-optimized');
+      callbacks.forEach((cb) => cb());
+      expect(permLeft.classList.contains('is-unfilled')).toBe(true);
+      expect(permLeft.hidden).toBe(false);
+
+      // unfill-optimized WITH rendered iframe (>10px) transitions to is-filled
+      const iframe = document.createElement('iframe');
+      Object.defineProperty(iframe, 'offsetWidth', { configurable: true, value: 300 });
+      Object.defineProperty(iframe, 'offsetHeight', { configurable: true, value: 600 });
+      leftIns.appendChild(iframe);
+      callbacks.forEach((cb) => cb());
+      expect(permLeft.classList.contains('is-filled')).toBe(true);
+      expect(permLeft.hidden).toBe(false);
+
+      // Late fill after timeout on permanent right rail still transitions cleanly
+      rightIns.setAttribute('data-ad-status', 'filled');
+      callbacks.forEach((cb) => cb());
+      expect(permRight.classList.contains('is-filled')).toBe(true);
+      expect(permRight.hidden).toBe(false);
+
+      // Ad script blocked error still preserves permanent slot visibility even with dummy off
+      const blockedPerm = document.createElement('section');
+      blockedPerm.className = 'ad-slot';
+      blockedPerm.dataset.adSlot = AD_SLOTS.desktopLeftRail;
+      blockedPerm.dataset.adPermanent = 'true';
+      blockedPerm.innerHTML = '<div class="ad-frame"></div>';
+      Object.defineProperty(blockedPerm, 'offsetWidth', { configurable: true, value: 300 });
+      document.body.appendChild(blockedPerm);
+      document.querySelector('script[src*="adsbygoogle.js"]').dispatchEvent(new Event('error'));
+      mountAdSlot(blockedPerm, { doc: document, win: customWin });
+      expect(blockedPerm.classList.contains('is-unfilled')).toBe(true);
+      expect(blockedPerm.hidden).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

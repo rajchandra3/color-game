@@ -5,10 +5,13 @@ import {
   Gift,
   HelpCircle,
   Layers,
+  Maximize2,
   Minimize2,
   MoreHorizontal,
   Music,
+  Play,
   Sparkles,
+  Square,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -48,6 +51,7 @@ export function FocusArenaOverlay({
   canHint = false,
   onHint,
   onOpenVault,
+  onEndGame,
   onExit,
   bottomBar = null,
   children,
@@ -222,17 +226,31 @@ export function FocusArenaOverlay({
           </div>
         </div>
 
-        {/* Exit button: floating top-right icon pill on mobile, far-right button on desktop */}
-        <button
-          type="button"
-          onClick={onExit}
-          data-testid="exit-focus-mode-btn"
-          aria-label="Exit Focus Mode"
-          className="order-2 sm:order-3 pointer-events-auto sb-touch-hit shrink-0 whitespace-nowrap inline-flex h-9 w-9 sm:h-8 sm:w-auto items-center justify-center gap-1 rounded-full sm:rounded-lg bg-paper-ink/85 dark:bg-graphite-ink/85 backdrop-blur-md shadow-sm sm:bg-paper-ink sm:dark:bg-graphite-ink sm:backdrop-blur-none sm:shadow-none px-0 sm:px-3 text-xs font-semibold text-paper-card dark:text-graphite-bg"
-        >
-          <Minimize2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span className="hidden sm:inline">Exit</span>
-        </button>
+        {/* Exit & optional End buttons: floating top-right pills on mobile, far-right buttons on desktop */}
+        <div className="order-2 sm:order-3 pointer-events-auto flex items-center gap-1.5 shrink-0">
+          {onEndGame && (
+            <button
+              type="button"
+              onClick={onEndGame}
+              data-testid="focus-end-game-btn"
+              aria-label="End game"
+              className="sb-touch-hit shrink-0 whitespace-nowrap inline-flex h-9 w-9 sm:h-8 sm:w-auto items-center justify-center gap-1 rounded-full sm:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-white/80 dark:bg-[#222222]/85 backdrop-blur-md shadow-sm sm:bg-paper-card sm:dark:bg-graphite-card sm:backdrop-blur-none sm:shadow-none px-0 sm:px-2.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink"
+            >
+              <Square className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">End</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onExit}
+            data-testid="exit-focus-mode-btn"
+            aria-label="Exit Focus Mode"
+            className="sb-touch-hit shrink-0 whitespace-nowrap inline-flex h-9 w-9 sm:h-8 sm:w-auto items-center justify-center gap-1 rounded-full sm:rounded-lg bg-paper-ink/85 dark:bg-graphite-ink/85 backdrop-blur-md shadow-sm sm:bg-paper-ink sm:dark:bg-graphite-ink sm:backdrop-blur-none sm:shadow-none px-0 sm:px-3 text-xs font-semibold text-paper-card dark:text-graphite-bg"
+          >
+            <Minimize2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline">Exit</span>
+          </button>
+        </div>
 
         {/* Single-row floating translucent metrics & controls on <sm, inline desktop row on >=sm */}
         <div
@@ -431,12 +449,12 @@ export function FocusArenaOverlay({
         </div>
       </header>
 
-      {/* Full-bleed responsive stage flanked on >=1280px by quiet vertical ad rails */}
+      {/* Full-bleed responsive stage flanked on >=1280px by persistent symmetric vertical ad rails */}
       <div data-testid="focus-arena-body" className="flex-1 min-h-0 w-full flex items-stretch overflow-hidden">
         <aside
           data-testid="focus-left-ad-rail"
           aria-label="Advertisement"
-          className="sb-zen-ad-rail hidden xl:flex w-[224px] min-[1440px]:w-[324px] shrink-0 flex-col items-center justify-center px-3 py-3 overflow-hidden"
+          className="sb-zen-ad-rail hidden xl:flex w-[240px] min-[1440px]:w-[324px] shrink-0 flex-col items-center justify-center px-3 py-3 overflow-clip"
         >
           <AdSlot
             slotRef={leftAdSlotRef}
@@ -444,10 +462,11 @@ export function FocusArenaOverlay({
             managed="zen"
             load="zen"
             location="focus-arena-left"
-            slot={AD_SLOTS.desktopRail}
+            slot={AD_SLOTS.desktopLeftRail}
             minWidth={DESKTOP_BREAKPOINT}
-            format="vertical"
+            format="auto"
             variant="zen-rail"
+            permanent={true}
           />
         </aside>
 
@@ -471,7 +490,7 @@ export function FocusArenaOverlay({
         <aside
           data-testid="focus-right-ad-rail"
           aria-label="Advertisement"
-          className="sb-zen-ad-rail hidden xl:flex w-[224px] min-[1440px]:w-[324px] shrink-0 flex-col items-center justify-center px-3 py-3 overflow-hidden"
+          className="sb-zen-ad-rail hidden xl:flex w-[240px] min-[1440px]:w-[324px] shrink-0 flex-col items-center justify-center px-3 py-3 overflow-clip"
         >
           <AdSlot
             slotRef={rightAdSlotRef}
@@ -479,10 +498,11 @@ export function FocusArenaOverlay({
             managed="zen"
             load="zen"
             location="focus-arena-right"
-            slot={AD_SLOTS.desktopRail}
+            slot={AD_SLOTS.desktopRightRail}
             minWidth={DESKTOP_BREAKPOINT}
-            format="vertical"
+            format="auto"
             variant="zen-rail"
+            permanent={true}
           />
         </aside>
       </div>
@@ -493,4 +513,70 @@ export function FocusArenaOverlay({
     return createPortal(overlayMarkup, document.body);
   }
   return overlayMarkup;
+}
+
+export function FocusInlineGate({
+  paused = false,
+  title = 'Color Tile 3D',
+  onStart,
+  onResume,
+  onEndGame,
+}) {
+  return (
+    <div
+      data-testid={paused ? 'focus-paused-overlay' : 'focus-inline-gate'}
+      role="region"
+      aria-label={paused ? 'Game paused' : 'Full screen required'}
+      className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-paper-bg/75 dark:bg-graphite-bg/78 backdrop-blur-sm p-4"
+    >
+      <div className="w-full max-w-[340px] rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5 text-center shadow-lg space-y-3">
+        <div className="space-y-1">
+          <div className="font-display text-lg font-medium text-paper-ink dark:text-graphite-ink">
+            {paused ? 'Game paused' : title}
+          </div>
+          <p className="text-xs leading-relaxed text-paper-muted dark:text-graphite-muted">
+            {paused
+              ? 'Resume in full screen to continue, or end this game.'
+              : 'Open Focus Mode to play without distractions.'}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+          {paused ? (
+            <>
+              <button
+                type="button"
+                data-testid="focus-resume-btn"
+                onClick={() => (onResume ? onResume() : onStart?.())}
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:opacity-90 transition-opacity"
+              >
+                <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                <span>Resume Full Screen</span>
+              </button>
+              {onEndGame && (
+                <button
+                  type="button"
+                  data-testid="focus-inline-end-btn"
+                  onClick={() => onEndGame()}
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
+                >
+                  <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>End Game</span>
+                </button>
+              )}
+            </>
+          ) : (
+            <button
+              type="button"
+              data-testid="focus-start-fullscreen-btn"
+              onClick={() => onStart?.()}
+              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:opacity-90 transition-opacity"
+            >
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Play Full Screen</span>
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }

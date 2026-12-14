@@ -146,6 +146,8 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
   const particlesRef = useRef([]);
   const startedAtRef = useRef(Date.now());
   const gameOverRecordedRef = useRef(false);
+  const isFullscreenRef = useRef(isFullscreen);
+  isFullscreenRef.current = isFullscreen;
   const touchStartRef = useRef(null);
   const bestScoreRef = useRef(bestScore);
   bestScoreRef.current = bestScore;
@@ -473,7 +475,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
   }, [drawFrame, gameState]);
 
   useEffect(() => {
-    if (gameState.status !== 'playing') {
+    if (gameState.status !== 'playing' || !isFullscreen) {
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -486,7 +488,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     const loop = (ts) => {
       const now = typeof ts === 'number' ? ts : Date.now();
       const curr = stateRef.current;
-      if (curr.status !== 'playing') return;
+      if (curr.status !== 'playing' || !isFullscreenRef.current) return;
 
       const tickMs = getTickIntervalMs(curr);
       if (now - lastStepAtRef.current >= tickMs) {
@@ -528,7 +530,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
         rafRef.current = null;
       }
     };
-  }, [drawFrame, gameState.status, handleFinishRun, spawnEatParticles]);
+  }, [drawFrame, gameState.status, handleFinishRun, isFullscreen, spawnEatParticles]);
 
   const beginFromReady = useCallback(() => {
     const curr = stateRef.current;
@@ -562,6 +564,36 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     [enterFullscreen]
   );
 
+  const handleExitFullscreen = useCallback(() => {
+    if (stateRef.current.status === 'playing') {
+      setGameState((prev) => ({ ...prev, status: 'paused' }));
+    }
+    exitFullscreen();
+  }, [exitFullscreen]);
+
+  const handleResumeFullscreen = useCallback(() => {
+    playClickSound();
+    const curr = stateRef.current;
+    if (curr.status === 'ready') {
+      beginFromReady();
+      return;
+    }
+    lastStepAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    setGameState((prev) => (prev.status === 'paused' ? { ...prev, status: 'playing' } : prev));
+    enterFullscreen();
+  }, [beginFromReady, enterFullscreen]);
+
+  const handleEndGame = useCallback(() => {
+    playClickSound();
+    const fresh = createSnakeState(stateRef.current.mode);
+    prevSnakeRef.current = fresh.snake;
+    particlesRef.current = [];
+    gameOverRecordedRef.current = false;
+    setIsNewBest(false);
+    setGameState(fresh);
+    exitFullscreen();
+  }, [exitFullscreen]);
+
   const handleModeSwitch = useCallback((nextMode) => {
     if (nextMode === stateRef.current.mode && stateRef.current.status === 'ready') return;
     playClickSound();
@@ -575,6 +607,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
 
   const togglePause = useCallback(() => {
     const curr = stateRef.current;
+    if (!isFullscreenRef.current && curr.status !== 'playing') return;
     if (curr.status === 'playing') {
       playClickSound();
       setGameState((prev) => ({ ...prev, status: 'paused' }));
@@ -583,17 +616,13 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       lastStepAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
       setGameState((prev) => ({ ...prev, status: 'playing' }));
     } else if (curr.status === 'ready') {
-      playClickSound();
-      startedAtRef.current = Date.now();
-      gameOverRecordedRef.current = false;
-      setGameState((prev) => ({ ...prev, status: 'playing' }));
-      requestAutoFullscreen();
-      trackGameStarted({ gameId: 'snake-zen', mode: curr.mode, restart: false });
+      beginFromReady();
     }
-  }, [requestAutoFullscreen]);
+  }, [beginFromReady]);
 
   const handleDirectionInput = useCallback(
     (dir) => {
+      if (!isFullscreenRef.current) return;
       const curr = stateRef.current;
       if (curr.status === 'gameover' || curr.status === 'won' || curr.status === 'paused') return;
 
@@ -619,6 +648,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
 
   useEffect(() => {
     const onKeyDown = (e) => {
+      if (!isFullscreenRef.current) return;
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
@@ -647,12 +677,14 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
   }, []);
 
   const handleTouchStart = (e) => {
+    if (!isFullscreenRef.current) return;
     const touch = e.changedTouches?.[0] || e.touches?.[0];
     if (!touch) return;
     touchStartRef.current = { x: touch.clientX, y: touch.clientY };
   };
 
   const handleTouchEnd = (e) => {
+    if (!isFullscreenRef.current) return;
     const start = touchStartRef.current;
     touchStartRef.current = null;
     if (!start) return;
@@ -822,7 +854,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
               <button
                 type="button"
                 data-testid="snake-fullscreen-btn"
-                onClick={enterFullscreen}
+                onClick={handleResumeFullscreen}
                 aria-label="Enter Full Screen"
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
               >
@@ -835,14 +867,20 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
           {/* 16x16 Smooth Canvas Stage inside GamePlayArena */}
           <GamePlayArena
             active={isFullscreen}
+            requireFullscreen={true}
+            paused={gameState.status === 'paused'}
+            ended={gameState.status === 'gameover' || gameState.status === 'won'}
             overlayControls={true}
             title="Snake Zen"
             musicMood="arcade"
-            musicPlaying={gameState.status === 'playing'}
+            musicPlaying={isFullscreen && gameState.status === 'playing'}
             metrics={[
               { label: 'Score', value: gameState.score },
               { label: 'Apples', value: gameState.applesEaten },
             ]}
+            onStartFullscreen={handleResumeFullscreen}
+            onResume={handleResumeFullscreen}
+            onEndGame={handleEndGame}
             headerActions={
               gameState.status === 'playing' || gameState.status === 'paused' ? (
                 <button
@@ -918,7 +956,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                 )}
               </div>
             }
-            onExit={exitFullscreen}
+            onExit={handleExitFullscreen}
           >
             <div
               ref={stageContainerRef}

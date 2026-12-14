@@ -407,7 +407,10 @@ describe('GameStackTower3DPage interactive flows', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     document.body.removeChild(input);
 
+    // Enter outside full screen stays ready; Play Full Screen unlocks and starts
     fireEvent.keyDown(window, { key: 'Enter' });
+    expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-status', 'ready');
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(startSpy).toHaveBeenCalledWith(
       expect.objectContaining({ gameId: 'stack-tower-3d', mode: 'zen', restart: false })
     );
@@ -492,6 +495,7 @@ describe('GameStackTower3DPage interactive flows', () => {
       const res = render(<GameStackTower3DPage force2DFallback={true} initialState={comboSeed} />);
       unmountCombo = res.unmount;
     });
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     fireEvent.keyDown(window, { key: ' ', code: 'Space' });
     expect(screen.getByTestId('stack-status-text')).toHaveTextContent('Perfect snap x3');
     unmountCombo();
@@ -529,6 +533,7 @@ describe('GameStackTower3DPage interactive flows', () => {
       unmountAligned = res.unmount;
     });
 
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     // Drop aligned slab -> 5th consecutive perfect -> slab widens + CelebrationBurst!
     fireEvent.keyDown(window, { key: ' ', code: 'Space' });
     expect(winSpy).toHaveBeenCalled();
@@ -563,6 +568,7 @@ describe('GameStackTower3DPage interactive flows', () => {
       render(<GameStackTower3DPage force2DFallback={true} initialState={missSeed} />);
     });
 
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     const dropBtns = screen.getAllByTestId('stack-drop-btn');
     fireEvent.click(dropBtns[dropBtns.length - 1]);
 
@@ -622,6 +628,7 @@ describe('GameStackTower3DPage interactive flows', () => {
     expect(screen.getByTestId('stack-3d-stage')).toBeInTheDocument();
     expect(mockScene.syncState).toHaveBeenCalled();
 
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     await act(async () => {
       vi.advanceTimersByTime(40);
     });
@@ -691,20 +698,19 @@ describe('GameStackTower3DPage interactive flows', () => {
     fireEvent.click(musicBtn);
     expect(musicBtn).toHaveAttribute('aria-pressed', 'true');
 
-    // Clicking anywhere on the 3D stage or pressing Space drops block (hint hides once floor > 0 or gameover)
-    fireEvent.click(screen.getByTestId('stack-stage'));
-    fireEvent.keyDown(window, { key: ' ' });
-
-    // Escape key exits fullscreen without unmounting WebGL stage
+    // Escape key pauses cleanly while playing without unmounting WebGL stage
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
     expect(screen.getByTestId('stack-3d-stage')).toBe(stageNodeBefore);
     expect(sceneFactory).toHaveBeenCalledTimes(1);
 
-    // Toolbar Fullscreen button re-enters fullscreen; arena-exit-btn exits
-    fireEvent.click(screen.getByTestId('stack-fullscreen-btn'));
+    // Resume Full Screen re-enters, stage click drops slab, HUD End resets cleanly
+    fireEvent.click(screen.getByTestId('arena-resume-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
-    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    fireEvent.click(screen.getByTestId('stack-stage'));
+    fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-status', 'ready');
   });
 });

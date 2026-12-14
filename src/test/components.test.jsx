@@ -193,6 +193,11 @@ describe('UI components', () => {
       expect(screen.getByTestId('tile-card-2')).toBeInTheDocument();
     });
 
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+    });
+
     fireEvent.click(screen.getByTestId('tile-card-1'));
     await waitFor(() => {
       expect(screen.getByTestId('next-round-btn')).toBeInTheDocument();

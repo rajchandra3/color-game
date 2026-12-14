@@ -177,6 +177,8 @@ export function GameWordSprintPage({
   const [currentGuess, setCurrentGuess] = useState('');
   const [keyStates, setKeyStates] = useState(() => initialDaily?.keyStates || {});
   const [status, setStatus] = useState(() => initialDaily?.status || 'playing'); // 'playing' | 'won' | 'lost'
+  const [hasStarted, setHasStarted] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [streak, setStreak] = useState(0);
   const [lastScore, setLastScore] = useState(() => initialDaily?.score || 0);
   const [bestScore, setBestScore] = useState(() => readInitialBestScore());
@@ -194,6 +196,12 @@ export function GameWordSprintPage({
   const submitGuessRef = useRef(null);
   const typeLetterRef = useRef(null);
   const backspaceRef = useRef(null);
+  const isFullscreenRef = useRef(isFullscreen);
+  isFullscreenRef.current = isFullscreen;
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
+  const hasStartedRef = useRef(hasStarted);
+  hasStartedRef.current = hasStarted;
 
   useEffect(() => {
     trackGameStarted({ gameId: 'word-sprint', mode: initialMode === 'endless' ? 'endless' : 'daily', restart: false });
@@ -277,21 +285,55 @@ export function GameWordSprintPage({
     [dailyTarget, dateKey, mode, startEndlessWord, targetWord]
   );
 
+  const handleStartFullscreen = useCallback(() => {
+    playClickSound();
+    setHasStarted(true);
+    setIsPaused(false);
+    enterFullscreen();
+  }, [enterFullscreen]);
+
+  const handleExitFullscreen = useCallback(() => {
+    if (hasStartedRef.current && status === 'playing') {
+      setIsPaused(true);
+    }
+    exitFullscreen();
+  }, [exitFullscreen, status]);
+
+  const handleResumeFullscreen = useCallback(() => {
+    playClickSound();
+    setHasStarted(true);
+    setIsPaused(false);
+    enterFullscreen();
+  }, [enterFullscreen]);
+
+  const handleEndGame = useCallback(() => {
+    playClickSound();
+    setHasStarted(false);
+    setIsPaused(false);
+    setCurrentGuess('');
+    setStatusNotice('');
+    if (mode === 'endless') {
+      startEndlessWord('endless', targetWord);
+    }
+    exitFullscreen();
+  }, [exitFullscreen, mode, startEndlessWord, targetWord]);
+
   const handleTypeLetter = useCallback(
     (letter) => {
+      if (!isFullscreenRef.current || isPausedRef.current) return;
       if (status !== 'playing') return;
       if (currentGuess.length >= WORD_LENGTH) return;
       const upper = String(letter || '').toUpperCase();
       if (!/^[A-Z]$/.test(upper)) return;
       playKeyTapSound();
-      requestAutoFullscreen();
       setCurrentGuess((prev) => (prev.length < WORD_LENGTH ? `${prev}${upper}` : prev));
       setStatusNotice('');
     },
-    [currentGuess.length, requestAutoFullscreen, status]
+    [currentGuess.length, status]
   );
 
   const handleBackspace = useCallback(() => {
+    if (!isFullscreenRef.current || isPausedRef.current) return;
     if (status !== 'playing') return;
     if (currentGuess.length === 0) return;
     playKeyTapSound();
@@ -300,6 +342,7 @@ export function GameWordSprintPage({
   }, [currentGuess.length, status]);
 
   const handleSubmitGuess = useCallback(() => {
+    if (!isFullscreenRef.current || isPausedRef.current) return;
     if (status !== 'playing') return;
     if (currentGuess.length < WORD_LENGTH) {
       playLossSound();
@@ -412,6 +455,7 @@ export function GameWordSprintPage({
 
   useEffect(() => {
     const onKeyDown = (e) => {
+      if (!isFullscreenRef.current || isPausedRef.current) return;
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
@@ -620,6 +664,9 @@ export function GameWordSprintPage({
                   onClick={() => {
                     playClickSound();
                     startEndlessWord('endless', targetWord);
+                    setHasStarted(true);
+                    setIsPaused(false);
+                    enterFullscreen();
                   }}
                   className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
                 >
@@ -632,7 +679,7 @@ export function GameWordSprintPage({
                 type="button"
                 data-testid="word-fullscreen-btn"
                 aria-label="Enter fullscreen"
-                onClick={enterFullscreen}
+                onClick={handleResumeFullscreen}
                 className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
               >
                 <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -643,15 +690,21 @@ export function GameWordSprintPage({
 
           <GamePlayArena
             active={isFullscreen}
+            requireFullscreen={true}
+            paused={isPaused && status === 'playing'}
+            ended={status !== 'playing'}
             title={mode === 'daily' ? `Word Sprint · Daily #${dayNumber}` : 'Word Sprint · Endless Chill'}
             musicMood="focus"
-            musicPlaying={status === 'playing'}
+            musicPlaying={isFullscreen && !isPaused && status === 'playing'}
             metrics={[
               { label: 'Guess', value: `${rows.length}/${MAX_ATTEMPTS}`, accent: true },
               { label: 'Streak', value: streak },
             ]}
             headerActions={null}
-            onExit={exitFullscreen}
+            onStartFullscreen={handleStartFullscreen}
+            onResume={handleResumeFullscreen}
+            onEndGame={handleEndGame}
+            onExit={handleExitFullscreen}
             stageClassName={isFullscreen ? 'px-2 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-1 md:p-4 flex-col' : ''}
             controls={
               <div
@@ -819,6 +872,9 @@ export function GameWordSprintPage({
                     onClick={() => {
                       playClickSound();
                       startEndlessWord('endless', targetWord);
+                      setHasStarted(true);
+                      setIsPaused(false);
+                      enterFullscreen();
                     }}
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors"
                   >
@@ -832,6 +888,9 @@ export function GameWordSprintPage({
                     onClick={() => {
                       playClickSound();
                       startEndlessWord('endless', targetWord);
+                      setHasStarted(true);
+                      setIsPaused(false);
+                      enterFullscreen();
                     }}
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors"
                   >

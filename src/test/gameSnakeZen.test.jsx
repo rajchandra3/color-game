@@ -347,9 +347,13 @@ describe('GameSnakeZenPage interactive flows', () => {
       render(<GameSnakeZenPage initialMode="zen" initialState={bonusReadyState} />);
     });
 
-    // D-pad tap in ready state starts the run immediately
+    // Inline D-pad is blocked outside full screen; Play Full Screen starts and allows D-pad steering
     fireEvent.click(screen.getByTestId('snake-dpad-right'));
+    expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-status', 'ready');
+
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-status', 'playing');
+    fireEvent.click(screen.getByTestId('snake-dpad-right'));
 
     await act(async () => {
       vi.advanceTimersByTime(170);
@@ -387,6 +391,8 @@ describe('GameSnakeZenPage interactive flows', () => {
     await act(async () => {
       render(<GameSnakeZenPage initialMode="classic" initialState={nearWallState} />);
     });
+
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
 
     // Advance 1 tick -> hits right wall
     await act(async () => {
@@ -458,9 +464,12 @@ describe('GameSnakeZenPage interactive flows', () => {
       const res = render(<GameSnakeZenPage initialMode="zen" />);
       unmountFn = res.unmount;
     });
+    // P key ignored inline; entering full screen starts & unlocks play
     await act(async () => {
       fireEvent.keyDown(window, { key: 'p' });
     });
+    expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-status', 'ready');
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-status', 'playing');
     unmountFn();
 
@@ -492,15 +501,22 @@ describe('GameSnakeZenPage interactive flows', () => {
     expect(screen.getByTestId('snake-dpad-controls')).not.toHaveClass('md:hidden');
     expect(screen.getByTestId('snake-dpad-up')).toHaveClass('h-12');
 
-    // D-pad input from ready auto-starts AND auto-enters fullscreen
+    // Inline D-pad does NOT start or enter fullscreen until explicit Start/Full Screen
     fireEvent.click(screen.getByTestId('snake-dpad-up'));
+    expect(stage).toHaveAttribute('data-status', 'ready');
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
+
+    // Start Run enters fullscreen and preserves canvas node
+    fireEvent.click(screen.getByTestId('snake-start-btn'));
     expect(stage).toHaveAttribute('data-status', 'playing');
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
     expect(screen.getByTestId('snake-canvas')).toBe(canvasBefore);
     expect(screen.getByTestId('snake-dpad-controls')).toHaveClass('md:hidden');
 
-    // Only Pause/Resume renders in active header (no Restart clutter) + Music toggle works
+    // Pause/Resume + End HUD button + Music toggle render cleanly
     expect(screen.queryByTestId('snake-arena-restart-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('arena-hud-end-btn')).toBeInTheDocument();
     const musicBtn = screen.getByTestId('arena-music-btn');
     expect(musicBtn).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(musicBtn);
@@ -511,21 +527,27 @@ describe('GameSnakeZenPage interactive flows', () => {
     fireEvent.click(screen.getByTestId('snake-arena-pause-btn'));
     expect(stage).toHaveAttribute('data-status', 'playing');
 
-    // Escape key exits fullscreen while preserving canvas node
+    // Escape pauses inline while preserving canvas node; Resume restores fullscreen & play
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(stage).toHaveAttribute('data-status', 'paused');
+    expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
     expect(screen.getByTestId('snake-canvas')).toBe(canvasBefore);
 
-    // Manual Fullscreen button enters fullscreen, arena-exit-btn exits
-    fireEvent.click(screen.getByTestId('snake-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('arena-resume-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
-    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    expect(stage).toHaveAttribute('data-status', 'playing');
+
+    // End Game from HUD exits & resets cleanly; manual Fullscreen button re-enters
+    fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(stage).toHaveAttribute('data-status', 'ready');
 
     // Full-bleed canvas resizes dynamically to stage dimensions when clientWidth/Height > 0
     Object.defineProperty(stage, 'clientWidth', { configurable: true, value: 390 });
     Object.defineProperty(stage, 'clientHeight', { configurable: true, value: 844 });
     fireEvent.click(screen.getByTestId('snake-fullscreen-btn'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
     act(() => {
       window.dispatchEvent(new Event('resize'));
     });

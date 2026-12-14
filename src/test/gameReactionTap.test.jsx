@@ -118,8 +118,13 @@ describe('GameReactionTapPage', () => {
       to_game: 'word-sprint',
     });
 
-    // Start via Spacebar -> auto-enters fullscreen & waiting breathing glow
+    // Inline mode locks Spacebar play outside full screen
+    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
     fireEvent.keyDown(window, { code: 'Space', key: ' ' });
+    expect(screen.getByTestId('reflex-pad')).toHaveAttribute('data-phase', 'idle');
+
+    // Play Full Screen starts Reflex directly into waiting breathing glow
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     expect(screen.getByTestId('reflex-pad')).toHaveAttribute('data-phase', 'waiting');
     expect(screen.getByTestId('reflex-pad')).toHaveClass('sb-pad-pulse', 'sb-play-surface', 'touch-none');
@@ -137,9 +142,11 @@ describe('GameReactionTapPage', () => {
     fireEvent.click(musicBtn);
     expect(musicBtn).toHaveAttribute('aria-pressed', initialPressed);
 
+    expect(screen.getByTestId('arena-hud-end-btn')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('arena-exit-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
-    fireEvent.click(screen.getByTestId('reaction-fullscreen-btn'));
+    expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('arena-resume-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     expect(trackGameStarted).toHaveBeenCalledWith({
       gameId: 'reaction-tap',
@@ -218,8 +225,8 @@ describe('GameReactionTapPage', () => {
     fireEvent.click(screen.getByTestId('mode-tab-pulse'));
     expect(screen.getByTestId('pulse-ring-svg')).toBeInTheDocument();
 
-    // Start Pulse Ring -> auto-enters fullscreen with larger target ring SVG
-    fireEvent.click(screen.getByTestId('pulse-tap-pad'));
+    // Play Full Screen starts Pulse Ring immediately with larger target ring SVG
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     expect(screen.getByTestId('pulse-ring-svg')).toHaveClass('w-[min(84vw,50dvh)]', 'h-[min(84vw,50dvh)]');
     expect(screen.getByTestId('pulse-tap-pad')).toHaveAttribute('data-phase', 'playing');
@@ -293,7 +300,7 @@ describe('GameReactionTapPage', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
 
     render(<GameReactionTapPage initialMode="pulse" />);
-    fireEvent.click(screen.getByTestId('pulse-tap-pad'));
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
 
     for (let i = 0; i < 110; i += 1) {
       await act(async () => {

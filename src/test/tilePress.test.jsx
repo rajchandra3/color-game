@@ -86,8 +86,17 @@ describe('useTilePress tactile UI & 1-6 mechanical key presses across Classic, D
 
     render(<ClassicPage />);
     await waitFor(() => {
+      expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
       expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
       expect(screen.getByTestId('tile-card-1')).not.toBeDisabled();
+    });
+    // Inline 1-6 keypress blocked outside Focus Mode
+    fireEvent.keyDown(window, { key: '1', repeat: false });
+    expect(soundSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
     });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -121,8 +130,13 @@ describe('useTilePress tactile UI & 1-6 mechanical key presses across Classic, D
 
     const { unmount: unmountDaily } = render(<DailyPage />);
     await waitFor(() => {
+      expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
       expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
       expect(screen.getByTestId('tile-card-1')).not.toBeDisabled();
+    });
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
     });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));

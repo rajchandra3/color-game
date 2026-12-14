@@ -75,6 +75,7 @@ export function GameMemoryPulsePage() {
 
   const [mode, setMode] = useState('zen'); // 'zen' | 'speed'
   const [phase, setPhase] = useState('idle'); // 'idle' | 'showing' | 'input' | 'gameover'
+  const [isPaused, setIsPaused] = useState(false);
   const [sequence, setSequence] = useState([]);
   const [inputIndex, setInputIndex] = useState(0);
   const [level, setLevel] = useState(0);
@@ -98,6 +99,11 @@ export function GameMemoryPulsePage() {
   const runStartRef = useRef(Date.now());
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
+  const isFullscreenRef = useRef(isFullscreen);
+  isFullscreenRef.current = isFullscreen;
+  const pausedFromPhaseRef = useRef('idle');
   const tapHandlerRef = useRef(null);
 
   const clearScheduledTimers = useCallback(() => {
@@ -178,6 +184,8 @@ export function GameMemoryPulsePage() {
       playClickSound();
       const initialSeq = createSequence(1);
       const isRestart = phase !== 'idle';
+      setIsPaused(false);
+      isPausedRef.current = false;
       setSequence(initialSeq);
       setInputIndex(0);
       setLevel(1);
@@ -191,12 +199,59 @@ export function GameMemoryPulsePage() {
       setLevelUpBurst({ tick: 0, points: 0 });
       runStartRef.current = Date.now();
       resetExitPreference();
-      requestAutoFullscreen();
+      enterFullscreen();
       trackGameStarted({ gameId: 'memory-pulse', mode: targetMode, restart: isRestart });
       playSequence(initialSeq, targetMode);
     },
-    [clearScheduledTimers, mode, phase, playSequence, requestAutoFullscreen, resetExitPreference]
+    [clearScheduledTimers, enterFullscreen, mode, phase, playSequence, resetExitPreference]
   );
+
+  const handleExitFullscreen = useCallback(() => {
+    if (phaseRef.current === 'showing' || phaseRef.current === 'input') {
+      pausedFromPhaseRef.current = phaseRef.current;
+      clearScheduledTimers();
+      setActivePad(null);
+      setIsPaused(true);
+    }
+    exitFullscreen();
+  }, [clearScheduledTimers, exitFullscreen]);
+
+  const handleResumeFullscreen = useCallback(() => {
+    playClickSound();
+    if (phaseRef.current === 'idle' || phaseRef.current === 'gameover') {
+      startNewRun(mode);
+      return;
+    }
+    setIsPaused(false);
+    isPausedRef.current = false;
+    enterFullscreen();
+    if (pausedFromPhaseRef.current === 'showing' && sequence.length > 0) {
+      playSequence(sequence, mode);
+    }
+  }, [enterFullscreen, mode, playSequence, sequence, startNewRun]);
+
+  const handleEndGame = useCallback(() => {
+    clearScheduledTimers();
+    playClickSound();
+    setPhase('idle');
+    phaseRef.current = 'idle';
+    setIsPaused(false);
+    isPausedRef.current = false;
+    setSequence([]);
+    setInputIndex(0);
+    setLevel(0);
+    setScore(0);
+    setActivePad(null);
+    setMissedPad(null);
+    setExpectedPad(null);
+    setSecondChanceUsed(false);
+    setIsNewBest(false);
+    setBoardHalo(false);
+    setBoardShake(false);
+    setLevelUpBurst({ tick: 0, points: 0 });
+    setStatusMessage('Tap Start Pulse to hear the first studio tone.');
+    exitFullscreen();
+  }, [clearScheduledTimers, exitFullscreen]);
 
   const handleModeSwitch = useCallback(
     (nextMode) => {
@@ -225,6 +280,7 @@ export function GameMemoryPulsePage() {
 
   const handlePadTap = useCallback(
     (padId) => {
+      if (!isFullscreenRef.current || isPausedRef.current) return;
       if (phase === 'showing' || phase === 'gameover') return;
 
       playNoteSound(padId);
@@ -360,6 +416,7 @@ export function GameMemoryPulsePage() {
 
   useEffect(() => {
     const onKeyDown = (e) => {
+      if (!isFullscreenRef.current || isPausedRef.current) return;
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
@@ -523,7 +580,7 @@ export function GameMemoryPulsePage() {
 
             <button
               type="button"
-              onClick={enterFullscreen}
+              onClick={handleResumeFullscreen}
               data-testid="memory-fullscreen-btn"
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
             >
@@ -590,6 +647,9 @@ export function GameMemoryPulsePage() {
         {/* 3x3 Musical Studio Pad Grid inside Fullscreen Gameplay Arena */}
         <GamePlayArena
           active={isFullscreen}
+          requireFullscreen={true}
+          paused={isPaused && (phase === 'showing' || phase === 'input')}
+          ended={phase === 'gameover'}
           title="Memory Pulse"
           musicMood="focus"
           musicPlaying={false}
@@ -598,7 +658,10 @@ export function GameMemoryPulsePage() {
             { label: 'Best', value: bestLevel, accent: true },
           ]}
           headerActions={null}
-          onExit={exitFullscreen}
+          onStartFullscreen={handleResumeFullscreen}
+          onResume={handleResumeFullscreen}
+          onEndGame={handleEndGame}
+          onExit={handleExitFullscreen}
           controls={
             phase === 'gameover' ? (
               <div className="w-full max-w-[480px] mx-auto">

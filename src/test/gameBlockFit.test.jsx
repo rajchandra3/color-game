@@ -135,15 +135,26 @@ describe('GameBlockFitPage', () => {
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('tray-piece-0')).toHaveAttribute('aria-pressed', 'true');
 
-    // Explicit Full screen button + Exit keeps preference until New Run
+    // Full screen gate: inline edge click ignored when not fullscreen, Exit pauses -> Resume re-enters
+    fireEvent.click(screen.getByTestId('block-fit-cell-0-7'));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByTestId('block-fit-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score');
     expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Best');
     expect(screen.getByTestId('arena-music-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('arena-hud-end-btn')).toBeInTheDocument();
     expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('arena-exit-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
+
+    // Paused inline click is blocked until Resume Full Screen
+    fireEvent.click(screen.getByTestId('block-fit-cell-0-0'));
+    expect(screen.getByTestId('score-block-fit-badge')).toHaveTextContent('0');
+    fireEvent.click(screen.getByTestId('arena-resume-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
 
     // Hover out of bounds -> invalid preview, click -> shake + notice
     const edgeCell = screen.getByTestId('block-fit-cell-0-7');
@@ -195,12 +206,15 @@ describe('GameBlockFitPage', () => {
     });
     vi.useRealTimers();
 
-    // New Run resets board, score, and auto-enters fullscreen
+    // New Run resets board, score, and auto-enters fullscreen; End exits cleanly
     fireEvent.click(screen.getByTestId('new-run-block-fit-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     expect(screen.getByTestId('block-fit-arena-refresh-btn')).toBeInTheDocument();
     expect(screen.getByTestId('score-block-fit-badge')).toHaveTextContent('0');
     expect(screen.getByTestId('lines-block-fit-badge')).toHaveTextContent('0');
+    fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
   });
 
   it('supports touch drag-to-place with upward offset and clears sticky touch previews', () => {
@@ -226,6 +240,7 @@ describe('GameBlockFitPage', () => {
     expect(touchAnchor).toEqual({ row: 0, col: 0 });
 
     render(<GameBlockFitPage />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     const gridEl = screen.getByTestId('block-fit-grid');
     vi.spyOn(gridEl, 'getBoundingClientRect').mockReturnValue(gridRect);
 
@@ -295,6 +310,7 @@ describe('GameBlockFitPage', () => {
 
     render(<GameBlockFitPage />);
 
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     fireEvent.click(screen.getByTestId('block-fit-cell-0-0'));
     await waitFor(() => {
       expect(screen.getByTestId('game-block-fit-over')).toBeInTheDocument();

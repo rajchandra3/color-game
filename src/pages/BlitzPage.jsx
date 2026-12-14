@@ -3,7 +3,7 @@ import { Flame, Maximize2, Play, RotateCcw, Timer, Trophy, Zap } from 'lucide-re
 import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
-import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
+import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOverlay.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useSwipeNextRound } from '../hooks/useSwipeNextRound.js';
@@ -32,6 +32,7 @@ export function BlitzPage() {
   const [focusMode, setFocusMode] = useState(() =>
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('focus') === '1' : false
   );
+  const [isPaused, setIsPaused] = useState(false);
   const [muted, setMuted] = useState(() => isSoundMuted());
   const [timeLeft, setTimeLeft] = useState(BLITZ_DURATION_SEC);
   const [round, setRound] = useState(null);
@@ -64,6 +65,10 @@ export function BlitzPage() {
   const roundRef = useRef(round);
   roundRef.current = round;
   const handleSelectTileRef = useRef(null);
+  const focusModeRef = useRef(focusMode);
+  focusModeRef.current = focusMode;
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
   const prefetchedRef = useRef(null);
   const outcomeTimerRef = useRef(null);
 
@@ -135,6 +140,7 @@ export function BlitzPage() {
     setBonusFlash('');
     setBonusFlashVariant('win');
     setTimeLeft(BLITZ_DURATION_SEC);
+    setIsPaused(false);
     setPhase('playing');
     phaseRef.current = 'playing';
     setFocusMode(true);
@@ -160,7 +166,7 @@ export function BlitzPage() {
   const hasRound = Boolean(round);
 
   useEffect(() => {
-    if (phase !== 'playing' || !hasRound) return undefined;
+    if (phase !== 'playing' || !hasRound || isPaused || !focusMode) return undefined;
     const timer = window.setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
@@ -176,7 +182,7 @@ export function BlitzPage() {
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [phase, hasRound]);
+  }, [focusMode, hasRound, isPaused, phase]);
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -185,6 +191,7 @@ export function BlitzPage() {
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
 
       if (phaseRef.current === 'playing' && e.key >= '1' && e.key <= '6') {
+        if (!focusModeRef.current || isPausedRef.current) return;
         if (e.repeat) return;
         const idx = Number(e.key) - 1;
         const tile = roundRef.current?.tiles?.[idx];
@@ -197,6 +204,9 @@ export function BlitzPage() {
         setFocusMode((p) => {
           const next = !p;
           userExitedFocusRef.current = !next;
+          if (phaseRef.current === 'playing') {
+            setIsPaused(!next);
+          }
           return next;
         });
       } else if (phaseRef.current !== 'playing' && (e.key === 'n' || e.key === 'N')) {
@@ -213,6 +223,9 @@ export function BlitzPage() {
       setFocusMode((p) => {
         const next = !p;
         userExitedFocusRef.current = !next;
+        if (phaseRef.current === 'playing') {
+          setIsPaused(!next);
+        }
         return next;
       });
     window.addEventListener('keydown', onKeyDown);
@@ -262,7 +275,39 @@ export function BlitzPage() {
     }
   }, [phase, score, roundsPlayed, roundsWon, bestStreak]);
 
+  const handleExitFocus = () => {
+    userExitedFocusRef.current = true;
+    if (phaseRef.current === 'playing') {
+      setIsPaused(true);
+    }
+    setFocusMode(false);
+  };
+
+  const handleResumeFocus = () => {
+    userExitedFocusRef.current = false;
+    setIsPaused(false);
+    setFocusMode(true);
+  };
+
+  const handleEndGame = () => {
+    playClickSound();
+    prefetchedRef.current = null;
+    setPhase('idle');
+    phaseRef.current = 'idle';
+    setRound(null);
+    setScore(0);
+    setStreak(0);
+    setBestStreak(0);
+    setRoundsPlayed(0);
+    setRoundsWon(0);
+    setBonusFlash('');
+    setTimeLeft(BLITZ_DURATION_SEC);
+    setIsPaused(false);
+    setFocusMode(false);
+  };
+
   const handleSelectTile = async (tileId) => {
+    if (!focusModeRef.current || isPausedRef.current) return;
     if (phase !== 'playing' || !round || busy) return;
     const tileIdx = (round.tiles || []).findIndex((t) => t.id === tileId);
     triggerTilePress(tileId, Math.max(0, tileIdx));
@@ -365,6 +410,7 @@ export function BlitzPage() {
       contentGroup="color_tile_blitz"
       gameId="color-tile"
       auth={auth}
+      suppressShellRailAds={focusMode}
       localSessionStats={{ score, streak: bestStreak }}
     >
       <section className="relative space-y-3 sm:space-y-4">
@@ -422,10 +468,7 @@ export function BlitzPage() {
             {phase === 'playing' && (
               <button
                 type="button"
-                onClick={() => {
-                  userExitedFocusRef.current = false;
-                  setFocusMode(true);
-                }}
+                onClick={handleResumeFocus}
                 data-testid="focus-mode-btn"
                 className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
               >
@@ -462,39 +505,10 @@ export function BlitzPage() {
         )}
 
         {phase === 'playing' && round && !focusMode && (
-          <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
+          <div className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-2 border-b border-paper-border dark:border-graphite-border">
               <div className="flex items-center gap-2">
                 <span className="font-semibold capitalize">{round.difficulty} · {round.tiles.length} tiles</span>
-                {!doublePointsActive && (vault.boosters || 0) > 0 && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    data-testid="blitz-vault-2x-btn"
-                    onClick={async () => {
-                      if (busy || doublePointsActive || !spendVaultPowerUp('booster')) return;
-                      try {
-                        if (round.isLocal) {
-                          claimLocalReward(round.roundId, { rewardType: 'double_points' });
-                        } else {
-                          await claimColorTileReward(round.roundId, {
-                            rewardType: 'double_points',
-                            provider: 'vault',
-                          });
-                        }
-                        setDoublePointsActive(true);
-                        setBonusFlash('Vault 2x Surge active');
-                        trackEvent('powerup_used', { type: 'booster', mode: 'blitz' });
-                      } catch {
-                        // Ignore race
-                      }
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-blue-500/40 bg-blue-500/15 px-2 py-0.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300"
-                  >
-                    <Zap className="h-3 w-3" aria-hidden="true" />
-                    <span>Vault 2x ({vault.boosters})</span>
-                  </button>
-                )}
               </div>
               {bonusFlash && (
                 <span
@@ -508,17 +522,24 @@ export function BlitzPage() {
                 </span>
               )}
             </div>
-            <div className="sb-play-surface touch-none overscroll-none">
+            <div aria-hidden="true" className="pointer-events-none select-none opacity-45 sb-play-surface touch-none overscroll-none">
               <Board2DLite
                 round={round}
                 outcome={outcome}
                 selectedTileId={selectedTileId}
                 pressedTileId={pressedTileId}
                 streak={streak}
-                disabled={busy}
+                disabled={true}
                 onSelectTile={handleSelectTile}
               />
             </div>
+            <FocusInlineGate
+              paused={isPaused}
+              title="60s Blitz"
+              onStart={handleResumeFocus}
+              onResume={handleResumeFocus}
+              onEndGame={handleEndGame}
+            />
           </div>
         )}
 
@@ -650,10 +671,8 @@ export function BlitzPage() {
           setMuted(next);
         }}
         canHint={false}
-        onExit={() => {
-          userExitedFocusRef.current = true;
-          setFocusMode(false);
-        }}
+        onEndGame={handleEndGame}
+        onExit={handleExitFocus}
         bottomBar={
           bonusFlash ? (
             <div

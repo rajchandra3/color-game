@@ -159,15 +159,22 @@ describe('GameTileMatchPage', () => {
     expect(screen.getAllByTestId(/^tile-match-card-/)).toHaveLength(24);
     expect(screen.getByTestId('tile-match-pairs')).toHaveTextContent('0 / 12');
 
-    // Clicking a 6x4 card after mode switch enters fullscreen cleanly
+    // Clicking inline card does not enter fullscreen while locked; Play Full Screen unlocks play
     fireEvent.click(screen.getByTestId('tile-match-card-0'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    fireEvent.click(screen.getByTestId('tile-match-card-0'));
+    expect(screen.getByTestId('tile-match-card-0')).toHaveAttribute('data-revealed', 'true');
     fireEvent.click(screen.getByTestId('arena-exit-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
 
-    // Switching mode after prior Exit re-arms auto-fullscreen so next tap enters fullscreen
+    // End Game exits cleanly; switching mode stays inline until clicking Play Full Screen
+    fireEvent.click(screen.getByTestId('arena-end-game-btn'));
+    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('tile-match-mode-standard'));
-    fireEvent.click(screen.getByTestId('tile-match-card-0'));
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
 
     // Cross-game links include new v3.1.0 games and trackUsageAction
@@ -198,7 +205,8 @@ describe('GameTileMatchPage', () => {
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('tile-match-grid')).toHaveClass('sb-play-surface', 'touch-none', 'overscroll-none');
 
-    // Mismatch pair: card 0 (sun-a) and card 1 (moon-a) -> auto-enters fullscreen
+    // Unlock full screen then mismatch pair: card 0 (sun-a) and card 1 (moon-a)
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     fireEvent.click(screen.getByTestId('tile-match-card-0'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Moves');
@@ -210,10 +218,11 @@ describe('GameTileMatchPage', () => {
     fireEvent.click(screen.getByTestId('tile-match-card-0')); // duplicate click ignored
     fireEvent.click(screen.getByTestId('tile-match-card-1'));
 
-    // Exit fullscreen and verify it stays inline for remaining clicks, then re-enter via Full screen button
+    // Exit fullscreen auto-pauses inline, then Resume Full Screen unlocks again
     fireEvent.click(screen.getByTestId('arena-exit-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
-    fireEvent.click(screen.getByTestId('tile-match-fullscreen-btn'));
+    expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('arena-resume-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
 
     expect(screen.getByTestId('tile-match-moves')).toHaveTextContent('1');
@@ -333,6 +342,7 @@ describe('GameTileMatchPage', () => {
     ];
 
     render(<GameTileMatchPage initialMode="relaxed" initialDeck={deck} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
 
     for (let i = 0; i < 11; i += 1) {
       fireEvent.click(screen.getByTestId('tile-match-card-0'));

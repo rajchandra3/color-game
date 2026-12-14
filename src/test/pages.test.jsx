@@ -20,9 +20,14 @@ describe('Multi-page routes smoke & interactive flows', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('board-2d-lite')).toBeInTheDocument();
+      expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
     });
 
-    // Solve puzzle 1 (easy, 2 tiles)
+    // Open Focus Mode then solve puzzle 1 (easy, 2 tiles)
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+    });
     fireEvent.click(screen.getByTestId('tile-card-1'));
     await waitFor(() => {
       expect(screen.getByTestId('daily-next-puzzle-btn')).toBeInTheDocument();
@@ -112,9 +117,14 @@ describe('Multi-page routes smoke & interactive flows', () => {
 
     render(<DailyPage />);
     await waitFor(() => {
+      expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
       expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
     });
 
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+    });
     fireEvent.click(screen.getByTestId('tile-card-1'));
     await waitFor(() => {
       expect(screen.getByTestId('daily-next-puzzle-btn')).toBeInTheDocument();
@@ -320,10 +330,15 @@ describe('Multi-page routes smoke & interactive flows', () => {
 
     render(<ClassicPage />);
     await waitFor(() => {
+      expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
       expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
     });
     expect(startCount).toBe(1);
 
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+    });
     fireEvent.click(screen.getByTestId('tile-card-1'));
     await waitFor(() => {
       expect(startCount).toBe(2);
@@ -404,7 +419,13 @@ describe('Multi-page routes smoke & interactive flows', () => {
 
     render(<ClassicPage />);
     await waitFor(() => {
+      expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
       expect(screen.getByTestId('board-2d-lite')).toHaveAttribute('data-outcome', 'idle');
+    });
+
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
     });
 
     // Trigger loss on wrong tile click
@@ -446,7 +467,13 @@ describe('Multi-page routes smoke & interactive flows', () => {
     // ClassicPage: Space and N advance Next Round cleanly
     const { unmount: unmountClassic } = render(<ClassicPage />);
     await waitFor(() => {
+      expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
       expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
     });
 
     const tile1 = screen.getByTestId('tile-card-1');
@@ -485,10 +512,15 @@ describe('Multi-page routes smoke & interactive flows', () => {
     });
     unmountClassic();
 
-    // DailyPage: N advances to Next Puzzle
+    // DailyPage: N advances to Next Puzzle once Focus Mode is active
     const { unmount: unmountDaily } = render(<DailyPage />);
     await waitFor(() => {
+      expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
       expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
     });
     fireEvent.click(screen.getByTestId('tile-card-1'));
     await waitFor(() => {
@@ -511,12 +543,12 @@ describe('Multi-page routes smoke & interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders Gaming Hub v5.7.0 shell branding, ProfileDrawer local progress, and suppresses personal promo cards across pages', async () => {
+  it('renders Gaming Hub v5.8.0 shell branding, ProfileDrawer local progress, and suppresses personal promo cards across pages', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<HowToPlayPage />);
 
     expect(screen.getByLabelText('Gaming Hub Home')).toHaveAttribute('href', '/');
-    expect(screen.getByText('v5.7.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.8.0')).toBeInTheDocument();
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(document.querySelectorAll('a[href*="day20.rajchandra.me"]')).toHaveLength(0);
     expect(document.querySelectorAll('a[href*="forkfolio.rajchandra.me"]')).toHaveLength(0);
@@ -738,7 +770,16 @@ describe('Multi-page routes smoke & interactive flows', () => {
       expect(screen.getByTestId('mobile-focus-btn')).toBeInTheDocument();
     });
 
-    // Miss once to trigger "1 attempt left." and auto-enter Focus Mode
+    // Inline tile tap is blocked until Play Full Screen opens Focus Mode
+    fireEvent.click(screen.getByTestId('tile-card-2'));
+    expect(screen.queryByTestId('focus-arena-overlay')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+    });
+
+    // Miss once to trigger "1 attempt left." inside Focus Mode
     fireEvent.click(screen.getByTestId('tile-card-2'));
     await waitFor(() => {
       expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();

@@ -284,11 +284,14 @@ describe('GameCubeRunner3DPage interactive flows', () => {
     fireEvent.click(musicBtn);
     expect(musicBtn).toHaveAttribute('aria-pressed', initialPressed);
 
-    // Exit fullscreen and verify Full Screen button re-enters
+    // Exit fullscreen auto-pauses inline and Resume Full Screen re-enters + unpauses
     fireEvent.click(screen.getByTestId('arena-exit-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
-    fireEvent.click(screen.getByTestId('cube-fullscreen-btn'));
+    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'paused');
+    expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('arena-resume-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'playing');
 
     // Step frames to collect prism at z=-0.6 and hit pillar at z=-1.8
     for (let i = 0; i < 12; i += 1) {
@@ -386,6 +389,8 @@ describe('GameCubeRunner3DPage interactive flows', () => {
       render(<GameCubeRunner3DPage initialMode="sprint" initialState={comboState} />);
     });
 
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+
     // Advance frames so 5th prism is collected -> combo CelebrationBurst
     for (let i = 0; i < 6; i += 1) {
       await act(async () => {
@@ -436,8 +441,19 @@ describe('GameCubeRunner3DPage interactive flows', () => {
     await act(async () => {
       render(<GameCubeRunner3DPage initialMode="zen" />);
     });
+    // Inline mode blocks keyboard play until opening full screen
+    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'ready');
+
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
     expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'playing');
     expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-lane', '-1');
+
+    // HUD End button exits & resets cleanly
+    fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'ready');
   });
 });

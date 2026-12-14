@@ -131,6 +131,11 @@ describe('LumiMascot, onboarding service & OnboardingGuide', () => {
     expect(coach).toHaveAttribute('data-round', '1');
     expect(within(coach).getByTestId('lumi-mascot')).toHaveAttribute('data-mood', 'wave');
 
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+    });
+
     // Answer Round 1
     fireEvent.click(screen.getByTestId('tile-card-1'));
     await waitFor(() => {
@@ -156,9 +161,13 @@ describe('LumiMascot, onboarding service & OnboardingGuide', () => {
     expect(screen.queryByTestId('lumi-coach')).not.toBeInTheDocument();
     unmount();
 
-    // Skip path also persists onboarding seen
+    // Skip path inside Focus Mode also persists onboarding seen
     resetOnboardingSeen();
     render(<ClassicPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
       expect(screen.getByTestId('lumi-coach-skip-btn')).toBeInTheDocument();
     });

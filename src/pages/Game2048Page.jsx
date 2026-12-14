@@ -89,6 +89,8 @@ export function Game2048Page() {
 
   const [tileState, setTileState] = useState(() => createTileState());
   const [score, setScore] = useState(0);
+  const [hasStarted, setHasStarted] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [bestScore, setBestScore] = useState(() => readInitialBestScore());
   const [history, setHistory] = useState(null);
   const [freeUndoUsed, setFreeUndoUsed] = useState(false);
@@ -109,6 +111,12 @@ export function Game2048Page() {
   const celebratedMilestonesRef = useRef(new Set());
   const nudgeTimerRef = useRef(null);
   const moveRef = useRef(null);
+  const isFullscreenRef = useRef(isFullscreen);
+  isFullscreenRef.current = isFullscreen;
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
+  const hasStartedRef = useRef(hasStarted);
+  hasStartedRef.current = hasStarted;
 
   const board = getBoardFromTiles(tileState.tiles);
   const maxTile = getHighestTile(board);
@@ -142,17 +150,63 @@ export function Game2048Page() {
     setNudgeDir('');
     setDeltaBurst({ tick: 0, value: 0 });
     setStatusNotice('');
+    setHasStarted(true);
+    setIsPaused(false);
     gameOverRecordedRef.current = false;
     runStartRef.current = Date.now();
     movesCountRef.current = 0;
     celebratedMilestonesRef.current = new Set();
     resetExitPreference();
-    requestAutoFullscreen();
+    enterFullscreen();
     trackGameStarted({ gameId: '2048', mode: 'standard', restart: true });
-  }, [requestAutoFullscreen, resetExitPreference]);
+  }, [enterFullscreen, resetExitPreference]);
+
+  const handleStartFullscreen = useCallback(() => {
+    playClickSound();
+    setHasStarted(true);
+    setIsPaused(false);
+    enterFullscreen();
+  }, [enterFullscreen]);
+
+  const handleExitFullscreen = useCallback(() => {
+    if (hasStartedRef.current && !gameOver) {
+      setIsPaused(true);
+    }
+    exitFullscreen();
+  }, [exitFullscreen, gameOver]);
+
+  const handleResumeFullscreen = useCallback(() => {
+    playClickSound();
+    setHasStarted(true);
+    setIsPaused(false);
+    enterFullscreen();
+  }, [enterFullscreen]);
+
+  const handleEndGame = useCallback(() => {
+    playClickSound();
+    setTileState(createTileState());
+    setScore(0);
+    setHistory(null);
+    setFreeUndoUsed(false);
+    setWon2048(false);
+    setKeepPlaying(false);
+    setGameOver(false);
+    setHasStarted(false);
+    setIsPaused(false);
+    setIsNewBest(false);
+    setNudgeDir('');
+    setDeltaBurst({ tick: 0, value: 0 });
+    setStatusNotice('');
+    gameOverRecordedRef.current = false;
+    runStartRef.current = Date.now();
+    movesCountRef.current = 0;
+    celebratedMilestonesRef.current = new Set();
+    exitFullscreen();
+  }, [exitFullscreen]);
 
   const applyMove = useCallback(
     (dir) => {
+      if (!isFullscreenRef.current || isPausedRef.current) return false;
       if (gameOver) return false;
       if (won2048 && !keepPlaying) return false;
 
@@ -261,6 +315,7 @@ export function Game2048Page() {
 
   useEffect(() => {
     const onKeyDown = (e) => {
+      if (!isFullscreenRef.current || isPausedRef.current) return;
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
@@ -314,12 +369,14 @@ export function Game2048Page() {
   }, [history, maxTile, restoreHistory, rewarded]);
 
   const handleTouchStart = (e) => {
+    if (!isFullscreenRef.current || isPausedRef.current) return;
     const touch = e.changedTouches?.[0] || e.touches?.[0];
     if (!touch) return;
     touchStartRef.current = { x: touch.clientX, y: touch.clientY };
   };
 
   const handleTouchEnd = (e) => {
+    if (!isFullscreenRef.current || isPausedRef.current) return;
     const start = touchStartRef.current;
     touchStartRef.current = null;
     if (!start) return;
@@ -453,7 +510,7 @@ export function Game2048Page() {
 
             <button
               type="button"
-              onClick={enterFullscreen}
+              onClick={handleResumeFullscreen}
               data-testid="2048-fullscreen-btn"
               aria-label="Enter fullscreen"
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
@@ -472,10 +529,13 @@ export function Game2048Page() {
 
         <GamePlayArena
           active={isFullscreen}
+          requireFullscreen={true}
+          paused={isPaused && !gameOver}
+          ended={gameOver}
           overlayControls={true}
           title="2048 Chill"
           musicMood="chill"
-          musicPlaying={!gameOver}
+          musicPlaying={isFullscreen && !isPaused && !gameOver}
           metrics={[
             { label: 'Score', value: score, accent: true },
             { label: 'Max', value: maxTile },
@@ -507,7 +567,10 @@ export function Game2048Page() {
               )
             ) : null
           }
-          onExit={exitFullscreen}
+          onStartFullscreen={handleStartFullscreen}
+          onResume={handleResumeFullscreen}
+          onEndGame={handleEndGame}
+          onExit={handleExitFullscreen}
           controls={
             <div
               data-testid="2048-dpad-controls"

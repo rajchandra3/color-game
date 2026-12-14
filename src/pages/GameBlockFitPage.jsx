@@ -131,6 +131,8 @@ export function GameBlockFitPage() {
   const [linesCleared, setLinesCleared] = useState(0);
   const [moves, setMoves] = useState(0);
   const [isNewBest, setIsNewBest] = useState(false);
+  const [hasStarted, setHasStarted] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [gameOver, setGameOver] = useState(false);
   const [statusNotice, setStatusNotice] = useState('');
   const [placedKeys, setPlacedKeys] = useState(() => new Set());
@@ -148,6 +150,12 @@ export function GameBlockFitPage() {
   const lastPointerTypeRef = useRef('mouse');
   const dragSessionRef = useRef(null);
   const suppressNextTrayClickRef = useRef(false);
+  const isFullscreenRef = useRef(isFullscreen);
+  isFullscreenRef.current = isFullscreen;
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
+  const hasStartedRef = useRef(hasStarted);
+  hasStartedRef.current = hasStarted;
 
   const scheduleTimer = useCallback((fn, ms) => {
     const id = window.setTimeout(fn, ms);
@@ -168,7 +176,9 @@ export function GameBlockFitPage() {
   const handleNewGame = useCallback(() => {
     playClickSound();
     resetExitPreference();
-    requestAutoFullscreen();
+    setHasStarted(true);
+    setIsPaused(false);
+    enterFullscreen();
     const freshGrid = createEmptyGrid();
     const freshTray = generateTray(freshGrid);
     setGrid(freshGrid);
@@ -189,7 +199,59 @@ export function GameBlockFitPage() {
     startedAtRef.current = Date.now();
     gameOverRecordedRef.current = false;
     trackGameStarted({ gameId: 'block-fit', mode: 'standard', restart: true });
-  }, [requestAutoFullscreen, resetExitPreference]);
+  }, [enterFullscreen, resetExitPreference]);
+
+  const handleStartFullscreen = useCallback(() => {
+    playClickSound();
+    setHasStarted(true);
+    setIsPaused(false);
+    enterFullscreen();
+  }, [enterFullscreen]);
+
+  const handleExitFullscreen = useCallback(() => {
+    if (hasStartedRef.current && !gameOver) {
+      setIsPaused(true);
+    }
+    dragSessionRef.current = null;
+    setDragGhost(null);
+    setPreviewAnchor(null);
+    exitFullscreen();
+  }, [exitFullscreen, gameOver]);
+
+  const handleResumeFullscreen = useCallback(() => {
+    playClickSound();
+    setHasStarted(true);
+    setIsPaused(false);
+    enterFullscreen();
+  }, [enterFullscreen]);
+
+  const handleEndGame = useCallback(() => {
+    playClickSound();
+    dragSessionRef.current = null;
+    setDragGhost(null);
+    setPreviewAnchor(null);
+    const freshGrid = createEmptyGrid();
+    const freshTray = generateTray(freshGrid);
+    setGrid(freshGrid);
+    setTray(freshTray);
+    setSelectedTrayIndex(0);
+    setScore(0);
+    setCombo(0);
+    setLinesCleared(0);
+    setMoves(0);
+    setIsNewBest(false);
+    setGameOver(false);
+    setHasStarted(false);
+    setIsPaused(false);
+    setStatusNotice('');
+    setPlacedKeys(new Set());
+    setClearingKeys(new Set());
+    setClearPopup(null);
+    setShakeBoard(false);
+    startedAtRef.current = Date.now();
+    gameOverRecordedRef.current = false;
+    exitFullscreen();
+  }, [exitFullscreen]);
 
   const selectedPiece = selectedTrayIndex !== null ? tray[selectedTrayIndex] || null : null;
 
@@ -223,17 +285,18 @@ export function GameBlockFitPage() {
         suppressNextTrayClickRef.current = false;
         return;
       }
+      if (!isFullscreenRef.current || isPausedRef.current) return;
       if (gameOver || !tray[idx]) return;
       playClickSound();
-      requestAutoFullscreen();
       setSelectedTrayIndex(idx);
       setStatusNotice('');
     },
-    [gameOver, requestAutoFullscreen, tray]
+    [gameOver, tray]
   );
 
   useEffect(() => {
     const onKeyDown = (e) => {
+      if (!isFullscreenRef.current || isPausedRef.current) return;
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
@@ -252,8 +315,8 @@ export function GameBlockFitPage() {
 
   const placePieceAt = useCallback(
     (row, col, piece = selectedPiece, trayIdx = selectedTrayIndex) => {
+      if (!isFullscreenRef.current || isPausedRef.current) return;
       if (gameOver || !piece) return;
-      requestAutoFullscreen();
 
       const res = placePiece(grid, piece, row, col, combo + 1);
       if (!res.valid) {
@@ -397,6 +460,7 @@ export function GameBlockFitPage() {
 
   const handleTrayPointerDown = useCallback(
     (e, idx) => {
+      if (!isFullscreenRef.current || isPausedRef.current) return;
       const piece = tray[idx];
       if (!piece || gameOver) return;
       const pointerType = e.pointerType || (lastPointerTypeRef.current === 'touch' ? 'touch' : 'mouse');
@@ -587,7 +651,7 @@ export function GameBlockFitPage() {
 
             <button
               type="button"
-              onClick={enterFullscreen}
+              onClick={handleResumeFullscreen}
               data-testid="block-fit-fullscreen-btn"
               className="inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
             >
@@ -618,15 +682,21 @@ export function GameBlockFitPage() {
         {/* 8x8 Interactive Board + 3-Piece Tray inside GamePlayArena */}
         <GamePlayArena
           active={isFullscreen}
+          requireFullscreen={true}
+          paused={isPaused && !gameOver}
+          ended={gameOver}
           musicMood="chill"
-          musicPlaying={!gameOver}
+          musicPlaying={isFullscreen && !isPaused && !gameOver}
           title="Block Fit"
           metrics={[
             { label: 'Score', value: score },
             { label: 'Best', value: bestScore },
           ]}
           headerActions={null}
-          onExit={exitFullscreen}
+          onStartFullscreen={handleStartFullscreen}
+          onResume={handleResumeFullscreen}
+          onEndGame={handleEndGame}
+          onExit={handleExitFullscreen}
           stageClassName={isFullscreen ? 'px-2 md:px-4' : ''}
           controls={
             <div className="mx-auto w-full max-w-[460px] space-y-2">

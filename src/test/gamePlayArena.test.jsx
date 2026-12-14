@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
+import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOverlay.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { AdSlot } from '../components/AdSlot.jsx';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
@@ -416,10 +416,13 @@ describe('GamePlayArena', () => {
       expect(leftRail).toHaveAttribute('aria-hidden', 'true');
       expect(rightRail).toHaveClass('hidden');
       expect(leftSlot).toHaveAttribute('data-ad-min-width', '1280');
-      expect(leftSlot).toHaveAttribute('data-ad-slot', '6993669367');
-      expect(leftSlot).toHaveAttribute('data-ad-format', 'vertical');
+      expect(leftSlot).toHaveAttribute('data-ad-slot', '7637288848');
+      expect(leftSlot).toHaveAttribute('data-ad-format', 'auto');
+      expect(leftSlot).toHaveAttribute('data-ad-permanent', 'true');
       expect(leftSlot).toHaveAttribute('data-ad-managed', 'zen');
       expect(rightSlot).toHaveAttribute('data-ad-slot', '6993669367');
+      expect(rightSlot).toHaveAttribute('data-ad-format', 'auto');
+      expect(rightSlot).toHaveAttribute('data-ad-permanent', 'true');
 
       rerender(
         <GamePlayArena active={true} title="Block Fit" onExit={vi.fn()}>
@@ -427,7 +430,7 @@ describe('GamePlayArena', () => {
         </GamePlayArena>
       );
 
-      expect(leftRail).toHaveClass('hidden', 'xl:flex', 'min-[1440px]:w-[324px]');
+      expect(leftRail).toHaveClass('hidden', 'xl:flex', 'w-[240px]', 'min-[1440px]:w-[324px]');
       expect(leftRail).toHaveAttribute('aria-hidden', 'false');
       expect(leftRail).toHaveTextContent('Advertisement');
       expect(rightRail).toHaveTextContent('Advertisement');
@@ -506,15 +509,19 @@ describe('GamePlayArena', () => {
 
       const leftRail = screen.getByTestId('focus-left-ad-rail');
       const rightRail = screen.getByTestId('focus-right-ad-rail');
-      expect(leftRail).toHaveClass('hidden', 'xl:flex', 'min-[1440px]:w-[324px]');
+      expect(leftRail).toHaveClass('hidden', 'xl:flex', 'w-[240px]', 'min-[1440px]:w-[324px]');
       expect(rightRail).toHaveClass('hidden', 'xl:flex', 'min-[1440px]:w-[324px]');
       expect(leftRail).toHaveTextContent('Advertisement');
       expect(rightRail).toHaveTextContent('Advertisement');
       expect(leftRail.querySelector('.ad-size-badge')).toBeNull();
       expect(leftRail.textContent).not.toMatch(/Half Page|300×600|Responsive/i);
       expect(leftRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-min-width', '1280');
-      expect(leftRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-slot', '6993669367');
-      expect(rightRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-format', 'vertical');
+      expect(leftRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-slot', '7637288848');
+      expect(leftRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-format', 'auto');
+      expect(leftRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-permanent', 'true');
+      expect(rightRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-slot', '6993669367');
+      expect(rightRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-format', 'auto');
+      expect(rightRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-permanent', 'true');
       expect(window.adsbygoogle).toHaveLength(0);
 
       // Resize to wide desktop -> mounts once
@@ -554,5 +561,112 @@ describe('GamePlayArena', () => {
       window.requestAnimationFrame = origRaf;
       delete window.adsbygoogle;
     }
+  });
+
+  it('enforces fullscreen gameplay lock, auto-pause overlay, resume, and end game controls', () => {
+    const onStartFullscreen = vi.fn();
+    const onResume = vi.fn();
+    const onEndGame = vi.fn();
+    const onExitFullscreen = vi.fn();
+
+    const { rerender } = render(
+      <GamePlayArena
+        gameId="2048"
+        title="2048"
+        active={false}
+        requireFullscreen={true}
+        paused={false}
+        ended={false}
+        onStartFullscreen={onStartFullscreen}
+        onResume={onResume}
+        onEndGame={onEndGame}
+        onExit={onExitFullscreen}
+      >
+        <div data-testid="inner-board">Board</div>
+      </GamePlayArena>
+    );
+
+    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
+    expect(screen.getByTestId('arena-stage')).toHaveClass('pointer-events-none', 'select-none');
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(onStartFullscreen).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <GamePlayArena
+        gameId="2048"
+        title="2048"
+        active={false}
+        requireFullscreen={true}
+        paused={true}
+        ended={false}
+        onStartFullscreen={onStartFullscreen}
+        onResume={onResume}
+        onEndGame={onEndGame}
+        onExit={onExitFullscreen}
+      >
+        <div data-testid="inner-board">Board</div>
+      </GamePlayArena>
+    );
+
+    expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('arena-resume-btn'));
+    expect(onResume).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('arena-end-game-btn'));
+    expect(onEndGame).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <GamePlayArena
+        gameId="2048"
+        title="2048"
+        active={true}
+        requireFullscreen={true}
+        paused={false}
+        ended={false}
+        onStartFullscreen={onStartFullscreen}
+        onResume={onResume}
+        onEndGame={onEndGame}
+        onExit={onExitFullscreen}
+      >
+        <div data-testid="inner-board">Board</div>
+      </GamePlayArena>
+    );
+
+    expect(screen.queryByTestId('arena-inline-gate')).not.toBeInTheDocument();
+    expect(screen.getByTestId('arena-stage')).not.toHaveClass('pointer-events-none');
+    fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
+    expect(onEndGame).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    expect(onExitFullscreen).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports FocusArenaOverlay End button and FocusInlineGate paused/ready overlays', () => {
+    const onEndGame = vi.fn();
+    const onStartFocus = vi.fn();
+    const onResumeFocus = vi.fn();
+    const onExit = vi.fn();
+
+    render(
+      <>
+        <FocusInlineGate paused={false} onStart={onStartFocus} onResume={onResumeFocus} onEndGame={onEndGame} />
+        <FocusArenaOverlay open={true} activeMode="blitz" onExit={onExit} onEndGame={onEndGame}>
+          <div>Swatch Board</div>
+        </FocusArenaOverlay>
+      </>
+    );
+
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    expect(onStartFocus).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('focus-end-game-btn'));
+    expect(onEndGame).toHaveBeenCalledTimes(1);
+
+    const { rerender } = render(
+      <FocusInlineGate paused={true} onStart={onStartFocus} onResume={onResumeFocus} onEndGame={onEndGame} />
+    );
+    expect(screen.getByTestId('focus-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('focus-resume-btn'));
+    expect(onResumeFocus).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('focus-inline-end-btn'));
+    expect(onEndGame).toHaveBeenCalledTimes(2);
+    rerender(<FocusInlineGate paused={false} ended={true} onStart={onStartFocus} onResume={onResumeFocus} onEndGame={onEndGame} />);
   });
 });

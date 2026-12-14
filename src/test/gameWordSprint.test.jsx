@@ -184,6 +184,9 @@ describe('GameWordSprintPage interactive flows', () => {
 
     expect(startSpy).toHaveBeenCalledWith(expect.objectContaining({ gameId: 'word-sprint', mode: 'daily' }));
 
+    // Enter full screen before interacting with keyboard/board
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+
     // Short guess triggers shake
     fireEvent.click(screen.getByTestId('word-key-C'));
     fireEvent.click(screen.getByTestId('word-key-R'));
@@ -301,6 +304,8 @@ describe('GameWordSprintPage interactive flows', () => {
       render(<GameWordSprintPage initialMode="endless" initialTargetWord="ZEBRA" dateKeyOverride="2026-12-13" />);
     });
 
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
       for (const ch of ['S', 'L', 'A', 'T', 'E']) {
         fireEvent.keyDown(window, { key: ch });
@@ -357,6 +362,8 @@ describe('GameWordSprintPage interactive flows', () => {
       render(<GameWordSprintPage initialMode="daily" initialTargetWord="ZEBRA" dateKeyOverride="2026-12-13" />);
     });
 
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+
     expect(screen.getByTestId('word-tile-0-2')).toHaveAttribute('data-status', 'present');
     for (const ch of ['M', 'U', 'S', 'I', 'C']) {
       fireEvent.keyDown(window, { key: ch });
@@ -377,27 +384,38 @@ describe('GameWordSprintPage interactive flows', () => {
     expect(keyboard).toHaveClass('sb-play-surface', 'px-0.5');
     expect(screen.getByTestId('word-hint-btn')).toHaveTextContent('Hint');
 
-    // First letter tap auto-enters fullscreen with clean header (no Hint/New clutter), compact 375x667 sizing & Music toggle
+    // Inline mode blocks QWERTY taps/typing until full screen is opened
+    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('word-key-Z'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByTestId('word-tile-0-0')).toHaveTextContent('');
+
+    // Opening Full Screen unlocks clean header (no Hint/New clutter), compact 375x667 sizing & Music toggle
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    fireEvent.click(screen.getByTestId('word-key-Z'));
     expect(board).toHaveClass('max-w-[min(92vw,48dvh)]');
     expect(screen.getByTestId('word-tile-0-0')).toHaveTextContent('Z');
     expect(screen.queryByTestId('word-arena-hint-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('word-arena-new-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('arena-hud-end-btn')).toBeInTheDocument();
 
     const musicBtn = screen.getByTestId('arena-music-btn');
     expect(musicBtn).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(musicBtn);
     expect(musicBtn).toHaveAttribute('aria-pressed', 'false');
 
-    // Escape exits fullscreen, toolbar button re-enters
+    // Escape pauses inline with paused overlay; Resume Full Screen re-enters cleanly
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
-    fireEvent.click(screen.getByTestId('word-fullscreen-btn'));
+    expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('arena-resume-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
 
-    // QWERTY keys continue typing cleanly inside fullscreen controls
+    // QWERTY keys continue typing cleanly inside fullscreen controls, End exits cleanly
     fireEvent.click(screen.getByTestId('word-key-E'));
     expect(screen.getByTestId('word-tile-0-1')).toHaveTextContent('E');
+    fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
   });
 });

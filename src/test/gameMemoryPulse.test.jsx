@@ -101,10 +101,10 @@ describe('GameMemoryPulsePage interactive flows', () => {
       render(<GameMemoryPulsePage />);
     });
 
-    // Preview pad in idle
+    // Inline preview pad is locked until full screen is opened
+    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('pulse-pad-0'));
-    expect(noteSpy).toHaveBeenCalledWith(0);
-    expect(screen.getByTestId('pulse-status-text')).toHaveTextContent('Previewing');
+    expect(noteSpy).not.toHaveBeenCalled();
 
     // Switch to Speed mode
     fireEvent.click(screen.getByTestId('pulse-mode-speed'));
@@ -135,8 +135,10 @@ describe('GameMemoryPulsePage interactive flows', () => {
     expect(screen.getByTestId('pulse-pad-0').querySelector('kbd')).toHaveClass('hidden', 'sm:inline-flex');
     fireEvent.click(screen.getByTestId('arena-exit-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
-    fireEvent.click(screen.getByTestId('memory-fullscreen-btn'));
+    expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('arena-resume-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('arena-hud-end-btn')).toBeInTheDocument();
     expect(trackStartSpy).toHaveBeenCalledWith({
       gameId: 'memory-pulse',
       mode: 'speed',
@@ -212,9 +214,12 @@ describe('GameMemoryPulsePage interactive flows', () => {
       to_game: 'word-sprint',
     });
 
-    // Switch back to Zen mode resets run cleanly
+    // Switch back to Zen mode resets run cleanly and unlocks idle free pad preview while fullscreen
     fireEvent.click(screen.getByTestId('pulse-mode-zen'));
     expect(screen.getByTestId('pulse-level-badge')).toHaveTextContent('0');
+    fireEvent.click(screen.getByTestId('pulse-pad-0'));
+    expect(noteSpy).toHaveBeenCalledWith(0);
+    expect(screen.getByTestId('pulse-status-text')).toHaveTextContent('Previewing');
 
     // HowToPlayCard renders goal, controls, tips, and toggles cleanly
     const htpToggle = screen.getByTestId('how-to-play-toggle-memory');

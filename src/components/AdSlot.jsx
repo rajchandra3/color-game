@@ -13,6 +13,7 @@ export function AdSlot({
   variant = 'horizontal',
   className = '',
   placeholder = false,
+  permanent = false,
   fullWidthResponsive,
 }) {
   const responsiveAttr =
@@ -37,11 +38,19 @@ export function AdSlot({
       data-ad-format={format}
       data-ad-full-width={responsiveAttr}
       data-ad-placeholder={placeholder ? 'true' : undefined}
+      data-ad-permanent={permanent ? 'true' : undefined}
     >
       <div className="ad-slot-bar">
         <span className="ad-label">Advertisement</span>
       </div>
       <div className="ad-slot-stage">
+        {permanent && (
+          <div className="ad-permanent-resting" aria-hidden="true">
+            <span className="ad-permanent-rule" />
+            <span className="ad-permanent-caption">Advertisement</span>
+            <span className="ad-permanent-rule" />
+          </div>
+        )}
         <div className="ad-dummy-placeholder" aria-hidden="true">
           <span className="ad-dummy-status">Advertisement</span>
         </div>

@@ -267,19 +267,26 @@ body {
   border: 1px solid var(--border-hairline);
   border-radius: 0.75rem;
   padding: 0.375rem 0.5rem 0.5rem;
-  overflow: hidden;
+  overflow: clip;
 }
 
-.ad-slot[hidden],
+.ad-slot[data-ad-permanent="true"] {
+  contain: layout style paint;
+  border-radius: 1rem;
+  padding: 0.5rem;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--bg-card) 65%, transparent);
+}
+
+.ad-slot[hidden]:not([data-ad-permanent="true"]),
 ins.adsbygoogle[data-ad-status="unfilled"],
-.ad-slot.is-unfilled:not([data-ad-placeholder="true"]),
-html:not([data-ad-dummy="on"]) .ad-slot.is-unfilled,
+.ad-slot.is-unfilled:not([data-ad-placeholder="true"]):not([data-ad-permanent="true"]),
+html:not([data-ad-dummy="on"]) .ad-slot.is-unfilled:not([data-ad-permanent="true"]),
 html:not([data-ad-dummy="on"]) .ad-slot.is-awaiting-action {
   display: none !important;
 }
 
-/* Keep width measurable for AdSense while loading yet visually collapsed until filled */
-html:not([data-ad-dummy="on"]) .ad-slot.is-loading {
+/* Keep width measurable for AdSense while loading yet visually collapsed until filled (non-permanent inline slots) */
+html:not([data-ad-dummy="on"]) .ad-slot.is-loading:not([data-ad-permanent="true"]) {
   height: 0 !important;
   min-height: 0 !important;
   max-height: 0 !important;
@@ -290,8 +297,8 @@ html:not([data-ad-dummy="on"]) .ad-slot.is-loading {
   pointer-events: none;
 }
 
-html:not([data-ad-dummy="on"]) .ad-slot.is-loading .ad-slot-bar,
-html:not([data-ad-dummy="on"]) .ad-slot.is-loading .ad-slot-stage {
+html:not([data-ad-dummy="on"]) .ad-slot.is-loading:not([data-ad-permanent="true"]) .ad-slot-bar,
+html:not([data-ad-dummy="on"]) .ad-slot.is-loading:not([data-ad-permanent="true"]) .ad-slot-stage {
   height: 0 !important;
   min-height: 0 !important;
   margin: 0 !important;
@@ -374,10 +381,49 @@ html[data-ad-dummy="on"] .ad-section-wrap {
   opacity: 0.85;
 }
 
+.ad-permanent-resting {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 1.25rem;
+  border-radius: 0.625rem;
+  border: 1px solid color-mix(in srgb, var(--border-hairline) 85%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-card) 68%, var(--bg-surface)),
+    color-mix(in srgb, var(--bg-surface) 92%, var(--bg-canvas))
+  );
+  color: var(--ink-muted);
+  text-align: center;
+  pointer-events: none;
+}
+
+.ad-permanent-rule {
+  width: 1.75rem;
+  height: 1px;
+  background-color: color-mix(in srgb, var(--ink-muted) 28%, transparent);
+}
+
+.ad-permanent-caption {
+  font-size: 0.75rem;
+  font-weight: 500;
+  opacity: 0.65;
+  line-height: 1.25;
+}
+
 .ad-slot.is-filled .ad-dummy-placeholder,
 .ad-slot:has(.ad-preview-box) .ad-dummy-placeholder,
 .ad-slot:has(ins.adsbygoogle[data-ad-status="filled"]) .ad-dummy-placeholder,
-html:not([data-ad-dummy="on"]) .ad-dummy-placeholder {
+html:not([data-ad-dummy="on"]) .ad-dummy-placeholder,
+.ad-slot.is-filled .ad-permanent-resting,
+.ad-slot:has(.ad-preview-box) .ad-permanent-resting,
+.ad-slot:has(ins.adsbygoogle[data-ad-status="filled"]) .ad-permanent-resting,
+html[data-ad-dummy="on"] .ad-permanent-resting {
   display: none !important;
 }
 
@@ -408,18 +454,19 @@ ins.adsbygoogle iframe {
   font-weight: 600;
 }
 
-/* Explicit IAB container proportions (collapses cleanly when placeholder is off & unfilled) */
+/* Explicit IAB container proportions (permanent desktop side rails reserve full symmetric height) */
 .ad-slot--zen-rail .ad-slot-stage {
+  height: min(600px, calc(100dvh - 6.5rem));
   min-height: min(600px, calc(100dvh - 6.5rem));
   max-height: min(600px, calc(100dvh - 6.5rem));
-  overflow: hidden;
+  overflow: clip;
 }
 
 .ad-slot--sidebar-tall .ad-slot-stage {
   height: 600px;
   min-height: 600px;
   max-height: 600px;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .ad-slot--sidebar-rect .ad-slot-stage,
@@ -515,9 +562,7 @@ ins.adsbygoogle iframe {
   min-height: min(560px, calc(100dvh - 7rem));
 }
 
-/* Collapse empty rails, sticky anchor, and section wrappers gracefully when unfilled or hidden */
-.sb-zen-ad-rail:has(> .ad-slot[hidden]),
-html:not([data-ad-dummy="on"]) .sb-zen-ad-rail:has(> .ad-slot.is-unfilled),
+/* Collapse inline mobile/horizontal wrappers gracefully when unfilled or hidden (desktop side rails stay permanently reserved) */
 .sb-sticky-anchor:has(.ad-slot[hidden]),
 html:not([data-ad-dummy="on"]) .sb-sticky-anchor:has(.ad-slot.is-unfilled),
 .ad-section-wrap:has(> .ad-slot[hidden]),

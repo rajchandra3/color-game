@@ -104,6 +104,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
   const [comboMax, setComboMax] = useState(1);
   const [comboPopup, setComboPopup] = useState(null);
   const [hasStarted, setHasStarted] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [won, setWon] = useState(false);
   const [finalScore, setFinalScore] = useState(0);
@@ -134,12 +135,12 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
   }, []);
 
   useEffect(() => {
-    if (!hasStarted || won) return undefined;
+    if (!hasStarted || won || isPaused || !isFullscreen) return undefined;
     const id = window.setInterval(() => {
       setElapsedSec((prev) => prev + 1);
     }, 1000);
     return () => window.clearInterval(id);
-  }, [hasStarted, won]);
+  }, [hasStarted, isFullscreen, isPaused, won]);
 
   const startNewBoard = useCallback((nextMode = mode, customDeck = null) => {
     if (resolveTimerRef.current) {
@@ -170,6 +171,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
     setComboMax(1);
     setComboPopup(null);
     setHasStarted(false);
+    setIsPaused(false);
     setElapsedSec(0);
     setWon(false);
     setFinalScore(0);
@@ -191,13 +193,47 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
     const wasActive = hasStarted || won;
     resetExitPreference();
     startNewBoard(mode);
+    setHasStarted(true);
+    setIsPaused(false);
+    enterFullscreen();
     if (wasActive) {
       trackGameStarted({ gameId: 'tile-match', mode, restart: true });
     }
   };
 
+  const handleStartFullscreen = () => {
+    playClickSound();
+    setHasStarted(true);
+    setIsPaused(false);
+    enterFullscreen();
+    if (!hasStarted) {
+      trackGameStarted({ gameId: 'tile-match', mode, restart: false });
+    }
+  };
+
+  const handleExitFullscreen = () => {
+    if (hasStarted && !won) {
+      setIsPaused(true);
+    }
+    exitFullscreen();
+  };
+
+  const handleResumeFullscreen = () => {
+    playClickSound();
+    setHasStarted(true);
+    setIsPaused(false);
+    enterFullscreen();
+  };
+
+  const handleEndGame = () => {
+    playClickSound();
+    resetExitPreference();
+    startNewBoard(mode);
+    exitFullscreen();
+  };
+
   const handleCardClick = (cardId) => {
-    if (won || isResolving || peekActive) return;
+    if (!isFullscreen || isPaused || won || isResolving || peekActive) return;
     if (selectedIds.includes(cardId)) return;
 
     const targetCard = cards.find((c) => c.id === cardId);
@@ -430,16 +466,22 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
           {/* 3D Perspective Card Grid + Win Celebration inside GamePlayArena */}
           <GamePlayArena
             active={isFullscreen}
+            requireFullscreen={true}
+            paused={isPaused && !won}
+            ended={won}
             overlayControls={isFullscreen}
             musicMood="chill"
-            musicPlaying={!won}
+            musicPlaying={isFullscreen && !isPaused && !won}
             title="Tile Match"
             metrics={[
               { label: 'Moves', value: moves },
               { label: 'Pairs', value: `${matchedPairs}/${modeConfig.pairs}` },
             ]}
             headerActions={null}
-            onExit={exitFullscreen}
+            onStartFullscreen={handleStartFullscreen}
+            onResume={handleResumeFullscreen}
+            onEndGame={handleEndGame}
+            onExit={handleExitFullscreen}
             controls={
               isFullscreen ? (
                 <div className="pointer-events-auto mx-auto flex w-full max-w-[680px] flex-wrap items-center justify-center gap-2 pt-1">
@@ -481,7 +523,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                     <button
                       type="button"
                       data-testid="tile-match-fullscreen-btn"
-                      onClick={enterFullscreen}
+                      onClick={handleResumeFullscreen}
                       className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
                     >
                       <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />

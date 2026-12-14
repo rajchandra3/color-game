@@ -183,16 +183,26 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('game-best-reaction-tap')).toHaveTextContent('212 ms');
 
     // Standard non-repetitive footer & zero ad-dummy toggle
-    expect(screen.getByText('v5.7.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.8.0')).toBeInTheDocument();
     expect(screen.getByText('Free browser games')).toBeInTheDocument();
     expect(screen.getByText('games.rajchandra.me')).toBeInTheDocument();
     expect(screen.queryByTestId('ad-dummy-toggle-btn')).not.toBeInTheDocument();
 
     const stickyAnchor = screen.getByTestId('sticky-bottom-anchor');
-    expect(stickyAnchor).toHaveClass('sb-sticky-anchor');
+    expect(stickyAnchor).toHaveClass('sb-sticky-anchor', 'xl:hidden');
     expect(within(stickyAnchor).getAllByText('Advertisement').length).toBeGreaterThanOrEqual(1);
     fireEvent.click(screen.getByTestId('sticky-ad-dismiss-btn'));
     expect(screen.queryByTestId('sticky-bottom-anchor')).not.toBeInTheDocument();
+
+    // Symmetric permanent desktop rails + lean Hub slot discipline
+    const leftRailAd = screen.getByTestId('shell-left-rail-ad');
+    const rightRailAd = screen.getByTestId('shell-right-rail-ad');
+    expect(leftRailAd).toHaveAttribute('data-ad-slot', '7637288848');
+    expect(leftRailAd).toHaveAttribute('data-ad-permanent', 'true');
+    expect(rightRailAd).toHaveAttribute('data-ad-slot', '6993669367');
+    expect(rightRailAd).toHaveAttribute('data-ad-permanent', 'true');
+    expect(screen.queryByTestId('shell-footer-ad')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('shell-below-stage-ad')).not.toBeInTheDocument();
 
     // Standard 4-link primary desktop nav (no More dropdown)
     expect(screen.queryByTestId('nav-more-btn')).not.toBeInTheDocument();

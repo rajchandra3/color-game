@@ -1,4 +1,4 @@
-# Gaming Hub (`v5.7.0`)
+# Gaming Hub (`v5.8.0`)
 
 Eleven quiet browser games (four in 3D) built with **Vite 6 + React 18 + Tailwind CSS + Three.js**, deployed on GitHub Pages at [games.rajchandra.me](https://games.rajchandra.me).
 

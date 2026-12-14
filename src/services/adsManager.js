@@ -7,7 +7,10 @@ export const ADSENSE_SCRIPT_SRC =
 
 export const AD_SLOTS = Object.freeze({
   desktopRail: '6993669367',
+  desktopLeftRail: '7637288848',
+  desktopRightRail: '6993669367',
   horizontal: '5996761391',
+  horizontalSecondary: '4654433674',
 });
 
 export const DESKTOP_BREAKPOINT = 1280;
@@ -66,6 +69,10 @@ export function setDummyContainersEnabled(
     // Ignore custom event dispatch errors in stub windows
   }
   return next;
+}
+
+function isPermanentSlot(slotEl) {
+  return slotEl?.dataset?.adPermanent === 'true';
 }
 
 function shouldKeepPlaceholderVisible(slotEl, win) {
@@ -162,6 +169,8 @@ function ensureAdSenseScript(doc, win, slotEl, meta) {
     if (shouldKeepPlaceholderVisible(slotEl, win)) {
       slotEl.hidden = false;
       setDummyStatusText(slotEl, 'Ad script blocked · placeholder active');
+    } else if (isPermanentSlot(slotEl)) {
+      slotEl.hidden = false;
     } else {
       slotEl.hidden = true;
     }
@@ -255,8 +264,10 @@ function observeAdStatus(insEl, slotEl, meta, win, doc) {
     observer?.disconnect?.();
   };
 
+  const permanent = isPermanentSlot(slotEl);
+
   const applyStatus = (status, unfilledReason = 'no_fill') => {
-    if (status === 'filled') {
+    if (status === 'filled' || (status === 'unfill-optimized' && hasRenderedAdIframe(insEl))) {
       disconnectObserver();
       slotEl.hidden = false;
       slotEl.classList?.remove('is-loading', 'is-unfilled', 'is-awaiting-action');
@@ -267,12 +278,19 @@ function observeAdStatus(insEl, slotEl, meta, win, doc) {
       return true;
     }
     if (status === 'unfilled') {
-      disconnectObserver();
+      if (permanent && unfilledReason === 'timeout') {
+        // Keep MutationObserver alive so late AdSense fills still transition to .is-filled
+        clearFillTimer();
+      } else {
+        disconnectObserver();
+      }
       slotEl.classList?.remove('is-loading', 'is-filled');
       slotEl.classList?.add('is-unfilled');
       if (shouldKeepPlaceholderVisible(slotEl, win)) {
         slotEl.hidden = false;
         setDummyStatusText(slotEl, 'Placeholder active · awaiting live ad fill');
+      } else if (permanent) {
+        slotEl.hidden = false;
       } else {
         slotEl.hidden = true;
       }
@@ -354,7 +372,7 @@ export function mountAdSlot(
 
   // Visibility guard: NEVER push hidden or zero-width AdSense slots
   if (typeof slotEl.offsetWidth === 'number' && slotEl.offsetWidth <= 0) {
-    slotEl.hidden = true;
+    slotEl.hidden = !isPermanentSlot(slotEl);
     return { preview, activated: false, slot: '' };
   }
 
@@ -445,7 +463,7 @@ export function initAds({
   for (const slotEl of candidates) {
     const slotId = resolveSlotId(slotEl, viewportWidth);
     if (!slotId) {
-      slotEl.hidden = true;
+      slotEl.hidden = !isPermanentSlot(slotEl);
       continue;
     }
 
@@ -464,7 +482,7 @@ export function initAds({
     if (loadMode === 'lazy' && !preview) {
       slotEl.hidden = false;
       if (typeof slotEl.offsetWidth === 'number' && slotEl.offsetWidth <= 0) {
-        slotEl.hidden = true;
+        slotEl.hidden = !isPermanentSlot(slotEl);
         continue;
       }
       if (!mountedSlots.has(slotEl)) {

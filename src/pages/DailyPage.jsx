@@ -3,7 +3,7 @@ import { Calendar, Check, Copy, Eye, Film, Layers, Maximize2, Share2, Sparkles }
 import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
-import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
+import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOverlay.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { StudioStageSkeleton } from '../components/Skeletons.jsx';
@@ -39,7 +39,7 @@ import {
   requestLocalHint,
   submitLocalGuess,
 } from '../services/colorEngine.js';
-import { isSoundMuted, playHintSound, playLossSound, playMissSound, playWinSound, setSoundMuted } from '../services/sound.js';
+import { isSoundMuted, playClickSound, playHintSound, playLossSound, playMissSound, playWinSound, setSoundMuted } from '../services/sound.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import { readLocalVault, spendVaultPowerUp } from '../services/rewardsVault.js';
 import { recordGameResult } from '../services/studyBreakProfile.js';
@@ -91,6 +91,10 @@ export function DailyPage() {
   const [focusMode, setFocusMode] = useState(() =>
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('focus') === '1' : false
   );
+  const [sessionStarted, setSessionStarted] = useState(() =>
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('focus') === '1' : false
+  );
+  const [isPaused, setIsPaused] = useState(false);
   const [muted, setMuted] = useState(() => isSoundMuted());
   const [dailyMeta, setDailyMeta] = useState(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -110,6 +114,12 @@ export function DailyPage() {
   const [burstVariant, setBurstVariant] = useState('win');
   const dailyCompletionRecordedRef = useRef(false);
   const userExitedFocusRef = useRef(false);
+  const focusModeRef = useRef(focusMode);
+  focusModeRef.current = focusMode;
+  const sessionStartedRef = useRef(sessionStarted);
+  sessionStartedRef.current = sessionStarted;
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
 
   useEffect(() => {
     const onVaultChange = (e) => {
@@ -207,6 +217,30 @@ export function DailyPage() {
     };
   }, [auth.loading, auth.isAuthenticated, loadPuzzle]);
 
+  const handleStartFocus = () => {
+    playClickSound();
+    userExitedFocusRef.current = false;
+    setSessionStarted(true);
+    setIsPaused(false);
+    setFocusMode(true);
+  };
+
+  const handleExitFocus = () => {
+    userExitedFocusRef.current = true;
+    if (sessionStartedRef.current && !dailyMeta?.completed) {
+      setIsPaused(true);
+    }
+    setFocusMode(false);
+  };
+
+  const handleEndGame = () => {
+    playClickSound();
+    userExitedFocusRef.current = true;
+    setSessionStarted(false);
+    setIsPaused(false);
+    setFocusMode(false);
+  };
+
   useEffect(() => {
     const onKeyDown = (e) => {
       const tag = e.target?.tagName;
@@ -217,6 +251,12 @@ export function DailyPage() {
         setFocusMode((p) => {
           const next = !p;
           userExitedFocusRef.current = !next;
+          if (next) {
+            setSessionStarted(true);
+            setIsPaused(false);
+          } else if (sessionStartedRef.current) {
+            setIsPaused(true);
+          }
           return next;
         });
       }
@@ -228,11 +268,10 @@ export function DailyPage() {
   const { pressedTileId, triggerTilePress } = useTilePress();
 
   const handleSelectTile = async (tileId) => {
+    if (!focusModeRef.current || isPausedRef.current) return;
     if (!round || roundResult || submitting) return;
     if (eliminatedIds.includes(tileId) || revealedMisses[tileId]) return;
-    if (!userExitedFocusRef.current && !focusMode) {
-      setFocusMode(true);
-    }
+    setSessionStarted(true);
     const tileIdx = (round.tiles || []).findIndex((t) => t.id === tileId);
     setSubmitting(true);
     setSelectedTileId(tileId);
@@ -448,6 +487,12 @@ export function DailyPage() {
       setFocusMode((p) => {
         const next = !p;
         userExitedFocusRef.current = !next;
+        if (next) {
+          setSessionStarted(true);
+          setIsPaused(false);
+        } else if (sessionStartedRef.current) {
+          setIsPaused(true);
+        }
         return next;
       });
     const onToggleView = () => {
@@ -488,6 +533,7 @@ export function DailyPage() {
 
   useEffect(() => {
     const onKeyDown = (e) => {
+      if (!focusModeRef.current || isPausedRef.current) return;
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
@@ -682,6 +728,7 @@ export function DailyPage() {
       contentGroup="color_tile_daily"
       gameId="color-tile"
       auth={auth}
+      suppressShellRailAds={focusMode}
       localSessionStats={{
         score: dailyMeta?.totalScore || 0,
         streak: dailyMeta?.completedIndices?.length || 0,
@@ -715,10 +762,7 @@ export function DailyPage() {
             {round && (
               <button
                 type="button"
-                onClick={() => {
-                  userExitedFocusRef.current = false;
-                  setFocusMode(true);
-                }}
+                onClick={handleStartFocus}
                 data-testid="focus-mode-btn"
                 className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
               >
@@ -866,10 +910,7 @@ export function DailyPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    userExitedFocusRef.current = false;
-                    setFocusMode(true);
-                  }}
+                  onClick={handleStartFocus}
                   data-testid="mobile-focus-btn"
                   className="sm:hidden inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-paper-ink dark:bg-graphite-ink px-2.5 py-1 text-xs font-semibold text-paper-card dark:text-graphite-bg"
                 >
@@ -879,10 +920,21 @@ export function DailyPage() {
               </div>
             </div>
 
-            {renderStage(false)}
+            <div className="relative">
+              <div aria-hidden="true" className="pointer-events-none select-none opacity-45 space-y-4">
+                {renderStage(false)}
 
-            <div className="pt-2 border-t border-paper-border dark:border-graphite-border">
-              {renderFooterActions()}
+                <div className="pt-2 border-t border-paper-border dark:border-graphite-border">
+                  {renderFooterActions()}
+                </div>
+              </div>
+              <FocusInlineGate
+                paused={isPaused}
+                title="Daily Color Challenge"
+                onStart={handleStartFocus}
+                onResume={handleStartFocus}
+                onEndGame={handleEndGame}
+              />
             </div>
           </div>
         ) : !round ? (
@@ -932,10 +984,8 @@ export function DailyPage() {
         hintUsed={hintUsed}
         canHint={!roundResult}
         onHint={() => handleHint('free')}
-        onExit={() => {
-          userExitedFocusRef.current = true;
-          setFocusMode(false);
-        }}
+        onEndGame={handleEndGame}
+        onExit={handleExitFocus}
         bottomBar={renderFooterActions()}
       >
         <div {...swipeNextHandlers} className="flex-1 min-h-0 flex flex-col touch-none overscroll-none">

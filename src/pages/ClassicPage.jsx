@@ -14,7 +14,7 @@ import {
 import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
-import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
+import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOverlay.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { LumiCoach } from '../components/LumiCoach.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
@@ -123,6 +123,8 @@ export function ClassicPage() {
   const [difficulty, setDifficulty] = useState(getInitialDifficulty);
   const [viewMode, setViewMode] = useState(getInitialViewMode);
   const [focusMode, setFocusMode] = useState(getInitialFocusMode);
+  const [sessionStarted, setSessionStarted] = useState(() => getInitialFocusMode());
+  const [isPaused, setIsPaused] = useState(false);
   const [muted, setMuted] = useState(() => isSoundMuted());
   const [round, setRound] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -182,6 +184,12 @@ export function ClassicPage() {
   streakRef.current = streak;
   const scoreRef = useRef(score);
   scoreRef.current = score;
+  const focusModeRef = useRef(focusMode);
+  focusModeRef.current = focusMode;
+  const sessionStartedRef = useRef(sessionStarted);
+  sessionStartedRef.current = sessionStarted;
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
   const prefetchedRef = useRef(null);
 
   const prefetchNextRound = useCallback((targetDiff) => {
@@ -282,12 +290,51 @@ export function ClassicPage() {
     });
   }, []);
 
+  const handleStartFocus = useCallback(() => {
+    playClickSound();
+    userExitedFocusRef.current = false;
+    setSessionStarted(true);
+    setIsPaused(false);
+    setFocusMode(true);
+    trackCgpaFunnelEngaged({ trigger: 'focus_mode' });
+  }, []);
+
+  const handleExitFocus = useCallback(() => {
+    userExitedFocusRef.current = true;
+    if (sessionStartedRef.current) {
+      setIsPaused(true);
+    }
+    setFocusMode(false);
+  }, []);
+
+  const handleEndGame = useCallback(() => {
+    playClickSound();
+    userExitedFocusRef.current = true;
+    prefetchedRef.current = null;
+    if (autoNextTimerRef.current) {
+      window.clearTimeout(autoNextTimerRef.current);
+      autoNextTimerRef.current = null;
+    }
+    setAutoNextPending(false);
+    setSessionStarted(false);
+    setIsPaused(false);
+    setFocusMode(false);
+    setScore(0);
+    setStreak(0);
+    setRoundsCompleted(0);
+    startRound(difficultyRef.current, 0);
+  }, [startRound]);
+
   const handleToggleFocus = useCallback(() => {
     setFocusMode((prev) => {
       const next = !prev;
       userExitedFocusRef.current = !next;
       if (next) {
+        setSessionStarted(true);
+        setIsPaused(false);
         trackCgpaFunnelEngaged({ trigger: 'focus_mode' });
+      } else if (sessionStartedRef.current) {
+        setIsPaused(true);
       }
       return next;
     });
@@ -326,7 +373,7 @@ export function ClassicPage() {
   }, [coachVisible, coachRound, result, startRound]);
 
   useEffect(() => {
-    if (!autoNext || !result?.correct || coachVisible || loading) {
+    if (!autoNext || !result?.correct || coachVisible || loading || !focusMode || isPaused) {
       if (autoNextTimerRef.current) {
         window.clearTimeout(autoNextTimerRef.current);
         autoNextTimerRef.current = null;
@@ -352,7 +399,7 @@ export function ClassicPage() {
       }
       setAutoNextPending(false);
     };
-  }, [autoNext, result, coachVisible, loading, handleNextRound]);
+  }, [autoNext, result, coachVisible, loading, focusMode, isPaused, handleNextRound]);
 
   const swipeNextHandlers = useSwipeNextRound({
     enabled: Boolean(result),
@@ -376,13 +423,12 @@ export function ClassicPage() {
 
   const handleSelectTile = useCallback(
     async (tileId) => {
+      if (!focusModeRef.current || isPausedRef.current) return;
       if (!round || result || submitting || loading) return;
       if (eliminatedIds.includes(tileId) || revealedMisses[tileId]) return;
 
       const tileIdx = (round.tiles || []).findIndex((t) => t.id === tileId);
-      if (!coachVisible && !userExitedFocusRef.current && !focusMode) {
-        setFocusMode(true);
-      }
+      setSessionStarted(true);
       setSubmitting(true);
       setSelectedTileId(tileId);
       triggerTilePress(tileId, Math.max(0, tileIdx));
@@ -684,6 +730,14 @@ export function ClassicPage() {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
 
+      if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
+        handleToggleFocus();
+        return;
+      }
+
+      if (!focusModeRef.current || isPausedRef.current) return;
+
       if (e.key >= '1' && e.key <= '6') {
         if (e.repeat) return;
         const idx = Number(e.key) - 1;
@@ -694,9 +748,6 @@ export function ClassicPage() {
         }
       } else if (e.key === 'h' || e.key === 'H') {
         handleHint('free');
-      } else if (e.key === 'f' || e.key === 'F') {
-        e.preventDefault();
-        handleToggleFocus();
       } else if ((e.key === 'n' || e.key === 'N') && result) {
         e.preventDefault();
         handleNextRound();
@@ -977,6 +1028,7 @@ export function ClassicPage() {
       contentGroup="color_tile_classic"
       gameId="color-tile"
       auth={auth}
+      suppressShellRailAds={focusMode}
       localSessionStats={{ score, streak }}
     >
       <section className="space-y-3">
@@ -1190,10 +1242,21 @@ export function ClassicPage() {
               )}
             </div>
 
-            {renderStageContent(false)}
+            <div className="relative">
+              <div aria-hidden="true" className="pointer-events-none select-none opacity-45 space-y-3">
+                {renderStageContent(false)}
 
-            <div className="pt-2 border-t border-paper-border dark:border-graphite-border">
-              {renderActionFooter()}
+                <div className="pt-2 border-t border-paper-border dark:border-graphite-border">
+                  {renderActionFooter()}
+                </div>
+              </div>
+              <FocusInlineGate
+                paused={isPaused}
+                title="Color Tile Studio"
+                onStart={handleStartFocus}
+                onResume={handleStartFocus}
+                onEndGame={handleEndGame}
+              />
             </div>
           </div>
         ) : null}
@@ -1275,13 +1338,23 @@ export function ClassicPage() {
         hintUsed={hintUsed}
         canHint={!result}
         onHint={() => handleHint('free')}
-        onExit={() => {
-          userExitedFocusRef.current = true;
-          setFocusMode(false);
-        }}
+        onEndGame={handleEndGame}
+        onExit={handleExitFocus}
         bottomBar={renderActionFooter()}
       >
-        <div {...swipeNextHandlers} className="flex-1 min-h-0 flex flex-col touch-none overscroll-none">
+        <div
+          {...swipeNextHandlers}
+          data-testid="classic-focus-stage"
+          className="flex-1 min-h-0 flex flex-col gap-3 touch-none overscroll-none"
+        >
+          {coachVisible && (
+            <LumiCoach
+              roundNumber={coachRound}
+              result={result}
+              onSkip={handleCoachSkip}
+              onComplete={handleCoachDone}
+            />
+          )}
           {round && renderStageContent(true)}
         </div>
       </FocusArenaOverlay>

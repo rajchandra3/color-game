@@ -238,6 +238,8 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
   const rafRef = useRef(null);
   const lastFrameTsRef = useRef(0);
   const touchStartRef = useRef(null);
+  const isFullscreenRef = useRef(isFullscreen);
+  isFullscreenRef.current = isFullscreen;
 
   // Mount Three.js scene when WebGL is available
   useEffect(() => {
@@ -316,7 +318,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
 
   // Main 60fps simulation loop while playing
   useEffect(() => {
-    if (gameState.status !== 'playing') {
+    if (gameState.status !== 'playing' || !isFullscreen) {
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -389,7 +391,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
         rafRef.current = null;
       }
     };
-  }, [finishRun, gameState.status, webglSupported]);
+  }, [finishRun, gameState.status, isFullscreen, webglSupported]);
 
   const beginFromReady = useCallback(() => {
     const curr = stateRef.current;
@@ -399,9 +401,9 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
     particles2DRef.current = [];
     setIsNewBest(false);
     setGameState((prev) => ({ ...prev, status: 'playing' }));
-    requestAutoFullscreen();
+    enterFullscreen();
     trackGameStarted({ gameId: 'cube-runner-3d', mode: curr.mode, restart: false });
-  }, [requestAutoFullscreen]);
+  }, [enterFullscreen]);
 
   const startNewRun = useCallback((targetMode = stateRef.current.mode) => {
     playClickSound();
@@ -415,9 +417,38 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
     setIsNewBest(false);
     setGameState(fresh);
     resetExitPreference();
-    requestAutoFullscreen();
+    enterFullscreen();
     trackGameStarted({ gameId: 'cube-runner-3d', mode: targetMode, restart: true });
-  }, [requestAutoFullscreen, resetExitPreference]);
+  }, [enterFullscreen, resetExitPreference]);
+
+  const handleExitFullscreen = useCallback(() => {
+    if (stateRef.current.status === 'playing') {
+      setGameState((prev) => ({ ...prev, status: 'paused' }));
+    }
+    exitFullscreen();
+  }, [exitFullscreen]);
+
+  const handleResumeFullscreen = useCallback(() => {
+    playClickSound();
+    const curr = stateRef.current;
+    if (curr.status === 'ready') {
+      beginFromReady();
+      return;
+    }
+    lastFrameTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    setGameState((prev) => (prev.status === 'paused' ? { ...prev, status: 'playing' } : prev));
+    enterFullscreen();
+  }, [beginFromReady, enterFullscreen]);
+
+  const handleEndGame = useCallback(() => {
+    playClickSound();
+    const fresh = createRunnerState(stateRef.current.mode);
+    particles2DRef.current = [];
+    gameOverRecordedRef.current = false;
+    setIsNewBest(false);
+    setGameState(fresh);
+    exitFullscreen();
+  }, [exitFullscreen]);
 
   const handleModeSwitch = useCallback((nextMode) => {
     if (nextMode === stateRef.current.mode && stateRef.current.status === 'ready') return;
@@ -431,6 +462,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
 
   const togglePause = useCallback(() => {
     const curr = stateRef.current;
+    if (!isFullscreenRef.current && curr.status !== 'playing') return;
     if (curr.status === 'playing') {
       playClickSound();
       setGameState((prev) => ({ ...prev, status: 'paused' }));
@@ -444,6 +476,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
   }, [beginFromReady]);
 
   const handleLaneInput = useCallback((delta) => {
+    if (!isFullscreenRef.current) return;
     const curr = stateRef.current;
     if (curr.status === 'gameover' || curr.status === 'paused') return;
     playTilePressSound(delta > 0 ? 2 : 0);
@@ -460,6 +493,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
   }, [requestAutoFullscreen]);
 
   const handleJumpInput = useCallback(() => {
+    if (!isFullscreenRef.current) return;
     const curr = stateRef.current;
     if (curr.status === 'gameover' || curr.status === 'paused') return;
     if (curr.status === 'ready') {
@@ -489,6 +523,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
 
   useEffect(() => {
     const onKeyDown = (e) => {
+      if (!isFullscreenRef.current) return;
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
@@ -517,12 +552,14 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
   }, []);
 
   const handleTouchStart = (e) => {
+    if (!isFullscreenRef.current) return;
     const touch = e.changedTouches?.[0] || e.touches?.[0];
     if (!touch) return;
     touchStartRef.current = { x: touch.clientX, y: touch.clientY };
   };
 
   const handleTouchEnd = (e) => {
+    if (!isFullscreenRef.current) return;
     const start = touchStartRef.current;
     touchStartRef.current = null;
     if (!start) return;
@@ -680,7 +717,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
               <button
                 type="button"
                 data-testid="cube-fullscreen-btn"
-                onClick={enterFullscreen}
+                onClick={handleResumeFullscreen}
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
               >
                 <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -704,10 +741,13 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
           {/* 3D WebGL or 2D Perspective Canvas Stage inside Fullscreen Gameplay Arena */}
           <GamePlayArena
             active={isFullscreen}
+            requireFullscreen={true}
+            paused={gameState.status === 'paused'}
+            ended={gameState.status === 'gameover'}
             overlayControls={true}
             title="Cube Runner 3D"
             musicMood="arcade"
-            musicPlaying={gameState.status === 'playing'}
+            musicPlaying={isFullscreen && gameState.status === 'playing'}
             metrics={[
               { label: 'Distance', value: `${roundedDist}m` },
               { label: 'Score', value: gameState.score, accent: true },
@@ -734,7 +774,10 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                 </button>
               ) : null
             }
-            onExit={exitFullscreen}
+            onStartFullscreen={handleResumeFullscreen}
+            onResume={handleResumeFullscreen}
+            onEndGame={handleEndGame}
+            onExit={handleExitFullscreen}
             stageClassName={isFullscreen ? 'w-full h-full' : ''}
             controls={
               <div

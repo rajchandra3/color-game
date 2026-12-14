@@ -126,6 +126,7 @@ export function AppShell({
   auth,
   localSessionStats,
   showVaultRail,
+  suppressShellRailAds = false,
   children,
 }) {
   const { theme, isDark, isOverride, toggleTheme, setThemeScheme, resetToAutoTheme } = useTheme();
@@ -148,7 +149,7 @@ export function AppShell({
     new URLSearchParams(window.location.search).get('category') === '3d';
 
   useEffect(() => {
-    initAnalytics({ contentGroup, appVersion: '5.7.0', gameId });
+    initAnalytics({ contentGroup, appVersion: '5.8.0', gameId });
     initH5AdsPlacement();
     initAds({ trigger: 'boot' });
     const stopMilestones = startSessionMilestones();
@@ -181,6 +182,12 @@ export function AppShell({
       window.removeEventListener('ct-open-onboarding', onOpenOnboarding);
     };
   }, [contentGroup, routeKey, gameId]);
+
+  useEffect(() => {
+    if (!suppressShellRailAds) {
+      initAds({ trigger: 'shell_rail_sync' });
+    }
+  }, [suppressShellRailAds]);
 
   const handleToggleMute = () => {
     const next = !muted;
@@ -351,19 +358,22 @@ export function AppShell({
         </div>
       </header>
 
-      {/* Main Layout: Desktop (>=1280px) 3-column [Rail | Stage | Rail]; Mobile (<1280px) stage-first above the fold */}
+      {/* Main Layout: Desktop (>=1280px) symmetric 3-column [Rail | Stage | Rail]; Mobile (<1280px) stage-first above the fold */}
       <main className="mx-auto w-full max-w-[1600px] flex-1 px-3 py-3 sm:px-6 sm:py-6">
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[240px_minmax(0,1fr)_280px] min-[1440px]:grid-cols-[300px_minmax(0,1fr)_300px] xl:items-start">
-          {/* Desktop (>=1280px) Left Rail */}
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[240px_minmax(0,1fr)_240px] min-[1440px]:grid-cols-[300px_minmax(0,1fr)_300px] xl:items-start">
+          {/* Desktop (>=1280px) Persistent Left Rail */}
           <aside className="hidden xl:flex flex-col gap-5 xl:sticky xl:top-4" aria-label="Left studio rail">
-            <AdSlot
-              testId="shell-left-rail-ad"
-              location="desktop-left-rail-primary"
-              slot={AD_SLOTS.desktopRail}
-              minWidth={1280}
-              format="vertical"
-              variant="sidebar-tall"
-            />
+            {!suppressShellRailAds && (
+              <AdSlot
+                testId="shell-left-rail-ad"
+                location="desktop-left-rail-primary"
+                slot={AD_SLOTS.desktopLeftRail}
+                minWidth={1280}
+                format="auto"
+                variant="sidebar-tall"
+                permanent={true}
+              />
+            )}
           </aside>
 
           {/* Center Stage */}
@@ -376,9 +386,9 @@ export function AppShell({
                 testId="shell-mobile-post-run-ad"
                 location="mobile-post-run"
                 load="action"
-                slot={AD_SLOTS.horizontal}
+                slot={AD_SLOTS.desktopRightRail}
                 maxWidth={1279}
-                format="horizontal"
+                format="rectangle"
                 variant="post-run"
               />
             </div>
@@ -393,48 +403,40 @@ export function AppShell({
               {PERSONAL_PROMOS_ENABLED && <PromoCard route={routeKey} />}
             </div>
 
-            {/* Below-stage Horizontal Ad Unit */}
-            <div className="ad-section-wrap mt-6 pt-6 border-t border-paper-border dark:border-graphite-border">
-              <AdSlot
-                testId="shell-below-stage-ad"
-                location="below-stage-horizontal"
-                slot={AD_SLOTS.horizontal}
-                format="horizontal"
-                variant="horizontal"
-              />
-            </div>
+            {/* Below-stage Horizontal Ad Unit (omitted on Hub where hub-mid-ad already fills this slot budget) */}
+            {routeKey !== 'hub' && (
+              <div className="ad-section-wrap mt-6 pt-6 border-t border-paper-border dark:border-graphite-border">
+                <AdSlot
+                  testId="shell-below-stage-ad"
+                  location="below-stage-horizontal"
+                  slot={AD_SLOTS.horizontal}
+                  format="horizontal"
+                  variant="horizontal"
+                />
+              </div>
+            )}
           </div>
 
-          {/* Desktop (>=1280px) Right Rail: VaultRailCard/Quick-Switch + Primary Unit */}
-          <div className="hidden xl:flex flex-col gap-5 xl:sticky xl:top-4">
+          {/* Desktop (>=1280px) Persistent Right Rail: Primary Unit above the fold + VaultRailCard/Quick-Switch */}
+          <aside className="hidden xl:flex flex-col gap-5 xl:sticky xl:top-4" aria-label="Right studio rail">
+            {!suppressShellRailAds && (
+              <AdSlot
+                testId="shell-right-rail-ad"
+                location="desktop-right-rail"
+                slot={AD_SLOTS.desktopRightRail}
+                minWidth={1280}
+                format="auto"
+                variant="sidebar-rect"
+                permanent={true}
+              />
+            )}
             {shouldShowVault ? (
               <VaultRailCard vault={vault} onOpen={() => setVaultOpen(true)} />
             ) : (
               <QuickSwitchGamesCard activeRouteKey={routeKey} />
             )}
             {PERSONAL_PROMOS_ENABLED && <PromoCard route={routeKey} />}
-
-            <AdSlot
-              testId="shell-right-rail-ad"
-              location="desktop-right-rail"
-              slot={AD_SLOTS.desktopRail}
-              minWidth={1280}
-              format="rectangle"
-              variant="sidebar-rect"
-            />
-          </div>
-        </div>
-
-        {/* Footer Lazy Horizontal Ad Unit */}
-        <div className="ad-section-wrap mt-6 pt-6 border-t border-paper-border dark:border-graphite-border">
-          <AdSlot
-            testId="shell-footer-ad"
-            location="footer-lazy-horizontal"
-            load="lazy"
-            slot={AD_SLOTS.horizontal}
-            format="horizontal"
-            variant="horizontal"
-          />
+          </aside>
         </div>
       </main>
 
@@ -450,7 +452,7 @@ export function AppShell({
           <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
             <span>games.rajchandra.me</span>
             <a href="/llms.txt" className="hover:underline">llms.txt</a>
-            <span>v5.7.0</span>
+            <span>v5.8.0</span>
           </div>
         </div>
       </footer>
@@ -458,13 +460,14 @@ export function AppShell({
       {!stickyAnchorDismissed && (
         <div
           data-testid="sticky-bottom-anchor"
-          className="sb-sticky-anchor fixed inset-x-0 bottom-0 z-40 border-t border-paper-border dark:border-graphite-border bg-paper-surface/95 dark:bg-graphite-surface/95 backdrop-blur px-2.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-sm"
+          className="sb-sticky-anchor xl:hidden fixed inset-x-0 bottom-0 z-40 border-t border-paper-border dark:border-graphite-border bg-paper-surface/95 dark:bg-graphite-surface/95 backdrop-blur px-2.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-sm"
         >
           <div className="mx-auto flex w-full max-w-[780px] items-start gap-2">
             <AdSlot
               testId="sticky-bottom-anchor-ad"
               location="sticky-bottom-anchor"
-              slot={AD_SLOTS.horizontal}
+              slot={AD_SLOTS.horizontalSecondary}
+              maxWidth={1279}
               format="horizontal"
               variant="anchor"
               className="flex-1"

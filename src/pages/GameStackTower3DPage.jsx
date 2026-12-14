@@ -148,6 +148,7 @@ export function GameStackTower3DPage({
   const [gameState, setGameState] = useState(
     () => initialState || createInitialStackState(initialMode, readInitialBestScore())
   );
+  const [isPaused, setIsPaused] = useState(false);
   const [isNewBest, setIsNewBest] = useState(false);
   const [statusNotice, setStatusNotice] = useState('Press Space or Drop to place the first block.');
   const [burstTick, setBurstTick] = useState(0);
@@ -158,6 +159,10 @@ export function GameStackTower3DPage({
   const sceneRef = useRef(null);
   const stateRef = useRef(gameState);
   stateRef.current = gameState;
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
+  const isFullscreenRef = useRef(isFullscreen);
+  isFullscreenRef.current = isFullscreen;
   const bestScoreRef = useRef(bestScore);
   bestScoreRef.current = bestScore;
   const startedAtRef = useRef(Date.now());
@@ -231,9 +236,9 @@ export function GameStackTower3DPage({
     }
   }, [draw2DFallback, gameState, webglSupported]);
 
-  // 60fps block oscillation loop while playing
+  // 60fps block oscillation loop while playing in full screen and unpaused
   useEffect(() => {
-    if (gameState.status !== 'playing') {
+    if (gameState.status !== 'playing' || isPaused || !isFullscreen) {
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -266,7 +271,7 @@ export function GameStackTower3DPage({
         rafRef.current = null;
       }
     };
-  }, [draw2DFallback, gameState.status, webglSupported]);
+  }, [draw2DFallback, gameState.status, isFullscreen, isPaused, webglSupported]);
 
   const startRun = useCallback(
     (targetMode = stateRef.current.mode, isRestart = false) => {
@@ -277,6 +282,7 @@ export function GameStackTower3DPage({
       };
       stateRef.current = fresh;
       setGameState(fresh);
+      setIsPaused(false);
       setIsNewBest(false);
       setStatusNotice('Tap the stage or press Space to drop each block.');
       startedAtRef.current = Date.now();
@@ -287,12 +293,42 @@ export function GameStackTower3DPage({
     [enterFullscreen]
   );
 
+  const handleExitFullscreen = useCallback(() => {
+    if (stateRef.current.status === 'playing') {
+      setIsPaused(true);
+    }
+    exitFullscreen();
+  }, [exitFullscreen]);
+
+  const handleResumeFullscreen = useCallback(() => {
+    playClickSound();
+    if (stateRef.current.status === 'ready' || stateRef.current.gameOver) {
+      startRun(stateRef.current.mode, stateRef.current.gameOver);
+      return;
+    }
+    setIsPaused(false);
+    enterFullscreen();
+  }, [enterFullscreen, startRun]);
+
+  const handleEndGame = useCallback(() => {
+    playClickSound();
+    const fresh = createInitialStackState(stateRef.current.mode, bestScoreRef.current);
+    stateRef.current = fresh;
+    setGameState(fresh);
+    setIsPaused(false);
+    setIsNewBest(false);
+    setStatusNotice('Press Space or Drop to place the first block.');
+    gameOverRecordedRef.current = false;
+    exitFullscreen();
+  }, [exitFullscreen]);
+
   const handleModeSwitch = useCallback((nextMode) => {
     if (nextMode === stateRef.current.mode && stateRef.current.status === 'ready') return;
     playClickSound();
     const fresh = createInitialStackState(nextMode, bestScoreRef.current);
     stateRef.current = fresh;
     setGameState(fresh);
+    setIsPaused(false);
     setIsNewBest(false);
     setStatusNotice(`${getStackMode(nextMode).description}. Press Space or Start to build.`);
     gameOverRecordedRef.current = false;
@@ -389,6 +425,7 @@ export function GameStackTower3DPage({
 
   useEffect(() => {
     const onKeyDown = (e) => {
+      if (!isFullscreenRef.current || isPausedRef.current) return;
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
@@ -543,7 +580,7 @@ export function GameStackTower3DPage({
               <button
                 type="button"
                 data-testid="stack-fullscreen-btn"
-                onClick={enterFullscreen}
+                onClick={handleResumeFullscreen}
                 aria-label="Enter Full Screen"
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
               >
@@ -556,16 +593,22 @@ export function GameStackTower3DPage({
           {/* Interactive 3D / 2D Stage wrapped in non-remounting GamePlayArena */}
           <GamePlayArena
             active={isFullscreen}
+            requireFullscreen={true}
+            paused={isPaused && gameState.status === 'playing'}
+            ended={gameState.gameOver}
             title="Stack Tower 3D"
             musicMood="arcade"
-            musicPlaying={gameState.status === 'playing'}
+            musicPlaying={isFullscreen && !isPaused && gameState.status === 'playing'}
             metrics={[
               { label: 'Floor', value: gameState.floor },
               { label: 'Score', value: gameState.score },
             ]}
             headerActions={null}
             controls={null}
-            onExit={exitFullscreen}
+            onStartFullscreen={handleResumeFullscreen}
+            onResume={handleResumeFullscreen}
+            onEndGame={handleEndGame}
+            onExit={handleExitFullscreen}
           >
             <div
               data-testid="stack-stage"
@@ -573,7 +616,7 @@ export function GameStackTower3DPage({
               data-mode={gameState.mode}
               data-floor={gameState.floor}
               onClick={() => {
-                if (gameState.status === 'playing') {
+                if (isFullscreen && !isPaused && gameState.status === 'playing') {
                   handleDropAction();
                 }
               }}

@@ -451,7 +451,7 @@ export function AppShell({
           <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
             <span>games.rajchandra.me</span>
             <a href="/llms.txt" className="hover:underline">llms.txt</a>
-            <span>v5.10.0</span>
+            <span>v5.10.1</span>
           </div>
         </div>
       </footer>

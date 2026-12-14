@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { StudioDrawer } from '../components/StudioDrawer.jsx';
+import { getDrawerPortalTarget, StudioDrawer } from '../components/StudioDrawer.jsx';
 
 afterEach(() => {
   document.body.style.overflow = '';
@@ -283,5 +283,45 @@ describe('StudioDrawer portal, nested stack, scroll-gesture lock, and responsive
       </>
     );
     expect(document.body.style.overflow).toBe('auto');
+  });
+
+  it('portals into document.fullscreenElement container and re-portals on fullscreenchange', () => {
+    const fsContainer = document.createElement('div');
+    fsContainer.setAttribute('data-testid', 'fs-host');
+    document.body.appendChild(fsContainer);
+
+    let activeFs = fsContainer;
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      get: () => activeFs,
+    });
+
+    const { unmount } = render(
+      <StudioDrawer open={true} onClose={vi.fn()} title="FS Drawer" testId="fs-drawer">
+        <div>Inside Fullscreen</div>
+      </StudioDrawer>
+    );
+
+    expect(fsContainer.contains(screen.getByTestId('fs-drawer'))).toBe(true);
+
+    // Simulate exiting native fullscreen
+    activeFs = null;
+    fireEvent(document, new Event('fullscreenchange'));
+
+    const drawer = screen.getByTestId('fs-drawer');
+    expect(fsContainer.contains(drawer)).toBe(false);
+    expect(document.body.contains(drawer)).toBe(true);
+
+    unmount();
+    delete document.fullscreenElement;
+    fsContainer.remove();
+  });
+
+  it('falls back to document.body when fullscreenElement is a non-container leaf element', () => {
+    const canvas = document.createElement('canvas');
+    const video = document.createElement('video');
+    expect(getDrawerPortalTarget({ fullscreenElement: canvas, body: document.body })).toBe(document.body);
+    expect(getDrawerPortalTarget({ webkitFullscreenElement: video, body: document.body })).toBe(document.body);
+    expect(getDrawerPortalTarget(null)).toBeNull();
   });
 });

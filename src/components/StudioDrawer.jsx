@@ -5,6 +5,17 @@ import { X } from 'lucide-react';
 const drawerStack = [];
 let savedBodyOverflow = '';
 
+const NON_CONTAINER_FULLSCREEN_TAGS = /^(CANVAS|VIDEO|IMG|IFRAME)$/i;
+
+export function getDrawerPortalTarget(doc = typeof document !== 'undefined' ? document : null) {
+  if (!doc) return null;
+  const fsEl = doc.fullscreenElement || doc.webkitFullscreenElement || null;
+  if (fsEl && fsEl.nodeType === 1 && !NON_CONTAINER_FULLSCREEN_TAGS.test(fsEl.tagName || '')) {
+    return fsEl;
+  }
+  return doc.body || null;
+}
+
 export function StudioDrawer({
   open = false,
   onClose,
@@ -35,6 +46,7 @@ export function StudioDrawer({
 
   const [dragY, setDragY] = useState(0);
   const [stackIndex, setStackIndex] = useState(0);
+  const [, setFsTick] = useState(0);
 
   useEffect(() => {
     if (!open) {
@@ -61,10 +73,15 @@ export function StudioDrawer({
         onCloseRef.current?.();
       }
     };
+    const onFullscreenChange = () => setFsTick((n) => n + 1);
     window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
 
     return () => {
       window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
       const idx = drawerStack.indexOf(drawerId);
       if (idx !== -1) {
         drawerStack.splice(idx, 1);
@@ -302,8 +319,9 @@ export function StudioDrawer({
     </div>
   );
 
-  if (typeof document !== 'undefined' && document.body) {
-    return createPortal(drawerMarkup, document.body);
+  const portalTarget = getDrawerPortalTarget();
+  if (portalTarget) {
+    return createPortal(drawerMarkup, portalTarget);
   }
   return drawerMarkup;
 }

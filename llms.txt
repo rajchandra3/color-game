@@ -1,19 +1,22 @@
 # Study Break
 
-> Free collection of eight quiet browser games for short 1-to-3-minute breaks between study or work sessions. Zero accounts required, mobile and desktop friendly, hosted at https://games.rajchandra.me.
+> Free collection of eleven quiet browser games (four in 3D) for short 1-to-3-minute breaks between study or work sessions. Zero accounts required, mobile and desktop friendly, hosted at https://games.rajchandra.me.
 
 ## Core Facts
 - URL: https://games.rajchandra.me/
 - Legacy domain redirect: https://color-tile.rajchandra.me/ permanently redirects (301) to https://games.rajchandra.me/
 - Price: Free with zero subscriptions or paywalls
 - Account requirement: None required; scores, streaks, and Break XP persist locally (optional Google sign-in syncs global Color Tile leaderboard scores)
-- Offline support: Progressive Web App (PWA) with touch and keyboard controls across all eight games
+- Offline support: Progressive Web App (PWA) with touch and keyboard controls across all eleven games
 
 ## Games
 - [Snake Zen](https://games.rajchandra.me/games/snake-zen/): Guide an emerald snake across a 16x16 grid in wrap-around Zen or Classic wall mode with golden bonus apples. (2 min)
 - [2048 Chill](https://games.rajchandra.me/games/2048/): Slide numbered tiles on a 4x4 board to merge matching pairs from 2 up to 2048 and beyond with undo support. (3 min)
+- [Stack Tower 3D](https://games.rajchandra.me/games/stack-tower-3d/): Drop alternating X and Z oscillating 3D ceramic slabs cleanly onto the tower below to trim overhangs and chain perfect streaks. (2 min)
 - [Word Sprint](https://games.rajchandra.me/games/word-sprint/): Guess the hidden five-letter English word in six tries using green, amber, and muted tile clues in Daily or Endless mode. (2 min)
 - [Color Tile](https://games.rajchandra.me/color-tile/): Read Red, Green, and Blue light clues and select the exact target swatch on a neutral achromatic stage in Classic, Daily 5, or Blitz 60s. (2 min)
+- [Marble Tilt 3D](https://games.rajchandra.me/games/marble-tilt-3d/): Tilt six handcrafted 3D wooden labyrinth boards to steer a rolling brass marble around recessed holes, collect stars, and reach the goal pocket. (3 min)
+- [Cube Runner 3D](https://games.rajchandra.me/games/cube-runner-3d/): Glide along a sunlit three-lane 3D runway, switch lanes, hop low sandstone hurdles, and collect amber prisms in Zen or Sprint mode. (2 min)
 - [Block Fit](https://games.rajchandra.me/games/block-fit/): Place sets of three polyomino shapes onto an 8x8 board to clear full horizontal rows and vertical columns without running out of space. (3 min)
 - [Tile Match](https://games.rajchandra.me/games/tile-match/): Flip quiet geometric symbol cards on 4x3, 4x4, or 6x4 boards to pair every match in minimal moves with optional 2-second Peek. (2 min)
 - [Memory Pulse](https://games.rajchandra.me/games/memory-pulse/): Watch a growing 3x3 harmonic tile sequence and repeat it in exact order across unhurried Zen or faster Speed rounds. (2 min)
@@ -22,7 +25,7 @@
 ## Color Tile Modes & Reference Pages
 - [Daily 5 Color Challenge](https://games.rajchandra.me/daily/): Five deterministic UTC daily RGB color puzzles with shareable summary card
 - [Blitz 60s Color Sprint](https://games.rajchandra.me/blitz/): One-minute speed matching sprint on the neutral RGB studio stage
-- [How to Play & 3D RGB Lab](https://games.rajchandra.me/how-to-play/): Complete guide to all eight games plus interactive Red, Green, and Blue additive light mixer
+- [How to Play & 3D RGB Lab](https://games.rajchandra.me/how-to-play/): Complete guide to all eleven games plus interactive Red, Green, and Blue additive light mixer
 - [Global Leaderboard](https://games.rajchandra.me/leaderboard/): Top 25 verified Color Tile players across All-Time, Daily, and Blitz
 
 ## Extended Documentation

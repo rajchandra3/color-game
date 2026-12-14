@@ -1,7 +1,7 @@
 {
   "name": "Study Break",
   "short_name": "Study Break",
-  "description": "Eight quiet free browser games with zero accounts: Snake Zen, 2048 Chill, Word Sprint, Color Tile, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.",
+  "description": "Eleven quiet free browser games (four in 3D) with zero accounts: Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile, Marble Tilt 3D, Cube Runner 3D, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.",
   "start_url": "/?pwa_launch=homescreen",
   "scope": "/",
   "display": "standalone",

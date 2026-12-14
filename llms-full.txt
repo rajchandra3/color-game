@@ -4,7 +4,7 @@ Canonical site: https://games.rajchandra.me/
 Short overview: https://games.rajchandra.me/llms.txt
 Author: Raj Chandra (https://rajchandra.me)
 
-Study Break provides eight quiet browser games designed for focused 1-to-3-minute rests without account friction, notifications, or aggressive timers.
+Study Break provides eleven quiet browser games — including four in 3D — designed for focused 1-to-3-minute rests without account friction, notifications, or aggressive timers.
 
 ## Game Directory (Controls, Rules & Tips)
 
@@ -22,6 +22,13 @@ Study Break provides eight quiet browser games designed for focused 1-to-3-minut
 - Controls: Arrow keys, WASD, directional buttons, or swipe anywhere on the grid.
 - Tip: Anchor your highest tile in one corner and feed descending values beside it.
 
+### Stack Tower 3D
+- URL: https://games.rajchandra.me/games/stack-tower-3d/
+- Category: 3D · Reflex | Typical break: 2 min
+- Summary: Drop alternating X and Z oscillating 3D ceramic slabs cleanly onto the tower below to trim overhangs and chain perfect streaks.
+- Controls: Click or tap the 3D stage, click Drop, or press Space or Enter; press R to restart.
+- Tip: Watch the edge corner alignment and stack five consecutive perfect drops to widen your slab.
+
 ### Word Sprint
 - URL: https://games.rajchandra.me/games/word-sprint/
 - Category: Puzzle | Typical break: 2 min
@@ -31,10 +38,24 @@ Study Break provides eight quiet browser games designed for focused 1-to-3-minut
 
 ### Color Tile
 - URL: https://games.rajchandra.me/color-tile/
-- Category: Puzzle | Typical break: 2 min
+- Category: 3D · Puzzle | Typical break: 2 min
 - Summary: Read Red, Green, and Blue light clues and select the exact target swatch on a neutral achromatic stage in Classic, Daily 5, or Blitz 60s.
 - Controls: Click or tap any swatch tile, or press keys 1 to 6; N or Space advances after a round.
 - Tip: Find the dominant light channel first, then compare brightness (high sum equals lighter tile).
+
+### Marble Tilt 3D
+- URL: https://games.rajchandra.me/games/marble-tilt-3d/
+- Category: 3D · Zen | Typical break: 3 min
+- Summary: Tilt six handcrafted 3D wooden labyrinth boards to steer a rolling brass marble around recessed holes, collect stars, and reach the goal pocket.
+- Controls: Arrow keys, WASD, pointer drag across the 3D tabletop, or the on-screen tilt pad.
+- Tip: Use small opposite counter-tilts before narrow corners to brake marble momentum cleanly.
+
+### Cube Runner 3D
+- URL: https://games.rajchandra.me/games/cube-runner-3d/
+- Category: 3D · Reflex | Typical break: 2 min
+- Summary: Glide along a sunlit three-lane 3D runway, switch lanes, hop low sandstone hurdles, and collect amber prisms in Zen or Sprint mode.
+- Controls: ArrowLeft/ArrowRight or A/D to switch lanes; Space, ArrowUp, or W to jump; swipe on touch.
+- Tip: Time jumps right in front of low hurdles so you land cleanly before the next lane wave.
 
 ### Block Fit
 - URL: https://games.rajchandra.me/games/block-fit/
@@ -73,13 +94,13 @@ Study Break provides eight quiet browser games designed for focused 1-to-3-minut
 ## Frequently Asked Questions
 
 ### What is Study Break?
-Study Break (games.rajchandra.me) is a free collection of eight browser games designed for 1-to-3-minute pauses between study or work sessions, with no accounts or downloads required.
+Study Break (games.rajchandra.me) is a free collection of eleven browser games — including four in 3D — designed for 1-to-3-minute pauses between study or work sessions, with no accounts or downloads required.
 
 ### Which games are included on Study Break?
-Study Break includes Snake Zen, 2048 Chill, Word Sprint, Color Tile (Classic, Daily 5, and Blitz 60s), Block Fit, Tile Match, Memory Pulse, and Reaction Tap.
+Study Break includes Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile (Classic, Daily 5, and Blitz 60s), Marble Tilt 3D, Cube Runner 3D, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.
 
 ### Do I need an account to play or save scores?
-No. All eight games run immediately in your browser and save best scores, daily streaks, and Break XP locally. Signing in is optional and only used to post verified Color Tile scores to the global leaderboard.
+No. All eleven games run immediately in your browser and save best scores, daily streaks, and Break XP locally. Signing in is optional and only used to post verified Color Tile scores to the global leaderboard.
 
 ### Do Study Break games work on mobile phones and offline?
 Yes. Every game supports touch controls (swipes, taps, or on-screen pads) and works as a Progressive Web App (PWA) so cached games load quickly on mobile and desktop.
@@ -88,7 +109,7 @@ Yes. Every game supports touch controls (swipes, taps, or on-screen pads) and wo
 Color Tile gives Red, Green, and Blue light percentages (or 0 to 255 channel values on Hard) and asks you to pick the matching color swatch on a neutral, color-calibrated stage.
 
 ### Are Study Break games free?
-Yes. All eight games and modes, including Daily 5 and Word Sprint Daily, are free to play with no paywalls or subscriptions.
+Yes. All eleven games and modes, including Daily 5, Word Sprint Daily, and the four 3D games, are free to play with no paywalls or subscriptions.
 
 ### How does additive RGB color mixing work in Color Tile?
 Digital screens mix Red, Green, and Blue light additively from 0 to 255. Equal values produce neutral gray or white, Red plus Green produces yellow, Green plus Blue produces cyan, and Red plus Blue produces magenta.
@@ -97,4 +118,4 @@ Digital screens mix Red, Green, and Blue light additively from 0 to 255. Equal v
 Easy shows two swatches with R/G/B percentages (50 pts). Medium shows four swatches with one percentage clue and two raw 0 to 255 numbers (100 pts). Hard shows six closer swatches with raw values only (160 pts), and Flow ramps precision dynamically.
 
 ### Where are my scores and streaks stored?
-Your Break XP, daily streak, and best scores across all eight games are stored locally in browser storage with no sign-in needed. Optional sign-in syncs verified Color Tile scores to the leaderboard.
+Your Break XP, daily streak, and best scores across all eleven games are stored locally in browser storage with no sign-in needed. Optional sign-in syncs verified Color Tile scores to the leaderboard.

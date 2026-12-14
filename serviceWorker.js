@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gaming-hub-v5.11.2';
+const CACHE_NAME = 'gaming-hub-v5.12.0';
 
 const PRECACHE_URLS = [
   '/',
@@ -12,6 +12,7 @@ const PRECACHE_URLS = [
   '/games/word-sprint/',
   '/games/marble-tilt-3d/',
   '/games/cube-runner-3d/',
+  '/games/world-cricket-league/',
   '/games/memory-pulse/',
   '/games/tile-match/',
   '/games/reaction-tap/',

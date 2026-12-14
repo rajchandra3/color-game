@@ -138,6 +138,10 @@ describe('GameBlockFitPage', () => {
     // Explicit Full screen button + Exit keeps preference until New Run
     fireEvent.click(screen.getByTestId('block-fit-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Best');
+    expect(screen.getByTestId('arena-music-btn')).toBeInTheDocument();
+    expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('arena-exit-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
 

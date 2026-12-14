@@ -430,44 +430,30 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
           {/* 3D Perspective Card Grid + Win Celebration inside GamePlayArena */}
           <GamePlayArena
             active={isFullscreen}
+            musicMood="chill"
+            musicPlaying={!won}
             title="Tile Match"
             metrics={[
-              { label: 'Pairs', value: `${matchedPairs}/${modeConfig.pairs}` },
               { label: 'Moves', value: moves },
-              { label: 'Combo', value: `${combo}x`, accent: combo >= 2 },
-              { label: 'Time', value: formatDuration(elapsedSec) },
-              ...(bestScore > 0 ? [{ label: 'Best', value: bestScore }] : []),
+              { label: 'Pairs', value: `${matchedPairs}/${modeConfig.pairs}` },
             ]}
-            headerActions={
-              <button
-                type="button"
-                onClick={handleRestart}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-medium"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>New board</span>
-              </button>
-            }
+            headerActions={null}
             onExit={exitFullscreen}
             controls={
-              <div
-                className={`flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-paper-border dark:border-graphite-border ${
-                  isFullscreen ? 'mx-auto w-full max-w-[680px]' : ''
-                }`}
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    data-testid="tile-match-peek-btn"
-                    onClick={handlePeek}
-                    disabled={won || peekActive || peekUsed}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed hover:bg-amber-500/15 transition-colors"
-                  >
-                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{peekActive ? 'Peeking…' : peekUsed ? 'Peek Used' : '2s Peek (Reward)'}</span>
-                  </button>
+              isFullscreen ? null : (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-paper-border dark:border-graphite-border">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      data-testid="tile-match-peek-btn"
+                      onClick={handlePeek}
+                      disabled={won || peekActive || peekUsed}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed hover:bg-amber-500/15 transition-colors"
+                    >
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{peekActive ? 'Peeking…' : peekUsed ? 'Peek Used' : '2s Peek (Reward)'}</span>
+                    </button>
 
-                  {!isFullscreen && (
                     <button
                       type="button"
                       data-testid="tile-match-fullscreen-btn"
@@ -477,23 +463,23 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                       <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Full screen</span>
                     </button>
-                  )}
 
-                  <button
-                    type="button"
-                    data-testid="tile-match-restart-btn"
-                    onClick={handleRestart}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>New Board</span>
-                  </button>
+                    <button
+                      type="button"
+                      data-testid="tile-match-restart-btn"
+                      onClick={handleRestart}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>New Board</span>
+                    </button>
+                  </div>
+
+                  <span className="text-xs text-paper-muted dark:text-graphite-muted">
+                    Match pairs back-to-back to stack your combo multiplier
+                  </span>
                 </div>
-
-                <span className="text-xs text-paper-muted dark:text-graphite-muted">
-                  Match pairs back-to-back to stack your combo multiplier
-                </span>
-              </div>
+              )
             }
           >
             <div className={isFullscreen ? 'w-full max-w-[680px] mx-auto space-y-3' : 'w-full space-y-4'}>

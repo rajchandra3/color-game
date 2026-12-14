@@ -104,6 +104,7 @@ export default defineConfig({
         'src/services/promos.js',
         'src/services/analytics.js',
         'src/services/api.js',
+        'src/services/music.js',
         'src/services/sound.js',
         'src/hooks/useAutoNext.js',
         'src/hooks/useGameFullscreen.js',

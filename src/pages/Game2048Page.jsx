@@ -473,52 +473,45 @@ export function Game2048Page() {
         <GamePlayArena
           active={isFullscreen}
           title="2048 Chill"
+          musicMood="chill"
+          musicPlaying={!gameOver}
           metrics={[
             { label: 'Score', value: score, accent: true },
-            { label: 'Best', value: bestScore },
             { label: 'High tile', value: maxTile },
           ]}
           headerActions={
             isFullscreen ? (
-              <div className="flex items-center gap-1.5">
-                {!freeUndoUsed ? (
-                  <button
-                    type="button"
-                    disabled={!history || (won2048 && !keepPlaying)}
-                    onClick={handleFreeUndo}
-                    data-testid="arena-undo-2048-btn"
-                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-semibold text-paper-ink dark:text-graphite-ink disabled:opacity-45 disabled:cursor-not-allowed"
-                  >
-                    <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Undo</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={!history || (won2048 && !keepPlaying)}
-                    onClick={handleRewardedUndo}
-                    data-testid="arena-rewarded-undo-2048-btn"
-                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed"
-                  >
-                    <Film className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Extra Undo</span>
-                  </button>
-                )}
+              !freeUndoUsed ? (
                 <button
                   type="button"
-                  onClick={handleNewGame}
-                  data-testid="arena-new-run-2048-btn"
-                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-paper-ink dark:bg-graphite-ink px-2.5 py-1 text-xs font-semibold text-paper-card dark:text-graphite-bg"
+                  disabled={!history || (won2048 && !keepPlaying)}
+                  onClick={handleFreeUndo}
+                  data-testid="arena-undo-2048-btn"
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-semibold text-paper-ink dark:text-graphite-ink disabled:opacity-45 disabled:cursor-not-allowed"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>New Run</span>
+                  <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Undo</span>
                 </button>
-              </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!history || (won2048 && !keepPlaying)}
+                  onClick={handleRewardedUndo}
+                  data-testid="arena-rewarded-undo-2048-btn"
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <Film className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Extra Undo</span>
+                </button>
+              )
             ) : null
           }
           onExit={exitFullscreen}
           controls={
-            <div className="flex flex-col items-center gap-2 pt-1">
+            <div
+              data-testid="2048-dpad-controls"
+              className={`flex flex-col items-center gap-2 pt-1 ${isFullscreen ? 'md:hidden' : ''}`}
+            >
               <div className="grid grid-cols-3 gap-1.5 w-[156px]">
                 <div />
                 <button

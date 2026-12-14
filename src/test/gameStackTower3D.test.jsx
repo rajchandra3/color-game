@@ -630,7 +630,7 @@ describe('GameStackTower3DPage interactive flows', () => {
     unmountDefault();
   });
 
-  it('auto-enters fullscreen arena on start, preserves 3D stage mount across toggles, supports arena drop/restart and Escape exit', async () => {
+  it('auto-enters fullscreen arena on start, preserves 3D stage mount across toggles, shows floor-0 tap hint, toggles music, and exits on Escape', async () => {
     const mockScene = {
       setTheme: vi.fn(),
       syncState: vi.fn(),
@@ -656,16 +656,26 @@ describe('GameStackTower3DPage interactive flows', () => {
     const stageNodeBefore = screen.getByTestId('stack-3d-stage');
     expect(sceneFactory).toHaveBeenCalledTimes(1);
 
-    // Start run -> auto-enters fullscreen arena
+    // Start run -> auto-enters fullscreen arena with minimalist header & no bottom drop/restart buttons
     fireEvent.click(screen.getByTestId('stack-start-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
     expect(screen.getByTestId('stack-3d-stage')).toBe(stageNodeBefore);
     expect(sceneFactory).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('stack-arena-drop-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('stack-arena-restart-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('stack-tap-hint')).toHaveTextContent('Tap anywhere to drop');
 
-    // Arena Drop and Arena Restart buttons appear and work
-    fireEvent.click(screen.getByTestId('stack-arena-drop-btn'));
-    fireEvent.click(screen.getByTestId('stack-arena-restart-btn'));
-    expect(screen.getByTestId('stack-floor-badge')).toHaveTextContent('0');
+    // Arena Music toggle renders and toggles pressed state cleanly
+    const musicBtn = screen.getByTestId('arena-music-btn');
+    expect(musicBtn).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(musicBtn);
+    expect(musicBtn).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(musicBtn);
+    expect(musicBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Clicking anywhere on the 3D stage or pressing Space drops block (hint hides once floor > 0 or gameover)
+    fireEvent.click(screen.getByTestId('stack-stage'));
+    fireEvent.keyDown(window, { key: ' ' });
 
     // Escape key exits fullscreen without unmounting WebGL stage
     fireEvent.keyDown(window, { key: 'Escape' });

@@ -471,33 +471,14 @@ export function GameBlockFitPage() {
         {/* 8x8 Interactive Board + 3-Piece Tray inside GamePlayArena */}
         <GamePlayArena
           active={isFullscreen}
+          musicMood="chill"
+          musicPlaying={!gameOver}
           title="Block Fit"
           metrics={[
             { label: 'Score', value: score },
             { label: 'Best', value: bestScore },
-            { label: 'Lines', value: linesCleared },
-            ...(combo >= 1 ? [{ label: 'Combo', value: `x${combo}`, accent: true }] : []),
           ]}
-          headerActions={
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleRefreshTray}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300"
-              >
-                <Film className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Refresh</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleNewGame}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-medium"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Restart</span>
-              </button>
-            </div>
-          }
+          headerActions={null}
           onExit={exitFullscreen}
           controls={
             <div className="mx-auto w-full max-w-[460px] space-y-2">

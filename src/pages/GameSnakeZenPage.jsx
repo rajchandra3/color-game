@@ -735,36 +735,29 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
           <GamePlayArena
             active={isFullscreen}
             title="Snake Zen"
+            musicMood="arcade"
+            musicPlaying={gameState.status === 'playing'}
             metrics={[
               { label: 'Score', value: gameState.score },
               { label: 'Apples', value: gameState.applesEaten },
-              { label: 'Best', value: bestScore, accent: true },
             ]}
             headerActions={
-              <div className="flex items-center gap-1.5">
-                {(gameState.status === 'playing' || gameState.status === 'paused') && (
-                  <button
-                    type="button"
-                    data-testid="snake-arena-pause-btn"
-                    onClick={togglePause}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 text-xs font-medium"
-                  >
-                    {gameState.status === 'paused' ? 'Resume' : 'Pause'}
-                  </button>
-                )}
+              gameState.status === 'playing' || gameState.status === 'paused' ? (
                 <button
                   type="button"
-                  data-testid="snake-arena-restart-btn"
-                  onClick={() => startRun(gameState.mode)}
+                  data-testid="snake-arena-pause-btn"
+                  onClick={togglePause}
                   className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 text-xs font-medium"
                 >
-                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                  <span>Restart</span>
+                  {gameState.status === 'paused' ? 'Resume' : 'Pause'}
                 </button>
-              </div>
+              ) : null
             }
             controls={
-              <div className="flex flex-col items-center gap-2 pt-1">
+              <div
+                data-testid="snake-dpad-controls"
+                className={`flex flex-col items-center gap-2 pt-1 ${isFullscreen ? 'md:hidden' : ''}`}
+              >
                 <div className="grid grid-cols-3 gap-1.5 w-[156px]">
                   <div />
                   <button

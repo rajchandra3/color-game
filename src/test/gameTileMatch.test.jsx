@@ -189,6 +189,11 @@ describe('GameTileMatchPage', () => {
     // Mismatch pair: card 0 (sun-a) and card 1 (moon-a) -> auto-enters fullscreen
     fireEvent.click(screen.getByTestId('tile-match-card-0'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Moves');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Pairs');
+    expect(screen.getByTestId('arena-music-btn')).toBeInTheDocument();
+    expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tile-match-peek-btn')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('tile-match-card-0')); // duplicate click ignored
     fireEvent.click(screen.getByTestId('tile-match-card-1'));
 
@@ -298,6 +303,7 @@ describe('GameTileMatchPage', () => {
     );
     fireEvent.click(screen.getByTestId('tile-match-card-0'));
     fireEvent.click(screen.getByTestId(`tile-match-card-${diffIdx}`));
+    fireEvent.click(screen.getByTestId('arena-exit-btn'));
     fireEvent.click(screen.getByTestId('tile-match-restart-btn'));
     expect(screen.getByTestId('tile-match-moves')).toHaveTextContent('0');
   });

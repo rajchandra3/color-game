@@ -314,6 +314,12 @@ describe('GameMarbleTilt3DPage', () => {
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     expect(document.documentElement.style.overflow).toBe('hidden');
     expect(document.body.style.overflow).toBe('hidden');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Board');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Stars');
+    expect(screen.getByTestId('arena-music-btn')).toBeInTheDocument();
+    expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('marble-restart-btn')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('arena-music-btn'));
 
     // Exit via Escape -> stays exited on subsequent tilt within same board, re-enters via Full screen btn
     fireEvent.keyDown(window, { key: 'Escape' });

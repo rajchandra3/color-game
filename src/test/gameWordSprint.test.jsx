@@ -280,7 +280,7 @@ describe('GameWordSprintPage interactive flows', () => {
     expect(screen.getByTestId('word-mode-endless')).toHaveAttribute('aria-selected', 'true');
 
     // Cross-game link emits tracking
-    const snakeLink = screen.getAllByRole('link', { name: 'Snake Zen' })[0];
+    const snakeLink = document.querySelector('a[href="/games/snake-zen/"]');
     fireEvent.click(snakeLink);
     expect(usageSpy).toHaveBeenCalledWith('cross_game_clicked', expect.objectContaining({ to_game: 'snake-zen' }));
 
@@ -375,14 +375,17 @@ describe('GameWordSprintPage interactive flows', () => {
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
     expect(keyboard).toHaveClass('sb-play-surface');
 
-    // First letter tap auto-enters fullscreen
+    // First letter tap auto-enters fullscreen with clean header (no Hint/New clutter) & Music toggle
     fireEvent.click(screen.getByTestId('word-key-Z'));
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
     expect(screen.getByTestId('word-tile-0-0')).toHaveTextContent('Z');
+    expect(screen.queryByTestId('word-arena-hint-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('word-arena-new-btn')).not.toBeInTheDocument();
 
-    // Arena Hint & New Word header actions appear in fullscreen endless mode
-    expect(screen.getByTestId('word-arena-hint-btn')).toBeInTheDocument();
-    expect(screen.getByTestId('word-arena-new-btn')).toBeInTheDocument();
+    const musicBtn = screen.getByTestId('arena-music-btn');
+    expect(musicBtn).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(musicBtn);
+    expect(musicBtn).toHaveAttribute('aria-pressed', 'false');
 
     // Escape exits fullscreen, toolbar button re-enters
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -390,8 +393,8 @@ describe('GameWordSprintPage interactive flows', () => {
     fireEvent.click(screen.getByTestId('word-fullscreen-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
 
-    // Arena New Word starts a fresh word cleanly
-    fireEvent.click(screen.getByTestId('word-arena-new-btn'));
-    expect(screen.getByTestId('word-tile-0-0')).toHaveTextContent('');
+    // QWERTY keys continue typing cleanly inside fullscreen controls
+    fireEvent.click(screen.getByTestId('word-key-E'));
+    expect(screen.getByTestId('word-tile-0-1')).toHaveTextContent('E');
   });
 });

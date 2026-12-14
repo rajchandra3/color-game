@@ -705,100 +705,73 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
           <GamePlayArena
             active={isFullscreen}
             title="Cube Runner 3D"
+            musicMood="arcade"
+            musicPlaying={gameState.status === 'playing'}
             metrics={[
               { label: 'Distance', value: `${roundedDist}m` },
-              { label: 'Prisms', value: gameState.prisms },
-              { label: 'Score', value: gameState.score },
-              { label: 'Best', value: bestScore, accent: true },
+              { label: 'Score', value: gameState.score, accent: true },
             ]}
             headerActions={
-              <div className="flex items-center gap-1.5">
-                {(gameState.status === 'playing' || gameState.status === 'paused') && (
-                  <button
-                    type="button"
-                    data-testid="cube-arena-pause-btn"
-                    onClick={togglePause}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 text-xs font-medium"
-                  >
-                    {gameState.status === 'paused' ? (
-                      <>
-                        <Play className="h-3 w-3" aria-hidden="true" />
-                        <span>Resume</span>
-                      </>
-                    ) : (
-                      <>
-                        <Pause className="h-3 w-3" aria-hidden="true" />
-                        <span>Pause</span>
-                      </>
-                    )}
-                  </button>
-                )}
+              gameState.status === 'playing' || gameState.status === 'paused' ? (
                 <button
                   type="button"
-                  data-testid="cube-arena-restart-btn"
-                  onClick={() => startNewRun(gameState.mode)}
-                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#2D6A4F] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#245740]"
+                  data-testid="cube-arena-pause-btn"
+                  onClick={togglePause}
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 text-xs font-medium"
                 >
-                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                  <span>Restart</span>
+                  {gameState.status === 'paused' ? (
+                    <>
+                      <Play className="h-3 w-3" aria-hidden="true" />
+                      <span>Resume</span>
+                    </>
+                  ) : (
+                    <>
+                      <Pause className="h-3 w-3" aria-hidden="true" />
+                      <span>Pause</span>
+                    </>
+                  )}
                 </button>
-              </div>
+              ) : null
             }
             onExit={exitFullscreen}
             stageClassName={isFullscreen ? 'w-full h-full' : ''}
             controls={
-              <div className="flex flex-col items-center gap-2 pt-1">
+              <div
+                className={`flex flex-col items-center gap-2 pt-1 ${
+                  isFullscreen ? 'md:hidden' : ''
+                }`}
+              >
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   <button
                     type="button"
                     data-testid="cube-btn-left"
                     aria-label="Move left lane"
                     onClick={() => handleLaneInput(-1)}
-                    className="inline-flex h-11 min-w-[72px] items-center justify-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink active:scale-95"
+                    className="inline-flex h-11 min-w-[64px] items-center justify-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink active:scale-95"
                   >
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                    <span>Left</span>
+                    <span className={isFullscreen ? 'sr-only' : ''}>Left</span>
                   </button>
                   <button
                     type="button"
                     data-testid="cube-btn-jump"
                     aria-label="Jump over hurdle"
                     onClick={handleJumpInput}
-                    className="inline-flex h-11 min-w-[84px] items-center justify-center gap-1 rounded-xl border border-[#2D6A4F]/40 bg-[#2D6A4F]/10 px-4 text-xs font-semibold text-[#2D6A4F] dark:text-[#52B788] active:scale-95"
+                    className="inline-flex h-11 min-w-[76px] items-center justify-center gap-1 rounded-xl border border-[#2D6A4F]/40 bg-[#2D6A4F]/10 px-4 text-xs font-semibold text-[#2D6A4F] dark:text-[#52B788] active:scale-95"
                   >
                     <ArrowUp className="h-4 w-4" aria-hidden="true" />
-                    <span>Jump</span>
+                    <span className={isFullscreen ? 'sr-only' : ''}>Jump</span>
                   </button>
                   <button
                     type="button"
                     data-testid="cube-btn-right"
                     aria-label="Move right lane"
                     onClick={() => handleLaneInput(1)}
-                    className="inline-flex h-11 min-w-[72px] items-center justify-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink active:scale-95"
+                    className="inline-flex h-11 min-w-[64px] items-center justify-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink active:scale-95"
                   >
-                    <span>Right</span>
+                    <span className={isFullscreen ? 'sr-only' : ''}>Right</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </button>
-                  {isFullscreen && (gameState.status === 'playing' || gameState.status === 'paused') && (
-                    <button
-                      type="button"
-                      data-testid="cube-controls-pause-btn"
-                      onClick={togglePause}
-                      className="inline-flex h-11 items-center justify-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink"
-                    >
-                      {gameState.status === 'paused' ? (
-                        <>
-                          <Play className="h-4 w-4" aria-hidden="true" />
-                          <span>Resume</span>
-                        </>
-                      ) : (
-                        <>
-                          <Pause className="h-4 w-4" aria-hidden="true" />
-                          <span>Pause</span>
-                        </>
-                      )}
-                    </button>
-                  )}
                 </div>
                 {!isFullscreen && (
                   <p className="text-[11px] text-paper-muted dark:text-graphite-muted text-center">

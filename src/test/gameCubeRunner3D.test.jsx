@@ -247,6 +247,24 @@ describe('GameCubeRunner3DPage interactive flows', () => {
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     expect(screen.getByTestId('cube-runner-stage')).toHaveClass('sb-play-surface', 'touch-none', 'overscroll-none');
 
+    // v5.2.0 Minimal Active Controls & Music Mood assertions in fullscreen
+    const fsHeader = screen.getByTestId('arena-fullscreen-header');
+    expect(fsHeader).toHaveTextContent('Distance');
+    expect(fsHeader).toHaveTextContent('Score');
+    expect(fsHeader).not.toHaveTextContent('Speed');
+    expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cube-arena-restart-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cube-controls-pause-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cube-arena-pause-btn')).toBeInTheDocument();
+    const arenaControls = screen.getByTestId('arena-controls');
+    expect(arenaControls.firstElementChild).toHaveClass('md:hidden');
+    const musicBtn = screen.getByTestId('arena-music-btn');
+    const initialPressed = musicBtn.getAttribute('aria-pressed');
+    fireEvent.click(musicBtn);
+    expect(musicBtn).toHaveAttribute('aria-pressed', initialPressed === 'true' ? 'false' : 'true');
+    fireEvent.click(musicBtn);
+    expect(musicBtn).toHaveAttribute('aria-pressed', initialPressed);
+
     // Exit fullscreen and verify Full Screen button re-enters
     fireEvent.click(screen.getByTestId('arena-exit-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');

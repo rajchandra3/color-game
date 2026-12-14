@@ -478,7 +478,7 @@ describe('GameSnakeZenPage interactive flows', () => {
     expect(screen.getByTestId('snake-gameover-overlay')).toHaveTextContent('Board cleared');
   });
 
-  it('auto-enters fullscreen on start and D-pad, preserves canvas node across toggles, and supports arena controls + Escape exit', async () => {
+  it('auto-enters fullscreen on start and D-pad, preserves canvas node, hides D-pad on desktop fullscreen, toggles music, and exits cleanly', async () => {
     await act(async () => {
       render(<GameSnakeZenPage initialMode="zen" />);
     });
@@ -489,17 +489,25 @@ describe('GameSnakeZenPage interactive flows', () => {
 
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
     expect(stage).toHaveClass('sb-play-surface', 'touch-none', 'overscroll-none');
+    expect(screen.getByTestId('snake-dpad-controls')).not.toHaveClass('md:hidden');
 
     // D-pad input from ready auto-starts AND auto-enters fullscreen
     fireEvent.click(screen.getByTestId('snake-dpad-up'));
     expect(stage).toHaveAttribute('data-status', 'playing');
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
     expect(screen.getByTestId('snake-canvas')).toBe(canvasBefore);
+    expect(screen.getByTestId('snake-dpad-controls')).toHaveClass('md:hidden');
 
-    // Arena Pause & Restart buttons work in fullscreen
+    // Only Pause/Resume renders in active header (no Restart clutter) + Music toggle works
+    expect(screen.queryByTestId('snake-arena-restart-btn')).not.toBeInTheDocument();
+    const musicBtn = screen.getByTestId('arena-music-btn');
+    expect(musicBtn).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(musicBtn);
+    expect(musicBtn).toHaveAttribute('aria-pressed', 'false');
+
     fireEvent.click(screen.getByTestId('snake-arena-pause-btn'));
     expect(stage).toHaveAttribute('data-status', 'paused');
-    fireEvent.click(screen.getByTestId('snake-arena-restart-btn'));
+    fireEvent.click(screen.getByTestId('snake-arena-pause-btn'));
     expect(stage).toHaveAttribute('data-status', 'playing');
 
     // Escape key exits fullscreen while preserving canvas node

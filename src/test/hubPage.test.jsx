@@ -172,7 +172,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('game-best-color-tile')).toHaveTextContent('340 pts');
     expect(screen.getByTestId('game-best-reaction-tap')).toHaveTextContent('212 ms');
 
-    expect(screen.getByText('v5.1.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.2.0')).toBeInTheDocument();
 
     // More dropdown in AppShell lists remaining games (including new 3D games) without wrapping primary nav
     fireEvent.click(screen.getByTestId('nav-more-btn'));

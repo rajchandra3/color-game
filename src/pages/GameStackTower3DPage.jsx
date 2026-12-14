@@ -557,39 +557,14 @@ export function GameStackTower3DPage({
           <GamePlayArena
             active={isFullscreen}
             title="Stack Tower 3D"
+            musicMood="arcade"
+            musicPlaying={gameState.status === 'playing'}
             metrics={[
               { label: 'Floor', value: gameState.floor },
               { label: 'Score', value: gameState.score },
-              { label: 'Streak', value: gameState.perfectStreak },
-              { label: 'Best', value: bestScore, accent: true },
             ]}
-            headerActions={
-              <button
-                type="button"
-                data-testid="stack-arena-restart-btn"
-                onClick={() => startRun(gameState.mode, true)}
-                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1 text-xs font-medium"
-              >
-                <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                <span>Restart</span>
-              </button>
-            }
-            controls={
-              isFullscreen ? (
-                <div className="mx-auto flex w-full max-w-[420px] items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    data-testid="stack-arena-drop-btn"
-                    disabled={gameState.gameOver}
-                    onClick={handleDropAction}
-                    className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
-                  >
-                    <Play className="h-4 w-4" aria-hidden="true" />
-                    <span>{gameState.status === 'ready' ? 'Start Tower' : 'Drop Block'}</span>
-                  </button>
-                </div>
-              ) : null
-            }
+            headerActions={null}
+            controls={null}
             onExit={exitFullscreen}
           >
             <div
@@ -624,6 +599,18 @@ export function GameStackTower3DPage({
                 aria-label="Stack Tower 2D fallback canvas"
                 className="block w-full h-full"
               />
+            )}
+
+            {/* Subtle tap hint on floor 0 */}
+            {gameState.status === 'playing' && gameState.floor === 0 && (
+              <div
+                data-testid="stack-tap-hint"
+                className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center"
+              >
+                <span className="rounded-full bg-paper-card/85 dark:bg-graphite-card/85 px-3 py-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted shadow-sm">
+                  Tap anywhere to drop
+                </span>
+              </div>
             )}
 
             {/* Ready Overlay */}

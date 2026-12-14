@@ -222,7 +222,7 @@ describe('h5Ads service', () => {
     expect(res).toEqual({ supported: true, granted: true, reason: 'viewed' });
     expect(duringAdMuted).toBe(true);
     expect(isSoundMuted({ localStorage: ls })).toBe(false);
-    expect(events).toEqual(['ct-ad-pause', 'ct-ad-resume']);
+    expect(events).toEqual(['sb-audio-change', 'ct-ad-pause', 'sb-audio-change', 'ct-ad-resume']);
 
     // 2) Timeout fallback when adBreak never responds -> waterfall falls through to Tier 4 Showcase
     vi.useFakeTimers();

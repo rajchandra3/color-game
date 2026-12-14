@@ -1,8 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Eye, Gift, HelpCircle, Layers, Minimize2, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import {
+  Eye,
+  Gift,
+  HelpCircle,
+  Layers,
+  Minimize2,
+  MoreHorizontal,
+  Music,
+  Sparkles,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { trackEvent } from '../services/analytics.js';
 import { DIFFICULTIES } from '../services/colorEngine.js';
+import {
+  AUDIO_CHANGE_EVENT,
+  isMusicMuted,
+  startGameplayMusic,
+  stopGameplayMusic,
+  toggleMusicMuted,
+} from '../services/music.js';
 import { readLocalVault } from '../services/rewardsVault.js';
 
 const FOCUS_MODES = [
@@ -33,16 +51,49 @@ export function FocusArenaOverlay({
   children,
 }) {
   const containerRef = useRef(null);
+  const moreRef = useRef(null);
   const enteredAtRef = useRef(null);
   const [vault, setVault] = useState(() => readLocalVault());
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [musicMuted, setMusicMutedState] = useState(() => isMusicMuted());
 
   useEffect(() => {
     const onVaultChange = (e) => {
       if (e?.detail) setVault(e.detail);
     };
+    const onAudioChange = () => {
+      setMusicMutedState(isMusicMuted());
+    };
     window.addEventListener('ct-vault-change', onVaultChange);
-    return () => window.removeEventListener('ct-vault-change', onVaultChange);
+    window.addEventListener(AUDIO_CHANGE_EVENT, onAudioChange);
+    return () => {
+      window.removeEventListener('ct-vault-change', onVaultChange);
+      window.removeEventListener(AUDIO_CHANGE_EVENT, onAudioChange);
+    };
   }, []);
+
+  useEffect(() => {
+    if (!open) {
+      stopGameplayMusic();
+      setMoreOpen(false);
+      return undefined;
+    }
+    startGameplayMusic({ mood: 'focus' });
+    return () => {
+      stopGameplayMusic();
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!moreOpen) return undefined;
+    const onPointerDown = (e) => {
+      if (moreRef.current && !moreRef.current.contains(e.target)) {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [moreOpen]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -64,9 +115,16 @@ export function FocusArenaOverlay({
     }
 
     const onKeyDown = (e) => {
-      if (e.key === 'Escape' && !document.querySelector('[role="dialog"], dialog[open]')) {
-        e.preventDefault();
-        onExit?.();
+      if (e.key === 'Escape') {
+        if (moreOpen) {
+          e.preventDefault();
+          setMoreOpen(false);
+          return;
+        }
+        if (!document.querySelector('[role="dialog"], dialog[open]')) {
+          e.preventDefault();
+          onExit?.();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -85,7 +143,7 @@ export function FocusArenaOverlay({
         trackEvent('focus_mode_exited', { mode: activeMode, duration_sec: durationSec });
       }
     };
-  }, [open, activeMode]);
+  }, [open, activeMode, moreOpen]);
 
   if (!open) return null;
 
@@ -97,8 +155,8 @@ export function FocusArenaOverlay({
       aria-label="Full-screen Focus Arena"
       className="fixed inset-0 z-[60] flex flex-col h-dvh w-screen bg-paper-bg text-paper-ink dark:bg-graphite-bg dark:text-graphite-ink overflow-hidden overscroll-none"
     >
-      {/* Compact 2-Row Mobile / Single-Row Desktop HUD */}
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/90 dark:bg-graphite-surface/90 backdrop-blur px-2.5 py-2 sm:px-5">
+      {/* Minimalist Focus HUD */}
+      <header className="relative z-20 flex flex-wrap items-center justify-between gap-2 border-b border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-2 sm:px-5">
         <div className="order-1 flex items-center gap-2 min-w-0">
           <div
             className="inline-flex shrink-0 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-0.5"
@@ -132,25 +190,6 @@ export function FocusArenaOverlay({
               );
             })}
           </div>
-
-          {activeMode === 'classic' && difficulty && onDifficultyChange && (
-            <div className="hidden sm:flex items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-0.5">
-              {[...Object.values(DIFFICULTIES), { key: 'flow', label: 'Flow' }].map((d) => (
-                <button
-                  key={d.key}
-                  type="button"
-                  onClick={() => onDifficultyChange(d.key)}
-                  className={`whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                    difficulty === d.key
-                      ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                      : 'text-paper-muted dark:text-graphite-muted'
-                  }`}
-                >
-                  {d.label}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
 
         {/* Exit button: top-right on mobile row 1, far-right on desktop */}
@@ -165,7 +204,7 @@ export function FocusArenaOverlay({
           <span>Exit</span>
         </button>
 
-        {/* Row 2 on <sm: Metrics left + Compact Quick Tools right (always 2 rows max) */}
+        {/* Row 2 on <sm: Metrics left + Music + Hint + More popover right */}
         <div
           data-testid="focus-hud-row-2"
           className="order-3 sm:order-2 w-full sm:w-auto sm:ml-auto flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2"
@@ -184,64 +223,155 @@ export function FocusArenaOverlay({
             </span>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1 shrink-0 relative" ref={moreRef}>
             <button
               type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent('ct-open-onboarding'))}
-              data-testid="focus-guide-btn"
-              aria-label="Open Lumi Guide"
-              className="whitespace-nowrap shrink-0 inline-flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card"
+              onClick={() => setMusicMutedState(toggleMusicMuted())}
+              data-testid="focus-music-btn"
+              aria-pressed={!musicMuted}
+              aria-label={musicMuted ? 'Unmute background music' : 'Mute background music'}
+              className={`whitespace-nowrap shrink-0 inline-flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-lg border transition-colors ${
+                musicMuted
+                  ? 'border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-muted dark:text-graphite-muted'
+                  : 'border-emerald-600/40 bg-emerald-600/10 text-emerald-800 dark:border-emerald-400/40 dark:text-emerald-300'
+              }`}
             >
-              <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              {musicMuted ? (
+                <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Music className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
             </button>
 
-            <button
-              type="button"
-              onClick={() => (onOpenVault ? onOpenVault() : window.dispatchEvent(new CustomEvent('ct-open-vault')))}
-              data-testid="focus-vault-btn"
-              aria-label="Open Power-Up Vault"
-              className="whitespace-nowrap shrink-0 inline-flex h-7 sm:h-8 items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 text-[11px] sm:text-xs font-semibold text-amber-700 dark:text-amber-300"
-            >
-              <Gift className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="font-mono tabular-nums">
-                {(vault.hints || 0) + (vault.shields || 0) + (vault.boosters || 0)}
-              </span>
-            </button>
-
-            {canHint && (
+            {canHint && !hintUsed && (
               <button
                 type="button"
-                disabled={hintUsed}
                 onClick={onHint}
-                aria-label={hintUsed ? '50/50 Hint Used' : 'Use 50/50 Hint'}
-                className="whitespace-nowrap shrink-0 inline-flex h-7 sm:h-8 items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 text-xs font-semibold disabled:opacity-45"
+                aria-label="Use 50/50 Hint"
+                className="whitespace-nowrap shrink-0 inline-flex h-7 sm:h-8 items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 text-xs font-semibold"
               >
                 <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="hidden sm:inline">{hintUsed ? 'Used' : 'Hint'}</span>
+                <span className="hidden sm:inline">Hint</span>
               </button>
             )}
 
-            {onToggleViewMode && (
-              <button
-                type="button"
-                onClick={onToggleViewMode}
-                aria-label="Toggle 3D or 2D mode"
-                className="whitespace-nowrap shrink-0 inline-flex h-7 sm:h-8 items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 text-xs font-medium"
-              >
-                {viewMode === '3d' ? <Layers className="h-3.5 w-3.5 shrink-0" /> : <Eye className="h-3.5 w-3.5 shrink-0" />}
-                <span className="hidden md:inline">{viewMode === '3d' ? '2D' : '3D'}</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setMoreOpen((prev) => !prev)}
+              data-testid="focus-more-btn"
+              aria-expanded={moreOpen}
+              aria-haspopup="menu"
+              aria-label="More Focus tools"
+              className="whitespace-nowrap shrink-0 inline-flex h-7 sm:h-8 items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 text-xs font-medium text-paper-ink dark:text-graphite-ink"
+            >
+              <MoreHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">More</span>
+            </button>
 
-            {onToggleMute && (
-              <button
-                type="button"
-                onClick={onToggleMute}
-                aria-label={muted ? 'Unmute' : 'Mute'}
-                className="whitespace-nowrap shrink-0 inline-flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card"
+            {moreOpen && (
+              <div
+                role="menu"
+                data-testid="focus-more-menu"
+                aria-label="Focus arena options"
+                className="absolute right-0 top-full mt-1.5 w-60 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-2.5 shadow-lg space-y-2 z-50"
               >
-                {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-              </button>
+                {activeMode === 'classic' && difficulty && onDifficultyChange && (
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted px-1">
+                      Difficulty
+                    </div>
+                    <div className="grid grid-cols-4 gap-1">
+                      {[...Object.values(DIFFICULTIES), { key: 'flow', label: 'Flow' }].map((d) => (
+                        <button
+                          key={d.key}
+                          type="button"
+                          onClick={() => {
+                            onDifficultyChange(d.key);
+                            setMoreOpen(false);
+                          }}
+                          className={`whitespace-nowrap rounded-lg px-1.5 py-1 text-[11px] font-medium ${
+                            difficulty === d.key
+                              ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
+                              : 'bg-paper-surface dark:bg-graphite-surface text-paper-muted dark:text-graphite-muted'
+                          }`}
+                        >
+                          {d.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      window.dispatchEvent(new CustomEvent('ct-open-onboarding'));
+                    }}
+                    data-testid="focus-guide-btn"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 text-xs font-medium"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Guide</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      if (onOpenVault) onOpenVault();
+                      else window.dispatchEvent(new CustomEvent('ct-open-vault'));
+                    }}
+                    data-testid="focus-vault-btn"
+                    className="inline-flex h-8 items-center justify-between gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 text-xs font-medium text-amber-700 dark:text-amber-300"
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      <Gift className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Vault</span>
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      {(vault.hints || 0) + (vault.shields || 0) + (vault.boosters || 0)}
+                    </span>
+                  </button>
+
+                  {onToggleViewMode && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onToggleViewMode();
+                        setMoreOpen(false);
+                      }}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 text-xs font-medium"
+                    >
+                      {viewMode === '3d' ? (
+                        <Layers className="h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <Eye className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                      <span>{viewMode === '3d' ? '2D Lite' : '3D Studio'}</span>
+                    </button>
+                  )}
+
+                  {onToggleMute && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onToggleMute();
+                        setMoreOpen(false);
+                      }}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 text-xs font-medium"
+                    >
+                      {muted ? (
+                        <VolumeX className="h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <Volume2 className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                      <span>{muted ? 'SFX Off' : 'SFX On'}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
             )}
           </div>
         </div>
@@ -252,7 +382,7 @@ export function FocusArenaOverlay({
         <div className="mx-auto flex w-full max-w-[1100px] flex-1 min-h-0 flex-col justify-between gap-3 touch-none">
           {children}
           {bottomBar && (
-            <div className="shrink-0 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur px-4 py-3">
+            <div className="shrink-0 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-4 py-3">
               {bottomBar}
             </div>
           )}

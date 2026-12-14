@@ -644,41 +644,13 @@ export function GameWordSprintPage({
           <GamePlayArena
             active={isFullscreen}
             title={mode === 'daily' ? `Word Sprint · Daily #${dayNumber}` : 'Word Sprint · Endless Chill'}
+            musicMood="focus"
+            musicPlaying={status === 'playing'}
             metrics={[
               { label: 'Guess', value: `${rows.length}/${MAX_ATTEMPTS}`, accent: true },
               { label: 'Streak', value: streak },
-              { label: 'Best', value: bestScore > 0 ? `${bestScore} pts` : '—' },
             ]}
-            headerActions={
-              isFullscreen ? (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    data-testid="word-arena-hint-btn"
-                    disabled={status !== 'playing' || hintUsed}
-                    onClick={handleRevealHint}
-                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed"
-                  >
-                    <Film className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{hintUsed ? 'Revealed' : 'Hint'}</span>
-                  </button>
-                  {mode === 'endless' && (
-                    <button
-                      type="button"
-                      data-testid="word-arena-new-btn"
-                      onClick={() => {
-                        playClickSound();
-                        startEndlessWord('endless', targetWord);
-                      }}
-                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-semibold"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>New Word</span>
-                    </button>
-                  )}
-                </div>
-              ) : null
-            }
+            headerActions={null}
             onExit={exitFullscreen}
             controls={
               <div

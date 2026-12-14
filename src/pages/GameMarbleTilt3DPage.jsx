@@ -595,33 +595,26 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
           {/* 3D Tabletop Stage + Directional Tilt Pad inside GamePlayArena */}
           <GamePlayArena
             active={isFullscreen}
+            musicMood="chill"
+            musicPlaying={simSnapshot.status === 'playing'}
             title="Marble Tilt 3D"
             metrics={[
               { label: 'Board', value: `${level.id}/${MARBLE_LEVELS.length}` },
               { label: 'Stars', value: `${starsCollected}/${totalStars}`, accent: starsCollected === totalStars },
-              { label: 'Time', value: `${simSnapshot.elapsedSec.toFixed(1)}s` },
-              { label: 'Score', value: simSnapshot.score },
             ]}
-            headerActions={
-              <button
-                type="button"
-                onClick={handleRestartLevel}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-medium hover:border-paper-ink/40"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Restart</span>
-              </button>
-            }
+            headerActions={null}
             onExit={exitFullscreen}
             stageClassName={isFullscreen ? 'flex-col' : ''}
             controls={
               <div
                 className={`flex flex-wrap items-center justify-between gap-4 ${
-                  isFullscreen ? 'mx-auto w-full max-w-[1100px]' : 'pt-1'
+                  isFullscreen ? 'mx-auto w-full max-w-[1100px] md:hidden' : 'pt-1'
                 }`}
               >
                 <div
-                  className="sb-play-surface touch-none overscroll-none grid grid-cols-3 gap-1.5 w-[156px]"
+                  className={`${
+                    isFullscreen ? 'md:hidden ' : ''
+                  }sb-play-surface touch-none overscroll-none grid grid-cols-3 gap-1.5 w-[156px]`}
                   role="group"
                   aria-label="Directional board tilt controls"
                 >
@@ -678,14 +671,9 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                   </button>
                 </div>
 
-                <div className="flex flex-col items-end gap-2 ml-auto">
-                  {statusNotice && (
-                    <span data-testid="marble-status-notice" role="status" className="text-xs font-medium text-amber-700 dark:text-amber-300">
-                      {statusNotice}
-                    </span>
-                  )}
-                  <div className="flex flex-wrap items-center gap-2">
-                    {!isFullscreen && (
+                {!isFullscreen && (
+                  <div className="flex flex-col items-end gap-2 ml-auto">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         data-testid="marble-fullscreen-btn"
@@ -695,18 +683,18 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                         <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Full screen</span>
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      data-testid="marble-restart-btn"
-                      onClick={handleRestartLevel}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Restart board</span>
-                    </button>
+                      <button
+                        type="button"
+                        data-testid="marble-restart-btn"
+                        onClick={handleRestartLevel}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Restart board</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             }
           >
@@ -740,6 +728,16 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                       isFullscreen ? 'h-full max-h-full max-w-full' : 'h-full max-h-[360px]'
                     }`}
                   />
+                )}
+
+                {statusNotice && simSnapshot.status === 'playing' && (
+                  <span
+                    data-testid="marble-status-notice"
+                    role="status"
+                    className="pointer-events-none absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 rounded-full border border-paper-border dark:border-graphite-border bg-paper-card/90 dark:bg-graphite-card/90 px-3 py-1 text-xs font-medium text-amber-700 dark:text-amber-300"
+                  >
+                    {statusNotice}
+                  </span>
                 )}
 
                 {simSnapshot.status === 'cleared' && (

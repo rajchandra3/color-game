@@ -471,10 +471,18 @@ describe('Game2048Page interactive flows', () => {
     }
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
 
-    // Arena Undo + Exit button
+    // Arena Undo + Music toggle (no New Run clutter in header, D-pad md:hidden on desktop)
     expect(screen.getByTestId('arena-undo-2048-btn')).toBeInTheDocument();
+    expect(screen.queryByTestId('arena-new-run-2048-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('2048-dpad-controls')).toHaveClass('md:hidden');
+    const musicBtn = screen.getByTestId('arena-music-btn');
+    expect(musicBtn).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(musicBtn);
+    expect(musicBtn).toHaveAttribute('aria-pressed', 'false');
+
     fireEvent.click(screen.getByTestId('arena-exit-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByTestId('2048-dpad-controls')).not.toHaveClass('md:hidden');
 
     // Subsequent move respects user's exit preference
     for (const key of dirs) {

@@ -591,46 +591,18 @@ export function GameMemoryPulsePage() {
         <GamePlayArena
           active={isFullscreen}
           title="Memory Pulse"
+          musicMood="focus"
+          musicPlaying={false}
           metrics={[
             { label: 'Level', value: level },
-            { label: 'Score', value: score },
-            { label: 'Best lvl', value: bestLevel, accent: true },
+            { label: 'Best', value: bestLevel, accent: true },
           ]}
-          headerActions={
-            <div className="flex items-center gap-1.5">
-              {phase === 'input' && (
-                <button
-                  type="button"
-                  onClick={handlePeekReplay}
-                  data-testid="pulse-arena-peek-btn"
-                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300"
-                >
-                  <Eye className="h-3 w-3" aria-hidden="true" />
-                  <span>Peek</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => startNewRun(mode)}
-                data-testid="pulse-arena-restart-btn"
-                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#2D6A4F] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#245740]"
-              >
-                <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                <span>Restart</span>
-              </button>
-            </div>
-          }
+          headerActions={null}
           onExit={exitFullscreen}
           controls={
-            <div className="space-y-2.5 w-full max-w-[480px] mx-auto">
-              {isFullscreen && (
-                <div className="text-center text-xs font-medium text-paper-muted dark:text-graphite-muted">
-                  {statusMessage}
-                </div>
-              )}
-
-              {/* Game Over Card */}
-              {phase === 'gameover' && (
+            phase === 'gameover' ? (
+              <div className="w-full max-w-[480px] mx-auto">
+                {/* Game Over Card */}
                 <div
                   data-testid="pulse-gameover-card"
                   className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-4 flex flex-wrap items-center justify-between gap-3"
@@ -677,8 +649,8 @@ export function GameMemoryPulsePage() {
                     </button>
                   </div>
                 </div>
-              )}
-            </div>
+              </div>
+            ) : null
           }
         >
           <div

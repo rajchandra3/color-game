@@ -1,8 +1,10 @@
 import React, { useEffect, useRef } from 'react';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
+import { isMusicMuted, resetMusicEngineForTest, setMusicMuted } from '../services/music.js';
 
 function ChildProbe({ onMount, onUnmount, nodeRef }) {
   useEffect(() => {
@@ -30,19 +32,16 @@ describe('useGameFullscreen', () => {
     });
     expect(result.current.isFullscreen).toBe(false);
 
-    // Respects user exit preference on subsequent auto requests
     act(() => {
       result.current.requestAutoFullscreen();
     });
     expect(result.current.isFullscreen).toBe(false);
 
-    // Explicit enter clears exit preference
     act(() => {
       result.current.enterFullscreen();
     });
     expect(result.current.isFullscreen).toBe(true);
 
-    // Exit again, then resetExitPreference allows auto fullscreen again
     act(() => {
       result.current.exitFullscreen();
     });
@@ -57,11 +56,9 @@ describe('useGameFullscreen', () => {
 });
 
 describe('GamePlayArena', () => {
-  const origFullscreenEnabled = Object.getOwnPropertyDescriptor(document, 'fullscreenEnabled');
-  const origFullscreenElement = Object.getOwnPropertyDescriptor(document, 'fullscreenElement');
-  const origExitFullscreen = document.exitFullscreen;
-
   beforeEach(() => {
+    resetMusicEngineForTest();
+    window.localStorage?.clear?.();
     document.documentElement.style.overflow = 'auto';
     document.body.style.overflow = 'scroll';
     document.documentElement.style.overscrollBehavior = 'auto';
@@ -69,26 +66,15 @@ describe('GamePlayArena', () => {
   });
 
   afterEach(() => {
+    resetMusicEngineForTest();
     vi.restoreAllMocks();
     document.documentElement.style.overflow = '';
     document.body.style.overflow = '';
     document.documentElement.style.overscrollBehavior = '';
     document.body.style.overscrollBehavior = '';
-    if (origFullscreenEnabled) {
-      Object.defineProperty(document, 'fullscreenEnabled', origFullscreenEnabled);
-    } else {
-      delete document.fullscreenEnabled;
-    }
-    if (origFullscreenElement) {
-      Object.defineProperty(document, 'fullscreenElement', origFullscreenElement);
-    } else {
-      delete document.fullscreenElement;
-    }
-    document.exitFullscreen = origExitFullscreen;
-    document.body.innerHTML = '';
   });
 
-  it('promotes inline to fullscreen via CSS without remounting child DOM node and locks/restores html & body scroll', () => {
+  it('promotes inline to fullscreen via CSS without remounting child DOM node, caps HUD metrics at 2, and locks/restores html & body scroll', () => {
     const onMount = vi.fn();
     const onUnmount = vi.fn();
     const onExit = vi.fn();
@@ -111,6 +97,7 @@ describe('GamePlayArena', () => {
         metrics={[
           { label: 'Floor', value: 5 },
           { label: 'Streak', value: 3, accent: true },
+          { label: 'Extra', value: 99 },
         ]}
         headerActions={<button type="button">Restart</button>}
         controls={<div data-testid="bottom-pad">Pad</div>}
@@ -135,18 +122,43 @@ describe('GamePlayArena', () => {
         metrics={[
           { label: 'Floor', value: 5 },
           { label: 'Streak', value: 3, accent: true },
+          { label: 'Extra', value: 99 },
         ]}
         headerActions={<button type="button">Restart</button>}
         controls={<div data-testid="bottom-pad">Pad</div>}
         onExit={onExit}
         stageClassName="sb-play-surface"
+        musicMood="arcade"
+        musicPlaying={true}
       >
         <NodeCapture />
       </GamePlayArena>
     );
 
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
-    expect(screen.getByTestId('arena-fullscreen-header')).toBeInTheDocument();
+    const header = screen.getByTestId('arena-fullscreen-header');
+    expect(header).toBeInTheDocument();
+    expect(header).toHaveClass('bg-paper-surface');
+    expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
+
+    // Capped at 2 metrics
+    expect(screen.getByText('Floor')).toBeInTheDocument();
+    expect(screen.getByText('5')).toBeInTheDocument();
+    expect(screen.getByText('Streak')).toBeInTheDocument();
+    expect(screen.queryByText('Extra')).not.toBeInTheDocument();
+
+    // Music toggle button works & updates aria-pressed
+    const musicBtn = screen.getByTestId('arena-music-btn');
+    expect(musicBtn).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(musicBtn);
+    expect(musicBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(isMusicMuted()).toBe(true);
+    act(() => {
+      setMusicMuted(false);
+    });
+    expect(musicBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Child DOM ref preserved without remount
     expect(screen.getByTestId('arena-probe-child')).toBe(initialNode);
     expect(onMount).toHaveBeenCalledTimes(1);
     expect(onUnmount).not.toHaveBeenCalled();
@@ -154,8 +166,6 @@ describe('GamePlayArena', () => {
     expect(document.body.style.overflow).toBe('hidden');
     expect(document.documentElement.style.overscrollBehavior).toBe('none');
     expect(document.body.style.overscrollBehavior).toBe('none');
-    expect(screen.getByText('Floor')).toBeInTheDocument();
-    expect(screen.getByText('5')).toBeInTheDocument();
     expect(screen.getByTestId('bottom-pad')).toBeInTheDocument();
 
     // touchmove on stage prevents scrolling when cancelable
@@ -182,7 +192,6 @@ describe('GamePlayArena', () => {
     fireEvent.click(screen.getByTestId('arena-exit-btn'));
     expect(onExit).toHaveBeenCalledTimes(2);
 
-    // Restores scroll styles on exit
     rerender(
       <GamePlayArena active={false} title="Stack Tower 3D" onExit={onExit}>
         <NodeCapture />
@@ -200,45 +209,69 @@ describe('GamePlayArena', () => {
     window.removeEventListener('resize', resizeSpy);
   });
 
-  it('supports native browser fullscreen button and synchronous resize fallback when requestAnimationFrame is unavailable', () => {
-    const requestFullscreen = vi.fn().mockResolvedValue(undefined);
-    const exitFullscreen = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: true });
-    let activeFsEl = null;
-    Object.defineProperty(document, 'fullscreenElement', {
-      configurable: true,
-      get: () => activeFsEl,
-    });
-    document.exitFullscreen = exitFullscreen;
-
+  it('dispatches resize synchronously when requestAnimationFrame is unavailable and handles FocusArenaOverlay More popover & music toggle', () => {
     const origRaf = window.requestAnimationFrame;
     window.requestAnimationFrame = undefined;
     const resizeSpy = vi.fn();
     window.addEventListener('resize', resizeSpy);
 
     const { unmount } = render(
-      <GamePlayArena active={true} title="" onExit={vi.fn()}>
+      <GamePlayArena active={true} title="" musicPlaying={false} onExit={vi.fn()}>
         <div>Stage</div>
       </GamePlayArena>
     );
-
     expect(resizeSpy).toHaveBeenCalled();
-
-    const root = screen.getByTestId('game-play-arena');
-    root.requestFullscreen = requestFullscreen;
-
-    const nativeBtn = screen.getByTestId('arena-native-fs-btn');
-    fireEvent.click(nativeBtn);
-    expect(requestFullscreen).toHaveBeenCalledTimes(1);
-
-    activeFsEl = root;
-    fireEvent.click(nativeBtn);
-    expect(exitFullscreen).toHaveBeenCalledTimes(1);
-
     unmount();
-    expect(exitFullscreen).toHaveBeenCalledTimes(2);
 
     window.requestAnimationFrame = origRaf;
     window.removeEventListener('resize', resizeSpy);
+
+    const onExit = vi.fn();
+    const onDifficultyChange = vi.fn();
+    const onToggleViewMode = vi.fn();
+    const onToggleMute = vi.fn();
+    const onHint = vi.fn();
+
+    render(
+      <FocusArenaOverlay
+        open={true}
+        activeMode="classic"
+        difficulty="easy"
+        onDifficultyChange={onDifficultyChange}
+        viewMode="3d"
+        onToggleViewMode={onToggleViewMode}
+        muted={false}
+        onToggleMute={onToggleMute}
+        canHint={true}
+        hintUsed={false}
+        onHint={onHint}
+        onExit={onExit}
+      >
+        <div>Focus Child</div>
+      </FocusArenaOverlay>
+    );
+
+    const focusMusicBtn = screen.getByTestId('focus-music-btn');
+    expect(focusMusicBtn).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(focusMusicBtn);
+    expect(focusMusicBtn).toHaveAttribute('aria-pressed', 'false');
+
+    // Secondary buttons live inside More popover
+    expect(screen.queryByTestId('focus-more-menu')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('focus-more-btn'));
+    expect(screen.getByTestId('focus-more-menu')).toBeInTheDocument();
+    expect(screen.getByTestId('focus-guide-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('focus-vault-btn')).toBeInTheDocument();
+
+    // Escape closes More popover without exiting Focus Mode
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('focus-more-menu')).not.toBeInTheDocument();
+    expect(onExit).not.toHaveBeenCalled();
+
+    // Reopen and click difficulty inside More
+    fireEvent.click(screen.getByTestId('focus-more-btn'));
+    fireEvent.click(screen.getByText('Hard'));
+    expect(onDifficultyChange).toHaveBeenCalledWith('hard');
+    expect(screen.queryByTestId('focus-more-menu')).not.toBeInTheDocument();
   });
 });

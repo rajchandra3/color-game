@@ -1,5 +1,12 @@
-import React, { useEffect, useRef } from 'react';
-import { Maximize2, Minimize2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Minimize2, Music, VolumeX } from 'lucide-react';
+import {
+  AUDIO_CHANGE_EVENT,
+  isMusicMuted,
+  startGameplayMusic,
+  stopGameplayMusic,
+  toggleMusicMuted,
+} from '../services/music.js';
 
 export function GamePlayArena({
   active = false,
@@ -9,12 +16,35 @@ export function GamePlayArena({
   controls = null,
   onExit,
   stageClassName = '',
+  musicPlaying = active,
+  musicMood = 'chill',
   children,
 }) {
   const containerRef = useRef(null);
   const stageRef = useRef(null);
   const onExitRef = useRef(onExit);
   onExitRef.current = onExit;
+
+  const [musicMuted, setMusicMutedState] = useState(() => isMusicMuted());
+
+  useEffect(() => {
+    const onAudioChange = () => {
+      setMusicMutedState(isMusicMuted());
+    };
+    window.addEventListener(AUDIO_CHANGE_EVENT, onAudioChange);
+    return () => window.removeEventListener(AUDIO_CHANGE_EVENT, onAudioChange);
+  }, []);
+
+  useEffect(() => {
+    if (active && musicPlaying) {
+      startGameplayMusic({ mood: musicMood });
+    } else {
+      stopGameplayMusic();
+    }
+    return () => {
+      stopGameplayMusic();
+    };
+  }, [active, musicPlaying, musicMood]);
 
   // Lock document/body scroll + block touchmove scroll inside active stage
   useEffect(() => {
@@ -59,9 +89,6 @@ export function GamePlayArena({
         stageEl.removeEventListener('touchmove', preventStageScroll);
       }
       window.removeEventListener('keydown', onKeyDown);
-      if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
-        Promise.resolve(document.exitFullscreen()).catch(() => {});
-      }
     };
   }, [active]);
 
@@ -79,17 +106,7 @@ export function GamePlayArena({
     return undefined;
   }, [active]);
 
-  const canNativeFullscreen = typeof document !== 'undefined' && Boolean(document.fullscreenEnabled);
-
-  const handleNativeFullscreen = () => {
-    const el = containerRef.current;
-    if (!el || typeof el.requestFullscreen !== 'function') return;
-    if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
-      Promise.resolve(document.exitFullscreen()).catch(() => {});
-      return;
-    }
-    Promise.resolve(el.requestFullscreen()).catch(() => {});
-  };
+  const visibleMetrics = Array.isArray(metrics) ? metrics.slice(0, 2) : [];
 
   return (
     <div
@@ -107,20 +124,20 @@ export function GamePlayArena({
       {active ? (
         <header
           data-testid="arena-fullscreen-header"
-          className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/95 dark:bg-graphite-surface/95 backdrop-blur px-3 py-2 sm:px-5"
+          className="shrink-0 h-11 px-3 sm:px-5 flex items-center justify-between gap-2 flex-nowrap border-b border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface"
         >
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-nowrap">
             {title && (
-              <h2 className="font-display text-sm sm:text-base font-medium text-paper-ink dark:text-graphite-ink truncate">
+              <h2 className="hidden sm:inline font-display text-sm font-medium text-paper-ink dark:text-graphite-ink truncate">
                 {title}
               </h2>
             )}
-            {Array.isArray(metrics) && metrics.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {metrics.map((m, idx) => (
+            {visibleMetrics.length > 0 && (
+              <div className="flex items-center gap-1.5 flex-nowrap shrink-0">
+                {visibleMetrics.map((m, idx) => (
                   <span
                     key={`${m.label}-${idx}`}
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-mono text-[11px] sm:text-xs tabular-nums ${
+                    className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-0.5 font-mono text-[11px] sm:text-xs tabular-nums ${
                       m.accent
                         ? 'border-emerald-600/40 bg-emerald-600/10 text-emerald-800 dark:border-emerald-400/40 dark:text-emerald-300'
                         : 'border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-ink dark:text-graphite-ink'
@@ -134,25 +151,32 @@ export function GamePlayArena({
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
             {headerActions}
-            {canNativeFullscreen && (
-              <button
-                type="button"
-                onClick={handleNativeFullscreen}
-                data-testid="arena-native-fs-btn"
-                aria-label="Toggle browser fullscreen"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40"
-              >
-                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setMusicMutedState(toggleMusicMuted())}
+              data-testid="arena-music-btn"
+              aria-pressed={!musicMuted}
+              aria-label={musicMuted ? 'Unmute background music' : 'Mute background music'}
+              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                musicMuted
+                  ? 'border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-muted dark:text-graphite-muted'
+                  : 'border-emerald-600/40 bg-emerald-600/10 text-emerald-800 dark:border-emerald-400/40 dark:text-emerald-300'
+              }`}
+            >
+              {musicMuted ? (
+                <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Music className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </button>
             <button
               type="button"
               onClick={() => onExit?.()}
               data-testid="arena-exit-btn"
               aria-label="Exit full screen"
-              className="inline-flex h-8 items-center gap-1 rounded-lg bg-paper-ink dark:bg-graphite-ink px-2.5 sm:px-3 text-xs font-medium text-paper-card dark:text-graphite-bg hover:opacity-90"
+              className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg bg-paper-ink dark:bg-graphite-ink px-2.5 sm:px-3 text-xs font-medium text-paper-card dark:text-graphite-bg hover:opacity-90"
             >
               <Minimize2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Exit</span>

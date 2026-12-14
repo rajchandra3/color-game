@@ -24,8 +24,9 @@ export function isSoundMuted(win = typeof window !== 'undefined' ? window : null
 }
 
 export function setSoundMuted(muted, win = typeof window !== 'undefined' ? window : null) {
+  const next = Boolean(muted);
   try {
-    if (muted) {
+    if (next) {
       win?.localStorage?.setItem(MUTE_STORAGE_KEY, '1');
     } else {
       win?.localStorage?.removeItem(MUTE_STORAGE_KEY);
@@ -33,7 +34,15 @@ export function setSoundMuted(muted, win = typeof window !== 'undefined' ? windo
   } catch {
     // Ignore storage errors
   }
-  return Boolean(muted);
+  try {
+    const CustomEvt = win?.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
+    if (win && typeof win.dispatchEvent === 'function' && typeof CustomEvt === 'function') {
+      win.dispatchEvent(new CustomEvt('sb-audio-change', { detail: { soundMuted: next } }));
+    }
+  } catch {
+    // Ignore dispatch errors
+  }
+  return next;
 }
 
 function playTone({ freq = 440, endFreq = null, duration = 0.08, type = 'sine', gain = 0.08, delay = 0 } = {}, win) {

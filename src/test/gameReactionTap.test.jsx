@@ -123,6 +123,20 @@ describe('GameReactionTapPage', () => {
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     expect(screen.getByTestId('reflex-pad')).toHaveAttribute('data-phase', 'waiting');
     expect(screen.getByTestId('reflex-pad')).toHaveClass('sb-pad-pulse', 'sb-play-surface', 'touch-none');
+
+    // v5.2.0 Minimal Active Controls & Music Mood assertions (Reflex)
+    const fsHeader = screen.getByTestId('arena-fullscreen-header');
+    expect(fsHeader).toHaveTextContent('Round');
+    expect(fsHeader).toHaveTextContent('Best');
+    expect(screen.queryByTestId('arena-controls')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
+    const musicBtn = screen.getByTestId('arena-music-btn');
+    const initialPressed = musicBtn.getAttribute('aria-pressed');
+    fireEvent.click(musicBtn);
+    expect(musicBtn).toHaveAttribute('aria-pressed', initialPressed === 'true' ? 'false' : 'true');
+    fireEvent.click(musicBtn);
+    expect(musicBtn).toHaveAttribute('aria-pressed', initialPressed);
+
     fireEvent.click(screen.getByTestId('arena-exit-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     fireEvent.click(screen.getByTestId('reaction-fullscreen-btn'));
@@ -206,6 +220,10 @@ describe('GameReactionTapPage', () => {
     // Start Pulse Ring
     fireEvent.click(screen.getByTestId('pulse-tap-pad'));
     expect(screen.getByTestId('pulse-tap-pad')).toHaveAttribute('data-phase', 'playing');
+    const pulseHeader = screen.getByTestId('arena-fullscreen-header');
+    expect(pulseHeader).toHaveTextContent('Score');
+    expect(pulseHeader).toHaveTextContent('Streak');
+    expect(screen.queryByTestId('arena-controls')).not.toBeInTheDocument();
     expect(trackGameStarted).toHaveBeenCalledWith({
       gameId: 'reaction-tap',
       mode: 'pulse',

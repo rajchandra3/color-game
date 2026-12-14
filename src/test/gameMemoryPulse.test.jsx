@@ -114,6 +114,23 @@ describe('GameMemoryPulsePage interactive flows', () => {
     fireEvent.click(screen.getByTestId('pulse-start-btn'));
     expect(screen.getByTestId('pulse-level-badge')).toHaveTextContent('1');
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+
+    // v5.2.0 Minimal Active Controls & Music Mood assertions
+    const fsHeader = screen.getByTestId('arena-fullscreen-header');
+    expect(fsHeader).toHaveTextContent('Level');
+    expect(fsHeader).toHaveTextContent('Best');
+    expect(fsHeader).not.toHaveTextContent('Score');
+    expect(screen.queryByTestId('arena-controls')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('pulse-arena-peek-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('pulse-arena-restart-btn')).not.toBeInTheDocument();
+    const musicBtn = screen.getByTestId('arena-music-btn');
+    const initialPressed = musicBtn.getAttribute('aria-pressed');
+    fireEvent.click(musicBtn);
+    expect(musicBtn).toHaveAttribute('aria-pressed', initialPressed === 'true' ? 'false' : 'true');
+    fireEvent.click(musicBtn);
+    expect(musicBtn).toHaveAttribute('aria-pressed', initialPressed);
+
     fireEvent.click(screen.getByTestId('arena-exit-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     fireEvent.click(screen.getByTestId('memory-fullscreen-btn'));

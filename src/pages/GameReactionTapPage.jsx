@@ -533,11 +533,14 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
               <GamePlayArena
                 active={isFullscreen}
                 title="Green Light Reflex"
+                musicMood="chill"
+                musicPlaying={isFullscreen && reflexPhase !== 'summary'}
                 metrics={[
                   { label: 'Round', value: `${Math.min(REFLEX_ROUNDS, roundTimes.length)} / ${REFLEX_ROUNDS}` },
-                  { label: 'Avg', value: runningAvg > 0 ? `${runningAvg} ms` : '—' },
                   { label: 'Best', value: bestReflexMs > 0 ? `${bestReflexMs} ms` : '—', accent: true },
                 ]}
+                headerActions={null}
+                controls={null}
                 onExit={exitFullscreen}
                 stageClassName={isFullscreen ? 'w-full h-full' : ''}
               >
@@ -734,11 +737,13 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
               <GamePlayArena
                 active={isFullscreen}
                 title="Pulse Ring"
+                musicMood="chill"
+                musicPlaying={isFullscreen && pulsePhase !== 'gameover'}
                 metrics={[
                   { label: 'Score', value: pulseScore },
-                  { label: 'Streak', value: `${pulseStreak}x` },
-                  { label: 'Best', value: bestPulseScore > 0 ? `${bestPulseScore} pts` : '—', accent: true },
+                  { label: 'Streak', value: `${pulseStreak}x`, accent: true },
                 ]}
+                headerActions={null}
                 onExit={exitFullscreen}
                 stageClassName={isFullscreen ? 'w-full h-full' : ''}
                 controls={

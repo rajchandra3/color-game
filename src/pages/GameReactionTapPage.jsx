@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Activity, Award, Flame, Maximize2, Play, RotateCcw, Timer, Trophy, Zap } from 'lucide-react';
+import { Award, Flame, Play, RotateCcw, Timer, Trophy, Zap } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
@@ -11,7 +11,6 @@ import { unlockActionAds } from '../services/adsManager.js';
 import {
   trackGameCompleted,
   trackGameStarted,
-  trackUsageAction,
 } from '../services/analytics.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import {
@@ -23,17 +22,6 @@ import {
 } from '../services/games/reactionTapEngine.js';
 import { playClickSound, playLossSound, playPulseHitSound, playWinSound } from '../services/sound.js';
 import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
-
-const CROSS_GAMES = [
-  { id: 'hub', label: 'All Games', href: '/' },
-  { id: 'color-tile', label: 'Color Tile 3D', href: '/color-tile/' },
-  { id: '2048', label: '2048 Chill', href: '/games/2048/' },
-  { id: 'block-fit', label: 'Block Fit', href: '/games/block-fit/' },
-  { id: 'word-sprint', label: 'Word Sprint', href: '/games/word-sprint/' },
-  { id: 'memory-pulse', label: 'Memory Pulse', href: '/games/memory-pulse/' },
-  { id: 'tile-match', label: 'Tile Match', href: '/games/tile-match/' },
-  { id: 'snake-zen', label: 'Snake Zen', href: '/games/snake-zen/' },
-];
 
 export function GameReactionTapPage({ initialMode = 'reflex' }) {
   const auth = useAuth();
@@ -587,15 +575,6 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
               >
                 Pulse Ring
               </button>
-              <button
-                type="button"
-                data-testid="reaction-fullscreen-btn"
-                onClick={handleResumeFullscreen}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 sm:px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
-              >
-                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Full Screen</span>
-              </button>
             </div>
           </div>
 
@@ -1037,31 +1016,6 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
             'In Pulse Ring, hitting near the dashed center line scores 100 base points plus streak bonus.',
           ]}
         />
-
-        {/* Cross-game chill strip */}
-        <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-paper-muted dark:text-graphite-muted">
-            <Activity className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Switch game:</span>
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            {CROSS_GAMES.map((item) => (
-              <a
-                key={item.id}
-                href={item.href}
-                onClick={() =>
-                  trackUsageAction('cross_game_clicked', {
-                    from_game: 'reaction_tap',
-                    to_game: item.id,
-                  })
-                }
-                className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-semibold hover:border-paper-ink/40"
-              >
-                {item.label}
-              </a>
-            ))}
-          </div>
-        </div>
       </div>
     </AppShell>
   );

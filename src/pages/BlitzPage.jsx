@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Flame, Maximize2, Play, RotateCcw, Timer, Trophy, Zap } from 'lucide-react';
+import { Flame, RotateCcw, Timer, Trophy } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOverlay.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
+import { StudioStageSkeleton } from '../components/Skeletons.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useSwipeNextRound } from '../hooks/useSwipeNextRound.js';
 import { useTilePress } from '../hooks/useTilePress.js';
@@ -16,7 +17,6 @@ import {
   trackEvent,
   trackGameCompleted,
   trackGameStarted,
-  trackUsageAction,
 } from '../services/analytics.js';
 import { isForbiddenRoundError, startColorTileRound, submitColorTileGuess, claimColorTileReward } from '../services/api.js';
 import { claimLocalReward, generateLocalRound, submitLocalGuess } from '../services/colorEngine.js';
@@ -26,6 +26,24 @@ import { isSoundMuted, playClickSound, playLossSound, playMissSound, playWinSoun
 import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
 
 const BLITZ_DURATION_SEC = 60;
+
+const BLITZ_PREVIEW_ROUND = {
+  roundId: 'blitz-preview',
+  mode: 'blitz',
+  difficulty: 'easy',
+  maxAttempts: 1,
+  clue: {
+    channels: [
+      { channel: 'red', value: 196, percentage: 77, showPercentage: true },
+      { channel: 'green', value: 92, percentage: 36, showPercentage: true },
+      { channel: 'blue', value: 138, percentage: 54, showPercentage: true },
+    ],
+  },
+  tiles: [
+    { id: 'preview-1', rgb: { r: 196, g: 92, b: 138 } },
+    { id: 'preview-2', rgb: { r: 84, g: 178, b: 156 } },
+  ],
+};
 
 export function BlitzPage() {
   const auth = useAuth();
@@ -466,44 +484,34 @@ export function BlitzPage() {
                 {bestScore}
               </div>
             </div>
-
-            {phase === 'playing' && (
-              <button
-                type="button"
-                onClick={handleResumeFocus}
-                data-testid="focus-mode-btn"
-                className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
-              >
-                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Focus</span>
-              </button>
-            )}
           </div>
         </div>
 
-        {(phase === 'idle' || (phase === 'playing' && !round)) && (
-          <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-6 sm:p-8 text-center space-y-4">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-paper-surface dark:bg-graphite-surface border border-paper-border dark:border-graphite-border">
-              <Zap className="h-6 w-6 text-amber-500" aria-hidden="true" />
+        {phase === 'idle' && (
+          <div className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-2 border-b border-paper-border dark:border-graphite-border">
+              <span className="font-semibold text-paper-muted dark:text-graphite-muted">
+                Difficulty scales from 2 to 6 tiles · +2s per streak
+              </span>
             </div>
-            <h2 className="font-display text-xl font-medium">Ready for 60 seconds of pure RGB speed?</h2>
-            <p className="mx-auto max-w-md text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
-              Difficulty scales automatically from Easy (2 tiles) to Hard (6 tiles) as your streak grows. Every consecutive match adds +2s.
-            </p>
-            <button
-              type="button"
-              disabled={starting}
-              onClick={startBlitz}
-              data-testid="start-blitz-btn"
-              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-paper-ink dark:bg-graphite-ink px-6 py-3 text-sm font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 disabled:opacity-60"
-            >
-              <Play className="h-4 w-4" aria-hidden="true" />
-              <span>{starting ? 'Starting 60s Blitz…' : 'Start 60s Blitz'}</span>
-              <kbd className="hidden sm:inline-block rounded border border-current/25 px-1.5 py-0.5 font-mono text-[10px] leading-none">
-                N
-              </kbd>
-            </button>
+            <div aria-hidden="true" className="pointer-events-none select-none opacity-45 sb-play-surface touch-none overscroll-none">
+              <Board2DLite
+                round={BLITZ_PREVIEW_ROUND}
+                outcome="idle"
+                disabled={true}
+              />
+            </div>
+            <FocusInlineGate
+              paused={false}
+              title="60s Blitz"
+              onStart={startBlitz}
+              onResume={startBlitz}
+            />
           </div>
+        )}
+
+        {phase === 'playing' && !round && (
+          <StudioStageSkeleton tileCount={2} />
         )}
 
         {phase === 'playing' && round && !focusMode && (
@@ -608,38 +616,6 @@ export function BlitzPage() {
                 Swipe ← or ↑ to play again
               </span>
             </div>
-
-            <div className="pt-4 border-t border-paper-border dark:border-graphite-border text-center space-y-2">
-              <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
-                More Gaming Hub games
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                {[
-                  { href: '/color-tile/', id: 'color_tile', label: 'Color Tile 3D' },
-                  { href: '/games/2048/', id: '2048', label: '2048 Chill' },
-                  { href: '/games/block-fit/', id: 'block_fit', label: 'Block Fit' },
-                  { href: '/games/word-sprint/', id: 'word_sprint', label: 'Word Sprint' },
-                  { href: '/games/memory-pulse/', id: 'memory_pulse', label: 'Memory Pulse' },
-                  { href: '/games/tile-match/', id: 'tile_match', label: 'Tile Match' },
-                  { href: '/games/reaction-tap/', id: 'reaction_tap', label: 'Reaction Tap' },
-                  { href: '/games/snake-zen/', id: 'snake_zen', label: 'Snake Zen' },
-                ].map((g) => (
-                  <a
-                    key={g.href}
-                    href={g.href}
-                    onClick={() =>
-                      trackUsageAction('cross_game_clicked', {
-                        from_game: 'color_tile_blitz',
-                        to_game: g.id,
-                      })
-                    }
-                    className="inline-flex min-h-[34px] items-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
-                  >
-                    {g.label}
-                  </a>
-                ))}
-              </div>
-            </div>
           </div>
         )}
         {!focusMode && (
@@ -656,7 +632,7 @@ export function BlitzPage() {
             goal="Match as many colors as you can in 60 seconds; streaks of 2 or more add +2 seconds to the clock."
             controls={[
               { label: 'Pick a tile', value: 'Click, tap, or press keys 1–6' },
-              { label: 'Start or restart', value: 'Tap Start or press N, Space, or Enter' },
+              { label: 'Start or restart', value: 'Tap Play or press N, Space, or Enter' },
               { label: 'Focus view', value: 'Press F to toggle Focus view' },
             ]}
             tips={[

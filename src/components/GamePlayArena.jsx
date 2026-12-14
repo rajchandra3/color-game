@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Maximize2, Minimize2, Music, Play, Square, VolumeX } from 'lucide-react';
+import { Minimize2, Music, Play, Square, VolumeX } from 'lucide-react';
 import { AD_SLOTS, DESKTOP_BREAKPOINT, mountAdSlot } from '../services/adsManager.js';
 import { AdSlot } from './AdSlot.jsx';
 import {
@@ -182,7 +182,7 @@ export function GamePlayArena({
           data-testid="arena-fullscreen-header"
           className="absolute inset-x-0 top-0 z-30 pointer-events-none flex items-center justify-between gap-2 flex-nowrap pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))] pb-1.5 md:relative md:pointer-events-auto md:shrink-0 md:h-11 md:px-5 md:py-0 md:border-b md:border-paper-border md:dark:border-graphite-border md:bg-paper-surface md:dark:bg-graphite-surface"
         >
-          <div className="pointer-events-auto flex items-center gap-2 min-w-0 flex-nowrap overflow-hidden">
+          <div className="pointer-events-auto flex items-center gap-2 min-w-0 flex-nowrap">
             {title && (
               <h2 className="hidden md:inline font-display text-sm font-medium text-paper-ink dark:text-graphite-ink truncate">
                 {title}
@@ -191,19 +191,21 @@ export function GamePlayArena({
             {visibleMetrics.length > 0 && (
               <div
                 data-testid="arena-metrics"
-                className="min-w-0 flex items-center gap-1.5 flex-nowrap overflow-hidden"
+                className="min-w-0 flex items-center gap-1.5 flex-nowrap"
               >
                 {visibleMetrics.map((m, idx) => (
                   <span
                     key={`${m.label}-${idx}`}
-                    className={`inline-flex items-center gap-1 min-w-0 whitespace-nowrap rounded-full md:rounded-lg border px-2.5 md:px-2 py-0.5 font-mono text-[11px] sm:text-xs tabular-nums ${
+                    className={`inline-flex flex-col items-start leading-none gap-0.5 px-2 py-1 rounded-xl shrink-0 md:flex-row md:items-center md:gap-1.5 md:rounded-lg md:py-0.5 whitespace-nowrap border font-mono tabular-nums ${
                       m.accent
                         ? 'border-emerald-600/40 bg-emerald-600/15 md:bg-emerald-600/10 text-emerald-800 dark:border-emerald-400/40 dark:text-emerald-300 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none'
                         : 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/75 backdrop-blur-md shadow-sm md:bg-paper-card md:dark:bg-graphite-card md:backdrop-blur-none md:shadow-none text-paper-ink dark:text-graphite-ink'
                     }`}
                   >
-                    <span className="text-paper-muted dark:text-graphite-muted truncate">{m.label}</span>
-                    <span className="font-medium shrink-0">{m.value}</span>
+                    <span className="text-[9px] md:text-xs leading-none text-paper-muted dark:text-graphite-muted">
+                      {m.label}
+                    </span>
+                    <span className="text-xs font-medium tabular-nums shrink-0">{m.value}</span>
                   </span>
                 ))}
               </div>
@@ -218,7 +220,7 @@ export function GamePlayArena({
               data-testid="arena-music-btn"
               aria-pressed={!musicMuted}
               aria-label={musicMuted ? 'Unmute background music' : 'Mute background music'}
-              className={`sb-touch-hit inline-flex h-9 w-9 md:h-8 md:w-8 items-center justify-center rounded-full md:rounded-lg border transition-colors backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none ${
+              className={`sb-touch-hit inline-flex h-8 w-8 items-center justify-center rounded-full md:rounded-lg border transition-colors backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none ${
                 musicMuted
                   ? 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/75 md:bg-paper-card md:dark:bg-graphite-card text-paper-muted dark:text-graphite-muted'
                   : 'border-emerald-600/40 bg-emerald-600/15 md:bg-emerald-600/10 text-emerald-800 dark:border-emerald-400/40 dark:text-emerald-300'
@@ -236,7 +238,7 @@ export function GamePlayArena({
                 onClick={() => onEndGame()}
                 data-testid="arena-hud-end-btn"
                 aria-label="End game"
-                className="sb-touch-hit inline-flex h-9 w-9 md:h-8 md:w-auto items-center justify-center gap-1 whitespace-nowrap rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/75 md:bg-paper-card md:dark:bg-graphite-card backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none px-0 md:px-2.5 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:opacity-90"
+                className="sb-touch-hit inline-flex h-8 w-8 md:w-auto items-center justify-center gap-1 whitespace-nowrap rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/75 md:bg-paper-card md:dark:bg-graphite-card backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none px-0 md:px-2.5 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:opacity-90"
               >
                 <Square className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span className="hidden md:inline">End</span>
@@ -247,7 +249,7 @@ export function GamePlayArena({
               onClick={() => onExit?.()}
               data-testid="arena-exit-btn"
               aria-label="Exit full screen"
-              className="sb-touch-hit inline-flex h-9 w-9 md:h-8 md:w-auto items-center justify-center gap-1 whitespace-nowrap rounded-full md:rounded-lg bg-paper-ink/85 dark:bg-graphite-ink/85 backdrop-blur-md shadow-sm md:bg-paper-ink md:dark:bg-graphite-ink md:backdrop-blur-none md:shadow-none px-0 md:px-3 text-xs font-medium text-paper-card dark:text-graphite-bg hover:opacity-90"
+              className="sb-touch-hit inline-flex h-8 w-8 md:w-auto items-center justify-center gap-1 whitespace-nowrap rounded-full md:rounded-lg bg-paper-ink/85 dark:bg-graphite-ink/85 backdrop-blur-md shadow-sm md:bg-paper-ink md:dark:bg-graphite-ink md:backdrop-blur-none md:shadow-none px-0 md:px-3 text-xs font-medium text-paper-card dark:text-graphite-bg hover:opacity-90"
             >
               <Minimize2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden md:inline">Exit</span>
@@ -337,8 +339,8 @@ export function GamePlayArena({
                   </div>
                   <p className="text-xs leading-relaxed text-paper-muted dark:text-graphite-muted">
                     {paused
-                      ? 'Resume in full screen to continue, or end this game.'
-                      : 'Open in full screen for distraction-free gameplay.'}
+                      ? 'Resume to continue, or end this game.'
+                      : 'Tap Play to jump in.'}
                   </p>
                 </div>
 
@@ -352,7 +354,7 @@ export function GamePlayArena({
                         className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:opacity-90 transition-opacity"
                       >
                         <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                        <span>Resume Full Screen</span>
+                        <span>Resume</span>
                       </button>
                       {onEndGame && (
                         <button
@@ -373,8 +375,8 @@ export function GamePlayArena({
                       onClick={() => onStartFullscreen?.()}
                       className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:opacity-90 transition-opacity"
                     >
-                      <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Play Full Screen</span>
+                      <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                      <span>Play</span>
                     </button>
                   )}
                 </div>

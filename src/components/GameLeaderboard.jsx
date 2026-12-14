@@ -187,8 +187,8 @@ export function GameLeaderboard({
       aria-labelledby={headingId}
       className={`rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-5 space-y-4 shadow-sm ${className}`.trim()}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-0.5">
+      <div className="flex items-start sm:items-center justify-between gap-2">
+        <div className="space-y-0.5 min-w-0">
           <div className="flex items-center gap-2">
             <Trophy className="h-4 w-4 text-amber-500 shrink-0" aria-hidden="true" />
             <h2
@@ -213,7 +213,7 @@ export function GameLeaderboard({
           onClick={() => loadLeaderboard({ silent: true })}
           disabled={refreshing}
           aria-label={`Refresh ${displayGameName} leaderboard`}
-          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors disabled:opacity-60"
+          className="inline-flex shrink-0 min-h-[36px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors disabled:opacity-60"
         >
           <RefreshCw
             className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}
@@ -226,28 +226,35 @@ export function GameLeaderboard({
       {/* Player Position Spotlight */}
       <div
         data-testid="game-leaderboard-user-position"
-        className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-3 flex flex-wrap items-center justify-between gap-3"
+        className={
+          isAuthenticated && currentUserRank !== null
+            ? 'rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-2.5 sm:p-3 grid grid-cols-2 gap-2.5 w-full'
+            : isAuthenticated
+              ? 'rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5'
+              : 'rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3'
+        }
       >
         {isAuthenticated && currentUserRank !== null ? (
           <>
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]">
-                <Award className="h-4 w-4" aria-hidden="true" />
+            <div className="rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card dark:bg-graphite-card px-3 py-2.5 min-w-0">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
+                <Award className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
+                <span>Your rank</span>
               </div>
-              <div className="min-w-0">
-                <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                  Your position on {displayGameName}
-                </div>
-                <div className="font-mono text-sm font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
-                  #{currentUserRank} of {totalPlayers}
-                </div>
+              <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
+                <span className="font-mono text-base sm:text-lg font-medium tabular-nums text-paper-ink dark:text-graphite-ink">
+                  #{currentUserRank}
+                </span>{' '}
+                <span className="text-xs font-medium tabular-nums text-paper-muted dark:text-graphite-muted">
+                  of {totalPlayers}
+                </span>
               </div>
             </div>
-            <div className="text-right">
+            <div className="rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card dark:bg-graphite-card px-3 py-2.5 min-w-0 text-left">
               <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
                 Your best
               </div>
-              <div className="font-mono text-sm font-semibold tabular-nums text-[var(--accent-primary)]">
+              <div className="mt-1 font-mono text-base sm:text-lg font-medium tabular-nums text-[var(--accent-primary)] truncate">
                 {currentUserEntry?.label || localBestFormatted || 'Ranked'}
               </div>
             </div>
@@ -263,11 +270,11 @@ export function GameLeaderboard({
               </div>
             </div>
             {localBestFormatted && (
-              <div className="text-right">
+              <div className="inline-flex sm:block items-center gap-2 self-start sm:self-auto rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card dark:bg-graphite-card px-2.5 py-1.5 text-left sm:text-right shrink-0">
                 <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
                   Local best
                 </div>
-                <div className="font-mono text-xs sm:text-sm font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
+                <div className="font-mono text-xs sm:text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink">
                   {localBestFormatted}
                 </div>
               </div>
@@ -290,7 +297,7 @@ export function GameLeaderboard({
                 type="button"
                 data-testid="game-leaderboard-signin-btn"
                 onClick={() => auth.signIn()}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3.5 py-1.5 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
+                className="inline-flex w-full sm:w-auto shrink-0 min-h-[36px] items-center justify-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3.5 py-1.5 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
               >
                 <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Sign In</span>
@@ -336,16 +343,16 @@ export function GameLeaderboard({
             </caption>
             <thead>
               <tr className="border-b border-paper-border dark:border-graphite-border text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                <th scope="col" className="px-3.5 py-2.5 w-16">
+                <th scope="col" className="px-2.5 sm:px-3.5 py-2.5 w-14 sm:w-16">
                   Rank
                 </th>
-                <th scope="col" className="px-3.5 py-2.5">
+                <th scope="col" className="px-2.5 sm:px-3.5 py-2.5">
                   Player
                 </th>
-                <th scope="col" className="gh-lb-col-runs px-3.5 py-2.5 text-right w-20">
+                <th scope="col" className="gh-lb-col-runs px-2.5 sm:px-3.5 py-2.5 text-right w-20">
                   Runs
                 </th>
-                <th scope="col" className="px-3.5 py-2.5 text-right w-28">
+                <th scope="col" className="px-2.5 sm:px-3.5 py-2.5 text-right w-24 sm:w-28">
                   Best
                 </th>
               </tr>
@@ -363,22 +370,24 @@ export function GameLeaderboard({
                 >
                   <th
                     scope="row"
-                    className="px-3.5 py-2.5 font-mono font-semibold tabular-nums whitespace-nowrap"
+                    className="px-2.5 sm:px-3.5 py-2.5 font-mono font-semibold tabular-nums whitespace-nowrap"
                   >
                     #{entry.rank}
                   </th>
-                  <td className="px-3.5 py-2.5 max-w-[180px] truncate font-medium">
-                    <span>{entry.displayName}</span>
-                    {entry.isCurrentUser && (
-                      <span className="ml-2 inline-flex items-center rounded-md bg-[var(--accent-primary)]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-primary)]">
-                        You
-                      </span>
-                    )}
+                  <td className="px-2.5 sm:px-3.5 py-2.5 max-w-[136px] sm:max-w-[220px] font-medium">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="truncate">{entry.displayName}</span>
+                      {entry.isCurrentUser && (
+                        <span className="shrink-0 inline-flex items-center rounded-md bg-[var(--accent-primary)]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-primary)]">
+                          You
+                        </span>
+                      )}
+                    </div>
                   </td>
-                  <td className="gh-lb-col-runs px-3.5 py-2.5 text-right font-mono tabular-nums text-paper-muted dark:text-graphite-muted">
+                  <td className="gh-lb-col-runs px-2.5 sm:px-3.5 py-2.5 text-right font-mono tabular-nums text-paper-muted dark:text-graphite-muted">
                     {entry.gamesPlayed}
                   </td>
-                  <td className="px-3.5 py-2.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
+                  <td className="px-2.5 sm:px-3.5 py-2.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
                     {entry.label}
                   </td>
                 </tr>
@@ -390,20 +399,22 @@ export function GameLeaderboard({
                 >
                   <th
                     scope="row"
-                    className="px-3.5 py-2.5 font-mono font-semibold tabular-nums whitespace-nowrap"
+                    className="px-2.5 sm:px-3.5 py-2.5 font-mono font-semibold tabular-nums whitespace-nowrap"
                   >
                     #{currentUserEntry.rank}
                   </th>
-                  <td className="px-3.5 py-2.5 max-w-[180px] truncate font-medium">
-                    <span>{currentUserEntry.displayName}</span>
-                    <span className="ml-2 inline-flex items-center rounded-md bg-[var(--accent-primary)]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-primary)]">
-                      You
-                    </span>
+                  <td className="px-2.5 sm:px-3.5 py-2.5 max-w-[136px] sm:max-w-[220px] font-medium">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="truncate">{currentUserEntry.displayName}</span>
+                      <span className="shrink-0 inline-flex items-center rounded-md bg-[var(--accent-primary)]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-primary)]">
+                        You
+                      </span>
+                    </div>
                   </td>
-                  <td className="gh-lb-col-runs px-3.5 py-2.5 text-right font-mono tabular-nums text-paper-muted dark:text-graphite-muted">
+                  <td className="gh-lb-col-runs px-2.5 sm:px-3.5 py-2.5 text-right font-mono tabular-nums text-paper-muted dark:text-graphite-muted">
                     {currentUserEntry.gamesPlayed}
                   </td>
-                  <td className="px-3.5 py-2.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
+                  <td className="px-2.5 sm:px-3.5 py-2.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
                     {currentUserEntry.label}
                   </td>
                 </tr>

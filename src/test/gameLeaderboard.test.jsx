@@ -2,6 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import { GameLeaderboardSkeleton } from '../components/Skeletons.jsx';
 import { resetApiRefreshStateForTest } from '../services/api.js';
 import {
   GAMING_HUB_RUN_COMPLETED_EVENT,
@@ -275,5 +276,184 @@ describe('GameLeaderboard component', () => {
     const dailyCalls = calls.slice(callsBeforeDaily);
     expect(dailyCalls.some((c) => c.method === 'POST')).toBe(false);
     expect(dailyCalls.filter((c) => c.url.endsWith('/leaderboards/color-tile-daily')).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('renders mobile-safe 2-column spotlight for authenticated ranked users, unranked stack with local-best pill, and signed-out full-width CTA without font-bold or exclamation marks', async () => {
+    // 1) Signed out spotlight
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse(200, {
+          error: false,
+          data: {
+            gameId: 'color-tile',
+            gameName: 'Color Tile Studio Classic',
+            unit: 'pts',
+            lowerIsBetter: false,
+            totalPlayers: 12,
+            currentUserRank: null,
+            currentUserEntry: null,
+            entries: [
+              {
+                rank: 1,
+                displayName: 'VeryLongPlayerDisplayNameThatShouldTruncateCleanly',
+                score: 480,
+                label: '480 pts',
+                gamesPlayed: 5,
+                isCurrentUser: false,
+              },
+            ],
+          },
+        })
+      )
+    );
+    const signIn = vi.fn();
+    const { container, unmount } = render(
+      <GameLeaderboard
+        gameId="color-tile"
+        gameName="Color Tile Studio Classic"
+        auth={{ isAuthenticated: false, signIn }}
+        localBest={180}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('game-leaderboard')).toBeInTheDocument();
+    });
+
+    const signedOutSpotlight = screen.getByTestId('game-leaderboard-user-position');
+    expect(signedOutSpotlight).toHaveClass('flex-col', 'sm:flex-row', 'gap-3');
+    const signInBtn = screen.getByTestId('game-leaderboard-signin-btn');
+    expect(signInBtn).toHaveClass('w-full', 'sm:w-auto', 'justify-center');
+    const refreshBtn = screen.getByTestId('game-leaderboard-refresh-btn');
+    expect(refreshBtn).toHaveClass('shrink-0');
+    expect(container.innerHTML).not.toContain('font-bold');
+    expect(container.textContent).not.toContain('!');
+    unmount();
+
+    // 2) Authenticated + Unranked spotlight (server-authoritative so no auto-sync POST)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse(200, {
+          error: false,
+          data: {
+            gameId: 'color-tile',
+            gameName: 'Color Tile Studio Classic',
+            unit: 'pts',
+            lowerIsBetter: false,
+            totalPlayers: 12,
+            currentUserRank: null,
+            currentUserEntry: null,
+            entries: [
+              {
+                rank: 1,
+                displayName: 'TopPlayer',
+                score: 480,
+                label: '480 pts',
+                gamesPlayed: 5,
+                isCurrentUser: false,
+              },
+            ],
+          },
+        })
+      )
+    );
+    const unrankedRender = render(
+      <GameLeaderboard
+        gameId="color-tile"
+        gameName="Color Tile Studio Classic"
+        auth={{ isAuthenticated: true }}
+        localBest={260}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('game-leaderboard-user-position')).toHaveTextContent(
+        'Unranked — finish a round to place on this leaderboard'
+      );
+    });
+    const unrankedSpotlight = screen.getByTestId('game-leaderboard-user-position');
+    expect(unrankedSpotlight).toHaveClass('flex-col', 'sm:flex-row', 'gap-2.5');
+    expect(unrankedSpotlight).toHaveTextContent('Local best');
+    expect(unrankedSpotlight).toHaveTextContent('260 pts');
+    const localBestPill = unrankedSpotlight.querySelector('.sm\\:text-right');
+    expect(localBestPill).not.toBeNull();
+    expect(localBestPill).toHaveClass('text-left', 'sm:text-right');
+    expect(unrankedRender.container.innerHTML).not.toContain('font-bold');
+    expect(unrankedRender.container.textContent).not.toContain('!');
+    unrankedRender.unmount();
+
+    // 3) Authenticated + Ranked 2-column stat grid spotlight & mobile table cell truncation
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse(200, {
+          error: false,
+          data: {
+            gameId: 'color-tile',
+            gameName: 'Color Tile Studio Classic',
+            unit: 'pts',
+            lowerIsBetter: false,
+            totalPlayers: 42,
+            currentUserRank: 4,
+            currentUserEntry: {
+              rank: 4,
+              displayName: 'ExtraordinarilyLongCurrentUserName',
+              score: 390,
+              label: '390 pts',
+              gamesPlayed: 6,
+              isCurrentUser: true,
+            },
+            entries: [
+              {
+                rank: 4,
+                displayName: 'ExtraordinarilyLongCurrentUserName',
+                score: 390,
+                label: '390 pts',
+                gamesPlayed: 6,
+                isCurrentUser: true,
+              },
+            ],
+          },
+        })
+      )
+    );
+    const rankedRender = render(
+      <GameLeaderboard
+        gameId="color-tile"
+        gameName="Color Tile Studio Classic"
+        auth={{ isAuthenticated: true }}
+        localBest={390}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('game-leaderboard-user-position')).toHaveTextContent('#4 of 42');
+    });
+    const rankedSpotlight = screen.getByTestId('game-leaderboard-user-position');
+    expect(rankedSpotlight).toHaveClass('grid', 'grid-cols-2', 'gap-2.5', 'w-full');
+    expect(rankedSpotlight).toHaveTextContent('Your rank');
+    expect(rankedSpotlight).toHaveTextContent('Your best');
+    expect(rankedSpotlight).toHaveTextContent('390 pts');
+    expect(rankedSpotlight.querySelector('.text-right')).toBeNull();
+
+    const currentRow = screen.getByTestId('game-leaderboard-current-row');
+    const playerCell = currentRow.querySelector('td');
+    expect(playerCell).toHaveClass('px-2.5', 'sm:px-3.5', 'max-w-[136px]', 'sm:max-w-[220px]');
+    expect(currentRow).toHaveTextContent('You');
+    expect(rankedRender.container.innerHTML).not.toContain('font-bold');
+    expect(rankedRender.container.textContent).not.toContain('!');
+    rankedRender.unmount();
+  });
+
+  it('renders GameLeaderboardSkeleton with mirrored 2-column spotlight mini-card grid', () => {
+    const { container } = render(<GameLeaderboardSkeleton rows={4} />);
+    const skeleton = screen.getByTestId('game-leaderboard-skeleton');
+    const spotlight = screen.getByTestId('game-leaderboard-skeleton-spotlight');
+    expect(skeleton).toBeInTheDocument();
+    expect(spotlight).toHaveClass('grid', 'grid-cols-2', 'gap-2.5', 'w-full');
+    expect(spotlight.children).toHaveLength(2);
+    expect(container.innerHTML).not.toContain('font-bold');
   });
 });

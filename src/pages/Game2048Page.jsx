@@ -6,7 +6,6 @@ import {
   ArrowUp,
   Compass,
   Film,
-  Maximize2,
   RotateCcw,
   Trophy,
   Undo2,
@@ -21,7 +20,7 @@ import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { unlockActionAds } from '../services/adsManager.js';
-import { trackEvent, trackGameCompleted, trackGameStarted, trackUsageAction } from '../services/analytics.js';
+import { trackEvent, trackGameCompleted, trackGameStarted } from '../services/analytics.js';
 import {
   GRID_SIZE,
   cloneTileState,
@@ -39,17 +38,6 @@ import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakP
 
 const BEST_SCORE_STORAGE_KEY = 'sb_2048_best';
 const MILESTONE_TILES = [256, 512, 1024, 2048];
-
-const CROSS_GAMES = [
-  { id: 'hub', label: 'All Games', href: '/' },
-  { id: 'snake-zen', label: 'Snake Zen', href: '/games/snake-zen/' },
-  { id: 'word-sprint', label: 'Word Sprint', href: '/games/word-sprint/' },
-  { id: 'color-tile', label: 'Color Tile', href: '/color-tile/' },
-  { id: 'block-fit', label: 'Block Fit', href: '/games/block-fit/' },
-  { id: 'tile-match', label: 'Tile Match', href: '/games/tile-match/' },
-  { id: 'memory-pulse', label: 'Memory Pulse', href: '/games/memory-pulse/' },
-  { id: 'reaction-tap', label: 'Reaction Tap', href: '/games/reaction-tap/' },
-];
 
 function readInitialBestScore() {
   let localBest = 0;
@@ -472,62 +460,6 @@ export function Game2048Page() {
             </div>
           </div>
 
-        {/* Action Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            {!freeUndoUsed ? (
-              <button
-                type="button"
-                disabled={!history || (won2048 && !keepPlaying)}
-                onClick={handleFreeUndo}
-                data-testid="undo-2048-btn"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink disabled:opacity-45 disabled:cursor-not-allowed hover:border-paper-ink/40 transition-colors"
-              >
-                <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Undo (1)</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={!history || (won2048 && !keepPlaying)}
-                onClick={handleRewardedUndo}
-                data-testid="rewarded-undo-2048-btn"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed hover:bg-amber-500/15 transition-colors"
-              >
-                <Film className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Extra Undo</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={handleNewGame}
-              data-testid="new-run-2048-btn"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3.5 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>New Run</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleResumeFullscreen}
-              data-testid="2048-fullscreen-btn"
-              aria-label="Enter fullscreen"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
-            >
-              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Fullscreen</span>
-            </button>
-          </div>
-
-          {statusNotice && (
-            <span className="text-xs font-medium text-amber-700 dark:text-amber-300" role="status">
-              {statusNotice}
-            </span>
-          )}
-        </div>
-
         <GamePlayArena
           active={isFullscreen}
           requireFullscreen={true}
@@ -815,32 +747,17 @@ export function Game2048Page() {
             </div>
           )}
             </div>
+            {statusNotice && (
+              <p
+                data-testid="status-2048-notice"
+                role="status"
+                className="mt-2 text-center text-xs font-medium text-amber-700 dark:text-amber-300"
+              >
+                {statusNotice}
+              </p>
+            )}
           </div>
         </GamePlayArena>
-
-          {/* Cross-Game Quick Switch */}
-          <div className="pt-3 border-t border-paper-border dark:border-graphite-border flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-medium text-paper-muted dark:text-graphite-muted">
-              More quiet games:
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {CROSS_GAMES.map((g) => (
-                <a
-                  key={g.id}
-                  href={g.href}
-                  onClick={() =>
-                    trackUsageAction('cross_game_clicked', {
-                      from_game: '2048',
-                      to_game: g.id,
-                    })
-                  }
-                  className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-medium hover:border-paper-ink/40"
-                >
-                  {g.label}
-                </a>
-              ))}
-            </div>
-          </div>
         </section>
 
         <GameLeaderboard gameId="2048" gameName="2048 Chill" auth={auth} localBest={bestScore} />
@@ -852,7 +769,7 @@ export function Game2048Page() {
           controls={[
             { label: 'Slide tiles', value: 'Arrow keys, WASD, swipe on the grid, or tap the D-pad' },
             { label: 'Undo move', value: 'One free undo per run, plus optional extra undos' },
-            { label: 'Restart', value: 'Tap New Run anytime to reset the board' },
+            { label: 'Restart', value: 'Use End or Play Again inside the arena to reset the board' },
           ]}
           tips={[
             'Anchor your highest tile in one corner and build descending values beside it.',

@@ -5,7 +5,6 @@ import {
   Gift,
   HelpCircle,
   Layers,
-  Maximize2,
   Menu,
   Moon,
   Sun,
@@ -29,6 +28,7 @@ import { PERSONAL_PROMOS_ENABLED } from '../services/promos.js';
 import { loadVault, readLocalVault } from '../services/rewardsVault.js';
 import { isSoundMuted, setSoundMuted } from '../services/sound.js';
 import { AdSlot } from './AdSlot.jsx';
+import { GameSwitcherPS5 } from './GameSwitcherPS5.jsx';
 import { OnboardingGuide } from './OnboardingGuide.jsx';
 import { PowerUpVaultModal, VaultRailCard } from './PowerUpVault.jsx';
 import { ProfileDrawer } from './ProfileDrawer.jsx';
@@ -379,6 +379,10 @@ export function AppShell({
           <div className="min-w-0 space-y-6">
             {children}
 
+            {routeKey !== 'hub' && routeKey !== 'how-to-play' && (
+              <GameSwitcherPS5 activeRouteKey={routeKey} />
+            )}
+
             {/* Mobile (<1280px) Padded Action-Unlocked Post-Run Slot (>=24px below controls, zero overlap) */}
             <div className="ad-section-wrap xl:hidden mt-6 pt-6 border-t border-paper-border dark:border-graphite-border">
               <AdSlot
@@ -392,15 +396,15 @@ export function AppShell({
               />
             </div>
 
-            {/* Mobile (<1280px) Power-Up Vault or Quick-Switch Games */}
-            <div className="xl:hidden space-y-4">
-              {shouldShowVault ? (
-                <VaultRailCard vault={vault} onOpen={() => setVaultOpen(true)} />
-              ) : (
-                <QuickSwitchGamesCard activeRouteKey={routeKey} />
-              )}
-              {PERSONAL_PROMOS_ENABLED && <PromoCard route={routeKey} />}
-            </div>
+            {/* Mobile (<1280px) Power-Up Vault (Color Tile routes only; GameSwitcherPS5 is the single mobile/page switcher) */}
+            {(shouldShowVault || PERSONAL_PROMOS_ENABLED) && (
+              <div className="xl:hidden space-y-4">
+                {shouldShowVault && (
+                  <VaultRailCard vault={vault} onOpen={() => setVaultOpen(true)} />
+                )}
+                {PERSONAL_PROMOS_ENABLED && <PromoCard route={routeKey} />}
+              </div>
+            )}
 
             {/* Below-stage Horizontal Ad Unit (omitted on Hub where hub-mid-ad already fills this slot budget) */}
             {routeKey !== 'hub' && (
@@ -451,7 +455,7 @@ export function AppShell({
           <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
             <span>games.rajchandra.me</span>
             <a href="/llms.txt" className="hover:underline">llms.txt</a>
-            <span>v5.10.1</span>
+            <span>v5.11.0</span>
           </div>
         </div>
       </footer>
@@ -632,21 +636,9 @@ export function AppShell({
                         type="button"
                         onClick={() => {
                           setMobileMenuOpen(false);
-                          window.dispatchEvent(new CustomEvent('ct-toggle-focus'));
-                        }}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold"
-                      >
-                        <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Focus Mode</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMobileMenuOpen(false);
                           window.dispatchEvent(new CustomEvent('ct-toggle-view-mode'));
                         }}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold"
+                        className="col-span-2 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold"
                       >
                         <Layers className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>3D / 2D Lite</span>

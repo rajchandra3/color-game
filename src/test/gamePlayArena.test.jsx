@@ -144,7 +144,13 @@ describe('GamePlayArena', () => {
     const header = screen.getByTestId('arena-fullscreen-header');
     expect(header).toBeInTheDocument();
     expect(header).toHaveClass('md:bg-paper-surface', 'absolute', 'pointer-events-none');
-    expect(screen.getByTestId('arena-metrics')).toHaveClass('min-w-0', 'overflow-hidden');
+    const metricsContainer = screen.getByTestId('arena-metrics');
+    expect(metricsContainer).toHaveClass('min-w-0');
+    expect(metricsContainer).not.toHaveClass('overflow-hidden');
+    expect(screen.getByText('Floor')).not.toHaveClass('truncate');
+    expect(screen.getByText('Floor').parentElement).toHaveClass('flex-col', 'shrink-0', 'md:flex-row');
+    expect(screen.getByTestId('arena-music-btn')).toHaveClass('h-8', 'w-8');
+    expect(screen.getByTestId('arena-exit-btn')).toHaveClass('h-8', 'w-8');
     expect(screen.getByTestId('arena-stage')).toHaveClass('p-0', 'md:p-4');
     expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
 
@@ -273,9 +279,13 @@ describe('GamePlayArena', () => {
     const { rerender } = render(
       <FocusArenaOverlay
         open={true}
-        activeMode="classic"
+        activeMode="blitz"
         difficulty="easy"
         onDifficultyChange={onDifficultyChange}
+        score={1250}
+        streak={5}
+        multiplier="1.5"
+        timeLeft={42}
         viewMode="3d"
         onToggleViewMode={onToggleViewMode}
         muted={false}
@@ -293,8 +303,14 @@ describe('GamePlayArena', () => {
     expect(stageContainer).toHaveClass('min-h-full', 'flex-1', 'touch-pan-y');
     expect(stageContainer).not.toHaveClass('min-h-0');
     expect(screen.getByTestId('focus-arena-overlay')).toHaveClass('bg-[#f7f7f7]', 'dark:bg-[#161616]');
-    expect(screen.getByTestId('focus-hud-row-2')).toHaveClass('order-1', 'sm:order-2');
-    expect(screen.getByTestId('focus-header-hint-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('focus-hud-row-2')).toHaveClass('order-1', 'sm:order-2', 'gap-1');
+    expect(screen.getByText('42s')).toHaveClass('px-2', 'py-1', 'text-[11px]', 'shrink-0');
+    expect(screen.getByText('1250 pts')).toHaveClass('px-2', 'py-1', 'text-[11px]', 'shrink-0');
+    expect(screen.getByText('5 · 1.5x')).toHaveClass('px-2', 'py-1', 'text-[11px]', 'shrink-0');
+    expect(screen.getByTestId('focus-music-btn')).toHaveClass('h-8', 'w-8');
+    expect(screen.getByTestId('focus-more-btn')).toHaveClass('h-8', 'w-8');
+    expect(screen.getByTestId('exit-focus-mode-btn')).toHaveClass('h-8', 'w-8');
+    expect(screen.getByTestId('focus-header-hint-btn')).toHaveClass('h-8', 'w-8');
 
     rerender(
       <FocusArenaOverlay
@@ -337,6 +353,25 @@ describe('GamePlayArena', () => {
     expect(onExit).not.toHaveBeenCalled();
 
     // Reopen and click difficulty, Guide, Vault, ViewMode, and SFX inside More
+    rerender(
+      <FocusArenaOverlay
+        open={true}
+        activeMode="classic"
+        difficulty="easy"
+        onDifficultyChange={onDifficultyChange}
+        viewMode="3d"
+        onToggleViewMode={onToggleViewMode}
+        muted={false}
+        onToggleMute={onToggleMute}
+        canHint={true}
+        hintUsed={false}
+        onHint={onHint}
+        bottomBar={<div>Bottom Hint Bar</div>}
+        onExit={onExit}
+      >
+        <div>Focus Child</div>
+      </FocusArenaOverlay>
+    );
     fireEvent.click(screen.getByTestId('focus-more-btn'));
     fireEvent.click(screen.getByText('Hard'));
     expect(onDifficultyChange).toHaveBeenCalledWith('hard');
@@ -586,8 +621,10 @@ describe('GamePlayArena', () => {
       </GamePlayArena>
     );
 
-    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
+    expect(screen.getByTestId('arena-inline-gate')).toHaveTextContent('Tap Play to jump in.');
     expect(screen.getByTestId('arena-stage')).toHaveClass('pointer-events-none', 'select-none');
+    expect(screen.getByTestId('arena-start-fullscreen-btn')).toHaveTextContent('Play');
+    expect(screen.getByTestId('arena-start-fullscreen-btn')).not.toHaveTextContent('Full Screen');
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(onStartFullscreen).toHaveBeenCalledTimes(1);
 
@@ -608,7 +645,9 @@ describe('GamePlayArena', () => {
       </GamePlayArena>
     );
 
-    expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('arena-paused-overlay')).toHaveTextContent('Resume to continue, or end this game.');
+    expect(screen.getByTestId('arena-resume-btn')).toHaveTextContent('Resume');
+    expect(screen.getByTestId('arena-resume-btn')).not.toHaveTextContent('Full Screen');
     fireEvent.click(screen.getByTestId('arena-resume-btn'));
     expect(onResume).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByTestId('arena-end-game-btn'));
@@ -633,6 +672,7 @@ describe('GamePlayArena', () => {
 
     expect(screen.queryByTestId('arena-inline-gate')).not.toBeInTheDocument();
     expect(screen.getByTestId('arena-stage')).not.toHaveClass('pointer-events-none');
+    expect(screen.getByTestId('arena-hud-end-btn')).toHaveClass('h-8', 'w-8');
     fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
     expect(onEndGame).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByTestId('arena-exit-btn'));
@@ -654,15 +694,21 @@ describe('GamePlayArena', () => {
       </>
     );
 
+    expect(screen.getByTestId('focus-inline-gate')).toHaveTextContent('Tap Play to jump in.');
+    expect(screen.getByTestId('focus-start-fullscreen-btn')).toHaveTextContent('Play');
+    expect(screen.getByTestId('focus-start-fullscreen-btn')).not.toHaveTextContent('Full Screen');
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     expect(onStartFocus).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('focus-end-game-btn')).toHaveClass('h-8', 'w-8');
     fireEvent.click(screen.getByTestId('focus-end-game-btn'));
     expect(onEndGame).toHaveBeenCalledTimes(1);
 
     const { rerender } = render(
       <FocusInlineGate paused={true} onStart={onStartFocus} onResume={onResumeFocus} onEndGame={onEndGame} />
     );
-    expect(screen.getByTestId('focus-paused-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('focus-paused-overlay')).toHaveTextContent('Resume to continue, or end this game.');
+    expect(screen.getByTestId('focus-resume-btn')).toHaveTextContent('Resume');
+    expect(screen.getByTestId('focus-resume-btn')).not.toHaveTextContent('Full Screen');
     fireEvent.click(screen.getByTestId('focus-resume-btn'));
     expect(onResumeFocus).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByTestId('focus-inline-end-btn'));

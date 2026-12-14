@@ -48,7 +48,6 @@ import { unlockActionAds } from '../services/adsManager.js';
 import {
   trackGameCompleted,
   trackGameStarted,
-  trackUsageAction,
 } from '../services/analytics.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 
@@ -106,17 +105,7 @@ describe('GameReactionTapPage', () => {
     render(<GameReactionTapPage />);
     const pad = screen.getByTestId('reflex-pad');
     expect(pad).toHaveAttribute('data-phase', 'idle');
-
-    // Cross-game links include new v3.1.0 games
-    const wordSprintLink = screen.getByRole('link', { name: 'Word Sprint' });
-    expect(wordSprintLink).toHaveAttribute('href', '/games/word-sprint/');
-    expect(screen.getByRole('link', { name: 'Block Fit' })).toHaveAttribute('href', '/games/block-fit/');
-    expect(screen.getByRole('link', { name: 'Snake Zen' })).toHaveAttribute('href', '/games/snake-zen/');
-    fireEvent.click(wordSprintLink);
-    expect(trackUsageAction).toHaveBeenCalledWith('cross_game_clicked', {
-      from_game: 'reaction_tap',
-      to_game: 'word-sprint',
-    });
+    expect(screen.queryByTestId('reaction-fullscreen-btn')).not.toBeInTheDocument();
 
     // Inline mode locks Spacebar play outside full screen
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();

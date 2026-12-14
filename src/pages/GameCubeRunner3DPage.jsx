@@ -4,9 +4,7 @@ import {
   ArrowRight,
   ArrowUp,
   Box,
-  Compass,
   Gem,
-  Maximize2,
   Pause,
   Play,
   RotateCcw,
@@ -26,7 +24,6 @@ import { unlockActionAds } from '../services/adsManager.js';
 import {
   trackGameCompleted,
   trackGameStarted,
-  trackUsageAction,
 } from '../services/analytics.js';
 import {
   LANE_WIDTH,
@@ -52,20 +49,6 @@ import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakP
 const BEST_SCORE_STORAGE_KEY = 'sb_cube_runner_3d_best';
 const FALLBACK_WIDTH = 520;
 const FALLBACK_HEIGHT = 340;
-
-const CROSS_GAMES = [
-  { id: 'hub', label: 'All Games', href: '/' },
-  { id: 'snake-zen', label: 'Snake Zen', href: '/games/snake-zen/' },
-  { id: '2048', label: '2048 Chill', href: '/games/2048/' },
-  { id: 'stack-tower-3d', label: 'Stack Tower 3D', href: '/games/stack-tower-3d/' },
-  { id: 'marble-tilt-3d', label: 'Marble Tilt 3D', href: '/games/marble-tilt-3d/' },
-  { id: 'word-sprint', label: 'Word Sprint', href: '/games/word-sprint/' },
-  { id: 'color-tile', label: 'Color Tile', href: '/color-tile/' },
-  { id: 'block-fit', label: 'Block Fit', href: '/games/block-fit/' },
-  { id: 'tile-match', label: 'Tile Match', href: '/games/tile-match/' },
-  { id: 'memory-pulse', label: 'Memory Pulse', href: '/games/memory-pulse/' },
-  { id: 'reaction-tap', label: 'Reaction Tap', href: '/games/reaction-tap/' },
-];
 
 function readInitialBestScore() {
   let localBest = 0;
@@ -659,7 +642,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
             </div>
           </div>
 
-          {/* Mode Toggle & Controls */}
+          {/* Mode Toggle */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
               className="inline-flex items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-1"
@@ -692,51 +675,6 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                 );
               })}
             </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {(gameState.status === 'playing' || gameState.status === 'paused') && (
-                <button
-                  type="button"
-                  data-testid="cube-pause-btn"
-                  onClick={togglePause}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
-                >
-                  {gameState.status === 'paused' ? (
-                    <>
-                      <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Resume</span>
-                    </>
-                  ) : (
-                    <>
-                      <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Pause</span>
-                    </>
-                  )}
-                </button>
-              )}
-
-              <button
-                type="button"
-                data-testid="cube-fullscreen-btn"
-                onClick={handleResumeFullscreen}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
-              >
-                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Full Screen</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="cube-restart-btn"
-                onClick={() =>
-                  gameState.status === 'ready' ? beginFromReady() : startNewRun(gameState.mode)
-                }
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{gameState.status === 'ready' ? 'Start Run' : 'Restart'}</span>
-              </button>
-            </div>
           </div>
 
           {/* 3D WebGL or 2D Perspective Canvas Stage inside Fullscreen Gameplay Arena */}
@@ -750,7 +688,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
             musicMood="arcade"
             musicPlaying={isFullscreen && gameState.status === 'playing'}
             metrics={[
-              { label: 'Distance', value: `${roundedDist}m` },
+              { label: 'Dist', value: `${roundedDist}m` },
               { label: 'Score', value: gameState.score, accent: true },
             ]}
             headerActions={
@@ -979,31 +917,6 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
             'Passing close to obstacles or clearing hurdles adds near-miss bonus points.',
           ]}
         />
-
-        {/* Cross-Game Chill Bar */}
-        <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 font-medium text-paper-muted dark:text-graphite-muted">
-            <Compass className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Switch game:</span>
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {CROSS_GAMES.map((game) => (
-              <a
-                key={game.id}
-                href={game.href}
-                onClick={() =>
-                  trackUsageAction('cross_game_clicked', {
-                    from_game: 'cube_runner_3d',
-                    to_game: game.id,
-                  })
-                }
-                className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-medium hover:border-paper-ink/40 dark:hover:border-graphite-ink/40"
-              >
-                {game.label}
-              </a>
-            ))}
-          </div>
-        </div>
       </div>
     </AppShell>
   );

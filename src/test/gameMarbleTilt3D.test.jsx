@@ -3,10 +3,13 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BOARD_HALF_SIZE,
+  GOAL_RADIUS,
   HOLE_RADIUS,
+  MARBLE_FEATURED_LEVEL_COUNT,
   MARBLE_LEVELS,
   MARBLE_RADIUS,
   createMarbleState,
+  generateMarbleLevel,
   getMarbleLevel,
   stepMarblePhysics,
 } from '../services/games/marbleTilt3DEngine.js';
@@ -56,56 +59,81 @@ import { unlockActionAds } from '../services/adsManager.js';
 import {
   trackGameCompleted,
   trackGameStarted,
-  trackUsageAction,
 } from '../services/analytics.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import { readStudyBreakProfile } from '../services/studyBreakProfile.js';
 
-function isWalkable(level, x, z) {
-  const limit = (level.halfSize || BOARD_HALF_SIZE) - MARBLE_RADIUS;
+function isWalkable(level, x, z, clearanceRadius = MARBLE_RADIUS * 1.05) {
+  const limit = (level.halfSize || BOARD_HALF_SIZE) - clearanceRadius;
   if (x < -limit || x > limit || z < -limit || z > limit) return false;
   for (const w of level.walls) {
-    const minX = w.x - w.w / 2 - MARBLE_RADIUS * 0.85;
-    const maxX = w.x + w.w / 2 + MARBLE_RADIUS * 0.85;
-    const minZ = w.z - w.h / 2 - MARBLE_RADIUS * 0.85;
-    const maxZ = w.z + w.h / 2 + MARBLE_RADIUS * 0.85;
-    if (x >= minX && x <= maxX && z >= minZ && z <= maxZ) return false;
+    const dx = Math.max(w.x - w.w / 2 - x, 0, x - (w.x + w.w / 2));
+    const dz = Math.max(w.z - w.h / 2 - z, 0, z - (w.z + w.h / 2));
+    if (dx * dx + dz * dz < clearanceRadius * clearanceRadius) return false;
   }
   for (const h of level.holes) {
-    if (Math.hypot(x - h.x, z - h.z) <= (h.r || HOLE_RADIUS) + 0.05) return false;
+    if (Math.hypot(x - h.x, z - h.z) < (h.r || HOLE_RADIUS) + clearanceRadius) return false;
   }
   return true;
 }
 
-function hasPathToGoal(level) {
+function getReachableSet(level, clearanceRadius = MARBLE_RADIUS * 1.05) {
   const step = 0.25;
   const toKey = (ix, iz) => `${ix}:${iz}`;
   const toIdx = (val) => Math.round(val / step);
   const startIx = toIdx(level.start.x);
   const startIz = toIdx(level.start.z);
-  const goalIx = toIdx(level.goal.x);
-  const goalIz = toIdx(level.goal.z);
 
   const queue = [[startIx, startIz]];
   const visited = new Set([toKey(startIx, startIz)]);
 
   while (queue.length > 0) {
     const [cx, cz] = queue.shift();
-    if (Math.hypot((cx - goalIx) * step, (cz - goalIz) * step) <= 0.5) {
-      return true;
-    }
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const nx = cx + dx;
       const nz = cz + dz;
       const key = toKey(nx, nz);
       if (visited.has(key)) continue;
-      if (isWalkable(level, nx * step, nz * step)) {
+      if (isWalkable(level, nx * step, nz * step, clearanceRadius)) {
         visited.add(key);
         queue.push([nx, nz]);
       }
     }
   }
+  return { visited, toKey, toIdx, step };
+}
+
+function hasPathToGoal(level, clearanceRadius = MARBLE_RADIUS * 1.05) {
+  const { visited, step } = getReachableSet(level, clearanceRadius);
+  for (const key of visited) {
+    const [ix, iz] = key.split(':').map(Number);
+    if (Math.hypot(ix * step - level.goal.x, iz * step - level.goal.z) <= 0.35) {
+      return true;
+    }
+  }
   return false;
+}
+
+function assertHolesValid(level) {
+  for (let i = 0; i < level.holes.length; i += 1) {
+    const hole = level.holes[i];
+    const hr = hole.r || HOLE_RADIUS;
+    expect(Math.hypot(hole.x - level.start.x, hole.z - level.start.z)).toBeGreaterThanOrEqual(
+      hr + MARBLE_RADIUS + 0.5
+    );
+    expect(Math.hypot(hole.x - level.goal.x, hole.z - level.goal.z)).toBeGreaterThanOrEqual(
+      hr + (level.goal.r || GOAL_RADIUS) + 0.45
+    );
+    for (const w of level.walls) {
+      const dx = Math.max(w.x - w.w / 2 - hole.x, 0, hole.x - (w.x + w.w / 2));
+      const dz = Math.max(w.z - w.h / 2 - hole.z, 0, hole.z - (w.z + w.h / 2));
+      expect(Math.hypot(dx, dz)).toBeGreaterThanOrEqual(hr + 0.2);
+    }
+    for (let j = i + 1; j < level.holes.length; j += 1) {
+      const other = level.holes[j];
+      expect(Math.hypot(hole.x - other.x, hole.z - other.z)).toBeGreaterThanOrEqual(hr * 2 + 0.4);
+    }
+  }
 }
 
 beforeEach(() => {
@@ -121,16 +149,73 @@ afterEach(() => {
 });
 
 describe('marbleTilt3DEngine', () => {
-  it('defines 6 handcrafted solvable levels with valid geometry and clear paths', () => {
-    expect(MARBLE_LEVELS).toHaveLength(6);
+  it('defines 50 frozen featured levels (1..6 handcrafted + 7..50 procedural) with valid geometry', () => {
+    expect(MARBLE_FEATURED_LEVEL_COUNT).toBe(50);
+    expect(MARBLE_LEVELS).toHaveLength(50);
+    expect(Object.isFrozen(MARBLE_LEVELS)).toBe(true);
+    expect(MARBLE_LEVELS[0].name).toBe('Sunlit Study');
+    expect(MARBLE_LEVELS[5].name).toBe('Walnut Vault');
     expect(getMarbleLevel(-5).id).toBe(1);
-    expect(getMarbleLevel(99).id).toBe(6);
+    expect(generateMarbleLevel(3).id).toBe(3);
 
     for (const level of MARBLE_LEVELS) {
+      expect(Object.isFrozen(level)).toBe(true);
       expect(level.stars).toHaveLength(3);
-      expect(isWalkable(level, level.start.x, level.start.z)).toBe(true);
-      expect(isWalkable(level, level.goal.x, level.goal.z)).toBe(true);
-      expect(hasPathToGoal(level)).toBe(true);
+      expect(isWalkable(level, level.start.x, level.start.z, MARBLE_RADIUS * 0.85)).toBe(true);
+      expect(isWalkable(level, level.goal.x, level.goal.z, MARBLE_RADIUS * 0.85)).toBe(true);
+      expect(hasPathToGoal(level, MARBLE_RADIUS * 0.85)).toBe(true);
+    }
+  });
+
+  it('guarantees BFS reachability (>= 2.1x radius clearance), hole non-overlap, and 3 reachable stars for stages 7..60', () => {
+    const minHalfWidth = MARBLE_RADIUS * 1.05; // passage width >= MARBLE_RADIUS * 2.1
+    for (let stage = 7; stage <= 60; stage += 1) {
+      const level = generateMarbleLevel(stage);
+      expect(level.id).toBe(stage);
+      expect(level.name).not.toContain('!');
+      expect(level.holes.length).toBeGreaterThanOrEqual(2);
+      expect(level.stars).toHaveLength(3);
+      expect(isWalkable(level, level.start.x, level.start.z, minHalfWidth)).toBe(true);
+      expect(isWalkable(level, level.goal.x, level.goal.z, minHalfWidth)).toBe(true);
+      expect(hasPathToGoal(level, minHalfWidth)).toBe(true);
+      assertHolesValid(level);
+
+      const { visited, toKey, toIdx } = getReachableSet(level, minHalfWidth);
+      for (const star of level.stars) {
+        expect(isWalkable(level, star.x, star.z, minHalfWidth)).toBe(true);
+        expect(visited.has(toKey(toIdx(star.x), toIdx(star.z)))).toBe(true);
+      }
+
+      // Deterministic generation on repeated calls
+      const again = generateMarbleLevel(stage);
+      expect(again).toBe(level);
+    }
+  });
+
+  it('supports unbounded Endless stages for index 50, 65, 100 and beyond', () => {
+    const stage51 = getMarbleLevel(50);
+    const stage66 = getMarbleLevel(65);
+    const stage101 = getMarbleLevel(100);
+    expect(stage51.id).toBe(51);
+    expect(stage66.id).toBe(66);
+    expect(stage101.id).toBe(101);
+    expect(hasPathToGoal(stage101, MARBLE_RADIUS * 1.05)).toBe(true);
+
+    const state51 = createMarbleState(50, { carryScore: 420 });
+    expect(state51.levelIndex).toBe(50);
+    expect(state51.levelId).toBe(51);
+    expect(state51.score).toBe(420);
+    expect(state51.x).toBe(stage51.start.x);
+    expect(state51.z).toBe(stage51.start.z);
+
+    const state100 = createMarbleState(99, { carryScore: 990 });
+    expect(state100.levelIndex).toBe(99);
+    expect(state100.levelId).toBe(100);
+    expect(state100.score).toBe(990);
+
+    // Bounded cache eviction (> 64 generated stages) keeps working cleanly
+    for (let s = 102; s <= 170; s += 1) {
+      expect(generateMarbleLevel(s).id).toBe(s);
     }
   });
 
@@ -309,25 +394,49 @@ describe('GameMarbleTilt3DPage', () => {
     return fakeCtx;
   };
 
-  it('renders 2D fallback canvas, level selector, tilt controls, and HowToPlayCard', () => {
+  it('renders 2D fallback canvas, compact stage stepper/selector, removes obsolete buttons, and supports HowToPlayCard', () => {
     const ctx = mock2DCanvasContext();
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<GameMarbleTilt3DPage />);
 
     expect(screen.getByTestId('marble-2d-canvas')).toBeInTheDocument();
     expect(ctx.fillRect).toHaveBeenCalled();
-    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('1 / 6');
+    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('1 / 50');
     expect(screen.getByTestId('marble-stars-hud')).toHaveTextContent('0 / 3');
     expect(screen.getByTestId('marble-score-hud')).toHaveTextContent('0');
+    expect(screen.queryByTestId('marble-fullscreen-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('marble-restart-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cross-game-bar')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('marble-endless-badge')).not.toBeInTheDocument();
     expect(trackGameStarted).toHaveBeenCalledWith({
       gameId: 'marble-tilt-3d',
       mode: 'level_1',
       restart: false,
     });
 
-    // Switch to level 3 (which has holes + walls + stars) and back via button
-    fireEvent.click(screen.getByTestId('marble-level-btn-3'));
-    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('3 / 6');
+    // Stage stepper & selector: prev disabled at Stage 1, select Stage 3, step to 50 -> 51 Endless
+    expect(screen.getByTestId('marble-prev-level-btn')).toBeDisabled();
+    const levelSelect = screen.getByTestId('marble-level-select');
+    expect(levelSelect.querySelectorAll('option')).toHaveLength(50);
+
+    fireEvent.change(levelSelect, { target: { value: '2' } });
+    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('3 / 50');
+
+    fireEvent.change(levelSelect, { target: { value: '49' } });
+    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('50 / 50');
+    expect(screen.queryByTestId('marble-endless-badge')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('marble-next-level-btn'));
+    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('51 Endless');
+    expect(screen.getByTestId('marble-endless-badge')).toHaveTextContent('Endless');
+    expect(levelSelect.querySelectorAll('option')).toHaveLength(51);
+
+    fireEvent.click(screen.getByTestId('marble-prev-level-btn'));
+    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('50 / 50');
+    expect(screen.queryByTestId('marble-endless-badge')).not.toBeInTheDocument();
+
+    fireEvent.change(levelSelect, { target: { value: '2' } });
+    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('3 / 50');
 
     // Inline mode locks gameplay: tapping/keys outside fullscreen do not start or enter fullscreen
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
@@ -336,20 +445,20 @@ describe('GameMarbleTilt3DPage', () => {
     fireEvent.pointerDown(screen.getByTestId('marble-tilt-right'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
 
-    // Start Full Screen unlocks directional pad, keyboard controls & arena HUD
+    // Start Full Screen unlocks directional pad, keyboard controls & concise arena HUD (Stage, Stars)
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     expect(document.documentElement.style.overflow).toBe('hidden');
     expect(document.body.style.overflow).toBe('hidden');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Board');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Stage');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('3/50');
     expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Stars');
     expect(screen.getByTestId('arena-music-btn')).toBeInTheDocument();
     expect(screen.getByTestId('arena-hud-end-btn')).toBeInTheDocument();
     expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('marble-restart-btn')).not.toBeInTheDocument();
     expect(screen.getByTestId('marble-arena-restart-btn')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('marble-arena-restart-btn'));
-    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('3 / 6');
+    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('3 / 50');
     fireEvent.click(screen.getByTestId('arena-music-btn'));
 
     // Interactive tilt, keyboard & drag while active in fullscreen
@@ -390,11 +499,10 @@ describe('GameMarbleTilt3DPage', () => {
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     fireEvent.click(screen.getByTestId('arena-end-game-btn'));
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('marble-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
-    fireEvent.click(screen.getByTestId('marble-restart-btn'));
-    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
 
     // HowToPlayCard toggle & persistence
     const htpToggle = screen.getByTestId('how-to-play-toggle-marble-tilt-3d');
@@ -403,15 +511,6 @@ describe('GameMarbleTilt3DPage', () => {
     fireEvent.click(htpToggle);
     expect(htpToggle).toHaveAttribute('aria-expanded', 'false');
     expect(window.localStorage.getItem('sb_htp_marble-tilt-3d')).toBe('0');
-
-    // Cross-game link tracking
-    const stackLink = screen.getByTestId('cross-game-bar').querySelector('a[href="/games/stack-tower-3d/"]');
-    expect(stackLink).toBeInTheDocument();
-    fireEvent.click(stackLink);
-    expect(trackUsageAction).toHaveBeenCalledWith('cross_game_clicked', {
-      from_game: 'marble_tilt_3d',
-      to_game: 'stack-tower-3d',
-    });
   });
 
   it('handles hole fall notice and level clear celebration + next level flow', async () => {
@@ -492,30 +591,49 @@ describe('GameMarbleTilt3DPage', () => {
     );
     expect(readStudyBreakProfile().bestScores['marble-tilt-3d'].score).toBe(500);
 
-    // Advance to Level 2 carrying score
-    fireEvent.click(screen.getByTestId('marble-next-level-btn'));
-    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('2 / 6');
+    // Advance to Stage 2 carrying score
+    fireEvent.click(screen.getByTestId('marble-clear-next-btn'));
+    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('2 / 50');
     expect(screen.getByTestId('marble-score-hud')).toHaveTextContent('500');
   });
 
-  it('wraps from Board 6 clear back to Board 1', async () => {
+  it('advances infinitely past Stage 50 into Endless mode (50 -> 51 -> 52)', async () => {
     mock2DCanvasContext();
     vi.useFakeTimers();
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
 
     const engine = await import('../services/games/marbleTilt3DEngine.js');
-    vi.spyOn(engine, 'stepMarblePhysics').mockImplementationOnce((curr) => ({
-      state: { ...curr, status: 'cleared', score: 300, clearBonus: 300, elapsedSec: 4 },
-      events: [{ type: 'goal', clearBonus: 300 }],
-    }));
+    let frame = 0;
+    vi.spyOn(engine, 'stepMarblePhysics').mockImplementation((curr) => {
+      frame += 1;
+      if (frame === 1 || frame === 2) {
+        return {
+          state: { ...curr, status: 'cleared', score: curr.score + 300, clearBonus: 300, elapsedSec: 4 },
+          events: [{ type: 'goal', clearBonus: 300 }],
+        };
+      }
+      return { state: curr, events: [] };
+    });
 
-    render(<GameMarbleTilt3DPage initialLevelIndex={5} />);
+    render(<GameMarbleTilt3DPage initialLevelIndex={49} />);
+    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('50 / 50');
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+
     await act(async () => {
       vi.advanceTimersByTime(20);
     });
-    expect(screen.getByTestId('marble-next-level-btn')).toHaveTextContent(/Play from board 1/i);
-    fireEvent.click(screen.getByTestId('marble-next-level-btn'));
-    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('1 / 6');
+    expect(screen.getByTestId('marble-clear-next-btn')).toHaveTextContent(/Next stage/i);
+    fireEvent.click(screen.getByTestId('marble-clear-next-btn'));
+
+    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('51 Endless');
+    expect(screen.getByTestId('marble-endless-badge')).toHaveTextContent('Endless');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Stage51');
+
+    await act(async () => {
+      vi.advanceTimersByTime(20);
+    });
+    fireEvent.click(screen.getByTestId('marble-clear-next-btn'));
+    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('52 Endless');
+    expect(screen.getByTestId('marble-score-hud')).toHaveTextContent('600');
   });
 });

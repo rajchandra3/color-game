@@ -231,7 +231,6 @@ describe('GameCubeRunner3DPage interactive flows', () => {
     const recordSpy = vi.spyOn(profileSvc, 'recordGameResult');
     const startSpy = vi.spyOn(analytics, 'trackGameStarted');
     const completeSpy = vi.spyOn(analytics, 'trackGameCompleted');
-    const usageSpy = vi.spyOn(analytics, 'trackUsageAction');
 
     const proj = projectRunner2D(0, 0, -10);
     expect(proj.scale).toBeGreaterThan(0);
@@ -252,12 +251,16 @@ describe('GameCubeRunner3DPage interactive flows', () => {
       render(<GameCubeRunner3DPage initialMode="zen" initialState={readyState} />);
     });
 
+    expect(screen.queryByTestId('cube-pause-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cube-fullscreen-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cube-restart-btn')).not.toBeInTheDocument();
+    expect(screen.queryByText('Switch game:')).not.toBeInTheDocument();
     expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-renderer', 'canvas2d');
     expect(screen.getByTestId('cube-runner-2d-canvas')).toBeInTheDocument();
     expect(screen.getByTestId('cube-ready-overlay')).toBeInTheDocument();
 
-    // Start Run auto-enters fullscreen arena with scroll-locked stage
-    fireEvent.click(screen.getByTestId('cube-start-btn'));
+    // Play on inline gate auto-enters fullscreen arena with scroll-locked stage
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(startSpy).toHaveBeenCalledWith(expect.objectContaining({ gameId: 'cube-runner-3d', mode: 'zen' }));
     expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'playing');
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
@@ -265,8 +268,9 @@ describe('GameCubeRunner3DPage interactive flows', () => {
 
     // v5.2.0 Minimal Active Controls & Music Mood assertions in fullscreen
     const fsHeader = screen.getByTestId('arena-fullscreen-header');
-    expect(fsHeader).toHaveTextContent('Distance');
+    expect(fsHeader).toHaveTextContent('Dist');
     expect(fsHeader).toHaveTextContent('Score');
+    expect(fsHeader).not.toHaveTextContent('Distance');
     expect(fsHeader).not.toHaveTextContent('Speed');
     expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('cube-arena-restart-btn')).not.toBeInTheDocument();
@@ -357,15 +361,6 @@ describe('GameCubeRunner3DPage interactive flows', () => {
     fireEvent.click(htpToggle);
     expect(htpToggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByTestId('how-to-play-body-cube-runner-3d')).not.toBeInTheDocument();
-
-    // Cross-game link emits usage action
-    const snakeLink = screen.getAllByRole('link', { name: 'Snake Zen' })[0];
-    snakeLink.addEventListener('click', (e) => e.preventDefault());
-    fireEvent.click(snakeLink);
-    expect(usageSpy).toHaveBeenCalledWith('cross_game_clicked', {
-      from_game: 'cube_runner_3d',
-      to_game: 'snake-zen',
-    });
   });
 
   it('triggers combo CelebrationBurst at 5th prism, Pause/Restart buttons, and dark theme fallback', async () => {
@@ -400,10 +395,10 @@ describe('GameCubeRunner3DPage interactive flows', () => {
     expect(screen.getByTestId('cube-prisms-badge')).toHaveTextContent('5');
     expect(screen.getByTestId('celebration-burst')).toHaveAttribute('data-variant', 'combo');
 
-    // Pause button & Restart button
-    fireEvent.click(screen.getByTestId('cube-pause-btn'));
+    // In-arena Pause button & R shortcut restart
+    fireEvent.click(screen.getByTestId('cube-arena-pause-btn'));
     expect(screen.getByTestId('cube-paused-overlay')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('cube-pause-btn'));
+    fireEvent.click(screen.getByTestId('cube-arena-pause-btn'));
     expect(screen.queryByTestId('cube-paused-overlay')).not.toBeInTheDocument();
 
     // Ignore keydown on input element
@@ -412,8 +407,8 @@ describe('GameCubeRunner3DPage interactive flows', () => {
     fireEvent.keyDown(input, { key: 'ArrowLeft' });
     document.body.removeChild(input);
 
-    // Restart button resets prisms to 0
-    fireEvent.click(screen.getByTestId('cube-restart-btn'));
+    // R key restarts and resets prisms to 0
+    fireEvent.keyDown(window, { key: 'r' });
     expect(screen.getByTestId('cube-prisms-badge')).toHaveTextContent('0');
     delete document.documentElement.dataset.theme;
   });

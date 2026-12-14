@@ -117,7 +117,7 @@ export function OnboardingGuide({
       onClose={() => handleSkipOrClose('close')}
       title={
         <span className="inline-flex items-center gap-2">
-          <span className="rounded-full bg-paper-ink dark:bg-graphite-ink px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums text-paper-card dark:text-graphite-bg">
+          <span className="rounded-full bg-paper-ink dark:bg-graphite-ink px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-paper-card dark:text-graphite-bg">
             {stepIndex + 1}/{STEP_IDS.length}
           </span>
           <span>Meet Lumi · RGB Studio Guide</span>
@@ -169,7 +169,7 @@ export function OnboardingGuide({
                 data-testid="onboarding-complete-btn"
                 className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
               >
-                <span>Start Playing!</span>
+                <span>Start Playing</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             ) : (
@@ -198,38 +198,38 @@ export function OnboardingGuide({
           <div className="space-y-1">
             {stepIndex === 0 && (
               <>
-                <h2 className="font-display text-base font-bold">
-                  Hi! I&apos;m Lumi — screens mix light, not paint.
+                <h2 className="font-display text-base font-semibold">
+                  Hi, I&apos;m Lumi — screens mix light, not paint.
                 </h2>
                 <p className="text-xs text-paper-muted dark:text-graphite-muted leading-relaxed">
-                  Every tile is mixed from Red, Green, and Blue light. High Red + High Green with very little Blue glows <strong className="text-paper-ink dark:text-graphite-ink">Warm Yellow</strong>!
+                  Every tile is mixed from Red, Green, and Blue light. High Red + High Green with very little Blue glows <strong className="font-semibold text-paper-ink dark:text-graphite-ink">Warm Yellow</strong>.
                 </p>
               </>
             )}
             {stepIndex === 1 && (
               <>
-                <h2 className="font-display text-base font-bold">
-                  Try a live practice pick!
+                <h2 className="font-display text-base font-semibold">
+                  Try a live practice pick
                 </h2>
                 <p className="text-xs text-paper-muted dark:text-graphite-muted leading-relaxed">
-                  Read the glowing RGB orbs below (<strong className="text-paper-ink dark:text-graphite-ink">Strong Red · Low Green · Faint Blue</strong>) and tap the matching tile.
+                  Read the glowing RGB orbs below (<strong className="font-semibold text-paper-ink dark:text-graphite-ink">Strong Red · Low Green · Faint Blue</strong>) and tap the matching tile.
                 </p>
               </>
             )}
             {stepIndex === 2 && (
               <>
-                <h2 className="font-display text-base font-bold">
+                <h2 className="font-display text-base font-semibold">
                   Pick your studio pace &amp; shortcuts
                 </h2>
                 <p className="text-xs text-paper-muted dark:text-graphite-muted leading-relaxed">
-                  Play Classic (Easy 2, Medium 4, Hard 6), 5 daily puzzles, or 60s Blitz — or jump into distraction-free Focus Mode.
+                  Play Classic (Easy 2, Medium 4, Hard 6), 5 daily puzzles, or 60s Blitz in a distraction-free arena.
                 </p>
               </>
             )}
             {stepIndex === 3 && (
               <>
-                <h2 className="font-display text-base font-bold">
-                  Build streaks, open crates &amp; unlock 3D skins!
+                <h2 className="font-display text-base font-semibold">
+                  Build streaks, open crates &amp; unlock 3D skins
                 </h2>
                 <p className="text-xs text-paper-muted dark:text-graphite-muted leading-relaxed">
                   Consecutive matches scale your multiplier up to 2.0x. Visit the Power-Up Vault for Hints, Streak Shields, 2x Surges, and Brass, Obsidian, or Prism rims.
@@ -260,7 +260,7 @@ export function OnboardingGuide({
                       }}
                     />
                   </div>
-                  <div className={`text-xs font-bold ${ch.textCls}`}>{ch.label}</div>
+                  <div className={`text-xs font-semibold ${ch.textCls}`}>{ch.label}</div>
                   <div className="flex items-center gap-0.5" aria-label={`${ch.label} strength: ${ch.strength}`}>
                     {[0, 1, 2, 3, 4].map((i) => (
                       <span key={i} className="flex-1 h-1.5 rounded-full bg-paper-border/60 dark:bg-graphite-border/60 overflow-hidden">
@@ -278,7 +278,7 @@ export function OnboardingGuide({
               <span className="text-xs font-semibold text-paper-muted dark:text-graphite-muted">
                 Strong Red + Strong Green + Faint Blue
               </span>
-              <span className="inline-flex items-center gap-2 text-xs font-bold">
+              <span className="inline-flex items-center gap-2 text-xs font-semibold">
                 <span
                   className="h-5 w-8 rounded-md border border-black/15"
                   style={{ backgroundColor: 'rgb(230, 217, 26)' }}
@@ -311,7 +311,7 @@ export function OnboardingGuide({
                       }}
                     />
                   </div>
-                  <div className={`text-[11px] font-bold ${ch.textCls}`}>
+                  <div className={`text-[11px] font-semibold ${ch.textCls}`}>
                     {ch.label} · {ch.strength}
                   </div>
                   <div className="flex items-center gap-0.5">
@@ -372,7 +372,7 @@ export function OnboardingGuide({
                 data-testid="onboarding-practice-feedback"
                 className="rounded-xl border border-pigment-red/35 bg-pigment-red/10 px-3 py-2 text-xs font-semibold text-pigment-red"
               >
-                Too much Blue! The clue calls for 95% Red and only 20% Blue — try the warm coral tile.
+                Too much Blue. The clue calls for 95% Red and only 20% Blue — try the warm coral tile.
               </div>
             )}
             {practiceState === 'solved' && (
@@ -381,7 +381,7 @@ export function OnboardingGuide({
                 data-testid="onboarding-practice-feedback"
                 className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
               >
-                Spot on! High Red + low Green &amp; Blue makes Vibrant Coral. Click Next to continue!
+                Spot on. High Red + low Green &amp; Blue makes Vibrant Coral. Click Next to continue.
               </div>
             )}
           </div>
@@ -391,26 +391,26 @@ export function OnboardingGuide({
         {stepIndex === 2 && (
           <div className="grid grid-cols-1 gap-3">
             <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3.5 space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold">
+              <div className="flex items-center gap-1.5 text-xs font-semibold">
                 <Sparkles className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
                 <span>Three Game Modes</span>
               </div>
               <ul className="space-y-1 text-xs text-paper-muted dark:text-graphite-muted">
-                <li><strong className="text-paper-ink dark:text-graphite-ink">Classic:</strong> Easy (2), Medium (4), Hard (6)</li>
-                <li><strong className="text-paper-ink dark:text-graphite-ink">Daily:</strong> 5 shared IST puzzles + Wordle grid</li>
-                <li><strong className="text-paper-ink dark:text-graphite-ink">Blitz 60s:</strong> +2s streak bonuses</li>
+                <li><strong className="font-semibold text-paper-ink dark:text-graphite-ink">Classic:</strong> Easy (2), Medium (4), Hard (6)</li>
+                <li><strong className="font-semibold text-paper-ink dark:text-graphite-ink">Daily:</strong> 5 shared IST puzzles + Wordle grid</li>
+                <li><strong className="font-semibold text-paper-ink dark:text-graphite-ink">Blitz 60s:</strong> +2s streak bonuses</li>
               </ul>
             </div>
 
             <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3.5 space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold">
+              <div className="flex items-center gap-1.5 text-xs font-semibold">
                 <Keyboard className="h-3.5 w-3.5 text-blue-500" aria-hidden="true" />
                 <span>Keyboard Shortcuts</span>
               </div>
               <ul className="space-y-1 text-xs text-paper-muted dark:text-graphite-muted">
                 <li><kbd className="font-mono font-semibold text-paper-ink dark:text-graphite-ink">1-6</kbd> Pick tile swatch</li>
                 <li><kbd className="font-mono font-semibold text-paper-ink dark:text-graphite-ink">N</kbd> / <kbd className="font-mono font-semibold text-paper-ink dark:text-graphite-ink">Space</kbd> Next round or puzzle</li>
-                <li><kbd className="font-mono font-semibold text-paper-ink dark:text-graphite-ink">H</kbd> 50/50 Hint · <kbd className="font-mono font-semibold text-paper-ink dark:text-graphite-ink">F</kbd> Focus Mode</li>
+                <li><kbd className="font-mono font-semibold text-paper-ink dark:text-graphite-ink">H</kbd> 50/50 Hint · <kbd className="font-mono font-semibold text-paper-ink dark:text-graphite-ink">F</kbd> Full screen</li>
               </ul>
             </div>
           </div>
@@ -419,21 +419,21 @@ export function OnboardingGuide({
         {/* Step 4: Streaks, Power-Up Vault & 3D Skins */}
         {stepIndex === 3 && (
           <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 space-y-2.5">
-            <div className="flex items-center gap-2 text-xs font-bold text-amber-700 dark:text-amber-300">
+            <div className="flex items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-300">
               <Gift className="h-4 w-4" aria-hidden="true" />
               <span>Streaks, Vault Crates &amp; Tile Skins</span>
             </div>
             <div className="grid grid-cols-3 gap-2 text-center text-xs">
               <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-2">
-                <div className="font-bold">50/50 Hints</div>
+                <div className="font-semibold">50/50 Hints</div>
                 <div className="text-[11px] text-paper-muted dark:text-graphite-muted">0% score penalty</div>
               </div>
               <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-2">
-                <div className="font-bold">Streak Shields</div>
+                <div className="font-semibold">Streak Shields</div>
                 <div className="text-[11px] text-paper-muted dark:text-graphite-muted">Save streak on loss</div>
               </div>
               <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-2">
-                <div className="font-bold">3D Rim Skins</div>
+                <div className="font-semibold">3D Rim Skins</div>
                 <div className="text-[11px] text-paper-muted dark:text-graphite-muted">Brass · Obsidian · Prism</div>
               </div>
             </div>

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Layers, Leaf, Maximize2, Play, RotateCcw, Target, Trophy } from 'lucide-react';
+import { Layers, Leaf, Play, RotateCcw, Target, Trophy } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
@@ -10,7 +10,7 @@ import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { StackTower3DScene, isWebGLAvailable } from '../scene/StackTower3DScene.js';
 import { unlockActionAds } from '../services/adsManager.js';
-import { trackGameCompleted, trackGameStarted, trackUsageAction } from '../services/analytics.js';
+import { trackGameCompleted, trackGameStarted } from '../services/analytics.js';
 import {
   STACK_MODES,
   createInitialStackState,
@@ -25,17 +25,6 @@ import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakP
 const BEST_SCORE_STORAGE_KEY = 'sb_stack_tower_3d_best';
 const CANVAS_W = 560;
 const CANVAS_H = 380;
-
-const CROSS_GAMES = [
-  { id: 'hub', label: 'All Games', href: '/' },
-  { id: 'snake-zen', label: 'Snake Zen', href: '/games/snake-zen/' },
-  { id: '2048', label: '2048 Chill', href: '/games/2048/' },
-  { id: 'word-sprint', label: 'Word Sprint', href: '/games/word-sprint/' },
-  { id: 'color-tile', label: 'Color Tile', href: '/color-tile/' },
-  { id: 'marble-tilt-3d', label: 'Marble Tilt 3D', href: '/games/marble-tilt-3d/' },
-  { id: 'cube-runner-3d', label: 'Cube Runner 3D', href: '/games/cube-runner-3d/' },
-  { id: 'block-fit', label: 'Block Fit', href: '/games/block-fit/' },
-];
 
 function readInitialBestScore() {
   let localBest = 0;
@@ -522,7 +511,7 @@ export function GameStackTower3DPage({
             </div>
           </div>
 
-          {/* Mode Toggle & Controls */}
+          {/* Mode Toggle */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
               className="inline-flex items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-1"
@@ -554,40 +543,6 @@ export function GameStackTower3DPage({
                   </button>
                 );
               })}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                data-testid="stack-drop-btn"
-                disabled={gameState.gameOver}
-                onClick={handleDropAction}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
-              >
-                <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{gameState.status === 'ready' ? 'Start Tower' : 'Drop Block'}</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="stack-restart-btn"
-                onClick={() => startRun(gameState.mode, true)}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Restart</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="stack-fullscreen-btn"
-                onClick={handleResumeFullscreen}
-                aria-label="Enter Full Screen"
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
-              >
-                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Full Screen</span>
-              </button>
             </div>
           </div>
 
@@ -739,37 +694,13 @@ export function GameStackTower3DPage({
           controls={[
             { label: 'Drop block', value: 'Click or tap the stage, or press Space / Enter' },
             { label: 'Modes', value: 'Zen (forgiving snap) or Precision (faster glide, 1.5x score)' },
-            { label: 'Restart', value: 'Press R or tap Restart anytime' },
+            { label: 'Restart', value: 'Press R anytime during play' },
           ]}
           tips={[
             'Overhanging edges shear off and shrink your landing area for the next floor.',
             'Chain 5 consecutive perfect snaps to slightly widen your current slab.',
           ]}
         />
-
-        {/* Cross-Game Quick Switch */}
-        <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-medium text-paper-muted dark:text-graphite-muted">
-            More quiet games:
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {CROSS_GAMES.map((g) => (
-              <a
-                key={g.id}
-                href={g.href}
-                onClick={() =>
-                  trackUsageAction('cross_game_clicked', {
-                    from_game: 'stack_tower_3d',
-                    to_game: g.id,
-                  })
-                }
-                className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-medium hover:border-paper-ink/40"
-              >
-                {g.label}
-              </a>
-            ))}
-          </div>
-        </div>
       </div>
     </AppShell>
   );

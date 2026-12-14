@@ -130,6 +130,10 @@ describe('GameBlockFitPage', () => {
     ]);
 
     render(<GameBlockFitPage />);
+    expect(screen.queryByTestId('block-fit-fullscreen-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('new-run-block-fit-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('refresh-tray-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cross-game-bar')).not.toBeInTheDocument();
     expect(screen.getByTestId('block-fit-grid')).toBeInTheDocument();
     expect(screen.getByTestId('block-fit-grid')).toHaveClass('sb-play-surface', 'touch-none', 'overscroll-none');
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
@@ -137,10 +141,12 @@ describe('GameBlockFitPage', () => {
 
     // Full screen gate: inline edge click ignored when not fullscreen, Exit pauses -> Resume re-enters
     fireEvent.click(screen.getByTestId('block-fit-cell-0-7'));
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('block-fit-status-notice')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('block-fit-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('block-fit-arena-refresh-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('block-fit-arena-refresh-btn')).not.toHaveClass('md:hidden');
     expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score');
     expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Best');
     expect(screen.getByTestId('arena-music-btn')).toBeInTheDocument();
@@ -161,7 +167,7 @@ describe('GameBlockFitPage', () => {
     fireEvent.mouseEnter(edgeCell);
     expect(edgeCell).toHaveAttribute('data-preview', 'invalid');
     fireEvent.click(edgeCell);
-    expect(screen.getByRole('status')).toHaveTextContent(/Doesn't fit/i);
+    expect(screen.getByTestId('block-fit-status-notice')).toHaveTextContent(/Doesn't fit/i);
     fireEvent.mouseLeave(screen.getByTestId('block-fit-grid'));
 
     // Focus + click first 4-tile bar at (0, 0)
@@ -206,15 +212,13 @@ describe('GameBlockFitPage', () => {
     });
     vi.useRealTimers();
 
-    // New Run resets board, score, and auto-enters fullscreen; End exits cleanly
-    fireEvent.click(screen.getByTestId('new-run-block-fit-btn'));
-    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    // End exits cleanly and resets board & score
     expect(screen.getByTestId('block-fit-arena-refresh-btn')).toBeInTheDocument();
-    expect(screen.getByTestId('score-block-fit-badge')).toHaveTextContent('0');
-    expect(screen.getByTestId('lines-block-fit-badge')).toHaveTextContent('0');
     fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
+    expect(screen.getByTestId('score-block-fit-badge')).toHaveTextContent('0');
+    expect(screen.getByTestId('lines-block-fit-badge')).toHaveTextContent('0');
   });
 
   it('supports touch drag-to-place with upward offset and clears sticky touch previews', () => {
@@ -343,16 +347,18 @@ describe('GameBlockFitPage', () => {
     });
 
     expect(screen.queryByTestId('game-block-fit-over')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(/Fresh 3-piece tray dealt/i);
+    expect(screen.getByTestId('block-fit-status-notice')).toHaveTextContent(/Fresh 3-piece tray dealt/i);
 
-    // Cross-game link click tracking
-    const wordSprintLink = screen.getByTestId('cross-game-bar').querySelector('a[href="/games/word-sprint/"]');
-    expect(wordSprintLink).toBeInTheDocument();
-    fireEvent.click(wordSprintLink);
-
-    // Also test toolbar Refresh Tray + Play Again on Game Over
+    // Place dot at (0, 2) to trigger Game Over again and test Play Again inside fullscreen
     vi.useRealTimers();
-    fireEvent.click(screen.getByTestId('new-run-block-fit-btn'));
+    fireEvent.click(screen.getByTestId('block-fit-cell-0-2'));
+    await waitFor(() => {
+      expect(screen.getByTestId('game-block-fit-over')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('play-again-block-fit-btn'));
+    expect(screen.queryByTestId('game-block-fit-over')).not.toBeInTheDocument();
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('score-block-fit-badge')).toHaveTextContent('0');
   });
 
   it('renders collapsible HowToPlayCard with goal, controls, tips, and persists state', () => {

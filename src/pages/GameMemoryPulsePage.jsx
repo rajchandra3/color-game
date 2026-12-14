@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Eye, Film, Maximize2, Play, RotateCcw, Sparkles, Zap } from 'lucide-react';
+import { Eye, Film, RotateCcw, Sparkles, Zap } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
@@ -10,7 +10,7 @@ import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { unlockActionAds } from '../services/adsManager.js';
-import { trackEvent, trackGameCompleted, trackGameStarted, trackUsageAction } from '../services/analytics.js';
+import { trackEvent, trackGameCompleted, trackGameStarted } from '../services/analytics.js';
 import {
   PAD_COLORS,
   PULSE_MODES,
@@ -25,17 +25,6 @@ import { playClickSound, playLossSound, playNoteSound, playWinSound, triggerHapt
 import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
 
 const BEST_LEVEL_STORAGE_KEY = 'sb_memory_pulse_best';
-
-const CROSS_GAMES = [
-  { id: 'hub', label: 'All Games', href: '/' },
-  { id: 'color-tile', label: 'Color Tile 3D', href: '/color-tile/' },
-  { id: '2048', label: '2048 Chill', href: '/games/2048/' },
-  { id: 'block-fit', label: 'Block Fit', href: '/games/block-fit/' },
-  { id: 'word-sprint', label: 'Word Sprint', href: '/games/word-sprint/' },
-  { id: 'tile-match', label: 'Tile Match', href: '/games/tile-match/' },
-  { id: 'reaction-tap', label: 'Reaction Tap', href: '/games/reaction-tap/' },
-  { id: 'snake-zen', label: 'Snake Zen', href: '/games/snake-zen/' },
-];
 
 function readInitialBestLevel() {
   let localBest = 0;
@@ -70,7 +59,6 @@ export function GameMemoryPulsePage() {
     isFullscreen,
     enterFullscreen,
     exitFullscreen,
-    requestAutoFullscreen,
     resetExitPreference,
   } = useGameFullscreen(false);
 
@@ -93,7 +81,7 @@ export function GameMemoryPulsePage() {
   const [boardShake, setBoardShake] = useState(false);
   const [burstTick, setBurstTick] = useState(0);
   const [burstVariant, setBurstVariant] = useState('milestone');
-  const [statusMessage, setStatusMessage] = useState('Tap Start Pulse to hear the first studio tone.');
+  const [statusMessage, setStatusMessage] = useState('Tap Play to hear the first studio tone.');
 
   const timersRef = useRef([]);
   const tapGlowTimerRef = useRef(null);
@@ -250,7 +238,7 @@ export function GameMemoryPulsePage() {
     setBoardHalo(false);
     setBoardShake(false);
     setLevelUpBurst({ tick: 0, points: 0 });
-    setStatusMessage('Tap Start Pulse to hear the first studio tone.');
+    setStatusMessage('Tap Play to hear the first studio tone.');
     exitFullscreen();
   }, [clearScheduledTimers, exitFullscreen]);
 
@@ -274,7 +262,7 @@ export function GameMemoryPulsePage() {
       setBoardHalo(false);
       setBoardShake(false);
       setLevelUpBurst({ tick: 0, points: 0 });
-      setStatusMessage(`${PULSE_MODES[nextMode].description}. Tap Start Pulse when ready.`);
+      setStatusMessage(`${PULSE_MODES[nextMode].description}. Tap Play when ready.`);
     },
     [clearScheduledTimers, mode, phase]
   );
@@ -290,7 +278,7 @@ export function GameMemoryPulsePage() {
 
       if (phase === 'idle') {
         setStatusMessage(
-          `Previewing ${PAD_COLORS[padId]?.name} (${PAD_COLORS[padId]?.note}) — tap Start Pulse to play.`
+          `Previewing ${PAD_COLORS[padId]?.name} (${PAD_COLORS[padId]?.note}) — tap Play to start.`
         );
         return;
       }
@@ -539,7 +527,7 @@ export function GameMemoryPulsePage() {
           </div>
         </div>
 
-        {/* Mode Pills + Controls */}
+        {/* Mode Pills */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-1">
             {Object.values(PULSE_MODES).map((m) => {
@@ -565,44 +553,6 @@ export function GameMemoryPulsePage() {
                 </button>
               );
             })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {phase === 'input' && (
-              <button
-                type="button"
-                onClick={handlePeekReplay}
-                data-testid="pulse-peek-btn"
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition-colors"
-              >
-                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Peek Replay</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={handleResumeFullscreen}
-              data-testid="memory-fullscreen-btn"
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
-            >
-              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Full Screen</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => startNewRun(mode)}
-              data-testid="pulse-start-btn"
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3.5 py-1.5 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
-            >
-              {phase === 'idle' ? (
-                <Play className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              <span>{phase === 'idle' ? 'Start Pulse' : 'Restart'}</span>
-            </button>
           </div>
         </div>
 
@@ -659,7 +609,20 @@ export function GameMemoryPulsePage() {
             { label: 'Level', value: level },
             { label: 'Best', value: bestLevel, accent: true },
           ]}
-          headerActions={null}
+          headerActions={
+            isFullscreen && phase === 'input' ? (
+              <button
+                type="button"
+                onClick={handlePeekReplay}
+                data-testid="pulse-peek-btn"
+                aria-label="Peek Replay"
+                className="sb-touch-hit inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full md:rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 text-xs font-semibold text-amber-800 dark:text-amber-300 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none hover:bg-amber-500/20 transition-colors"
+              >
+                <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Peek</span>
+              </button>
+            ) : null
+          }
           onStartFullscreen={handleResumeFullscreen}
           onResume={handleResumeFullscreen}
           onEndGame={handleEndGame}
@@ -742,7 +705,7 @@ export function GameMemoryPulsePage() {
                       : `Listen closely · ${sequence.length} ${sequence.length === 1 ? 'note' : 'notes'}`
                     : phase === 'input'
                       ? `Your turn · ${inputIndex} / ${sequence.length}`
-                      : 'Tap Start Pulse to begin'}
+                      : 'Tap Play to begin'}
                 </span>
               </div>
             )}
@@ -823,30 +786,6 @@ export function GameMemoryPulsePage() {
             'Group longer patterns into short two- or three-note phrases.',
           ]}
         />
-
-        {/* Cross-Game Quick Switch */}
-        <div className="pt-3 border-t border-paper-border dark:border-graphite-border flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-medium text-paper-muted dark:text-graphite-muted">
-            Switch game:
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {CROSS_GAMES.map((g) => (
-              <a
-                key={g.id}
-                href={g.href}
-                onClick={() =>
-                  trackUsageAction('cross_game_clicked', {
-                    from_game: 'memory_pulse',
-                    to_game: g.id,
-                  })
-                }
-                className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-medium hover:border-paper-ink/40"
-              >
-                {g.label}
-              </a>
-            ))}
-          </div>
-        </div>
       </section>
 
       <RewardedVideoModal

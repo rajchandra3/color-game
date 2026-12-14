@@ -77,14 +77,14 @@ export function HowToPlayCard({
         <div
           id={panelId}
           data-testid={storageKey ? `how-to-play-body-${storageKey}` : 'how-to-play-body'}
-          className="border-t border-paper-border dark:border-graphite-border px-4 py-4 sm:px-5 space-y-4 text-sm text-paper-ink dark:text-graphite-ink"
+          className="border-t border-paper-border dark:border-graphite-border px-4 py-4 sm:px-5 space-y-4 text-[13px] sm:text-sm text-paper-ink dark:text-graphite-ink"
         >
           {goal && (
             <div className="space-y-1">
               <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
                 Goal
               </div>
-              <p className="leading-relaxed text-paper-ink dark:text-graphite-ink">
+              <p className="text-[13px] sm:text-sm leading-relaxed text-pretty break-words text-paper-ink dark:text-graphite-ink">
                 {goal}
               </p>
             </div>
@@ -103,19 +103,19 @@ export function HowToPlayCard({
                   return (
                     <li
                       key={`${label || 'ctrl'}-${idx}`}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs"
+                      className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2.5 text-[13px] sm:text-xs"
                     >
                       {label ? (
                         <>
                           <span className="font-medium text-paper-ink dark:text-graphite-ink">
                             {label}
                           </span>
-                          <span className="font-mono text-paper-muted dark:text-graphite-muted text-right">
+                          <span className="font-mono text-paper-muted dark:text-graphite-muted text-left sm:text-right break-words">
                             {value}
                           </span>
                         </>
                       ) : (
-                        <span className="text-paper-ink dark:text-graphite-ink">{value}</span>
+                        <span className="text-paper-ink dark:text-graphite-ink break-words">{value}</span>
                       )}
                     </li>
                   );
@@ -129,9 +129,9 @@ export function HowToPlayCard({
               <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
                 Quick tips
               </div>
-              <ul className="space-y-1.5 list-disc pl-4 text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
+              <ul className="space-y-1.5 list-disc pl-4 text-[13px] sm:text-sm leading-relaxed text-paper-muted dark:text-graphite-muted">
                 {normalizedTips.map((tip, idx) => (
-                  <li key={idx} className="leading-relaxed">
+                  <li key={idx} className="leading-relaxed text-pretty break-words">
                     {tip}
                   </li>
                 ))}

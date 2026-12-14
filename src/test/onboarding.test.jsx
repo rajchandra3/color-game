@@ -101,10 +101,13 @@ describe('LumiMascot, onboarding service & OnboardingGuide', () => {
     // Step 2 -> Step 3 -> Back -> Step 3 -> Step 4
     fireEvent.click(screen.getByTestId('onboarding-next-btn'));
     expect(screen.getByTestId('lumi-mascot')).toHaveAttribute('data-mood', 'peek');
+    expect(screen.getByTestId('onboarding-modal').textContent).not.toMatch(/Focus Mode/);
+    expect(screen.getByTestId('onboarding-modal').textContent).not.toContain('!');
     fireEvent.click(screen.getByTestId('onboarding-back-btn'));
     fireEvent.click(screen.getByTestId('onboarding-next-btn'));
     fireEvent.click(screen.getByTestId('onboarding-next-btn'));
     expect(screen.getByTestId('lumi-mascot')).toHaveAttribute('data-mood', 'celebrate');
+    expect(screen.getByTestId('onboarding-modal').textContent).not.toContain('!');
 
     fireEvent.click(screen.getByTestId('onboarding-complete-btn'));
     expect(hasSeenOnboarding()).toBe(true);

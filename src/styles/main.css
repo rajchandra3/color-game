@@ -1204,3 +1204,82 @@ body:has(.sb-sticky-anchor .ad-slot.is-filled) footer {
     transform: translate3d(0, 0, 0);
   }
 }
+
+/* PS5-style horizontal game switcher */
+.ps5-switcher-track {
+  display: flex;
+  gap: 0.75rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  touch-action: manipulation;
+  scrollbar-width: none;
+}
+
+.ps5-switcher-track::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ps5-switcher-track {
+    scroll-behavior: smooth;
+  }
+}
+
+.ps5-switcher-slide {
+  flex: 0 0 auto;
+  scroll-snap-align: center;
+}
+
+.ps5-switcher-tile {
+  background-color: color-mix(in srgb, var(--tile-accent, var(--accent-primary)) 10%, var(--bg-surface));
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.ps5-switcher-tile[data-highlighted="true"] {
+  background-color: color-mix(in srgb, var(--tile-accent, var(--accent-primary)) 16%, var(--bg-card));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ps5-switcher-tile {
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ps5-switcher-tile[data-highlighted="true"] {
+    transform: none !important;
+  }
+}
+
+.ps5-switcher-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+  width: 32px;
+  height: 32px;
+  touch-action: manipulation;
+}
+
+@media (pointer: coarse) {
+  .ps5-switcher-btn {
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .ps5-switcher-play-link {
+    min-height: 44px;
+  }
+}
+
+.ps5-switcher-btn:focus-visible,
+.ps5-switcher-tile:focus-visible,
+.ps5-switcher-play-link:focus-visible,
+.ps5-switcher-track:focus-visible {
+  outline: 2px solid var(--ring-focus);
+  outline-offset: 2px;
+}

@@ -122,10 +122,10 @@ export function HowToPlayPage() {
     <AppShell routeKey="how-to-play" contentGroup="gaming_hub_guide" auth={auth}>
       <section className="space-y-6">
         <div className="space-y-1">
-          <h1 className="font-display text-2xl sm:text-3xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
+          <h1 className="font-display text-2xl sm:text-3xl font-medium tracking-tight text-balance text-paper-ink dark:text-graphite-ink">
             How to Play
           </h1>
-          <p className="text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
+          <p className="text-[13px] sm:text-sm leading-relaxed text-pretty text-paper-muted dark:text-graphite-muted">
             Rules, controls, and quick tips for all eleven games on Gaming Hub.
           </p>
         </div>
@@ -134,16 +134,16 @@ export function HowToPlayPage() {
         <section
           data-testid="all-games-guide"
           aria-labelledby="all-games-guide-heading"
-          className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5 space-y-4"
+          className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-5 space-y-4"
         >
           <div className="space-y-1">
             <h2
               id="all-games-guide-heading"
-              className="font-display text-lg sm:text-xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink"
+              className="font-display text-lg sm:text-xl font-medium tracking-tight text-balance text-paper-ink dark:text-graphite-ink"
             >
               Guide to all eleven games
             </h2>
-            <p className="text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
+            <p className="text-[13px] sm:text-sm leading-relaxed text-pretty text-paper-muted dark:text-graphite-muted">
               Pick any game below to learn its rules, keyboard/touch controls, and scoring tips.
             </p>
           </div>
@@ -155,21 +155,21 @@ export function HowToPlayPage() {
                 className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-4 flex flex-col justify-between gap-3"
               >
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-display text-base font-medium text-paper-ink dark:text-graphite-ink">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2">
+                    <h3 className="font-display text-base font-medium text-balance text-paper-ink dark:text-graphite-ink">
                       {game.name}
                     </h3>
                     <span className="font-mono text-[11px] text-paper-muted dark:text-graphite-muted">
                       {game.category} · {game.duration}
                     </span>
                   </div>
-                  <p className="text-xs leading-relaxed text-paper-muted dark:text-graphite-muted">
+                  <p className="text-[13px] sm:text-sm leading-relaxed text-pretty break-words text-paper-muted dark:text-graphite-muted">
                     {game.summary}
                   </p>
-                  <p className="text-xs text-paper-ink dark:text-graphite-ink">
+                  <p className="text-[13px] sm:text-sm leading-relaxed text-pretty break-words text-paper-ink dark:text-graphite-ink">
                     <span className="font-semibold">Controls:</span> {game.controls}
                   </p>
-                  <p className="text-xs text-paper-muted dark:text-graphite-muted">
+                  <p className="text-[13px] sm:text-sm leading-relaxed text-pretty break-words text-paper-muted dark:text-graphite-muted">
                     <span className="font-semibold text-paper-ink dark:text-graphite-ink">Tip:</span>{' '}
                     {game.tip}
                   </p>
@@ -177,7 +177,7 @@ export function HowToPlayPage() {
                 <div>
                   <a
                     href={game.href}
-                    className="inline-flex items-center rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:opacity-90"
+                    className="inline-flex min-h-[36px] items-center rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:opacity-90"
                   >
                     Play {game.name}
                   </a>
@@ -191,11 +191,11 @@ export function HowToPlayPage() {
         <section
           data-testid="how-to-play-faq"
           aria-labelledby="how-to-play-faq-heading"
-          className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5 space-y-3"
+          className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-5 space-y-3"
         >
           <h2
             id="how-to-play-faq-heading"
-            className="font-display text-lg font-medium tracking-tight text-paper-ink dark:text-graphite-ink"
+            className="font-display text-lg font-medium tracking-tight text-balance text-paper-ink dark:text-graphite-ink"
           >
             Quick answers
           </h2>
@@ -205,7 +205,7 @@ export function HowToPlayPage() {
                 <dt className="text-sm font-medium text-paper-ink dark:text-graphite-ink">
                   {faq.question}
                 </dt>
-                <dd className="text-xs sm:text-sm leading-relaxed text-paper-muted dark:text-graphite-muted">
+                <dd className="text-[13px] sm:text-sm leading-relaxed text-pretty break-words text-paper-muted dark:text-graphite-muted">
                   {faq.answer}
                 </dd>
               </div>
@@ -219,10 +219,10 @@ export function HowToPlayPage() {
             <div className="flex items-center gap-3">
               <LumiMascot mood="wave" size={54} />
               <div>
-                <h2 className="font-display text-lg sm:text-xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
+                <h2 className="font-display text-lg sm:text-xl font-medium tracking-tight text-balance text-paper-ink dark:text-graphite-ink">
                   Color Tile · Interactive 3D RGB Lab
                 </h2>
-                <p className="mt-0.5 text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
+                <p className="mt-0.5 text-[13px] sm:text-sm leading-relaxed text-pretty text-paper-muted dark:text-graphite-muted">
                   Unlike paint (subtractive), screens mix Red, Green, and Blue light additively. Slide the channels below to see how percentages create every tile.
                 </p>
               </div>
@@ -313,19 +313,19 @@ export function HowToPlayPage() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 space-y-1.5">
               <h3 className="font-display text-sm font-medium">Easy · 2 Tiles</h3>
-              <p className="text-xs text-paper-muted dark:text-graphite-muted">
+              <p className="text-[13px] sm:text-sm leading-relaxed text-pretty text-paper-muted dark:text-graphite-muted">
                 1 attempt, all three R/G/B percentages shown, wide perceptual contrast. Base 50 pts.
               </p>
             </div>
             <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 space-y-1.5">
               <h3 className="font-display text-sm font-medium">Medium · 4 Tiles</h3>
-              <p className="text-xs text-paper-muted dark:text-graphite-muted">
+              <p className="text-[13px] sm:text-sm leading-relaxed text-pretty text-paper-muted dark:text-graphite-muted">
                 2 attempts, 1 percentage clue + 2 raw values (0–255). Base 100 pts.
               </p>
             </div>
             <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 space-y-1.5">
               <h3 className="font-display text-sm font-medium">Hard · 6 Tiles</h3>
-              <p className="text-xs text-paper-muted dark:text-graphite-muted">
+              <p className="text-[13px] sm:text-sm leading-relaxed text-pretty text-paper-muted dark:text-graphite-muted">
                 2 attempts, raw 0–255 values only, tight redmean color distance. Base 160 pts.
               </p>
             </div>

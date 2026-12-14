@@ -50,7 +50,6 @@ import { unlockActionAds } from '../services/adsManager.js';
 import {
   trackGameCompleted,
   trackGameStarted,
-  trackUsageAction,
 } from '../services/analytics.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 
@@ -138,9 +137,12 @@ describe('tileMatchEngine', () => {
 });
 
 describe('GameTileMatchPage', () => {
-  it('renders 4x4 Classic with 3D perspective card flip markup and switches modes + cross-game links', () => {
+  it('renders 4x4 Classic with 3D perspective card flip markup and switches modes cleanly without outside action buttons', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<GameTileMatchPage />);
+
+    expect(screen.queryByTestId('tile-match-fullscreen-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tile-match-restart-btn')).not.toBeInTheDocument();
 
     const cards = screen.getAllByTestId(/^tile-match-card-/);
     expect(cards).toHaveLength(16);
@@ -176,17 +178,6 @@ describe('GameTileMatchPage', () => {
     fireEvent.click(screen.getByTestId('tile-match-mode-standard'));
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
-
-    // Cross-game links include new v3.1.0 games and trackUsageAction
-    const blockFitLink = screen.getByRole('link', { name: 'Block Fit' });
-    expect(blockFitLink).toHaveAttribute('href', '/games/block-fit/');
-    expect(screen.getByRole('link', { name: 'Word Sprint' })).toHaveAttribute('href', '/games/word-sprint/');
-    expect(screen.getByRole('link', { name: 'Snake Zen' })).toHaveAttribute('href', '/games/snake-zen/');
-    fireEvent.click(blockFitLink);
-    expect(trackUsageAction).toHaveBeenCalledWith('cross_game_clicked', {
-      from_game: 'tile_match',
-      to_game: 'block-fit',
-    });
   });
 
   it('handles 3D flip, mismatch ct-loss-shake, combo popup, CelebrationBurst, ads, and GA4', async () => {
@@ -256,6 +247,8 @@ describe('GameTileMatchPage', () => {
     expect(screen.getByTestId('tile-match-combo-popup')).toHaveTextContent('2x combo');
     expect(screen.getByTestId('celebration-burst')).toBeInTheDocument();
     expect(screen.getByTestId('tile-match-win-card')).toBeInTheDocument();
+    expect(screen.getByTestId('tile-match-win-card')).toHaveTextContent('Round 1 cleared');
+    expect(screen.getByTestId('tile-match-next-board-btn')).toBeInTheDocument();
     expect(screen.getByTestId('tile-match-stars')).toHaveAttribute('aria-label', '3 out of 3 stars');
     expect(screen.getByTestId('tile-match-new-best')).toBeInTheDocument();
     expect(unlockActionAds).toHaveBeenCalledWith({ trigger: 'tile_match_won' });
@@ -270,12 +263,35 @@ describe('GameTileMatchPage', () => {
       })
     );
 
-    // Let match/combo timers expire cleanly, then Play Again emits restart: true
+    // Let match/combo timers expire cleanly, then Next Board advances Round 1 -> 2 carrying cumulative score
     await act(async () => {
       vi.advanceTimersByTime(1100);
     });
+    fireEvent.click(screen.getByTestId('tile-match-next-board-btn'));
+    expect(screen.queryByTestId('tile-match-win-card')).not.toBeInTheDocument();
+    expect(screen.getByTestId('tile-match-round')).toHaveTextContent('Round 2');
+    expect(screen.getByTestId('tile-match-moves')).toHaveTextContent('0');
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getAllByTestId(/^tile-match-card-/)).toHaveLength(12);
+
+    // Clear Round 2 and verify cumulative score carried, then Play Again resets to Round 1
+    const r2Cards = screen.getAllByTestId(/^tile-match-card-/);
+    const byPair = new Map();
+    r2Cards.forEach((el, idx) => {
+      const key = el.getAttribute('data-pair-key');
+      if (!byPair.has(key)) byPair.set(key, []);
+      byPair.get(key).push(idx);
+    });
+    for (const [a, b] of byPair.values()) {
+      fireEvent.click(screen.getByTestId(`tile-match-card-${a}`));
+      fireEvent.click(screen.getByTestId(`tile-match-card-${b}`));
+    }
+    expect(screen.getByTestId('tile-match-win-card')).toHaveTextContent('Round 2 cleared');
+    expect(screen.getByTestId('tile-match-win-card')).toHaveTextContent('Total');
+
     fireEvent.click(screen.getByTestId('tile-match-play-again-btn'));
     expect(screen.queryByTestId('tile-match-win-card')).not.toBeInTheDocument();
+    expect(screen.getByTestId('tile-match-round')).toHaveTextContent('Round 1');
     expect(screen.getByTestId('tile-match-moves')).toHaveTextContent('0');
     expect(trackGameStarted).toHaveBeenCalledWith({ gameId: 'tile-match', mode: 'relaxed', restart: true });
   });
@@ -284,6 +300,7 @@ describe('GameTileMatchPage', () => {
     vi.useFakeTimers();
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<GameTileMatchPage initialMode="relaxed" />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
 
     fireEvent.click(screen.getByTestId('tile-match-peek-btn'));
     await act(async () => {
@@ -326,6 +343,7 @@ describe('GameTileMatchPage', () => {
     fireEvent.click(screen.getByTestId('tile-match-card-0'));
     fireEvent.click(screen.getByTestId(`tile-match-card-${diffIdx}`));
     fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    fireEvent.click(screen.getByTestId('arena-resume-btn'));
     fireEvent.click(screen.getByTestId('tile-match-restart-btn'));
     expect(screen.getByTestId('tile-match-moves')).toHaveTextContent('0');
   });

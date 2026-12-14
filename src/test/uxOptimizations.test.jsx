@@ -209,12 +209,7 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
       expect(screen.getByTestId('mobile-stage-difficulty-btn')).toHaveTextContent('Easy (2)');
     });
 
-    const chillBar = screen.getByTestId('cross-game-chill-bar');
-    expect(chillBar).toHaveTextContent('Take a different break');
-    expect(chillBar.querySelector('a[href="/games/2048/"]')).toBeInTheDocument();
-    expect(chillBar.querySelector('a[href="/games/memory-pulse/"]')).toBeInTheDocument();
-    expect(chillBar.querySelector('a[href="/games/tile-match/"]')).toBeInTheDocument();
-    expect(chillBar.querySelector('a[href="/games/reaction-tap/"]')).toBeInTheDocument();
+    expect(screen.queryByTestId('cross-game-chill-bar')).not.toBeInTheDocument();
 
     expect(screen.getByTestId('hint-btn')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
@@ -451,7 +446,7 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
 
     vi.useFakeTimers();
     await act(async () => {
-      fireEvent.click(screen.getByTestId('start-blitz-btn'));
+      fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -469,7 +464,7 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
 
     expect(screen.getByTestId('blitz-summary-card')).toBeInTheDocument();
     expect(screen.getByTestId('blitz-new-best-pill')).toHaveTextContent('New best');
-    expect(screen.getByText('More Gaming Hub games')).toBeInTheDocument();
+    expect(screen.queryByText('More Gaming Hub games')).not.toBeInTheDocument();
     expect(readStudyBreakProfile().bestScores['color-tile'].score).toBe(75);
   });
 
@@ -542,10 +537,10 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     markOnboardingSeen();
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
 
-    // BlitzPage enters focus mode on Start 60s Blitz; Exit pauses inline -> Resume re-enters -> End exits cleanly
+    // BlitzPage enters focus mode on FocusInlineGate Play; Exit pauses inline -> Resume re-enters -> End exits cleanly
     const { unmount: unmountBlitz } = render(<BlitzPage />);
     expect(screen.queryByTestId('focus-arena-overlay')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('start-blitz-btn'));
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
       expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
     });
@@ -558,7 +553,7 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     });
     fireEvent.click(screen.getByTestId('focus-end-game-btn'));
     expect(screen.queryByTestId('focus-arena-overlay')).not.toBeInTheDocument();
-    expect(screen.getByTestId('start-blitz-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
     unmountBlitz();
 
     // ClassicPage blocks inline tile clicks until Play Full Screen; Exit pauses -> Resume -> End Game

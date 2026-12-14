@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Calendar, Check, Copy, Eye, Film, Layers, Maximize2, Share2, Sparkles } from 'lucide-react';
+import { Calendar, Check, Copy, Eye, Film, Layers, Share2, Sparkles } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
@@ -22,7 +22,6 @@ import {
   trackEvent,
   trackGameCompleted,
   trackGameStarted,
-  trackUsageAction,
 } from '../services/analytics.js';
 import {
   getDailyToday,
@@ -761,18 +760,6 @@ export function DailyPage() {
               </div>
             </div>
 
-            {round && (
-              <button
-                type="button"
-                onClick={handleStartFocus}
-                data-testid="focus-mode-btn"
-                className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
-              >
-                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Focus</span>
-              </button>
-            )}
-
             <button
               type="button"
               onClick={() => {
@@ -850,38 +837,6 @@ export function DailyPage() {
               {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
               <span>{copied ? 'Copied grid' : 'Share Result'}</span>
             </button>
-
-            <div className="pt-4 border-t border-paper-border dark:border-graphite-border space-y-2">
-              <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
-                More Gaming Hub games
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                {[
-                  { href: '/color-tile/', id: 'color_tile', label: 'Color Tile 3D' },
-                  { href: '/games/2048/', id: '2048', label: '2048 Chill' },
-                  { href: '/games/block-fit/', id: 'block_fit', label: 'Block Fit' },
-                  { href: '/games/word-sprint/', id: 'word_sprint', label: 'Word Sprint' },
-                  { href: '/games/memory-pulse/', id: 'memory_pulse', label: 'Memory Pulse' },
-                  { href: '/games/tile-match/', id: 'tile_match', label: 'Tile Match' },
-                  { href: '/games/reaction-tap/', id: 'reaction_tap', label: 'Reaction Tap' },
-                  { href: '/games/snake-zen/', id: 'snake_zen', label: 'Snake Zen' },
-                ].map((g) => (
-                  <a
-                    key={g.href}
-                    href={g.href}
-                    onClick={() =>
-                      trackUsageAction('cross_game_clicked', {
-                        from_game: 'color_tile_daily',
-                        to_game: g.id,
-                      })
-                    }
-                    className="inline-flex min-h-[34px] items-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
-                  >
-                    {g.label}
-                  </a>
-                ))}
-              </div>
-            </div>
           </div>
         ) : loading && !focusMode ? (
           <StudioStageSkeleton tileCount={activeIndex === 0 ? 2 : activeIndex <= 2 ? 4 : 6} />
@@ -909,15 +864,6 @@ export function DailyPage() {
                 >
                   {viewMode === '3d' ? <Layers className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                   <span>{viewMode === '3d' ? '2D' : '3D'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleStartFocus}
-                  data-testid="mobile-focus-btn"
-                  className="sm:hidden inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-paper-ink dark:bg-graphite-ink px-2.5 py-1 text-xs font-semibold text-paper-card dark:text-graphite-bg"
-                >
-                  <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Focus</span>
                 </button>
               </div>
             </div>

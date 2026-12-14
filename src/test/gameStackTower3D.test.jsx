@@ -386,12 +386,15 @@ describe('GameStackTower3DPage interactive flows', () => {
     const pressSpy = vi.spyOn(sound, 'playTilePressSound').mockReturnValue(true);
     const recordSpy = vi.spyOn(profileSvc, 'recordGameResult');
     const startSpy = vi.spyOn(analytics, 'trackGameStarted');
-    const usageSpy = vi.spyOn(analytics, 'trackUsageAction');
 
     await act(async () => {
       render(<GameStackTower3DPage force2DFallback={true} />);
     });
 
+    expect(screen.queryByTestId('stack-drop-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('stack-restart-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('stack-fullscreen-btn')).not.toBeInTheDocument();
+    expect(screen.queryByText('More quiet games:')).not.toBeInTheDocument();
     expect(screen.getByTestId('stack-2d-canvas')).toBeInTheDocument();
     expect(screen.getByTestId('stack-ready-overlay')).toBeInTheDocument();
 
@@ -438,15 +441,6 @@ describe('GameStackTower3DPage interactive flows', () => {
     // Space key on a seeded aligned state triggers perfect snap & win sound
     fireEvent.keyDown(window, { key: 'r' });
     expect(screen.getByTestId('stack-floor-badge')).toHaveTextContent('0');
-
-    // Cross-game link tracks GA4
-    const snakeLink = screen.getByRole('link', { name: 'Snake Zen' });
-    snakeLink.addEventListener('click', (e) => e.preventDefault());
-    fireEvent.click(snakeLink);
-    expect(usageSpy).toHaveBeenCalledWith('cross_game_clicked', {
-      from_game: 'stack_tower_3d',
-      to_game: 'snake-zen',
-    });
 
     // HowToPlayCard renders goal/controls/tips and toggles persistence
     const htpToggle = screen.getByTestId('how-to-play-toggle-stack-tower-3d');
@@ -569,8 +563,7 @@ describe('GameStackTower3DPage interactive flows', () => {
     });
 
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
-    const dropBtns = screen.getAllByTestId('stack-drop-btn');
-    fireEvent.click(dropBtns[dropBtns.length - 1]);
+    fireEvent.click(screen.getByTestId('stack-stage'));
 
     expect(screen.getByTestId('stack-gameover-overlay')).toBeInTheDocument();
     expect(screen.getByTestId('stack-new-best')).toBeInTheDocument();
@@ -597,9 +590,9 @@ describe('GameStackTower3DPage interactive flows', () => {
     fireEvent.click(screen.getByTestId('stack-play-again-btn'));
     expect(screen.queryByTestId('stack-gameover-overlay')).not.toBeInTheDocument();
 
-    // Restart button & dark theme render branch
+    // R key restart & dark theme render branch
     document.documentElement.dataset.theme = 'dark';
-    fireEvent.click(screen.getByTestId('stack-restart-btn'));
+    fireEvent.keyDown(window, { key: 'r' });
     expect(screen.getByTestId('stack-floor-badge')).toHaveTextContent('0');
     delete document.documentElement.dataset.theme;
   });
@@ -650,7 +643,7 @@ describe('GameStackTower3DPage interactive flows', () => {
     expect(screen.getByTestId('stack-2d-canvas')).toBeInTheDocument();
     expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-mode', 'precision');
     expect(screen.getByTestId('stack-best-badge')).toHaveTextContent('55');
-    fireEvent.click(screen.getByTestId('stack-start-btn'));
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-status', 'playing');
     unmountDefault();
   });
@@ -681,9 +674,11 @@ describe('GameStackTower3DPage interactive flows', () => {
     const stageNodeBefore = screen.getByTestId('stack-3d-stage');
     expect(sceneFactory).toHaveBeenCalledTimes(1);
 
-    // Start run -> auto-enters fullscreen arena with minimalist header & no bottom drop/restart buttons
-    fireEvent.click(screen.getByTestId('stack-start-btn'));
+    // Play on inline gate -> auto-enters fullscreen arena with minimalist header & no bottom drop/restart buttons
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Floor');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score');
     expect(screen.getByTestId('stack-3d-stage')).toBe(stageNodeBefore);
     expect(sceneFactory).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('stack-arena-drop-btn')).not.toBeInTheDocument();

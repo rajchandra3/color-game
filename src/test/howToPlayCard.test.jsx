@@ -30,11 +30,18 @@ describe('HowToPlayCard', () => {
     expect(screen.getByTestId('how-to-play-2048')).toBeInTheDocument();
     const toggle = screen.getByTestId('how-to-play-toggle-2048');
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('Combine matching numbered tiles to reach 2048.')).toBeInTheDocument();
+    const goalEl = screen.getByText('Combine matching numbered tiles to reach 2048.');
+    expect(goalEl).toBeInTheDocument();
+    expect(goalEl).toHaveClass('text-[13px]', 'sm:text-sm', 'leading-relaxed');
     expect(screen.getByText('Move tiles')).toBeInTheDocument();
-    expect(screen.getByText('Arrow keys or WASD')).toBeInTheDocument();
+    const ctrlValue = screen.getByText('Arrow keys or WASD');
+    expect(ctrlValue).toBeInTheDocument();
+    expect(ctrlValue).toHaveClass('text-left', 'sm:text-right');
+    expect(ctrlValue.closest('li')).toHaveClass('flex-col', 'sm:flex-row', 'px-3.5', 'py-2.5');
     expect(screen.getByText('Swipe anywhere on the board on touch screens')).toBeInTheDocument();
-    expect(screen.getByText('Keep your highest tile anchored in one corner.')).toBeInTheDocument();
+    const tipEl = screen.getByText('Keep your highest tile anchored in one corner.');
+    expect(tipEl).toBeInTheDocument();
+    expect(tipEl.closest('ul')).toHaveClass('text-[13px]', 'sm:text-sm', 'leading-relaxed');
 
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -114,7 +121,7 @@ describe('StudyBreakLogo and AppShell v5.7.0', () => {
     const rails = screen.getAllByTestId('quick-switch-games-card');
     expect(rails.length).toBeGreaterThanOrEqual(1);
     expect(rails[0]).not.toHaveTextContent('Break XP');
-    expect(screen.getByText('v5.10.1')).toBeInTheDocument();
+    expect(screen.getByText('v5.11.0')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('sound-toggle-btn'));
     fireEvent.click(screen.getByTestId('theme-toggle-btn'));

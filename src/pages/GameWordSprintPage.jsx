@@ -5,8 +5,6 @@ import {
   Delete,
   Film,
   Flame,
-  Gamepad2,
-  Maximize2,
   RotateCcw,
   Share2,
   Trophy,
@@ -49,17 +47,6 @@ const KEYBOARD_ROWS = [
 
 const DAILY_STORAGE_PREFIX = 'sb_word_sprint_daily_';
 const BEST_SCORE_STORAGE_KEY = 'sb_word_sprint_best';
-
-const CROSS_GAMES = [
-  { id: 'hub', label: 'All Games', href: '/' },
-  { id: 'snake-zen', label: 'Snake Zen', href: '/games/snake-zen/' },
-  { id: '2048', label: '2048 Chill', href: '/games/2048/' },
-  { id: 'color-tile', label: 'Color Tile', href: '/color-tile/' },
-  { id: 'block-fit', label: 'Block Fit', href: '/games/block-fit/' },
-  { id: 'tile-match', label: 'Tile Match', href: '/games/tile-match/' },
-  { id: 'memory-pulse', label: 'Memory Pulse', href: '/games/memory-pulse/' },
-  { id: 'reaction-tap', label: 'Reaction Tap', href: '/games/reaction-tap/' },
-];
 
 function readInitialBestScore() {
   let localBest = 0;
@@ -611,7 +598,7 @@ export function GameWordSprintPage({
             </div>
           </div>
 
-          {/* Mode Toggle & Hint Toolbar */}
+          {/* Mode Toggle */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
               className="inline-flex items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-1"
@@ -649,48 +636,6 @@ export function GameWordSprintPage({
                 <span>Endless Chill</span>
               </button>
             </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                data-testid="word-hint-btn"
-                disabled={status !== 'playing' || hintUsed}
-                onClick={handleRevealHint}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed hover:bg-amber-500/15 transition-colors"
-              >
-                <Film className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{hintUsed ? 'Hint Used' : 'Hint'}</span>
-              </button>
-
-              {mode === 'endless' && (
-                <button
-                  type="button"
-                  data-testid="word-new-endless-btn"
-                  onClick={() => {
-                    playClickSound();
-                    startEndlessWord('endless', targetWord);
-                    setHasStarted(true);
-                    setIsPaused(false);
-                    enterFullscreen();
-                  }}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>New Word</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                data-testid="word-fullscreen-btn"
-                aria-label="Enter fullscreen"
-                onClick={handleResumeFullscreen}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
-              >
-                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Fullscreen</span>
-              </button>
-            </div>
           </div>
 
           <GamePlayArena
@@ -702,10 +647,44 @@ export function GameWordSprintPage({
             musicMood="focus"
             musicPlaying={isFullscreen && !isPaused && status === 'playing'}
             metrics={[
-              { label: 'Guess', value: `${rows.length}/${MAX_ATTEMPTS}`, accent: true },
+              { label: 'Tries', value: `${rows.length}/${MAX_ATTEMPTS}`, accent: true },
               { label: 'Streak', value: streak },
             ]}
-            headerActions={null}
+            headerActions={
+              isFullscreen ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="word-hint-btn"
+                    disabled={status !== 'playing' || hintUsed}
+                    onClick={handleRevealHint}
+                    aria-label={hintUsed ? 'Hint used' : 'Reveal letter hint'}
+                    className="sb-touch-hit inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full md:rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 text-xs font-semibold text-amber-800 dark:text-amber-300 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none disabled:opacity-45 disabled:cursor-not-allowed hover:bg-amber-500/20 transition-colors"
+                  >
+                    <Film className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{hintUsed ? 'Used' : 'Hint'}</span>
+                  </button>
+                  {mode === 'endless' && (
+                    <button
+                      type="button"
+                      data-testid="word-new-endless-btn"
+                      onClick={() => {
+                        playClickSound();
+                        startEndlessWord('endless', targetWord);
+                        setHasStarted(true);
+                        setIsPaused(false);
+                        enterFullscreen();
+                      }}
+                      aria-label="New endless word"
+                      className="sb-touch-hit inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 px-2.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none hover:border-paper-ink/40 transition-colors"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="hidden sm:inline">New</span>
+                    </button>
+                  )}
+                </div>
+              ) : null
+            }
             onStartFullscreen={handleStartFullscreen}
             onResume={handleResumeFullscreen}
             onEndGame={handleEndGame}
@@ -925,31 +904,6 @@ export function GameWordSprintPage({
             'Try common vowels and consonants early to rule out letters quickly.',
           ]}
         />
-
-        {/* Cross-Game Quick Switch */}
-        <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 font-medium text-paper-muted dark:text-graphite-muted">
-            <Gamepad2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>More quiet games:</span>
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {CROSS_GAMES.map((game) => (
-              <a
-                key={game.id}
-                href={game.href}
-                onClick={() =>
-                  trackUsageAction('cross_game_clicked', {
-                    from_game: 'word_sprint',
-                    to_game: game.id,
-                  })
-                }
-                className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-semibold hover:border-paper-ink/40 dark:hover:border-graphite-ink/40"
-              >
-                {game.label}
-              </a>
-            ))}
-          </div>
-        </div>
       </div>
 
       <RewardedVideoModal

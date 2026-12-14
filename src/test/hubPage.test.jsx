@@ -183,7 +183,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('game-best-reaction-tap')).toHaveTextContent('212 ms');
 
     // Standard non-repetitive footer & zero ad-dummy toggle
-    expect(screen.getByText('v5.10.1')).toBeInTheDocument();
+    expect(screen.getByText('v5.11.0')).toBeInTheDocument();
     expect(screen.getByText('Free browser games')).toBeInTheDocument();
     expect(screen.getByText('games.rajchandra.me')).toBeInTheDocument();
     expect(screen.queryByTestId('ad-dummy-toggle-btn')).not.toBeInTheDocument();
@@ -217,7 +217,8 @@ describe('gamesCatalog & HubPage', () => {
     // Zero personal promo cards or external rajchandra.me promo links and VaultRailCard is hidden
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(screen.queryByTestId('vault-rail-card')).not.toBeInTheDocument();
-    expect(screen.getAllByTestId('quick-switch-games-card').length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByTestId('ps5-game-switcher')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('quick-switch-games-card')).toHaveLength(1);
     const externalPromoHref = Array.from(document.querySelectorAll('a[href]')).find((a) =>
       /(day20|forkfolio|cgpa-calculator|lia|interact)\.rajchandra\.me|https:\/\/rajchandra\.me/i.test(
         a.getAttribute('href') || ''

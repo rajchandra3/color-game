@@ -135,13 +135,15 @@ describe('Multi-page routes smoke & interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders BlitzPage, starts 60s run, and advances immediately on tile click', async () => {
+  it('renders BlitzPage, starts 60s run via FocusInlineGate Play, and advances immediately on tile click', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<BlitzPage />);
 
-    fireEvent.click(screen.getByTestId('start-blitz-btn'));
+    expect(screen.queryByTestId('start-blitz-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('focus-mode-btn')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('board-2d-lite')).toBeInTheDocument();
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByTestId('tile-card-1'));
@@ -199,14 +201,14 @@ describe('Multi-page routes smoke & interactive flows', () => {
     );
 
     render(<BlitzPage />);
-    fireEvent.click(screen.getByTestId('start-blitz-btn'));
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByTestId('tile-card-1'));
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent(/too fast/i);
+      expect(screen.getByTestId('blitz-bonus-flash')).toHaveTextContent(/too fast/i);
     });
     vi.unstubAllGlobals();
   });
@@ -343,7 +345,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
     fireEvent.click(screen.getByTestId('tile-card-1'));
     await waitFor(() => {
       expect(startCount).toBe(2);
-      expect(screen.getByRole('status')).toHaveTextContent('Session refreshed — starting a fresh round.');
+      expect(screen.getByText('Session refreshed — starting a fresh round.')).toBeInTheDocument();
     });
 
     vi.unstubAllGlobals();
@@ -535,10 +537,10 @@ describe('Multi-page routes smoke & interactive flows', () => {
 
     // BlitzPage: N starts Blitz from idle
     render(<BlitzPage />);
-    expect(screen.getByTestId('start-blitz-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'n' });
     await waitFor(() => {
-      expect(screen.getByTestId('board-2d-lite')).toBeInTheDocument();
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
     });
 
     vi.unstubAllGlobals();
@@ -549,7 +551,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
     render(<HowToPlayPage />);
 
     expect(screen.getByLabelText('Gaming Hub Home')).toHaveAttribute('href', '/');
-    expect(screen.getByText('v5.10.1')).toBeInTheDocument();
+    expect(screen.getByText('v5.11.0')).toBeInTheDocument();
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(document.querySelectorAll('a[href*="day20.rajchandra.me"]')).toHaveLength(0);
     expect(document.querySelectorAll('a[href*="forkfolio.rajchandra.me"]')).toHaveLength(0);
@@ -628,8 +630,8 @@ describe('Multi-page routes smoke & interactive flows', () => {
     );
 
     render(<BlitzPage />);
-    fireEvent.click(screen.getByTestId('start-blitz-btn'));
-    expect(screen.getByTestId('start-blitz-btn')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    expect(screen.getByTestId('studio-stage-skeleton')).toBeInTheDocument();
 
     // Advance 2s while round start is still pending — clock must stay at 60s
     await act(async () => {
@@ -768,8 +770,10 @@ describe('Multi-page routes smoke & interactive flows', () => {
 
     render(<DailyPage />);
     await waitFor(() => {
-      expect(screen.getByTestId('mobile-focus-btn')).toBeInTheDocument();
+      expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
     });
+    expect(screen.queryByTestId('mobile-focus-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('focus-mode-btn')).not.toBeInTheDocument();
 
     // Inline tile tap is blocked until Play Full Screen opens Focus Mode
     fireEvent.click(screen.getByTestId('tile-card-2'));
@@ -812,12 +816,15 @@ describe('Multi-page routes smoke & interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('exposes Classic mobile Focus/2D toggles, cycles Flow difficulty, and compacts 6-tile 2D Lite cards', async () => {
+  it('exposes Classic mobile 2D toggle without obsolete Focus buttons, cycles Flow difficulty, and compacts 6-tile 2D Lite cards', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<ClassicPage />);
     await waitFor(() => {
-      expect(screen.getByTestId('mobile-focus-btn')).toBeInTheDocument();
+      expect(screen.getByTestId('mobile-view-mode-toggle')).toBeInTheDocument();
+      expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
     });
+    expect(screen.queryByTestId('mobile-focus-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('focus-mode-btn')).not.toBeInTheDocument();
 
     const diffBtn = screen.getByTestId('mobile-stage-difficulty-btn');
     fireEvent.click(diffBtn); // easy -> medium
@@ -830,7 +837,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
     fireEvent.click(diffBtn); // hard -> flow
     expect(diffBtn).toHaveTextContent(/Flow/i);
 
-    fireEvent.click(screen.getByTestId('mobile-focus-btn'));
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
       expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
     });

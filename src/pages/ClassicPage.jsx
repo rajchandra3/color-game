@@ -5,7 +5,6 @@ import {
   Film,
   Flame,
   Layers,
-  Maximize2,
   RotateCcw,
   Sparkles,
   Trophy,
@@ -35,7 +34,6 @@ import {
   trackEvent,
   trackGameCompleted,
   trackGameStarted,
-  trackUsageAction,
 } from '../services/analytics.js';
 import {
   claimColorTileReward,
@@ -1118,16 +1116,6 @@ export function ClassicPage() {
 
               <button
                 type="button"
-                onClick={handleToggleFocus}
-                data-testid="focus-mode-btn"
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-paper-ink dark:bg-graphite-ink px-2.5 py-1 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 whitespace-nowrap"
-              >
-                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Focus</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={handleToggleViewMode}
                 data-testid="view-mode-toggle"
                 className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-medium text-paper-ink dark:text-graphite-ink whitespace-nowrap"
@@ -1226,15 +1214,6 @@ export function ClassicPage() {
                   {viewMode === '3d' ? <Layers className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                   <span>{viewMode === '3d' ? '2D' : '3D'}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={handleToggleFocus}
-                  data-testid="mobile-focus-btn"
-                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-paper-ink dark:bg-graphite-ink px-2.5 py-1 text-xs font-semibold text-paper-card dark:text-graphite-bg"
-                >
-                  <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Focus</span>
-                </button>
               </div>
               {statusNotice && (
                 <span className="text-xs font-medium text-amber-600 dark:text-amber-400" role="status">
@@ -1282,44 +1261,6 @@ export function ClassicPage() {
               'Misses show how close your pick was and which channel needed more or less.',
             ]}
           />
-        )}
-
-        {/* Cross-Game Chill Bar (below stage card, separated from ad slots) */}
-        {!focusMode && (
-          <nav
-            aria-label="Take a different break"
-            data-testid="cross-game-chill-bar"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3.5 py-2.5 text-xs"
-          >
-            <span className="font-semibold text-paper-muted dark:text-graphite-muted">
-              Take a different break →
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {[
-                { href: '/games/2048/', id: '2048', label: '2048 Chill' },
-                { href: '/games/block-fit/', id: 'block_fit', label: 'Block Fit' },
-                { href: '/games/word-sprint/', id: 'word_sprint', label: 'Word Sprint' },
-                { href: '/games/memory-pulse/', id: 'memory_pulse', label: 'Memory Pulse' },
-                { href: '/games/tile-match/', id: 'tile_match', label: 'Tile Match' },
-                { href: '/games/reaction-tap/', id: 'reaction_tap', label: 'Reaction Tap' },
-                { href: '/games/snake-zen/', id: 'snake_zen', label: 'Snake Zen' },
-              ].map((g) => (
-                <a
-                  key={g.href}
-                  href={g.href}
-                  onClick={() =>
-                    trackUsageAction('cross_game_clicked', {
-                      from_game: 'color_tile',
-                      to_game: g.id,
-                    })
-                  }
-                  className="inline-flex min-h-[32px] items-center rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
-                >
-                  {g.label}
-                </a>
-              ))}
-            </div>
-          </nav>
         )}
       </section>
 

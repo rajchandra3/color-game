@@ -6,10 +6,7 @@ import {
   ArrowUp,
   Film,
   Flame,
-  Gamepad2,
   Leaf,
-  Maximize2,
-  Pause,
   Play,
   RotateCcw,
   Trophy,
@@ -48,17 +45,6 @@ import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakP
 const CANVAS_SIZE = 384;
 const CELL_PX = CANVAS_SIZE / SNAKE_GRID_SIZE;
 const BEST_SCORE_STORAGE_KEY = 'sb_snake_zen_best';
-
-const CROSS_GAMES = [
-  { id: 'hub', label: 'All Games', href: '/' },
-  { id: '2048', label: '2048 Chill', href: '/games/2048/' },
-  { id: 'word-sprint', label: 'Word Sprint', href: '/games/word-sprint/' },
-  { id: 'color-tile', label: 'Color Tile', href: '/color-tile/' },
-  { id: 'block-fit', label: 'Block Fit', href: '/games/block-fit/' },
-  { id: 'tile-match', label: 'Tile Match', href: '/games/tile-match/' },
-  { id: 'memory-pulse', label: 'Memory Pulse', href: '/games/memory-pulse/' },
-  { id: 'reaction-tap', label: 'Reaction Tap', href: '/games/reaction-tap/' },
-];
 
 function readInitialBestScore() {
   let localBest = 0;
@@ -786,7 +772,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
             </div>
           </div>
 
-          {/* Mode Pills & Pause/Restart Controls */}
+          {/* Mode Pills */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
               className="inline-flex items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-1"
@@ -818,50 +804,6 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                   </button>
                 );
               })}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {(gameState.status === 'playing' || gameState.status === 'paused') && (
-                <button
-                  type="button"
-                  data-testid="snake-pause-btn"
-                  onClick={togglePause}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
-                >
-                  {gameState.status === 'paused' ? (
-                    <>
-                      <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Resume</span>
-                    </>
-                  ) : (
-                    <>
-                      <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Pause</span>
-                    </>
-                  )}
-                </button>
-              )}
-
-              <button
-                type="button"
-                data-testid="snake-restart-btn"
-                onClick={() => (gameState.status === 'ready' ? beginFromReady() : startRun(gameState.mode))}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-3.5 py-1.5 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{gameState.status === 'ready' ? 'Start Run' : 'Restart'}</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="snake-fullscreen-btn"
-                onClick={handleResumeFullscreen}
-                aria-label="Enter Full Screen"
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
-              >
-                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Full Screen</span>
-              </button>
             </div>
           </div>
 
@@ -1105,31 +1047,6 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
             'Quick two-key turns are buffered safely so you will not reverse into yourself.',
           ]}
         />
-
-        {/* Cross-Game Quick Switch */}
-        <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 font-medium text-paper-muted dark:text-graphite-muted">
-            <Gamepad2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>More quiet games:</span>
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {CROSS_GAMES.map((game) => (
-              <a
-                key={game.id}
-                href={game.href}
-                onClick={() =>
-                  trackUsageAction('cross_game_clicked', {
-                    from_game: 'snake_zen',
-                    to_game: game.id,
-                  })
-                }
-                className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-semibold hover:border-paper-ink/40 dark:hover:border-graphite-ink/40"
-              >
-                {game.label}
-              </a>
-            ))}
-          </div>
-        </div>
       </div>
 
       <RewardedVideoModal

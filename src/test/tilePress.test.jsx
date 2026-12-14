@@ -155,8 +155,9 @@ describe('useTilePress tactile UI & 1-6 mechanical key presses across Classic, D
 
     soundSpy.mockClear();
     render(<BlitzPage />);
-    fireEvent.click(screen.getByTestId('start-blitz-btn'));
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
       expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
       expect(screen.getByTestId('tile-card-1')).not.toBeDisabled();
     });

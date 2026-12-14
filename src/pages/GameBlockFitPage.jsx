@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Film, Grid3x3, Maximize2, RotateCcw, Sparkles, Trophy, Zap } from 'lucide-react';
+import { Film, Grid3x3, RotateCcw, Sparkles, Trophy, Zap } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
@@ -31,17 +31,6 @@ import {
 import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
 
 const BEST_SCORE_STORAGE_KEY = 'sb_block_fit_best';
-
-const CROSS_GAME_LINKS = [
-  { href: '/', id: 'hub', label: 'All Games' },
-  { href: '/color-tile/', id: 'color_tile', label: 'Color Tile 3D' },
-  { href: '/games/2048/', id: '2048', label: '2048 Chill' },
-  { href: '/games/word-sprint/', id: 'word_sprint', label: 'Word Sprint' },
-  { href: '/games/memory-pulse/', id: 'memory_pulse', label: 'Memory Pulse' },
-  { href: '/games/tile-match/', id: 'tile_match', label: 'Tile Match' },
-  { href: '/games/reaction-tap/', id: 'reaction_tap', label: 'Reaction Tap' },
-  { href: '/games/snake-zen/', id: 'snake_zen', label: 'Snake Zen' },
-];
 
 function readInitialBestScore() {
   let localBest = 0;
@@ -635,51 +624,6 @@ export function GameBlockFitPage() {
           </div>
         </div>
 
-        {/* Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2">
-            <button
-              type="button"
-              onClick={handleRefreshTray}
-              data-testid="refresh-tray-btn"
-              className="inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition-colors"
-            >
-              <Film className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
-                Refresh<span className="hidden sm:inline"> Tray</span>
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleResumeFullscreen}
-              data-testid="block-fit-fullscreen-btn"
-              className="inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
-            >
-              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Full screen</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleNewGame}
-              data-testid="new-run-block-fit-btn"
-              className="inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-xl bg-paper-ink dark:bg-graphite-ink px-2.5 sm:px-3.5 py-1.5 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
-                New<span className="hidden sm:inline"> Run</span>
-              </span>
-            </button>
-          </div>
-
-          {statusNotice && (
-            <span className="text-xs font-medium text-amber-700 dark:text-amber-300" role="status">
-              {statusNotice}
-            </span>
-          )}
-        </div>
-
         {/* 8x8 Interactive Board + 3-Piece Tray inside GamePlayArena */}
         <GamePlayArena
           active={isFullscreen}
@@ -717,10 +661,10 @@ export function GameBlockFitPage() {
                       type="button"
                       onClick={handleRefreshTray}
                       data-testid="block-fit-arena-refresh-btn"
-                      className="md:hidden inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
+                      className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
                     >
                       <Film className="h-3 w-3" aria-hidden="true" />
-                      <span>Refresh</span>
+                      <span>Refresh Tray</span>
                     </button>
                   )}
                 </div>
@@ -794,6 +738,15 @@ export function GameBlockFitPage() {
                   );
                 })}
               </div>
+              {statusNotice && (
+                <p
+                  data-testid="block-fit-status-notice"
+                  role="status"
+                  className="text-center text-xs font-medium text-amber-700 dark:text-amber-300"
+                >
+                  {statusNotice}
+                </p>
+              )}
             </div>
           }
         >
@@ -981,33 +934,6 @@ export function GameBlockFitPage() {
             'Clearing lines on consecutive placements increases your combo multiplier.',
           ]}
         />
-
-        {/* Cross-Game Switch Bar */}
-        <div
-          data-testid="cross-game-bar"
-          className="pt-3 border-t border-paper-border dark:border-graphite-border flex flex-wrap items-center justify-between gap-2 text-xs"
-        >
-          <span className="font-medium text-paper-muted dark:text-graphite-muted">
-            Switch game:
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {CROSS_GAME_LINKS.map((g) => (
-              <a
-                key={g.href}
-                href={g.href}
-                onClick={() =>
-                  trackUsageAction('cross_game_clicked', {
-                    from_game: 'block_fit',
-                    to_game: g.id,
-                  })
-                }
-                className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-medium hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
-              >
-                {g.label}
-              </a>
-            ))}
-          </div>
-        </div>
       </section>
 
       <RewardedVideoModal

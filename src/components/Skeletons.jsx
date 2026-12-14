@@ -70,37 +70,43 @@ export function GameLeaderboardSkeleton({ rows = 5 }) {
       data-testid="game-leaderboard-skeleton"
       aria-busy="true"
       aria-label="Loading game leaderboard"
-      className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-5 space-y-4"
+      className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-5 space-y-4 shadow-sm"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-1.5">
-          <div className="ct-skeleton-block h-4 w-44 rounded" />
-          <div className="ct-skeleton-block h-3 w-32 rounded" />
+      <div className="flex items-start sm:items-center justify-between gap-2">
+        <div className="space-y-1.5 min-w-0">
+          <div className="ct-skeleton-block h-5 w-44 max-w-full rounded" />
+          <div className="ct-skeleton-block h-3.5 w-48 max-w-full rounded" />
         </div>
-        <div className="ct-skeleton-block h-10 w-36 rounded-xl" />
+        <div className="ct-skeleton-block h-9 w-20 shrink-0 rounded-xl" />
       </div>
 
-      <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-3 flex items-center justify-between">
-        <div className="space-y-1.5">
-          <div className="ct-skeleton-block h-3 w-24 rounded" />
-          <div className="ct-skeleton-block h-4 w-48 rounded" />
+      <div
+        data-testid="game-leaderboard-skeleton-spotlight"
+        className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-2.5 sm:p-3 grid grid-cols-2 gap-2.5 w-full"
+      >
+        <div className="rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card dark:bg-graphite-card px-3 py-2.5 space-y-2">
+          <div className="ct-skeleton-block h-3 w-16 rounded" />
+          <div className="ct-skeleton-block h-5 sm:h-6 w-20 rounded" />
         </div>
-        <div className="ct-skeleton-block h-7 w-20 rounded-lg" />
+        <div className="rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card dark:bg-graphite-card px-3 py-2.5 space-y-2">
+          <div className="ct-skeleton-block h-3 w-16 rounded" />
+          <div className="ct-skeleton-block h-5 sm:h-6 w-20 rounded" />
+        </div>
       </div>
 
       <div className="rounded-xl border border-paper-border dark:border-graphite-border overflow-hidden">
-        <div className="grid grid-cols-4 gap-3 px-4 py-2.5 border-b border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface">
+        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 sm:gap-3 px-2.5 sm:px-3.5 py-2.5 border-b border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface">
           <div className="ct-skeleton-block h-3 w-10 rounded" />
-          <div className="ct-skeleton-block h-3 w-24 rounded" />
-          <div className="ct-skeleton-block h-3 w-12 rounded" />
+          <div className="ct-skeleton-block h-3 w-20 rounded" />
+          <div className="hidden sm:block ct-skeleton-block h-3 w-12 rounded ml-auto" />
           <div className="ct-skeleton-block h-3 w-14 rounded ml-auto" />
         </div>
         <div className="divide-y divide-paper-border dark:divide-graphite-border">
           {Array.from({ length: rows }).map((_, idx) => (
-            <div key={idx} className="grid grid-cols-4 gap-3 px-4 py-3 items-center">
+            <div key={idx} className="grid grid-cols-3 sm:grid-cols-4 gap-2 sm:gap-3 px-2.5 sm:px-3.5 py-2.5 items-center">
               <div className="ct-skeleton-block h-4 w-7 rounded" />
-              <div className="ct-skeleton-block h-4 w-28 rounded" />
-              <div className="ct-skeleton-block h-4 w-8 rounded" />
+              <div className="ct-skeleton-block h-4 w-24 sm:w-28 rounded" />
+              <div className="hidden sm:block ct-skeleton-block h-4 w-8 rounded ml-auto" />
               <div className="ct-skeleton-block h-4 w-16 rounded ml-auto" />
             </div>
           ))}

@@ -275,17 +275,12 @@ describe('GameWordSprintPage interactive flows', () => {
     });
     expect(screen.getByTestId('word-share-btn')).toHaveTextContent('Share Grid');
 
-    // Switch to Endless Chill mode and click New Word button
+    // Switch to Endless Chill mode and click New Word button inside fullscreen header
     fireEvent.click(screen.getByTestId('word-play-endless-cta'));
     expect(screen.getByTestId('word-mode-endless')).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('word-new-endless-btn')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('word-new-endless-btn'));
     expect(screen.getByTestId('word-mode-endless')).toHaveAttribute('aria-selected', 'true');
-
-    // Cross-game link emits tracking
-    const snakeLink = document.querySelector('a[href="/games/snake-zen/"]');
-    fireEvent.click(snakeLink);
-    expect(usageSpy).toHaveBeenCalledWith('cross_game_clicked', expect.objectContaining({ to_game: 'snake-zen' }));
 
     // HowToPlayCard renders goal/controls/tips and toggles persistence
     const htpToggle = screen.getByTestId('how-to-play-toggle-word-sprint');
@@ -382,7 +377,8 @@ describe('GameWordSprintPage interactive flows', () => {
     const board = screen.getByTestId('word-sprint-board');
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
     expect(keyboard).toHaveClass('sb-play-surface', 'px-0.5');
-    expect(screen.getByTestId('word-hint-btn')).toHaveTextContent('Hint');
+    expect(screen.queryByTestId('word-fullscreen-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('word-hint-btn')).not.toBeInTheDocument();
 
     // Inline mode blocks QWERTY taps/typing until full screen is opened
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
@@ -390,14 +386,17 @@ describe('GameWordSprintPage interactive flows', () => {
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('word-tile-0-0')).toHaveTextContent('');
 
-    // Opening Full Screen unlocks clean header (no Hint/New clutter), compact 375x667 sizing & Music toggle
+    // Opening Full Screen renders Hint & New Word inside arena-fullscreen-header with Tries metric & Music toggle
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
     fireEvent.click(screen.getByTestId('word-key-Z'));
     expect(board).toHaveClass('max-w-[min(92vw,48dvh)]');
     expect(screen.getByTestId('word-tile-0-0')).toHaveTextContent('Z');
-    expect(screen.queryByTestId('word-arena-hint-btn')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('word-arena-new-btn')).not.toBeInTheDocument();
+    const fsHeader = screen.getByTestId('arena-fullscreen-header');
+    expect(fsHeader).toHaveTextContent('Tries');
+    expect(fsHeader).toContainElement(screen.getByTestId('word-hint-btn'));
+    expect(fsHeader).toContainElement(screen.getByTestId('word-new-endless-btn'));
+    expect(screen.getByTestId('word-hint-btn')).toHaveTextContent('Hint');
     expect(screen.getByTestId('arena-hud-end-btn')).toBeInTheDocument();
 
     const musicBtn = screen.getByTestId('arena-music-btn');

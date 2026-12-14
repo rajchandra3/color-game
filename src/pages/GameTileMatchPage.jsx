@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Anchor,
+  ArrowRight,
   Compass,
   Droplets,
   Eye,
@@ -9,7 +10,6 @@ import {
   Gem,
   Grid2x2,
   Leaf,
-  Maximize2,
   Moon,
   Music,
   RotateCcw,
@@ -34,7 +34,6 @@ import {
   trackEvent,
   trackGameCompleted,
   trackGameStarted,
-  trackUsageAction,
 } from '../services/analytics.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import {
@@ -62,17 +61,6 @@ const ICON_COMPONENTS = {
   Music,
   Sparkles,
 };
-
-const CROSS_GAMES = [
-  { id: 'hub', label: 'All Games', href: '/' },
-  { id: 'color-tile', label: 'Color Tile 3D', href: '/color-tile/' },
-  { id: '2048', label: '2048 Chill', href: '/games/2048/' },
-  { id: 'block-fit', label: 'Block Fit', href: '/games/block-fit/' },
-  { id: 'word-sprint', label: 'Word Sprint', href: '/games/word-sprint/' },
-  { id: 'memory-pulse', label: 'Memory Pulse', href: '/games/memory-pulse/' },
-  { id: 'reaction-tap', label: 'Reaction Tap', href: '/games/reaction-tap/' },
-  { id: 'snake-zen', label: 'Snake Zen', href: '/games/snake-zen/' },
-];
 
 function formatDuration(totalSec) {
   const s = Math.max(0, Math.floor(Number(totalSec) || 0));
@@ -109,6 +97,8 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
   const [elapsedSec, setElapsedSec] = useState(0);
   const [won, setWon] = useState(false);
   const [finalScore, setFinalScore] = useState(0);
+  const [roundNumber, setRoundNumber] = useState(1);
+  const [cumulativeScore, setCumulativeScore] = useState(0);
   const [stars, setStars] = useState(3);
   const [isNewBest, setIsNewBest] = useState(false);
   const [burstTick, setBurstTick] = useState(0);
@@ -186,13 +176,17 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
     if (nextMode === mode && !won) return;
     playClickSound();
     resetExitPreference();
+    setRoundNumber(1);
+    setCumulativeScore(0);
     startNewBoard(nextMode);
   };
 
   const handleRestart = () => {
     playClickSound();
-    const wasActive = hasStarted || won;
+    const wasActive = hasStarted || won || roundNumber > 1;
     resetExitPreference();
+    setRoundNumber(1);
+    setCumulativeScore(0);
     startNewBoard(mode);
     setHasStarted(true);
     setIsPaused(false);
@@ -200,6 +194,17 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
     if (wasActive) {
       trackGameStarted({ gameId: 'tile-match', mode, restart: true });
     }
+  };
+
+  const handleNextBoard = () => {
+    playClickSound();
+    resetExitPreference();
+    setRoundNumber((prev) => prev + 1);
+    startNewBoard(mode);
+    setHasStarted(true);
+    setIsPaused(false);
+    enterFullscreen();
+    trackGameStarted({ gameId: 'tile-match', mode, restart: false });
   };
 
   const handleStartFullscreen = () => {
@@ -229,6 +234,8 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
   const handleEndGame = () => {
     playClickSound();
     resetExitPreference();
+    setRoundNumber(1);
+    setCumulativeScore(0);
     startNewBoard(mode);
     exitFullscreen();
   };
@@ -293,29 +300,31 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
             elapsedSec,
             mode,
           });
+          const nextCumulative = cumulativeScore + score;
           const earnedStars = computeStarRating(nextMoves, modeConfig.pairs);
           setWon(true);
           setFinalScore(score);
+          setCumulativeScore(nextCumulative);
           setStars(earnedStars);
           setBurstTick((t) => t + 1);
           playWinSound(nextComboMax);
 
           const res = recordGameResult({
             gameId: 'tile-match',
-            score,
-            label: `${score} pts`,
+            score: nextCumulative,
+            label: `${nextCumulative} pts`,
             xpEarned: 15,
           });
           const newBest = Boolean(res?.isNewBest);
           setIsNewBest(newBest);
-          setBestScore(res?.profile?.bestScores?.['tile-match']?.score || score);
+          setBestScore(res?.profile?.bestScores?.['tile-match']?.score || nextCumulative);
 
           unlockActionAds({ trigger: 'tile_match_won' });
           requestInterRunBreak();
           trackGameCompleted({
             gameId: 'tile-match',
             mode,
-            score,
+            score: nextCumulative,
             durationSec: elapsedSec,
             moves: nextMoves,
             won: true,
@@ -323,6 +332,8 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
             extra: {
               stars: earnedStars,
               combo_max: nextComboMax,
+              round: roundNumber,
+              board_score: score,
             },
           });
         }
@@ -366,7 +377,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
       contentGroup="study_break_tile_match"
       gameId="tile-match"
       auth={auth}
-      localSessionStats={{ score: won ? finalScore : bestScore, streak: combo }}
+      localSessionStats={{ score: cumulativeScore || bestScore, streak: combo }}
       showVaultRail={false}
     >
       <div className="space-y-4">
@@ -407,6 +418,13 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                   </button>
                 );
               })}
+
+              <div
+                data-testid="tile-match-round"
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-paper-ink dark:text-graphite-ink"
+              >
+                <span>Round {roundNumber}</span>
+              </div>
 
               <div
                 data-testid="tile-match-best"
@@ -473,7 +491,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
             overlayControls={isFullscreen}
             musicMood="chill"
             musicPlaying={isFullscreen && !isPaused && !won}
-            title="Tile Match"
+            title={roundNumber > 1 ? `Tile Match · Round ${roundNumber}` : 'Tile Match'}
             metrics={[
               { label: 'Moves', value: moves },
               { label: 'Pairs', value: `${matchedPairs}/${modeConfig.pairs}` },
@@ -504,49 +522,10 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                     className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full md:rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:bg-paper-surface md:dark:bg-graphite-surface md:backdrop-blur-none md:shadow-none px-3.5 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>New Board</span>
+                    <span>Restart</span>
                   </button>
                 </div>
-              ) : (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-paper-border dark:border-graphite-border">
-                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                    <button
-                      type="button"
-                      data-testid="tile-match-peek-btn"
-                      onClick={handlePeek}
-                      disabled={won || peekActive || peekUsed}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed hover:bg-amber-500/15 transition-colors"
-                    >
-                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{peekActive ? 'Peeking…' : peekUsed ? 'Peek Used' : '2s Peek (Reward)'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      data-testid="tile-match-fullscreen-btn"
-                      onClick={handleResumeFullscreen}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
-                    >
-                      <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Full screen</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      data-testid="tile-match-restart-btn"
-                      onClick={handleRestart}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>New Board</span>
-                    </button>
-                  </div>
-
-                  <span className="text-xs text-paper-muted dark:text-graphite-muted">
-                    Match pairs back-to-back to stack your combo multiplier
-                  </span>
-                </div>
-              )
+              ) : null
             }
           >
             <div
@@ -666,7 +645,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2">
                         <span className="font-display text-base sm:text-lg font-medium text-emerald-700 dark:text-emerald-300">
-                          Board cleared
+                          Round {roundNumber} cleared
                         </span>
                         {isNewBest && (
                           <span
@@ -678,7 +657,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                         )}
                       </div>
                       <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                        {finalScore} pts · {moves} moves · {formatDuration(elapsedSec)} · {comboMax}x max combo · +15 XP
+                        +{finalScore} pts · Total {cumulativeScore} pts · {moves} moves · {formatDuration(elapsedSec)} · {comboMax}x max combo · +15 XP
                       </p>
                     </div>
 
@@ -704,9 +683,18 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
+                      data-testid="tile-match-next-board-btn"
+                      onClick={handleNextBoard}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 transition-colors"
+                    >
+                      <span>Next Board</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
                       data-testid="tile-match-play-again-btn"
                       onClick={handleRestart}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 transition-colors"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-4 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
                     >
                       <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Play Again</span>
@@ -734,30 +722,6 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
             'Solving the board in fewer moves earns up to three stars.',
           ]}
         />
-
-        {/* Cross-game chill strip */}
-        <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-semibold text-paper-muted dark:text-graphite-muted">
-            Switch game:
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            {CROSS_GAMES.map((item) => (
-              <a
-                key={item.id}
-                href={item.href}
-                onClick={() =>
-                  trackUsageAction('cross_game_clicked', {
-                    from_game: 'tile_match',
-                    to_game: item.id,
-                  })
-                }
-                className="rounded-lg border border-paper-border dark:border-graphite-border px-2.5 py-1 font-semibold hover:border-paper-ink/40"
-              >
-                {item.label}
-              </a>
-            ))}
-          </div>
-        </div>
       </div>
 
       <RewardedVideoModal

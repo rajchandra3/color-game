@@ -95,13 +95,14 @@ describe('GameMemoryPulsePage interactive flows', () => {
     const winSpy = vi.spyOn(sound, 'playWinSound').mockReturnValue(true);
     const recordSpy = vi.spyOn(profileSvc, 'recordGameResult');
     const trackStartSpy = vi.spyOn(analytics, 'trackGameStarted');
-    const trackUsageSpy = vi.spyOn(analytics, 'trackUsageAction');
 
     await act(async () => {
       render(<GameMemoryPulsePage />);
     });
 
-    // Inline preview pad is locked until full screen is opened
+    // Inline preview pad is locked until full screen is opened; obsolete outside buttons removed
+    expect(screen.queryByTestId('memory-fullscreen-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('pulse-start-btn')).not.toBeInTheDocument();
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('pulse-pad-0'));
     expect(noteSpy).not.toHaveBeenCalled();
@@ -110,8 +111,8 @@ describe('GameMemoryPulsePage interactive flows', () => {
     fireEvent.click(screen.getByTestId('pulse-mode-speed'));
     expect(screen.getByTestId('pulse-status-text')).toHaveTextContent('1.5x score');
 
-    // Start run auto-enters fullscreen arena
-    fireEvent.click(screen.getByTestId('pulse-start-btn'));
+    // Play CTA auto-enters fullscreen arena and starts sequence
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('pulse-level-badge')).toHaveTextContent('1');
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
 
@@ -151,7 +152,7 @@ describe('GameMemoryPulsePage interactive flows', () => {
     });
     expect(screen.getByTestId('pulse-status-text')).toHaveTextContent('Your turn');
     expect(screen.getByTestId('memory-turn-pill')).toHaveTextContent('Your turn · 0 / 1');
-    expect(screen.getByTestId('pulse-peek-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('arena-fullscreen-header')).toContainElement(screen.getByTestId('pulse-peek-btn'));
 
     // Tap pad 2 via keyboard '3' -> completes Level 1, shows LEVEL UP! +150 & syncs mid-run best
     fireEvent.keyDown(window, { key: '3' });
@@ -205,15 +206,6 @@ describe('GameMemoryPulsePage interactive flows', () => {
     expect(screen.getByTestId('pulse-score-badge')).toHaveTextContent('300');
     expect(screen.getByTestId('celebration-burst')).toBeInTheDocument();
 
-    // Cross-game link tracks usage action
-    const wordLink = screen.getByRole('link', { name: 'Word Sprint' });
-    wordLink.addEventListener('click', (e) => e.preventDefault());
-    fireEvent.click(wordLink);
-    expect(trackUsageSpy).toHaveBeenCalledWith('cross_game_clicked', {
-      from_game: 'memory_pulse',
-      to_game: 'word-sprint',
-    });
-
     // Switch back to Zen mode resets run cleanly and unlocks idle free pad preview while fullscreen
     fireEvent.click(screen.getByTestId('pulse-mode-zen'));
     expect(screen.getByTestId('pulse-level-badge')).toHaveTextContent('0');
@@ -245,7 +237,7 @@ describe('GameMemoryPulsePage interactive flows', () => {
     await act(async () => {
       render(<GameMemoryPulsePage />);
     });
-    fireEvent.click(screen.getByTestId('pulse-start-btn'));
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
 
     // Zen playback: 260 + 580 + 120 = 960ms
     await act(async () => {
@@ -315,8 +307,8 @@ describe('GameMemoryPulsePage interactive flows', () => {
       })
     );
 
-    // Play Again restarts cleanly
-    fireEvent.click(screen.getByTestId('pulse-start-btn'));
+    // Play Again inside fullscreen game-over restarts cleanly
+    fireEvent.click(screen.getByTestId('pulse-play-again-btn'));
     expect(screen.getByTestId('pulse-level-badge')).toHaveTextContent('1');
   });
 });

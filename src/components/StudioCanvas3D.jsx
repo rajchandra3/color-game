@@ -140,7 +140,7 @@ export function StudioCanvas3D({
   return (
     <div
       className={`${
-        focusMode ? 'relative flex flex-1 flex-col justify-between min-h-full sm:gap-3' : 'space-y-3'
+        focusMode ? 'relative flex flex-1 flex-col justify-between min-h-full sm:min-h-0 sm:justify-start sm:gap-3' : 'space-y-3'
       } ${stageOutcomeClass}`}
       data-testid="studio-3d-stage"
       data-outcome={effectiveOutcome}
@@ -208,7 +208,7 @@ export function StudioCanvas3D({
         ref={containerRef}
         className={
           focusMode
-            ? 'absolute inset-0 z-0 w-full h-full rounded-none border-0 overflow-hidden bg-[#f7f7f7] dark:bg-[#161616] sm:static sm:flex-1 sm:min-h-[280px] sm:max-h-[440px] sm:rounded-2xl sm:border sm:border-paper-border sm:dark:border-graphite-border'
+            ? 'absolute inset-0 z-0 w-full h-full rounded-none border-0 overflow-hidden bg-[#f7f7f7] dark:bg-[#161616] sm:static sm:flex-none sm:h-[clamp(240px,38dvh,360px)] sm:rounded-2xl sm:border sm:border-paper-border sm:dark:border-graphite-border'
             : 'relative w-full rounded-2xl border border-paper-border dark:border-graphite-border overflow-hidden bg-[#f7f7f7] dark:bg-[#161616] h-[220px] sm:h-[310px]'
         }
       />
@@ -217,7 +217,7 @@ export function StudioCanvas3D({
       <div
         data-testid="studio-tile-strip"
         className={`grid ${tileGridCols} gap-2 ${
-          focusMode ? 'relative z-10 mt-auto px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:p-0' : ''
+          focusMode ? 'relative z-10 mt-auto sm:mt-0 px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:p-0' : ''
         }`.trim()}
         role="group"
         aria-label="Color tile choices"

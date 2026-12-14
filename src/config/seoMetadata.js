@@ -25,7 +25,7 @@ export const HUB_FAQS = Object.freeze([
   Object.freeze({
     question: 'Do I need an account to play or save scores?',
     answer:
-      'No. All eleven games run immediately in your browser and save best scores, daily streaks, and XP locally. Signing in is optional and only used to post verified Color Tile scores to the global rankings.',
+      'No. All eleven games run immediately in your browser and save best scores, daily streaks, and XP locally. Signing in is optional and only used to post scores and view your live rank on each game leaderboard.',
   }),
   Object.freeze({
     question: 'Do Gaming Hub games work on mobile phones and offline?',
@@ -58,7 +58,7 @@ export const HOW_TO_PLAY_FAQS = Object.freeze([
   Object.freeze({
     question: 'Where are my scores and streaks stored?',
     answer:
-      'Your Break XP, daily streak, and best scores across all eleven games are stored locally in browser storage with no sign-in needed. Optional sign-in syncs verified Color Tile scores to the leaderboard.',
+      'Your Break XP, daily streak, and best scores across all eleven games are stored locally in browser storage with no sign-in needed. Optional sign-in syncs your scores and shows your position on each per-game leaderboard.',
   }),
 ]);
 
@@ -373,7 +373,7 @@ export const ROUTE_SEO = Object.freeze({
     ogAlt: 'Blitz 60s on Gaming Hub — fast one-minute RGB color sprint',
     h1: 'Blitz 60s — One-Minute RGB Color Sprint',
     leadAnswer:
-      'Race a 60-second clock in Blitz mode: match as many Red, Green, and Blue target swatches as possible before time expires to climb the global Blitz leaderboard.',
+      'Race a 60-second clock in Blitz mode: match as many Red, Green, and Blue target swatches as possible before time expires to climb the Color Tile Blitz leaderboard.',
     changefreq: 'weekly',
     priority: '0.85',
     breadcrumbs: [
@@ -568,23 +568,6 @@ export const ROUTE_SEO = Object.freeze({
         { name: 'Tap on green', text: 'Press Space or tap immediately when the signal turns green to record your millisecond reaction speed.' },
       ],
     },
-  }),
-  'leaderboard/index.html': Object.freeze({
-    path: '/leaderboard/',
-    title: 'Global Rankings — Gaming Hub Scores & Leaderboards',
-    description:
-      'View your personal best scores across all eleven Gaming Hub games plus verified top 25 Color Tile rankings across All-Time, Daily 5, and Blitz 60s modes.',
-    ogAlt: 'Gaming Hub Rankings — personal best scores and top 25 verified Color Tile players',
-    h1: 'Gaming Hub Rankings — Personal Bests & Leaderboards',
-    leadAnswer:
-      'Browse your personal best scores across all eleven Gaming Hub games plus the top 25 verified Color Tile players across All-Time Classic, Daily 5 Challenge, and 60-second Blitz.',
-    changefreq: 'daily',
-    priority: '0.7',
-    breadcrumbs: [
-      { name: 'Gaming Hub', url: `${SITE_ORIGIN}/` },
-      { name: 'Rankings', url: `${SITE_ORIGIN}/leaderboard/` },
-    ],
-    kind: 'leaderboard',
   }),
   'how-to-play/index.html': Object.freeze({
     path: '/how-to-play/',
@@ -881,8 +864,7 @@ export function buildStaticFallbackHtml(routeKey) {
     ).join('');
     detailHtml = `<h2>Guide to all eleven games</h2><ul>${guideHtml}</ul><h2>Quick answers</h2><dl>${faqsHtml}</dl>`;
   } else {
-    detailHtml =
-      '<p>View verified top 25 Color Tile scores across Classic, Daily 5, and Blitz 60s modes. <a href="/color-tile/">Play Color Tile</a> or <a href="/daily/">try today’s Daily 5</a>.</p>';
+    detailHtml = '';
   }
 
   return `<main class="gh-static-fallback" style="color:#1F2421;background:#FBF9F5;font-family:system-ui,-apple-system,sans-serif;max-width:760px;margin:2rem auto;padding:1.5rem;border:1px solid #E4DDD0;border-radius:16px;line-height:1.6">` +
@@ -891,7 +873,7 @@ export function buildStaticFallbackHtml(routeKey) {
     `<p>${escapeHtml(entry.leadAnswer)}</p>` +
     detailHtml +
     `<nav aria-label="Gaming Hub directory" style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #E4DDD0;font-size:0.9rem">` +
-    `<a href="/">All games</a> · ${navLinks} · <a href="/daily/">Daily 5</a> · <a href="/blitz/">Blitz 60s</a> · <a href="/how-to-play/">How to Play</a> · <a href="/leaderboard/">Rankings</a>` +
+    `<a href="/">All games</a> · ${navLinks} · <a href="/daily/">Daily 5</a> · <a href="/blitz/">Blitz 60s</a> · <a href="/how-to-play/">How to Play</a>` +
     `</nav>` +
     `</main>`;
 }
@@ -910,7 +892,7 @@ export function buildLlmsTxt() {
     '- URL: https://games.rajchandra.me/',
     '- Legacy domain redirect: https://color-tile.rajchandra.me/ permanently redirects (301) to https://games.rajchandra.me/',
     '- Price: Free with zero subscriptions or paywalls',
-    '- Account requirement: None required; scores, streaks, and XP persist locally (optional Google sign-in syncs global Color Tile rankings)',
+    '- Account requirement: None required; scores, streaks, and XP persist locally (optional Google sign-in syncs scores and ranks on per-game leaderboards)',
     '- Offline support: Progressive Web App (PWA) with touch and keyboard controls across all eleven games',
     '',
     '## Games',
@@ -920,7 +902,6 @@ export function buildLlmsTxt() {
     `- [Daily 5 Color Challenge](${SITE_ORIGIN}/daily/): Five deterministic UTC daily RGB color puzzles with shareable summary card`,
     `- [Blitz 60s Color Sprint](${SITE_ORIGIN}/blitz/): One-minute speed matching sprint on the neutral RGB studio stage`,
     `- [How to Play & 3D RGB Lab](${SITE_ORIGIN}/how-to-play/): Complete guide to all eleven games plus interactive Red, Green, and Blue additive light mixer`,
-    `- [Global Rankings](${SITE_ORIGIN}/leaderboard/): Personal best scores across all eleven games plus top 25 verified Color Tile players`,
     '',
     '## Extended Documentation',
     `- [Full Rules, Controls & FAQ Reference](${SITE_ORIGIN}/llms-full.txt): Complete rules, controls, scoring, RGB formulas, and frequently asked questions`,

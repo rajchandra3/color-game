@@ -17,6 +17,7 @@ import {
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
+import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
@@ -961,6 +962,8 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
             </div>
           </GamePlayArena>
         </section>
+
+        <GameLeaderboard gameId="cube-runner-3d" gameName="Cube Runner 3D" auth={auth} localBest={bestScore} />
 
         <HowToPlayCard
           storageKey="cube-runner-3d"

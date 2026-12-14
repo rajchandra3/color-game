@@ -27,7 +27,7 @@ describe('LumiMascot, onboarding service & OnboardingGuide', () => {
     expect(shouldAutoShowOnboarding({ routeKey: 'classic', search: '' })).toBe(true);
     expect(shouldAutoShowOnboarding({ routeKey: 'daily', search: '' })).toBe(true);
     expect(shouldAutoShowOnboarding({ routeKey: 'blitz', search: '' })).toBe(true);
-    expect(shouldAutoShowOnboarding({ routeKey: 'leaderboard', search: '' })).toBe(false);
+    expect(shouldAutoShowOnboarding({ routeKey: 'hub', search: '' })).toBe(false);
     expect(shouldAutoShowOnboarding({ routeKey: 'how-to-play', search: '' })).toBe(false);
     expect(shouldAutoShowOnboarding({ routeKey: 'classic', search: '?focus=1' })).toBe(false);
 

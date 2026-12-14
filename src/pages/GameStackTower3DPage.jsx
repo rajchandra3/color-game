@@ -3,6 +3,7 @@ import { Layers, Leaf, Maximize2, Play, RotateCcw, Target, Trophy } from 'lucide
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
+import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
@@ -728,6 +729,8 @@ export function GameStackTower3DPage({
             </span>
           </div>
         </section>
+
+        <GameLeaderboard gameId="stack-tower-3d" gameName="Stack Tower 3D" auth={auth} localBest={bestScore} />
 
         <HowToPlayCard
           storageKey="stack-tower-3d"

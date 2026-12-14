@@ -39,7 +39,6 @@ import { StudioDrawer } from './StudioDrawer.jsx';
 const PRIMARY_NAV_ITEMS = [
   { href: '/', key: 'hub', label: 'Games' },
   { href: '/?category=3d', key: 'hub-3d', label: '3D' },
-  { href: '/leaderboard/', key: 'leaderboard', label: 'Rankings' },
   { href: '/how-to-play/', key: 'how-to-play', label: 'How to Play' },
 ];
 
@@ -452,7 +451,7 @@ export function AppShell({
           <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
             <span>games.rajchandra.me</span>
             <a href="/llms.txt" className="hover:underline">llms.txt</a>
-            <span>v5.8.2</span>
+            <span>v5.9.0</span>
           </div>
         </div>
       </footer>

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  GAMING_HUB_RUN_COMPLETED_EVENT,
   STUDY_BREAK_PROFILE_EVENT,
   STUDY_BREAK_PROFILE_KEY,
   getIstDateKey,
@@ -129,9 +130,11 @@ describe('studyBreakProfile service', () => {
       score: 120,
       label: '120 pts',
     });
-    expect(dispatched).toHaveLength(1);
+    expect(dispatched).toHaveLength(2);
     expect(dispatched[0].type).toBe(STUDY_BREAK_PROFILE_EVENT);
     expect(dispatched[0].detail.xp).toBe(15);
+    expect(dispatched[1].type).toBe(GAMING_HUB_RUN_COMPLETED_EVENT);
+    expect(dispatched[1].detail).toMatchObject({ gameId: 'color-tile', score: 120, label: '120 pts' });
 
     // Session 2 (Same IST Day, lower score -> not new best)
     const r2 = recordGameResult(

@@ -64,40 +64,44 @@ export function StudioStageSkeleton({ tileCount = 4 }) {
   );
 }
 
-export function LeaderboardSkeleton({ rows = 8 }) {
+export function GameLeaderboardSkeleton({ rows = 5 }) {
   return (
     <div
-      data-testid="leaderboard-skeleton"
+      data-testid="game-leaderboard-skeleton"
       aria-busy="true"
-      aria-label="Loading leaderboard rankings"
-      className="space-y-4"
+      aria-label="Loading game leaderboard"
+      className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-5 space-y-4"
     >
-      {/* Caller highlight banner placeholder */}
-      <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1.5">
-          <div className="ct-skeleton-block h-3 w-24 rounded" />
-          <div className="ct-skeleton-block h-5 w-48 rounded" />
+          <div className="ct-skeleton-block h-4 w-44 rounded" />
+          <div className="ct-skeleton-block h-3 w-32 rounded" />
         </div>
-        <div className="ct-skeleton-block h-8 w-24 rounded-lg" />
+        <div className="ct-skeleton-block h-10 w-36 rounded-xl" />
       </div>
 
-      {/* Table rows placeholder */}
-      <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card overflow-hidden">
-        <div className="grid grid-cols-5 gap-3 px-4 py-3 border-b border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface">
+      <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-3 flex items-center justify-between">
+        <div className="space-y-1.5">
+          <div className="ct-skeleton-block h-3 w-24 rounded" />
+          <div className="ct-skeleton-block h-4 w-48 rounded" />
+        </div>
+        <div className="ct-skeleton-block h-7 w-20 rounded-lg" />
+      </div>
+
+      <div className="rounded-xl border border-paper-border dark:border-graphite-border overflow-hidden">
+        <div className="grid grid-cols-4 gap-3 px-4 py-2.5 border-b border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface">
           <div className="ct-skeleton-block h-3 w-10 rounded" />
           <div className="ct-skeleton-block h-3 w-24 rounded" />
-          <div className="ct-skeleton-block h-3 w-14 rounded" />
-          <div className="ct-skeleton-block h-3 w-14 rounded" />
-          <div className="ct-skeleton-block h-3 w-16 rounded ml-auto" />
+          <div className="ct-skeleton-block h-3 w-12 rounded" />
+          <div className="ct-skeleton-block h-3 w-14 rounded ml-auto" />
         </div>
         <div className="divide-y divide-paper-border dark:divide-graphite-border">
           {Array.from({ length: rows }).map((_, idx) => (
-            <div key={idx} className="grid grid-cols-5 gap-3 px-4 py-3.5 items-center">
+            <div key={idx} className="grid grid-cols-4 gap-3 px-4 py-3 items-center">
               <div className="ct-skeleton-block h-4 w-7 rounded" />
               <div className="ct-skeleton-block h-4 w-28 rounded" />
-              <div className="ct-skeleton-block h-4 w-10 rounded" />
-              <div className="ct-skeleton-block h-4 w-12 rounded" />
-              <div className="ct-skeleton-block h-4 w-14 rounded ml-auto" />
+              <div className="ct-skeleton-block h-4 w-8 rounded" />
+              <div className="ct-skeleton-block h-4 w-16 rounded ml-auto" />
             </div>
           ))}
         </div>

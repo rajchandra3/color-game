@@ -2,6 +2,7 @@ import { trackLevelUp } from './analytics.js';
 
 export const STUDY_BREAK_PROFILE_KEY = 'study_break_profile_v1';
 export const STUDY_BREAK_PROFILE_EVENT = 'sb-profile-change';
+export const GAMING_HUB_RUN_COMPLETED_EVENT = 'gaming-hub:run-completed';
 export const XP_PER_LEVEL = 150;
 
 const DEFAULT_PROFILE = Object.freeze({
@@ -88,6 +89,7 @@ export function readStudyBreakProfile(win = typeof window !== 'undefined' ? wind
 export function recordGameResult(
   {
     gameId,
+    leaderboardGameId,
     score,
     label,
     xpEarned = 15,
@@ -181,6 +183,27 @@ export function recordGameResult(
   const CustomEvt = win?.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
   if (win && typeof win.dispatchEvent === 'function' && typeof CustomEvt === 'function') {
     win.dispatchEvent(new CustomEvt(STUDY_BREAK_PROFILE_EVENT, { detail: profile }));
+    if (shouldIncrement && hasValidGameId) {
+      const targetLbId =
+        typeof leaderboardGameId === 'string' && leaderboardGameId.trim()
+          ? leaderboardGameId.trim()
+          : gameId.trim();
+      win.dispatchEvent(
+        new CustomEvt(GAMING_HUB_RUN_COMPLETED_EVENT, {
+          detail: {
+            gameId: targetLbId,
+            score: numericScore,
+            label:
+              typeof label === 'string' && label.trim()
+                ? label.trim()
+                : Number.isFinite(numericScore)
+                  ? String(numericScore)
+                  : '',
+            lowerIsBetter: Boolean(lowerIsBetter),
+          },
+        })
+      );
+    }
   }
 
   const leveledUp = nextLevel > previousLevel;

@@ -1,0 +1,279 @@
+import React from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import { resetApiRefreshStateForTest } from '../services/api.js';
+import {
+  GAMING_HUB_RUN_COMPLETED_EVENT,
+  recordGameResult,
+  resetStudyBreakProfileForTest,
+} from '../services/studyBreakProfile.js';
+
+function jsonResponse(status, body) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => JSON.stringify(body),
+  };
+}
+
+beforeEach(() => {
+  window.localStorage?.clear?.();
+  resetStudyBreakProfileForTest();
+  resetApiRefreshStateForTest();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('GameLeaderboard component', () => {
+  it('shows skeleton while loading, renders guest CTA with local best, and handles retry on offline error', async () => {
+    let failFirst = true;
+    const fetchMock = vi.fn().mockImplementation(async () => {
+      if (failFirst) {
+        failFirst = false;
+        throw new Error('offline');
+      }
+      return jsonResponse(200, {
+        error: false,
+        data: {
+          gameId: 'snake-zen',
+          gameName: 'Snake Zen',
+          unit: 'pts',
+          lowerIsBetter: false,
+          totalPlayers: 0,
+          entries: [],
+          currentUserRank: null,
+          currentUserEntry: null,
+        },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const signIn = vi.fn();
+
+    render(
+      <GameLeaderboard
+        gameId="snake-zen"
+        gameName="Snake Zen"
+        auth={{ isAuthenticated: false, signIn }}
+        localBest={140}
+      />
+    );
+
+    expect(screen.getByTestId('game-leaderboard-skeleton')).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('game-leaderboard-error')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('game-leaderboard-user-position')).toHaveTextContent(
+      'Local best 140 pts — sign in to see your rank'
+    );
+
+    fireEvent.click(screen.getByTestId('game-leaderboard-signin-btn'));
+    expect(signIn).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('game-leaderboard-retry-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('game-leaderboard-empty')).toBeInTheDocument();
+    });
+  });
+
+  it('auto-syncs valid existing local best when signed in and unranked, then shows live rank', async () => {
+    recordGameResult({
+      gameId: 'snake-zen',
+      score: 210,
+      label: '210 pts',
+      incrementSession: false,
+    });
+
+    let submitted = false;
+    const fetchMock = vi.fn().mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/leaderboards/snake-zen/score') && init?.method === 'POST') {
+        submitted = true;
+        return jsonResponse(200, {
+          error: false,
+          data: { gameId: 'snake-zen', updated: true, isNewBest: true, bestScore: 210, rank: 1, totalPlayers: 1 },
+        });
+      }
+      if (!submitted) {
+        return jsonResponse(200, {
+          error: false,
+          data: {
+            gameId: 'snake-zen',
+            gameName: 'Snake Zen',
+            unit: 'pts',
+            lowerIsBetter: false,
+            totalPlayers: 0,
+            entries: [],
+            currentUserRank: null,
+            currentUserEntry: null,
+          },
+        });
+      }
+      return jsonResponse(200, {
+        error: false,
+        data: {
+          gameId: 'snake-zen',
+          gameName: 'Snake Zen',
+          unit: 'pts',
+          lowerIsBetter: false,
+          totalPlayers: 1,
+          currentUserRank: 1,
+          currentUserEntry: {
+            rank: 1,
+            displayName: 'Raj',
+            score: 210,
+            label: '210 pts',
+            gamesPlayed: 1,
+            isCurrentUser: true,
+          },
+          entries: [
+            {
+              rank: 1,
+              displayName: 'Raj',
+              score: 210,
+              label: '210 pts',
+              gamesPlayed: 1,
+              isCurrentUser: true,
+            },
+          ],
+        },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <GameLeaderboard
+        gameId="snake-zen"
+        gameName="Snake Zen"
+        auth={{ isAuthenticated: true }}
+        localBest={210}
+      />
+    );
+
+    await waitFor(() => {
+      expect(submitted).toBe(true);
+      expect(screen.getByTestId('game-leaderboard-user-position')).toHaveTextContent('#1 of 1');
+      expect(screen.getByTestId('game-leaderboard-current-row')).toHaveTextContent('Raj');
+    });
+  });
+
+  it('renders pinned outside-top-25 user row and supports lowerIsBetter caption', async () => {
+    const entries = Array.from({ length: 25 }, (_, i) => ({
+      rank: i + 1,
+      displayName: `Player ${i + 1}`,
+      score: 180 + i * 5,
+      label: `${180 + i * 5} ms`,
+      gamesPlayed: 3,
+      isCurrentUser: false,
+    }));
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse(200, {
+          error: false,
+          data: {
+            gameId: 'reaction-tap',
+            gameName: 'Reaction Tap',
+            unit: 'ms',
+            lowerIsBetter: true,
+            totalPlayers: 32,
+            currentUserRank: 28,
+            currentUserEntry: {
+              rank: 28,
+              displayName: 'Raj',
+              score: 340,
+              label: '340 ms',
+              gamesPlayed: 4,
+              isCurrentUser: true,
+            },
+            entries,
+          },
+        })
+      )
+    );
+
+    render(
+      <GameLeaderboard
+        gameId="reaction-tap"
+        gameName="Reaction Tap"
+        auth={{ isAuthenticated: true }}
+        localBest={340}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Fastest reaction time wins · Top 25 players')).toBeInTheDocument();
+      expect(screen.getByTestId('game-leaderboard-user-position')).toHaveTextContent('#28 of 32');
+      expect(screen.getByTestId('game-leaderboard-pinned-user-row')).toHaveTextContent('#28');
+      expect(screen.getByTestId('game-leaderboard-pinned-user-row')).toHaveTextContent('340 ms');
+    });
+  });
+
+  it('submits client-scored run on gaming-hub:run-completed event and refreshes server-authoritative board after delay', async () => {
+    const calls = [];
+    const fetchMock = vi.fn().mockImplementation(async (url, init) => {
+      calls.push({ url: String(url), method: init?.method || 'GET', body: init?.body || null });
+      return jsonResponse(200, {
+        error: false,
+        data: {
+          gameId: String(url).includes('2048') ? '2048' : 'color-tile-daily',
+          gameName: String(url).includes('2048') ? '2048 Chill' : 'Daily 5 Color Challenge',
+          unit: 'pts',
+          lowerIsBetter: false,
+          date: String(url).includes('2048') ? null : '2026-12-14',
+          totalPlayers: 4,
+          currentUserRank: 3,
+          currentUserEntry: { rank: 3, displayName: 'Raj', score: 512, label: '512 pts', gamesPlayed: 2, isCurrentUser: true },
+          entries: [{ rank: 3, displayName: 'Raj', score: 512, label: '512 pts', gamesPlayed: 2, isCurrentUser: true }],
+        },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { unmount } = render(
+      <GameLeaderboard gameId="2048" gameName="2048 Chill" auth={{ isAuthenticated: true }} />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('game-leaderboard')).toBeInTheDocument();
+    });
+
+    await act(async () => {
+      window.dispatchEvent(
+        new CustomEvent(GAMING_HUB_RUN_COMPLETED_EVENT, {
+          detail: { gameId: '2048', score: 512, label: '512 pts' },
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(calls.some((c) => c.url.endsWith('/leaderboards/2048/score') && c.method === 'POST')).toBe(true);
+    });
+    unmount();
+
+    // Server-authoritative game (color-tile-daily): waits 350ms and refreshes without POSTing
+    vi.useFakeTimers();
+    const callsBeforeDaily = calls.length;
+    render(
+      <GameLeaderboard gameId="color-tile-daily" gameName="Daily 5" auth={{ isAuthenticated: true }} />
+    );
+    await act(async () => {
+      await vi.runOnlyPendingTimersAsync();
+    });
+    await act(async () => {
+      window.dispatchEvent(
+        new CustomEvent(GAMING_HUB_RUN_COMPLETED_EVENT, {
+          detail: { gameId: 'color-tile-daily', score: 300, label: '300 pts' },
+        })
+      );
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    const dailyCalls = calls.slice(callsBeforeDaily);
+    expect(dailyCalls.some((c) => c.method === 'POST')).toBe(false);
+    expect(dailyCalls.filter((c) => c.url.endsWith('/leaderboards/color-tile-daily')).length).toBeGreaterThanOrEqual(2);
+  });
+});

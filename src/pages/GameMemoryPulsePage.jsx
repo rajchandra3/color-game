@@ -3,6 +3,7 @@ import { Eye, Film, Maximize2, Play, RotateCcw, Sparkles, Zap } from 'lucide-rea
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
+import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
@@ -805,6 +806,8 @@ export function GameMemoryPulsePage() {
         <p className="text-[11px] text-paper-muted dark:text-graphite-muted text-center">
           Click pads or press keys <kbd className="font-mono">1–9</kbd> to echo the studio notes.
         </p>
+
+        <GameLeaderboard gameId="memory-pulse" gameName="Memory Pulse" auth={auth} localBest={bestLevel} />
 
         <HowToPlayCard
           storageKey="memory"

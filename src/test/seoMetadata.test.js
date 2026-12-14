@@ -23,7 +23,6 @@ const EXPECTED_ROUTES = [
   'color-tile/index.html',
   'daily/index.html',
   'blitz/index.html',
-  'leaderboard/index.html',
   'how-to-play/index.html',
   'games/2048/index.html',
   'games/stack-tower-3d/index.html',
@@ -38,7 +37,7 @@ const EXPECTED_ROUTES = [
 ];
 
 describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt builders', () => {
-  it('defines SEO/AEO metadata for all 16 routes without exclamation marks or oversized titles', () => {
+  it('defines SEO/AEO metadata for all 15 routes without exclamation marks or oversized titles', () => {
     expect(SITE_NAME).toBe('Gaming Hub');
     expect(Object.keys(ROUTE_SEO).sort()).toEqual([...EXPECTED_ROUTES].sort());
     expect(HUB_FAQS).toHaveLength(6);
@@ -94,9 +93,6 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
     const guide = buildRouteJsonLd('how-to-play/index.html');
     const guideFaq = guide['@graph'].find((n) => n['@type'] === 'FAQPage');
     expect(guideFaq.mainEntity).toHaveLength(HOW_TO_PLAY_FAQS.length);
-
-    const board = buildRouteJsonLd('leaderboard/index.html');
-    expect(board['@graph'].map((n) => n['@type'])).toEqual(['WebPage', 'BreadcrumbList']);
 
     expect(() => buildRouteJsonLd('missing.html')).toThrow('Unknown SEO route key');
     expect(() => buildSeoHeadTags('missing.html')).toThrow('Unknown SEO route key');

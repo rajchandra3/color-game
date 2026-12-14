@@ -4,6 +4,7 @@ import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOverlay.jsx';
+import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { StudioStageSkeleton } from '../components/Skeletons.jsx';
@@ -432,6 +433,7 @@ export function DailyPage() {
     requestInterRunBreak();
     const rec = recordGameResult({
       gameId: 'color-tile',
+      leaderboardGameId: 'color-tile-daily',
       score: dailyMeta.totalScore || 0,
       label: `${dailyMeta.totalScore || 0} pts`,
       xpEarned: 25,
@@ -949,6 +951,15 @@ export function DailyPage() {
             </button>
           </div>
         ) : null}
+
+        {!focusMode && (
+          <GameLeaderboard
+            gameId="color-tile-daily"
+            gameName="Daily 5 Color Challenge"
+            auth={auth}
+            refreshKey={dailyMeta?.completedIndices?.length || 0}
+          />
+        )}
 
         {!focusMode && (
           <HowToPlayCard

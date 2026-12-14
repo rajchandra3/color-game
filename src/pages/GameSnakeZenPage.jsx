@@ -18,6 +18,7 @@ import {
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
+import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
@@ -1087,6 +1088,8 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
             </div>
           </GamePlayArena>
         </section>
+
+        <GameLeaderboard gameId="snake-zen" gameName="Snake Zen" auth={auth} localBest={bestScore} />
 
         <HowToPlayCard
           storageKey="snake"

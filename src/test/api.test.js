@@ -7,8 +7,8 @@ import {
   claimVideoReward,
   equipRewardSkin,
   getDailyToday,
+  getGameLeaderboard,
   getIdentityMe,
-  getLeaderboard,
   getMyStats,
   getRewardsVault,
   logoutIdentity,
@@ -16,6 +16,7 @@ import {
   resetApiRefreshStateForTest,
   startColorTileRound,
   submitColorTileGuess,
+  submitGameScore,
 } from '../services/api.js';
 
 function jsonResponse(status, body) {
@@ -89,7 +90,8 @@ describe('api client', () => {
     await submitColorTileGuess('r1', { tileId: 'tile-1' }, opts);
     await getDailyToday(opts);
     await getMyStats(opts);
-    await getLeaderboard('blitz', opts);
+    await getGameLeaderboard('snake-zen', opts);
+    await submitGameScore('snake-zen', { score: 120, label: '120 pts' }, opts);
     await getRewardsVault(opts);
     await claimVideoReward({ rewardType: 'mystery_crate', provider: 'direct_video' }, opts);
     await equipRewardSkin({ skinId: 'brass' }, opts);
@@ -102,7 +104,8 @@ describe('api client', () => {
       'https://api.rajchandra.me/color-tile/rounds/r1/guess',
       'https://api.rajchandra.me/color-tile/daily/today',
       'https://api.rajchandra.me/color-tile/stats/me',
-      'https://api.rajchandra.me/color-tile/leaderboard?scope=blitz',
+      'https://api.rajchandra.me/color-tile/leaderboards/snake-zen',
+      'https://api.rajchandra.me/color-tile/leaderboards/snake-zen/score',
       'https://api.rajchandra.me/color-tile/rewards/vault',
       'https://api.rajchandra.me/color-tile/rewards/claim',
       'https://api.rajchandra.me/color-tile/rewards/equip-skin',

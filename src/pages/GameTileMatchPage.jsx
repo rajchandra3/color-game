@@ -23,6 +23,7 @@ import {
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
+import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
@@ -716,6 +717,8 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
             </div>
           </GamePlayArena>
         </section>
+
+        <GameLeaderboard gameId="tile-match" gameName="Tile Match" auth={auth} localBest={bestScore} />
 
         {/* How to play */}
         <HowToPlayCard

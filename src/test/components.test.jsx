@@ -5,7 +5,7 @@ import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import {
   HubPageSkeleton,
-  LeaderboardSkeleton,
+  GameLeaderboardSkeleton,
   MiniGameStageSkeleton,
   ProfileDrawerSkeleton,
   StudioStageSkeleton,
@@ -149,7 +149,7 @@ describe('UI components', () => {
       <div>
         <StudioStageSkeleton tileCount={2} />
         <StudioStageSkeleton tileCount={6} />
-        <LeaderboardSkeleton rows={4} />
+        <GameLeaderboardSkeleton rows={4} />
         <ProfileDrawerSkeleton />
         <HubPageSkeleton />
         <MiniGameStageSkeleton cells={9} />
@@ -157,7 +157,7 @@ describe('UI components', () => {
     );
 
     expect(screen.getAllByTestId('studio-stage-skeleton')).toHaveLength(2);
-    expect(screen.getByTestId('leaderboard-skeleton')).toBeInTheDocument();
+    expect(screen.getByTestId('game-leaderboard-skeleton')).toBeInTheDocument();
     expect(screen.getByTestId('profile-drawer-skeleton')).toBeInTheDocument();
     expect(screen.getByTestId('hub-page-skeleton')).toBeInTheDocument();
     expect(screen.getByTestId('mini-game-stage-skeleton')).toBeInTheDocument();

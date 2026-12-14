@@ -3,6 +3,7 @@ import { Activity, Award, Flame, Maximize2, Play, RotateCcw, Timer, Trophy, Zap 
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
+import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
@@ -1015,6 +1016,13 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
             </div>
           )}
         </section>
+
+        <GameLeaderboard
+          gameId={gameMode === 'pulse' ? 'reaction-tap-pulse' : 'reaction-tap'}
+          gameName={gameMode === 'pulse' ? 'Pulse Ring' : 'Reaction Tap'}
+          auth={auth}
+          localBest={gameMode === 'pulse' ? bestPulseScore : bestReflexMs}
+        />
 
         <HowToPlayCard
           storageKey="reaction"

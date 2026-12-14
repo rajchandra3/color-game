@@ -5,7 +5,7 @@ import { BlitzPage } from '../pages/BlitzPage.jsx';
 import { ClassicPage } from '../pages/ClassicPage.jsx';
 import { DailyPage } from '../pages/DailyPage.jsx';
 import { HowToPlayPage } from '../pages/HowToPlayPage.jsx';
-import { LeaderboardPage } from '../pages/LeaderboardPage.jsx';
+import { GameSnakeZenPage } from '../pages/GameSnakeZenPage.jsx';
 import { markOnboardingSeen } from '../services/onboarding.js';
 
 beforeEach(() => {
@@ -211,7 +211,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders LeaderboardPage with mocked API rows and scope switching', async () => {
+  it('renders embedded per-game leaderboard inside game pages with exact user position', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation(async (url) => ({
@@ -219,35 +219,36 @@ describe('Multi-page routes smoke & interactive flows', () => {
         status: 200,
         text: async () => {
           if (String(url).includes('/identity/auth/me')) {
-            return JSON.stringify({ error: true, code: 'NO_TOKEN' });
+            return JSON.stringify({ error: false, data: { user: { id: 'u-1', name: { fullName: 'Raj' } } } });
           }
-          return JSON.stringify({
-            error: false,
-            data: {
-              scope: 'all',
-              currentUserRank: 2,
-              entries: [
-                { rank: 1, displayName: 'Alice', gamesPlayed: 10, winRate: 90, bestStreak: 6, score: 1200, isCurrentUser: false },
-                { rank: 2, displayName: 'Raj', gamesPlayed: 8, winRate: 75, bestStreak: 4, score: 900, isCurrentUser: true },
-              ],
-            },
-          });
+          if (String(url).includes('/leaderboards/snake-zen')) {
+            return JSON.stringify({
+              error: false,
+              data: {
+                gameId: 'snake-zen',
+                gameName: 'Snake Zen',
+                unit: 'pts',
+                lowerIsBetter: false,
+                totalPlayers: 2,
+                currentUserRank: 2,
+                currentUserEntry: { rank: 2, displayName: 'Raj', score: 900, label: '900 pts', gamesPlayed: 8, isCurrentUser: true },
+                entries: [
+                  { rank: 1, displayName: 'Alice', score: 1200, label: '1200 pts', gamesPlayed: 10, isCurrentUser: false },
+                  { rank: 2, displayName: 'Raj', score: 900, label: '900 pts', gamesPlayed: 8, isCurrentUser: true },
+                ],
+              },
+            });
+          }
+          return JSON.stringify({ error: true, code: 'NO_TOKEN' });
         },
       }))
     );
 
-    render(<LeaderboardPage />);
-    expect(screen.getByRole('heading', { level: 1, name: 'Gaming Hub Rankings' })).toBeInTheDocument();
-    expect(screen.getByTestId('arcade-local-bests')).toHaveTextContent('Your Best Scores');
+    render(<GameSnakeZenPage />);
     await waitFor(() => {
+      expect(screen.getByTestId('game-leaderboard')).toHaveAttribute('data-game-id', 'snake-zen');
       expect(screen.getByText('Alice')).toBeInTheDocument();
-      expect(screen.getAllByText('#2').length).toBeGreaterThanOrEqual(2);
-    });
-    expect(screen.getByText('Top 25 Gaming Hub players')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('scope-tab-blitz'));
-    await waitFor(() => {
-      expect(screen.getByTestId('scope-tab-blitz')).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByTestId('game-leaderboard-user-position')).toHaveTextContent('#2 of 2');
     });
 
     vi.unstubAllGlobals();
@@ -548,7 +549,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
     render(<HowToPlayPage />);
 
     expect(screen.getByLabelText('Gaming Hub Home')).toHaveAttribute('href', '/');
-    expect(screen.getByText('v5.8.2')).toBeInTheDocument();
+    expect(screen.getByText('v5.9.0')).toBeInTheDocument();
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(document.querySelectorAll('a[href*="day20.rajchandra.me"]')).toHaveLength(0);
     expect(document.querySelectorAll('a[href*="forkfolio.rajchandra.me"]')).toHaveLength(0);

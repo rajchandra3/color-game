@@ -258,6 +258,33 @@ body {
   }
 }
 
+/* Inline per-game leaderboard responsive table */
+.gh-lb-table-wrap {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(420px, 60vh);
+  container-type: inline-size;
+}
+
+.gh-lb-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.gh-lb-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background-color: var(--bg-surface);
+}
+
+@container (width < 420px) {
+  .gh-lb-col-runs {
+    display: none;
+  }
+}
+
 /* Labeled CGPA-style AdSense containers, explicit IAB sizing & Dummy Exercise Mode */
 .ad-slot {
   display: block;

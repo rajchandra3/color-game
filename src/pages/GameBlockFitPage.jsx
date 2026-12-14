@@ -3,6 +3,7 @@ import { Film, Grid3x3, Maximize2, RotateCcw, Sparkles, Trophy, Zap } from 'luci
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
+import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
@@ -963,6 +964,8 @@ export function GameBlockFitPage() {
             )}
           </div>
         </GamePlayArena>
+
+        <GameLeaderboard gameId="block-fit" gameName="Block Fit" auth={auth} localBest={bestScore} />
 
         {/* How to play */}
         <HowToPlayCard

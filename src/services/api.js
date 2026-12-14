@@ -176,8 +176,16 @@ export function getMyStats(opts = {}) {
   return apiRequest('/color-tile/stats/me', opts);
 }
 
-export function getLeaderboard(scope = 'all', opts = {}) {
-  return apiRequest(`/color-tile/leaderboard?scope=${encodeURIComponent(scope)}`, opts);
+export function getGameLeaderboard(gameId, opts = {}) {
+  return apiRequest(`/color-tile/leaderboards/${encodeURIComponent(gameId)}`, opts);
+}
+
+export function submitGameScore(gameId, { score, label = null }, opts = {}) {
+  return apiRequest(`/color-tile/leaderboards/${encodeURIComponent(gameId)}/score`, {
+    method: 'POST',
+    body: { score, ...(label ? { label } : {}) },
+    ...opts,
+  });
 }
 
 export function getRewardsVault(opts = {}) {

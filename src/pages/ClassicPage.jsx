@@ -15,6 +15,7 @@ import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOverlay.jsx';
+import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { LumiCoach } from '../components/LumiCoach.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
@@ -1261,7 +1262,10 @@ export function ClassicPage() {
           </div>
         ) : null}
 
-        {/* How to Play Guide */}
+        {/* Per-Game Leaderboard & How to Play Guide */}
+        {!focusMode && (
+          <GameLeaderboard gameId="color-tile" gameName="Color Tile" auth={auth} localBest={bestScore} />
+        )}
         {!focusMode && (
           <HowToPlayCard
             storageKey="color-tile"

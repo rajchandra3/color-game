@@ -14,6 +14,7 @@ import {
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
+import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
@@ -864,6 +865,8 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
             </div>
           </GamePlayArena>
         </section>
+
+        <GameLeaderboard gameId="marble-tilt-3d" gameName="Marble Tilt 3D" auth={auth} localBest={bestScore} />
 
         {/* How to play */}
         <HowToPlayCard

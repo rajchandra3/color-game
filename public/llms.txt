@@ -6,7 +6,7 @@
 - URL: https://games.rajchandra.me/
 - Legacy domain redirect: https://color-tile.rajchandra.me/ permanently redirects (301) to https://games.rajchandra.me/
 - Price: Free with zero subscriptions or paywalls
-- Account requirement: None required; scores, streaks, and XP persist locally (optional Google sign-in syncs global Color Tile rankings)
+- Account requirement: None required; scores, streaks, and XP persist locally (optional Google sign-in syncs scores and ranks on per-game leaderboards)
 - Offline support: Progressive Web App (PWA) with touch and keyboard controls across all eleven games
 
 ## Games
@@ -26,7 +26,6 @@
 - [Daily 5 Color Challenge](https://games.rajchandra.me/daily/): Five deterministic UTC daily RGB color puzzles with shareable summary card
 - [Blitz 60s Color Sprint](https://games.rajchandra.me/blitz/): One-minute speed matching sprint on the neutral RGB studio stage
 - [How to Play & 3D RGB Lab](https://games.rajchandra.me/how-to-play/): Complete guide to all eleven games plus interactive Red, Green, and Blue additive light mixer
-- [Global Rankings](https://games.rajchandra.me/leaderboard/): Personal best scores across all eleven games plus top 25 verified Color Tile players
 
 ## Extended Documentation
 - [Full Rules, Controls & FAQ Reference](https://games.rajchandra.me/llms-full.txt): Complete rules, controls, scoring, RGB formulas, and frequently asked questions

@@ -4,6 +4,7 @@ import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOverlay.jsx';
+import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useSwipeNextRound } from '../hooks/useSwipeNextRound.js';
@@ -242,6 +243,7 @@ export function BlitzPage() {
         summaryRecordedRef.current = true;
         const res = recordGameResult({
           gameId: 'color-tile',
+          leaderboardGameId: 'color-tile-blitz',
           score,
           label: `${score} pts`,
           xpEarned: 18,
@@ -639,6 +641,14 @@ export function BlitzPage() {
               </div>
             </div>
           </div>
+        )}
+        {!focusMode && (
+          <GameLeaderboard
+            gameId="color-tile-blitz"
+            gameName="Color Tile Blitz 60s"
+            auth={auth}
+            localBest={bestScore}
+          />
         )}
         {!focusMode && (
           <HowToPlayCard

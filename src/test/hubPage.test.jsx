@@ -183,7 +183,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('game-best-reaction-tap')).toHaveTextContent('212 ms');
 
     // Standard non-repetitive footer & zero ad-dummy toggle
-    expect(screen.getByText('v5.8.2')).toBeInTheDocument();
+    expect(screen.getByText('v5.9.0')).toBeInTheDocument();
     expect(screen.getByText('Free browser games')).toBeInTheDocument();
     expect(screen.getByText('games.rajchandra.me')).toBeInTheDocument();
     expect(screen.queryByTestId('ad-dummy-toggle-btn')).not.toBeInTheDocument();
@@ -204,14 +204,13 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.queryByTestId('shell-footer-ad')).not.toBeInTheDocument();
     expect(screen.queryByTestId('shell-below-stage-ad')).not.toBeInTheDocument();
 
-    // Standard 4-link primary desktop nav (no More dropdown)
+    // Standard 3-link primary desktop nav (no global Rankings page)
     expect(screen.queryByTestId('nav-more-btn')).not.toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Primary navigation' });
     const navLinks = within(nav).getAllByRole('link');
     expect(navLinks.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
       ['Games', '/'],
       ['3D', '/?category=3d'],
-      ['Rankings', '/leaderboard/'],
       ['How to Play', '/how-to-play/'],
     ]);
 

@@ -16,6 +16,7 @@ import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
+import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
@@ -124,6 +125,60 @@ function getKeyClasses(keyState) {
     return 'bg-slate-500/85 text-white border-slate-500/85 dark:bg-slate-700 dark:border-slate-700 opacity-85';
   }
   return 'bg-paper-surface dark:bg-graphite-surface border-paper-border dark:border-graphite-border text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40';
+}
+
+export function buildWordSprintShareMoment({
+  status,
+  attempts,
+  maxAttempts = MAX_ATTEMPTS,
+  mode,
+  dayNumber,
+  streak = 0,
+}) {
+  const modeLabel = mode === 'daily' ? `Daily #${dayNumber}` : 'Endless';
+  const safeAttempts = Math.max(1, Number(attempts) || 1);
+
+  if (status !== 'won') {
+    return {
+      headline: `${maxAttempts}/${maxAttempts} tough word`,
+      highlight: `Took all ${maxAttempts} guesses on ${modeLabel}`,
+      stats: [
+        { label: 'Guesses', value: `X/${maxAttempts}` },
+        { label: 'Mode', value: modeLabel },
+        { label: 'Streak', value: streak },
+      ],
+    };
+  }
+
+  let headline;
+  if (safeAttempts === 1) {
+    headline = 'Solved in 1 guess';
+  } else if (safeAttempts <= 2) {
+    headline = `Solved in ${safeAttempts} guesses`;
+  } else {
+    headline = `Solved in ${safeAttempts}/${maxAttempts}`;
+  }
+
+  let highlight;
+  if (safeAttempts === 1) {
+    highlight = `Found the ${modeLabel} word on the very first guess`;
+  } else if (safeAttempts === 2) {
+    highlight = `Cracked ${modeLabel} in just 2 guesses`;
+  } else if (streak >= 3) {
+    highlight = `${streak}-win streak rolling on ${modeLabel}`;
+  } else {
+    highlight = `Solved ${modeLabel} in ${safeAttempts}/${maxAttempts} guesses`;
+  }
+
+  return {
+    headline,
+    highlight,
+    stats: [
+      { label: 'Guesses', value: `${safeAttempts}/${maxAttempts}` },
+      { label: 'Mode', value: modeLabel },
+      { label: 'Streak', value: streak },
+    ],
+  };
 }
 
 export function GameWordSprintPage({
@@ -809,7 +864,16 @@ export function GameWordSprintPage({
           )}
 
           {/* Post-Game Result Card */}
-          {status !== 'playing' && (
+          {status !== 'playing' && (() => {
+            const shareMoment = buildWordSprintShareMoment({
+              status,
+              attempts: rows.length,
+              maxAttempts: MAX_ATTEMPTS,
+              mode,
+              dayNumber,
+              streak,
+            });
+            return (
             <div
               data-testid="word-sprint-result"
               role="status"
@@ -843,11 +907,24 @@ export function GameWordSprintPage({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                {(status === 'won' || lastScore > 0) && (
+                  <ShareScoreButton
+                    gameId="word-sprint"
+                    score={lastScore}
+                    unit="points"
+                    isNewBest={isNewBest}
+                    headline={shareMoment.headline}
+                    highlight={shareMoment.highlight}
+                    stats={shareMoment.stats}
+                    playerName={auth?.user?.name || auth?.user?.displayName || ''}
+                    testId="word-sprint-share-btn"
+                  />
+                )}
                 <button
                   type="button"
                   data-testid="word-share-btn"
                   onClick={handleShareGrid}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3.5 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3.5 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
                 >
                   {copiedShare ? (
                     <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
@@ -868,7 +945,7 @@ export function GameWordSprintPage({
                       setIsPaused(false);
                       enterFullscreen();
                     }}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors"
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Play Endless</span>
@@ -884,7 +961,7 @@ export function GameWordSprintPage({
                       setIsPaused(false);
                       enterFullscreen();
                     }}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors"
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Next Word</span>
@@ -892,7 +969,8 @@ export function GameWordSprintPage({
                 )}
               </div>
             </div>
-          )}
+            );
+          })()}
           </GamePlayArena>
         </section>
 

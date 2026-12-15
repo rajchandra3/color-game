@@ -23,7 +23,7 @@ import * as h5Ads from '../services/h5Ads.js';
 import * as sound from '../services/sound.js';
 import * as profileSvc from '../services/studyBreakProfile.js';
 import * as game2048Engine from '../services/games/game2048Engine.js';
-import { Game2048Page } from '../pages/Game2048Page.jsx';
+import { Game2048Page, build2048ShareMoment } from '../pages/Game2048Page.jsx';
 
 describe('game2048Engine', () => {
   it('cloneBoard deep copies valid boards and normalizes invalid ones', () => {
@@ -404,6 +404,7 @@ describe('Game2048Page interactive flows', () => {
     // First move: 1024 + 1024 -> 2048
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
     expect(screen.getByTestId('win-2048-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('win-2048-share-btn')).toBeInTheDocument();
     expect(screen.getByTestId('celebration-burst')).toBeInTheDocument();
     expect(winSoundSpy).toHaveBeenCalled();
 
@@ -459,12 +460,51 @@ describe('Game2048Page interactive flows', () => {
     expect(screen.queryByTestId('game-2048-over')).not.toBeInTheDocument();
     expect(screen.getByTestId('status-2048-notice')).toHaveTextContent(/Extra undo granted/i);
 
-    // Move right again to trigger Game Over and test in-arena Play Again
+    // Move right again to trigger Game Over and test Share + in-arena Play Again
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     expect(screen.getByTestId('game-2048-over')).toBeInTheDocument();
+    const shareBtn = screen.getByTestId('game2048-share-btn');
+    expect(shareBtn).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(shareBtn);
+    });
+    expect(screen.getByTestId('share-score-sheet')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('play-again-2048-btn'));
     expect(screen.queryByTestId('game-2048-over')).not.toBeInTheDocument();
     expect(screen.getByTestId('score-2048-badge')).toHaveTextContent('0');
+  });
+
+  it('builds 2048 share moments across tile milestones and move counts', () => {
+    const t4096 = build2048ShareMoment({ maxTile: 4096, moves: 420, isNewBest: true });
+    expect(t4096.headline).toBe('Hit 4096 tile');
+    expect(t4096.highlight).toBe('Unlocked 4096 in 420 moves');
+    expect(t4096.stats[2]).toEqual({ label: 'Status', value: '2048+' });
+
+    const t2048 = build2048ShareMoment({ maxTile: 2048, moves: 1 });
+    expect(t2048.headline).toBe('Hit 2048');
+    expect(t2048.highlight).toBe('Unlocked 2048 in 1 move');
+
+    const t1024 = build2048ShareMoment({ maxTile: 1024, moves: 180 });
+    expect(t1024.headline).toBe('Reached the 1024 tile');
+    expect(t1024.highlight).toBe('Merged up to 1024 across 180 moves');
+    expect(t1024.stats[2]).toEqual({ label: 'Status', value: 'Run' });
+
+    const t512One = build2048ShareMoment({ maxTile: 512, moves: 1 });
+    expect(t512One.headline).toBe('Reached the 512 tile');
+    expect(t512One.highlight).toBe('Merged up to 512 across 1 move');
+
+    const bestLow = build2048ShareMoment({ maxTile: 256, moves: 60, isNewBest: true });
+    expect(bestLow.headline).toBe('New 2048 personal best');
+    expect(bestLow.highlight).toBe('Stacked to 256 in 60 moves');
+    expect(bestLow.stats[2]).toEqual({ label: 'Status', value: 'Best' });
+
+    const oneMove = build2048ShareMoment({ maxTile: 4, moves: 1 });
+    expect(oneMove.headline).toBe('Peaked at 4');
+    expect(oneMove.highlight).toBe('Stacked to 4 in 1 move');
+
+    const fresh = build2048ShareMoment();
+    expect(fresh.headline).toBe('Peaked at 2');
+    expect(fresh.highlight).toBe('Fresh run on the 4x4 Warm Paper board');
   });
 
   it('locks inline play behind Full Screen gate, auto-pauses on exit, and supports Resume & End Game', async () => {

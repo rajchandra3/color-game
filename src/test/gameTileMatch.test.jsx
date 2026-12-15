@@ -10,7 +10,7 @@ import {
   evaluateMatchPair,
   getTileMatchMode,
 } from '../services/games/tileMatchEngine.js';
-import { GameTileMatchPage } from '../pages/GameTileMatchPage.jsx';
+import { GameTileMatchPage, buildTileMatchShareMoment } from '../pages/GameTileMatchPage.jsx';
 import { markOnboardingSeen } from '../services/onboarding.js';
 
 vi.mock('../services/adsManager.js', async (importOriginal) => {
@@ -288,12 +288,36 @@ describe('GameTileMatchPage', () => {
     }
     expect(screen.getByTestId('tile-match-win-card')).toHaveTextContent('Round 2 cleared');
     expect(screen.getByTestId('tile-match-win-card')).toHaveTextContent('Total');
+    expect(screen.getByTestId('tile-match-share-btn')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('tile-match-play-again-btn'));
     expect(screen.queryByTestId('tile-match-win-card')).not.toBeInTheDocument();
     expect(screen.getByTestId('tile-match-round')).toHaveTextContent('Round 1');
     expect(screen.getByTestId('tile-match-moves')).toHaveTextContent('0');
     expect(trackGameStarted).toHaveBeenCalledWith({ gameId: 'tile-match', mode: 'relaxed', restart: true });
+  });
+
+  it('opens share-score-sheet from tile-match-share-btn on win overlay', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    const deterministicDeck = [
+      { id: 'sun-a', pairKey: 'sun', label: 'Sun', icon: 'Sun', color: '#E5484D', matched: false },
+      { id: 'sun-b', pairKey: 'sun', label: 'Sun', icon: 'Sun', color: '#E5484D', matched: false },
+    ];
+    render(<GameTileMatchPage initialMode="relaxed" initialDeck={deterministicDeck} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('tile-match-card-0'));
+    fireEvent.click(screen.getByTestId('tile-match-card-1'));
+
+    const shareBtn = screen.getByTestId('tile-match-share-btn');
+    expect(shareBtn).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(shareBtn);
+      await Promise.resolve();
+    });
+
+    const sheet = screen.getByTestId('share-score-sheet');
+    expect(sheet).toBeInTheDocument();
+    expect(sheet).toHaveTextContent('Flawless memory sweep');
   });
 
   it('supports Opt-in Rewarded Video 2s Peek and modal dismiss', async () => {
@@ -395,5 +419,62 @@ describe('GameTileMatchPage', () => {
     fireEvent.click(toggleBtn);
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
     expect(window.localStorage.getItem('sb_htp_tile-match')).toBe('1');
+  });
+});
+
+describe('buildTileMatchShareMoment', () => {
+  it('covers perfect, new best, 3-star, combo, efficiency, and standard branches', () => {
+    const perfect = buildTileMatchShareMoment({
+      pairs: 6,
+      moves: 6,
+      elapsedSec: 18,
+      comboMax: 6,
+      stars: 3,
+      roundNumber: 1,
+      isNewBest: true,
+    });
+    expect(perfect.headline).toBe('Flawless memory sweep');
+    expect(perfect.highlight).toBe('Zero misses on 12 cards in 18s');
+    expect(perfect.stats).toEqual([
+      { label: 'Moves', value: '6 (100%)' },
+      { label: 'Time', value: '18s' },
+      { label: 'Board', value: '12 cards' },
+    ]);
+
+    const newBestCombo = buildTileMatchShareMoment({
+      pairs: 8,
+      moves: 10,
+      elapsedSec: 42,
+      comboMax: 4,
+      stars: 2,
+      roundNumber: 2,
+      isNewBest: true,
+    });
+    expect(newBestCombo.headline).toBe('New personal best');
+    expect(newBestCombo.highlight).toBe('4x match streak across 8 pairs in 10 moves');
+
+    const threeStarEfficient = buildTileMatchShareMoment({
+      pairs: 8,
+      moves: 10,
+      elapsedSec: 35,
+      comboMax: 2,
+      stars: 3,
+      roundNumber: 3,
+      isNewBest: false,
+    });
+    expect(threeStarEfficient.headline).toBe('Three-star board clear');
+    expect(threeStarEfficient.highlight).toBe('Cleared 8 pairs in 10 moves (80% accuracy)');
+
+    const standardRun = buildTileMatchShareMoment({
+      pairs: 8,
+      moves: 16,
+      elapsedSec: 65,
+      comboMax: 2,
+      stars: 1,
+      roundNumber: 4,
+      isNewBest: false,
+    });
+    expect(standardRun.headline).toBe('Round 4 cleared');
+    expect(standardRun.highlight).toBe('Matched all 8 pairs in 16 moves (1:05)');
   });
 });

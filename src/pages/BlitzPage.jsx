@@ -6,6 +6,7 @@ import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOverlay.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
+import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { StudioStageSkeleton } from '../components/Skeletons.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useSwipeNextRound } from '../hooks/useSwipeNextRound.js';
@@ -44,6 +45,45 @@ const BLITZ_PREVIEW_ROUND = {
     { id: 'preview-2', rgb: { r: 84, g: 178, b: 156 } },
   ],
 };
+
+export function buildBlitzShareMoment({
+  score = 0,
+  roundsWon = 0,
+  roundsPlayed = 0,
+  bestStreak = 0,
+  isNewBest = false,
+  durationSec = BLITZ_DURATION_SEC,
+} = {}) {
+  const safeDuration = durationSec > 0 ? durationSec : BLITZ_DURATION_SEC;
+  const picksPerSec = (roundsWon / safeDuration).toFixed(2);
+
+  let headline = '60-second color sprint';
+  if (isNewBest) {
+    headline = 'New Blitz 60s best';
+  } else if (roundsWon >= 20) {
+    headline = `${roundsWon} colors in 60 seconds`;
+  } else if (bestStreak >= 5) {
+    headline = `${bestStreak}-color Blitz combo`;
+  }
+
+  let highlight = `Completed a 60s Color Tile Blitz run (${roundsPlayed} picks)`;
+  if (roundsWon >= 20) {
+    highlight = `${roundsWon} correct picks in 60s (${picksPerSec}/s) · ${bestStreak} best combo`;
+  } else if (roundsWon > 0) {
+    highlight = `${roundsWon} correct picks in 60s at ${picksPerSec}/s with a ${bestStreak} combo`;
+  }
+
+  return {
+    headline,
+    highlight,
+    picksPerSec,
+    stats: [
+      { label: 'Correct', value: roundsWon },
+      { label: 'Best combo', value: bestStreak },
+      { label: 'Picks/sec', value: `${picksPerSec}/s` },
+    ],
+  };
+}
 
 export function BlitzPage() {
   const auth = useAuth();
@@ -598,17 +638,42 @@ export function BlitzPage() {
             </div>
 
             <div className="flex flex-col items-center gap-2">
-              <button
-                type="button"
-                onClick={startBlitz}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-paper-ink dark:bg-graphite-ink px-5 py-2.5 text-xs font-semibold text-paper-card dark:text-graphite-bg"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Play Blitz Again</span>
-                <kbd className="hidden sm:inline-block rounded border border-current/25 px-1.5 py-0.5 font-mono text-[10px] leading-none">
-                  N
-                </kbd>
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={startBlitz}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-paper-ink dark:bg-graphite-ink px-5 py-2.5 text-xs font-semibold text-paper-card dark:text-graphite-bg"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Play Blitz Again</span>
+                  <kbd className="hidden sm:inline-block rounded border border-current/25 px-1.5 py-0.5 font-mono text-[10px] leading-none">
+                    N
+                  </kbd>
+                </button>
+                {(() => {
+                  const blitzMoment = buildBlitzShareMoment({
+                    score,
+                    roundsWon,
+                    roundsPlayed,
+                    bestStreak,
+                    isNewBest,
+                  });
+                  return (
+                    <ShareScoreButton
+                      gameId="color-tile-blitz"
+                      score={score}
+                      unit="points"
+                      isNewBest={isNewBest}
+                      emphasize={isNewBest || roundsWon >= 15}
+                      headline={blitzMoment.headline}
+                      highlight={blitzMoment.highlight}
+                      stats={blitzMoment.stats}
+                      playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                      testId="blitz-share-btn"
+                    />
+                  );
+                })()}
+              </div>
               <span
                 data-testid="mobile-swipe-next-hint"
                 className="sm:hidden text-center text-[11px] font-medium text-paper-muted dark:text-graphite-muted"

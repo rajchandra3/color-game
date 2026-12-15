@@ -23,7 +23,7 @@ import * as h5Ads from '../services/h5Ads.js';
 import * as sound from '../services/sound.js';
 import * as profileSvc from '../services/studyBreakProfile.js';
 import { markOnboardingSeen } from '../services/onboarding.js';
-import { GameWordSprintPage } from '../pages/GameWordSprintPage.jsx';
+import { GameWordSprintPage, buildWordSprintShareMoment } from '../pages/GameWordSprintPage.jsx';
 
 describe('wordSprintEngine', () => {
   it('curates 220+ unique 5-letter answer words and includes all answers in VALID_WORDS', () => {
@@ -417,5 +417,87 @@ describe('GameWordSprintPage interactive flows', () => {
     expect(screen.getByTestId('word-tile-0-1')).toHaveTextContent('E');
     fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
+  });
+
+  it('opens share-score-sheet from word-sprint-share-btn without leaking the Daily answer', async () => {
+    vi.spyOn(sound, 'playWinSound').mockReturnValue(true);
+
+    await act(async () => {
+      render(<GameWordSprintPage initialMode="daily" initialTargetWord="CRANE" dateKeyOverride="2026-12-13" />);
+    });
+
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    for (const ch of ['C', 'R', 'A', 'N', 'E']) {
+      fireEvent.keyDown(window, { key: ch });
+    }
+    fireEvent.keyDown(window, { key: 'Enter' });
+
+    const shareBtn = screen.getByTestId('word-sprint-share-btn');
+    expect(shareBtn).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(shareBtn);
+      await Promise.resolve();
+    });
+
+    const sheet = screen.getByTestId('share-score-sheet');
+    expect(sheet).toBeInTheDocument();
+    expect(sheet).toHaveTextContent('Solved in 1 guess');
+    expect(sheet.textContent).not.toContain('CRANE');
+  });
+});
+
+describe('buildWordSprintShareMoment', () => {
+  it('covers 1-guess, 2-guess, streak, standard win, and loss branches without spoilers', () => {
+    const holeInOne = buildWordSprintShareMoment({
+      status: 'won',
+      attempts: 1,
+      maxAttempts: 6,
+      mode: 'daily',
+      dayNumber: 42,
+      streak: 1,
+    });
+    expect(holeInOne.headline).toBe('Solved in 1 guess');
+    expect(holeInOne.highlight).toContain('Daily #42');
+    expect(holeInOne.stats[0]).toEqual({ label: 'Guesses', value: '1/6' });
+
+    const twoGuess = buildWordSprintShareMoment({
+      status: 'won',
+      attempts: 2,
+      mode: 'endless',
+      dayNumber: 42,
+      streak: 2,
+    });
+    expect(twoGuess.headline).toBe('Solved in 2 guesses');
+    expect(twoGuess.highlight).toContain('Endless');
+
+    const hotStreak = buildWordSprintShareMoment({
+      status: 'won',
+      attempts: 4,
+      mode: 'daily',
+      dayNumber: 42,
+      streak: 5,
+    });
+    expect(hotStreak.headline).toBe('Solved in 4/6');
+    expect(hotStreak.highlight).toContain('5-win streak');
+
+    const standardWin = buildWordSprintShareMoment({
+      status: 'won',
+      attempts: 5,
+      mode: 'endless',
+      dayNumber: 42,
+      streak: 1,
+    });
+    expect(standardWin.headline).toBe('Solved in 5/6');
+    expect(standardWin.highlight).toContain('5/6 guesses');
+
+    const loss = buildWordSprintShareMoment({
+      status: 'lost',
+      attempts: 6,
+      mode: 'daily',
+      dayNumber: 42,
+      streak: 0,
+    });
+    expect(loss.headline).toBe('6/6 tough word');
+    expect(loss.stats[0]).toEqual({ label: 'Guesses', value: 'X/6' });
   });
 });

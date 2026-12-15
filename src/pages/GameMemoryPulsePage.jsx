@@ -6,6 +6,7 @@ import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
+import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
@@ -50,6 +51,49 @@ function persistBestLevel(level) {
   } catch {
     // Ignore storage errors
   }
+}
+
+export function buildMemoryPulseShareMoment({
+  completedLevels = 0,
+  modeLabel = 'Zen',
+  isNewBest = false,
+  score = 0,
+}) {
+  const cleared = Math.max(0, Number(completedLevels) || 0);
+
+  let headline;
+  if (cleared >= 10) {
+    headline = 'Master-tier recall';
+  } else if (cleared >= 6) {
+    headline = 'Sharp studio recall';
+  } else if (isNewBest && cleared > 0) {
+    headline = 'New personal best';
+  } else if (cleared > 0) {
+    headline = `${cleared}-note streak`;
+  } else {
+    headline = 'Warm-up round';
+  }
+
+  let highlight;
+  if (cleared >= 10) {
+    highlight = `Remembered a ${cleared}-note sequence in ${modeLabel}`;
+  } else if (cleared >= 6) {
+    highlight = `Held a ${cleared}-note pattern without a slip`;
+  } else if (cleared > 0) {
+    highlight = `Locked in ${cleared} ${cleared === 1 ? 'level' : 'levels'} on ${modeLabel}`;
+  } else {
+    highlight = `Missed the opening note on ${modeLabel}`;
+  }
+
+  return {
+    headline,
+    highlight,
+    stats: [
+      { label: 'Sequence', value: `${cleared} notes` },
+      { label: 'Mode', value: modeLabel },
+      { label: 'Points', value: score },
+    ],
+  };
 }
 
 export function GameMemoryPulsePage() {
@@ -628,7 +672,14 @@ export function GameMemoryPulsePage() {
           onEndGame={handleEndGame}
           onExit={handleExitFullscreen}
           controls={
-            phase === 'gameover' ? (
+            phase === 'gameover' ? (() => {
+              const shareMoment = buildMemoryPulseShareMoment({
+                completedLevels,
+                modeLabel: PULSE_MODES[mode].label,
+                isNewBest,
+                score,
+              });
+              return (
               <div className="w-full max-w-[480px] mx-auto">
                 {/* Game Over Card */}
                 <div
@@ -654,12 +705,23 @@ export function GameMemoryPulsePage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <ShareScoreButton
+                      gameId="memory-pulse"
+                      score={completedLevels}
+                      unit="levels"
+                      isNewBest={Boolean(isNewBest && completedLevels > 0)}
+                      headline={shareMoment.headline}
+                      highlight={shareMoment.highlight}
+                      stats={shareMoment.stats}
+                      playerName={auth?.user?.name || auth?.user?.displayName || ''}
+                      testId="pulse-share-btn"
+                    />
                     {!secondChanceUsed && (
                       <button
                         type="button"
                         onClick={handleSecondChance}
                         data-testid="pulse-second-chance-btn"
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition-colors"
+                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition-colors"
                       >
                         <Film className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Second Chance</span>
@@ -670,7 +732,7 @@ export function GameMemoryPulsePage() {
                       type="button"
                       onClick={() => startNewRun(mode)}
                       data-testid="pulse-play-again-btn"
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
+                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
                     >
                       <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Play Again</span>
@@ -678,7 +740,8 @@ export function GameMemoryPulsePage() {
                   </div>
                 </div>
               </div>
-            ) : null
+              );
+            })() : null
           }
         >
           <div

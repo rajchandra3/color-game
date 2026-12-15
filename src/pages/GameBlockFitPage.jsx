@@ -6,6 +6,7 @@ import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
+import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
@@ -100,6 +101,50 @@ export function resolveDraggedGridAnchor({
   return { row, col };
 }
 
+export function buildBlockFitShareMoment({
+  linesCleared = 0,
+  bestCombo = 0,
+  maxClearAtOnce = 0,
+  moves = 0,
+  isNewBest = false,
+} = {}) {
+  let headline;
+  if (maxClearAtOnce >= 3) {
+    headline = `${maxClearAtOnce}-line mega clear`;
+  } else if (bestCombo >= 3) {
+    headline = `${bestCombo}x combo streak`;
+  } else if (linesCleared >= 10) {
+    headline = `${linesCleared} lines cleared`;
+  } else if (isNewBest) {
+    headline = 'New Block Fit best';
+  } else {
+    headline = `${linesCleared} ${linesCleared === 1 ? 'line' : 'lines'} cleared`;
+  }
+
+  let highlight;
+  if (bestCombo >= 2 && maxClearAtOnce >= 2) {
+    highlight = `Hit a ${bestCombo}x combo and ${maxClearAtOnce}-line clear across ${linesCleared} lines`;
+  } else if (bestCombo >= 2) {
+    highlight = `Chained a ${bestCombo}x combo across ${linesCleared} cleared ${linesCleared === 1 ? 'line' : 'lines'}`;
+  } else if (maxClearAtOnce >= 2) {
+    highlight = `Cleared ${maxClearAtOnce} lines at once on the 8x8 grid`;
+  } else if (linesCleared > 0) {
+    highlight = `Cleared ${linesCleared} ${linesCleared === 1 ? 'line' : 'lines'} on the 8x8 grid`;
+  } else {
+    highlight = 'Placed blocks on the 8x8 Block Fit grid';
+  }
+
+  const stats = [
+    { label: 'Lines', value: linesCleared },
+    { label: 'Best combo', value: `${bestCombo}x` },
+    maxClearAtOnce >= 2
+      ? { label: 'Multi-clear', value: `${maxClearAtOnce}L` }
+      : { label: 'Moves', value: moves },
+  ];
+
+  return { headline, highlight, stats };
+}
+
 export function GameBlockFitPage() {
   const auth = useAuth();
   const rewarded = useRewardedShowcase();
@@ -118,6 +163,8 @@ export function GameBlockFitPage() {
   const [score, setScore] = useState(0);
   const [bestScore, setBestScore] = useState(() => readInitialBestScore());
   const [combo, setCombo] = useState(0);
+  const [bestCombo, setBestCombo] = useState(0);
+  const [maxClearAtOnce, setMaxClearAtOnce] = useState(0);
   const [linesCleared, setLinesCleared] = useState(0);
   const [moves, setMoves] = useState(0);
   const [isNewBest, setIsNewBest] = useState(false);
@@ -176,6 +223,8 @@ export function GameBlockFitPage() {
     setPreviewAnchor(null);
     setScore(0);
     setCombo(0);
+    setBestCombo(0);
+    setMaxClearAtOnce(0);
     setLinesCleared(0);
     setMoves(0);
     setIsNewBest(false);
@@ -232,6 +281,8 @@ export function GameBlockFitPage() {
     setSelectedTrayIndex(0);
     setScore(0);
     setCombo(0);
+    setBestCombo(0);
+    setMaxClearAtOnce(0);
     setLinesCleared(0);
     setMoves(0);
     setIsNewBest(false);
@@ -333,6 +384,10 @@ export function GameBlockFitPage() {
       setGrid(res.grid);
       setScore(nextScore);
       setCombo(nextCombo);
+      setBestCombo((prev) => Math.max(prev, nextCombo));
+      if (res.linesCleared > 0) {
+        setMaxClearAtOnce((prev) => Math.max(prev, res.linesCleared));
+      }
       setLinesCleared(nextLines);
       setMoves(nextMoves);
       setStatusNotice('');
@@ -879,7 +934,15 @@ export function GameBlockFitPage() {
               </div>
             )}
 
-            {gameOver && (
+            {gameOver && (() => {
+              const blockFitShare = buildBlockFitShareMoment({
+                linesCleared,
+                bestCombo,
+                maxClearAtOnce,
+                moves,
+                isNewBest,
+              });
+              return (
               <div
                 data-testid="game-block-fit-over"
                 className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-black/20 dark:bg-black/45 backdrop-blur-sm p-4"
@@ -907,6 +970,16 @@ export function GameBlockFitPage() {
                       <Film className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Refresh Tray</span>
                     </button>
+                    <ShareScoreButton
+                      gameId="block-fit"
+                      score={score}
+                      isNewBest={isNewBest}
+                      headline={blockFitShare.headline}
+                      highlight={blockFitShare.highlight}
+                      stats={blockFitShare.stats}
+                      playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                      testId="blockfit-share-btn"
+                    />
                     <button
                       type="button"
                       onClick={handleNewGame}
@@ -919,7 +992,8 @@ export function GameBlockFitPage() {
                   </div>
                 </div>
               </div>
-            )}
+              );
+            })()}
           </div>
         </GamePlayArena>
 

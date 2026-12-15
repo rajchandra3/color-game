@@ -29,7 +29,7 @@ import * as h5Ads from '../services/h5Ads.js';
 import * as sound from '../services/sound.js';
 import * as profileSvc from '../services/studyBreakProfile.js';
 import { markOnboardingSeen } from '../services/onboarding.js';
-import { GameStackTower3DPage } from '../pages/GameStackTower3DPage.jsx';
+import { GameStackTower3DPage, buildStackTowerShareMoment } from '../pages/GameStackTower3DPage.jsx';
 
 describe('stackTower3DEngine', () => {
   it('initializes Zen and Precision states with alternating axes and warm ceramic palette', () => {
@@ -707,5 +707,59 @@ describe('GameStackTower3DPage interactive flows', () => {
     fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-status', 'ready');
+  });
+
+  it('builds tiered share moments and opens share-score-sheet from the game-over overlay', async () => {
+    expect(buildStackTowerShareMoment({ floor: 0, maxPerfectStreak: 0, mode: 'zen' })).toEqual({
+      headline: 'First block missed',
+      highlight: 'Missed floor 1 in Zen mode — ready for a rematch',
+      stats: [
+        { label: 'Floors', value: 0 },
+        { label: 'Best streak', value: 0 },
+        { label: 'Mode', value: 'Zen' },
+      ],
+    });
+    expect(buildStackTowerShareMoment({ floor: 1, maxPerfectStreak: 1, mode: 'precision' }).highlight).toBe(
+      'Built 1 floor in Precision mode'
+    );
+    expect(buildStackTowerShareMoment({ floor: 12, maxPerfectStreak: 2, mode: 'zen' })).toMatchObject({
+      headline: 'Steady architect',
+      highlight: 'Built 2 floors in Zen mode'.replace('2', '12'),
+    });
+    expect(buildStackTowerShareMoment({ floor: 20, maxPerfectStreak: 4, mode: 'precision' })).toMatchObject({
+      headline: 'Cloud-level stack',
+      highlight: '4 perfect drops in a row on Precision mode',
+    });
+    expect(buildStackTowerShareMoment({ floor: 36, maxPerfectStreak: 12, mode: 'zen' })).toMatchObject({
+      headline: 'Skyline legend',
+      highlight: '12 perfect drops in a row across 36 floors',
+    });
+    expect(buildStackTowerShareMoment({ floor: 16, maxPerfectStreak: 0, mode: 'zen' }).highlight).toBe(
+      'Stacked 16 floors high in Zen mode'
+    );
+    expect(buildStackTowerShareMoment({ floor: 5, maxPerfectStreak: 0, mode: 'zen' }, { isNewBest: true }).headline).toBe(
+      'New tower record'
+    );
+
+    const endedState = {
+      ...createInitialStackState('zen'),
+      status: 'gameover',
+      gameOver: true,
+      floor: 14,
+      score: 185,
+      maxPerfectStreak: 6,
+    };
+    await act(async () => {
+      render(<GameStackTower3DPage force2DFallback={true} initialState={endedState} />);
+    });
+
+    const shareBtn = screen.getByTestId('stack-share-btn');
+    expect(shareBtn).toBeInTheDocument();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    await act(async () => {
+      fireEvent.click(shareBtn);
+    });
+    expect(screen.getByTestId('share-score-sheet')).toBeInTheDocument();
+    expect(screen.getByTestId('share-score-text-fallback')).toBeInTheDocument();
   });
 });

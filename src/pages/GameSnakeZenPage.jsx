@@ -18,6 +18,7 @@ import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
+import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
@@ -99,6 +100,48 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
     ctx.quadraticCurveTo(x, y, x + radius, y);
     ctx.closePath();
   }
+}
+
+export function buildSnakeShareMoment(gameState, { isNewBest = false } = {}) {
+  const length = gameState?.snake?.length || 0;
+  const apples = gameState?.applesEaten || 0;
+  const bonus = gameState?.bonusEaten || 0;
+  const modeLabel = gameState?.mode === 'classic' ? 'Classic' : 'Zen';
+  const won = gameState?.status === 'won';
+
+  let headline;
+  if (won) {
+    headline = 'Cleared the 16x16 board';
+  } else if (length >= 40) {
+    headline = `Length ${length} serpent`;
+  } else if (length >= 20) {
+    headline = `Length ${length} snake`;
+  } else if (isNewBest) {
+    headline = 'New Snake Zen best';
+  } else {
+    headline = `Length ${length} run`;
+  }
+
+  let highlight;
+  if (won) {
+    highlight = `Filled all 256 cells in ${modeLabel} mode`;
+  } else if (bonus >= 3) {
+    highlight = `Snagged ${bonus} golden fruit across ${apples} apples`;
+  } else if (bonus >= 1) {
+    highlight = `Grew to length ${length} with ${bonus} golden ${bonus === 1 ? 'apple' : 'apples'}`;
+  } else if (apples > 0) {
+    highlight = `Ate ${apples} ${apples === 1 ? 'apple' : 'apples'} in ${modeLabel} mode`;
+  } else {
+    highlight = `Quick ${modeLabel} warm-up on the 16x16 grid`;
+  }
+
+  const stats = [
+    { label: 'Length', value: length },
+    { label: 'Apples', value: apples },
+    bonus > 0 ? { label: 'Golden', value: bonus } : { label: 'Mode', value: modeLabel },
+  ];
+
+  return { headline, highlight, stats };
 }
 
 export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
@@ -978,7 +1021,9 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
             )}
 
             {/* Game Over / Board Full Win Overlay */}
-            {(gameState.status === 'gameover' || gameState.status === 'won') && (
+            {(gameState.status === 'gameover' || gameState.status === 'won') && (() => {
+              const snakeShare = buildSnakeShareMoment(gameState, { isNewBest });
+              return (
               <div
                 data-testid="snake-gameover-overlay"
                 className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-paper-card/92 dark:bg-graphite-card/92 backdrop-blur-sm p-5 text-center"
@@ -1015,6 +1060,17 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                     </button>
                   )}
 
+                  <ShareScoreButton
+                    gameId="snake-zen"
+                    score={gameState.score}
+                    isNewBest={isNewBest}
+                    headline={snakeShare.headline}
+                    highlight={snakeShare.highlight}
+                    stats={snakeShare.stats}
+                    playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                    testId="snake-share-btn"
+                  />
+
                   <button
                     type="button"
                     data-testid="snake-play-again-btn"
@@ -1026,7 +1082,8 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                   </button>
                 </div>
               </div>
-            )}
+              );
+            })()}
             </div>
           </GamePlayArena>
         </section>

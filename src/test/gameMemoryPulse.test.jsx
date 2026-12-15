@@ -16,7 +16,7 @@ import * as h5Ads from '../services/h5Ads.js';
 import * as sound from '../services/sound.js';
 import * as profileSvc from '../services/studyBreakProfile.js';
 import * as pulseEngine from '../services/games/memoryPulseEngine.js';
-import { GameMemoryPulsePage } from '../pages/GameMemoryPulsePage.jsx';
+import { GameMemoryPulsePage, buildMemoryPulseShareMoment } from '../pages/GameMemoryPulsePage.jsx';
 
 describe('memoryPulseEngine', () => {
   it('defines 9 studio pads and Zen/Speed modes', () => {
@@ -297,6 +297,7 @@ describe('GameMemoryPulsePage interactive flows', () => {
     // Miss on Level 2 -> 1 completed level recorded with incrementSession: true
     fireEvent.click(screen.getByTestId('pulse-pad-8'));
     expect(screen.getByTestId('pulse-gameover-card')).toHaveTextContent('Cleared 1 Level (Missed Lvl 2)');
+    expect(screen.getByTestId('pulse-share-btn')).toBeInTheDocument();
     expect(recordSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         gameId: 'memory-pulse',
@@ -307,8 +308,65 @@ describe('GameMemoryPulsePage interactive flows', () => {
       })
     );
 
+    // Clicking pulse-share-btn opens share-score-sheet
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('pulse-share-btn'));
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('share-score-sheet')).toBeInTheDocument();
+
     // Play Again inside fullscreen game-over restarts cleanly
     fireEvent.click(screen.getByTestId('pulse-play-again-btn'));
     expect(screen.getByTestId('pulse-level-badge')).toHaveTextContent('1');
+  });
+});
+
+describe('buildMemoryPulseShareMoment', () => {
+  it('covers master, sharp, new best, streak, and 0-level branches', () => {
+    const master = buildMemoryPulseShareMoment({
+      completedLevels: 12,
+      modeLabel: 'Speed',
+      isNewBest: true,
+      score: 1800,
+    });
+    expect(master.headline).toBe('Master-tier recall');
+    expect(master.highlight).toBe('Remembered a 12-note sequence in Speed');
+    expect(master.stats[0]).toEqual({ label: 'Sequence', value: '12 notes' });
+
+    const sharp = buildMemoryPulseShareMoment({
+      completedLevels: 7,
+      modeLabel: 'Zen',
+      isNewBest: false,
+      score: 700,
+    });
+    expect(sharp.headline).toBe('Sharp studio recall');
+    expect(sharp.highlight).toBe('Held a 7-note pattern without a slip');
+
+    const newBest = buildMemoryPulseShareMoment({
+      completedLevels: 3,
+      modeLabel: 'Zen',
+      isNewBest: true,
+      score: 300,
+    });
+    expect(newBest.headline).toBe('New personal best');
+    expect(newBest.highlight).toBe('Locked in 3 levels on Zen');
+
+    const singleLevel = buildMemoryPulseShareMoment({
+      completedLevels: 1,
+      modeLabel: 'Speed',
+      isNewBest: false,
+      score: 150,
+    });
+    expect(singleLevel.headline).toBe('1-note streak');
+    expect(singleLevel.highlight).toBe('Locked in 1 level on Speed');
+
+    const zero = buildMemoryPulseShareMoment({
+      completedLevels: 0,
+      modeLabel: 'Zen',
+      isNewBest: false,
+      score: 0,
+    });
+    expect(zero.headline).toBe('Warm-up round');
+    expect(zero.highlight).toBe('Missed the opening note on Zen');
   });
 });

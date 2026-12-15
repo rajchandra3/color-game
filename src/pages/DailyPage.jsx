@@ -7,6 +7,7 @@ import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOver
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
+import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { StudioStageSkeleton } from '../components/Skeletons.jsx';
 import { StudioCanvas3D } from '../components/StudioCanvas3D.jsx';
 import { useAuth } from '../hooks/useAuth.js';
@@ -77,6 +78,44 @@ function saveLocalDaily(dateKey, payload) {
   }
 }
 
+export function buildDailyShareMoment({
+  dayNumber = 1,
+  results = {},
+  totalScore = 0,
+  isNewBest = false,
+} = {}) {
+  const entries = [0, 1, 2, 3, 4].map((i) => results?.[i]).filter(Boolean);
+  const played = entries.length;
+  const solved = entries.filter((r) => r?.correct).length;
+  const accuracy = played > 0 ? Math.round((solved / played) * 100) : 0;
+  const day = dayNumber || 1;
+
+  let headline = `Daily #${day} · ${solved}/5`;
+  let highlight = `Finished Daily #${day} with ${totalScore} pts (${accuracy}% accuracy)`;
+
+  if (solved === 5) {
+    headline = `Daily #${day} · 5/5 perfect`;
+    highlight = `Swept all 5 daily color puzzles for ${totalScore} pts`;
+  } else if (solved >= 3) {
+    headline = `Daily #${day} · ${solved}/5 solved`;
+    highlight = `${solved}/5 daily puzzles right with ${accuracy}% accuracy`;
+  }
+
+  return {
+    headline,
+    highlight,
+    solved,
+    accuracy,
+    isPerfect: solved === 5,
+    isNewBest: Boolean(isNewBest),
+    stats: [
+      { label: 'Solved', value: `${solved}/5` },
+      { label: 'Accuracy', value: `${accuracy}%` },
+      { label: 'Score', value: totalScore },
+    ],
+  };
+}
+
 export function DailyPage() {
   const auth = useAuth();
   const { isDark } = useTheme();
@@ -97,6 +136,7 @@ export function DailyPage() {
   const [isPaused, setIsPaused] = useState(false);
   const [muted, setMuted] = useState(() => isSoundMuted());
   const [dailyMeta, setDailyMeta] = useState(null);
+  const [isNewBest, setIsNewBest] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [round, setRound] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -451,6 +491,7 @@ export function DailyPage() {
       label: `${dailyMeta.totalScore || 0} pts`,
       xpEarned: 25,
     });
+    setIsNewBest(Boolean(rec?.isNewBest));
     setBurstVariant('milestone');
     setBurstTick((t) => t + 1);
     trackEvent('daily_completed', {
@@ -722,17 +763,39 @@ export function DailyPage() {
                 Swipe ← or ↑ for next puzzle
               </span>
             </>
-          ) : (
-            <button
-              type="button"
-              onClick={handleShare}
-              data-testid="daily-share-btn"
-              className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
-            >
-              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              <span>{copied ? 'Copied' : 'Share Daily Grid'}</span>
-            </button>
-          )}
+          ) : (() => {
+            const dailyMoment = buildDailyShareMoment({
+              dayNumber: dailyMeta?.dayNumber,
+              results: dailyMeta?.results,
+              totalScore: dailyMeta?.totalScore || 0,
+              isNewBest,
+            });
+            return (
+              <div className="flex w-full sm:w-auto flex-wrap items-center justify-center gap-2">
+                <ShareScoreButton
+                  gameId="color-tile-daily"
+                  score={dailyMeta?.totalScore || 0}
+                  unit="points"
+                  isNewBest={isNewBest}
+                  emphasize={isNewBest || dailyMoment.isPerfect}
+                  headline={dailyMoment.headline}
+                  highlight={dailyMoment.highlight}
+                  stats={dailyMoment.stats}
+                  playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                  testId="daily-share-btn"
+                />
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  data-testid="daily-copy-grid-btn"
+                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink"
+                >
+                  {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                  <span>{copied ? 'Copied' : 'Copy result'}</span>
+                </button>
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>
@@ -843,15 +906,39 @@ export function DailyPage() {
             <div className="font-mono text-2xl font-semibold tabular-nums">
               {dailyMeta.totalScore} pts
             </div>
-            <button
-              type="button"
-              onClick={handleShare}
-              data-testid="daily-share-btn"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-paper-ink dark:bg-graphite-ink px-5 py-2.5 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90"
-            >
-              {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
-              <span>{copied ? 'Copied grid' : 'Share Result'}</span>
-            </button>
+            {(() => {
+              const dailyMoment = buildDailyShareMoment({
+                dayNumber: dailyMeta.dayNumber,
+                results: dailyMeta.results,
+                totalScore: dailyMeta.totalScore || 0,
+                isNewBest,
+              });
+              return (
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <ShareScoreButton
+                    gameId="color-tile-daily"
+                    score={dailyMeta.totalScore || 0}
+                    unit="points"
+                    isNewBest={isNewBest}
+                    emphasize={isNewBest || dailyMoment.isPerfect}
+                    headline={dailyMoment.headline}
+                    highlight={dailyMoment.highlight}
+                    stats={dailyMoment.stats}
+                    playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                    testId="daily-share-btn"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleShare}
+                    data-testid="daily-copy-grid-btn"
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink"
+                  >
+                    {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                    <span>{copied ? 'Copied grid' : 'Copy result'}</span>
+                  </button>
+                </div>
+              );
+            })()}
           </div>
         ) : loading && !focusMode ? (
           <StudioStageSkeleton tileCount={activeIndex === 0 ? 2 : activeIndex <= 2 ? 4 : 6} />

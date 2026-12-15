@@ -6,6 +6,7 @@ import {
   GameWorldCricketLeaguePage,
   RADAR_BATTER_Y,
   RADAR_CENTER,
+  buildCricketShareMoment,
   buildSwipeTrailGeometry,
   canSkipCricketPhase,
   computeRadarAimDeg,
@@ -1002,6 +1003,18 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(screen.queryByTestId('cricket-next-stage-btn')).not.toBeInTheDocument();
     expect(unlockActionAds).toHaveBeenCalledWith({ trigger: 'world_cricket_innings_over' });
 
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const shareBtn = screen.getByTestId('cricket-share-btn');
+    expect(shareBtn).toBeInTheDocument();
+    fireEvent.click(shareBtn);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('share-score-sheet')).toBeInTheDocument();
+    expect(screen.getByTestId('share-score-text-fallback')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('share-score-close-btn'));
+    expect(screen.queryByTestId('share-score-sheet')).not.toBeInTheDocument();
+
     // Open Team & Mode from summary overlay & verify summary pointerDown stops propagation
     fireEvent.pointerDown(screen.getByTestId('cricket-summary-backdrop'), { clientX: 100, clientY: 100 });
     fireEvent.click(screen.getByTestId('cricket-summary-setup-btn'));
@@ -1530,5 +1543,99 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     fireEvent.pointerUp(stage, { clientX: 150, clientY: 160 });
     expect(swingSpy).toHaveBeenCalledTimes(1);
     expect(Number(stage.getAttribute('data-aim'))).toBeLessThan(0);
+  });
+});
+
+describe('buildCricketShareMoment', () => {
+  it('covers final stage wins, batting milestones, and highlight tiers', () => {
+    const finalChased = buildCricketShareMoment(
+      {
+        status: 'stage_won',
+        targetRuns: 142,
+        runs: 144,
+        wickets: 2,
+        sixes: 5,
+        fours: 4,
+        strikeRate: 210.5,
+        longestSixM: 108,
+        playerTeam: { name: 'India' },
+        opponentTeam: { name: 'Australia' },
+        leagueStage: { name: 'Final' },
+        oversText: '11.2',
+      },
+      { isFinalLeagueStage: true, isNewBest: true }
+    );
+    expect(finalChased.headline).toBe('Chased 142 in the final');
+    expect(finalChased.highlight).toBe('5 sixes, 4 fours — 108m monster six at SR 210.5');
+    expect(finalChased.stats).toEqual([
+      { label: 'Runs', value: '144/2' },
+      { label: 'Strike Rate', value: '210.5' },
+      { label: 'Longest Six', value: '108m' },
+    ]);
+
+    const finalNoTarget = buildCricketShareMoment(
+      {
+        status: 'stage_won',
+        targetRuns: 0,
+        runs: 30,
+        wickets: 1,
+        sixes: 0,
+        fours: 0,
+        strikeRate: 150,
+        oversText: '3.2',
+      },
+      { isFinalLeagueStage: true }
+    );
+    expect(finalNoTarget.headline).toBe('World League Champions');
+    expect(finalNoTarget.highlight).toBe('30/1 in 3.2 overs at strike rate 150.0');
+
+    expect(
+      buildCricketShareMoment({ runs: 205, wickets: 1, sixes: 1, fours: 1, longestSixM: 88, strikeRate: 195, playerTeam: { name: 'India' } }).headline
+    ).toBe('Double century for India');
+    expect(buildCricketShareMoment({ runs: 200, wickets: 0, strikeRate: 200 }).headline).toBe('Double century knock');
+
+    const century = buildCricketShareMoment({
+      runs: 104,
+      wickets: 3,
+      sixes: 1,
+      fours: 1,
+      longestSixM: 84,
+      strikeRate: 175.4,
+      playerTeam: { name: 'India' },
+    });
+    expect(century.headline).toBe('Century for India');
+    expect(century.highlight).toBe('1 six, 1 four · 84m longest six (SR 175.4)');
+    expect(buildCricketShareMoment({ runs: 100, wickets: 0, strikeRate: 160 }).headline).toBe('Century knock');
+
+    expect(
+      buildCricketShareMoment({ runs: 54, wickets: 2, fours: 6, strikeRate: 140, playerTeam: { name: 'India' } })
+    ).toMatchObject({
+      headline: 'Fifty for India',
+      highlight: '6 fours in 54/2 at strike rate 140.0',
+    });
+    expect(buildCricketShareMoment({ runs: 50, wickets: 0, fours: 1, strikeRate: 120 }).highlight).toBe(
+      '1 four in 50/0 at strike rate 120.0'
+    );
+    expect(buildCricketShareMoment({ runs: 50, wickets: 0, strikeRate: 120 }).headline).toBe('Half-century knock');
+
+    const stageWin = buildCricketShareMoment({
+      status: 'stage_won',
+      targetRuns: 42,
+      runs: 44,
+      wickets: 1,
+      strikeRate: 165,
+      opponentTeam: { name: 'England' },
+      leagueStage: { name: 'Semifinal' },
+    });
+    expect(stageWin.headline).toBe('Won Semifinal');
+    expect(stageWin.highlight).toBe('Chased 42 vs England at SR 165.0 (44/1)');
+
+    expect(buildCricketShareMoment({ status: 'stage_won', targetRuns: 20, runs: 22, wickets: 0 }).highlight).toBe(
+      'Chased 20 vs rivals at SR 0.0 (22/0)'
+    );
+    expect(buildCricketShareMoment({ status: 'stage_won', runs: 10 }).headline).toBe('Stage chased down');
+    expect(buildCricketShareMoment({ runs: 18 }, { isNewBest: true }).headline).toBe('New personal best');
+    expect(buildCricketShareMoment({ runs: 18, playerTeam: { name: 'India' } }).headline).toBe('India innings');
+    expect(buildCricketShareMoment({}).stats[2]).toEqual({ label: '4s / 6s', value: '0 / 0' });
   });
 });

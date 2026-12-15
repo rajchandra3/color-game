@@ -22,6 +22,7 @@ import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
+import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useTheme } from '../hooks/useTheme.js';
@@ -354,6 +355,73 @@ export function groupOverHistory(overHistory) {
     });
   }
   return overs;
+}
+
+/**
+ * Builds the share-card headline, AHA highlight, and 3 telemetry stats for a completed innings.
+ */
+export function buildCricketShareMoment(
+  state,
+  { isFinalLeagueStage = false, isNewBest = false } = {}
+) {
+  const runs = Math.max(0, Math.round(Number(state?.runs) || 0));
+  const wickets = Math.max(0, Math.round(Number(state?.wickets) || 0));
+  const sixes = Math.max(0, Math.round(Number(state?.sixes) || 0));
+  const fours = Math.max(0, Math.round(Number(state?.fours) || 0));
+  const strikeRate = Number.isFinite(Number(state?.strikeRate))
+    ? Number(state.strikeRate).toFixed(1)
+    : '0.0';
+  const longestSixM = Math.max(0, Math.round(Number(state?.longestSixM) || 0));
+  const targetRuns = Math.max(0, Math.round(Number(state?.targetRuns) || 0));
+  const teamName = String(state?.playerTeam?.name || '').trim();
+  const opponentName = String(state?.opponentTeam?.name || '').trim();
+  const stageName = String(state?.leagueStage?.name || '').trim();
+  const oversText = String(state?.oversText || '0.0');
+  const isStageWon = state?.status === 'stage_won';
+
+  let headline = '';
+  if (isStageWon && isFinalLeagueStage) {
+    headline = targetRuns > 0 ? `Chased ${targetRuns} in the final` : 'World League Champions';
+  } else if (runs >= 200) {
+    headline = teamName ? `Double century for ${teamName}` : 'Double century knock';
+  } else if (runs >= 100) {
+    headline = teamName ? `Century for ${teamName}` : 'Century knock';
+  } else if (runs >= 50) {
+    headline = teamName ? `Fifty for ${teamName}` : 'Half-century knock';
+  } else if (isStageWon) {
+    headline = stageName ? `Won ${stageName}` : 'Stage chased down';
+  } else if (isNewBest) {
+    headline = 'New personal best';
+  } else {
+    headline = teamName ? `${teamName} innings` : 'Innings complete';
+  }
+
+  let highlight = '';
+  if (longestSixM >= 95 && sixes > 0) {
+    highlight = `${sixes} ${sixes === 1 ? 'six' : 'sixes'}, ${fours} ${fours === 1 ? 'four' : 'fours'} — ${longestSixM}m monster six at SR ${strikeRate}`;
+  } else if (sixes > 0 && longestSixM > 0) {
+    highlight = `${sixes} ${sixes === 1 ? 'six' : 'sixes'}, ${fours} ${fours === 1 ? 'four' : 'fours'} · ${longestSixM}m longest six (SR ${strikeRate})`;
+  } else if (isStageWon && targetRuns > 0) {
+    highlight = `Chased ${targetRuns} vs ${opponentName || 'rivals'} at SR ${strikeRate} (${runs}/${wickets})`;
+  } else if (fours > 0) {
+    highlight = `${fours} ${fours === 1 ? 'four' : 'fours'} in ${runs}/${wickets} at strike rate ${strikeRate}`;
+  } else {
+    highlight = `${runs}/${wickets} in ${oversText} overs at strike rate ${strikeRate}`;
+  }
+
+  const stats = [
+    { label: 'Runs', value: `${runs}/${wickets}` },
+    { label: 'Strike Rate', value: strikeRate },
+    sixes > 0 && longestSixM > 0
+      ? { label: 'Longest Six', value: `${longestSixM}m` }
+      : { label: '4s / 6s', value: `${fours} / ${sixes}` },
+  ];
+
+  return {
+    headline: headline.slice(0, 32),
+    highlight: highlight.slice(0, 70),
+    stats,
+  };
 }
 
 /**
@@ -2059,6 +2127,14 @@ export function GameWorldCricketLeaguePage({
   const longestValueM = hasSixes
     ? simState.longestSixM || simState.highestShotM || 0
     : simState.highestShotM || 0;
+  const cricketShareMoment = useMemo(
+    () =>
+      buildCricketShareMoment(simState, {
+        isFinalLeagueStage,
+        isNewBest,
+      }),
+    [simState, isFinalLeagueStage, isNewBest]
+  );
   const isTvFront = cameraMode === 'tv_front';
   const leftPad = isTvFront
     ? { testId: 'cricket-btn-off', label: 'Off', ariaLabel: 'Swing off side', deg: 48 }
@@ -2909,6 +2985,18 @@ export function GameWorldCricketLeaguePage({
                         <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Play Again</span>
                       </button>
+
+                      <ShareScoreButton
+                        gameId="world-cricket-league"
+                        score={simState.score}
+                        unit="runs"
+                        isNewBest={isNewBest}
+                        headline={cricketShareMoment.headline}
+                        highlight={cricketShareMoment.highlight}
+                        stats={cricketShareMoment.stats}
+                        playerName={auth?.user?.name || auth?.user?.displayName || ''}
+                        testId="cricket-share-btn"
+                      />
 
                       <button
                         type="button"

@@ -17,6 +17,7 @@ import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
+import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useTheme } from '../hooks/useTheme.js';
@@ -49,6 +50,46 @@ import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakP
 const BEST_SCORE_STORAGE_KEY = 'sb_cube_runner_3d_best';
 const FALLBACK_WIDTH = 520;
 const FALLBACK_HEIGHT = 340;
+
+export function buildCubeRunnerShareMoment(state, { isNewBest = false } = {}) {
+  const score = Math.max(0, Number(state?.score || 0));
+  const distance = Math.max(0, Math.round(Number(state?.distance || 0)));
+  const prisms = Math.max(0, Number(state?.prisms || 0));
+  const nearMisses = Math.max(0, Number(state?.nearMisses || 0));
+  const modeLabel = state?.mode === 'sprint' ? 'Sprint' : 'Zen';
+
+  let headline = 'Run complete';
+  if (isNewBest) {
+    headline = 'New runner record';
+  } else if (distance >= 400) {
+    headline = 'Velocity mastered';
+  } else if (distance >= 200) {
+    headline = 'Long-haul sprint';
+  } else if (prisms >= 10) {
+    headline = 'Prism hunter';
+  }
+
+  let highlight;
+  if (distance >= 300) {
+    highlight = `Blazed ${distance}m in ${modeLabel} mode with ${prisms} prisms`;
+  } else if (nearMisses >= 5) {
+    highlight = `${distance}m in ${modeLabel} mode with ${nearMisses} close dodges`;
+  } else if (prisms >= 5) {
+    highlight = `Grabbed ${prisms} amber prisms across ${distance}m (${modeLabel})`;
+  } else {
+    highlight = `Ran ${distance}m in ${modeLabel} mode — think you can beat ${score}?`;
+  }
+
+  return {
+    headline,
+    highlight,
+    stats: [
+      { label: 'Distance', value: `${distance}m` },
+      { label: 'Prisms', value: prisms },
+      { label: 'Mode', value: modeLabel },
+    ],
+  };
+}
 
 function readInitialBestScore() {
   let localBest = 0;
@@ -886,15 +927,32 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                   <div className="font-mono text-sm font-medium tabular-nums text-paper-muted dark:text-graphite-muted">
                     {gameState.score} pts · {roundedDist}m · {gameState.prisms} prisms
                   </div>
-                  <button
-                    type="button"
-                    data-testid="cube-play-again-btn"
-                    onClick={() => startNewRun(gameState.mode)}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-5 py-2 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Play Again</span>
-                  </button>
+                  {(() => {
+                    const shareMomentData = buildCubeRunnerShareMoment(gameState, { isNewBest });
+                    return (
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <button
+                          type="button"
+                          data-testid="cube-play-again-btn"
+                          onClick={() => startNewRun(gameState.mode)}
+                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-5 py-2 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Play Again</span>
+                        </button>
+                        <ShareScoreButton
+                          gameId="cube-runner-3d"
+                          score={gameState.score}
+                          isNewBest={isNewBest}
+                          headline={shareMomentData.headline}
+                          highlight={shareMomentData.highlight}
+                          stats={shareMomentData.stats}
+                          playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                          testId="cube-share-btn"
+                        />
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
             </div>

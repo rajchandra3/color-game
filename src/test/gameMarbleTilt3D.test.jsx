@@ -20,7 +20,7 @@ import {
   computeShadowMapSize,
   getBoardThemePalette,
 } from '../scene/MarbleTilt3DScene.js';
-import { GameMarbleTilt3DPage } from '../pages/GameMarbleTilt3DPage.jsx';
+import { GameMarbleTilt3DPage, buildMarbleTiltShareMoment } from '../pages/GameMarbleTilt3DPage.jsx';
 import { markOnboardingSeen } from '../services/onboarding.js';
 
 vi.mock('../services/adsManager.js', async (importOriginal) => {
@@ -638,5 +638,99 @@ describe('GameMarbleTilt3DPage', () => {
     fireEvent.click(screen.getByTestId('marble-clear-next-btn'));
     expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('52 Endless');
     expect(screen.getByTestId('marble-score-hud')).toHaveTextContent('600');
+  });
+
+  it('builds tiered share moments and opens share-score-sheet from the stage-cleared overlay', async () => {
+    expect(
+      buildMarbleTiltShareMoment({
+        level: { id: 3 },
+        simSnapshot: { collectedStarIds: ['s1', 's2', 's3'], elapsedSec: 12.4, falls: 0 },
+        totalStars: 3,
+      })
+    ).toEqual({
+      headline: 'Flawless stage 3',
+      highlight: 'Zero falls and all 3 stars on stage 3 in 12.4s',
+      stats: [
+        { label: 'Stage', value: '3/50' },
+        { label: 'Stars', value: '3/3' },
+        { label: 'Time', value: '12.4s' },
+      ],
+    });
+    expect(
+      buildMarbleTiltShareMoment({
+        level: { id: 4 },
+        simSnapshot: { collectedStarIds: ['s1', 's2', 's3'], elapsedSec: 8.5, falls: 1 },
+        totalStars: 3,
+      })
+    ).toMatchObject({
+      headline: 'All stars on stage 4',
+      highlight: 'Speed-cleared stage 4 in 8.5s (3/3 stars)',
+    });
+    expect(
+      buildMarbleTiltShareMoment({
+        level: { id: 52 },
+        simSnapshot: { collectedStarIds: ['s1'], elapsedSec: 19.2, falls: 2 },
+        totalStars: 3,
+      })
+    ).toEqual({
+      headline: 'Endless stage 52 cleared',
+      highlight: 'Cleared endless stage 52 in 19.2s',
+      stats: [
+        { label: 'Stage', value: '52 (Endless)' },
+        { label: 'Stars', value: '1/3' },
+        { label: 'Time', value: '19.2s' },
+      ],
+    });
+    expect(
+      buildMarbleTiltShareMoment({
+        level: { id: 7 },
+        simSnapshot: { collectedStarIds: ['s1'], elapsedSec: 15.0, falls: 1 },
+        totalStars: 3,
+        isNewBest: true,
+      })
+    ).toMatchObject({
+      headline: 'New record on stage 7',
+      highlight: 'Cleared stage 7/50 in 15.0s',
+    });
+    expect(
+      buildMarbleTiltShareMoment({
+        level: { id: 2 },
+        simSnapshot: { collectedStarIds: [], elapsedSec: 14.0, falls: 0 },
+        totalStars: 3,
+      }).headline
+    ).toBe('Stage 2 cleared');
+
+    mock2DCanvasContext();
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+
+    const engine = await import('../services/games/marbleTilt3DEngine.js');
+    vi.spyOn(engine, 'stepMarblePhysics').mockImplementationOnce((curr) => ({
+      state: {
+        ...curr,
+        status: 'cleared',
+        score: curr.score + 420,
+        clearBonus: 420,
+        elapsedSec: 7.5,
+        collectedStarIds: ['s1', 's2', 's3'],
+      },
+      events: [{ type: 'goal', clearBonus: 420 }],
+    }));
+
+    render(<GameMarbleTilt3DPage initialLevelIndex={0} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+
+    await act(async () => {
+      vi.advanceTimersByTime(20);
+    });
+
+    const shareBtn = screen.getByTestId('marble-share-btn');
+    expect(shareBtn).toBeInTheDocument();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    await act(async () => {
+      fireEvent.click(shareBtn);
+    });
+    expect(screen.getByTestId('share-score-sheet')).toBeInTheDocument();
+    expect(screen.getByTestId('share-score-text-fallback')).toBeInTheDocument();
   });
 });

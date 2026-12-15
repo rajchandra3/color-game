@@ -27,7 +27,11 @@ import * as h5Ads from '../services/h5Ads.js';
 import * as sound from '../services/sound.js';
 import * as profileSvc from '../services/studyBreakProfile.js';
 import { markOnboardingSeen } from '../services/onboarding.js';
-import { GameCubeRunner3DPage, projectRunner2D } from '../pages/GameCubeRunner3DPage.jsx';
+import {
+  GameCubeRunner3DPage,
+  buildCubeRunnerShareMoment,
+  projectRunner2D,
+} from '../pages/GameCubeRunner3DPage.jsx';
 
 describe('cubeRunner3DEngine', () => {
   it('defines Zen and Sprint modes and initializes state cleanly', () => {
@@ -450,5 +454,68 @@ describe('GameCubeRunner3DPage interactive flows', () => {
     fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'ready');
+  });
+
+  it('builds tiered share moments and opens share-score-sheet from the game-over overlay', async () => {
+    expect(
+      buildCubeRunnerShareMoment({ score: 45, distance: 80, prisms: 2, nearMisses: 1, mode: 'zen' })
+    ).toEqual({
+      headline: 'Run complete',
+      highlight: 'Ran 80m in Zen mode — think you can beat 45?',
+      stats: [
+        { label: 'Distance', value: '80m' },
+        { label: 'Prisms', value: 2 },
+        { label: 'Mode', value: 'Zen' },
+      ],
+    });
+    expect(
+      buildCubeRunnerShareMoment({ score: 150, distance: 120, prisms: 6, nearMisses: 2, mode: 'sprint' })
+    ).toMatchObject({
+      headline: 'Run complete',
+      highlight: 'Grabbed 6 amber prisms across 120m (Sprint)',
+    });
+    expect(
+      buildCubeRunnerShareMoment({ score: 210, distance: 180, prisms: 10, nearMisses: 6, mode: 'zen' })
+    ).toMatchObject({
+      headline: 'Prism hunter',
+      highlight: '180m in Zen mode with 6 close dodges',
+    });
+    expect(
+      buildCubeRunnerShareMoment({ score: 320, distance: 240, prisms: 4, nearMisses: 1, mode: 'sprint' }).headline
+    ).toBe('Long-haul sprint');
+    expect(
+      buildCubeRunnerShareMoment({ score: 520, distance: 410, prisms: 9, nearMisses: 3, mode: 'sprint' })
+    ).toMatchObject({
+      headline: 'Velocity mastered',
+      highlight: 'Blazed 410m in Sprint mode with 9 prisms',
+    });
+    expect(
+      buildCubeRunnerShareMoment(
+        { score: 600, distance: 350, prisms: 12, nearMisses: 4, mode: 'zen' },
+        { isNewBest: true }
+      ).headline
+    ).toBe('New runner record');
+
+    const endedState = {
+      ...createRunnerState('sprint'),
+      status: 'gameover',
+      reason: 'pillar',
+      score: 260,
+      distance: 215,
+      prisms: 7,
+      nearMisses: 3,
+    };
+    await act(async () => {
+      render(<GameCubeRunner3DPage initialMode="sprint" initialState={endedState} />);
+    });
+
+    const shareBtn = screen.getByTestId('cube-share-btn');
+    expect(shareBtn).toBeInTheDocument();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    await act(async () => {
+      fireEvent.click(shareBtn);
+    });
+    expect(screen.getByTestId('share-score-sheet')).toBeInTheDocument();
+    expect(screen.getByTestId('share-score-text-fallback')).toBeInTheDocument();
   });
 });

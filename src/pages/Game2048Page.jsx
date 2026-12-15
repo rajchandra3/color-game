@@ -16,6 +16,7 @@ import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
+import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
@@ -63,6 +64,40 @@ function persistBestScore(score) {
   } catch {
     // Ignore storage failures
   }
+}
+
+export function build2048ShareMoment({ maxTile = 2, moves = 0, isNewBest = false } = {}) {
+  let headline;
+  if (maxTile >= 4096) {
+    headline = `Hit ${maxTile} tile`;
+  } else if (maxTile >= 2048) {
+    headline = 'Hit 2048';
+  } else if (maxTile >= 512) {
+    headline = `Reached the ${maxTile} tile`;
+  } else if (isNewBest) {
+    headline = 'New 2048 personal best';
+  } else {
+    headline = `Peaked at ${maxTile}`;
+  }
+
+  let highlight;
+  if (maxTile >= 2048) {
+    highlight = `Unlocked ${maxTile} in ${moves} ${moves === 1 ? 'move' : 'moves'}`;
+  } else if (maxTile >= 512) {
+    highlight = `Merged up to ${maxTile} across ${moves} ${moves === 1 ? 'move' : 'moves'}`;
+  } else if (moves > 0) {
+    highlight = `Stacked to ${maxTile} in ${moves} ${moves === 1 ? 'move' : 'moves'}`;
+  } else {
+    highlight = 'Fresh run on the 4x4 Warm Paper board';
+  }
+
+  const stats = [
+    { label: 'High tile', value: maxTile },
+    { label: 'Moves', value: moves },
+    { label: 'Status', value: maxTile >= 2048 ? '2048+' : isNewBest ? 'Best' : 'Run' },
+  ];
+
+  return { headline, highlight, stats };
 }
 
 export function Game2048Page() {
@@ -667,7 +702,13 @@ export function Game2048Page() {
           </div>
 
           {/* 2048 Milestone Overlay */}
-          {won2048 && !keepPlaying && (
+          {won2048 && !keepPlaying && (() => {
+            const winShare = build2048ShareMoment({
+              maxTile,
+              moves: movesCountRef.current,
+              isNewBest: true,
+            });
+            return (
             <div
               data-testid="win-2048-overlay"
               className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl bg-paper-card/90 dark:bg-graphite-card/92 backdrop-blur-sm p-5 text-center"
@@ -695,6 +736,16 @@ export function Game2048Page() {
                   <Compass className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Keep Playing</span>
                 </button>
+                <ShareScoreButton
+                  gameId="2048"
+                  score={score}
+                  isNewBest={isNewBest || maxTile >= 2048}
+                  headline={winShare.headline}
+                  highlight={winShare.highlight}
+                  stats={winShare.stats}
+                  playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                  testId="win-2048-share-btn"
+                />
                 <button
                   type="button"
                   onClick={handleNewGame}
@@ -704,10 +755,17 @@ export function Game2048Page() {
                 </button>
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {/* Game Over Overlay */}
-          {gameOver && (
+          {gameOver && (() => {
+            const gameOverShare = build2048ShareMoment({
+              maxTile,
+              moves: movesCountRef.current,
+              isNewBest,
+            });
+            return (
             <div
               data-testid="game-2048-over"
               className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl bg-paper-card/92 dark:bg-graphite-card/92 backdrop-blur-sm p-5 text-center"
@@ -739,6 +797,16 @@ export function Game2048Page() {
                     <span>{freeUndoUsed ? 'Extra Undo' : 'Free Undo'}</span>
                   </button>
                 )}
+                <ShareScoreButton
+                  gameId="2048"
+                  score={score}
+                  isNewBest={isNewBest}
+                  headline={gameOverShare.headline}
+                  highlight={gameOverShare.highlight}
+                  stats={gameOverShare.stats}
+                  playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                  testId="game2048-share-btn"
+                />
                 <button
                   type="button"
                   onClick={handleNewGame}
@@ -750,7 +818,8 @@ export function Game2048Page() {
                 </button>
               </div>
             </div>
-          )}
+            );
+          })()}
             </div>
             {statusNotice && (
               <p

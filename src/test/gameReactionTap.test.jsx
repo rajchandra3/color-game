@@ -9,7 +9,11 @@ import {
   getReflexRankLabel,
   summarizeReflexTimes,
 } from '../services/games/reactionTapEngine.js';
-import { GameReactionTapPage } from '../pages/GameReactionTapPage.jsx';
+import {
+  GameReactionTapPage,
+  buildReactionPulseShareMoment,
+  buildReactionReflexShareMoment,
+} from '../pages/GameReactionTapPage.jsx';
 import { markOnboardingSeen } from '../services/onboarding.js';
 
 vi.mock('../services/adsManager.js', async (importOriginal) => {
@@ -190,6 +194,17 @@ describe('GameReactionTapPage', () => {
       })
     );
 
+    const reflexShareBtn = screen.getByTestId('reflex-share-btn');
+    expect(reflexShareBtn).toHaveTextContent('Share time');
+    fireEvent.click(reflexShareBtn);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('share-score-sheet')).toBeInTheDocument();
+    expect(screen.getByTestId('share-score-text-fallback')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('share-score-close-btn'));
+    expect(screen.queryByTestId('share-score-sheet')).not.toBeInTheDocument();
+
     // Restart from summary via Spacebar, then switch to Pulse and back to Reflex
     fireEvent.keyDown(window, { code: 'Space', key: ' ' });
     expect(screen.getByTestId('reflex-pad')).toHaveAttribute('data-phase', 'waiting');
@@ -274,6 +289,17 @@ describe('GameReactionTapPage', () => {
       })
     );
 
+    const pulseShareBtn = screen.getByTestId('pulse-share-btn');
+    expect(pulseShareBtn).toHaveTextContent('Share score');
+    fireEvent.click(pulseShareBtn);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('share-score-sheet')).toBeInTheDocument();
+    expect(screen.getByTestId('share-score-text-fallback')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('share-score-close-btn'));
+    expect(screen.queryByTestId('share-score-sheet')).not.toBeInTheDocument();
+
     // Instant 1-tap restart
     fireEvent.click(screen.getByTestId('pulse-restart-btn'));
     expect(screen.getByTestId('pulse-tap-pad')).toHaveAttribute('data-phase', 'playing');
@@ -282,7 +308,7 @@ describe('GameReactionTapPage', () => {
       mode: 'pulse',
       restart: true,
     });
-  });
+  }, 15000);
 
   it('ends Pulse Ring run when ring shrinks past target zone without tap', async () => {
     vi.useFakeTimers();
@@ -308,5 +334,74 @@ describe('GameReactionTapPage', () => {
     fireEvent.click(htpToggle);
     expect(htpToggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByTestId('how-to-play-body-reaction')).not.toBeInTheDocument();
+  });
+});
+
+describe('Reaction Tap share moment helpers', () => {
+  it('builds honest 250ms-anchored reflex moments including very low 21ms runs', () => {
+    const ultraFast = buildReactionReflexShareMoment({ bestMs: 21, avgMs: 95, rankLabel: 'Lightning' });
+    expect(ultraFast.headline).toBe('Unreal 21 ms reflex');
+    expect(ultraFast.highlight).toBe('229 ms faster than the typical 250 ms human reaction');
+    expect(ultraFast.stats).toEqual([
+      { label: 'Best', value: '21 ms' },
+      { label: 'Average', value: '95 ms' },
+      { label: 'Rank', value: 'Lightning' },
+    ]);
+
+    expect(buildReactionReflexShareMoment({ bestMs: 184, avgMs: 196, rankLabel: 'Lightning' })).toMatchObject({
+      headline: 'Lightning reflexes',
+      highlight: '66 ms faster than the typical 250 ms human reaction',
+    });
+
+    expect(buildReactionReflexShareMoment({ bestMs: 220, avgMs: 232, rankLabel: 'Sharp' }, { isNewBest: true }).headline).toBe(
+      'New best · Sharp reflexes'
+    );
+    expect(buildReactionReflexShareMoment({ bestMs: 220, avgMs: 232, rankLabel: 'Sharp' }).headline).toBe(
+      'Sharp reflexes'
+    );
+
+    expect(buildReactionReflexShareMoment({ bestMs: 250, avgMs: 260, rankLabel: 'Quick' }, { isNewBest: true })).toMatchObject({
+      headline: 'New personal best',
+      highlight: 'Right on the typical 250 ms human visual reaction mark',
+    });
+
+    expect(buildReactionReflexShareMoment({ bestMs: 280, avgMs: 295, rankLabel: 'Quick' })).toMatchObject({
+      headline: 'Steady reflexes',
+      highlight: '30 ms slower than 250 ms avg · 295 ms 5-round mean',
+    });
+
+    expect(buildReactionReflexShareMoment({ bestMs: 340, avgMs: 360, rankLabel: 'Chill' }).headline).toBe(
+      'Chill reflexes'
+    );
+    expect(buildReactionReflexShareMoment().stats[0]).toEqual({ label: 'Best', value: '1 ms' });
+  });
+
+  it('builds Pulse Ring share moments across streak and score tiers', () => {
+    expect(buildReactionPulseShareMoment({ score: 1250, bestStreak: 11, isNewBest: true })).toEqual({
+      headline: 'Unstoppable pulse rhythm',
+      highlight: 'Hit 11x streak as the ring tempo ramped up (1250 pts)',
+      stats: [
+        { label: 'Score', value: '1250 pts' },
+        { label: 'Best Streak', value: '11x' },
+        { label: 'Mode', value: 'Pulse Ring' },
+      ],
+    });
+
+    expect(buildReactionPulseShareMoment({ score: 540, bestStreak: 5 })).toMatchObject({
+      headline: 'Locked-in pulse flow',
+      highlight: 'Chained a 5x streak for 540 points in Pulse Ring',
+    });
+
+    expect(buildReactionPulseShareMoment({ score: 210, bestStreak: 2, isNewBest: true })).toMatchObject({
+      headline: 'New Pulse Ring best',
+      highlight: 'Scored 210 points with a 2x best streak in Pulse Ring',
+    });
+
+    expect(buildReactionPulseShareMoment({ score: 100, bestStreak: 1 }).headline).toBe('Pulse Ring run');
+
+    expect(buildReactionPulseShareMoment()).toMatchObject({
+      headline: 'Missed the ring',
+      highlight: 'Chasing the sweet spot in Pulse Ring — try to beat the tempo',
+    });
   });
 });

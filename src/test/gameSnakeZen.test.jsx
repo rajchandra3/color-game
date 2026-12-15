@@ -20,7 +20,7 @@ import * as h5Ads from '../services/h5Ads.js';
 import * as sound from '../services/sound.js';
 import * as profileSvc from '../services/studyBreakProfile.js';
 import { markOnboardingSeen } from '../services/onboarding.js';
-import { GameSnakeZenPage } from '../pages/GameSnakeZenPage.jsx';
+import { GameSnakeZenPage, buildSnakeShareMoment } from '../pages/GameSnakeZenPage.jsx';
 
 describe('snakeZenEngine', () => {
   it('initializes 16x16 board with food strictly outside snake body', () => {
@@ -487,6 +487,80 @@ describe('GameSnakeZenPage interactive flows', () => {
       render(<GameSnakeZenPage initialMode="zen" initialState={wonState} />);
     });
     expect(screen.getByTestId('snake-gameover-overlay')).toHaveTextContent('Board cleared');
+    const shareBtn = screen.getByTestId('snake-share-btn');
+    expect(shareBtn).toBeInTheDocument();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    await act(async () => {
+      fireEvent.click(shareBtn);
+    });
+    expect(screen.getByTestId('share-score-sheet')).toBeInTheDocument();
+  });
+
+  it('builds Snake Zen share moments across all length, bonus, and win tiers', () => {
+    const won = buildSnakeShareMoment(
+      { status: 'won', mode: 'classic', score: 3000, applesEaten: 250, bonusEaten: 5, snake: new Array(256) },
+      { isNewBest: true }
+    );
+    expect(won.headline).toBe('Cleared the 16x16 board');
+    expect(won.highlight).toBe('Filled all 256 cells in Classic mode');
+    expect(won.stats[2]).toEqual({ label: 'Golden', value: 5 });
+
+    const serpent = buildSnakeShareMoment({
+      status: 'gameover',
+      mode: 'zen',
+      applesEaten: 40,
+      bonusEaten: 3,
+      snake: new Array(43),
+    });
+    expect(serpent.headline).toBe('Length 43 serpent');
+    expect(serpent.highlight).toBe('Snagged 3 golden fruit across 40 apples');
+
+    const snakeOneBonus = buildSnakeShareMoment({
+      status: 'gameover',
+      mode: 'zen',
+      applesEaten: 18,
+      bonusEaten: 1,
+      snake: new Array(21),
+    });
+    expect(snakeOneBonus.headline).toBe('Length 21 snake');
+    expect(snakeOneBonus.highlight).toBe('Grew to length 21 with 1 golden apple');
+
+    const snakeTwoBonus = buildSnakeShareMoment(
+      {
+        status: 'gameover',
+        mode: 'zen',
+        applesEaten: 8,
+        bonusEaten: 2,
+        snake: new Array(11),
+      },
+      { isNewBest: true }
+    );
+    expect(snakeTwoBonus.headline).toBe('New Snake Zen best');
+    expect(snakeTwoBonus.highlight).toBe('Grew to length 11 with 2 golden apples');
+
+    const oneApple = buildSnakeShareMoment({
+      status: 'gameover',
+      mode: 'classic',
+      applesEaten: 1,
+      bonusEaten: 0,
+      snake: new Array(4),
+    });
+    expect(oneApple.headline).toBe('Length 4 run');
+    expect(oneApple.highlight).toBe('Ate 1 apple in Classic mode');
+    expect(oneApple.stats[2]).toEqual({ label: 'Mode', value: 'Classic' });
+
+    const manyApples = buildSnakeShareMoment({
+      status: 'gameover',
+      mode: 'zen',
+      applesEaten: 5,
+      bonusEaten: 0,
+      snake: new Array(8),
+    });
+    expect(manyApples.highlight).toBe('Ate 5 apples in Zen mode');
+
+    const zeroApples = buildSnakeShareMoment(null);
+    expect(zeroApples.headline).toBe('Length 0 run');
+    expect(zeroApples.highlight).toBe('Quick Zen warm-up on the 16x16 grid');
   });
 
   it('auto-enters fullscreen on start and D-pad, preserves canvas node, hides D-pad on desktop fullscreen, toggles music, and exits cleanly', async () => {

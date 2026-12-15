@@ -18,6 +18,7 @@ import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { LumiCoach } from '../components/LumiCoach.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
+import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { StudioStageSkeleton } from '../components/Skeletons.jsx';
 import { StudioCanvas3D } from '../components/StudioCanvas3D.jsx';
 import { useAuth } from '../hooks/useAuth.js';
@@ -89,6 +90,54 @@ function resolveRoundDifficulty(mode, streak = 0) {
   return DIFFICULTIES[mode] ? mode : 'easy';
 }
 
+export function buildClassicShareMoment({
+  score = 0,
+  streak = 0,
+  bestStreak = 0,
+  difficulty = 'easy',
+  roundDifficulty = '',
+  roundsWon = 0,
+  roundsCompleted = 0,
+  isNewBest = false,
+} = {}) {
+  const streakToShow = Math.max(streak || 0, bestStreak || 0);
+  const accuracy = roundsCompleted > 0 ? Math.round((roundsWon / roundsCompleted) * 100) : 100;
+  const effectiveDiffKey = roundDifficulty || difficulty || 'easy';
+  const effectiveDifficulty =
+    difficulty === 'flow'
+      ? 'Flow'
+      : DIFFICULTIES[effectiveDiffKey]?.label || 'Easy';
+  const isHard = effectiveDiffKey === 'hard';
+
+  let headline = 'Sharp color eye';
+  if (isNewBest) {
+    headline = 'New Color Tile best';
+  } else if (streakToShow >= 7) {
+    headline = `${streakToShow} colors in a row`;
+  } else if (streakToShow >= 3) {
+    headline = `${streakToShow}-round color streak`;
+  }
+
+  let highlight = `Scored ${score} pts on ${effectiveDifficulty} (${accuracy}% accuracy)`;
+  if (isHard && streakToShow >= 3) {
+    highlight = `${streakToShow} colors in a row reading raw 0-255 RGB values`;
+  } else if (isHard) {
+    highlight = `Matched raw 0-255 RGB values with ${accuracy}% accuracy`;
+  } else if (streakToShow >= 3) {
+    highlight = `${streakToShow} colors in a row on ${effectiveDifficulty} (${accuracy}% accuracy)`;
+  }
+
+  return {
+    headline,
+    highlight,
+    stats: [
+      { label: 'Streak', value: streakToShow },
+      { label: 'Difficulty', value: effectiveDifficulty },
+      { label: 'Accuracy', value: `${accuracy}%` },
+    ],
+  };
+}
+
 function getInitialViewMode() {
   if (typeof window === 'undefined') return '2d';
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
@@ -143,6 +192,8 @@ export function ClassicPage() {
   const [lastSpeedCallout, setLastSpeedCallout] = useState('');
   const [lossWarmthTip, setLossWarmthTip] = useState('');
   const [roundsCompleted, setRoundsCompleted] = useState(0);
+  const [roundsWon, setRoundsWon] = useState(0);
+  const [bestStreak, setBestStreak] = useState(0);
   const [reviveUsedForRound, setReviveUsedForRound] = useState(false);
   const [statusNotice, setStatusNotice] = useState('');
   const [popupBanner, setPopupBanner] = useState(null);
@@ -345,6 +396,8 @@ export function ClassicPage() {
     setScore(0);
     setStreak(0);
     setRoundsCompleted(0);
+    setRoundsWon(0);
+    setBestStreak(0);
     startRound(difficultyRef.current, 0, { trackStart: false });
   }, [startRound]);
 
@@ -505,6 +558,8 @@ export function ClassicPage() {
           const nextScore = scoreRef.current + pts;
           setScore(nextScore);
           setStreak(nextStreak);
+          setRoundsWon((prev) => prev + 1);
+          setBestStreak((prev) => Math.max(prev, nextStreak));
           const profileRes = recordGameResult({
             gameId: 'color-tile',
             score: nextScore,
@@ -1038,6 +1093,33 @@ export function ClassicPage() {
               </kbd>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
+
+            {(isNewBest || streak >= 3) && (() => {
+              const classicMoment = buildClassicShareMoment({
+                score,
+                streak,
+                bestStreak,
+                difficulty,
+                roundDifficulty: round?.difficulty,
+                roundsWon,
+                roundsCompleted,
+                isNewBest,
+              });
+              return (
+                <ShareScoreButton
+                  gameId="color-tile"
+                  score={score}
+                  unit="points"
+                  isNewBest={isNewBest}
+                  emphasize={isNewBest || streak >= 5}
+                  headline={classicMoment.headline}
+                  highlight={classicMoment.highlight}
+                  stats={classicMoment.stats}
+                  playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                  testId="classic-share-btn"
+                />
+              );
+            })()}
 
             <span
               data-testid="mobile-swipe-next-hint"

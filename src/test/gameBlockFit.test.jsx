@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GameBlockFitPage, resolveDraggedGridAnchor } from '../pages/GameBlockFitPage.jsx';
+import { GameBlockFitPage, buildBlockFitShareMoment, resolveDraggedGridAnchor } from '../pages/GameBlockFitPage.jsx';
 import * as blockFitEngine from '../services/games/blockFitEngine.js';
 import {
   BOARD_SIZE,
@@ -355,6 +355,12 @@ describe('GameBlockFitPage', () => {
     await waitFor(() => {
       expect(screen.getByTestId('game-block-fit-over')).toBeInTheDocument();
     });
+    const shareBtn = screen.getByTestId('blockfit-share-btn');
+    expect(shareBtn).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(shareBtn);
+    });
+    expect(screen.getByTestId('share-score-sheet')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('play-again-block-fit-btn'));
     expect(screen.queryByTestId('game-block-fit-over')).not.toBeInTheDocument();
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
@@ -378,5 +384,69 @@ describe('GameBlockFitPage', () => {
     fireEvent.click(toggleBtn);
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
     expect(window.localStorage.getItem('sb_htp_block-fit')).toBe('1');
+  });
+
+  it('builds Block Fit share moments across mega clears, combos, and line counts', () => {
+    const mega = buildBlockFitShareMoment({
+      linesCleared: 12,
+      bestCombo: 4,
+      maxClearAtOnce: 3,
+      moves: 30,
+      isNewBest: true,
+    });
+    expect(mega.headline).toBe('3-line mega clear');
+    expect(mega.highlight).toBe('Hit a 4x combo and 3-line clear across 12 lines');
+    expect(mega.stats[2]).toEqual({ label: 'Multi-clear', value: '3L' });
+
+    const comboMany = buildBlockFitShareMoment({
+      linesCleared: 5,
+      bestCombo: 3,
+      maxClearAtOnce: 1,
+      moves: 18,
+    });
+    expect(comboMany.headline).toBe('3x combo streak');
+    expect(comboMany.highlight).toBe('Chained a 3x combo across 5 cleared lines');
+    expect(comboMany.stats[2]).toEqual({ label: 'Moves', value: 18 });
+
+    const comboOne = buildBlockFitShareMoment({
+      linesCleared: 1,
+      bestCombo: 2,
+      maxClearAtOnce: 1,
+      moves: 9,
+    });
+    expect(comboOne.headline).toBe('1 line cleared');
+    expect(comboOne.highlight).toBe('Chained a 2x combo across 1 cleared line');
+
+    const tenLinesMulti = buildBlockFitShareMoment({
+      linesCleared: 10,
+      bestCombo: 1,
+      maxClearAtOnce: 2,
+      moves: 22,
+    });
+    expect(tenLinesMulti.headline).toBe('10 lines cleared');
+    expect(tenLinesMulti.highlight).toBe('Cleared 2 lines at once on the 8x8 grid');
+
+    const newBestSingle = buildBlockFitShareMoment({
+      linesCleared: 1,
+      bestCombo: 1,
+      maxClearAtOnce: 1,
+      moves: 7,
+      isNewBest: true,
+    });
+    expect(newBestSingle.headline).toBe('New Block Fit best');
+    expect(newBestSingle.highlight).toBe('Cleared 1 line on the 8x8 grid');
+
+    const multiLines = buildBlockFitShareMoment({
+      linesCleared: 4,
+      bestCombo: 1,
+      maxClearAtOnce: 1,
+      moves: 12,
+    });
+    expect(multiLines.headline).toBe('4 lines cleared');
+    expect(multiLines.highlight).toBe('Cleared 4 lines on the 8x8 grid');
+
+    const zeroLines = buildBlockFitShareMoment();
+    expect(zeroLines.headline).toBe('0 lines cleared');
+    expect(zeroLines.highlight).toBe('Placed blocks on the 8x8 Block Fit grid');
   });
 });

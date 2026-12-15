@@ -5,6 +5,7 @@ import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
+import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useTheme } from '../hooks/useTheme.js';
@@ -25,6 +26,48 @@ import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakP
 const BEST_SCORE_STORAGE_KEY = 'sb_stack_tower_3d_best';
 const CANVAS_W = 560;
 const CANVAS_H = 380;
+
+export function buildStackTowerShareMoment(state, { isNewBest = false } = {}) {
+  const floor = Math.max(0, Number(state?.floor || 0));
+  const streak = Math.max(0, Number(state?.maxPerfectStreak || 0));
+  const modeLabel = state?.mode === 'precision' ? 'Precision' : 'Zen';
+
+  let headline = 'Tower settled';
+  if (isNewBest) {
+    headline = 'New tower record';
+  } else if (floor >= 35) {
+    headline = 'Skyline legend';
+  } else if (floor >= 20) {
+    headline = 'Cloud-level stack';
+  } else if (floor >= 10) {
+    headline = 'Steady architect';
+  } else if (floor === 0) {
+    headline = 'First block missed';
+  }
+
+  let highlight;
+  if (streak >= 10) {
+    highlight = `${streak} perfect drops in a row across ${floor} floors`;
+  } else if (streak >= 3) {
+    highlight = `${streak} perfect drops in a row on ${modeLabel} mode`;
+  } else if (floor >= 15) {
+    highlight = `Stacked ${floor} floors high in ${modeLabel} mode`;
+  } else if (floor > 0) {
+    highlight = `Built ${floor} ${floor === 1 ? 'floor' : 'floors'} in ${modeLabel} mode`;
+  } else {
+    highlight = `Missed floor 1 in ${modeLabel} mode — ready for a rematch`;
+  }
+
+  return {
+    headline,
+    highlight,
+    stats: [
+      { label: 'Floors', value: floor },
+      { label: 'Best streak', value: streak },
+      { label: 'Mode', value: modeLabel },
+    ],
+  };
+}
 
 function readInitialBestScore() {
   let localBest = 0;
@@ -661,15 +704,32 @@ export function GameStackTower3DPage({
                 <div className="font-mono text-sm font-medium tabular-nums text-paper-muted dark:text-graphite-muted">
                   Floor {gameState.floor} · {gameState.score} pts · Best streak {gameState.maxPerfectStreak}
                 </div>
-                <button
-                  type="button"
-                  data-testid="stack-play-again-btn"
-                  onClick={() => startRun(gameState.mode, true)}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-5 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Play Again</span>
-                </button>
+                {(() => {
+                  const shareMomentData = buildStackTowerShareMoment(gameState, { isNewBest });
+                  return (
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        data-testid="stack-play-again-btn"
+                        onClick={() => startRun(gameState.mode, true)}
+                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-5 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Play Again</span>
+                      </button>
+                      <ShareScoreButton
+                        gameId="stack-tower-3d"
+                        score={gameState.score}
+                        isNewBest={isNewBest}
+                        headline={shareMomentData.headline}
+                        highlight={shareMomentData.highlight}
+                        stats={shareMomentData.stats}
+                        playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                        testId="stack-share-btn"
+                      />
+                    </div>
+                  );
+                })()}
               </div>
             )}
             </div>

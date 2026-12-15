@@ -17,6 +17,7 @@ import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
+import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useTheme } from '../hooks/useTheme.js';
@@ -47,6 +48,55 @@ import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakP
 
 const CANVAS_SIZE = 384;
 const BEST_SCORE_STORAGE_KEY = 'sb_marble_tilt_3d_best';
+
+export function buildMarbleTiltShareMoment({
+  level,
+  simSnapshot,
+  totalStars = 3,
+  isNewBest = false,
+} = {}) {
+  const stageId = Math.max(1, Number(level?.id || 1));
+  const starsCollected = Math.max(0, Number(simSnapshot?.collectedStarIds?.length || 0));
+  const maxStars = Math.max(starsCollected, Number(totalStars || 0));
+  const elapsedSec = Math.max(0, Number(simSnapshot?.elapsedSec || 0));
+  const falls = Math.max(0, Number(simSnapshot?.falls || 0));
+  const isEndless = stageId > MARBLE_FEATURED_LEVEL_COUNT;
+
+  let headline = `Stage ${stageId} cleared`;
+  if (isNewBest) {
+    headline = `New record on stage ${stageId}`;
+  } else if (isEndless) {
+    headline = `Endless stage ${stageId} cleared`;
+  } else if (maxStars > 0 && starsCollected === maxStars && falls === 0) {
+    headline = `Flawless stage ${stageId}`;
+  } else if (maxStars > 0 && starsCollected === maxStars) {
+    headline = `All stars on stage ${stageId}`;
+  }
+
+  let highlight;
+  if (falls === 0 && maxStars > 0 && starsCollected === maxStars) {
+    highlight = `Zero falls and all ${maxStars} stars on stage ${stageId} in ${elapsedSec.toFixed(1)}s`;
+  } else if (elapsedSec <= 10) {
+    highlight = `Speed-cleared stage ${stageId} in ${elapsedSec.toFixed(1)}s (${starsCollected}/${maxStars} stars)`;
+  } else if (isEndless) {
+    highlight = `Cleared endless stage ${stageId} in ${elapsedSec.toFixed(1)}s`;
+  } else {
+    highlight = `Cleared stage ${stageId}/${MARBLE_FEATURED_LEVEL_COUNT} in ${elapsedSec.toFixed(1)}s`;
+  }
+
+  return {
+    headline,
+    highlight,
+    stats: [
+      {
+        label: 'Stage',
+        value: isEndless ? `${stageId} (Endless)` : `${stageId}/${MARBLE_FEATURED_LEVEL_COUNT}`,
+      },
+      { label: 'Stars', value: `${starsCollected}/${maxStars}` },
+      { label: 'Time', value: `${elapsedSec.toFixed(1)}s` },
+    ],
+  };
+}
 
 function readInitialBestScore() {
   let localBest = 0;
@@ -844,24 +894,44 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                     <p className="font-mono text-xs font-medium tabular-nums text-paper-muted dark:text-graphite-muted">
                       {simSnapshot.score} pts · {starsCollected}/{totalStars} stars · {simSnapshot.elapsedSec.toFixed(1)}s · +15 XP
                     </p>
-                    <div className="flex flex-wrap items-center justify-center gap-2">
-                      <button
-                        type="button"
-                        data-testid="marble-clear-next-btn"
-                        onClick={handleNextLevel}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-600 transition-colors"
-                      >
-                        <span>Next stage</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleRestartLevel}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-medium"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Replay stage</span>
-                      </button>
-                    </div>
+                    {(() => {
+                      const shareMomentData = buildMarbleTiltShareMoment({
+                        level,
+                        simSnapshot,
+                        totalStars,
+                        isNewBest,
+                      });
+                      return (
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                          <button
+                            type="button"
+                            data-testid="marble-clear-next-btn"
+                            onClick={handleNextLevel}
+                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-600 transition-colors"
+                          >
+                            <span>Next stage</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleRestartLevel}
+                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-medium"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Replay stage</span>
+                          </button>
+                          <ShareScoreButton
+                            gameId="marble-tilt-3d"
+                            score={simSnapshot.score}
+                            isNewBest={isNewBest}
+                            headline={shareMomentData.headline}
+                            highlight={shareMomentData.highlight}
+                            stats={shareMomentData.stats}
+                            playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                            testId="marble-share-btn"
+                          />
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>

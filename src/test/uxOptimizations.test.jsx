@@ -10,9 +10,9 @@ import {
   useAutoNext,
   writeAutoNextPreference,
 } from '../hooks/useAutoNext.js';
-import { BlitzPage } from '../pages/BlitzPage.jsx';
-import { ClassicPage, getFlowDifficulty } from '../pages/ClassicPage.jsx';
-import { DailyPage } from '../pages/DailyPage.jsx';
+import { BlitzPage, buildBlitzShareMoment } from '../pages/BlitzPage.jsx';
+import { ClassicPage, buildClassicShareMoment, getFlowDifficulty } from '../pages/ClassicPage.jsx';
+import { DailyPage, buildDailyShareMoment } from '../pages/DailyPage.jsx';
 import * as colorEngine from '../services/colorEngine.js';
 import * as h5Ads from '../services/h5Ads.js';
 import { markOnboardingSeen, resetOnboardingSeen } from '../services/onboarding.js';
@@ -466,6 +466,14 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     expect(screen.getByTestId('blitz-new-best-pill')).toHaveTextContent('New best');
     expect(screen.queryByText('More Gaming Hub games')).not.toBeInTheDocument();
     expect(readStudyBreakProfile().bestScores['color-tile'].score).toBe(75);
+    vi.useRealTimers();
+    const blitzShareBtn = screen.getByTestId('blitz-share-btn');
+    expect(blitzShareBtn).toBeInTheDocument();
+    fireEvent.click(blitzShareBtn);
+    await waitFor(() => {
+      expect(screen.getByTestId('share-score-sheet')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('share-score-text-fallback')).toBeInTheDocument();
   });
 
   it('records DailyPage completion to Study Break profile and calls requestInterRunBreak', async () => {
@@ -506,6 +514,13 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
       expect(breakSpy).toHaveBeenCalledTimes(1);
     });
     expect(readStudyBreakProfile().bestScores['color-tile'].score).toBe(300);
+    const dailyShareBtn = screen.getByTestId('daily-share-btn');
+    expect(dailyShareBtn).toBeInTheDocument();
+    expect(screen.getByTestId('daily-copy-grid-btn')).toBeInTheDocument();
+    fireEvent.click(dailyShareBtn);
+    await waitFor(() => {
+      expect(screen.getByTestId('share-score-sheet')).toBeInTheDocument();
+    });
   });
 
   it('renders and toggles HowToPlayCard below ClassicPage, DailyPage, and BlitzPage', async () => {
@@ -613,5 +628,149 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     );
     fireEvent.click(screen.getByTestId('mobile-menu-btn'));
     expect(screen.queryByTestId('auto-next-toggle')).not.toBeInTheDocument();
+  });
+
+  it('shows ClassicPage ShareScoreButton on new best and opens share-score-sheet', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    vi.spyOn(colorEngine, 'submitLocalGuess').mockReturnValue({
+      gameOver: true,
+      correct: true,
+      pointsAwarded: 120,
+      streak: 1,
+      revealedAnswer: { tileId: 'tile-1', rgb: { r: 200, g: 100, b: 80 } },
+    });
+
+    render(<ClassicPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('tile-card-1'));
+    const shareBtn = await screen.findByTestId('classic-share-btn');
+    expect(shareBtn).toBeInTheDocument();
+    fireEvent.click(shareBtn);
+    await waitFor(() => {
+      expect(screen.getByTestId('share-score-sheet')).toBeInTheDocument();
+    });
+  });
+
+  it('builds share moments for Classic, Daily, and Blitz across all tier branches', () => {
+    // Classic branches
+    const cBestHard = buildClassicShareMoment({
+      score: 420,
+      streak: 7,
+      bestStreak: 7,
+      difficulty: 'hard',
+      roundsWon: 7,
+      roundsCompleted: 8,
+      isNewBest: true,
+    });
+    expect(cBestHard.headline).toBe('New Color Tile best');
+    expect(cBestHard.highlight).toContain('raw 0-255 RGB');
+    expect(cBestHard.stats[2].value).toBe('88%');
+
+    const cSeven = buildClassicShareMoment({
+      score: 300,
+      streak: 7,
+      difficulty: 'medium',
+      roundsWon: 7,
+      roundsCompleted: 7,
+      isNewBest: false,
+    });
+    expect(cSeven.headline).toBe('7 colors in a row');
+    expect(cSeven.highlight).toContain('Medium');
+
+    const cThree = buildClassicShareMoment({
+      score: 120,
+      streak: 3,
+      difficulty: 'flow',
+      roundDifficulty: 'easy',
+      roundsWon: 3,
+      roundsCompleted: 4,
+    });
+    expect(cThree.headline).toBe('3-round color streak');
+    expect(cThree.stats[1].value).toBe('Flow');
+
+    const cHardLow = buildClassicShareMoment({
+      score: 80,
+      streak: 1,
+      difficulty: 'hard',
+      roundsWon: 1,
+      roundsCompleted: 2,
+    });
+    expect(cHardLow.headline).toBe('Sharp color eye');
+    expect(cHardLow.highlight).toContain('raw 0-255 RGB');
+
+    const cDefault = buildClassicShareMoment({});
+    expect(cDefault.headline).toBe('Sharp color eye');
+    expect(cDefault.stats[2].value).toBe('100%');
+
+    // Daily branches
+    const dPerfect = buildDailyShareMoment({
+      dayNumber: 12,
+      results: { 0: { correct: true }, 1: { correct: true }, 2: { correct: true }, 3: { correct: true }, 4: { correct: true } },
+      totalScore: 500,
+      isNewBest: true,
+    });
+    expect(dPerfect.headline).toBe('Daily #12 · 5/5 perfect');
+    expect(dPerfect.isPerfect).toBe(true);
+    expect(dPerfect.isNewBest).toBe(true);
+
+    const dThree = buildDailyShareMoment({
+      dayNumber: 12,
+      results: [{ correct: true }, { correct: true }, { correct: true }, { correct: false }, { correct: false }],
+      totalScore: 280,
+    });
+    expect(dThree.headline).toBe('Daily #12 · 3/5 solved');
+    expect(dThree.accuracy).toBe(60);
+
+    const dLow = buildDailyShareMoment({
+      dayNumber: 12,
+      results: [{ correct: true }, { correct: false }],
+      totalScore: 90,
+    });
+    expect(dLow.headline).toBe('Daily #12 · 1/5');
+    expect(dLow.accuracy).toBe(50);
+
+    const dEmpty = buildDailyShareMoment({});
+    expect(dEmpty.headline).toBe('Daily #1 · 0/5');
+    expect(dEmpty.accuracy).toBe(0);
+
+    // Blitz branches
+    const bBest = buildBlitzShareMoment({
+      score: 900,
+      roundsWon: 22,
+      roundsPlayed: 24,
+      bestStreak: 12,
+      isNewBest: true,
+    });
+    expect(bBest.headline).toBe('New Blitz 60s best');
+    expect(bBest.highlight).toContain('22 correct picks in 60s');
+    expect(bBest.stats[2].value).toBe('0.37/s');
+
+    const bTwenty = buildBlitzShareMoment({
+      score: 700,
+      roundsWon: 20,
+      roundsPlayed: 21,
+      bestStreak: 8,
+    });
+    expect(bTwenty.headline).toBe('20 colors in 60 seconds');
+
+    const bCombo = buildBlitzShareMoment({
+      score: 400,
+      roundsWon: 10,
+      roundsPlayed: 12,
+      bestStreak: 5,
+    });
+    expect(bCombo.headline).toBe('5-color Blitz combo');
+    expect(bCombo.highlight).toContain('with a 5 combo');
+
+    const bDefault = buildBlitzShareMoment({ roundsWon: 0, roundsPlayed: 2, durationSec: 0 });
+    expect(bDefault.headline).toBe('60-second color sprint');
+    expect(bDefault.highlight).toContain('2 picks');
   });
 });

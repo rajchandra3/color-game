@@ -26,6 +26,7 @@ import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
+import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
@@ -67,6 +68,55 @@ function formatDuration(totalSec) {
   const mins = Math.floor(s / 60);
   const secs = s % 60;
   return mins > 0 ? `${mins}:${String(secs).padStart(2, '0')}` : `${secs}s`;
+}
+
+export function buildTileMatchShareMoment({
+  pairs,
+  moves,
+  elapsedSec = 0,
+  comboMax = 1,
+  stars = 1,
+  roundNumber = 1,
+  isNewBest = false,
+}) {
+  const safePairs = Math.max(1, Number(pairs) || 1);
+  const safeMoves = Math.max(1, Number(moves) || 1);
+  const perfect = safeMoves <= safePairs;
+  const efficiency = Math.min(100, Math.round((safePairs / safeMoves) * 100));
+  const timeText = formatDuration(elapsedSec);
+  const totalCards = safePairs * 2;
+
+  let headline;
+  if (perfect) {
+    headline = 'Flawless memory sweep';
+  } else if (isNewBest) {
+    headline = 'New personal best';
+  } else if (stars >= 3) {
+    headline = 'Three-star board clear';
+  } else {
+    headline = `Round ${roundNumber} cleared`;
+  }
+
+  let highlight;
+  if (perfect) {
+    highlight = `Zero misses on ${totalCards} cards in ${timeText}`;
+  } else if (comboMax >= 4) {
+    highlight = `${comboMax}x match streak across ${safePairs} pairs in ${safeMoves} moves`;
+  } else if (efficiency >= 75) {
+    highlight = `Cleared ${safePairs} pairs in ${safeMoves} moves (${efficiency}% accuracy)`;
+  } else {
+    highlight = `Matched all ${safePairs} pairs in ${safeMoves} moves (${timeText})`;
+  }
+
+  return {
+    headline,
+    highlight,
+    stats: [
+      { label: 'Moves', value: `${safeMoves} (${efficiency}%)` },
+      { label: 'Time', value: timeText },
+      { label: 'Board', value: `${totalCards} cards` },
+    ],
+  };
 }
 
 export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null }) {
@@ -635,7 +685,17 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
               </div>
 
               {/* Win Celebration Card */}
-              {won && (
+              {won && (() => {
+                const shareMoment = buildTileMatchShareMoment({
+                  pairs: modeConfig.pairs,
+                  moves,
+                  elapsedSec,
+                  comboMax,
+                  stars,
+                  roundNumber,
+                  isNewBest,
+                });
+                return (
                 <div
                   data-testid="tile-match-win-card"
                   role="status"
@@ -681,11 +741,22 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <ShareScoreButton
+                      gameId="tile-match"
+                      score={cumulativeScore}
+                      unit="points"
+                      isNewBest={isNewBest}
+                      headline={shareMoment.headline}
+                      highlight={shareMoment.highlight}
+                      stats={shareMoment.stats}
+                      playerName={auth?.user?.name || auth?.user?.displayName || ''}
+                      testId="tile-match-share-btn"
+                    />
                     <button
                       type="button"
                       data-testid="tile-match-next-board-btn"
                       onClick={handleNextBoard}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 transition-colors"
+                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 transition-colors"
                     >
                       <span>Next Board</span>
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -694,14 +765,15 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                       type="button"
                       data-testid="tile-match-play-again-btn"
                       onClick={handleRestart}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-4 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-4 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
                     >
                       <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Play Again</span>
                     </button>
                   </div>
                 </div>
-              )}
+                );
+              })()}
             </div>
           </GamePlayArena>
         </section>

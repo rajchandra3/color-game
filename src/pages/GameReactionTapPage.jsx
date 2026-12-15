@@ -5,6 +5,7 @@ import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
+import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { unlockActionAds } from '../services/adsManager.js';
@@ -22,6 +23,100 @@ import {
 } from '../services/games/reactionTapEngine.js';
 import { playClickSound, playLossSound, playPulseHitSound, playWinSound } from '../services/sound.js';
 import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
+
+export const AVERAGE_HUMAN_VISUAL_MS = 250;
+
+/**
+ * Builds the share-card headline, AHA highlight, and 3 stats for a 5-round Reflex run.
+ */
+export function buildReactionReflexShareMoment(summary, { isNewBest = false } = {}) {
+  const bestMs = Math.max(1, Math.round(Number(summary?.bestMs) || 0));
+  const avgMs = Math.max(1, Math.round(Number(summary?.avgMs) || bestMs));
+  const rankLabel = String(summary?.rankLabel || 'Quick').trim() || 'Quick';
+  const diff = AVERAGE_HUMAN_VISUAL_MS - bestMs;
+
+  let headline = '';
+  if (bestMs < 100) {
+    headline = `Unreal ${bestMs} ms reflex`;
+  } else if (bestMs < 200) {
+    headline = 'Lightning reflexes';
+  } else if (bestMs < AVERAGE_HUMAN_VISUAL_MS) {
+    headline = isNewBest ? 'New best · Sharp reflexes' : 'Sharp reflexes';
+  } else if (bestMs < 320) {
+    headline = isNewBest ? 'New personal best' : 'Steady reflexes';
+  } else {
+    headline = 'Chill reflexes';
+  }
+
+  let highlight = '';
+  if (diff > 0) {
+    highlight = `${diff} ms faster than the typical 250 ms human reaction`;
+  } else if (diff === 0) {
+    highlight = 'Right on the typical 250 ms human visual reaction mark';
+  } else {
+    highlight = `${Math.abs(diff)} ms slower than 250 ms avg · ${avgMs} ms 5-round mean`;
+  }
+
+  const stats = [
+    { label: 'Best', value: `${bestMs} ms` },
+    { label: 'Average', value: `${avgMs} ms` },
+    { label: 'Rank', value: rankLabel },
+  ];
+
+  return {
+    headline: headline.slice(0, 32),
+    highlight: highlight.slice(0, 70),
+    stats,
+  };
+}
+
+/**
+ * Builds the share-card headline, AHA highlight, and 3 stats for a Pulse Ring run.
+ */
+export function buildReactionPulseShareMoment({
+  score = 0,
+  bestStreak = 0,
+  isNewBest = false,
+} = {}) {
+  const s = Math.max(0, Math.round(Number(score) || 0));
+  const streak = Math.max(0, Math.round(Number(bestStreak) || 0));
+
+  let headline = '';
+  if (streak >= 10) {
+    headline = 'Unstoppable pulse rhythm';
+  } else if (streak >= 5) {
+    headline = 'Locked-in pulse flow';
+  } else if (s > 0 && isNewBest) {
+    headline = 'New Pulse Ring best';
+  } else if (s > 0) {
+    headline = 'Pulse Ring run';
+  } else {
+    headline = 'Missed the ring';
+  }
+
+  let highlight = '';
+  if (streak >= 10) {
+    highlight = `Hit ${streak}x streak as the ring tempo ramped up (${s} pts)`;
+  } else if (streak >= 3) {
+    highlight = `Chained a ${streak}x streak for ${s} points in Pulse Ring`;
+  } else if (s > 0) {
+    highlight = `Scored ${s} points with a ${streak}x best streak in Pulse Ring`;
+  } else {
+    highlight = 'Chasing the sweet spot in Pulse Ring — try to beat the tempo';
+  }
+
+  const stats = [
+    { label: 'Score', value: `${s} pts` },
+    { label: 'Best Streak', value: `${streak}x` },
+    { label: 'Mode', value: 'Pulse Ring' },
+  ];
+
+  return {
+    headline: headline.slice(0, 32),
+    highlight: highlight.slice(0, 70),
+    stats,
+  };
+}
 
 export function GameReactionTapPage({ initialMode = 'reflex' }) {
   const auth = useAuth();
@@ -517,6 +612,15 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
   const speedMarkerPct = reflexSummary
     ? Math.min(96, Math.max(6, Math.round(((reflexSummary.avgMs - 120) / 300) * 100)))
     : 50;
+  const reflexShareMoment = reflexSummary
+    ? buildReactionReflexShareMoment(reflexSummary, { isNewBest: reflexNewBest })
+    : null;
+  const pulseShareMoment = buildReactionPulseShareMoment({
+    score: pulseScore,
+    bestStreak: pulseBestStreak,
+    isNewBest: pulseNewBest,
+  });
+  const playerName = auth?.user?.name || auth?.user?.displayName || '';
 
   return (
     <AppShell
@@ -775,15 +879,31 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                         ))}
                       </div>
 
-                      <button
-                        type="button"
-                        data-testid="reflex-restart-btn"
-                        onClick={restartReflex}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Play Again</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          data-testid="reflex-restart-btn"
+                          onClick={restartReflex}
+                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Play Again</span>
+                        </button>
+                        {reflexShareMoment && (
+                          <ShareScoreButton
+                            gameId="reaction-tap"
+                            score={reflexSummary.bestMs}
+                            unit="ms"
+                            isNewBest={reflexNewBest}
+                            headline={reflexShareMoment.headline}
+                            highlight={reflexShareMoment.highlight}
+                            stats={reflexShareMoment.stats}
+                            playerName={playerName}
+                            testId="reflex-share-btn"
+                            label="Share time"
+                          />
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -840,16 +960,28 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                 stageClassName={isFullscreen ? 'w-full h-full' : ''}
                 controls={
                   pulsePhase === 'gameover' ? (
-                    <div className="flex items-center justify-center gap-2">
+                    <div className="flex flex-wrap items-center justify-center gap-2">
                       <button
                         type="button"
                         data-testid="pulse-restart-btn"
                         onClick={() => startPulseRun(true)}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
+                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
                       >
                         <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Instant Restart</span>
                       </button>
+                      <ShareScoreButton
+                        gameId="reaction-tap"
+                        score={pulseScore}
+                        unit="points"
+                        isNewBest={pulseNewBest}
+                        headline={pulseShareMoment.headline}
+                        highlight={pulseShareMoment.highlight}
+                        stats={pulseShareMoment.stats}
+                        playerName={playerName}
+                        testId="pulse-share-btn"
+                        label="Share score"
+                      />
                     </div>
                   ) : null
                 }

@@ -29,6 +29,7 @@ import { PERSONAL_PROMOS_ENABLED } from '../services/promos.js';
 import { loadVault, readLocalVault } from '../services/rewardsVault.js';
 import { isSoundMuted, setSoundMuted } from '../services/sound.js';
 import { AdSlot } from './AdSlot.jsx';
+import { ChallengeBanner } from './ChallengeBanner.jsx';
 import { GameSwitcherPS5 } from './GameSwitcherPS5.jsx';
 import { OnboardingGuide } from './OnboardingGuide.jsx';
 import { PowerUpVaultModal, VaultRailCard } from './PowerUpVault.jsx';
@@ -118,6 +119,17 @@ function QuickSwitchGamesCard({ activeRouteKey }) {
       </div>
     </section>
   );
+}
+
+const SHARE_ROUTE_GAME_IDS = Object.freeze({
+  classic: 'color-tile',
+  daily: 'color-tile-daily',
+  blitz: 'color-tile-blitz',
+});
+
+export function getShareGameIdForRoute(routeKey = '') {
+  if (SHARE_ROUTE_GAME_IDS[routeKey]) return SHARE_ROUTE_GAME_IDS[routeKey];
+  return routeKey.startsWith('game-') ? routeKey.slice(5) : '';
 }
 
 export function AppShell({
@@ -379,6 +391,7 @@ export function AppShell({
 
           {/* Center Stage */}
           <div className="min-w-0 space-y-6">
+            <ChallengeBanner gameId={getShareGameIdForRoute(routeKey)} />
             {children}
 
             {routeKey !== 'hub' && routeKey !== 'how-to-play' && (

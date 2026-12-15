@@ -158,11 +158,11 @@ export function getCricketThemePalette(isDark = false) {
   };
 }
 
-export function normalizeCameraMode(mode = 'tv_front') {
-  return mode === 'behind' ? 'behind' : 'tv_front';
+export function normalizeCameraMode(mode = 'behind') {
+  return mode === 'tv_front' ? 'tv_front' : 'behind';
 }
 
-export function computeCricketCameraFraming(aspect = 1, cameraMode = 'tv_front') {
+export function computeCricketCameraFraming(aspect = 1, cameraMode = 'behind') {
   const safeAspect = Math.max(0.38, Math.min(2.6, Number(aspect) || 1));
   const mode = normalizeCameraMode(cameraMode);
 
@@ -1365,7 +1365,7 @@ export class WorldCricketLeague3DScene {
       isDark = false,
       playerTeam = null,
       opponentTeam = null,
-      cameraMode = 'tv_front',
+      cameraMode = 'behind',
       rendererFactory = null,
     } = {}
   ) {

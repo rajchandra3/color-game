@@ -485,15 +485,15 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(screen.getByTestId('cricket-field-radar')).toBeInTheDocument();
     expect(screen.getByTestId('cricket-radar-preset-label')).toBeInTheDocument();
 
-    // Default camera is international TV front broadcast ('tv_front') with O left / L right radar and ← Off | ↑ Straight | Leg → pads
-    expect(stage).toHaveAttribute('data-camera', 'tv_front');
+    // Default camera is behind-stumps ('behind') with L left / O right radar and ← Leg | ↑ Straight | Off → pads
+    expect(stage).toHaveAttribute('data-camera', 'behind');
     const cameraToggle = screen.getByTestId('cricket-camera-toggle');
-    expect(cameraToggle).toHaveTextContent('TV Cam');
-    expect(cameraToggle).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('cricket-btn-off')).toHaveAttribute('data-screen-side', 'left');
-    expect(screen.getByTestId('cricket-btn-leg')).toHaveAttribute('data-screen-side', 'right');
-    expect(screen.getByTestId('cricket-radar-left-label')).toHaveTextContent('O');
-    expect(screen.getByTestId('cricket-radar-right-label')).toHaveTextContent('L');
+    expect(cameraToggle).toHaveTextContent('Behind');
+    expect(cameraToggle).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('cricket-btn-leg')).toHaveAttribute('data-screen-side', 'left');
+    expect(screen.getByTestId('cricket-btn-off')).toHaveAttribute('data-screen-side', 'right');
+    expect(screen.getByTestId('cricket-radar-left-label')).toHaveTextContent('L');
+    expect(screen.getByTestId('cricket-radar-right-label')).toHaveTextContent('O');
 
     // Typography & copy invariants: zero exclamation marks, zero bold/uppercase tracked classes, valid Tailwind v3 opacities
     expect(container.textContent).not.toContain('!');
@@ -623,9 +623,9 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     fireEvent.click(screen.getByTestId('cricket-setup-restart-btn'));
     expect(screen.queryByTestId('cricket-setup-overlay')).not.toBeInTheDocument();
 
-    // Quick-tap direction pads + Ground/Loft toggle (default TV Cam: Left = Off +48, Right = Leg -48)
-    expect(screen.getByTestId('cricket-btn-off')).toHaveAttribute('data-screen-side', 'left');
-    expect(screen.getByTestId('cricket-btn-leg')).toHaveAttribute('data-screen-side', 'right');
+    // Quick-tap direction pads + Ground/Loft toggle (default Behind: Left = Leg -48, Right = Off +48)
+    expect(screen.getByTestId('cricket-btn-leg')).toHaveAttribute('data-screen-side', 'left');
+    expect(screen.getByTestId('cricket-btn-off')).toHaveAttribute('data-screen-side', 'right');
     fireEvent.click(screen.getByTestId('cricket-btn-off'));
     expect(stage).toHaveAttribute('data-aim', '48');
     fireEvent.click(screen.getByTestId('cricket-btn-straight'));
@@ -642,36 +642,36 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     fireEvent.click(loftBtn);
     expect(loftBtn).toHaveAttribute('aria-pressed', 'false');
 
-    // Keyboard controls in default tv_front: A/Left -> +48 (Off, screen-left), W -> 0, D/Right -> -48 (Leg, screen-right)
+    // Keyboard controls in default behind: A/Left -> -48 (Leg, screen-left), W -> 0, D/Right -> +48 (Off, screen-right)
     fireEvent.keyDown(window, { key: 'a' });
-    expect(stage).toHaveAttribute('data-aim', '48');
+    expect(stage).toHaveAttribute('data-aim', '-48');
     fireEvent.keyDown(window, { key: 'w' });
     expect(stage).toHaveAttribute('data-aim', '0');
     fireEvent.keyDown(window, { key: 'd' });
-    expect(stage).toHaveAttribute('data-aim', '-48');
+    expect(stage).toHaveAttribute('data-aim', '48');
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(stage).toHaveAttribute('data-aim', '0');
 
-    // Toggle TV Cam -> Behind: buttons, keyboard & radar orient cleanly to behind-stumps
+    // Toggle Behind -> TV Cam: buttons, keyboard & radar orient cleanly to international TV front view
     const camToggle = screen.getByTestId('cricket-camera-toggle');
-    fireEvent.click(camToggle);
-    expect(camToggle).toHaveTextContent('Behind');
-    expect(stage).toHaveAttribute('data-camera', 'behind');
-    expect(screen.getByTestId('cricket-btn-leg')).toHaveAttribute('data-screen-side', 'left');
-    expect(screen.getByTestId('cricket-btn-off')).toHaveAttribute('data-screen-side', 'right');
-    expect(screen.getByTestId('cricket-radar-left-label')).toHaveTextContent('L');
-    expect(screen.getByTestId('cricket-radar-right-label')).toHaveTextContent('O');
-    fireEvent.keyDown(window, { key: 'a' });
-    expect(stage).toHaveAttribute('data-aim', '-48');
-    fireEvent.keyDown(window, { key: 'd' });
-    expect(stage).toHaveAttribute('data-aim', '48');
-    fireEvent.keyDown(window, { key: 'w' });
-    expect(stage).toHaveAttribute('data-aim', '0');
-
-    // Switch back to TV Cam for canvas swipe tests
     fireEvent.click(camToggle);
     expect(camToggle).toHaveTextContent('TV Cam');
     expect(stage).toHaveAttribute('data-camera', 'tv_front');
+    expect(screen.getByTestId('cricket-btn-off')).toHaveAttribute('data-screen-side', 'left');
+    expect(screen.getByTestId('cricket-btn-leg')).toHaveAttribute('data-screen-side', 'right');
+    expect(screen.getByTestId('cricket-radar-left-label')).toHaveTextContent('O');
+    expect(screen.getByTestId('cricket-radar-right-label')).toHaveTextContent('L');
+    fireEvent.keyDown(window, { key: 'a' });
+    expect(stage).toHaveAttribute('data-aim', '48');
+    fireEvent.keyDown(window, { key: 'd' });
+    expect(stage).toHaveAttribute('data-aim', '-48');
+    fireEvent.keyDown(window, { key: 'w' });
+    expect(stage).toHaveAttribute('data-aim', '0');
+
+    // Switch back to Behind for canvas swipe tests
+    fireEvent.click(camToggle);
+    expect(camToggle).toHaveTextContent('Behind');
+    expect(stage).toHaveAttribute('data-camera', 'behind');
 
     // Space toggles loft; Shift temporarily holds loft until keyup
     fireEvent.keyDown(window, { key: ' ', code: 'Space' });
@@ -703,13 +703,13 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
       restart: true,
     });
 
-    // Direct canvas directional swipe in default tv_front: Left -> Off, Right -> Leg, Up -> Straight
+    // Direct canvas directional swipe in default behind: Left -> Leg, Right -> Off, Up -> Straight
     fireEvent.pointerDown(stage, { clientX: 200, clientY: 220 });
     fireEvent.pointerMove(stage, { clientX: 204, clientY: 218 }); // < 10px ignored
-    fireEvent.pointerMove(stage, { clientX: 150, clientY: 170 }); // Left swipe -> Off in tv_front
-    expect(screen.getByTestId('cricket-swipe-indicator')).toHaveTextContent(/Off/);
-    fireEvent.pointerMove(stage, { clientX: 250, clientY: 170 }); // Right swipe -> Leg in tv_front
+    fireEvent.pointerMove(stage, { clientX: 150, clientY: 170 }); // Left swipe -> Leg in behind
     expect(screen.getByTestId('cricket-swipe-indicator')).toHaveTextContent(/Leg/);
+    fireEvent.pointerMove(stage, { clientX: 250, clientY: 170 }); // Right swipe -> Off in behind
+    expect(screen.getByTestId('cricket-swipe-indicator')).toHaveTextContent(/Off/);
     fireEvent.pointerMove(stage, { clientX: 200, clientY: 150 }); // Straight swipe
     expect(screen.getByTestId('cricket-swipe-indicator')).toHaveTextContent(/Straight/);
     fireEvent.pointerUp(stage, { clientX: 200, clientY: 150 });
@@ -1199,7 +1199,7 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     setSpy.mockRestore();
   });
 
-  it('mounts 3D scene with tv_front cameraMode, syncs setCameraMode toggles, and falls back to 2D canvas if scene constructor throws', () => {
+  it('mounts 3D scene with behind cameraMode by default, syncs setCameraMode toggles, and falls back to 2D canvas if scene constructor throws', () => {
     mock2DCanvasContext();
 
     const mockScene = {
@@ -1219,11 +1219,11 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
 
     expect(screen.getByTestId('world-cricket-webgl-host')).toBeInTheDocument();
     expect(screen.getByTestId('world-cricket-stage')).toHaveAttribute('data-renderer', 'webgl');
-    expect(screen.getByTestId('world-cricket-stage')).toHaveAttribute('data-camera', 'tv_front');
+    expect(screen.getByTestId('world-cricket-stage')).toHaveAttribute('data-camera', 'behind');
     expect(sceneFactory).toHaveBeenCalledTimes(1);
     expect(sceneFactory).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ cameraMode: 'tv_front' })
+      expect.objectContaining({ cameraMode: 'behind' })
     );
     expect(mockScene.syncState).toHaveBeenCalled();
     expect(mockScene.setPaused).toHaveBeenCalledWith(true);
@@ -1233,27 +1233,27 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(mockScene.setPaused).toHaveBeenCalledWith(false);
     expect(mockScene.resize).toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('cricket-camera-toggle'));
-    expect(mockScene.setCameraMode).toHaveBeenCalledWith('behind');
-    fireEvent.click(screen.getByTestId('cricket-camera-toggle'));
     expect(mockScene.setCameraMode).toHaveBeenCalledWith('tv_front');
+    fireEvent.click(screen.getByTestId('cricket-camera-toggle'));
+    expect(mockScene.setCameraMode).toHaveBeenCalledWith('behind');
 
     unmount();
     expect(mockScene.dispose).toHaveBeenCalledTimes(1);
 
-    // Initial behind camera mode prop passes 'behind' to sceneFactory
+    // Initial tv_front camera mode prop passes 'tv_front' to sceneFactory
     sceneFactory.mockClear();
-    const { unmount: unmountBehind } = render(
+    const { unmount: unmountTvFront } = render(
       <GameWorldCricketLeaguePage
-        initialCameraMode="behind"
+        initialCameraMode="tv_front"
         forceWebGL={true}
         sceneFactory={sceneFactory}
       />
     );
     expect(sceneFactory).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ cameraMode: 'behind' })
+      expect.objectContaining({ cameraMode: 'tv_front' })
     );
-    unmountBehind();
+    unmountTvFront();
 
     // Throwing sceneFactory falls back gracefully to 2D broadcast canvas
     const brokenFactory = vi.fn(() => {
@@ -1310,14 +1310,14 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     const runupStage = screen.getByTestId('world-cricket-stage');
     expect(screen.queryByTestId('cricket-pitch-length-badge')).not.toBeInTheDocument();
 
-    // Short drag started in runup smoothly pre-aims without misfiring an early swing (left drag in tv_front -> Off > 0)
+    // Short drag started in runup smoothly pre-aims without misfiring an early swing (left drag in behind -> Leg < 0)
     fireEvent.pointerDown(runupStage, { clientX: 200, clientY: 200 });
     fireEvent.pointerMove(runupStage, { clientX: 180, clientY: 192 });
     fireEvent.pointerUp(runupStage, { clientX: 180, clientY: 192 });
     expect(swingSpy).not.toHaveBeenCalled();
-    expect(Number(runupStage.getAttribute('data-aim'))).toBeGreaterThan(0);
+    expect(Number(runupStage.getAttribute('data-aim'))).toBeLessThan(0);
 
-    // Short pre-aim drag started in runup still does not misfire if ball releases into flight before pointerUp (right drag -> Leg < 0)
+    // Short pre-aim drag started in runup still does not misfire if ball releases into flight before pointerUp (right drag in behind -> Off > 0)
     const stepSpy = vi.spyOn(engineModule, 'stepCricketSimulation').mockImplementationOnce((curr) => ({
       state: { ...curr, phase: 'flight' },
       events: [],
@@ -1329,7 +1329,7 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(runupStage).toHaveAttribute('data-phase', 'flight');
     fireEvent.pointerUp(runupStage, { clientX: 215, clientY: 195 });
     expect(swingSpy).not.toHaveBeenCalled();
-    expect(Number(runupStage.getAttribute('data-aim'))).toBeLessThan(0);
+    expect(Number(runupStage.getAttribute('data-aim'))).toBeGreaterThan(0);
     stepSpy.mockRestore();
     unmountRunup();
 
@@ -1451,13 +1451,13 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     const radar = screen.getByTestId('cricket-field-radar');
     const radarWrap = screen.getByTestId('cricket-field-radar-wrap');
 
-    // All 9 fielders + wicketkeeper plotted on live tv_front radar (O left, L right)
+    // All 9 fielders + wicketkeeper plotted on live default behind radar (L left, O right)
     expect(radar.querySelectorAll('[data-testid^="cricket-radar-fielder-"]')).toHaveLength(9);
     expect(screen.getByTestId('cricket-radar-keeper')).toBeInTheDocument();
     expect(radar).toHaveAttribute('data-preset', 'attacking');
-    expect(radar).toHaveAttribute('data-camera', 'tv_front');
-    expect(screen.getByTestId('cricket-radar-left-label')).toHaveTextContent('O');
-    expect(screen.getByTestId('cricket-radar-right-label')).toHaveTextContent('L');
+    expect(radar).toHaveAttribute('data-camera', 'behind');
+    expect(screen.getByTestId('cricket-radar-left-label')).toHaveTextContent('L');
+    expect(screen.getByTestId('cricket-radar-right-label')).toHaveTextContent('O');
 
     // Pointer events on radar wrapper stop propagation (never trigger stage swipe/swing)
     fireEvent.pointerDown(radarWrap, { clientX: 90, clientY: 30 });
@@ -1465,7 +1465,7 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     fireEvent.pointerUp(radarWrap, { clientX: 95, clientY: 28 });
     expect(swingSpy).not.toHaveBeenCalled();
 
-    // In default tv_front, clicking LEFT gap aims into Off (+deg) and clicking RIGHT gap aims into Leg (-deg)
+    // In default behind, clicking RIGHT gap aims into Off (+deg) and clicking LEFT gap aims into Leg (-deg)
     vi.spyOn(radar, 'getBoundingClientRect').mockReturnValue({
       left: 0,
       top: 0,
@@ -1477,31 +1477,15 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
       y: 0,
       toJSON: () => {},
     });
-    fireEvent.click(radar, { clientX: 25, clientY: 31 });
+    fireEvent.click(radar, { clientX: 95, clientY: 31 });
     expect(Number(stage.getAttribute('data-aim'))).toBeGreaterThan(30);
     expect(Number(screen.getByTestId('cricket-radar-aim').getAttribute('data-aim'))).toBeGreaterThan(30);
     expect(swingSpy).not.toHaveBeenCalled();
 
-    fireEvent.click(radar, { clientX: 95, clientY: 31 });
-    expect(Number(stage.getAttribute('data-aim'))).toBeLessThan(-30);
-
-    // Keyboard controls on tv_front radar: ArrowLeft shifts toward Off (+), ArrowRight shifts toward Leg (-)
-    fireEvent.keyDown(radar, { key: 'ArrowLeft' });
-    const afterLeftTv = Number(stage.getAttribute('data-aim'));
-    fireEvent.keyDown(radar, { key: 'ArrowRight' });
-    expect(Number(stage.getAttribute('data-aim'))).toBeLessThan(afterLeftTv);
-    fireEvent.keyDown(radar, { key: 'Enter' });
-    expect(stage).toHaveAttribute('data-aim', '0');
-
-    // Flip camera to 'behind': radar labels flip L left / O right and clicking RIGHT aims Off (+deg)
-    fireEvent.click(screen.getByTestId('cricket-camera-toggle'));
-    expect(radar).toHaveAttribute('data-camera', 'behind');
-    expect(screen.getByTestId('cricket-radar-left-label')).toHaveTextContent('L');
-    expect(screen.getByTestId('cricket-radar-right-label')).toHaveTextContent('O');
-    fireEvent.click(radar, { clientX: 95, clientY: 31 });
-    expect(Number(stage.getAttribute('data-aim'))).toBeGreaterThan(30);
     fireEvent.click(radar, { clientX: 25, clientY: 31 });
     expect(Number(stage.getAttribute('data-aim'))).toBeLessThan(-30);
+
+    // Keyboard controls on behind radar: ArrowRight shifts toward Off (+), ArrowLeft shifts toward Leg (-)
     fireEvent.keyDown(radar, { key: 'ArrowRight' });
     const afterRightBehind = Number(stage.getAttribute('data-aim'));
     fireEvent.keyDown(radar, { key: 'ArrowLeft' });
@@ -1509,7 +1493,23 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     fireEvent.keyDown(radar, { key: 'Enter' });
     expect(stage).toHaveAttribute('data-aim', '0');
 
-    // Flip back to tv_front for shadow swing checks
+    // Flip camera to 'tv_front': radar labels flip O left / L right and clicking LEFT aims Off (+deg)
+    fireEvent.click(screen.getByTestId('cricket-camera-toggle'));
+    expect(radar).toHaveAttribute('data-camera', 'tv_front');
+    expect(screen.getByTestId('cricket-radar-left-label')).toHaveTextContent('O');
+    expect(screen.getByTestId('cricket-radar-right-label')).toHaveTextContent('L');
+    fireEvent.click(radar, { clientX: 25, clientY: 31 });
+    expect(Number(stage.getAttribute('data-aim'))).toBeGreaterThan(30);
+    fireEvent.click(radar, { clientX: 95, clientY: 31 });
+    expect(Number(stage.getAttribute('data-aim'))).toBeLessThan(-30);
+    fireEvent.keyDown(radar, { key: 'ArrowLeft' });
+    const afterLeftTv = Number(stage.getAttribute('data-aim'));
+    fireEvent.keyDown(radar, { key: 'ArrowRight' });
+    expect(Number(stage.getAttribute('data-aim'))).toBeLessThan(afterLeftTv);
+    fireEvent.keyDown(radar, { key: 'Enter' });
+    expect(stage).toHaveAttribute('data-aim', '0');
+
+    // Flip back to behind for shadow swing checks
     fireEvent.click(screen.getByTestId('cricket-camera-toggle'));
 
     // Pre-release quick tap (< 10px) during runup triggers shadow swing without blocking stage
@@ -1517,12 +1517,12 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     fireEvent.pointerUp(stage, { clientX: 202, clientY: 201 });
     expect(swingSpy).toHaveBeenCalledTimes(1);
 
-    // Pre-release decisive LEFT flick (>= 40px) during runup in tv_front triggers directional Off (> 0) shadow swing
+    // Pre-release decisive LEFT flick (>= 40px) during runup in behind triggers directional Leg (< 0) shadow swing
     swingSpy.mockClear();
     fireEvent.pointerDown(stage, { clientX: 200, clientY: 220 });
     fireEvent.pointerMove(stage, { clientX: 150, clientY: 160 });
     fireEvent.pointerUp(stage, { clientX: 150, clientY: 160 });
     expect(swingSpy).toHaveBeenCalledTimes(1);
-    expect(Number(stage.getAttribute('data-aim'))).toBeGreaterThan(0);
+    expect(Number(stage.getAttribute('data-aim'))).toBeLessThan(0);
   });
 });

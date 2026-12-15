@@ -120,7 +120,7 @@ function getPointerCoords(e) {
  * Maps a screen-space direction ('left' | 'straight' | 'right') to world cricket directionDeg
  * (+48 = Off, 0 = Straight, -48 = Leg) aligned with the active camera perspective.
  */
-export function getScreenDirectionDeg(screenSide, cameraMode = 'tv_front') {
+export function getScreenDirectionDeg(screenSide, cameraMode = 'behind') {
   const sign = cameraMode === 'behind' ? 1 : -1;
   if (screenSide === 'left') return -48 * sign;
   if (screenSide === 'right') return 48 * sign;
@@ -404,7 +404,7 @@ export function draw2DCricketBroadcast(
   sim,
   isDark = false,
   swipeVisual = null,
-  cameraMode = 'tv_front'
+  cameraMode = 'behind'
 ) {
   const ctx = canvas?.getContext?.('2d');
   if (!ctx || !sim) return;
@@ -874,7 +874,7 @@ function CricketWagonWheel({ shotHistory, isDark }) {
   );
 }
 
-function CricketFieldRadar({ simState, isDark, cameraMode = 'tv_front', onAimSelect }) {
+function CricketFieldRadar({ simState, isDark, cameraMode = 'behind', onAimSelect }) {
   const innerCircleR = (INNER_CIRCLE_RADIUS_M / BOUNDARY_RADIUS_M) * RADAR_BOUNDARY_R;
   const pitchTopY = RADAR_CENTER + ((BOWLER_STUMPS_Z - 0.8) / BOUNDARY_RADIUS_M) * RADAR_BOUNDARY_R;
   const pitchBotY = RADAR_CENTER + ((BATTER_STUMPS_Z + 0.8) / BOUNDARY_RADIUS_M) * RADAR_BOUNDARY_R;
@@ -1173,7 +1173,7 @@ export function GameWorldCricketLeaguePage({
   initialTeamId = 'ind',
   initialStageIndex = 0,
   initialState = null,
-  initialCameraMode = 'tv_front',
+  initialCameraMode = 'behind',
   force2DFallback = false,
   forceWebGL = false,
   sceneFactory = null,
@@ -1212,7 +1212,7 @@ export function GameWorldCricketLeaguePage({
   const [swipeTrail, setSwipeTrail] = useState(null);
   const [radarOpen, setRadarOpen] = useState(true);
   const [cameraMode, setCameraMode] = useState(() =>
-    initialCameraMode === 'behind' ? 'behind' : 'tv_front'
+    initialCameraMode === 'tv_front' ? 'tv_front' : 'behind'
   );
 
   const webglHostRef = useRef(null);

@@ -431,13 +431,13 @@ describe('WorldCricketLeague3DScene pure helpers', () => {
   });
 
   it('computes responsive International TV Front and Behind-Stumps camera framing for desktop and mobile', () => {
-    expect(normalizeCameraMode()).toBe('tv_front');
+    expect(normalizeCameraMode()).toBe('behind');
     expect(normalizeCameraMode('tv_front')).toBe('tv_front');
     expect(normalizeCameraMode('behind')).toBe('behind');
-    expect(normalizeCameraMode('unknown')).toBe('tv_front');
+    expect(normalizeCameraMode('unknown')).toBe('behind');
 
-    // Default International TV Front-On telephoto broadcast framing (strictly behind bowler mark z = -17.2)
-    const tvDesktop = computeCricketCameraFraming(1440 / 900);
+    // International TV Front-On telephoto broadcast framing (strictly behind bowler mark z = -17.2)
+    const tvDesktop = computeCricketCameraFraming(1440 / 900, 'tv_front');
     expect(tvDesktop.mode).toBe('tv_front');
     expect(tvDesktop.fov).toBeGreaterThanOrEqual(16.5);
     expect(tvDesktop.fov).toBeLessThanOrEqual(18);
@@ -450,7 +450,7 @@ describe('WorldCricketLeague3DScene pure helpers', () => {
     expect(tvMobile.position[2]).toBeLessThan(-16.2);
 
     // Classic behind-stumps Batter-Eye framing
-    const behindDesktop = computeCricketCameraFraming(1440 / 900, 'behind');
+    const behindDesktop = computeCricketCameraFraming(1440 / 900);
     expect(behindDesktop.mode).toBe('behind');
     expect(behindDesktop.fov).toBe(45);
     expect(behindDesktop.position).toEqual([0.16, 2.65, 16.4]);
@@ -465,7 +465,8 @@ describe('WorldCricketLeague3DScene pure helpers', () => {
     expect(square.fov).toBe(45);
 
     const invalid = computeCricketCameraFraming(NaN);
-    expect(invalid.fov).toBe(17.0);
+    expect(invalid.mode).toBe('behind');
+    expect(invalid.fov).toBe(45);
   });
 
   it('resolves shot styles, computes distinct swing/footwork poses, contracting timing ring state, and Jumbotron summaries', () => {
@@ -571,10 +572,10 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.fielderNodes).toHaveLength(9);
     expect(scene.batterStumps).toHaveLength(3);
     expect(scene.batterBails).toHaveLength(2);
-    expect(scene.getCameraMode()).toBe('tv_front');
+    expect(scene.getCameraMode()).toBe('behind');
     expect(scene.batterSightscreenMesh).toBeTruthy();
     expect(scene.batterSightscreenMesh.position.z).toBeCloseTo(63.5, 1);
-    expect(scene.batterSightscreenGroup.visible).toBe(false); // hidden in tv_front so crowd & boundary LED frame batsman cleanly
+    expect(scene.batterSightscreenGroup.visible).toBe(true); // visible in default behind-stumps mode
     expect(scene.batterJumboScreen).toBeTruthy();
     expect(scene.batterJumboScreen.position.y).toBeGreaterThan(10.5); // cleanly above lowerBowl (9.8m) -> zero seat clipping
     expect(scene.batterJumboScreen.position.z).toBeCloseTo(80.35, 2);
@@ -687,26 +688,26 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.batCollarMat.color.getHex()).toBe(0xc82333);
     expect(spies.render.mock.calls.length).toBeGreaterThan(rendersBeforeTeams);
 
-    // Resize to mobile portrait 390x844 in default tv_front mode, then toggle to 'behind' and back to 'tv_front'
+    // Resize to mobile portrait 390x844 in default behind mode, then toggle to 'tv_front' and back to 'behind'
     const rendersBeforeResize = spies.render.mock.calls.length;
     Object.defineProperty(container, 'clientWidth', { value: 390, configurable: true });
     Object.defineProperty(container, 'clientHeight', { value: 844, configurable: true });
     scene.resize();
-    expect(scene.camera.fov).toBeGreaterThanOrEqual(21);
-    expect(scene.camera.fov).toBeLessThanOrEqual(23);
+    expect(scene.camera.fov).toBeGreaterThan(55);
     expect(spies.setSize).toHaveBeenCalledWith(390, 844);
     expect(spies.render.mock.calls.length).toBeGreaterThan(rendersBeforeResize);
 
-    // Toggle camera mode: tv_front -> behind (reveals batter sightscreen) -> tv_front (hides sightscreen)
-    scene.setCameraMode('behind');
-    expect(scene.getCameraMode()).toBe('behind');
-    expect(scene.batterSightscreenGroup.visible).toBe(true);
-    expect(scene.camera.fov).toBeGreaterThan(55);
-    expect(scene.camera.position.z).toBeGreaterThan(15);
+    // Toggle camera mode: behind -> tv_front (hides batter sightscreen) -> behind (reveals sightscreen)
     scene.setCameraMode('tv_front');
     expect(scene.getCameraMode()).toBe('tv_front');
     expect(scene.batterSightscreenGroup.visible).toBe(false);
+    expect(scene.camera.fov).toBeGreaterThanOrEqual(21);
+    expect(scene.camera.fov).toBeLessThanOrEqual(23);
     expect(scene.camera.position.z).toBeLessThan(-16.2);
+    scene.setCameraMode('behind');
+    expect(scene.getCameraMode()).toBe('behind');
+    expect(scene.batterSightscreenGroup.visible).toBe(true);
+    expect(scene.camera.position.z).toBeGreaterThan(15);
 
     // Pause stops RAF, syncState while paused still renders frame immediately, resume restarts RAF
     scene.setPaused(true);

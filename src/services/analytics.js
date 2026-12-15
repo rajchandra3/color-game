@@ -2,7 +2,7 @@ import pkg from '../../package.json' with { type: 'json' };
 
 export const DEFAULT_GA_MEASUREMENT_ID = 'G-MCNWDRV68J';
 export const PRODUCTION_HOST = 'games.rajchandra.me';
-export const APP_VERSION = pkg.version || '5.13.0';
+export const APP_VERSION = pkg.version || '5.14.0';
 export const KEY_METRIC_EVENTS = Object.freeze(['game_started', 'game_completed']);
 
 const LAUNCH_SOURCE_STORAGE_KEY = 'color_tile_launch_source';
@@ -53,7 +53,15 @@ const BEACON_EVENTS = new Set([
   'post_score',
   'game_high_score',
   'nav_game_clicked',
+  'cgpa_welcome_cta_clicked',
 ]);
+
+const CGPA_UNIVERSITY_LABELS = Object.freeze({
+  vit: 'VIT',
+  anna: 'Anna University',
+  ktu: 'KTU',
+  srm: 'SRMIST',
+});
 
 const GAME_ID_ALIASES = {
   'color-tile': 'color_tile',
@@ -456,6 +464,14 @@ export function initAnalytics({
   };
 }
 
+/**
+ * Formats a CGPA university attribution token into its display label.
+ */
+export function formatCgpaUniversityLabel(refUni = '') {
+  const key = typeof refUni === 'string' ? refUni.trim().toLowerCase() : '';
+  return Object.hasOwn(CGPA_UNIVERSITY_LABELS, key) ? CGPA_UNIVERSITY_LABELS[key] : '';
+}
+
 export function getCgpaFunnelAttribution(win = typeof window !== 'undefined' ? window : null) {
   try {
     const raw = win?.sessionStorage?.getItem(FUNNEL_STORAGE_KEY);
@@ -496,7 +512,7 @@ export function detectAndPersistCgpaFunnel({
       attribution = {
         source: 'cgpa-calculator',
         medium: qs.get('utm_medium') || 'referrer',
-        campaign: qs.get('utm_campaign') || 'study_break',
+        campaign: qs.get('utm_campaign') || 'gaming_hub',
         content: qs.get('utm_content') || '',
         ref_uni: qs.get('ref_uni') || '',
         ref_page: qs.get('ref_page') || '',
@@ -673,7 +689,11 @@ export function trackGameStarted(
   if (difficulty) {
     params.difficulty = difficulty;
   }
-  return trackEvent('game_started', params, env);
+  const sent = trackEvent('game_started', params, env);
+  if (sent) {
+    trackCgpaFunnelFirstRound({ game_id: normalized, mode }, env);
+  }
+  return sent;
 }
 
 export function trackGameCompleted(
@@ -710,6 +730,9 @@ export function trackGameCompleted(
   if (typeof won === 'boolean') params.won = won;
 
   const sent = trackEvent('game_completed', params, env);
+  if (sent) {
+    trackCgpaFunnelEngaged({ game_id: normalized, mode, trigger: 'game_completed' }, env);
+  }
   if (numericScore > 0) {
     trackEvent(
       'post_score',

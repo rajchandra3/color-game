@@ -9,6 +9,7 @@ import {
   getGameById,
   pickRandomGame,
 } from '../config/gamesCatalog.js';
+import { CgpaWelcomeBanner, readCgpaArrivalContext } from '../components/CgpaWelcomeBanner.jsx';
 import { HubPage } from '../pages/HubPage.jsx';
 import * as analytics from '../services/analytics.js';
 import {
@@ -18,12 +19,14 @@ import {
 
 beforeEach(() => {
   window.localStorage?.clear?.();
+  window.sessionStorage?.clear?.();
   window.history.replaceState({}, '', '/');
   resetStudyBreakProfileForTest();
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline in unit test')));
 });
 
 afterEach(() => {
+  window.sessionStorage?.clear?.();
   window.history.replaceState({}, '', '/');
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -123,6 +126,7 @@ describe('gamesCatalog & HubPage', () => {
     });
 
     // Subtle unboxed Gaming Hub header (no welcome strip, streak badge, XP bar, surprise me, or mobile score pill)
+    expect(screen.queryByTestId('cgpa-welcome-banner')).not.toBeInTheDocument();
     expect(screen.queryByTestId('hub-welcome-strip')).not.toBeInTheDocument();
     expect(screen.queryByTestId('hub-streak-badge')).not.toBeInTheDocument();
     expect(screen.queryByTestId('hub-level-progress')).not.toBeInTheDocument();
@@ -190,7 +194,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('game-best-reaction-tap')).toHaveTextContent('212 ms');
 
     // Standard non-repetitive footer & zero ad-dummy toggle
-    expect(screen.getByText('v5.13.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.14.0')).toBeInTheDocument();
     expect(screen.getByText('Free browser games')).toBeInTheDocument();
     expect(screen.getByText('games.rajchandra.me')).toBeInTheDocument();
     expect(screen.queryByTestId('ad-dummy-toggle-btn')).not.toBeInTheDocument();
@@ -312,5 +316,144 @@ describe('gamesCatalog & HubPage', () => {
       source: 'arcade_grid',
       category: 'reflex',
     });
+  });
+
+  it('renders CgpaWelcomeBanner for UTM arrival, tracks CTAs, persists dismissal, and keeps Sunlit Desk rules', async () => {
+    const trackSpy = vi.spyOn(analytics, 'trackEvent');
+    window.history.replaceState(
+      {},
+      '',
+      '/?utm_source=cgpa-calculator&utm_medium=game_shelf&ref_uni=vit'
+    );
+
+    const { unmount } = render(<HubPage />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const banner = screen.getByTestId('cgpa-welcome-banner');
+    expect(banner).toBeInTheDocument();
+    expect(banner).toHaveTextContent('Welcome from VIT CGPA Calculator — pick a quick game to recharge.');
+    expect(banner.textContent).not.toContain('!');
+    expect(banner.innerHTML).not.toMatch(/font-bold|uppercase|tracking-wider/);
+
+    const cricketCta = screen.getByTestId('cgpa-welcome-cta-cricket');
+    const reactionCta = screen.getByTestId('cgpa-welcome-cta-reaction');
+    expect(cricketCta).toHaveAttribute('href', '/games/world-cricket-league/');
+    expect(cricketCta).toHaveTextContent('Play Cricket 3D');
+    expect(reactionCta).toHaveAttribute('href', '/games/reaction-tap/');
+    expect(reactionCta).toHaveTextContent('Beat Reaction Tap');
+
+    cricketCta.addEventListener('click', (e) => e.preventDefault());
+    reactionCta.addEventListener('click', (e) => e.preventDefault());
+
+    fireEvent.click(cricketCta);
+    expect(trackSpy).toHaveBeenCalledWith('cgpa_welcome_cta_clicked', {
+      game_id: 'world-cricket-league',
+      ref_uni: 'vit',
+    });
+
+    fireEvent.click(reactionCta);
+    expect(trackSpy).toHaveBeenCalledWith('cgpa_welcome_cta_clicked', {
+      game_id: 'reaction-tap',
+      ref_uni: 'vit',
+    });
+
+    const dismissBtn = screen.getByTestId('cgpa-welcome-dismiss');
+    fireEvent.click(dismissBtn);
+    expect(trackSpy).toHaveBeenCalledWith('cgpa_welcome_dismissed', { ref_uni: 'vit' });
+    expect(window.sessionStorage.getItem('gh_cgpa_welcome_dismissed')).toBe('1');
+    expect(screen.queryByTestId('cgpa-welcome-banner')).not.toBeInTheDocument();
+
+    // Remains hidden across remount in the same session
+    unmount();
+    render(<HubPage />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.queryByTestId('cgpa-welcome-banner')).not.toBeInTheDocument();
+  });
+
+  it('renders CgpaWelcomeBanner for cgpa-calculator referrer without query params and keeps zero external links', async () => {
+    vi.spyOn(document, 'referrer', 'get').mockReturnValue('https://cgpa-calculator.rajchandra.me/');
+
+    render(<HubPage />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const banner = screen.getByTestId('cgpa-welcome-banner');
+    expect(banner).toHaveTextContent('Welcome from CGPA Calculator — pick a quick game to recharge.');
+    expect(banner.textContent).not.toContain('!');
+
+    const externalCgpaLink = Array.from(document.querySelectorAll('a[href]')).find((a) =>
+      /cgpa-calculator\.rajchandra\.me/i.test(a.getAttribute('href') || '')
+    );
+    expect(externalCgpaLink).toBeUndefined();
+  });
+
+  it('supports stored session attribution, all university labels, and blocked storage fallbacks', () => {
+    window.sessionStorage.setItem(
+      'ct_funnel_attribution',
+      JSON.stringify({ source: 'other', ref_uni: 'vit' })
+    );
+    expect(readCgpaArrivalContext()).toBeNull();
+
+    window.sessionStorage.setItem(
+      'ct_funnel_attribution',
+      JSON.stringify({ source: 'cgpa-calculator' })
+    );
+    expect(readCgpaArrivalContext()).toEqual({ source: 'cgpa-calculator', ref_uni: '' });
+
+    window.sessionStorage.setItem(
+      'ct_funnel_attribution',
+      JSON.stringify({ source: 'cgpa-calculator', ref_uni: 'anna' })
+    );
+    const { unmount } = render(<CgpaWelcomeBanner />);
+    expect(screen.getByTestId('cgpa-welcome-banner')).toHaveTextContent(
+      'Welcome from Anna University CGPA Calculator — pick a quick game to recharge.'
+    );
+    unmount();
+
+    window.history.replaceState({}, '', '/?utm_source=cgpa-calculator&ref_uni=srm');
+    const srmRender = render(<CgpaWelcomeBanner />);
+    expect(screen.getByTestId('cgpa-welcome-banner')).toHaveTextContent(
+      'Welcome from SRMIST CGPA Calculator — pick a quick game to recharge.'
+    );
+    srmRender.unmount();
+
+    expect(readCgpaArrivalContext(null, null)).toBeNull();
+    expect(
+      readCgpaArrivalContext(
+        { location: { search: '' }, sessionStorage: null },
+        { referrer: 'cgpa-calculator.rajchandra.me' }
+      )
+    ).toEqual({ source: 'cgpa-calculator', ref_uni: '' });
+    expect(
+      readCgpaArrivalContext(
+        {
+          get location() {
+            throw new Error('blocked');
+          },
+        },
+        null
+      )
+    ).toBeNull();
+
+    // Blocked sessionStorage during mount & dismiss
+    const storageProto = Object.getPrototypeOf(window.sessionStorage);
+    vi.spyOn(storageProto, 'getItem').mockImplementation(() => {
+      throw new Error('storage blocked');
+    });
+    vi.spyOn(storageProto, 'setItem').mockImplementation(() => {
+      throw new Error('storage blocked');
+    });
+    window.history.replaceState({}, '', '/?utm_source=cgpa-calculator&ref_uni=ktu');
+    render(<CgpaWelcomeBanner />);
+    expect(screen.getByTestId('cgpa-welcome-banner')).toHaveTextContent(
+      'Welcome from KTU CGPA Calculator — pick a quick game to recharge.'
+    );
+    fireEvent.click(screen.getByTestId('cgpa-welcome-dismiss'));
+    expect(screen.queryByTestId('cgpa-welcome-banner')).not.toBeInTheDocument();
   });
 });

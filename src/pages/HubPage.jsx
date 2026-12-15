@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { AdSlot } from '../components/AdSlot.jsx';
 import { AppShell } from '../components/AppShell.jsx';
+import { CgpaWelcomeBanner } from '../components/CgpaWelcomeBanner.jsx';
 import {
   GAME_CATEGORIES,
   filterGamesByCategory,
@@ -384,6 +385,7 @@ export function HubPage() {
       auth={auth}
     >
       <div className="space-y-6">
+        <CgpaWelcomeBanner />
         {/* Subtle Single-Focus Landing Header + Equal-Weight 12-Game Arcade Grid */}
         <section data-testid="hub-arcade-grid" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">

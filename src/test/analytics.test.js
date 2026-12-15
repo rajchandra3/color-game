@@ -5,6 +5,7 @@ import {
   KEY_METRIC_EVENTS,
   applyAnalyticsUser,
   detectDisplayMode,
+  formatCgpaUniversityLabel,
   hashUserId,
   initAnalytics,
   isAnalyticsInitialized,
@@ -473,5 +474,197 @@ describe('analytics service', () => {
     expect(trackerWin.removeEventListener).toHaveBeenCalledTimes(3);
     expect(trackerDoc.removeEventListener).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
+  });
+
+  it('formats CGPA university labels cleanly across valid, padded, mixed-case, and unknown tokens', () => {
+    expect(formatCgpaUniversityLabel('vit')).toBe('VIT');
+    expect(formatCgpaUniversityLabel('anna')).toBe('Anna University');
+    expect(formatCgpaUniversityLabel('ktu')).toBe('KTU');
+    expect(formatCgpaUniversityLabel('srm')).toBe('SRMIST');
+    expect(formatCgpaUniversityLabel('  VIT  ')).toBe('VIT');
+    expect(formatCgpaUniversityLabel('AnNa')).toBe('Anna University');
+    expect(formatCgpaUniversityLabel('\tKTU\n')).toBe('KTU');
+    expect(formatCgpaUniversityLabel(' SRM ')).toBe('SRMIST');
+    expect(formatCgpaUniversityLabel('')).toBe('');
+    expect(formatCgpaUniversityLabel('all')).toBe('');
+    expect(formatCgpaUniversityLabel('unknown')).toBe('');
+    expect(formatCgpaUniversityLabel(null)).toBe('');
+    expect(formatCgpaUniversityLabel()).toBe('');
+    expect(formatCgpaUniversityLabel(123)).toBe('');
+  });
+
+  it('automatically tracks CGPA funnel first_round & engaged for all games without duplicates and beacons welcome CTA', () => {
+    // 1. game_shelf entry defaults campaign to gaming_hub and triggers funnel events on non-Color-Tile games
+    const shelfEnv = createMockEnv({
+      search: '?utm_source=cgpa-calculator&utm_medium=game_shelf&ref_uni=vit',
+    });
+    const shelfInit = initAnalytics({
+      contentGroup: 'study_break_world_cricket_league',
+      gameId: 'world-cricket-league',
+      win: shelfEnv.win,
+      doc: shelfEnv.doc,
+    });
+    expect(shelfInit.funnel).toMatchObject({
+      source: 'cgpa-calculator',
+      medium: 'game_shelf',
+      campaign: 'gaming_hub',
+      ref_uni: 'vit',
+    });
+
+    expect(
+      trackEvent(
+        'cgpa_welcome_cta_clicked',
+        { game_id: 'world-cricket-league', ref_uni: 'vit' },
+        { win: shelfEnv.win, doc: shelfEnv.doc }
+      )
+    ).toBe(true);
+    const ctaEvent = shelfEnv.win.dataLayer.find(
+      (args) => args[0] === 'event' && args[1] === 'cgpa_welcome_cta_clicked'
+    );
+    expect(ctaEvent[2]).toMatchObject({
+      game_id: 'world-cricket-league',
+      ref_uni: 'vit',
+      transport_type: 'beacon',
+    });
+
+    expect(
+      trackGameStarted(
+        { gameId: 'world-cricket-league', mode: 'blitz', restart: false },
+        { win: shelfEnv.win, doc: shelfEnv.doc }
+      )
+    ).toBe(true);
+    // Repeat game start should NOT duplicate cgpa_funnel_first_round
+    expect(
+      trackGameStarted(
+        { gameId: 'snake-zen', mode: 'classic', restart: false },
+        { win: shelfEnv.win, doc: shelfEnv.doc }
+      )
+    ).toBe(true);
+
+    expect(
+      trackGameCompleted(
+        { gameId: 'world-cricket-league', mode: 'blitz', score: 42, durationSec: 30, won: true, isNewBest: true },
+        { win: shelfEnv.win, doc: shelfEnv.doc }
+      )
+    ).toBe(true);
+    // Repeat game completion should NOT duplicate cgpa_funnel_engaged
+    expect(
+      trackGameCompleted(
+        { gameId: 'reaction-tap', mode: 'reflex', score: 185, durationSec: 12, won: true, isNewBest: false },
+        { win: shelfEnv.win, doc: shelfEnv.doc }
+      )
+    ).toBe(true);
+
+    const shelfEvents = shelfEnv.win.dataLayer.filter((args) => args[0] === 'event');
+    const shelfFirstRounds = shelfEvents.filter((e) => e[1] === 'cgpa_funnel_first_round');
+    const shelfEngaged = shelfEvents.filter((e) => e[1] === 'cgpa_funnel_engaged');
+    expect(shelfFirstRounds).toHaveLength(1);
+    expect(shelfFirstRounds[0][2]).toMatchObject({
+      source: 'cgpa-calculator',
+      medium: 'game_shelf',
+      campaign: 'gaming_hub',
+      ref_uni: 'vit',
+      game_id: 'world_cricket_league',
+      mode: 'blitz',
+    });
+    expect(shelfEngaged).toHaveLength(1);
+    expect(shelfEngaged[0][2]).toMatchObject({
+      source: 'cgpa-calculator',
+      medium: 'game_shelf',
+      campaign: 'gaming_hub',
+      ref_uni: 'vit',
+      game_id: 'world_cricket_league',
+      mode: 'blitz',
+      trigger: 'game_completed',
+    });
+    expect(shelfEvents.some((e) => e[1] === 'post_score')).toBe(true);
+    expect(shelfEvents.some((e) => e[1] === 'game_high_score')).toBe(true);
+
+    // 2. result_nudge entry preserves explicit utm_campaign=study_break and fires for reaction-tap & snake-zen
+    const nudgeEnv = createMockEnv({
+      search: '?utm_source=cgpa-calculator&utm_medium=result_nudge&utm_campaign=study_break&ref_uni=anna',
+    });
+    const nudgeInit = initAnalytics({
+      contentGroup: 'study_break_reaction_tap',
+      gameId: 'reaction-tap',
+      win: nudgeEnv.win,
+      doc: nudgeEnv.doc,
+    });
+    expect(nudgeInit.funnel.campaign).toBe('study_break');
+    expect(
+      trackGameStarted({ gameId: 'reaction-tap', mode: 'reflex' }, { win: nudgeEnv.win, doc: nudgeEnv.doc })
+    ).toBe(true);
+    expect(
+      trackGameCompleted(
+        { gameId: 'snake-zen', mode: 'zen', score: 15, durationSec: 25 },
+        { win: nudgeEnv.win, doc: nudgeEnv.doc }
+      )
+    ).toBe(true);
+
+    const nudgeEvents = nudgeEnv.win.dataLayer.filter((args) => args[0] === 'event');
+    expect(nudgeEvents.filter((e) => e[1] === 'cgpa_funnel_first_round')[0][2]).toMatchObject({
+      medium: 'result_nudge',
+      campaign: 'study_break',
+      ref_uni: 'anna',
+      game_id: 'reaction_tap',
+    });
+    expect(nudgeEvents.filter((e) => e[1] === 'cgpa_funnel_engaged')[0][2]).toMatchObject({
+      medium: 'result_nudge',
+      campaign: 'study_break',
+      ref_uni: 'anna',
+      game_id: 'snake_zen',
+      trigger: 'game_completed',
+    });
+
+    // 3. Organic non-CGPA session emits zero funnel events
+    const organicEnv = createMockEnv();
+    initAnalytics({
+      contentGroup: 'study_break_snake_zen',
+      gameId: 'snake-zen',
+      win: organicEnv.win,
+      doc: organicEnv.doc,
+    });
+    expect(
+      trackGameStarted({ gameId: 'snake-zen', mode: 'classic' }, { win: organicEnv.win, doc: organicEnv.doc })
+    ).toBe(true);
+    expect(
+      trackGameCompleted(
+        { gameId: 'snake-zen', mode: 'classic', score: 25, durationSec: 20 },
+        { win: organicEnv.win, doc: organicEnv.doc }
+      )
+    ).toBe(true);
+    const organicNames = organicEnv.win.dataLayer.filter((args) => args[0] === 'event').map((e) => e[1]);
+    expect(organicNames).toEqual(['game_started', 'game_completed', 'post_score']);
+
+    // 4. Suppressed env (localhost without ga_debug) does not fire start/complete or funnel events
+    const suppressedEnv = createMockEnv({
+      hostname: 'localhost',
+      search: '?utm_source=cgpa-calculator&utm_medium=game_shelf&ref_uni=vit',
+    });
+    expect(
+      trackGameStarted(
+        { gameId: 'world-cricket-league', mode: 'blitz' },
+        { win: suppressedEnv.win, doc: suppressedEnv.doc }
+      )
+    ).toBe(false);
+    expect(
+      trackGameCompleted(
+        { gameId: 'world-cricket-league', mode: 'blitz', score: 10 },
+        { win: suppressedEnv.win, doc: suppressedEnv.doc }
+      )
+    ).toBe(false);
+    expect(suppressedEnv.win.dataLayer).toHaveLength(0);
+
+    // 5. Blocked sessionStorage in detectAndPersistCgpaFunnel & markFunnelFlagSent degrades safely
+    const storageErrEnv = createMockEnv({
+      search: '?utm_source=cgpa-calculator&utm_medium=game_shelf&ref_uni=ktu',
+    });
+    storageErrEnv.win.sessionStorage.setItem = () => {
+      throw new Error('storage disabled');
+    };
+    const errInit = initAnalytics({ win: storageErrEnv.win, doc: storageErrEnv.doc });
+    expect(errInit.funnel).toBeNull();
+    storageErrEnv.win.sessionStorage.getItem = () => JSON.stringify({ source: 'cgpa-calculator' });
+    expect(trackCgpaFunnelFirstRound({}, { win: storageErrEnv.win, doc: storageErrEnv.doc })).toBe(true);
   });
 });

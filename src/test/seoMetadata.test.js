@@ -15,6 +15,7 @@ import {
   buildSitemapXml,
   buildStaticFallbackHtml,
   escapeHtml,
+  getRouteOgImageUrl,
   safeJsonLdStringify,
 } from '../config/seoMetadata.js';
 
@@ -90,14 +91,21 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
     expect(snakeTypes).toContain('VideoGame');
     expect(snakeTypes).toContain('WebApplication');
     expect(snakeTypes).toContain('HowTo');
+    expect(snakeTypes).toContain('FAQPage');
     expect(snakeTypes).toContain('BreadcrumbList');
+    const snakeVideo = snake['@graph'].find((n) => Array.isArray(n['@type']) && n['@type'].includes('VideoGame'));
+    expect(snakeVideo.image).toBe('https://games.rajchandra.me/images/og/snake-zen.png');
+    expect(snakeVideo.potentialAction['@type']).toBe('PlayAction');
 
     const cricket = buildRouteJsonLd('games/world-cricket-league/index.html');
     const cricketTypes = cricket['@graph'].flatMap((n) => (Array.isArray(n['@type']) ? n['@type'] : [n['@type']]));
     expect(cricketTypes).toContain('VideoGame');
     expect(cricketTypes).toContain('WebApplication');
     expect(cricketTypes).toContain('HowTo');
+    expect(cricketTypes).toContain('FAQPage');
     expect(cricketTypes).toContain('BreadcrumbList');
+    const cricketFaq = cricket['@graph'].find((n) => n['@type'] === 'FAQPage');
+    expect(cricketFaq.mainEntity).toHaveLength(2);
 
     const guide = buildRouteJsonLd('how-to-play/index.html');
     const guideFaq = guide['@graph'].find((n) => n['@type'] === 'FAQPage');
@@ -115,8 +123,10 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
 
     for (const key of EXPECTED_ROUTES) {
       const head = buildSeoHeadTags(key);
+      const expectedOg = getRouteOgImageUrl(key);
       expect(head).toContain(`<link rel="canonical" href="${SITE_ORIGIN}${ROUTE_SEO[key].path}" />`);
-      expect(head).toContain(OG_IMAGE_URL);
+      expect(head).toContain(expectedOg);
+      expect(head).toContain('<meta property="og:image:type" content="image/png" />');
       expect(head).toContain('content="summary_large_image"');
       expect(head).toContain('type="text/plain" href="https://games.rajchandra.me/llms.txt"');
       expect(head).toContain('html.gh-js .gh-static-fallback{display:none!important}');
@@ -158,7 +168,9 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
     const sitemap = buildSitemapXml();
     for (const key of EXPECTED_ROUTES) {
       expect(sitemap).toContain(`<loc>${SITE_ORIGIN}${ROUTE_SEO[key].path}</loc>`);
+      expect(sitemap).toContain(`<image:loc>${getRouteOgImageUrl(key)}</image:loc>`);
     }
-    expect(sitemap).toContain('<lastmod>2026-12-14</lastmod>');
+    expect(sitemap).toContain('<lastmod>2026-12-15</lastmod>');
+    expect(OG_IMAGE_URL).toBe('https://games.rajchandra.me/images/og/gaming-hub.png');
   });
 });

@@ -33,7 +33,7 @@ describe('static & built artifacts compliance', () => {
     expect(existsSync(resolve(PUBLIC_DIR, '.nojekyll'))).toBe(true);
 
     const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
-    expect(pkg.version).toBe('5.15.2');
+    expect(pkg.version).toBe('5.15.3');
     expect(pkg.description).toContain('Gaming Hub');
 
     const deployScript = readFileSync(resolve(ROOT, 'scripts/deploy-gh-pages.sh'), 'utf8');
@@ -85,7 +85,7 @@ describe('static & built artifacts compliance', () => {
     expect(JSON.stringify(manifest)).not.toMatch(/utm_/i);
 
     const sw = readFileSync(resolve(PUBLIC_DIR, 'serviceWorker.js'), 'utf8');
-    expect(sw).toContain("const CACHE_NAME = 'gaming-hub-v5.15.2'");
+    expect(sw).toContain("const CACHE_NAME = 'gaming-hub-v5.15.3'");
     expect(sw).toContain("key.startsWith('color-tile-')");
     expect(sw).toContain("key.startsWith('study-break-')");
     expect(sw).toContain("key.startsWith('gaming-hub-')");
@@ -104,7 +104,7 @@ describe('static & built artifacts compliance', () => {
     expect(sw).toContain('api.rajchandra.me');
 
     const sitemap = readFileSync(resolve(PUBLIC_DIR, 'sitemap.xml'), 'utf8');
-    expect(sitemap).toContain('<lastmod>2026-12-14</lastmod>');
+    expect(sitemap).toContain('<lastmod>2026-12-15</lastmod>');
     expect(sitemap).toContain('https://games.rajchandra.me/');
     expect(sitemap).toContain('https://games.rajchandra.me/color-tile/');
     expect(sitemap).toContain('https://games.rajchandra.me/daily/');
@@ -143,7 +143,7 @@ describe('static & built artifacts compliance', () => {
       expect(html.match(/<title>/gi)?.length).toBe(1);
       expect(html.match(/<link rel="canonical"/gi)?.length).toBe(1);
       expect(html.match(/<meta name="description"/gi)?.length).toBe(1);
-      expect(html).toContain('og-study-break.png');
+      expect(html).toContain('/images/og/');
       expect(html).toContain('content="summary_large_image"');
       expect(html).toContain('type="text/plain" href="https://games.rajchandra.me/llms.txt"');
 
@@ -166,11 +166,13 @@ describe('static & built artifacts compliance', () => {
     expect(existsSync(resolve(DIST_DIR, 'llms.txt'))).toBe(true);
     expect(existsSync(resolve(DIST_DIR, 'llms-full.txt'))).toBe(true);
     expect(existsSync(resolve(DIST_DIR, 'images/og-study-break.png'))).toBe(true);
+    expect(existsSync(resolve(DIST_DIR, 'images/og/gaming-hub.png'))).toBe(true);
+    expect(existsSync(resolve(DIST_DIR, 'images/og/world-cricket-league.png'))).toBe(true);
     expect(readFileSync(resolve(DIST_DIR, 'CNAME'), 'utf8').trim()).toBe('games.rajchandra.me');
     expect(readFileSync(resolve(DIST_DIR, 'ads.txt'), 'utf8').trim()).toContain('pub-8598751574376549');
 
     const version = JSON.parse(readFileSync(resolve(DIST_DIR, 'version.json'), 'utf8'));
-    expect(version.version).toBe('5.15.2');
+    expect(version.version).toBe('5.15.3');
 
     const assetFiles = readdirSync(resolve(DIST_DIR, 'assets')).filter((f) => f.endsWith('.js'));
     const allJs = assetFiles.map((f) => readFileSync(resolve(DIST_DIR, 'assets', f), 'utf8')).join('\n');

@@ -194,7 +194,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('game-best-reaction-tap')).toHaveTextContent('212 ms');
 
     // Standard non-repetitive footer & zero ad-dummy toggle
-    expect(screen.getByText('v5.15.2')).toBeInTheDocument();
+    expect(screen.getByText('v5.15.3')).toBeInTheDocument();
     expect(screen.getByText('Free browser games')).toBeInTheDocument();
     expect(screen.getByText('games.rajchandra.me')).toBeInTheDocument();
     expect(screen.queryByTestId('ad-dummy-toggle-btn')).not.toBeInTheDocument();

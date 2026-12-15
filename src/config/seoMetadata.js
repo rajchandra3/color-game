@@ -1,8 +1,46 @@
 export const SITE_ORIGIN = 'https://games.rajchandra.me';
 export const SITE_NAME = 'Gaming Hub';
-export const OG_IMAGE_URL = `${SITE_ORIGIN}/images/og-study-break.png`;
+export const OG_IMAGE_URL = `${SITE_ORIGIN}/images/og/gaming-hub.png`;
 export const TWITTER_CREATOR = '@raj_chandra3';
-export const LASTMOD_DATE = '2026-12-14';
+export const LASTMOD_DATE = '2026-12-15';
+
+const ROUTE_OG_SLUGS = Object.freeze({
+  'index.html': 'gaming-hub',
+  'how-to-play/index.html': 'gaming-hub',
+  'color-tile/index.html': 'color-tile',
+  'daily/index.html': 'daily',
+  'blitz/index.html': 'blitz',
+  'games/snake-zen/index.html': 'snake-zen',
+  'games/2048/index.html': '2048',
+  'games/stack-tower-3d/index.html': 'stack-tower-3d',
+  'games/word-sprint/index.html': 'word-sprint',
+  'games/marble-tilt-3d/index.html': 'marble-tilt-3d',
+  'games/cube-runner-3d/index.html': 'cube-runner-3d',
+  'games/world-cricket-league/index.html': 'world-cricket-league',
+  'games/block-fit/index.html': 'block-fit',
+  'games/tile-match/index.html': 'tile-match',
+  'games/memory-pulse/index.html': 'memory-pulse',
+  'games/reaction-tap/index.html': 'reaction-tap',
+});
+
+export function getRouteOgImageUrl(routeKey) {
+  const slug = ROUTE_OG_SLUGS[routeKey] || 'gaming-hub';
+  return `${SITE_ORIGIN}/images/og/${slug}.png`;
+}
+
+function buildGameFaqs(entry) {
+  const game = entry.game;
+  return [
+    {
+      question: `How do you play ${game.name} on Gaming Hub?`,
+      answer: `${entry.leadAnswer} Controls: ${game.controls}`,
+    },
+    {
+      question: `Is ${game.name} free to play on mobile and desktop without signing in?`,
+      answer: `Yes. ${game.name} runs free in any modern mobile or desktop browser with no account required. Your personal best saves locally, and optional sign-in lets you post to the ${game.name} leaderboard.`,
+    },
+  ];
+}
 
 export const AUTHOR_ENTITY = Object.freeze({
   '@type': 'Person',
@@ -667,6 +705,7 @@ function makeFaqSchema(faqs) {
 }
 
 function makeVideoGameNode(gameEntry) {
+  const ogImageUrl = gameEntry.image || OG_IMAGE_URL;
   return {
     '@type': ['VideoGame', 'WebApplication'],
     '@id': `${gameEntry.url}#game`,
@@ -680,8 +719,13 @@ function makeVideoGameNode(gameEntry) {
     playMode: 'SinglePlayer',
     inLanguage: 'en',
     isAccessibleForFree: true,
-    image: OG_IMAGE_URL,
+    image: ogImageUrl,
+    thumbnailUrl: ogImageUrl,
     author: AUTHOR_ENTITY,
+    potentialAction: {
+      '@type': 'PlayAction',
+      target: gameEntry.url,
+    },
     offers: {
       '@type': 'Offer',
       price: '0',
@@ -696,6 +740,7 @@ export function buildRouteJsonLd(routeKey) {
     throw new Error(`Unknown SEO route key: ${routeKey}`);
   }
   const canonicalUrl = `${SITE_ORIGIN}${entry.path}`;
+  const ogImageUrl = getRouteOgImageUrl(routeKey);
   const graph = [];
 
   if (entry.kind === 'hub') {
@@ -705,6 +750,7 @@ export function buildRouteJsonLd(routeKey) {
       name: SITE_NAME,
       url: `${SITE_ORIGIN}/`,
       description: entry.description,
+      image: ogImageUrl,
       inLanguage: 'en',
       author: AUTHOR_ENTITY,
     });
@@ -715,6 +761,12 @@ export function buildRouteJsonLd(routeKey) {
       url: canonicalUrl,
       name: entry.title,
       description: entry.description,
+      primaryImageOfPage: {
+        '@type': 'ImageObject',
+        url: ogImageUrl,
+        width: 1200,
+        height: 630,
+      },
       isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
       mainEntity: { '@id': `${canonicalUrl}#games-list` },
       inLanguage: 'en',
@@ -726,26 +778,30 @@ export function buildRouteJsonLd(routeKey) {
       name: 'Gaming Hub Browser Games',
       itemListOrder: 'https://schema.org/ItemListOrderAscending',
       numberOfItems: GUIDE_GAME_SUMMARIES.length,
-      itemListElement: GUIDE_GAME_SUMMARIES.map((game, index) => ({
-        '@type': 'ListItem',
-        position: index + 1,
-        url: `${SITE_ORIGIN}${game.href}`,
-        item: {
-          '@type': 'VideoGame',
-          name: game.name,
+      itemListElement: GUIDE_GAME_SUMMARIES.map((game, index) => {
+        const gameRouteKey = game.href === '/color-tile/' ? 'color-tile/index.html' : `${game.href.slice(1)}index.html`;
+        return {
+          '@type': 'ListItem',
+          position: index + 1,
           url: `${SITE_ORIGIN}${game.href}`,
-          description: game.summary,
-          genre: game.category,
-          gamePlatform: 'Web Browser',
-          applicationCategory: 'Game',
-          isAccessibleForFree: true,
-          offers: {
-            '@type': 'Offer',
-            price: '0',
-            priceCurrency: 'USD',
+          item: {
+            '@type': 'VideoGame',
+            name: game.name,
+            url: `${SITE_ORIGIN}${game.href}`,
+            description: game.summary,
+            genre: game.category,
+            image: getRouteOgImageUrl(gameRouteKey),
+            gamePlatform: 'Web Browser',
+            applicationCategory: 'Game',
+            isAccessibleForFree: true,
+            offers: {
+              '@type': 'Offer',
+              price: '0',
+              priceCurrency: 'USD',
+            },
           },
-        },
-      })),
+        };
+      }),
     });
 
     graph.push(makeFaqSchema(HUB_FAQS));
@@ -756,6 +812,7 @@ export function buildRouteJsonLd(routeKey) {
         url: canonicalUrl,
         description: entry.description,
         genre: entry.game.genre,
+        image: ogImageUrl,
       })
     );
 
@@ -763,6 +820,7 @@ export function buildRouteJsonLd(routeKey) {
       '@type': 'HowTo',
       name: `How to play ${entry.game.name}`,
       description: entry.leadAnswer,
+      image: ogImageUrl,
       totalTime: entry.game.sessionLength,
       tool: [{ '@type': 'HowToTool', name: 'Any modern desktop or mobile web browser' }],
       step: entry.game.howToSteps.map((step, index) => ({
@@ -773,6 +831,8 @@ export function buildRouteJsonLd(routeKey) {
         url: canonicalUrl,
       })),
     });
+
+    graph.push(makeFaqSchema(buildGameFaqs(entry)));
   } else if (entry.kind === 'guide') {
     graph.push({
       '@type': 'WebPage',
@@ -780,6 +840,12 @@ export function buildRouteJsonLd(routeKey) {
       url: canonicalUrl,
       name: entry.title,
       description: entry.description,
+      primaryImageOfPage: {
+        '@type': 'ImageObject',
+        url: ogImageUrl,
+        width: 1200,
+        height: 630,
+      },
       inLanguage: 'en',
       author: AUTHOR_ENTITY,
     });
@@ -837,6 +903,7 @@ export function buildSeoHeadTags(routeKey) {
     throw new Error(`Unknown SEO route key: ${routeKey}`);
   }
   const canonicalUrl = `${SITE_ORIGIN}${entry.path}`;
+  const ogImageUrl = getRouteOgImageUrl(routeKey);
   const jsonLd = safeJsonLdStringify(buildRouteJsonLd(routeKey));
 
   return [
@@ -852,14 +919,16 @@ export function buildSeoHeadTags(routeKey) {
     `<meta property="og:title" content="${escapeHtml(entry.title)}" />`,
     `<meta property="og:description" content="${escapeHtml(entry.description)}" />`,
     `<meta property="og:url" content="${canonicalUrl}" />`,
-    `<meta property="og:image" content="${OG_IMAGE_URL}" />`,
+    `<meta property="og:image" content="${ogImageUrl}" />`,
+    `<meta property="og:image:secure_url" content="${ogImageUrl}" />`,
+    `<meta property="og:image:type" content="image/png" />`,
     `<meta property="og:image:width" content="1200" />`,
     `<meta property="og:image:height" content="630" />`,
     `<meta property="og:image:alt" content="${escapeHtml(entry.ogAlt)}" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="twitter:title" content="${escapeHtml(entry.title)}" />`,
     `<meta name="twitter:description" content="${escapeHtml(entry.description)}" />`,
-    `<meta name="twitter:image" content="${OG_IMAGE_URL}" />`,
+    `<meta name="twitter:image" content="${ogImageUrl}" />`,
     `<meta name="twitter:image:alt" content="${escapeHtml(entry.ogAlt)}" />`,
     `<meta name="twitter:creator" content="${TWITTER_CREATOR}" />`,
     `<style>html.gh-js .gh-static-fallback{display:none!important}</style>`,
@@ -892,7 +961,10 @@ export function buildStaticFallbackHtml(routeKey) {
     const stepsHtml = entry.game.howToSteps
       .map((s) => `<li><strong>${escapeHtml(s.name)}:</strong> ${escapeHtml(s.text)}</li>`)
       .join('');
-    detailHtml = `<dl><dt><strong>Modes</strong></dt><dd>${escapeHtml(entry.game.modes.join(', '))}</dd><dt><strong>Controls</strong></dt><dd>${escapeHtml(entry.game.controls)}</dd></dl><h2>How to play ${escapeHtml(entry.game.name)}</h2><ol>${stepsHtml}</ol>`;
+    const gameFaqsHtml = buildGameFaqs(entry)
+      .map((f) => `<dt><strong>${escapeHtml(f.question)}</strong></dt><dd>${escapeHtml(f.answer)}</dd>`)
+      .join('');
+    detailHtml = `<dl><dt><strong>Modes</strong></dt><dd>${escapeHtml(entry.game.modes.join(', '))}</dd><dt><strong>Controls</strong></dt><dd>${escapeHtml(entry.game.controls)}</dd></dl><h2>How to play ${escapeHtml(entry.game.name)}</h2><ol>${stepsHtml}</ol><h2>Quick answers</h2><dl>${gameFaqsHtml}</dl>`;
   } else if (entry.kind === 'guide') {
     const guideHtml = GUIDE_GAME_SUMMARIES.map(
       (g) =>
@@ -1020,14 +1092,25 @@ export function buildRobotsTxt() {
 }
 
 export function buildSitemapXml() {
-  const urls = Object.values(ROUTE_SEO).map(
-    (entry) =>
-      `  <url>\n    <loc>${SITE_ORIGIN}${entry.path}</loc>\n    <lastmod>${LASTMOD_DATE}</lastmod>\n    <changefreq>${entry.changefreq}</changefreq>\n    <priority>${entry.priority}</priority>\n  </url>`
-  );
+  const urls = Object.entries(ROUTE_SEO).map(([routeKey, entry]) => {
+    const ogImageUrl = getRouteOgImageUrl(routeKey);
+    return (
+      `  <url>\n` +
+      `    <loc>${SITE_ORIGIN}${entry.path}</loc>\n` +
+      `    <lastmod>${LASTMOD_DATE}</lastmod>\n` +
+      `    <changefreq>${entry.changefreq}</changefreq>\n` +
+      `    <priority>${entry.priority}</priority>\n` +
+      `    <image:image>\n` +
+      `      <image:loc>${ogImageUrl}</image:loc>\n` +
+      `      <image:title>${escapeHtml(entry.title)}</image:title>\n` +
+      `    </image:image>\n` +
+      `  </url>`
+    );
+  });
 
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
     ...urls,
     '</urlset>',
     '',

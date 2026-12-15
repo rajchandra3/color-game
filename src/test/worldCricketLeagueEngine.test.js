@@ -6,7 +6,9 @@ import {
   BATTER_STUMPS_Z,
   BAT_CONTACT_Z,
   BAT_SWING_DURATION_SEC,
+  BOUNCER_DUCK_MIN_Y,
   BOUNDARY_RADIUS_M,
+  BOUNDARY_SHOWCASE_DURATION_SEC,
   BOWLER_CREASE_Z,
   BOWLER_RELEASE_Y,
   BOWLER_RELEASE_Z,
@@ -16,6 +18,10 @@ import {
   CATCHING_DURATION_SEC,
   CATCH_CELEBRATE_DURATION_SEC,
   CHECK_SWING_DURATION_SEC,
+  CONTACT_SHOWCASE_DURATION_SEC,
+  FOLLOW_HOLD_DURATION_SEC,
+  KEEPER_PACE_HOME_Z,
+  KEEPER_SPIN_HOME_Z,
   PICKUP_DURATION_SEC,
   PITCH_LENGTH_M,
   READY_BEAT_SEC,
@@ -1408,5 +1414,378 @@ describe('worldCricketLeagueEngine', () => {
 
     const hotStreakState = prepareNextDelivery({ ...blitzStart, ballsBowled: 2, ballsRemaining: 10, streakBoundaries: 2 });
     expect(hotStreakState.fieldPreset.id).toBe('spread');
+  });
+
+  it('drives the Wave 4 batsman reflex state machine, footwork stride, head tracking, bouncer duck, edge check, and contact showcase', () => {
+    expect(KEEPER_PACE_HOME_Z).toBe(13.1);
+    expect(KEEPER_SPIN_HOME_Z).toBe(11.55);
+    expect(CONTACT_SHOWCASE_DURATION_SEC).toBe(0.55);
+    expect(BOUNDARY_SHOWCASE_DURATION_SEC).toBe(0.65);
+    expect(FOLLOW_HOLD_DURATION_SEC).toBe(0.35);
+    expect(BOUNCER_DUCK_MIN_Y).toBe(0.85);
+
+    // 1. Guard -> stanceTapPhase in ready/early runup -> trigger press (0.55..1.0) -> coiled early flight
+    const start = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 901 });
+    expect(start.bat.reflexPose).toBe('guard');
+    expect(start.bat.triggerProgress).toBe(0);
+    expect(start.bat.weightTransfer).toBe(0);
+    expect(start.bat.footworkStrideM).toBe(0);
+    expect(start.bat.stanceTapPhase).toBe(0);
+    expect(start.bat.contactShowcaseTimerSec).toBe(0);
+    expect(start.bat.headTrackTarget).toEqual({
+      x: expect.any(Number),
+      y: 1.45,
+      z: BOWLER_RUNUP_START_Z,
+    });
+
+    const lateReady = stepUntil(start, (s) => s.phaseTimerSec >= 0.45, { dt: 0.025 }).state;
+    expect(lateReady.bat.reflexPose).toBe('guard');
+    expect(lateReady.bat.stanceTapPhase).toBeGreaterThan(0.8);
+    expect(lateReady.bat.triggerProgress).toBe(0);
+
+    const earlyRunup = stepUntil(lateReady, (s) => s.phase === 'runup' && s.bowler.runupProgress >= 0.35, { dt: 0.025 }).state;
+    expect(earlyRunup.bat.reflexPose).toBe('guard');
+    expect(earlyRunup.bat.triggerProgress).toBe(0);
+    const tapBeforeTrigger = earlyRunup.bat.stanceTapPhase;
+    expect(tapBeforeTrigger).toBeGreaterThan(1.4);
+
+    // Late runup (0.55..1.0): triggerProgress rises smoothly, reflexPose='trigger', head tracks bowler's rising hand
+    const midTrigger = stepUntil(earlyRunup, (s) => s.bowler.runupProgress >= 0.78, { dt: 0.02 }).state;
+    expect(midTrigger.bat.reflexPose).toBe('trigger');
+    expect(midTrigger.bat.triggerProgress).toBeGreaterThan(0.3);
+    expect(midTrigger.bat.triggerProgress).toBeLessThan(1);
+    expect(midTrigger.bat.headTrackTarget.y).toBeGreaterThan(1.85);
+
+    // Release -> early flight holds trigger coiled at 1 and tracks incoming ball
+    const earlyFlight = stepUntil(midTrigger, (s) => s.phase === 'flight', { dt: 0.02 }).state;
+    expect(earlyFlight.bat.triggerProgress).toBe(1);
+    expect(earlyFlight.bat.reflexPose).toBe('trigger');
+    expect(earlyFlight.bat.headTrackTarget.z).toBeCloseTo(earlyFlight.ball.z, 1);
+
+    // 2. Automatic flight reflexes across all 4 pitch lengths: short, yorker, full, good
+    const makeMidFlightForLength = (length) => {
+      const base = advanceToFlight(createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 901 })).state;
+      const mid = {
+        ...base,
+        delivery: {
+          ...base.delivery,
+          pitchSpot: { ...base.delivery.pitchSpot, length },
+          flightElapsedSec: base.delivery.optimalContactTimeSec * 0.55,
+        },
+        bat: { ...base.bat, isFrontFoot: length !== 'short' },
+      };
+      return stepCricketSimulation(mid, 0.04).state;
+    };
+
+    const shortReflex = makeMidFlightForLength('short');
+    expect(shortReflex.bat.reflexPose).toBe('back_foot_set');
+    expect(shortReflex.bat.weightTransfer).toBeLessThan(0);
+    expect(shortReflex.bat.footworkStrideM).toBeLessThan(0);
+
+    const yorkerReflex = makeMidFlightForLength('yorker');
+    expect(yorkerReflex.bat.reflexPose).toBe('yorker_dig');
+    expect(yorkerReflex.bat.weightTransfer).toBeGreaterThan(0);
+    expect(yorkerReflex.bat.footworkStrideM).toBeGreaterThan(0);
+
+    const fullReflex = makeMidFlightForLength('full');
+    expect(fullReflex.bat.reflexPose).toBe('forward_press');
+    expect(fullReflex.bat.footworkStrideM).toBeGreaterThan(0.1);
+
+    const goodReflex = makeMidFlightForLength('good');
+    expect(goodReflex.bat.reflexPose).toBe('forward_press');
+    expect(fullReflex.bat.footworkStrideM).toBeGreaterThan(goodReflex.bat.footworkStrideM);
+
+    // 3. Reflexive bouncer duck on untouched express-pace short bouncer passing high over stumps
+    let bouncerSeedState = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 100 });
+    for (let i = 0; i < 80; i += 1) {
+      const cand = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 100 + i });
+      if (
+        cand.delivery.bowlerStyle === 'express_pace'
+        && cand.delivery.pitchSpot.length === 'short'
+        && cand.delivery.projectedAtStumps.y >= BOUNCER_DUCK_MIN_Y
+      ) {
+        bouncerSeedState = cand;
+        break;
+      }
+    }
+    expect(bouncerSeedState.delivery.pitchSpot.length).toBe('short');
+    const bouncerRun = stepUntil(bouncerSeedState, (s) => s.phase === 'ball_result', { dt: 0.02, maxSteps: 300 });
+    const duckEvts = bouncerRun.events.filter((e) => e.type === 'bouncer_duck');
+    expect(duckEvts).toHaveLength(1);
+    expect(duckEvts[0].length).toBe('short');
+    expect(bouncerRun.events.some((e) => e.type === 'keeper_take')).toBe(true);
+    expect(bouncerRun.state.bat.reflexPose).toBe('bouncer_duck');
+    expect(bouncerRun.state.bat.weightTransfer).toBeLessThan(-0.3);
+    expect(bouncerRun.state.bat.footworkStrideM).toBeLessThan(-0.1);
+    expect(bouncerRun.state.bat.headTrackTarget.z).toBeCloseTo(bouncerRun.state.keeper.z, 1);
+
+    // 4. Beaten flinch on bat_miss (follows ball into keeper gloves)
+    let missState = advanceToFlight(createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 20 })).state;
+    missState = stepUntil(
+      missState,
+      (s) => s.delivery.flightElapsedSec >= s.delivery.optimalContactTimeSec - 0.27,
+      { dt: 0.01 }
+    ).state;
+    missState = triggerBatSwing(missState, { directionDeg: 25, loft: false });
+    expect(missState.bat.reflexPose).toBe('beaten_flinch');
+    const missEnd = stepUntil(missState, (s) => s.phase === 'ball_result', { dt: 0.02, maxSteps: 200 });
+    expect(missEnd.events.some((e) => e.type === 'bat_miss')).toBe(true);
+    expect(missEnd.events.some((e) => e.type === 'keeper_take')).toBe(true);
+    expect(missEnd.state.bat.reflexPose).toBe('beaten_flinch');
+    expect(missEnd.state.bat.headTrackTarget.z).toBeCloseTo(missEnd.state.keeper.z, 1);
+
+    // 5. Edge check during check-swing recovery AND after an Edged contact
+    const checkStart = triggerBatSwing(
+      advanceToFlight(createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 1337 })).state,
+      { directionDeg: 0, loft: false }
+    );
+    expect(checkStart.bat.reflexPose).toBe('stroke_play');
+    const checkRecov = stepUntil(checkStart, (s) => s.bat.swingPhase === 'recovery', { dt: 0.02, maxSteps: 15 }).state;
+    expect(checkRecov.bat.reflexPose).toBe('edge_check');
+
+    let edgeState = advanceToFlight(createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 21 })).state;
+    edgeState = stepUntil(
+      edgeState,
+      (s) => s.delivery.flightElapsedSec >= s.delivery.optimalContactTimeSec - 0.17,
+      { dt: 0.01 }
+    ).state;
+    edgeState = triggerBatSwing(edgeState, { directionDeg: 32, loft: false });
+    const edgeInPlay = stepUntil(edgeState, (s) => s.phase === 'ball_in_play', { dt: 0.01, rng: () => 0.5 }).state;
+    expect(edgeInPlay.bat.contactShowcaseTimerSec).toBe(CONTACT_SHOWCASE_DURATION_SEC);
+    const edgeChecked = stepUntil(edgeInPlay, (s) => s.bat.reflexPose === 'edge_check', { dt: 0.02, maxSteps: 30 }).state;
+    expect(edgeChecked.bat.reflexPose).toBe('edge_check');
+
+    // 6. Boundary-power contact: contactShowcaseTimerSec = 0.65 -> counts down to 0, stroke_play -> follow_hold -> guard
+    let sixState = advanceToFlight(createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 901 })).state;
+    sixState = stepUntil(
+      sixState,
+      (s) => s.delivery.flightElapsedSec >= s.delivery.optimalContactTimeSec - 0.01,
+      { dt: 0.01 }
+    ).state;
+    sixState = triggerBatSwing(sixState, { directionDeg: 28, loft: false });
+    const contactRes = stepUntil(sixState, (s) => s.phase === 'ball_in_play', { dt: 0.01, rng: () => 0.95 }).state;
+    expect(contactRes.bat.contactShowcaseTimerSec).toBe(BOUNDARY_SHOWCASE_DURATION_SEC);
+    expect(contactRes.bat.reflexPose).toBe('stroke_play');
+    expect(contactRes.bat.weightTransfer).toBeGreaterThan(0.7);
+    expect(contactRes.bat.footworkStrideM).toBeGreaterThan(0.5);
+
+    const holdRes = stepUntil(contactRes, (s) => s.bat.reflexPose === 'follow_hold', { dt: 0.02, maxSteps: 30 }).state;
+    expect(holdRes.bat.reflexPose).toBe('follow_hold');
+    expect(holdRes.bat.followHoldTimerSec).toBeGreaterThan(0);
+
+    const showcaseDone = stepUntil(holdRes, (s) => s.bat.contactShowcaseTimerSec === 0, { dt: 0.02, maxSteps: 50 }).state;
+    expect(showcaseDone.bat.contactShowcaseTimerSec).toBe(0);
+
+    // Reach boundary FOUR -> refreshes 0.35s follow_hold in ball_result, then relaxes to guard
+    const boundaryResult = stepUntil(showcaseDone, (s) => s.phase === 'ball_result', { dt: 0.02, maxSteps: 200 }).state;
+    expect(boundaryResult.lastShot.isBoundary4).toBe(true);
+    expect(boundaryResult.bat.reflexPose).toBe('follow_hold');
+    expect(boundaryResult.bat.followHoldTimerSec).toBeCloseTo(FOLLOW_HOLD_DURATION_SEC, 2);
+
+    const relaxedResult = stepUntil(
+      boundaryResult,
+      (s) => s.bat.reflexPose === 'guard',
+      { dt: 0.02, maxSteps: 30 }
+    ).state;
+    expect(relaxedResult.bat.reflexPose).toBe('guard');
+    expect(relaxedResult.bat.followHoldTimerSec).toBe(0);
+
+    // 7. Back-foot Pull shot drives negative weightTransfer & footworkStrideM (-1 / -0.30)
+    const pullFlight = makeMidFlightForLength('short');
+    const pullSwung = triggerBatSwing(
+      {
+        ...pullFlight,
+        delivery: { ...pullFlight.delivery, flightElapsedSec: pullFlight.delivery.optimalContactTimeSec },
+        ball: { ...pullFlight.ball, z: BAT_CONTACT_Z, y: 1.05 },
+      },
+      { directionDeg: -35, loft: false }
+    );
+    const pullContact = stepCricketSimulation(pullSwung, 0.01, () => 0.5).state;
+    expect(pullContact.bat.shotStyle).toBe('pull');
+    expect(pullContact.bat.weightTransfer).toBeLessThan(-0.7);
+    expect(pullContact.bat.footworkStrideM).toBeLessThan(-0.2);
+
+    // Also verify back-foot defend + back-foot edge/beaten footwork branches
+    const backDefend = triggerBatSwing(
+      {
+        ...pullFlight,
+        delivery: { ...pullFlight.delivery, flightElapsedSec: pullFlight.delivery.optimalContactTimeSec },
+        ball: { ...pullFlight.ball, z: BAT_CONTACT_Z, y: 1.05 },
+      },
+      { directionDeg: 0, loft: false }
+    );
+    const backDefendHit = stepCricketSimulation(backDefend, 0.01, () => 0.5).state;
+    expect(backDefendHit.bat.shotStyle).toBe('defend');
+    expect(backDefendHit.bat.weightTransfer).toBeLessThan(0);
+
+    const backMiss = stepCricketSimulation(
+      triggerBatSwing(
+        {
+          ...pullFlight,
+          delivery: { ...pullFlight.delivery, flightElapsedSec: pullFlight.delivery.optimalContactTimeSec - 0.27 },
+        },
+        { directionDeg: 0, loft: false }
+      ),
+      0.02
+    ).state;
+    expect(backMiss.bat.reflexPose).toBe('beaten_flinch');
+
+    const backCheck = stepUntil(
+      triggerBatSwing(
+        {
+          ...pullFlight,
+          delivery: { ...pullFlight.delivery, flightElapsedSec: 0.05 },
+        },
+        { directionDeg: 0, loft: false }
+      ),
+      (s) => s.bat.swingPhase === 'recovery',
+      { dt: 0.02, maxSteps: 15 }
+    ).state;
+    expect(backCheck.bat.reflexPose).toBe('edge_check');
+  });
+
+  it('simulates articulated wicketkeeper positioning (pace vs spin), crouch/rise/gather/dives, appeal, and return-throw reception', () => {
+    // 1. Pace bowler -> homeZ = 13.1; Spin bowler -> standing up at homeZ = 11.55
+    const paceStart = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 10 });
+    expect(BOWLER_STYLES[paceStart.delivery.bowlerStyle].isSpin).toBe(false);
+    expect(paceStart.keeper).toMatchObject({
+      y: 0,
+      z: KEEPER_PACE_HOME_Z,
+      homeZ: KEEPER_PACE_HOME_Z,
+      action: 'crouch',
+      actionProgress: 0,
+      facingRad: Math.PI,
+    });
+
+    let spinStart = createCricketMatchState({ mode: 'endless', teamId: 'ind', seed: 22 });
+    for (let i = 0; i < 25 && !BOWLER_STYLES[spinStart.delivery.bowlerStyle].isSpin; i += 1) {
+      spinStart = prepareNextDelivery(spinStart);
+    }
+    expect(BOWLER_STYLES[spinStart.delivery.bowlerStyle].isSpin).toBe(true);
+    expect(spinStart.keeper.homeZ).toBe(KEEPER_SPIN_HOME_Z);
+    expect(spinStart.keeper.z).toBe(KEEPER_SPIN_HOME_Z);
+
+    // 2. Crouch progresses during ready -> runup, then rises with post-bounce flight & cleanly gathers dot ball
+    const endRunup = stepUntil(paceStart, (s) => s.phase === 'flight', { dt: 0.025 }).state;
+    expect(endRunup.keeper.action).toBe('crouch');
+    expect(endRunup.keeper.actionProgress).toBe(1);
+
+    const postBounce = stepUntil(endRunup, (s) => s.delivery.hasBounced, { dt: 0.02 }).state;
+    expect(postBounce.keeper.action).toBe('rise');
+    expect(postBounce.keeper.actionProgress).toBeGreaterThanOrEqual(0);
+
+    // Spin standing-up clean gather stops ball at z = 11.10 with standingUp: true
+    let spinWide = advanceToFlight(spinStart).state;
+    spinWide = {
+      ...spinWide,
+      delivery: {
+        ...spinWide.delivery,
+        hasBounced: true,
+        flightElapsedSec: spinWide.delivery.optimalContactTimeSec + 0.25,
+      },
+      ball: { ...spinWide.ball, x: 0.25, y: 0.72, z: 10.95, vx: 0, vy: 0, vz: 10 },
+    };
+    const spinTake = stepCricketSimulation(spinWide, 0.02);
+    expect(spinTake.state.phase).toBe('ball_result');
+    expect(spinTake.state.keeper.action).toBe('gather');
+    expect(spinTake.state.ball.z).toBeCloseTo(KEEPER_SPIN_HOME_Z - 0.45, 2);
+    expect(spinTake.state.ball.vx).toBe(0);
+    expect(spinTake.state.ball.vz).toBe(0);
+    expect(spinTake.events.some((e) => e.type === 'keeper_take' && e.standingUp && !e.isDive)).toBe(true);
+
+    // 3. Wide off-side dive_right (+x) & wide leg-side dive_left (-x)
+    const makeWidePaceTake = (ballX) => {
+      const fl = advanceToFlight(paceStart).state;
+      return stepCricketSimulation(
+        {
+          ...fl,
+          keeper: { ...fl.keeper, x: 0 },
+          delivery: {
+            ...fl.delivery,
+            hasBounced: true,
+            flightElapsedSec: fl.delivery.optimalContactTimeSec + 0.25,
+          },
+          ball: { ...fl.ball, x: ballX, y: 0.85, z: 12.5, vx: 0, vy: 0, vz: 14 },
+        },
+        0.02
+      );
+    };
+
+    const offDive = makeWidePaceTake(0.95);
+    expect(offDive.state.keeper.action).toBe('dive_right');
+    expect(offDive.events.some((e) => e.type === 'keeper_take' && e.action === 'dive_right' && e.isDive)).toBe(true);
+
+    const legDive = makeWidePaceTake(-0.95);
+    expect(legDive.state.keeper.action).toBe('dive_left');
+    expect(legDive.events.some((e) => e.type === 'keeper_take' && e.action === 'dive_left' && e.isDive)).toBe(true);
+
+    // 4. Keeper appeals on BOWLED & LBW and batter looks back at shattered stumps
+    const bowlSetup = advanceToFlight(paceStart).state;
+    const bowledRes = stepCricketSimulation(
+      {
+        ...bowlSetup,
+        delivery: {
+          ...bowlSetup.delivery,
+          hasBounced: true,
+          flightElapsedSec: bowlSetup.delivery.optimalContactTimeSec + 0.16,
+        },
+        ball: { ...bowlSetup.ball, x: 0.04, y: 0.4, z: BATTER_STUMPS_Z - 0.1, vx: 0, vy: -0.2, vz: 16 },
+      },
+      0.02
+    );
+    expect(bowledRes.state.phase).toBe('bowled');
+    expect(bowledRes.state.keeper.action).toBe('appeal');
+    expect(bowledRes.state.bat.reflexPose).toBe('beaten_flinch');
+    expect(bowledRes.state.bat.headTrackTarget.z).toBe(BATTER_STUMPS_Z);
+
+    const midAppeal = stepUntil(bowledRes.state, (s) => s.phaseTimerSec >= 0.5, { dt: 0.04 }).state;
+    expect(midAppeal.keeper.action).toBe('appeal');
+    expect(midAppeal.keeper.actionProgress).toBeGreaterThan(0.4);
+    expect(midAppeal.keeper.z).toBeLessThan(midAppeal.keeper.homeZ);
+
+    // 5. Return throw to batter's end -> keeper moves up behind stumps and gathers throw cleanly
+    const fSlip = paceStart.fielders[0];
+    const batterThrowStart = {
+      ...paceStart,
+      phase: 'ball_in_play',
+      ballInPlayElapsedSec: 0.25,
+      fielding: { ...paceStart.fielding, phase: 'chase' },
+      ball: {
+        ...paceStart.ball,
+        x: fSlip.x + 0.4,
+        y: BALL_RADIUS_M,
+        z: fSlip.z,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        visible: true,
+        hasBouncedInPlay: true,
+        bounceCountInPlay: 2,
+        carryDistanceM: 8,
+        radialDistM: Math.hypot(fSlip.x + 0.4, fSlip.z),
+        shotDistanceM: 10,
+      },
+      activeShotContext: {
+        shotName: 'Late Cut',
+        isEdge: false,
+        timingGrade: 'good',
+        timingDeltaMs: 85,
+        exitSpeedKmh: 58,
+        launchAngleDeg: 5,
+      },
+    };
+    const inBatterThrow = stepUntil(
+      batterThrowStart,
+      (s) => s.fielding.phase === 'throw_flight' && s.fielding.throwProgress >= 0.85,
+      { dt: 0.02, maxSteps: 120 }
+    ).state;
+    expect(inBatterThrow.fielding.throwTo.z).toBe(BATTER_STUMPS_Z);
+    expect(inBatterThrow.keeper.action).toBe('gather');
+
+    const caughtReturn = stepUntil(inBatterThrow, (s) => s.phase === 'ball_result', { dt: 0.02, maxSteps: 40 });
+    expect(caughtReturn.events.some((e) => e.type === 'throw_caught' && e.targetEnd === 'batter')).toBe(true);
+    expect(caughtReturn.state.keeper.action).toBe('gather');
+    expect(caughtReturn.state.keeper.actionProgress).toBe(1);
+    expect(caughtReturn.state.keeper.z).toBeCloseTo(BATTER_STUMPS_Z + 0.45, 2);
   });
 });

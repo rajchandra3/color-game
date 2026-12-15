@@ -728,6 +728,39 @@ export function playKeeperGatherSound(win = typeof window !== 'undefined' ? wind
 }
 
 /**
+ * High-speed Doppler air whoosh as a short bouncer whistles past the ducking batsman's helmet.
+ */
+export function playBouncerWhooshSound(win = typeof window !== 'undefined' ? window : null) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+  try {
+    wakeContext(ctx);
+    scheduleFilteredNoise(ctx, {
+      kind: 'white',
+      filterType: 'bandpass',
+      freq: 1650,
+      endFreq: 420,
+      q: 2.6,
+      duration: 0.14,
+      attack: 0.018,
+      peakGain: 0.065,
+    });
+    scheduleTone(ctx, {
+      freq: 380,
+      endFreq: 170,
+      duration: 0.11,
+      type: 'sine',
+      gain: 0.022,
+      attack: 0.01,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Dispatches any simulation event (or array of events) from stepCricketSimulation to physical foley audio.
  */
 export function playCricketEventAudio(event, win = typeof window !== 'undefined' ? window : null) {
@@ -787,7 +820,10 @@ export function playCricketEventAudio(event, win = typeof window !== 'undefined'
     case 'fielder_throw':
       return playFielderThrowSound(win);
     case 'throw_caught':
+    case 'keeper_take':
       return playKeeperGatherSound(win);
+    case 'bouncer_duck':
+      return playBouncerWhooshSound(win);
     case 'milestone':
     case 'stage_won':
       return playCrowdCheerSound({ kind: 'milestone' }, win);

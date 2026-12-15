@@ -6,6 +6,7 @@ import {
   setSoundMuted,
 } from '../services/sound.js';
 import {
+  playBouncerWhooshSound,
   playCatchClapSound,
   playCricketEventAudio,
   playCrowdCheerSound,
@@ -136,6 +137,7 @@ describe('worldCricketAudio', () => {
     expect(playFielderPickupSound(null)).toBe(false);
     expect(playFielderThrowSound(null)).toBe(false);
     expect(playKeeperGatherSound(null)).toBe(false);
+    expect(playBouncerWhooshSound(null)).toBe(false);
     expect(playCricketEventAudio(null, null)).toBe(false);
     expect(playCricketEventAudio({ type: 'unknown' }, null)).toBe(false);
 
@@ -152,12 +154,15 @@ describe('worldCricketAudio', () => {
     expect(playFielderPickupSound(win)).toBe(false);
     expect(playFielderThrowSound(win)).toBe(false);
     expect(playKeeperGatherSound(win)).toBe(false);
+    expect(playBouncerWhooshSound(win)).toBe(false);
     expect(playCricketEventAudio({ type: 'runs_scored', runs: 1 }, win)).toBe(false);
     expect(playCricketEventAudio({ type: 'bowler_release' }, win)).toBe(false);
     expect(playCricketEventAudio({ type: 'over_complete', overNumber: 1 }, win)).toBe(false);
     expect(playCricketEventAudio({ type: 'fielder_pickup' }, win)).toBe(false);
     expect(playCricketEventAudio({ type: 'fielder_throw' }, win)).toBe(false);
     expect(playCricketEventAudio({ type: 'throw_caught' }, win)).toBe(false);
+    expect(playCricketEventAudio({ type: 'keeper_take' }, win)).toBe(false);
+    expect(playCricketEventAudio({ type: 'bouncer_duck' }, win)).toBe(false);
     expect(vibrate).not.toHaveBeenCalled();
   });
 
@@ -189,6 +194,7 @@ describe('worldCricketAudio', () => {
     resetHapticsForTest();
     expect(playKeeperGatherSound(win)).toBe(true);
     expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.tap);
+    expect(playBouncerWhooshSound(win)).toBe(true);
 
     // Edge / mistime & miss -> 'miss' haptic
     resetHapticsForTest();
@@ -244,6 +250,8 @@ describe('worldCricketAudio', () => {
       { type: 'fielder_pickup', fielderId: 'f3', fielderRole: 'Cover' },
       { type: 'fielder_throw', fielderId: 'f3', fielderRole: 'Cover' },
       { type: 'throw_caught', fielderId: 'f3', targetEnd: 'bowler' },
+      { type: 'keeper_take', action: 'gather', standingUp: false },
+      { type: 'bouncer_duck', speedKmh: 146, ballY: 1.32, length: 'short' },
       { type: 'milestone', milestone: 50 },
       { type: 'stage_won' },
       { type: 'unhandled_event' },
@@ -321,6 +329,7 @@ describe('worldCricketAudio', () => {
     expect(playFielderPickupSound(throwWin)).toBe(false);
     expect(playFielderThrowSound(throwWin)).toBe(false);
     expect(playKeeperGatherSound(throwWin)).toBe(false);
+    expect(playBouncerWhooshSound(throwWin)).toBe(false);
     expect(playCricketEventAudio({ type: 'runs_scored', runs: 1 }, throwWin)).toBe(false);
 
     // 5. Missing ctx for runs_scored & bowler_release + throw in bowler_release noise path

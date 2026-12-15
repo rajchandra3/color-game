@@ -412,6 +412,18 @@ export function createWillowBatTextures() {
     bCtx.fillRect(fx, fy, 1.4, 24 + rand() * 90);
   }
 
+  // Authentic V-splice wood grain wedge at top shoulder where cane handle joins willow blade
+  bCtx.fillStyle = '#7e4f24';
+  bCtx.beginPath();
+  bCtx.moveTo(W * 0.32, 0);
+  bCtx.lineTo(W * 0.68, 0);
+  bCtx.lineTo(W * 0.5, H * 0.14);
+  bCtx.closePath();
+  bCtx.fill();
+  bCtx.strokeStyle = 'rgba(246, 232, 198, 0.55)';
+  bCtx.lineWidth = 3;
+  bCtx.stroke();
+
   // Tasteful minimal heritage shoulder/waist crest graphics (upper-mid region)
   const bandTop = H * 0.24;
   const bandH = H * 0.16;
@@ -1178,12 +1190,13 @@ export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null
     ctx.fillText(`${oversText} OV`, 313, 116);
 
     const hasTarget = Number.isFinite(Number(jumboState.targetRuns)) && Number(jumboState.targetRuns) > 0;
+    const modeLabel = jumboState.modeLabel ? String(jumboState.modeLabel).toUpperCase() : '';
     ctx.fillStyle = '#86efac';
     ctx.font = '500 14px "IBM Plex Mono", monospace';
-    ctx.fillText(hasTarget ? 'TARGET' : (isDark ? 'NIGHT' : 'TEST'), 439, 84);
+    ctx.fillText(hasTarget ? 'TARGET' : (modeLabel ? (isDark ? 'NIGHT' : 'MODE') : (isDark ? 'NIGHT' : 'TEST')), 439, 84);
     ctx.fillStyle = '#f8fafc';
     ctx.font = '600 22px "IBM Plex Mono", monospace';
-    ctx.fillText(hasTarget ? String(jumboState.targetRuns) : (isDark ? 'T20' : 'DAY'), 439, 116);
+    ctx.fillText(hasTarget ? String(jumboState.targetRuns) : (modeLabel || (isDark ? 'T20' : 'DAY')), 439, 116);
   } else {
     // Default stadium preview state before live match sync
     ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
@@ -1242,16 +1255,24 @@ export function createJumbotronTexture(isDark = false, jumboState = null) {
 }
 
 /**
- * Procedural broadcast cricket jersey fabric texture for the foreground batter.
- * Features subtle sports-mesh shading, shoulder/collar trim, accent waist band,
- * and a crisp back jersey number ('10') aligned to the camera-facing back of the torso.
+ * Procedural broadcast international cricket jersey texture (front + back) for the hero batsman.
+ * Mapped onto open-ended batter torso cylinder rotated -PI/2 around Y (seam strictly on hidden -X hip):
+ *  - u = 0.69 -> front chest facing -Z/+X (dead-on to tv_front in semi-open guard & Front-3/4 Contact Cam!)
+ *  - u = 0.25 -> back face (+Z) facing 'behind' camera with "WCL PRO" and crisp jersey number ('10')
  */
-export function createBatterJerseyTexture(primaryHex = 0x1b5fd1, accentHex = 0xf58220, numberStr = '10') {
-  const pair = createCanvas2D(512, 512);
+export function createBatterJerseyTexture(
+  primaryHex = 0x1b5fd1,
+  accentHex = 0xf58220,
+  numberStr = '10',
+  teamName = 'INDIA',
+  teamCode = 'IND'
+) {
+  const pair = createCanvas2D(1024, 512);
   if (!pair) return null;
   const { canvas, ctx } = pair;
   const W = canvas.width;
   const H = canvas.height;
+  const rand = createSeededNoise(71042);
 
   const toCss = (hex, fallback) => {
     const n = Number(hex);
@@ -1260,45 +1281,145 @@ export function createBatterJerseyTexture(primaryHex = 0x1b5fd1, accentHex = 0xf
   };
   const primaryCss = toCss(primaryHex, '#1b5fd1');
   const accentCss = toCss(accentHex, '#f58220');
+  const cleanName = String(teamName || 'INDIA').trim().toUpperCase();
+  const cleanCode = String(teamCode || cleanName.slice(0, 3) || 'IND').trim().toUpperCase().slice(0, 3);
 
   // Base jersey fabric fill
   ctx.fillStyle = primaryCss;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle vertical jersey seam shading & woven mesh micro-stripes
+  // Subtle vertical torso shading & breathable athletic micro-mesh weave
   const shadeGrad = ctx.createLinearGradient(0, 0, 0, H);
-  shadeGrad.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
-  shadeGrad.addColorStop(0.5, 'rgba(0, 0, 0, 0)');
+  shadeGrad.addColorStop(0, 'rgba(255, 255, 255, 0.12)');
+  shadeGrad.addColorStop(0.45, 'rgba(0, 0, 0, 0)');
   shadeGrad.addColorStop(1, 'rgba(0, 0, 0, 0.22)');
   ctx.fillStyle = shadeGrad;
   ctx.fillRect(0, 0, W, H);
 
+  for (let i = 0; i < 640; i += 1) {
+    const mx = rand() * W;
+    const my = 32 + rand() * (H - 72);
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(255, 255, 255, 0.045)' : 'rgba(8, 15, 28, 0.06)';
+    ctx.fillRect(mx, my, 3, 2);
+  }
+
   // Crisp collar neckband along top & tailored hem trim along bottom
   ctx.fillStyle = accentCss;
   ctx.fillRect(0, 0, W, 24);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.26)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
   ctx.fillRect(0, 24, W, 5);
   ctx.fillStyle = accentCss;
   ctx.fillRect(0, H - 30, W, 16);
-  ctx.fillStyle = 'rgba(12, 18, 28, 0.38)';
+  ctx.fillStyle = 'rgba(12, 18, 28, 0.4)';
   ctx.fillRect(0, H - 14, W, 14);
 
-  // Side-panel athletic contour stripes (at u = 0.25 and u = 0.75)
+  // Athletic side-seam contour stripes on hidden -X hip (u = 0.015) and +X rib (u = 0.475)
   ctx.fillStyle = accentCss;
-  ctx.fillRect(W * 0.235, 28, W * 0.032, H - 60);
-  ctx.fillRect(W * 0.733, 28, W * 0.032, H - 60);
+  ctx.fillRect(W * 0.008, 28, W * 0.024, H - 60);
+  ctx.fillRect(W * 0.468, 28, W * 0.024, H - 60);
+  ctx.fillStyle = 'rgba(12, 18, 28, 0.22)';
+  ctx.fillRect(W * 0.032, 28, W * 0.01, H - 60);
+  ctx.fillRect(W * 0.458, 28, W * 0.01, H - 60);
 
-  // Back-of-jersey detail centered at u = 0.5 (CylinderGeometry front/back +Z faces camera at u = 0.5!)
-  const backX = W * 0.5;
+  // --- FRONT CHEST (centered at u = 0.69 facing -Z / tv_front & Front-3/4 Contact Cam!) ---
+  const frontX = W * 0.69;
+
+  // Dynamic subtle chevron athletic front chest panel
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+  ctx.beginPath();
+  ctx.moveTo(frontX - 155, H * 0.29);
+  ctx.lineTo(frontX + 155, H * 0.29);
+  ctx.lineTo(frontX + 132, H * 0.58);
+  ctx.lineTo(frontX, H * 0.64);
+  ctx.lineTo(frontX - 132, H * 0.58);
+  ctx.closePath();
+  ctx.fill();
+
+  // Accent angled piping framing chest panel
+  ctx.strokeStyle = accentCss;
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(frontX - 142, H * 0.59);
+  ctx.lineTo(frontX, H * 0.655);
+  ctx.lineTo(frontX + 142, H * 0.59);
+  ctx.stroke();
+
+  // Crisp international V-neck collar placket at top center of chest
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.moveTo(frontX - 42, 0);
+  ctx.lineTo(frontX + 42, 0);
+  ctx.lineTo(frontX, 92);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = accentCss;
+  ctx.lineWidth = 9;
+  ctx.beginPath();
+  ctx.moveTo(frontX - 44, 2);
+  ctx.lineTo(frontX, 96);
+  ctx.lineTo(frontX + 44, 2);
+  ctx.stroke();
+
+  // Placket vertical button bar
+  ctx.fillStyle = accentCss;
+  ctx.fillRect(frontX - 6, 92, 12, 34);
+  ctx.fillStyle = '#f8fafc';
+  ctx.beginPath();
+  ctx.arc(frontX, 108, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Embroidered left-chest national shield crest
+  const crestX = frontX + 86;
+  const crestY = H * 0.25;
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.moveTo(crestX - 24, crestY - 22);
+  ctx.lineTo(crestX + 24, crestY - 22);
+  ctx.lineTo(crestX + 22, crestY + 8);
+  ctx.lineTo(crestX, crestY + 26);
+  ctx.lineTo(crestX - 22, crestY + 8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#f3d27a';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '600 16px "IBM Plex Mono", monospace';
+  ctx.fillText(cleanCode, crestX, crestY + 1);
 
-  // Subtle heritage player surname/league line above number
+  // Subtle right-chest WCL kit emblem
+  const logoX = frontX - 86;
   ctx.fillStyle = 'rgba(248, 250, 252, 0.94)';
-  ctx.font = '600 26px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.font = '600 18px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('WCL', logoX, crestY);
+  ctx.fillStyle = accentCss;
+  ctx.fillRect(logoX - 22, crestY + 13, 44, 4);
+
+  // Bold country name across the center chest (clearly legible in TV Front & Front-3/4 Contact Cam!)
+  const nameFontSize = cleanName.length > 9 ? 40 : cleanName.length > 7 ? 46 : 56;
+  ctx.font = `600 ${nameFontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = 'rgba(10, 16, 28, 0.55)';
+  if (typeof ctx.strokeText === 'function') {
+    ctx.strokeText(cleanName, frontX, H * 0.45, 290);
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(cleanName, frontX, H * 0.45, 290);
+
+  // Crisp front accent underline
+  ctx.fillStyle = accentCss;
+  ctx.fillRect(frontX - 68, H * 0.535, 136, 7);
+
+  // --- BACK OF JERSEY (centered at u = 0.25 facing +Z / 'behind' camera!) ---
+  const backX = W * 0.25;
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.94)';
+  ctx.font = '600 28px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillText('WCL PRO', backX, H * 0.27);
 
-  // Crisp broadcast jersey number ('10') with subtle accent outline centered cleanly on camera-facing back
   ctx.font = '600 156px "IBM Plex Mono", monospace';
   ctx.lineWidth = 8;
   ctx.strokeStyle = 'rgba(12, 18, 28, 0.35)';
@@ -1308,9 +1429,102 @@ export function createBatterJerseyTexture(primaryHex = 0x1b5fd1, accentHex = 0xf
   ctx.fillStyle = '#f8fafc';
   ctx.fillText(String(numberStr), backX, H * 0.54);
 
-  // Subtle accent bar below number
   ctx.fillStyle = accentCss;
-  ctx.fillRect(backX - 54, H * 0.74, 108, 8);
+  ctx.fillRect(backX - 56, H * 0.74, 112, 8);
 
-  return toTexture(canvas, { srgb: true, anisotropy: 4 });
+  return toTexture(canvas, { srgb: true, anisotropy: 8 });
+}
+
+/**
+ * Molded international cricket batting leg pad textures (albedo + bump).
+ * Features 7 vertical cane-rib shin bolsters, 3 sculpted horizontal knee rolls,
+ * contoured top thigh arch, team-accent piping, and subtle turf scuff shading at instep.
+ */
+export function createBattingPadTexture(accentHex = 0xf58220) {
+  const albedoPair = createCanvas2D(256, 512);
+  if (!albedoPair) {
+    return { map: null, bumpMap: null };
+  }
+  const bumpPair = createCanvas2D(256, 512);
+  const { canvas: aCanvas, ctx: aCtx } = albedoPair;
+  const W = aCanvas.width;
+  const H = aCanvas.height;
+
+  const n = Number(accentHex);
+  const accentCss = Number.isFinite(n)
+    ? `#${(n & 0xffffff).toString(16).padStart(6, '0')}`
+    : '#f58220';
+
+  // Crisp off-white pro leatherette pad base
+  const baseGrad = aCtx.createLinearGradient(0, 0, W, 0);
+  baseGrad.addColorStop(0, '#e3e2db');
+  baseGrad.addColorStop(0.2, '#f6f5f0');
+  baseGrad.addColorStop(0.5, '#fbfaf6');
+  baseGrad.addColorStop(0.8, '#f4f3ee');
+  baseGrad.addColorStop(1, '#dfded7');
+  aCtx.fillStyle = baseGrad;
+  aCtx.fillRect(0, 0, W, H);
+
+  // 7 vertical cane-rib shin bolsters (lower half below knee rolls)
+  const ribs = 7;
+  const ribW = W / ribs;
+  for (let i = 0; i < ribs; i += 1) {
+    const rx = i * ribW;
+    aCtx.fillStyle = 'rgba(130, 134, 140, 0.24)';
+    aCtx.fillRect(rx, H * 0.42, 3, H * 0.58);
+    aCtx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    aCtx.fillRect(rx + 4, H * 0.42, ribW * 0.35, H * 0.56);
+  }
+
+  // 3 sculpted horizontal knee-roll cushions (y = 0.20..0.44)
+  const rollHeight = H * 0.075;
+  for (let r = 0; r < 3; r += 1) {
+    const ry = H * 0.2 + r * rollHeight;
+    const rollGrad = aCtx.createLinearGradient(0, ry, 0, ry + rollHeight);
+    rollGrad.addColorStop(0, 'rgba(110, 116, 126, 0.36)');
+    rollGrad.addColorStop(0.28, 'rgba(255, 255, 255, 0.55)');
+    rollGrad.addColorStop(0.75, 'rgba(244, 243, 238, 0.15)');
+    rollGrad.addColorStop(1, 'rgba(90, 96, 108, 0.42)');
+    aCtx.fillStyle = rollGrad;
+    aCtx.fillRect(0, ry, W, rollHeight);
+    aCtx.fillStyle = 'rgba(84, 90, 100, 0.34)';
+    aCtx.fillRect(0, ry + rollHeight - 2, W, 2);
+  }
+
+  // Team-accent piping along top arch & knee trim
+  aCtx.fillStyle = accentCss;
+  aCtx.fillRect(0, 0, W, 14);
+  aCtx.fillRect(0, H * 0.19, W, 5);
+  aCtx.fillRect(0, H * 0.43, W, 5);
+
+  // Subtle rolled-clay instep scuff wear along bottom ankle cuff
+  const scuffGrad = aCtx.createLinearGradient(0, H * 0.84, 0, H);
+  scuffGrad.addColorStop(0, 'rgba(166, 132, 88, 0)');
+  scuffGrad.addColorStop(1, 'rgba(154, 120, 78, 0.28)');
+  aCtx.fillStyle = scuffGrad;
+  aCtx.fillRect(0, H * 0.84, W, H * 0.16);
+
+  let bumpMap = null;
+  if (bumpPair) {
+    const bCtx = bumpPair.ctx;
+    bCtx.fillStyle = '#909090';
+    bCtx.fillRect(0, 0, W, H);
+    for (let i = 0; i < ribs; i += 1) {
+      bCtx.fillStyle = '#404040';
+      bCtx.fillRect(i * ribW, H * 0.42, 4, H * 0.58);
+      bCtx.fillStyle = '#dcdcdc';
+      bCtx.fillRect(i * ribW + ribW * 0.25, H * 0.42, ribW * 0.5, H * 0.58);
+    }
+    for (let r = 0; r < 3; r += 1) {
+      const ry = H * 0.2 + r * rollHeight;
+      bCtx.fillStyle = '#f0f0f0';
+      bCtx.fillRect(0, ry + 4, W, rollHeight - 8);
+      bCtx.fillStyle = '#323232';
+      bCtx.fillRect(0, ry + rollHeight - 4, W, 4);
+    }
+    bumpMap = toTexture(bumpPair.canvas, { srgb: false, anisotropy: 4 });
+  }
+
+  const map = toTexture(aCanvas, { srgb: true, anisotropy: 4 });
+  return { map, bumpMap };
 }

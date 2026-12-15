@@ -14,6 +14,7 @@ import {
   SlidersHorizontal,
   Target,
   Trophy,
+  Video,
   X,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
@@ -116,15 +117,29 @@ function getPointerCoords(e) {
 }
 
 /**
- * Maps a pointer swipe delta (dx, dy) on the stage to cricket shot directionDeg in [-75, +75].
- * Left = negative (Leg side), Up = 0 (Straight), Right = positive (Off side).
+ * Maps a screen-space direction ('left' | 'straight' | 'right') to world cricket directionDeg
+ * (+48 = Off, 0 = Straight, -48 = Leg) aligned with the active camera perspective.
  */
-export function computeSwipeDirectionDeg(dx, dy) {
+export function getScreenDirectionDeg(screenSide, cameraMode = 'tv_front') {
+  const sign = cameraMode === 'behind' ? 1 : -1;
+  if (screenSide === 'left') return -48 * sign;
+  if (screenSide === 'right') return 48 * sign;
+  return 0;
+}
+
+/**
+ * Maps a pointer swipe delta (dx, dy) on the stage to cricket shot directionDeg in [-75, +75].
+ * In 'behind' camera: Left = negative (Leg), Up = 0 (Straight), Right = positive (Off).
+ * In 'tv_front' camera: Left = positive (Off), Up = 0 (Straight), Right = negative (Leg).
+ */
+export function computeSwipeDirectionDeg(dx, dy, cameraMode = 'behind') {
   const safeDx = Number(dx) || 0;
   const safeDy = Number(dy) || 0;
   const forward = safeDy < 0 ? -safeDy : Math.max(10, Math.abs(safeDx) * 0.25);
-  const deg = (Math.atan2(safeDx, forward) * 180) / Math.PI;
-  return Math.round(Math.max(-75, Math.min(75, deg)));
+  const rawDeg = (Math.atan2(safeDx, forward) * 180) / Math.PI;
+  const orientedDeg = cameraMode === 'tv_front' ? -rawDeg : rawDeg;
+  const rounded = Math.round(Math.max(-75, Math.min(75, orientedDeg)));
+  return rounded === 0 ? 0 : rounded;
 }
 
 /**
@@ -236,14 +251,15 @@ export function buildSwipeTrailGeometry(swipe) {
   const h = swipe.stageH > 0 ? swipe.stageH : FALLBACK_HEIGHT;
   const originX = Math.max(16, Math.min(w - 16, Number(swipe.startX) || w / 2));
   const originY = Math.max(16, Math.min(h - 16, Number(swipe.startY) || h * 0.72));
-  const dirDeg = Number(swipe.directionDeg) || 0;
-  const rad = (dirDeg * Math.PI) / 180;
+  const rawDirDeg = Number(swipe.directionDeg) || 0;
+  const screenDirDeg = swipe.cameraMode === 'tv_front' ? -rawDirDeg : rawDirDeg;
+  const rad = (screenDirDeg * Math.PI) / 180;
   const arrowLen = Math.max(46, Math.min(120, (Number(swipe.dist) || 40) * 1.15));
   const tipX = originX + Math.sin(rad) * arrowLen;
   const tipY = originY - Math.cos(rad) * arrowLen;
   const midX = (originX + tipX) / 2;
   const midY = (originY + tipY) / 2;
-  const bow = (dirDeg >= 0 ? 1 : -1) * Math.min(16, arrowLen * 0.16);
+  const bow = (screenDirDeg >= 0 ? 1 : -1) * Math.min(16, arrowLen * 0.16);
   const ctrlX = midX + Math.cos(rad) * bow;
   const ctrlY = midY + Math.sin(rad) * bow;
   const tanAngle = Math.atan2(tipY - ctrlY, tipX - ctrlX);
@@ -266,10 +282,12 @@ export function buildSwipeTrailGeometry(swipe) {
 }
 
 /**
- * Projects stadium world meters (+x = off, +z = batter) onto the circular 120x120 Field Radar SVG.
+ * Projects stadium world meters (+x = off, +z = batter) onto the circular 120x120 Field Radar SVG,
+ * mirroring horizontal X in 'tv_front' so Off sits on screen-left and Leg sits on screen-right.
  */
-export function projectFieldRadarPoint(worldX, worldZ) {
-  const nx = (Number(worldX) || 0) / BOUNDARY_RADIUS_M;
+export function projectFieldRadarPoint(worldX, worldZ, cameraMode = 'behind') {
+  const xSign = cameraMode === 'tv_front' ? -1 : 1;
+  const nx = ((Number(worldX) || 0) * xSign) / BOUNDARY_RADIUS_M;
   const nz = (Number(worldZ) || 0) / BOUNDARY_RADIUS_M;
   const rawX = RADAR_CENTER + nx * RADAR_BOUNDARY_R;
   const rawY = RADAR_CENTER + nz * RADAR_BOUNDARY_R;
@@ -280,9 +298,10 @@ export function projectFieldRadarPoint(worldX, worldZ) {
 }
 
 /**
- * Converts a click/tap position on the Field Positioning Radar into an aim angle in [-75, +75].
+ * Converts a click/tap position on the Field Positioning Radar into an aim angle in [-75, +75],
+ * aligned with the active camera orientation ('tv_front' flips screen-left -> Off +deg).
  */
-export function computeRadarAimDeg(clientX, clientY, rect) {
+export function computeRadarAimDeg(clientX, clientY, rect, cameraMode = 'behind') {
   if (!rect || rect.width <= 0 || rect.height <= 0) return 0;
   if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return 0;
   const originX = rect.left + rect.width * (RADAR_CENTER / RADAR_SIZE);
@@ -290,8 +309,10 @@ export function computeRadarAimDeg(clientX, clientY, rect) {
   const dx = clientX - originX;
   const dy = clientY - originY;
   const forward = dy < 0 ? -dy : Math.max(8, Math.abs(dx) * 0.25);
-  const deg = (Math.atan2(dx, forward) * 180) / Math.PI;
-  return Math.round(Math.max(-75, Math.min(75, deg)));
+  const rawDeg = (Math.atan2(dx, forward) * 180) / Math.PI;
+  const orientedDeg = cameraMode === 'tv_front' ? -rawDeg : rawDeg;
+  const rounded = Math.round(Math.max(-75, Math.min(75, orientedDeg)));
+  return rounded === 0 ? 0 : rounded;
 }
 
 /**
@@ -336,14 +357,22 @@ export function groupOverHistory(overHistory) {
 }
 
 /**
- * Projects stadium world coordinates (meters, +x = off, +z = batter) onto 2D broadcast canvas.
+ * Projects stadium world coordinates (meters, +x = off, +z = batter) onto 2D broadcast canvas,
+ * mirroring horizontal X in 'tv_front' so Off aligns to screen-left and Leg to screen-right.
  */
-export function projectCricket2D(worldX, worldZ, width = FALLBACK_WIDTH, height = FALLBACK_HEIGHT) {
+export function projectCricket2D(
+  worldX,
+  worldZ,
+  width = FALLBACK_WIDTH,
+  height = FALLBACK_HEIGHT,
+  cameraMode = 'behind'
+) {
   const cx = width / 2;
   const cy = height / 2;
   const rx = width * 0.44;
   const ry = height * 0.44;
-  const nx = (Number(worldX) || 0) / BOUNDARY_RADIUS_M;
+  const xSign = cameraMode === 'tv_front' ? -1 : 1;
+  const nx = ((Number(worldX) || 0) * xSign) / BOUNDARY_RADIUS_M;
   const nz = (Number(worldZ) || 0) / BOUNDARY_RADIUS_M;
   return {
     x: cx + nx * rx,
@@ -370,7 +399,13 @@ function getBounceColor2D(length) {
 /**
  * Renders the playable 2D Canvas broadcast pitch view when WebGL is unavailable.
  */
-export function draw2DCricketBroadcast(canvas, sim, isDark = false, swipeVisual = null) {
+export function draw2DCricketBroadcast(
+  canvas,
+  sim,
+  isDark = false,
+  swipeVisual = null,
+  cameraMode = 'tv_front'
+) {
   const ctx = canvas?.getContext?.('2d');
   if (!ctx || !sim) return;
 
@@ -380,6 +415,7 @@ export function draw2DCricketBroadcast(canvas, sim, isDark = false, swipeVisual 
   const cy = h / 2;
   const rx = w * 0.44;
   const ry = h * 0.44;
+  const xSign = cameraMode === 'tv_front' ? -1 : 1;
 
   // Stadium apron / surrounding stands backdrop
   ctx.fillStyle = isDark ? '#111827' : '#E7E2D6';
@@ -475,7 +511,7 @@ export function draw2DCricketBroadcast(canvas, sim, isDark = false, swipeVisual 
   // Subtle pitch bounce ring + contracting concentric timing ring during flight
   if (sim.delivery?.pitchSpot && (sim.phase === 'ready' || sim.phase === 'runup' || sim.phase === 'flight')) {
     const spot = sim.delivery.pitchSpot;
-    const spotPx = projectCricket2D(spot.x * 5, spot.z, w, h);
+    const spotPx = projectCricket2D(spot.x * 5, spot.z, w, h, cameraMode);
     const bounceColor = getBounceColor2D(spot.length);
     ctx.strokeStyle = bounceColor;
     ctx.lineWidth = 2;
@@ -500,8 +536,8 @@ export function draw2DCricketBroadcast(canvas, sim, isDark = false, swipeVisual 
   }
 
   // Stumps (both ends; LED Zing crimson flash when bowled)
-  const bowlerStumps = projectCricket2D(0, BOWLER_STUMPS_Z, w, h);
-  const batterStumps = projectCricket2D(0, BATTER_STUMPS_Z, w, h);
+  const bowlerStumps = projectCricket2D(0, BOWLER_STUMPS_Z, w, h, cameraMode);
+  const batterStumps = projectCricket2D(0, BATTER_STUMPS_Z, w, h, cameraMode);
   const isBowled = sim.phase === 'bowled' || Boolean(sim.stumpDebris?.some((d) => d.hit));
 
   for (const offset of [-4, 0, 4]) {
@@ -519,7 +555,7 @@ export function draw2DCricketBroadcast(canvas, sim, isDark = false, swipeVisual 
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     sim.hawkEyeDelivery.forEach((pt, idx) => {
-      const p = projectCricket2D(pt.x * 5, pt.z, w, h);
+      const p = projectCricket2D(pt.x * 5, pt.z, w, h, cameraMode);
       if (idx === 0) ctx.moveTo(p.x, p.y);
       else ctx.lineTo(p.x, p.y);
     });
@@ -540,7 +576,7 @@ export function draw2DCricketBroadcast(canvas, sim, isDark = false, swipeVisual 
     ctx.lineWidth = isSixTrail ? 3 : 2.2;
     ctx.beginPath();
     sim.hawkEyeShot.forEach((pt, idx) => {
-      const p = projectCricket2D(pt.x, pt.z, w, h);
+      const p = projectCricket2D(pt.x, pt.z, w, h, cameraMode);
       if (idx === 0) ctx.moveTo(p.x, p.y);
       else ctx.lineTo(p.x, p.y);
     });
@@ -552,7 +588,7 @@ export function draw2DCricketBroadcast(canvas, sim, isDark = false, swipeVisual 
   const oppAccent = sim.opponentTeam?.accentHex || '#E5B82E';
   const activeFielderId = sim.fielding?.activeFielderId || null;
   for (const f of sim.fielders || []) {
-    const fp = projectCricket2D(f.x, f.z, w, h);
+    const fp = projectCricket2D(f.x, f.z, w, h, cameraMode);
     if (f.isChasing || (activeFielderId && f.id === activeFielderId)) {
       ctx.strokeStyle = oppAccent;
       ctx.lineWidth = 1.5;
@@ -569,9 +605,34 @@ export function draw2DCricketBroadcast(canvas, sim, isDark = false, swipeVisual 
     ctx.stroke();
   }
 
+  // Crouched wicketkeeper behind batter stumps
+  const keeperPos = sim.keeper
+    ? projectCricket2D(sim.keeper.x, sim.keeper.z, w, h, cameraMode)
+    : projectCricket2D(0, BATTER_STUMPS_Z + 2.6, w, h, cameraMode);
+  const keeperAction = sim.keeper?.action || 'crouch';
+  if (
+    keeperAction === 'gather' ||
+    keeperAction === 'dive_left' ||
+    keeperAction === 'dive_right' ||
+    keeperAction === 'appeal'
+  ) {
+    ctx.strokeStyle = oppAccent;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(keeperPos.x, keeperPos.y, 6.8, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = oppPrimary;
+  ctx.beginPath();
+  ctx.ellipse(keeperPos.x, keeperPos.y, 4.6, 3.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
   // Bowler marker running in
   if (sim.bowler) {
-    const bp = projectCricket2D(sim.bowler.x * 4, sim.bowler.z, w, h);
+    const bp = projectCricket2D(sim.bowler.x * 4, sim.bowler.z, w, h, cameraMode);
     ctx.fillStyle = oppPrimary;
     ctx.beginPath();
     ctx.arc(bp.x, bp.y, 5, 0, Math.PI * 2);
@@ -582,8 +643,8 @@ export function draw2DCricketBroadcast(canvas, sim, isDark = false, swipeVisual 
   }
 
   // Batter aim direction indicator + willow bat swing arc at contact crease
-  const batOrigin = projectCricket2D(0, BAT_CONTACT_Z, w, h);
-  const aimRad = ((sim.aimDirectionDeg || 0) * Math.PI) / 180;
+  const batOrigin = projectCricket2D(0, BAT_CONTACT_Z, w, h, cameraMode);
+  const aimRad = (((sim.aimDirectionDeg || 0) * xSign) * Math.PI) / 180;
   const aimLen = sim.shotLoft ? 42 : 30;
   ctx.strokeStyle = sim.shotLoft
     ? 'rgba(245, 158, 11, 0.72)'
@@ -602,8 +663,8 @@ export function draw2DCricketBroadcast(canvas, sim, isDark = false, swipeVisual 
   // Animated willow bat blade arc
   const swingProg = sim.bat?.isSwinging ? sim.bat.swingProgress || 0 : 0;
   const batAngle =
-    ((sim.bat?.swingDirectionDeg ?? sim.aimDirectionDeg ?? 0) * Math.PI) / 180 +
-    (swingProg > 0 ? (swingProg - 0.5) * 1.35 : 0);
+    (((sim.bat?.swingDirectionDeg ?? sim.aimDirectionDeg ?? 0) * xSign) * Math.PI) / 180 +
+    (swingProg > 0 ? (swingProg - 0.5) * 1.35 * xSign : 0);
   const bladeLen = 13;
   ctx.strokeStyle = '#E6C792';
   ctx.lineWidth = 4;
@@ -618,7 +679,7 @@ export function draw2DCricketBroadcast(canvas, sim, isDark = false, swipeVisual 
   // Player batter dot
   ctx.fillStyle = sim.playerTeam?.primaryHex || '#1B5FD1';
   ctx.beginPath();
-  ctx.arc(batOrigin.x - 4, batOrigin.y + 3, 4.5, 0, Math.PI * 2);
+  ctx.arc(batOrigin.x - 4 * xSign, batOrigin.y + 3, 4.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = sim.playerTeam?.accentHex || '#F58220';
   ctx.lineWidth = 1.5;
@@ -627,7 +688,7 @@ export function draw2DCricketBroadcast(canvas, sim, isDark = false, swipeVisual 
   // Animated stitched leather ball + height-scaled shadow
   if (sim.ball?.visible) {
     const scaleX = sim.phase === 'flight' ? sim.ball.x * 5 : sim.ball.x;
-    const bp = projectCricket2D(scaleX, sim.ball.z, w, h);
+    const bp = projectCricket2D(scaleX, sim.ball.z, w, h, cameraMode);
     const heightPx = Math.min(26, Math.max(0, (sim.ball.y || 0) * 1.4));
     const ballR = Math.min(7, 3.6 + (sim.ball.y || 0) * 0.14);
 
@@ -649,7 +710,7 @@ export function draw2DCricketBroadcast(canvas, sim, isDark = false, swipeVisual 
 
   // Active swipe indicator arrow on 2D canvas
   if (swipeVisual && swipeVisual.active) {
-    const sRad = (swipeVisual.directionDeg * Math.PI) / 180;
+    const sRad = ((swipeVisual.directionDeg * xSign) * Math.PI) / 180;
     ctx.strokeStyle = isDark ? '#38BDF8' : '#0F766E';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
@@ -813,21 +874,23 @@ function CricketWagonWheel({ shotHistory, isDark }) {
   );
 }
 
-function CricketFieldRadar({ simState, isDark, onAimSelect }) {
+function CricketFieldRadar({ simState, isDark, cameraMode = 'tv_front', onAimSelect }) {
   const innerCircleR = (INNER_CIRCLE_RADIUS_M / BOUNDARY_RADIUS_M) * RADAR_BOUNDARY_R;
   const pitchTopY = RADAR_CENTER + ((BOWLER_STUMPS_Z - 0.8) / BOUNDARY_RADIUS_M) * RADAR_BOUNDARY_R;
   const pitchBotY = RADAR_CENTER + ((BATTER_STUMPS_Z + 0.8) / BOUNDARY_RADIUS_M) * RADAR_BOUNDARY_R;
 
+  const isTvFront = cameraMode === 'tv_front';
+  const xSign = isTvFront ? -1 : 1;
   const aimDeg = Number(simState.aimDirectionDeg) || 0;
-  const aimRad = (aimDeg * Math.PI) / 180;
+  const screenAimRad = ((aimDeg * xSign) * Math.PI) / 180;
   const aimLen = simState.shotLoft ? 48 : 38;
-  const aimTipX = RADAR_CENTER + Math.sin(aimRad) * aimLen;
-  const aimTipY = RADAR_BATTER_Y - Math.cos(aimRad) * aimLen;
+  const aimTipX = RADAR_CENTER + Math.sin(screenAimRad) * aimLen;
+  const aimTipY = RADAR_BATTER_Y - Math.cos(screenAimRad) * aimLen;
   const wedgeHalfRad = (12 * Math.PI) / 180;
-  const wedgeLeftX = RADAR_CENTER + Math.sin(aimRad - wedgeHalfRad) * aimLen;
-  const wedgeLeftY = RADAR_BATTER_Y - Math.cos(aimRad - wedgeHalfRad) * aimLen;
-  const wedgeRightX = RADAR_CENTER + Math.sin(aimRad + wedgeHalfRad) * aimLen;
-  const wedgeRightY = RADAR_BATTER_Y - Math.cos(aimRad + wedgeHalfRad) * aimLen;
+  const wedgeLeftX = RADAR_CENTER + Math.sin(screenAimRad - wedgeHalfRad) * aimLen;
+  const wedgeLeftY = RADAR_BATTER_Y - Math.cos(screenAimRad - wedgeHalfRad) * aimLen;
+  const wedgeRightX = RADAR_CENTER + Math.sin(screenAimRad + wedgeHalfRad) * aimLen;
+  const wedgeRightY = RADAR_BATTER_Y - Math.cos(screenAimRad + wedgeHalfRad) * aimLen;
   const headAngle = Math.atan2(aimTipY - RADAR_BATTER_Y, aimTipX - RADAR_CENTER);
   const headLen = 5.5;
   const headLeftX = aimTipX - Math.cos(headAngle - 0.5) * headLen;
@@ -840,11 +903,15 @@ function CricketFieldRadar({ simState, isDark, onAimSelect }) {
   const oppAccent = simState.opponentTeam?.accentHex || '#E5B82E';
   const activeFielderId = simState.fielding?.activeFielderId || null;
   const fielders = Array.isArray(simState.fielders) ? simState.fielders : [];
+  const keeperPos = simState.keeper
+    ? projectFieldRadarPoint(simState.keeper.x, simState.keeper.z, cameraMode)
+    : null;
 
   const ballPos = simState.ball?.visible
     ? projectFieldRadarPoint(
         simState.phase === 'flight' ? (Number(simState.ball.x) || 0) * 4 : simState.ball.x,
-        simState.ball.z
+        simState.ball.z,
+        cameraMode
       )
     : null;
 
@@ -853,8 +920,16 @@ function CricketFieldRadar({ simState, isDark, onAimSelect }) {
     simState.fielding.throwFrom &&
     simState.fielding.throwTo
       ? {
-          from: projectFieldRadarPoint(simState.fielding.throwFrom.x, simState.fielding.throwFrom.z),
-          to: projectFieldRadarPoint(simState.fielding.throwTo.x, simState.fielding.throwTo.z),
+          from: projectFieldRadarPoint(
+            simState.fielding.throwFrom.x,
+            simState.fielding.throwFrom.z,
+            cameraMode
+          ),
+          to: projectFieldRadarPoint(
+            simState.fielding.throwTo.x,
+            simState.fielding.throwTo.z,
+            cameraMode
+          ),
         }
       : null;
 
@@ -863,13 +938,14 @@ function CricketFieldRadar({ simState, isDark, onAimSelect }) {
     const rect = e.currentTarget?.getBoundingClientRect?.();
     const pt = getPointerCoords(e);
     if (!pt || !rect) return;
-    onAimSelect(computeRadarAimDeg(pt.x, pt.y, rect));
+    onAimSelect(computeRadarAimDeg(pt.x, pt.y, rect, cameraMode));
   };
 
   return (
     <svg
       data-testid="cricket-field-radar"
       data-aim={aimDeg}
+      data-camera={cameraMode}
       data-preset={simState.fieldPreset?.id || 'balanced'}
       viewBox={`0 0 ${RADAR_SIZE} ${RADAR_SIZE}`}
       role="button"
@@ -880,11 +956,11 @@ function CricketFieldRadar({ simState, isDark, onAimSelect }) {
         if (e.key === 'ArrowLeft') {
           e.preventDefault();
           e.stopPropagation();
-          onAimSelect(Math.max(-75, aimDeg - 15));
+          onAimSelect(Math.max(-75, Math.min(75, aimDeg - 15 * xSign)));
         } else if (e.key === 'ArrowRight') {
           e.preventDefault();
           e.stopPropagation();
-          onAimSelect(Math.min(75, aimDeg + 15));
+          onAimSelect(Math.max(-75, Math.min(75, aimDeg + 15 * xSign)));
         } else if (e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           e.stopPropagation();
@@ -991,7 +1067,7 @@ function CricketFieldRadar({ simState, isDark, onAimSelect }) {
 
       {/* All 9 live fielders */}
       {fielders.map((f, idx) => {
-        const pos = projectFieldRadarPoint(f.x, f.z);
+        const pos = projectFieldRadarPoint(f.x, f.z, cameraMode);
         const action = f.action || 'ready';
         const isActiveFielder =
           Boolean(f.isChasing) ||
@@ -1031,6 +1107,19 @@ function CricketFieldRadar({ simState, isDark, onAimSelect }) {
         );
       })}
 
+      {/* Crouched wicketkeeper behind stumps */}
+      {keeperPos && (
+        <circle
+          data-testid="cricket-radar-keeper"
+          cx={keeperPos.x.toFixed(1)}
+          cy={keeperPos.y.toFixed(1)}
+          r={2.3}
+          fill={oppPrimary}
+          stroke="#FFFFFF"
+          strokeWidth={0.9}
+        />
+      )}
+
       {/* Batter marker at crease */}
       <circle
         cx={RADAR_CENTER}
@@ -1054,24 +1143,26 @@ function CricketFieldRadar({ simState, isDark, onAimSelect }) {
         />
       )}
 
-      {/* Compact Leg / Off orientation hints */}
+      {/* Compact camera-aligned Off / Leg orientation hints */}
       <text
+        data-testid="cricket-radar-left-label"
         x={10}
         y={62.5}
         textAnchor="start"
         fontSize="7.5"
         fill="rgba(255, 255, 255, 0.85)"
       >
-        L
+        {isTvFront ? 'O' : 'L'}
       </text>
       <text
+        data-testid="cricket-radar-right-label"
         x={110}
         y={62.5}
         textAnchor="end"
         fontSize="7.5"
         fill="rgba(255, 255, 255, 0.85)"
       >
-        O
+        {isTvFront ? 'L' : 'O'}
       </text>
     </svg>
   );
@@ -1082,6 +1173,7 @@ export function GameWorldCricketLeaguePage({
   initialTeamId = 'ind',
   initialStageIndex = 0,
   initialState = null,
+  initialCameraMode = 'tv_front',
   force2DFallback = false,
   forceWebGL = false,
   sceneFactory = null,
@@ -1119,6 +1211,9 @@ export function GameWorldCricketLeaguePage({
   const [swipeFeedback, setSwipeFeedback] = useState(null);
   const [swipeTrail, setSwipeTrail] = useState(null);
   const [radarOpen, setRadarOpen] = useState(true);
+  const [cameraMode, setCameraMode] = useState(() =>
+    initialCameraMode === 'behind' ? 'behind' : 'tv_front'
+  );
 
   const webglHostRef = useRef(null);
   const canvas2DRef = useRef(null);
@@ -1135,6 +1230,8 @@ export function GameWorldCricketLeaguePage({
   isFullscreenRef.current = isFullscreen;
   const isDarkRef = useRef(isDark);
   isDarkRef.current = isDark;
+  const cameraModeRef = useRef(cameraMode);
+  cameraModeRef.current = cameraMode;
   const bestScoreRef = useRef(bestScore);
   bestScoreRef.current = bestScore;
 
@@ -1177,6 +1274,7 @@ export function GameWorldCricketLeaguePage({
         isDark: isDarkRef.current,
         playerTeam: curr.playerTeam,
         opponentTeam: curr.opponentTeam,
+        cameraMode: cameraModeRef.current,
       };
       const scene = sceneFactory
         ? sceneFactory(webglHostRef.current, options)
@@ -1200,9 +1298,29 @@ export function GameWorldCricketLeaguePage({
   useEffect(() => {
     sceneRef.current?.setTheme?.(isDark);
     if (!webglSupported && canvas2DRef.current) {
-      draw2DCricketBroadcast(canvas2DRef.current, simRef.current, isDark, swipeVisualRef.current);
+      draw2DCricketBroadcast(
+        canvas2DRef.current,
+        simRef.current,
+        isDark,
+        swipeVisualRef.current,
+        cameraModeRef.current
+      );
     }
   }, [isDark, webglSupported]);
+
+  // Sync camera perspective to 3D scene and 2D fallback
+  useEffect(() => {
+    sceneRef.current?.setCameraMode?.(cameraMode);
+    if (!webglSupported && canvas2DRef.current) {
+      draw2DCricketBroadcast(
+        canvas2DRef.current,
+        simRef.current,
+        isDarkRef.current,
+        swipeVisualRef.current,
+        cameraMode
+      );
+    }
+  }, [cameraMode, webglSupported]);
 
   // Sync teams to 3D scene when player or opponent changes
   useEffect(() => {
@@ -1220,7 +1338,13 @@ export function GameWorldCricketLeaguePage({
       sceneRef.current?.resize?.();
     }
     if (!webglSupported && canvas2DRef.current) {
-      draw2DCricketBroadcast(canvas2DRef.current, simRef.current, isDark, swipeVisualRef.current);
+      draw2DCricketBroadcast(
+        canvas2DRef.current,
+        simRef.current,
+        isDark,
+        swipeVisualRef.current,
+        cameraModeRef.current
+      );
     }
   }, [isDark, isFullscreen, isPaused, setupOpen, webglSupported]);
 
@@ -1480,6 +1604,11 @@ export function GameWorldCricketLeaguePage({
     setRadarOpen((prev) => !prev);
   }, []);
 
+  const handleToggleCamera = useCallback(() => {
+    playClickSound();
+    setCameraMode((prev) => (prev === 'tv_front' ? 'behind' : 'tv_front'));
+  }, []);
+
   const handleRadarAimSelect = useCallback((directionDeg) => {
     if (!isFullscreenRef.current || isPausedRef.current || setupOpenRef.current) return;
     const curr = simRef.current;
@@ -1590,6 +1719,8 @@ export function GameWorldCricketLeaguePage({
                     : 'Late swing · Missed'
                   : 'Play and Miss';
               setShotCallout({ tone: 'dot', headline: missHeadline });
+            } else if (ev.type === 'bouncer_duck') {
+              setShotCallout({ tone: 'dot', headline: 'Ducked Bouncer' });
             } else if (ev.type === 'boundary_6') {
               setBurstVariant('combo');
               setBurstTick((t) => t + 1);
@@ -1601,7 +1732,13 @@ export function GameWorldCricketLeaguePage({
           }
 
           if (nextState.lastShot && (nextState.phase === 'ball_result' || nextState.phase === 'bowled' || nextState.phase === 'lbw')) {
-            const formatted = formatShotCallout(nextState.lastShot, milestoneHit);
+            const isDuckedBouncer =
+              nextState.bat?.reflexPose === 'bouncer_duck' || Boolean(nextState.delivery?.bouncerDucked);
+            const calloutShot =
+              isDuckedBouncer && !nextState.lastShot.isWicket && nextState.lastShot.runs === 0
+                ? { ...nextState.lastShot, shotName: 'Ducked Bouncer' }
+                : nextState.lastShot;
+            const formatted = formatShotCallout(calloutShot, milestoneHit);
             if (formatted) {
               setShotCallout({
                 ...formatted,
@@ -1638,7 +1775,8 @@ export function GameWorldCricketLeaguePage({
           canvas2DRef.current,
           simRef.current,
           isDarkRef.current,
-          swipeVisualRef.current
+          swipeVisualRef.current,
+          cameraModeRef.current
         );
       }
 
@@ -1646,7 +1784,13 @@ export function GameWorldCricketLeaguePage({
     };
 
     if (!webglSupported && canvas2DRef.current) {
-      draw2DCricketBroadcast(canvas2DRef.current, simRef.current, isDark, swipeVisualRef.current);
+      draw2DCricketBroadcast(
+        canvas2DRef.current,
+        simRef.current,
+        isDark,
+        swipeVisualRef.current,
+        cameraModeRef.current
+      );
     }
     rafRef.current = requestAnimationFrame(tick);
 
@@ -1670,13 +1814,13 @@ export function GameWorldCricketLeaguePage({
 
       if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
         e.preventDefault();
-        applyShotSwing(-42);
+        applyShotSwing(getScreenDirectionDeg('left', cameraModeRef.current));
       } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
         e.preventDefault();
         applyShotSwing(0);
       } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
         e.preventDefault();
-        applyShotSwing(42);
+        applyShotSwing(getScreenDirectionDeg('right', cameraModeRef.current));
       } else if (e.key === 'Enter') {
         if (tag === 'BUTTON' || tag === 'A') return;
         e.preventDefault();
@@ -1767,7 +1911,7 @@ export function GameWorldCricketLeaguePage({
     const dist = Math.hypot(dx, dy);
     if (!Number.isFinite(dist) || dist < 10) return;
 
-    const dirDeg = computeSwipeDirectionDeg(dx, dy);
+    const dirDeg = computeSwipeDirectionDeg(dx, dy, cameraModeRef.current);
     start.directionDeg = dirDeg;
     start.dragged = true;
     const curr = simRef.current;
@@ -1778,6 +1922,7 @@ export function GameWorldCricketLeaguePage({
       active: true,
       fading: false,
       directionDeg: dirDeg,
+      cameraMode: cameraModeRef.current,
       startX: start.startX,
       startY: start.startY,
       stageW: start.stageW,
@@ -1839,14 +1984,14 @@ export function GameWorldCricketLeaguePage({
     if (curr.phase === 'flight' && !curr.bat.hasSwungThisBall) {
       if (start.startedPhase === 'flight') {
         if (Number.isFinite(dist) && dist >= SWIPE_RELEASE_MIN_PX) {
-          applyShotSwing(computeSwipeDirectionDeg(dx, dy));
+          applyShotSwing(computeSwipeDirectionDeg(dx, dy, cameraModeRef.current));
         } else {
           applyShotSwing(curr.aimDirectionDeg || 0);
         }
       } else if (Number.isFinite(dist) && dist >= SWIPE_PREAIM_MAX_PX) {
-        applyShotSwing(computeSwipeDirectionDeg(dx, dy));
+        applyShotSwing(computeSwipeDirectionDeg(dx, dy, cameraModeRef.current));
       } else if (Number.isFinite(dist) && dist >= 10) {
-        const aimed = setAimDirection(curr, computeSwipeDirectionDeg(dx, dy));
+        const aimed = setAimDirection(curr, computeSwipeDirectionDeg(dx, dy, cameraModeRef.current));
         simRef.current = aimed;
         setSimState(aimed);
         sceneRef.current?.syncState?.(aimed);
@@ -1859,7 +2004,7 @@ export function GameWorldCricketLeaguePage({
       if (!Number.isFinite(dist) || dist < 10) {
         applyShotSwing(curr.aimDirectionDeg || 0);
       } else {
-        const aimed = setAimDirection(curr, computeSwipeDirectionDeg(dx, dy));
+        const aimed = setAimDirection(curr, computeSwipeDirectionDeg(dx, dy, cameraModeRef.current));
         simRef.current = aimed;
         setSimState(aimed);
         sceneRef.current?.syncState?.(aimed);
@@ -1914,6 +2059,13 @@ export function GameWorldCricketLeaguePage({
   const longestValueM = hasSixes
     ? simState.longestSixM || simState.highestShotM || 0
     : simState.highestShotM || 0;
+  const isTvFront = cameraMode === 'tv_front';
+  const leftPad = isTvFront
+    ? { testId: 'cricket-btn-off', label: 'Off', ariaLabel: 'Swing off side', deg: 48 }
+    : { testId: 'cricket-btn-leg', label: 'Leg', ariaLabel: 'Swing leg side', deg: -48 };
+  const rightPad = isTvFront
+    ? { testId: 'cricket-btn-leg', label: 'Leg', ariaLabel: 'Swing leg side', deg: -48 }
+    : { testId: 'cricket-btn-off', label: 'Off', ariaLabel: 'Swing off side', deg: 48 };
 
   return (
     <AppShell
@@ -2053,7 +2205,7 @@ export function GameWorldCricketLeaguePage({
                     data-testid="cricket-bottom-scorecard"
                     role="region"
                     aria-label="Live cricket broadcast scorecard"
-                    className="pointer-events-auto mx-auto flex w-full max-w-[760px] flex-col gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur-md shadow-md px-2.5 py-1.5 md:flex-row md:items-center md:justify-between md:gap-2.5 md:px-3 md:py-1.5 text-paper-ink dark:text-graphite-ink"
+                    className="pointer-events-auto mx-auto flex w-full max-w-[760px] flex-col gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur-md shadow-md px-2 py-1.5 md:flex-row md:items-center md:justify-between md:gap-2 md:px-2.5 md:py-1.5 text-paper-ink dark:text-graphite-ink"
                   >
                     {/* Row A on mobile / Left + Center on desktop: Score Block + 6-Ball Over Strip */}
                     <div className="flex items-center justify-between gap-2 md:contents">
@@ -2130,11 +2282,11 @@ export function GameWorldCricketLeaguePage({
                       </div>
                     </div>
 
-                    {/* Row B on mobile / Right side on desktop: Bowler Telemetry + Field Preset & Radar Toggle */}
-                    <div className="flex min-w-0 items-center justify-between gap-2 border-t border-paper-border/60 dark:border-graphite-border/60 pt-1 md:border-t-0 md:pt-0 md:gap-2">
+                    {/* Row B on mobile / Right side on desktop: Bowler Telemetry + Camera & Radar Toggles */}
+                    <div className="flex min-w-0 items-center justify-between gap-1.5 border-t border-paper-border/60 dark:border-graphite-border/60 pt-1 md:border-t-0 md:pt-0 md:gap-2">
                       <div
                         data-testid="cricket-bowler-pill"
-                        className="inline-flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-paper-ink dark:text-graphite-ink"
+                        className="inline-flex min-w-0 items-center gap-1 text-[11px] font-medium text-paper-ink dark:text-graphite-ink"
                       >
                         <span
                           data-testid="cricket-opponent-dot"
@@ -2151,7 +2303,7 @@ export function GameWorldCricketLeaguePage({
                         >
                           ·
                         </span>
-                        <span className="truncate max-w-[92px] sm:max-w-none">
+                        <span className="truncate max-w-[54px] sm:max-w-[76px]">
                           {simState.delivery?.bowlerLabel || 'Swing'}
                         </span>
                         {pitchLengthBadge && (
@@ -2164,13 +2316,33 @@ export function GameWorldCricketLeaguePage({
                         )}
                       </div>
 
-                      <div className="inline-flex shrink-0 items-center gap-1.5">
+                      <div className="inline-flex shrink-0 items-center gap-1">
                         <span
                           data-testid="cricket-field-preset"
-                          className="inline-flex items-center rounded-full border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-paper-muted dark:text-graphite-muted whitespace-nowrap"
+                          className="hidden sm:inline-flex items-center rounded-full border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-paper-muted dark:text-graphite-muted whitespace-nowrap"
                         >
                           {fieldPresetDisplay.shortLabel}
                         </span>
+                        <button
+                          type="button"
+                          data-testid="cricket-camera-toggle"
+                          data-camera={cameraMode}
+                          aria-pressed={isTvFront}
+                          aria-label={
+                            isTvFront
+                              ? 'TV front broadcast camera active, switch to behind stumps camera'
+                              : 'Behind stumps camera active, switch to TV front broadcast camera'
+                          }
+                          onClick={handleToggleCamera}
+                          className={`inline-flex h-6 items-center gap-1 rounded-full border px-1.5 md:px-2 text-[10px] font-medium transition-colors whitespace-nowrap ${
+                            isTvFront
+                              ? 'border-[#15803D]/45 bg-[#15803D]/15 text-[#15803D] dark:border-[#52B788]/45 dark:bg-[#52B788]/15 dark:text-[#52B788]'
+                              : 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 text-paper-muted dark:text-graphite-muted'
+                          }`}
+                        >
+                          <Video className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>{isTvFront ? 'TV Cam' : 'Behind'}</span>
+                        </button>
                         <button
                           type="button"
                           data-testid="cricket-radar-toggle"
@@ -2179,7 +2351,7 @@ export function GameWorldCricketLeaguePage({
                             radarOpen ? 'Hide field positioning radar' : 'Show field positioning radar'
                           }
                           onClick={handleToggleRadar}
-                          className={`inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[10px] font-medium transition-colors whitespace-nowrap ${
+                          className={`inline-flex h-6 items-center gap-1 rounded-full border px-1.5 md:px-2 text-[10px] font-medium transition-colors whitespace-nowrap ${
                             radarOpen
                               ? 'border-[#15803D]/45 bg-[#15803D]/15 text-[#15803D] dark:border-[#52B788]/45 dark:bg-[#52B788]/15 dark:text-[#52B788]'
                               : 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 text-paper-muted dark:text-graphite-muted'
@@ -2204,18 +2376,20 @@ export function GameWorldCricketLeaguePage({
                 >
                   <button
                     type="button"
-                    data-testid="cricket-btn-leg"
-                    aria-label="Swing leg side"
-                    onClick={() => applyShotSwing(-42)}
+                    data-testid={leftPad.testId}
+                    data-screen-side="left"
+                    aria-label={leftPad.ariaLabel}
+                    onClick={() => applyShotSwing(leftPad.deg)}
                     className="inline-flex flex-1 min-w-0 min-h-[44px] items-center justify-center gap-1 rounded-xl border border-paper-border/85 dark:border-graphite-border/85 bg-paper-card/85 dark:bg-graphite-card/85 px-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 active:scale-95 transition-transform"
                   >
                     <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="whitespace-nowrap">Leg</span>
+                    <span className="whitespace-nowrap">{leftPad.label}</span>
                   </button>
 
                   <button
                     type="button"
                     data-testid="cricket-btn-straight"
+                    data-screen-side="center"
                     aria-label="Swing straight"
                     onClick={() => applyShotSwing(0)}
                     className="inline-flex flex-1 min-w-0 min-h-[44px] items-center justify-center gap-1 rounded-xl border border-paper-border/85 dark:border-graphite-border/85 bg-paper-card/85 dark:bg-graphite-card/85 px-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 active:scale-95 transition-transform"
@@ -2226,12 +2400,13 @@ export function GameWorldCricketLeaguePage({
 
                   <button
                     type="button"
-                    data-testid="cricket-btn-off"
-                    aria-label="Swing off side"
-                    onClick={() => applyShotSwing(42)}
+                    data-testid={rightPad.testId}
+                    data-screen-side="right"
+                    aria-label={rightPad.ariaLabel}
+                    onClick={() => applyShotSwing(rightPad.deg)}
                     className="inline-flex flex-1 min-w-0 min-h-[44px] items-center justify-center gap-1 rounded-xl border border-paper-border/85 dark:border-graphite-border/85 bg-paper-card/85 dark:bg-graphite-card/85 px-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 active:scale-95 transition-transform"
                   >
-                    <span className="whitespace-nowrap">Off</span>
+                    <span className="whitespace-nowrap">{rightPad.label}</span>
                     <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                   </button>
 
@@ -2278,6 +2453,7 @@ export function GameWorldCricketLeaguePage({
               data-team={simState.playerTeam.id}
               data-loft={simState.shotLoft ? 'true' : 'false'}
               data-aim={simState.aimDirectionDeg}
+              data-camera={cameraMode}
               data-renderer={webglSupported ? 'webgl' : 'canvas2d'}
               onPointerDown={handleStagePointerDown}
               onPointerMove={handleStagePointerMove}
@@ -2393,6 +2569,7 @@ export function GameWorldCricketLeaguePage({
                   <CricketFieldRadar
                     simState={simState}
                     isDark={isDark}
+                    cameraMode={cameraMode}
                     onAimSelect={handleRadarAimSelect}
                   />
                   <span
@@ -2767,11 +2944,11 @@ export function GameWorldCricketLeaguePage({
           controls={[
             {
               label: 'Swipe shot',
-              value: 'Drag left (Leg), up (Straight), or right (Off) on the stadium canvas',
+              value: 'Drag left, up, or right on the stadium canvas to drive the ball into that side of the screen',
             },
             {
               label: 'Quick pads',
-              value: 'Tap Leg, Straight, or Off and toggle Ground or Loft in the bottom bar',
+              value: 'Tap Off, Straight, or Leg and toggle Ground, Loft, or TV Cam in the bottom bar',
             },
             {
               label: 'Keyboard',

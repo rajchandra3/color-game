@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {
   createAshStumpTextures,
   createBatterJerseyTexture,
+  createBattingPadTexture,
   createBoundaryBoardTexture,
   createCanvas2D,
   createCricketBallTextures,
@@ -28,15 +29,19 @@ import {
   POPPING_CREASE_Z,
   WorldCricketLeague3DScene,
   buildJumbotronState,
+  computeBatterHeadLookRotation,
+  computeBatterReflexPose,
   computeBatterSwingPose,
   computeBowlerPose,
   computeCricketCameraFraming,
   computeFielderPose,
   computeShadowMapSize,
   computeTimingRingState,
+  computeWicketkeeperPose,
   getBounceMarkerHex,
   getCricketThemePalette,
   isWebGLAvailable,
+  normalizeCameraMode,
   normalizeTeamColors,
   resolveBatterShotStyle,
   solveTwoBoneArmIK,
@@ -167,6 +172,7 @@ describe('worldCricketTextures', () => {
     expect(createHawkEyeFadeTexture()).toBeNull();
     expect(createJumbotronTexture(false)).toBeNull();
     expect(createBatterJerseyTexture(0x1b5fd1, 0xf58220, '10')).toBeNull();
+    expect(createBattingPadTexture(0xf58220)).toEqual({ map: null, bumpMap: null });
 
     // Exception inside getContext is caught safely
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => {
@@ -272,6 +278,28 @@ describe('worldCricketTextures', () => {
       wickets: 0,
       oversText: '0.4',
       targetRuns: null,
+      modeLabel: 'BLITZ',
+      bannerType: null,
+    });
+    drawJumbotronCanvas(mockCtx, 512, 192, true, {
+      hasLiveScore: true,
+      teamCode: 'IND',
+      oppCode: 'ENG',
+      runs: 18,
+      wickets: 0,
+      oversText: '0.4',
+      targetRuns: null,
+      modeLabel: 'BLITZ',
+      bannerType: null,
+    });
+    drawJumbotronCanvas(mockCtx, 512, 192, false, {
+      hasLiveScore: true,
+      teamCode: 'IND',
+      oppCode: 'ENG',
+      runs: 18,
+      wickets: 0,
+      oversText: '0.4',
+      targetRuns: null,
       bannerType: null,
     });
     drawJumbotronCanvas(mockCtx, 512, 192, true, {
@@ -326,10 +354,21 @@ describe('worldCricketTextures', () => {
     expect(mockCtx.fillText).toHaveBeenCalledWith('OUT · BOWLED', expect.any(Number), expect.any(Number), expect.any(Number));
     expect(mockCtx.fillText).toHaveBeenCalledWith('IND 24/1', expect.any(Number), expect.any(Number), expect.any(Number));
 
-    const jerseyTex = createBatterJerseyTexture(0x1b5fd1, 0xf58220, '10');
-    const jerseyFallback = createBatterJerseyTexture(NaN, NaN, '7');
+    const jerseyTex = createBatterJerseyTexture(0x1b5fd1, 0xf58220, '10', 'India', 'IND');
+    const jerseyLongName = createBatterJerseyTexture(0x126b3f, 0xe5b82e, '18', 'South Africa', 'RSA');
+    const jerseyMedName = createBatterJerseyTexture(0xd4a017, 0x146b3a, '49', 'Australia', 'AUS');
+    const jerseyFallback = createBatterJerseyTexture(NaN, NaN, '7', '', '');
     expect(jerseyTex).toBeInstanceOf(THREE.CanvasTexture);
+    expect(jerseyLongName).toBeInstanceOf(THREE.CanvasTexture);
+    expect(jerseyMedName).toBeInstanceOf(THREE.CanvasTexture);
     expect(jerseyFallback).toBeInstanceOf(THREE.CanvasTexture);
+
+    const padTex = createBattingPadTexture(0xf58220);
+    const padFallback = createBattingPadTexture(NaN);
+    expect(padTex.map).toBeInstanceOf(THREE.CanvasTexture);
+    expect(padTex.bumpMap).toBeInstanceOf(THREE.CanvasTexture);
+    expect(padTex.bumpMap.colorSpace).toBe(THREE.NoColorSpace);
+    expect(padFallback.map).toBeInstanceOf(THREE.CanvasTexture);
 
     expect(mockCtx.fillText).toHaveBeenCalledWith('WCL', expect.any(Number), expect.any(Number));
     expect(mockCtx.fillText).toHaveBeenCalledWith(
@@ -340,6 +379,8 @@ describe('worldCricketTextures', () => {
     );
     expect(mockCtx.fillText).toHaveBeenCalledWith('WORLD CRICKET LEAGUE', expect.any(Number), expect.any(Number));
     expect(mockCtx.fillText).toHaveBeenCalledWith('LIVE', expect.any(Number), expect.any(Number));
+    expect(mockCtx.fillText).toHaveBeenCalledWith('INDIA', expect.any(Number), expect.any(Number), expect.any(Number));
+    expect(mockCtx.fillText).toHaveBeenCalledWith('SOUTH AFRICA', expect.any(Number), expect.any(Number), expect.any(Number));
     expect(mockCtx.fillText).toHaveBeenCalledWith('WCL PRO', expect.any(Number), expect.any(Number));
     expect(mockCtx.fillText).toHaveBeenCalledWith('10', expect.any(Number), expect.any(Number));
   });
@@ -389,22 +430,42 @@ describe('WorldCricketLeague3DScene pure helpers', () => {
     expect(dark.bailIdleEmissiveIntensity).toBeGreaterThan(0);
   });
 
-  it('computes responsive Batter-Eye camera framing for desktop landscape and mobile portrait', () => {
-    const desktop = computeCricketCameraFraming(1440 / 900);
-    expect(desktop.fov).toBe(45);
-    expect(desktop.position).toEqual([0.16, 2.65, 16.4]);
+  it('computes responsive International TV Front and Behind-Stumps camera framing for desktop and mobile', () => {
+    expect(normalizeCameraMode()).toBe('tv_front');
+    expect(normalizeCameraMode('tv_front')).toBe('tv_front');
+    expect(normalizeCameraMode('behind')).toBe('behind');
+    expect(normalizeCameraMode('unknown')).toBe('tv_front');
 
-    const mobile = computeCricketCameraFraming(390 / 844);
-    expect(mobile.fov).toBeGreaterThan(56);
-    expect(mobile.fov).toBeLessThanOrEqual(59);
-    expect(mobile.position[1]).toBeGreaterThan(desktop.position[1]);
-    expect(mobile.position[2]).toBeGreaterThan(desktop.position[2]);
+    // Default International TV Front-On telephoto broadcast framing (strictly behind bowler mark z = -17.2)
+    const tvDesktop = computeCricketCameraFraming(1440 / 900);
+    expect(tvDesktop.mode).toBe('tv_front');
+    expect(tvDesktop.fov).toBeGreaterThanOrEqual(16.5);
+    expect(tvDesktop.fov).toBeLessThanOrEqual(18);
+    expect(tvDesktop.position[2]).toBeLessThan(-16.2); // behind BOWLER_RUNUP_START_Z (-16.2)
+    expect(tvDesktop.lookAt[2]).toBeGreaterThan(7);
 
-    const square = computeCricketCameraFraming(1);
+    const tvMobile = computeCricketCameraFraming(390 / 844, 'tv_front');
+    expect(tvMobile.fov).toBeGreaterThanOrEqual(21);
+    expect(tvMobile.fov).toBeLessThanOrEqual(23);
+    expect(tvMobile.position[2]).toBeLessThan(-16.2);
+
+    // Classic behind-stumps Batter-Eye framing
+    const behindDesktop = computeCricketCameraFraming(1440 / 900, 'behind');
+    expect(behindDesktop.mode).toBe('behind');
+    expect(behindDesktop.fov).toBe(45);
+    expect(behindDesktop.position).toEqual([0.16, 2.65, 16.4]);
+
+    const behindMobile = computeCricketCameraFraming(390 / 844, 'behind');
+    expect(behindMobile.fov).toBeGreaterThan(56);
+    expect(behindMobile.fov).toBeLessThanOrEqual(59);
+    expect(behindMobile.position[1]).toBeGreaterThan(behindDesktop.position[1]);
+    expect(behindMobile.position[2]).toBeGreaterThan(behindDesktop.position[2]);
+
+    const square = computeCricketCameraFraming(1, 'behind');
     expect(square.fov).toBe(45);
 
     const invalid = computeCricketCameraFraming(NaN);
-    expect(invalid.fov).toBe(45);
+    expect(invalid.fov).toBe(17.0);
   });
 
   it('resolves shot styles, computes distinct swing/footwork poses, contracting timing ring state, and Jumbotron summaries', () => {
@@ -462,8 +523,11 @@ describe('WorldCricketLeague3DScene pure helpers', () => {
     expect(fallbackRing.flightProgress).toBeCloseTo(0.88, 2);
     expect(fallbackRing.inSweetSpot).toBe(true);
 
-    // Dynamic Jumbotron state builder
+    // Dynamic Jumbotron state builder (including active game mode label)
     expect(buildJumbotronState(null).hasLiveScore).toBe(false);
+    expect(buildJumbotronState({ mode: 'blitz', phase: 'flight', runs: 12, wickets: 0, oversText: '0.3', playerTeam: { code: 'IND' }, opponentTeam: { code: 'AUS' } }).modeLabel).toBe('BLITZ');
+    expect(buildJumbotronState({ mode: 'league', phase: 'flight', runs: 12, wickets: 0, oversText: '0.3' }).modeLabel).toBe('LEAGUE');
+    expect(buildJumbotronState({ mode: 'endless', phase: 'flight', runs: 12, wickets: 0, oversText: '0.3' }).modeLabel).toBe('ENDLESS');
     expect(buildJumbotronState({ phase: 'flight', runs: 12, wickets: 0, oversText: '0.3', playerTeam: { code: 'IND' }, opponentTeam: { code: 'AUS' } }).bannerType).toBeNull();
     expect(buildJumbotronState({ phase: 'ball_result', runs: 18, wickets: 0, oversText: '0.4', lastShot: { isSix: true, runs: 6, distanceM: 102, shotName: 'Straight Six' } }).bannerType).toBe('six');
     expect(buildJumbotronState({ phase: 'ball_result', runs: 22, wickets: 0, oversText: '0.5', lastShot: { isBoundary4: true, runs: 4, distanceM: 70 } }).bannerType).toBe('four');
@@ -507,6 +571,21 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.fielderNodes).toHaveLength(9);
     expect(scene.batterStumps).toHaveLength(3);
     expect(scene.batterBails).toHaveLength(2);
+    expect(scene.getCameraMode()).toBe('tv_front');
+    expect(scene.batterSightscreenMesh).toBeTruthy();
+    expect(scene.batterSightscreenMesh.position.z).toBeCloseTo(63.5, 1);
+    expect(scene.batterSightscreenGroup.visible).toBe(false); // hidden in tv_front so crowd & boundary LED frame batsman cleanly
+    expect(scene.batterJumboScreen).toBeTruthy();
+    expect(scene.batterJumboScreen.position.y).toBeGreaterThan(10.5); // cleanly above lowerBowl (9.8m) -> zero seat clipping
+    expect(scene.batterJumboScreen.position.z).toBeCloseTo(80.35, 2);
+    expect(scene.batterJumboScreen.rotation.y).toBeCloseTo(Math.PI, 4);
+    expect(scene.batterHelmetGrilleBars).toHaveLength(5);
+    expect(scene.grilleMat.color.getHex()).toBe(0xdce4ee); // crisp brushed silver-titanium grille contrast
+    expect(scene.batterForearmGuard).toBeTruthy();
+    expect(scene.batterPadMat.map).toBeInstanceOf(THREE.CanvasTexture);
+    expect(scene.keeperGroup).toBeTruthy();
+    expect(scene.keeperRig.leftHand).toBeTruthy();
+    expect(scene.keeperRig.rightHand).toBeTruthy();
     expect(scene.floodlightTowers.every((t) => !t.halo.visible && !t.scatter.visible)).toBe(true);
     // All 4 floodlight towers sit strictly outside the 96m stadium roof canopy ring
     for (const t of scene.floodlightTowers) {
@@ -608,14 +687,26 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.batCollarMat.color.getHex()).toBe(0xc82333);
     expect(spies.render.mock.calls.length).toBeGreaterThan(rendersBeforeTeams);
 
-    // Resize to mobile portrait 390x844 (triggers immediate render)
+    // Resize to mobile portrait 390x844 in default tv_front mode, then toggle to 'behind' and back to 'tv_front'
     const rendersBeforeResize = spies.render.mock.calls.length;
     Object.defineProperty(container, 'clientWidth', { value: 390, configurable: true });
     Object.defineProperty(container, 'clientHeight', { value: 844, configurable: true });
     scene.resize();
-    expect(scene.camera.fov).toBeGreaterThan(55);
+    expect(scene.camera.fov).toBeGreaterThanOrEqual(21);
+    expect(scene.camera.fov).toBeLessThanOrEqual(23);
     expect(spies.setSize).toHaveBeenCalledWith(390, 844);
     expect(spies.render.mock.calls.length).toBeGreaterThan(rendersBeforeResize);
+
+    // Toggle camera mode: tv_front -> behind (reveals batter sightscreen) -> tv_front (hides sightscreen)
+    scene.setCameraMode('behind');
+    expect(scene.getCameraMode()).toBe('behind');
+    expect(scene.batterSightscreenGroup.visible).toBe(true);
+    expect(scene.camera.fov).toBeGreaterThan(55);
+    expect(scene.camera.position.z).toBeGreaterThan(15);
+    scene.setCameraMode('tv_front');
+    expect(scene.getCameraMode()).toBe('tv_front');
+    expect(scene.batterSightscreenGroup.visible).toBe(false);
+    expect(scene.camera.position.z).toBeLessThan(-16.2);
 
     // Pause stops RAF, syncState while paused still renders frame immediately, resume restarts RAF
     scene.setPaused(true);
@@ -929,8 +1020,8 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.hawkEyeMesh).toBeTruthy();
     expect(scene.hawkEyeMesh.material.color.getHex()).toBe(0x34d399); // emerald Four / crisp drive
 
-    // Advance straight-hit follow camera + swing animation to completion (hitstop -> follow-through)
-    for (let i = 0; i < 30; i += 1) {
+    // Advance straight-hit follow camera past fallback 0.48s showcase -> sweeping follow-cam + swing completion
+    for (let i = 0; i < 45; i += 1) {
       scene._update(0.03);
     }
     expect(scene.swingAnim.active).toBe(false);
@@ -1267,5 +1358,255 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene._findFielderNodeById('missing')).toBeNull();
 
     scene.dispose();
+  });
+
+  it('solves all 10 batsman reflex poses, ball-tracking head rotation, all 6 wicketkeeper poses, Front-3/4 contact showcase, keeper glove takes, and tv_front vs behind cameras', () => {
+    // 1. Head tracking rotation (bowler hand, incoming ball, keeper clamp, and null fallback)
+    const fallbackHead = computeBatterHeadLookRotation(null, null, 0.2, 0.16, 0.04);
+    expect(fallbackHead).toHaveLength(3);
+    const bowlerLook = computeBatterHeadLookRotation(
+      { x: -0.66, y: 1.56, z: POPPING_CREASE_Z },
+      { x: 0.62, y: 2.08, z: -8.95 },
+      0,
+      0,
+      0
+    );
+    expect(bowlerLook[0]).toBeGreaterThan(0); // looks slightly up at high release
+    expect(bowlerLook[1]).toBeLessThan(0); // aims -Z toward +X bowler hand
+    const clampedKeeperLook = computeBatterHeadLookRotation(
+      { x: -0.66, y: 1.56, z: POPPING_CREASE_Z },
+      { x: 0, y: 0.9, z: 13.1 },
+      0,
+      0,
+      0
+    );
+    expect(Math.abs(clampedKeeperLook[1])).toBeLessThanOrEqual(1.121);
+
+    // 2. All 10 batsman reflex poses + rhythmic double crease-tap beats
+    const guardBeat1 = computeBatterReflexPose('guard', { stanceTapPhase: 0.35, triggerProgress: 0 });
+    const guardBeat2 = computeBatterReflexPose('guard', { stanceTapPhase: 0.92, triggerProgress: 0 });
+    const guardRest = computeBatterReflexPose('guard', { stanceTapPhase: 1.8, triggerProgress: 0 });
+    expect(guardBeat1.batPos[1]).toBeLessThan(guardRest.batPos[1]); // crease tap lowers bat toe
+    expect(guardBeat2.batPos[1]).toBeLessThan(guardRest.batPos[1]);
+
+    const triggerPose = computeBatterReflexPose('trigger', { triggerProgress: 0.95, loft: true });
+    const fwdPress = computeBatterReflexPose('forward_press', { weightTransfer: 0.85, footworkStrideM: 0.55, loft: true });
+    const backSet = computeBatterReflexPose('back_foot_set', { weightTransfer: -0.8, footworkStrideM: -0.25, loft: true });
+    const yorkerDig = computeBatterReflexPose('yorker_dig', { weightTransfer: 0.4 });
+    const bouncerDuck = computeBatterReflexPose('bouncer_duck');
+    const beatenFlinch = computeBatterReflexPose('beaten_flinch');
+    const edgeCheck = computeBatterReflexPose('edge_check');
+    const followHold = computeBatterReflexPose('follow_hold', { aimDirectionDeg: 25, loft: true });
+    const followHoldCustom = computeBatterReflexPose('follow_hold', {
+      lastSwingOpts: { shotStyle: 'pull', directionDeg: -45, loft: true },
+    });
+
+    expect(triggerPose.batPos[1]).toBeGreaterThan(guardRest.batPos[1]); // coiled high backlift
+    expect(fwdPress.groupPos[2]).toBeLessThan(POPPING_CREASE_Z); // front stride forward
+    expect(backSet.groupPos[2]).toBeGreaterThan(POPPING_CREASE_Z + 0.1); // back-foot depth
+    expect(yorkerDig.pelvisY).toBeLessThan(0.76); // deep toe-crusher crouch
+    expect(bouncerDuck.pelvisY).toBeLessThan(0.6); // sharp bouncer duck squat
+    expect(bouncerDuck.torsoRot[0]).toBeGreaterThan(0.45); // ducks torso under bouncer
+    expect(beatenFlinch.torsoRot[1]).toBeLessThan(-0.25); // twists watching ball pass edge
+    expect(edgeCheck.batPos[1]).toBeLessThan(triggerPose.batPos[1]);
+    expect(followHold.pelvisY).toBeGreaterThan(0.75);
+    expect(followHoldCustom.batRot[2]).toBeGreaterThan(1.0);
+
+    // 3. All 6 wicketkeeper biomechanical poses
+    const wkCrouch = computeWicketkeeperPose('crouch', { elapsedTime: 0.4 });
+    const wkRise = computeWicketkeeperPose('rise', { actionProgress: 0.7, gloveY: 1.3 });
+    const wkGatherMeet = computeWicketkeeperPose('gather', { actionProgress: 0.3, gloveY: 1.1 });
+    const wkGatherCushion = computeWicketkeeperPose('gather', { actionProgress: 0.85, gloveY: 1.1 });
+    const wkDiveLeft = computeWicketkeeperPose('dive_left', { actionProgress: 0.5 });
+    const wkDiveRight = computeWicketkeeperPose('dive_right', { actionProgress: 0.85 });
+    const wkAppeal = computeWicketkeeperPose('appeal', { actionProgress: 0.25 });
+
+    expect(wkCrouch.pelvisY).toBeLessThan(0.6);
+    expect(wkRise.pelvisY).toBeGreaterThan(wkCrouch.pelvisY);
+    expect(wkGatherCushion.leftElbow[0]).toBeLessThan(wkGatherMeet.leftElbow[0]);
+    expect(wkDiveLeft.pelvisRot[2]).toBeLessThan(-0.3);
+    expect(wkDiveRight.pelvisRot[2]).toBeGreaterThan(0.3);
+    expect(wkAppeal.leftShoulder[0]).toBeLessThan(-2.4);
+
+    // 4. Live tv_front scene: Front-3/4 Contact Showcase cut -> post-showcase follow-cam -> keeper_take glove cushion -> lbw front stump-cam
+    const { factory } = createFakeRendererFactory();
+    const container = createSizedContainer(1440, 900);
+    const scene = new WorldCricketLeague3DScene(container, {
+      isDark: true,
+      cameraMode: 'tv_front',
+      playerTeam: WCL_TEAMS[0],
+      opponentTeam: WCL_TEAMS[1],
+      rendererFactory: factory,
+    });
+
+    // Flight reflex + ball-tracking head + wicketkeeper standing up to spin (z = 11.55)
+    scene.syncState({
+      phase: 'flight',
+      ballsBowled: 1,
+      delivery: { ballNumber: 1, pitchSpot: { x: 0.2, z: 3.8, length: 'short' }, hasBounced: true, flightProgress: 0.7 },
+      ball: { x: 0.2, y: 1.55, z: 6.2, visible: true },
+      bat: {
+        isSwinging: false,
+        triggerProgress: 1,
+        backliftFactor: 1,
+        reflexPose: 'bouncer_duck',
+        weightTransfer: -0.6,
+        footworkStrideM: -0.2,
+        headTrackTarget: { x: 0.2, y: 1.55, z: 6.2 },
+      },
+      keeper: { x: 0.18, y: 0, z: 11.55, homeZ: 11.55, gloveY: 1.45, action: 'rise', actionProgress: 0.65, facingRad: Math.PI },
+    });
+    for (let i = 0; i < 6; i += 1) scene._update(0.03);
+    expect(scene.batterPelvisGroup.position.y).toBeLessThan(0.7);
+    expect(scene.keeperGroup.position.z).toBeLessThan(12.2);
+
+    // Keeper takes missed ball cleanly into webbed gloves with spark puff on keeper_take event
+    const particlesBeforeKeep = scene.particles.length;
+    scene.syncState(
+      {
+        phase: 'ball_result',
+        ballsBowled: 1,
+        delivery: { ballNumber: 1 },
+        ball: { x: 0.25, y: 1.05, z: 11.2, visible: true },
+        bat: {
+          isSwinging: false,
+          reflexPose: 'beaten_flinch',
+          headTrackTarget: { x: 0.25, y: 1.05, z: 11.55 },
+        },
+        keeper: { x: 0.25, y: 0, z: 11.55, homeZ: 11.55, gloveY: 1.05, action: 'gather', actionProgress: 0.7, facingRad: Math.PI },
+      },
+      [{ type: 'keeper_take' }]
+    );
+    scene._update(0.03);
+    expect(scene.particles.length).toBeGreaterThan(particlesBeforeKeep);
+    const wkL = new THREE.Vector3();
+    const wkR = new THREE.Vector3();
+    scene.keeperGroup.updateMatrixWorld(true);
+    scene.keeperRig.leftHand.getWorldPosition(wkL);
+    scene.keeperRig.rightHand.getWorldPosition(wkR);
+    const wkMid = wkL.add(wkR).multiplyScalar(0.5);
+    expect(scene.ballMesh.position.distanceTo(wkMid)).toBeLessThan(0.05);
+
+    // Bat contact with contactShowcaseTimerSec > 0 AND real engine fielding.phase === 'chase' -> instant Front-3/4 Hero Broadcast Showcase cut!
+    scene.syncState(
+      {
+        phase: 'ball_in_play',
+        ballsBowled: 2,
+        delivery: { ballNumber: 2, pitchSpot: { x: 0.1, z: 5.5, length: 'full' } },
+        ball: { x: 0.3, y: 0.9, z: 7.2, vx: 6, visible: true },
+        fielding: { phase: 'chase', activeFielderId: 'f3' },
+        bat: {
+          isSwinging: true,
+          swingProgress: 0.42,
+          swingDirectionDeg: 28,
+          swingLoft: true,
+          shotStyle: 'loft',
+          reflexPose: 'stroke_play',
+          contactShowcaseTimerSec: 0.55,
+          headTrackTarget: { x: 0.3, y: 0.9, z: 7.2 },
+        },
+        hawkEyeShot: [
+          { x: 0, y: 0.8, z: POPPING_CREASE_Z },
+          { x: 4, y: 6.5, z: -12 },
+          { x: 10, y: 8.5, z: -42 },
+        ],
+      },
+      [{ type: 'bat_sweet' }]
+    );
+    scene._update(0.02);
+    expect(scene._inContactShowcase).toBe(true);
+    expect(scene.camera.fov).toBeCloseTo(26, 0);
+    expect(scene.camera.position.z).toBeGreaterThan(2); // cut right in front of batsman!
+    expect(scene.camera.position.z).toBeLessThan(7);
+
+    // Once contactShowcaseTimerSec hits 0, sweeps smoothly out to stadium ball follow-cam!
+    scene.syncState({
+      phase: 'ball_in_play',
+      ballsBowled: 2,
+      delivery: { ballNumber: 2 },
+      ball: { x: 12, y: 8.5, z: -38, visible: true },
+      bat: {
+        isSwinging: false,
+        reflexPose: 'follow_hold',
+        contactShowcaseTimerSec: 0,
+        headTrackTarget: { x: 12, y: 8.5, z: -38 },
+      },
+      hawkEyeShot: [
+        { x: 0, y: 0.8, z: POPPING_CREASE_Z },
+        { x: 6, y: 7.5, z: -16 },
+        { x: 12, y: 8.5, z: -38 },
+      ],
+    });
+    for (let i = 0; i < 20; i += 1) scene._update(0.03);
+    expect(scene._inContactShowcase).toBe(false);
+    expect(scene.camera.fov).toBeGreaterThan(30);
+
+    // LBW in tv_front triggers front stump-cam close-up & keeper appeal!
+    scene.syncState({
+      phase: 'lbw',
+      ballsBowled: 3,
+      delivery: { ballNumber: 3 },
+      ball: { x: 0, y: 0.45, z: POPPING_CREASE_Z, visible: true },
+      keeper: { x: 0, y: 0, z: 13.1, homeZ: 13.1, gloveY: 1.6, action: 'appeal', actionProgress: 0.35, facingRad: Math.PI },
+    });
+    scene._update(0.02);
+    expect(scene._inBowledCut).toBe(true);
+    expect(scene.camera.position.z).toBeCloseTo(4.75, 1);
+
+    // Ready resets delivery snap cleanly back to bowler-end tv_front framing
+    scene.syncState({ phase: 'ready', ballsBowled: 4, delivery: { ballNumber: 4 } });
+    scene._update(0.02);
+    expect(scene.camera.position.z).toBeLessThan(-10);
+
+    // Portrait mobile showcase & LBW FOV branches
+    Object.defineProperty(container, 'clientWidth', { value: 390, configurable: true });
+    Object.defineProperty(container, 'clientHeight', { value: 844, configurable: true });
+    scene.resize();
+    scene.syncState({
+      phase: 'ball_in_play',
+      ballsBowled: 5,
+      delivery: { ballNumber: 5 },
+      ball: { x: 1, y: 1.2, z: 6, visible: true },
+      bat: { contactShowcaseTimerSec: 0.4 },
+      hawkEyeShot: [{ x: 0, y: 0.8, z: POPPING_CREASE_Z }, { x: 2, y: 3, z: -15 }],
+    });
+    scene._update(0.02);
+    expect(scene.camera.fov).toBeCloseTo(32, 0);
+    scene.syncState({
+      phase: 'lbw',
+      ballsBowled: 5,
+      delivery: { ballNumber: 5 },
+      ball: { x: 0, y: 0.4, z: POPPING_CREASE_Z, visible: true },
+    });
+    scene._update(0.02);
+    expect(scene.camera.fov).toBeCloseTo(31, 0);
+
+    scene.dispose();
+
+    // 5. Constructor { cameraMode: 'behind' } preserves classic behind-stumps bowled stump-cam & follow-cam
+    const behindScene = new WorldCricketLeague3DScene(createSizedContainer(1280, 720), {
+      cameraMode: 'behind',
+      rendererFactory: factory,
+    });
+    expect(behindScene.getCameraMode()).toBe('behind');
+    expect(behindScene.camera.position.z).toBeCloseTo(16.4, 1);
+    behindScene.syncState({
+      phase: 'bowled',
+      ballsBowled: 1,
+      delivery: { ballNumber: 1 },
+      ball: { x: 0, y: 0.4, z: PITCH_STUMP_Z, visible: true },
+    });
+    for (let i = 0; i < 15; i += 1) behindScene._update(0.04);
+    expect(behindScene.camera.position.z).toBeGreaterThan(12.5);
+    behindScene.syncState({
+      phase: 'ball_in_play',
+      ballsBowled: 2,
+      delivery: { ballNumber: 2 },
+      ball: { x: 4, y: 6, z: -24, visible: true },
+      hawkEyeShot: [{ x: 0, y: 0.8, z: POPPING_CREASE_Z }, { x: 4, y: 6, z: -24 }],
+    });
+    for (let i = 0; i < 15; i += 1) behindScene._update(0.04);
+    expect(behindScene.camera.position.z).toBeGreaterThan(16.4);
+    behindScene.dispose();
   });
 });

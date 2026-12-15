@@ -10,6 +10,7 @@ import {
   createFloodlightBeamTexture,
   createFloodlightGlowTexture,
   createFloodlightHeadTexture,
+  createHawkEyeFadeTexture,
   createJumbotronTexture,
   createOutfieldTextures,
   createPitchTextures,
@@ -17,18 +18,25 @@ import {
   createSkyDomeTexture,
   createStadiumCrowdTexture,
   createWillowBatTextures,
+  drawJumbotronCanvas,
 } from '../scene/worldCricketTextures.js';
 import {
   BALL_RADIUS_VISUAL,
+  CONTACT_HITSTOP_SEC,
+  IMPACT_SWING_SNAP_PROGRESS,
   PITCH_STUMP_Z,
   POPPING_CREASE_Z,
   WorldCricketLeague3DScene,
+  buildJumbotronState,
+  computeBatterSwingPose,
   computeCricketCameraFraming,
   computeShadowMapSize,
+  computeTimingRingState,
   getBounceMarkerHex,
   getCricketThemePalette,
   isWebGLAvailable,
   normalizeTeamColors,
+  resolveBatterShotStyle,
 } from '../scene/WorldCricketLeague3DScene.js';
 import {
   WCL_TEAMS,
@@ -153,6 +161,7 @@ describe('worldCricketTextures', () => {
     expect(createSkyDomeTexture(false)).toBeNull();
     expect(createFloodlightGlowTexture()).toBeNull();
     expect(createFloodlightBeamTexture()).toBeNull();
+    expect(createHawkEyeFadeTexture()).toBeNull();
     expect(createJumbotronTexture(false)).toBeNull();
     expect(createBatterJerseyTexture(0x1b5fd1, 0xf58220, '10')).toBeNull();
 
@@ -219,9 +228,12 @@ describe('worldCricketTextures', () => {
     expect(headD).toBeInstanceOf(THREE.CanvasTexture);
 
     const skyL = createSkyDomeTexture(false);
+    mockCtx.arc.mockClear();
     const skyD = createSkyDomeTexture(true);
     expect(skyL).toBeInstanceOf(THREE.CanvasTexture);
     expect(skyD).toBeInstanceOf(THREE.CanvasTexture);
+    // Night sky dome must NOT paint low-res blurry dot stars (rendered via crisp THREE.Points instead)
+    expect(mockCtx.arc).not.toHaveBeenCalled();
 
     const glow = createFloodlightGlowTexture();
     expect(glow).toBeInstanceOf(THREE.CanvasTexture);
@@ -229,10 +241,87 @@ describe('worldCricketTextures', () => {
     const beam = createFloodlightBeamTexture();
     expect(beam).toBeInstanceOf(THREE.CanvasTexture);
 
+    const hawkFade = createHawkEyeFadeTexture();
+    expect(hawkFade).toBeInstanceOf(THREE.CanvasTexture);
+    expect(hawkFade.colorSpace).toBe(THREE.NoColorSpace);
+
     const jumboL = createJumbotronTexture(false);
     const jumboD = createJumbotronTexture(true);
     expect(jumboL).toBeInstanceOf(THREE.CanvasTexture);
     expect(jumboD).toBeInstanceOf(THREE.CanvasTexture);
+
+    // Dynamic Jumbotron milestone & live score canvas redraws
+    drawJumbotronCanvas(mockCtx, 512, 192, true, {
+      hasLiveScore: true,
+      teamCode: 'IND',
+      oppCode: 'AUS',
+      runs: 24,
+      wickets: 1,
+      oversText: '1.2',
+      targetRuns: 36,
+      bannerType: null,
+    });
+    drawJumbotronCanvas(mockCtx, 512, 192, false, {
+      hasLiveScore: true,
+      teamCode: 'IND',
+      oppCode: 'ENG',
+      runs: 18,
+      wickets: 0,
+      oversText: '0.4',
+      targetRuns: null,
+      bannerType: null,
+    });
+    drawJumbotronCanvas(mockCtx, 512, 192, true, {
+      hasLiveScore: true,
+      teamCode: 'IND',
+      runs: 30,
+      wickets: 1,
+      oversText: '1.3',
+      bannerType: 'six',
+      distanceM: 105,
+      shotName: 'Helicopter Shot',
+    });
+    drawJumbotronCanvas(mockCtx, 512, 192, false, {
+      hasLiveScore: true,
+      teamCode: 'IND',
+      runs: 36,
+      wickets: 1,
+      oversText: '1.4',
+      bannerType: 'six',
+      distanceM: 0,
+    });
+    drawJumbotronCanvas(mockCtx, 512, 192, false, {
+      hasLiveScore: true,
+      teamCode: 'IND',
+      runs: 40,
+      wickets: 1,
+      oversText: '1.5',
+      bannerType: 'four',
+      distanceM: 72,
+      shotName: 'Cover Drive',
+    });
+    drawJumbotronCanvas(mockCtx, 512, 192, true, {
+      hasLiveScore: true,
+      teamCode: 'IND',
+      runs: 44,
+      wickets: 1,
+      oversText: '1.5',
+      bannerType: 'four',
+      distanceM: 0,
+    });
+    drawJumbotronCanvas(mockCtx, 512, 192, true, {
+      hasLiveScore: true,
+      teamCode: 'IND',
+      runs: 44,
+      wickets: 2,
+      oversText: '2.0',
+      bannerType: 'wicket',
+      dismissalLabel: 'BOWLED',
+    });
+    expect(mockCtx.fillText).toHaveBeenCalledWith('SIX · 105M', expect.any(Number), expect.any(Number), expect.any(Number));
+    expect(mockCtx.fillText).toHaveBeenCalledWith('FOUR · 72M', expect.any(Number), expect.any(Number), expect.any(Number));
+    expect(mockCtx.fillText).toHaveBeenCalledWith('OUT · BOWLED', expect.any(Number), expect.any(Number), expect.any(Number));
+    expect(mockCtx.fillText).toHaveBeenCalledWith('IND 24/1', expect.any(Number), expect.any(Number), expect.any(Number));
 
     const jerseyTex = createBatterJerseyTexture(0x1b5fd1, 0xf58220, '10');
     const jerseyFallback = createBatterJerseyTexture(NaN, NaN, '7');
@@ -314,6 +403,71 @@ describe('WorldCricketLeague3DScene pure helpers', () => {
     const invalid = computeCricketCameraFraming(NaN);
     expect(invalid.fov).toBe(45);
   });
+
+  it('resolves shot styles, computes distinct swing/footwork poses, contracting timing ring state, and Jumbotron summaries', () => {
+    expect(BALL_RADIUS_VISUAL).toBe(0.068);
+    expect(CONTACT_HITSTOP_SEC).toBe(0.055);
+    expect(IMPACT_SWING_SNAP_PROGRESS).toBeGreaterThanOrEqual(0.32);
+    expect(IMPACT_SWING_SNAP_PROGRESS).toBeLessThanOrEqual(0.42);
+
+    // Explicit & fallback shot style resolution
+    expect(resolveBatterShotStyle({ bat: { shotStyle: 'pull' } })).toBe('pull');
+    expect(resolveBatterShotStyle({ activeShotContext: { shotStyle: 'cut' } })).toBe('cut');
+    expect(resolveBatterShotStyle({ activeShotContext: { shotName: 'Helicopter Shot' } })).toBe('helicopter');
+    expect(resolveBatterShotStyle({ lastShot: { shotName: 'Hook Shot' } })).toBe('pull');
+    expect(resolveBatterShotStyle({ lastShot: { shotName: 'Square Cut' } })).toBe('cut');
+    expect(resolveBatterShotStyle({ lastShot: { shotName: 'Leg Glance' } })).toBe('flick');
+    expect(resolveBatterShotStyle({ lastShot: { shotName: 'Forward Defense' } })).toBe('defend');
+    expect(resolveBatterShotStyle({ shotLoft: true, delivery: { pitchSpot: { length: 'yorker' } } })).toBe('helicopter');
+    expect(resolveBatterShotStyle({ shotLoft: true, delivery: { pitchSpot: { length: 'good' } } })).toBe('loft');
+    expect(resolveBatterShotStyle({ aimDirectionDeg: -35, delivery: { pitchSpot: { length: 'short' } } })).toBe('pull');
+    expect(resolveBatterShotStyle({ aimDirectionDeg: 40, delivery: { pitchSpot: { length: 'short' } } })).toBe('cut');
+    expect(resolveBatterShotStyle({ aimDirectionDeg: -35, delivery: { pitchSpot: { length: 'good' } } })).toBe('flick');
+    expect(resolveBatterShotStyle({ aimDirectionDeg: 10, delivery: { pitchSpot: { length: 'full' } } })).toBe('drive');
+
+    // Distinct shot animations & footwork across all styles
+    const driveImpact = computeBatterSwingPose(0.36, { shotStyle: 'drive', pitchLength: 'full', directionDeg: 20 });
+    const pullImpact = computeBatterSwingPose(0.36, { shotStyle: 'pull', pitchLength: 'short', directionDeg: -45 });
+    const cutFinish = computeBatterSwingPose(0.95, { shotStyle: 'cut', pitchLength: 'short', directionDeg: 55 });
+    const heliFinish = computeBatterSwingPose(0.95, { shotStyle: 'helicopter', loft: true, pitchLength: 'yorker' });
+    const loftFinish = computeBatterSwingPose(0.95, { shotStyle: 'loft', loft: true, directionDeg: 0 });
+    const flickFinish = computeBatterSwingPose(0.9, { shotStyle: 'flick', directionDeg: -40 });
+    const defendImpact = computeBatterSwingPose(0.4, { shotStyle: 'defend', directionDeg: 0 });
+    const unknownFallback = computeBatterSwingPose(0.2, { shotStyle: 'unknown' });
+
+    // Front-foot drive strides forward toward pitch (-Z); back-foot pull shifts weight back (+Z)
+    expect(driveImpact.groupPos[2]).toBeLessThan(POPPING_CREASE_Z);
+    expect(driveImpact.frontLegPos[2]).toBeLessThan(-0.3);
+    expect(pullImpact.groupPos[2]).toBeGreaterThan(POPPING_CREASE_Z + 0.08);
+    expect(pullImpact.batRot[2]).toBeGreaterThan(1.0); // horizontal cross-bat angle
+    expect(cutFinish.torsoRot[1]).toBeLessThan(-0.4); // opens off-side
+    expect(heliFinish.batRot[0]).toBeLessThan(-1.6); // overhead whip finish
+    expect(loftFinish.batPos[1]).toBeGreaterThan(1.3);
+    expect(flickFinish.batRot[1]).toBeGreaterThan(0.9);
+    expect(defendImpact.batRot[0]).toBeGreaterThan(-0.4);
+    expect(unknownFallback.groupPos).toHaveLength(3);
+
+    // Contracting concentric timing ring state
+    expect(computeTimingRingState(null)).toEqual({ flightProgress: 0, outerScale: 3.1, inSweetSpot: false });
+    const midRing = computeTimingRingState({ flightProgress: 0.5, inSweetSpotWindow: false });
+    expect(midRing.outerScale).toBeCloseTo(2.05, 2);
+    expect(midRing.inSweetSpot).toBe(false);
+    const sweetRing = computeTimingRingState({ flightProgress: 0.92, inSweetSpotWindow: true });
+    expect(sweetRing.outerScale).toBeLessThan(1.2);
+    expect(sweetRing.inSweetSpot).toBe(true);
+    const fallbackRing = computeTimingRingState({ flightElapsedSec: 0.88, optimalContactTimeSec: 1.0 });
+    expect(fallbackRing.flightProgress).toBeCloseTo(0.88, 2);
+    expect(fallbackRing.inSweetSpot).toBe(true);
+
+    // Dynamic Jumbotron state builder
+    expect(buildJumbotronState(null).hasLiveScore).toBe(false);
+    expect(buildJumbotronState({ phase: 'flight', runs: 12, wickets: 0, oversText: '0.3', playerTeam: { code: 'IND' }, opponentTeam: { code: 'AUS' } }).bannerType).toBeNull();
+    expect(buildJumbotronState({ phase: 'ball_result', runs: 18, wickets: 0, oversText: '0.4', lastShot: { isSix: true, runs: 6, distanceM: 102, shotName: 'Straight Six' } }).bannerType).toBe('six');
+    expect(buildJumbotronState({ phase: 'ball_result', runs: 22, wickets: 0, oversText: '0.5', lastShot: { isBoundary4: true, runs: 4, distanceM: 70 } }).bannerType).toBe('four');
+    expect(buildJumbotronState({ phase: 'bowled', runs: 22, wickets: 1, oversText: '1.0' }).dismissalLabel).toBe('BOWLED');
+    expect(buildJumbotronState({ phase: 'lbw', runs: 22, wickets: 2, oversText: '1.1' }).dismissalLabel).toBe('LBW');
+    expect(buildJumbotronState({ phase: 'caught', runs: 22, wickets: 3, oversText: '1.2' }).dismissalLabel).toBe('CAUGHT');
+  });
 });
 
 describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings', () => {
@@ -375,8 +529,13 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(rightFarU).not.toBeNull();
     expect(rightFarU).toBeGreaterThan(leftFarU);
 
-    // Grounded pro batter stands on leg-side guard clear of all 3 batter stumps with 2-segment bent arms & jersey back texture
+    // Grounded pro batter stands on leg-side guard clear of all 3 batter stumps, 100% opaque, open-ended torso capped by shoulderYoke
     expect(scene.batterGroup.position.x).toBeLessThanOrEqual(-0.6);
+    expect(scene.batterTorsoGeo.parameters.openEnded).toBe(true);
+    expect(scene.playerJerseyMat.transparent).toBe(false);
+    expect(scene.playerTorsoMat.transparent).toBe(false);
+    expect(scene.playerHelmetMat.transparent).toBe(false);
+    expect(scene.batterSkinMat.transparent).toBe(false);
     expect(scene.batterFrontArm.scale.y).toBeGreaterThan(0.08);
     expect(scene.batterFrontForearm.scale.y).toBeGreaterThan(0.08);
     expect(scene.batterBackArm.scale.y).toBeGreaterThan(0.08);
@@ -388,14 +547,23 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.batShadowMesh).toBeTruthy();
     expect(scene.playerJerseyMat.color.getHex()).toBe(0x1b5fd1);
 
+    // Crisp ball halo sprite, delivery comet trail pool, night starfield (hidden in light), and bowler-end Umpire silhouette
+    expect(scene.ballHaloSprite).toBeInstanceOf(THREE.Sprite);
+    expect(scene.deliveryTrailNodes).toHaveLength(8);
+    expect(scene.nightStarfield).toBeInstanceOf(THREE.Points);
+    expect(scene.nightStarfield.visible).toBe(false);
+    expect(scene.umpireGroup.position.x).toBeCloseTo(-0.35, 2);
+    expect(scene.umpireGroup.position.z).toBeCloseTo(-11.4, 2);
+
     // Trigger one RAF tick
     expect(typeof rafCb).toBe('function');
     rafCb(performance.now() + 16);
     expect(spies.render).toHaveBeenCalledTimes(2);
 
-    // Switch to Floodlit Night T20 mode: outer floodlight halos & sky scatter visible, LED Zing bails & fascia glowing
+    // Switch to Floodlit Night T20 mode: outer floodlight halos & sky scatter visible, crisp THREE.Points stars visible, LED Zing bails & fascia glowing
     scene.setTheme(true);
     expect(scene.isDark).toBe(true);
+    expect(scene.nightStarfield.visible).toBe(true);
     expect(scene.floodlightTowers.every((t) => t.halo.visible && t.scatter.visible)).toBe(true);
     expect(scene.batterBailMats[0].emissiveIntensity).toBeGreaterThanOrEqual(2.0);
     expect(scene.stumpLedCollarMat.emissiveIntensity).toBeGreaterThan(0.5);
@@ -403,8 +571,26 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.sightscreenMat.color.getHex()).toBe(0x171f2c);
     expect(scene.jumboScreenMat.map).toBeInstanceOf(THREE.CanvasTexture);
 
+    // Live Jumbotron dynamically redraws when score or milestone changes, and skips duplicate redraws
+    mockCtx.fillText.mockClear();
+    scene.syncState({
+      phase: 'ball_result',
+      ballsBowled: 8,
+      runs: 24,
+      wickets: 1,
+      oversText: '1.2',
+      playerTeam: WCL_TEAMS[0],
+      opponentTeam: WCL_TEAMS[1],
+      lastShot: { isSix: true, runs: 6, distanceM: 105, shotName: 'Helicopter Shot' },
+    });
+    expect(mockCtx.fillText).toHaveBeenCalledWith('SIX · 105M', expect.any(Number), expect.any(Number), expect.any(Number));
+    const drawCountAfterSix = mockCtx.fillText.mock.calls.length;
+    scene._updateJumbotron(scene.simState, false);
+    expect(mockCtx.fillText.mock.calls.length).toBe(drawCountAfterSix);
+
     // Switch back to Golden Hour Test Match
     scene.setTheme(false);
+    expect(scene.nightStarfield.visible).toBe(false);
     expect(scene.floodlightTowers.every((t) => !t.halo.visible && !t.scatter.visible)).toBe(true);
     expect(scene.stumpLedCollarMat.emissiveIntensity).toBe(0);
     expect(scene.sightscreenMat.color.getHex()).toBe(0xf4f2ea);
@@ -568,11 +754,13 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
 
     expect(state.phase).toBe('flight');
     expect(state.delivery.hasBounced).toBe(true);
-    // Bounce dust puff spawned & bounce marker hidden after pitch bounce
+    // Bounce dust puff spawned, comet trail active during flight, and contracting concentric timing ring stays visible until contact
     expect(scene.particles.length).toBeGreaterThan(0);
-    expect(scene.bounceMarkerGroup.visible).toBe(false);
+    expect(scene.bounceMarkerGroup.visible).toBe(true);
+    expect(scene.timingOuterRing.visible).toBe(true);
+    expect(scene.deliveryTrailNodes.some((n) => n.mesh.visible)).toBe(true);
 
-    // Step closer to optimal contact and trigger a lofted cover drive swing
+    // Step closer to optimal contact and verify sweet-spot warm gold timing ring (#f59e0b)
     while (
       state.phase === 'flight' &&
       state.delivery.flightElapsedSec < state.delivery.optimalContactTimeSec - 0.015
@@ -582,32 +770,41 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
       scene.syncState(state, res.events);
       scene._update(0.01);
     }
+    expect(scene.timingOuterRingMat.color.getHex()).toBe(0xf59e0b);
 
     state = triggerBatSwing(state, { directionDeg: 28, loft: true, timestamp: 1234 });
     scene.syncState(state);
     scene._update(0.016);
 
-    // Step into ball_in_play and watch Hawk-Eye ribbon, willow sparks, fielders, and camera follow
+    // Step into ball_in_play and watch contact snap + hitstop, Hawk-Eye ribbon, willow sparks, fielders, and camera follow
     let sawBallInPlay = false;
     let sawRibbon = false;
+    let sawContactSnap = false;
     for (let i = 0; i < 160; i += 1) {
       const res = stepCricketSimulation(state, 0.02);
       state = res.state;
       scene.syncState(state, res.events);
-      scene._update(0.02);
-      if (state.phase === 'ball_in_play') {
+      if (state.phase === 'ball_in_play' && !sawBallInPlay) {
         sawBallInPlay = true;
-        if (scene.hawkEyeMesh) sawRibbon = true;
+        if (scene.swingAnim.contactSnapped && scene.swingAnim.hitstopTimer > 0) {
+          sawContactSnap = true;
+        }
+      }
+      scene._update(0.02);
+      if (state.phase === 'ball_in_play' && scene.hawkEyeMesh) {
+        sawRibbon = true;
       }
       if (state.phase === 'ball_result') break;
     }
 
     expect(sawBallInPlay).toBe(true);
+    expect(sawContactSnap).toBe(true);
     expect(sawRibbon).toBe(true);
+    expect(scene.bounceMarkerGroup.visible).toBe(false);
     expect(scene.camera.position.y).toBeGreaterThan(2.4);
 
     // Step particles until expired & cleaned up
-    for (let i = 0; i < 35; i += 1) {
+    for (let i = 0; i < 95; i += 1) {
       scene._update(0.03);
     }
     expect(scene.particles.length).toBe(0);
@@ -647,24 +844,46 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     scene.syncState(bowledState, [{ type: 'wicket_bowled' }]);
     scene._update(0.02);
     expect(scene.bowledAnim.active).toBe(true);
-    expect(scene.batterStumpMats[1].emissive.getHex()).toBe(0xff1635);
-    expect(scene.batterBailMats[0].emissiveIntensity).toBe(4.5);
+    // Vivid deep crimson Zing LED glow (toneMapped: false prevents ACES peach/salmon desaturation!) + brief red point-light burst + crimson stadium flash
+    expect(scene.batterStumpMats[1].color.getHex()).toBe(0xdc0a28);
+    expect(scene.batterStumpMats[1].emissive.getHex()).toBe(0xe6001f);
+    expect(scene.batterStumpMats[1].emissiveIntensity).toBe(1.35);
+    expect(scene.batterStumpMats[1].toneMapped).toBe(false);
+    expect(scene.batterBailMats[0].color.getHex()).toBe(0xdc0a28);
+    expect(scene.batterBailMats[0].emissive.getHex()).toBe(0xe6001f);
+    expect(scene.batterBailMats[0].emissiveIntensity).toBe(1.35);
+    expect(scene.batterBailMats[0].toneMapped).toBe(false);
+    expect(scene.wicketFlashLight.intensity).toBeGreaterThan(0);
+    expect(scene.stadiumFlash.active).toBe(true);
+    expect(scene.stadiumFlash.hex).toBe(0xff1e42);
     expect(scene.batterStumps[1].position.z).toBeCloseTo(PITCH_STUMP_Z + 1.1, 2);
     expect(scene.batterStumps[0].position.z).toBeCloseTo(PITCH_STUMP_Z, 2);
 
-    // While bowled, setTheme preserves active crimson Zing emissive
-    scene.setTheme(false);
-    expect(scene.batterBailMats[0].emissiveIntensity).toBe(4.5);
+    // Advance bowled angled stump-cam & Umpire single-arm wicket signal
+    for (let i = 0; i < 20; i += 1) {
+      scene._update(0.04);
+    }
+    expect(scene.camera.position.x).toBeGreaterThan(0.95);
+    expect(scene.umpireRightArm.rotation.z).toBeLessThan(-2.0);
+    expect(Math.abs(scene.umpireLeftArm.rotation.z)).toBeLessThan(0.5);
 
-    // Transitioning back to ready resets stumps & bails
+    // While bowled, setTheme preserves active crimson Zing emissive & color
+    scene.setTheme(false);
+    expect(scene.batterBailMats[0].emissiveIntensity).toBe(1.35);
+    expect(scene.batterStumpMats[1].color.getHex()).toBe(0xdc0a28);
+
+    // Transitioning back to ready resets stumps, bails, toneMapped & flash light
     scene.syncState({
       phase: 'ready',
       ballsBowled: 3,
       delivery: { ballNumber: 3, pitchSpot: { x: 0.1, z: 3.2, length: 'good' } },
     });
     expect(scene.bowledAnim.active).toBe(false);
+    expect(scene.wicketFlashLight.intensity).toBe(0);
     expect(scene.batterStumps[1].position.z).toBeCloseTo(PITCH_STUMP_Z, 2);
     expect(scene.batterStumpMats[1].emissiveIntensity).toBe(0);
+    expect(scene.batterStumpMats[1].toneMapped).toBe(true);
+    expect(scene.batterBailMats[0].toneMapped).toBe(true);
 
     // 2. Fallback shatter physics when stumpDebris has no hit pieces
     scene.syncState({
@@ -680,21 +899,21 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     }
     expect(scene.batterStumps[1].position.z).toBeGreaterThan(PITCH_STUMP_Z + 0.5);
 
-    // 3. Transition directly into ball_in_play without bat.isSwinging -> fallback swing animation + Six gold & Four emerald Hawk-Eye ribbon
+    // 3. Straight hit triggers lateral broadcast dolly offset (±8m when |ball.x| < 10) + fallback swing + Four emerald flash
     scene.syncState(
       {
         phase: 'ball_in_play',
         ballsBowled: 5,
-        delivery: { ballNumber: 5 },
-        aimDirectionDeg: -35,
+        delivery: { ballNumber: 5, pitchSpot: { x: 0, z: 4.5, length: 'full' } },
+        aimDirectionDeg: 0,
         shotLoft: false,
-        ball: { x: -4, y: 2.5, z: -12, visible: true },
-        activeShotContext: { timingGrade: 'late', isEdge: true, exitSpeedKmh: 98, launchAngleDeg: 14 },
+        ball: { x: 0.2, y: 4.2, z: -28, vx: 0.3, visible: true },
+        activeShotContext: { timingGrade: 'late', isEdge: true, exitSpeedKmh: 98, launchAngleDeg: 14, shotStyle: 'drive' },
         hawkEyeShot: [
           { x: 0, y: 0.7, z: POPPING_CREASE_Z },
           { x: 0, y: 0.7, z: POPPING_CREASE_Z }, // duplicate point filtered cleanly
-          { x: -4, y: 2.5, z: -12 },
-          { x: -12, y: 1.2, z: -45 },
+          { x: 0.1, y: 4.2, z: -28 },
+          { x: 0.2, y: 2.2, z: -52 },
         ],
         fielders: [
           { x: -10, z: -15, vx: -5, vz: -4, isChasing: true }, // exercises atan2 sprint without facingRad
@@ -703,22 +922,43 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
       [{ type: 'bat_edge' }]
     );
     expect(scene.swingAnim.active).toBe(true);
+    expect(scene.swingAnim.contactSnapped).toBe(true);
     expect(scene.hawkEyeMesh).toBeTruthy();
     expect(scene.hawkEyeMesh.material.color.getHex()).toBe(0x34d399); // emerald Four / crisp drive
 
-    // Advance fallback swing animation to completion (downswing + follow-through)
-    for (let i = 0; i < 20; i += 1) {
-      scene._update(0.025);
+    // Advance straight-hit follow camera + swing animation to completion (hitstop -> follow-through)
+    for (let i = 0; i < 30; i += 1) {
+      scene._update(0.03);
     }
     expect(scene.swingAnim.active).toBe(false);
+    // Lateral dolly shifted camera significantly off centerline so straight six/drive isn't a vertical pole!
+    expect(Math.abs(scene.camera.position.x)).toBeGreaterThan(4.5);
 
-    // Six result updates ribbon to gold when point count changes
+    // 4. Four boundary triggers emerald stadium flash
     scene.syncState({
       phase: 'ball_result',
       ballsBowled: 5,
+      runs: 4,
+      wickets: 0,
+      oversText: '0.5',
       delivery: { ballNumber: 5 },
+      ball: { x: 22, y: BALL_RADIUS_VISUAL, z: -64, visible: true },
+      lastShot: { isBoundary4: true, runs: 4, distanceM: 70 },
+    });
+    expect(scene.stadiumFlash.active).toBe(true);
+    expect(scene.stadiumFlash.hex).toBe(0x10b981);
+
+    // 5. Six result updates ribbon to gold, spawns high-altitude stadium fireworks, triggers gold LED flash, and Umpire raises BOTH arms!
+    const particlesBeforeSix = scene.particles.length;
+    scene.syncState({
+      phase: 'ball_result',
+      ballsBowled: 6,
+      runs: 10,
+      wickets: 0,
+      oversText: '1.0',
+      delivery: { ballNumber: 6 },
       ball: { x: -18, y: BALL_RADIUS_VISUAL, z: -72, visible: true },
-      lastShot: { isSix: true, runs: 6 },
+      lastShot: { isSix: true, runs: 6, distanceM: 105, shotName: 'Helicopter Shot' },
       hawkEyeShot: [
         { x: 0, y: 0.7, z: POPPING_CREASE_Z },
         { x: -6, y: 12, z: -20 },
@@ -727,6 +967,17 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
       ],
     });
     expect(scene.hawkEyeMesh.material.color.getHex()).toBe(0xf5b841);
+    expect(scene.particles.length).toBeGreaterThanOrEqual(particlesBeforeSix + 48);
+    expect(scene.stadiumFlash.hex).toBe(0xf5b841);
+
+    // Advance so Umpire raises both arms & stadium flash decays cleanly back to base theme
+    for (let i = 0; i < 65; i += 1) {
+      scene._update(0.03);
+    }
+    expect(scene.umpireLeftArm.rotation.z).toBeGreaterThan(2.0);
+    expect(scene.umpireRightArm.rotation.z).toBeLessThan(-2.0);
+    expect(scene.stadiumFlash.active).toBe(false);
+    expect(scene.boundaryMat.emissiveIntensity).toBe(0);
 
     // Single duplicate-point ribbon clears cleanly without throwing
     scene._updateHawkEyeRibbon([{ x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: 0 }]);

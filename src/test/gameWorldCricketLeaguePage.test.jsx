@@ -4,9 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BEST_SCORE_STORAGE_KEY,
   GameWorldCricketLeaguePage,
+  buildSwipeTrailGeometry,
   computeSwipeDirectionDeg,
   draw2DCricketBroadcast,
+  formatPitchLengthBadge,
   formatShotCallout,
+  groupOverHistory,
   projectCricket2D,
 } from '../pages/GameWorldCricketLeaguePage.jsx';
 import * as engineModule from '../services/games/worldCricketLeagueEngine.js';
@@ -135,7 +138,7 @@ describe('World Cricket League UI helpers & 2D broadcast fallback', () => {
       isWicket: false,
       timingGrade: 'perfect',
     });
-    expect(six).toEqual({ tone: 'six', headline: 'Cover Drive · 104m · Six · Perfect' });
+    expect(six).toEqual({ tone: 'six', headline: 'SIX · 104m · Cover Drive · Perfect' });
 
     const four = formatShotCallout({
       shotName: 'Straight Drive',
@@ -146,7 +149,7 @@ describe('World Cricket League UI helpers & 2D broadcast fallback', () => {
       isWicket: false,
       timingGrade: 'good',
     });
-    expect(four).toEqual({ tone: 'four', headline: 'Straight Drive · 72m · Four · Good' });
+    expect(four).toEqual({ tone: 'four', headline: 'FOUR · 72m · Straight Drive · Good' });
 
     const single = formatShotCallout({
       shotName: 'Flick',
@@ -181,22 +184,65 @@ describe('World Cricket League UI helpers & 2D broadcast fallback', () => {
 
     expect(
       formatShotCallout({ isWicket: true, dismissalType: 'bowled' })
-    ).toEqual({ tone: 'wicket', headline: 'Bowled · Timber' });
+    ).toEqual({ tone: 'wicket', headline: 'OUT · Bowled · Timber' });
     expect(
       formatShotCallout({ isWicket: true, dismissalType: 'lbw' })
-    ).toEqual({ tone: 'wicket', headline: 'LBW · Trapped in front' });
+    ).toEqual({ tone: 'wicket', headline: 'OUT · LBW · Trapped in front' });
     expect(
       formatShotCallout({ isWicket: true, dismissalType: 'caught', caughtBy: 'Deep Midwicket' })
-    ).toEqual({ tone: 'wicket', headline: 'Caught in the deep' });
+    ).toEqual({ tone: 'wicket', headline: 'OUT · Caught in the deep' });
     expect(
       formatShotCallout({ isWicket: true, dismissalType: 'caught', caughtBy: 'Cover' })
-    ).toEqual({ tone: 'wicket', headline: 'Caught · Cover' });
+    ).toEqual({ tone: 'wicket', headline: 'OUT · Caught · Cover' });
     expect(
       formatShotCallout({ isWicket: true, dismissalType: 'caught', caughtBy: null })
-    ).toEqual({ tone: 'wicket', headline: 'Caught in the deep' });
+    ).toEqual({ tone: 'wicket', headline: 'OUT · Caught in the deep' });
 
     expect(six.headline).not.toContain('!');
     expect(four.headline).not.toContain('!');
+  });
+
+  it('formats pitch length badges, swipe trail SVG geometry, and over history groups cleanly', () => {
+    expect(formatPitchLengthBadge('yorker')?.label).toBe('Yorker');
+    expect(formatPitchLengthBadge('full')?.label).toBe('Full');
+    expect(formatPitchLengthBadge('short')?.label).toBe('Short');
+    expect(formatPitchLengthBadge('good')?.label).toBe('Good');
+    expect(formatPitchLengthBadge('unknown')).toBeNull();
+    expect(formatPitchLengthBadge(null)).toBeNull();
+
+    expect(buildSwipeTrailGeometry(null)).toBeNull();
+    const loftGeo = buildSwipeTrailGeometry({
+      startX: 200,
+      startY: 260,
+      stageW: 600,
+      stageH: 400,
+      directionDeg: 35,
+      dist: 60,
+      loft: true,
+    });
+    expect(loftGeo.viewBox).toBe('0 0 600 400');
+    expect(loftGeo.stroke).toBe('#F59E0B');
+    expect(loftGeo.curvePath).toMatch(/^M /);
+    expect(loftGeo.headPath).toMatch(/^M /);
+
+    const fallbackGeo = buildSwipeTrailGeometry({
+      startX: 0,
+      startY: 0,
+      stageW: 0,
+      stageH: 0,
+      directionDeg: -45,
+      dist: 0,
+      loft: false,
+    });
+    expect(fallbackGeo.viewBox).toBe('0 0 560 380');
+    expect(fallbackGeo.stroke).toBe('#10B981');
+
+    expect(groupOverHistory(null)).toEqual([]);
+    expect(groupOverHistory([])).toEqual([]);
+    expect(groupOverHistory(['4', '6', '1', '•', 'W', '2', '6'])).toEqual([
+      { overNumber: 1, balls: ['4', '6', '1', '•', 'W', '2'] },
+      { overNumber: 2, balls: ['6'] },
+    ]);
   });
 
   it('projects coordinates and draws complete 2D broadcast pitch in Light and Dark themes', () => {
@@ -219,7 +265,12 @@ describe('World Cricket League UI helpers & 2D broadcast fallback', () => {
           ...base,
           phase: 'flight',
           shotLoft: length === 'yorker',
-          delivery: { ...base.delivery, pitchSpot: { x: 0.1, z: 4.5, length, line: 'off' } },
+          delivery: {
+            ...base.delivery,
+            pitchSpot: { x: 0.1, z: 4.5, length, line: 'off' },
+            flightProgress: length === 'yorker' ? 0.92 : 0.45,
+            inSweetSpotWindow: length === 'yorker',
+          },
           ball: { ...base.ball, visible: true, x: 0.1, y: 1.8, z: 3.5 },
           bat: { ...base.bat, isSwinging: true, swingProgress: 0.5, swingDirectionDeg: 30 },
           hawkEyeDelivery: [
@@ -327,6 +378,8 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     }
     expect(screen.getByTestId('cricket-setup-btn')).toHaveClass('shrink-0', 'px-2');
     expect(screen.getByTestId('cricket-bowler-pill')).toHaveClass('bg-paper-card/90');
+    expect(screen.getByTestId('cricket-opponent-dot')).toHaveClass('ring-1', 'ring-white/40', 'dark:ring-white/50');
+    expect(screen.queryByTestId('cricket-pitch-length-badge')).not.toBeInTheDocument();
     expect(screen.getByTestId('cricket-over-strip')).toHaveClass('bg-paper-card/90');
     expect(screen.getByTestId('cricket-over-ball-0')).toHaveClass('border-paper-ink/30');
 
@@ -583,8 +636,17 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
             fours: 2,
             sixes: 3,
             highestShotM: 104,
+            longestSixM: 104,
             strikeRate: 866.7,
+            overHistory: ['4', 'W', '6', '1', '•'],
             currentOver: ['4', 'W', '6', '1', '•'],
+            shotHistory: [
+              { dirDeg: 35, distanceM: 74, runs: 4, isSix: false, isBoundary4: true, isWicket: false, shotName: 'Cover Drive' },
+              { dirDeg: 0, distanceM: 0, runs: 0, isSix: false, isBoundary4: false, isWicket: true, shotName: 'Bowled' },
+              { dirDeg: -22, distanceM: 104, runs: 6, isSix: true, isBoundary4: false, isWicket: false, shotName: 'Helicopter Shot' },
+              { dirDeg: -45, distanceM: 28, runs: 1, isSix: false, isBoundary4: false, isWicket: false, shotName: 'Flick' },
+              { dirDeg: 0, distanceM: 0, runs: 0, isSix: false, isBoundary4: false, isWicket: false, shotName: 'Dot ball' },
+            ],
             lastShot: {
               shotName: 'Cover Drive',
               timingGrade: 'perfect',
@@ -658,7 +720,19 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     await act(async () => {
       vi.advanceTimersByTime(16);
     });
-    expect(screen.getByTestId('cricket-shot-callout')).toHaveTextContent('Cover Drive · 104m · Six · Perfect');
+    const topHud = screen.getByTestId('cricket-top-hud');
+    const broadcastStrip = screen.getByTestId('cricket-broadcast-strip');
+    const calloutWrap = screen.getByTestId('cricket-shot-callout-wrap');
+    expect(topHud).toHaveClass('flex', 'flex-col', 'gap-2');
+    expect(topHud).toContainElement(broadcastStrip);
+    expect(topHud).toContainElement(calloutWrap);
+    expect(calloutWrap).toHaveClass('w-full', 'flex', 'flex-col', 'items-center', 'justify-center');
+    expect(calloutWrap).not.toHaveClass('absolute');
+    expect(calloutWrap).not.toHaveClass('sb-tile-pop');
+    const calloutBanner = screen.getByTestId('cricket-shot-callout');
+    expect(calloutBanner).toHaveClass('sb-tile-pop');
+    expect(calloutBanner).not.toHaveClass('-translate-x-1/2');
+    expect(calloutBanner).toHaveTextContent('SIX · 104m · Cover Drive · Perfect');
     expect(screen.getByTestId('celebration-burst')).toBeInTheDocument();
     expect(screen.getByTestId('cricket-over-ball-0')).toHaveTextContent('4');
     expect(screen.getByTestId('cricket-over-ball-1')).toHaveTextContent('W');
@@ -689,9 +763,14 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
       vi.advanceTimersByTime(16);
     });
     expect(screen.getByTestId('cricket-summary-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-summary-overlay')).toHaveClass('max-w-[500px]');
     expect(screen.getByTestId('cricket-summary-heading')).toHaveTextContent('Qualifier Won');
     expect(screen.getByTestId('cricket-new-best')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-summary-longest-label')).toHaveTextContent('Longest Six');
     expect(screen.getByTestId('cricket-summary-longest')).toHaveTextContent('104m');
+    expect(screen.getByTestId('cricket-wagon-wheel')).toBeInTheDocument();
+    expect(screen.getAllByTestId('cricket-wagon-ray')).toHaveLength(3);
+    expect(screen.getByTestId('cricket-summary-over-1')).toBeInTheDocument();
     expect(runCompletedListener).toHaveBeenCalledTimes(1);
     expect(readStudyBreakProfile().bestScores['world-cricket-league'].score).toBe(26);
     expect(trackLevelUp).toHaveBeenCalledWith(
@@ -758,11 +837,13 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(screen.getByTestId('cricket-summary-overlay')).toBeInTheDocument();
     expect(screen.getByTestId('cricket-summary-heading')).toHaveTextContent('Innings Complete');
     expect(screen.getByTestId('cricket-summary-runs')).toHaveTextContent('34/2');
+    expect(screen.getByTestId('cricket-summary-longest-label')).toHaveTextContent('Longest Shot');
+    expect(screen.getByTestId('cricket-summary-longest')).toHaveTextContent('88m');
     expect(screen.queryByTestId('cricket-next-stage-btn')).not.toBeInTheDocument();
     expect(unlockActionAds).toHaveBeenCalledWith({ trigger: 'world_cricket_innings_over' });
 
     // Open Team & Mode from summary overlay & verify summary pointerDown stops propagation
-    fireEvent.pointerDown(screen.getByTestId('cricket-summary-overlay'), { clientX: 100, clientY: 100 });
+    fireEvent.pointerDown(screen.getByTestId('cricket-summary-backdrop'), { clientX: 100, clientY: 100 });
     fireEvent.click(screen.getByTestId('cricket-summary-setup-btn'));
     expect(screen.getByTestId('cricket-setup-overlay')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('cricket-setup-close-btn'));
@@ -904,13 +985,13 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     await act(async () => {
       vi.advanceTimersByTime(16);
     });
-    expect(screen.getByTestId('cricket-shot-callout')).toHaveTextContent('Straight Drive · 70m · Four · Good');
+    expect(screen.getByTestId('cricket-shot-callout')).toHaveTextContent('FOUR · 70m · Straight Drive · Good');
 
     // Frame 4: bowled wicket callout tone
     await act(async () => {
       vi.advanceTimersByTime(16);
     });
-    expect(screen.getByTestId('cricket-shot-callout')).toHaveTextContent('Bowled · Timber');
+    expect(screen.getByTestId('cricket-shot-callout')).toHaveTextContent('OUT · Bowled · Timber');
 
     getSpy.mockRestore();
     setSpy.mockRestore();
@@ -954,5 +1035,133 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     render(<GameWorldCricketLeaguePage forceWebGL={true} sceneFactory={brokenFactory} />);
     expect(screen.getByTestId('world-cricket-2d-canvas')).toBeInTheDocument();
     expect(screen.getByTestId('world-cricket-stage')).toHaveAttribute('data-renderer', 'canvas2d');
+  });
+
+  it('displays diegetic pitch-length badge on release, SVG swipe trail with smooth fade, pre-aim polish, and tap/Space/Enter skip on ball_result', async () => {
+    mock2DCanvasContext();
+    vi.useFakeTimers();
+
+    const base = engineModule.createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 77 });
+    const flightYorker = {
+      ...base,
+      phase: 'flight',
+      delivery: {
+        ...base.delivery,
+        pitchSpot: { x: 0.08, z: 7.4, length: 'yorker', line: 'off' },
+        flightProgress: 0.65,
+        inSweetSpotWindow: false,
+      },
+      bat: { ...base.bat, hasSwungThisBall: false },
+    };
+
+    const { unmount } = render(<GameWorldCricketLeaguePage initialState={flightYorker} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.getByTestId('cricket-pitch-length-badge')).toHaveTextContent('Yorker');
+
+    const stage = screen.getByTestId('world-cricket-stage');
+    // Drag renders SVG swipe trail, brisk >=24px flick swings immediately, release fades trail out cleanly
+    fireEvent.pointerDown(stage, { clientX: 200, clientY: 220 });
+    fireEvent.pointerMove(stage, { clientX: 224, clientY: 200 });
+    expect(screen.getByTestId('cricket-swipe-trail')).toHaveAttribute('data-fading', 'false');
+    fireEvent.pointerUp(stage, { clientX: 224, clientY: 200 });
+    expect(screen.getByTestId('cricket-swipe-trail')).toHaveAttribute('data-fading', 'true');
+    await act(async () => {
+      vi.advanceTimersByTime(220);
+    });
+    expect(screen.queryByTestId('cricket-swipe-trail')).not.toBeInTheDocument();
+    unmount();
+
+    // Short drag started in runup smoothly pre-aims without misfiring an early swing
+    const swingSpy = vi.spyOn(engineModule, 'triggerBatSwing');
+    const runupState = {
+      ...base,
+      phase: 'runup',
+      bat: { ...base.bat, hasSwungThisBall: false },
+    };
+    const { unmount: unmountRunup } = render(<GameWorldCricketLeaguePage initialState={runupState} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    const runupStage = screen.getByTestId('world-cricket-stage');
+    expect(screen.queryByTestId('cricket-pitch-length-badge')).not.toBeInTheDocument();
+
+    fireEvent.pointerDown(runupStage, { clientX: 200, clientY: 200 });
+    fireEvent.pointerMove(runupStage, { clientX: 180, clientY: 192 });
+    fireEvent.pointerUp(runupStage, { clientX: 180, clientY: 192 });
+    expect(swingSpy).not.toHaveBeenCalled();
+    expect(Number(runupStage.getAttribute('data-aim'))).toBeLessThan(0);
+
+    // Short pre-aim drag started in runup still does not misfire if ball releases into flight before pointerUp
+    const stepSpy = vi.spyOn(engineModule, 'stepCricketSimulation').mockImplementationOnce((curr) => ({
+      state: { ...curr, phase: 'flight' },
+      events: [],
+    }));
+    fireEvent.pointerDown(runupStage, { clientX: 200, clientY: 200 });
+    await act(async () => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(runupStage).toHaveAttribute('data-phase', 'flight');
+    fireEvent.pointerUp(runupStage, { clientX: 215, clientY: 195 });
+    expect(swingSpy).not.toHaveBeenCalled();
+    expect(Number(runupStage.getAttribute('data-aim'))).toBeGreaterThan(0);
+    stepSpy.mockRestore();
+    unmountRunup();
+
+    // Tap / Space / Enter during ball_result (>= 450ms) advances via skipBallResult
+    const skipSpy = vi.spyOn(engineModule, 'skipBallResult').mockImplementation((curr) => ({
+      state: { ...curr, phase: 'runup', phaseTimerSec: 0 },
+      events: [{ type: 'over_complete' }],
+    }));
+
+    const ballResultReady = {
+      ...base,
+      phase: 'ball_result',
+      phaseTimerSec: 0.6,
+      delivery: { ...base.delivery, pitchSpot: { x: 0, z: 4.0, length: 'good', line: 'middle' } },
+    };
+
+    // Case A: Canvas tap skips ball_result
+    const { unmount: unmountTap } = render(<GameWorldCricketLeaguePage initialState={ballResultReady} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.getByTestId('cricket-skip-hint')).toHaveTextContent('Tap to continue');
+    const tapStage = screen.getByTestId('world-cricket-stage');
+    fireEvent.pointerDown(tapStage, { clientX: 200, clientY: 200 });
+    fireEvent.pointerUp(tapStage, { clientX: 202, clientY: 201 });
+    expect(skipSpy).toHaveBeenCalledTimes(1);
+    expect(tapStage).toHaveAttribute('data-phase', 'runup');
+    unmountTap();
+
+    // Case B: Space skips ball_result when >= 450ms, and Enter skips too (even ending stage_won / innings_over)
+    skipSpy.mockReset();
+    skipSpy.mockImplementationOnce((curr) => ({
+      state: { ...curr, phase: 'stage_won', status: 'stage_won', runs: 22, score: 22 },
+      events: [{ type: 'stage_won' }],
+    }));
+    const { unmount: unmountSpace } = render(<GameWorldCricketLeaguePage initialState={ballResultReady} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+    expect(skipSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('cricket-summary-overlay')).toBeInTheDocument();
+    unmountSpace();
+
+    skipSpy.mockReset();
+    skipSpy.mockImplementationOnce((curr) => ({
+      state: { ...curr, phase: 'innings_over', status: 'innings_over', runs: 14, score: 14 },
+      events: [{ type: 'innings_over' }],
+    }));
+    const { unmount: unmountEnter } = render(<GameWorldCricketLeaguePage initialState={ballResultReady} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(skipSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('cricket-summary-overlay')).toBeInTheDocument();
+    unmountEnter();
+
+    // Case C: Too early (< 450ms) does NOT skip ball_result
+    skipSpy.mockReset();
+    const ballResultEarly = { ...ballResultReady, phaseTimerSec: 0.2 };
+    render(<GameWorldCricketLeaguePage initialState={ballResultEarly} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.queryByTestId('cricket-skip-hint')).not.toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByTestId('world-cricket-stage'), { clientX: 200, clientY: 200 });
+    fireEvent.pointerUp(screen.getByTestId('world-cricket-stage'), { clientX: 201, clientY: 200 });
+    expect(skipSpy).not.toHaveBeenCalled();
   });
 });

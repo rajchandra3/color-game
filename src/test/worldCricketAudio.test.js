@@ -6,8 +6,11 @@ import {
   setSoundMuted,
 } from '../services/sound.js';
 import {
+  playCatchClapSound,
   playCricketEventAudio,
   playCrowdCheerSound,
+  playCrowdGaspSound,
+  playOverCompleteSound,
   playPitchBounceSound,
   playStumpShatterSound,
   playWillowHitSound,
@@ -124,6 +127,9 @@ describe('worldCricketAudio', () => {
     expect(playWillowHitSound({ timingGrade: 'perfect' }, null)).toBe(false);
     expect(playStumpShatterSound(null)).toBe(false);
     expect(playCrowdCheerSound({ kind: 'six' }, null)).toBe(false);
+    expect(playCrowdGaspSound(null)).toBe(false);
+    expect(playCatchClapSound(null)).toBe(false);
+    expect(playOverCompleteSound(null)).toBe(false);
     expect(playCricketEventAudio(null, null)).toBe(false);
     expect(playCricketEventAudio({ type: 'unknown' }, null)).toBe(false);
 
@@ -134,8 +140,12 @@ describe('worldCricketAudio', () => {
     expect(playWillowHitSound({ timingGrade: 'perfect', loft: true }, win)).toBe(false);
     expect(playStumpShatterSound(win)).toBe(false);
     expect(playCrowdCheerSound({ kind: 'six' }, win)).toBe(false);
+    expect(playCrowdGaspSound(win)).toBe(false);
+    expect(playCatchClapSound(win)).toBe(false);
+    expect(playOverCompleteSound(win)).toBe(false);
     expect(playCricketEventAudio({ type: 'runs_scored', runs: 1 }, win)).toBe(false);
     expect(playCricketEventAudio({ type: 'bowler_release' }, win)).toBe(false);
+    expect(playCricketEventAudio({ type: 'over_complete', overNumber: 1 }, win)).toBe(false);
     expect(vibrate).not.toHaveBeenCalled();
   });
 
@@ -151,12 +161,17 @@ describe('worldCricketAudio', () => {
 
     // Sweet-spot perfect loft & good ground -> 'confirm' haptic
     resetHapticsForTest();
-    expect(playWillowHitSound({ timingGrade: 'perfect', loft: true }, win)).toBe(true);
+    expect(playWillowHitSound({ timingGrade: 'perfect', loft: true, shotName: 'Helicopter Shot' }, win)).toBe(true);
     expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.confirm);
 
     resetHapticsForTest();
     expect(playWillowHitSound({ timingGrade: 'good', loft: false }, win)).toBe(true);
     expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.confirm);
+
+    // Crowd gasp, fielder catch clap, and over-complete applause
+    expect(playCrowdGaspSound(win)).toBe(true);
+    expect(playCatchClapSound(win)).toBe(true);
+    expect(playOverCompleteSound(win)).toBe(true);
 
     // Edge / mistime & miss -> 'miss' haptic
     resetHapticsForTest();
@@ -199,15 +214,16 @@ describe('worldCricketAudio', () => {
     const eventList = [
       { type: 'bowler_release' },
       { type: 'pitch_bounce', intensity: 0.8 },
-      { type: 'bat_sweet', timingGrade: 'perfect', loft: true },
+      { type: 'bat_sweet', timingGrade: 'perfect', loft: true, shotName: 'Helicopter Shot' },
       { type: 'bat_edge', timingGrade: 'late', loft: false },
       { type: 'bat_miss' },
       { type: 'runs_scored', runs: 1 },
-      { type: 'boundary_4' },
-      { type: 'boundary_6' },
+      { type: 'boundary_4', shotName: 'Cover Drive' },
+      { type: 'boundary_6', shotName: 'Helicopter Shot' },
       { type: 'wicket_bowled' },
       { type: 'wicket_caught' },
       { type: 'wicket_lbw' },
+      { type: 'over_complete', overNumber: 1 },
       { type: 'milestone', milestone: 50 },
       { type: 'stage_won' },
       { type: 'unhandled_event' },
@@ -279,6 +295,9 @@ describe('worldCricketAudio', () => {
     expect(playWillowHitSound({ timingGrade: 'perfect' }, throwWin)).toBe(false);
     expect(playStumpShatterSound(throwWin)).toBe(false);
     expect(playCrowdCheerSound({ kind: 'four' }, throwWin)).toBe(false);
+    expect(playCrowdGaspSound(throwWin)).toBe(false);
+    expect(playCatchClapSound(throwWin)).toBe(false);
+    expect(playOverCompleteSound(throwWin)).toBe(false);
     expect(playCricketEventAudio({ type: 'runs_scored', runs: 1 }, throwWin)).toBe(false);
 
     // 5. Missing ctx for runs_scored & bowler_release + throw in bowler_release noise path

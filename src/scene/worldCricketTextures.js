@@ -989,20 +989,8 @@ export function createSkyDomeTexture(isDark = false) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
 
-  if (isDark) {
-    // Crisp subtle pinpoint night stars in upper sky dome
-    for (let i = 0; i < 240; i += 1) {
-      const sx = rand() * W;
-      const sy = rand() * H * 0.42;
-      const alpha = 0.25 + rand() * 0.65;
-      const r = rand() > 0.85 ? 1.5 : 0.9;
-      ctx.fillStyle = `rgba(235, 244, 255, ${alpha.toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(sx, sy, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else {
-    // Warm sunlit golden-hour cirrus streaks
+  if (!isDark) {
+    // Warm sunlit golden-hour cirrus streaks (night stars are rendered via crisp THREE.Points starfield)
     for (let i = 0; i < 24; i += 1) {
       const cx = rand() * W;
       const cy = H * (0.28 + rand() * 0.18);
@@ -1066,82 +1054,190 @@ export function createFloodlightBeamTexture() {
 }
 
 /**
- * Procedural LED stadium jumbotron scoreboard texture (replaces blank panel above far stand).
+ * Longitudinal alpha fade map for Hawk-Eye shot ribbons (soft faded tail -> crisp bright head).
  */
-export function createJumbotronTexture(isDark = false) {
-  const pair = createCanvas2D(512, 192);
+export function createHawkEyeFadeTexture() {
+  const pair = createCanvas2D(128, 16);
   if (!pair) return null;
   const { canvas, ctx } = pair;
-  const W = canvas.width;
-  const H = canvas.height;
+  const grad = ctx.createLinearGradient(0, 0, canvas.width, 0);
+  grad.addColorStop(0.0, '#2e2e2e');
+  grad.addColorStop(0.28, '#8a8a8a');
+  grad.addColorStop(0.68, '#e6e6e6');
+  grad.addColorStop(1.0, '#ffffff');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  return toTexture(canvas, { srgb: false });
+}
+
+/**
+ * Draws the live or milestone stadium Jumbotron canvas frame.
+ */
+export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null) {
+  const bannerType = jumboState?.bannerType || null;
+  const teamCode = String(jumboState?.teamCode || 'IND').toUpperCase();
+  const oppCode = String(jumboState?.oppCode || 'AUS').toUpperCase();
+  const runs = Number(jumboState?.runs) || 0;
+  const wickets = Number(jumboState?.wickets) || 0;
+  const oversText = String(jumboState?.oversText || '0.0');
+  const scoreLine = `${teamCode} ${runs}/${wickets} · ${oversText} OV`;
 
   // Deep stadium LED screen backing
   const bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, isDark ? '#091526' : '#0f2036');
-  bg.addColorStop(1, isDark ? '#0e2238' : '#16314f');
+  if (bannerType === 'six') {
+    bg.addColorStop(0, '#3a2204');
+    bg.addColorStop(1, '#121a2d');
+  } else if (bannerType === 'four') {
+    bg.addColorStop(0, '#073524');
+    bg.addColorStop(1, '#0e1d30');
+  } else if (bannerType === 'wicket') {
+    bg.addColorStop(0, '#4a0918');
+    bg.addColorStop(1, '#140c1e');
+  } else {
+    bg.addColorStop(0, isDark ? '#091526' : '#0f2036');
+    bg.addColorStop(1, isDark ? '#0e2238' : '#16314f');
+  }
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle LED gold header rule & green heritage strip
-  ctx.fillStyle = '#156038';
-  ctx.fillRect(0, 0, W, 46);
-  ctx.fillStyle = '#d9b14e';
-  ctx.fillRect(0, 46, W, 4);
+  // Top header bar
+  const headerColor = bannerType === 'six'
+    ? '#b45309'
+    : bannerType === 'four'
+      ? '#047857'
+      : bannerType === 'wicket'
+        ? '#be123c'
+        : '#156038';
+  ctx.fillStyle = headerColor;
+  ctx.fillRect(0, 0, W, 44);
+  ctx.fillStyle = bannerType === 'wicket' ? '#fb7185' : '#d9b14e';
+  ctx.fillRect(0, 44, W, 4);
 
-  // Header title & live indicator dot
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#f6f2e8';
-  ctx.font = '600 22px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText('WORLD CRICKET LEAGUE', 22, 24);
+  ctx.font = '600 21px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('WORLD CRICKET LEAGUE', 22, 23);
 
-  // Live dot + label
-  ctx.fillStyle = '#22c55e';
+  // Live indicator dot + label
+  ctx.fillStyle = bannerType === 'wicket' ? '#fda4af' : '#22c55e';
   ctx.beginPath();
-  ctx.arc(W - 86, 24, 6, 0, Math.PI * 2);
+  ctx.arc(W - 86, 23, 6, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#dcfce7';
-  ctx.font = '600 18px "IBM Plex Mono", monospace';
-  ctx.fillText('LIVE', W - 72, 24);
+  ctx.font = '600 17px "IBM Plex Mono", monospace';
+  ctx.fillText('LIVE', W - 72, 23);
 
-  // Scoreboard graphic cards (left broadcast crest, center pitch readout, right speed/turf strip)
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
-  ctx.fillRect(20, 66, 168, 72);
-  ctx.fillRect(200, 66, 136, 72);
-  ctx.fillRect(348, 66, 144, 72);
+  if (bannerType === 'six' || bannerType === 'four' || bannerType === 'wicket') {
+    const dist = Math.round(Number(jumboState?.distanceM) || 0);
+    const dismissal = String(jumboState?.dismissalLabel || 'BOWLED').toUpperCase();
+    const headline = bannerType === 'six'
+      ? (dist > 0 ? `SIX · ${dist}M` : 'MAXIMUM SIX')
+      : bannerType === 'four'
+        ? (dist > 0 ? `FOUR · ${dist}M` : 'FOUR')
+        : `OUT · ${dismissal}`;
+    const subline = bannerType === 'six'
+      ? String(jumboState?.shotName || 'MAXIMUM').toUpperCase()
+      : bannerType === 'four'
+        ? String(jumboState?.shotName || 'BOUNDARY').toUpperCase()
+        : 'WICKET FALLS';
 
-  ctx.fillStyle = '#f3d27a';
-  ctx.font = '600 16px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText('CHAMPIONSHIP', 32, 92);
-  ctx.fillStyle = '#e2edf8';
-  ctx.font = '500 20px "IBM Plex Mono", monospace';
-  ctx.fillText('WCL STADIUM', 32, 120);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = bannerType === 'six'
+      ? '#fde68a'
+      : bannerType === 'four'
+        ? '#6ee7b7'
+        : '#fecdd3';
+    ctx.font = '600 44px "IBM Plex Mono", monospace';
+    ctx.fillText(headline, W * 0.5, 96, W - 40);
 
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#93c5fd';
-  ctx.font = '500 15px "IBM Plex Mono", monospace';
-  ctx.fillText('TURF PITCH', 268, 90);
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = '600 24px "IBM Plex Mono", monospace';
-  ctx.fillText('20.12 M', 268, 120);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '500 18px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText(subline, W * 0.5, 134, W - 40);
+  } else if (jumboState?.hasLiveScore) {
+    // Live match scoreboard cards
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.fillRect(18, 62, 224, 78);
+    ctx.fillRect(252, 62, 122, 78);
+    ctx.fillRect(384, 62, 110, 78);
 
-  ctx.fillStyle = '#86efac';
-  ctx.font = '500 15px "IBM Plex Mono", monospace';
-  ctx.fillText(isDark ? 'NIGHT T20' : 'TEST MATCH', 420, 90);
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = '600 22px "IBM Plex Mono", monospace';
-  ctx.fillText(isDark ? 'FLOODLIT' : 'GOLDEN HR', 420, 120);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f3d27a';
+    ctx.font = '600 15px "IBM Plex Mono", monospace';
+    ctx.fillText(`${teamCode} VS ${oppCode}`, 30, 84);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '600 28px "IBM Plex Mono", monospace';
+    ctx.fillText(`${teamCode} ${runs}/${wickets}`, 30, 116, 204);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#93c5fd';
+    ctx.font = '500 14px "IBM Plex Mono", monospace';
+    ctx.fillText('OVERS', 313, 84);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '600 24px "IBM Plex Mono", monospace';
+    ctx.fillText(`${oversText} OV`, 313, 116);
+
+    const hasTarget = Number.isFinite(Number(jumboState.targetRuns)) && Number(jumboState.targetRuns) > 0;
+    ctx.fillStyle = '#86efac';
+    ctx.font = '500 14px "IBM Plex Mono", monospace';
+    ctx.fillText(hasTarget ? 'TARGET' : (isDark ? 'NIGHT' : 'TEST'), 439, 84);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '600 22px "IBM Plex Mono", monospace';
+    ctx.fillText(hasTarget ? String(jumboState.targetRuns) : (isDark ? 'T20' : 'DAY'), 439, 116);
+  } else {
+    // Default stadium preview state before live match sync
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+    ctx.fillRect(20, 66, 168, 72);
+    ctx.fillRect(200, 66, 136, 72);
+    ctx.fillRect(348, 66, 144, 72);
+
+    ctx.fillStyle = '#f3d27a';
+    ctx.font = '600 16px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText('CHAMPIONSHIP', 32, 92);
+    ctx.fillStyle = '#e2edf8';
+    ctx.font = '500 20px "IBM Plex Mono", monospace';
+    ctx.fillText('WCL STADIUM', 32, 120);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#93c5fd';
+    ctx.font = '500 15px "IBM Plex Mono", monospace';
+    ctx.fillText('TURF PITCH', 268, 90);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '600 24px "IBM Plex Mono", monospace';
+    ctx.fillText('20.12 M', 268, 120);
+
+    ctx.fillStyle = '#86efac';
+    ctx.font = '500 15px "IBM Plex Mono", monospace';
+    ctx.fillText(isDark ? 'NIGHT T20' : 'TEST MATCH', 420, 90);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '600 22px "IBM Plex Mono", monospace';
+    ctx.fillText(isDark ? 'FLOODLIT' : 'GOLDEN HR', 420, 120);
+  }
 
   // Bottom LED broadcast ticker bar
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
   ctx.fillRect(0, H - 36, W, 36);
-  ctx.fillStyle = '#d9b14e';
+  ctx.fillStyle = bannerType === 'wicket' ? '#fb7185' : '#d9b14e';
   ctx.fillRect(0, H - 36, W, 2);
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#cbd5e1';
+  ctx.fillStyle = '#e2e8f0';
   ctx.font = '500 15px "IBM Plex Mono", monospace';
-  ctx.fillText('GAMING HUB  ·  HAWK-EYE TRACKING  ·  ZING LED WICKETS', W * 0.5, H - 17);
+  ctx.fillText(
+    jumboState?.hasLiveScore ? scoreLine : 'GAMING HUB  ·  HAWK-EYE TRACKING  ·  ZING LED WICKETS',
+    W * 0.5,
+    H - 17,
+    W - 32
+  );
+}
 
+/**
+ * Procedural LED stadium jumbotron scoreboard texture (replaces blank panel above far stand).
+ */
+export function createJumbotronTexture(isDark = false, jumboState = null) {
+  const pair = createCanvas2D(512, 192);
+  if (!pair) return null;
+  const { canvas, ctx } = pair;
+  drawJumbotronCanvas(ctx, canvas.width, canvas.height, isDark, jumboState);
   return toTexture(canvas, { srgb: true, anisotropy: 4 });
 }
 
@@ -1198,23 +1294,23 @@ export function createBatterJerseyTexture(primaryHex = 0x1b5fd1, accentHex = 0xf
   ctx.textBaseline = 'middle';
 
   // Subtle heritage player surname/league line above number
-  ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
-  ctx.font = '600 28px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText('WCL PRO', backX, H * 0.26);
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.94)';
+  ctx.font = '600 26px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('WCL PRO', backX, H * 0.27);
 
-  // Crisp broadcast jersey number ('10') with subtle accent outline
-  ctx.font = '600 168px "IBM Plex Mono", monospace';
+  // Crisp broadcast jersey number ('10') with subtle accent outline centered cleanly on camera-facing back
+  ctx.font = '600 156px "IBM Plex Mono", monospace';
   ctx.lineWidth = 8;
   ctx.strokeStyle = 'rgba(12, 18, 28, 0.35)';
   if (typeof ctx.strokeText === 'function') {
-    ctx.strokeText(String(numberStr), backX, H * 0.56);
+    ctx.strokeText(String(numberStr), backX, H * 0.54);
   }
   ctx.fillStyle = '#f8fafc';
-  ctx.fillText(String(numberStr), backX, H * 0.56);
+  ctx.fillText(String(numberStr), backX, H * 0.54);
 
   // Subtle accent bar below number
   ctx.fillStyle = accentCss;
-  ctx.fillRect(backX - 58, H * 0.76, 116, 8);
+  ctx.fillRect(backX - 54, H * 0.74, 108, 8);
 
   return toTexture(canvas, { srgb: true, anisotropy: 4 });
 }

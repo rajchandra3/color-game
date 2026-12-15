@@ -193,7 +193,7 @@ export function playPitchBounceSound(
  * - Miss ('miss'): subtle bat swing whoosh
  */
 export function playWillowHitSound(
-  { timingGrade = 'good', loft = false } = {},
+  { timingGrade = 'good', loft = false, shotName = '' } = {},
   win = typeof window !== 'undefined' ? window : null
 ) {
   if (isSoundMuted(win)) return false;
@@ -203,6 +203,7 @@ export function playWillowHitSound(
   const isSweet = timingGrade === 'perfect' || timingGrade === 'good';
   const isPerfect = timingGrade === 'perfect';
   const isMiss = timingGrade === 'miss';
+  const isHelicopter = shotName === 'Helicopter Shot';
 
   try {
     wakeContext(ctx);
@@ -224,12 +225,32 @@ export function playWillowHitSound(
         type: 'sine',
         gain: 0.025,
       });
+      // Subtle stadium crowd gasp ("oooh") on play-and-miss
+      scheduleFilteredNoise(ctx, {
+        kind: 'pink',
+        filterType: 'bandpass',
+        freq: 620,
+        endFreq: 360,
+        q: 2.3,
+        duration: 0.36,
+        attack: 0.05,
+        peakGain: 0.055,
+        delay: 0.05,
+      });
+      scheduleTone(ctx, {
+        freq: 330,
+        endFreq: 230,
+        duration: 0.28,
+        type: 'sine',
+        gain: 0.018,
+        delay: 0.06,
+      });
       triggerHaptic('miss', win);
       return true;
     }
 
     if (isSweet) {
-      const loftBoost = loft ? 1.12 : 1.0;
+      const loftBoost = loft || isHelicopter ? 1.12 : 1.0;
       const bodyGain = (isPerfect ? 0.13 : 0.095) * loftBoost;
       // Deep willow core resonance
       scheduleTone(ctx, {
@@ -240,6 +261,17 @@ export function playWillowHitSound(
         gain: bodyGain,
         attack: 0.003,
       });
+      // Extra deep lofted willow chest resonance (amplified for Helicopter Shot)
+      if (loft || isHelicopter) {
+        scheduleTone(ctx, {
+          freq: isHelicopter ? 190 : 172,
+          endFreq: 68,
+          duration: isHelicopter ? 0.16 : 0.135,
+          type: 'sine',
+          gain: isHelicopter ? 0.11 : 0.08,
+          attack: 0.003,
+        });
+      }
       // Warm wooden harmonic ring
       scheduleTone(ctx, {
         freq: isPerfect ? 640 : 540,
@@ -269,6 +301,20 @@ export function playWillowHitSound(
         attack: 0.002,
         peakGain: isPerfect ? 0.095 : 0.065,
       });
+      if (isHelicopter) {
+        // Signature Helicopter wrist-whip whoosh + crack
+        scheduleFilteredNoise(ctx, {
+          kind: 'white',
+          filterType: 'bandpass',
+          freq: 2350,
+          endFreq: 980,
+          q: 1.9,
+          duration: 0.065,
+          attack: 0.004,
+          peakGain: 0.07,
+          delay: 0.01,
+        });
+      }
       triggerHaptic('confirm', win);
       return true;
     }
@@ -337,7 +383,7 @@ export function playStumpShatterSound(win = typeof window !== 'undefined' ? wind
  * Bandpass-filtered pink-noise stadium crowd swell + musical accent for 4s, 6s, wickets & milestones.
  */
 export function playCrowdCheerSound(
-  { kind = 'four' } = {},
+  { kind = 'four', shotName = '' } = {},
   win = typeof window !== 'undefined' ? window : null
 ) {
   if (isSoundMuted(win)) return false;
@@ -347,6 +393,7 @@ export function playCrowdCheerSound(
   try {
     wakeContext(ctx);
     if (kind === 'six') {
+      const isHelicopter = shotName === 'Helicopter Shot';
       scheduleFilteredNoise(ctx, {
         kind: 'pink',
         filterType: 'bandpass',
@@ -367,6 +414,15 @@ export function playCrowdCheerSound(
         attack: 0.22,
         peakGain: 0.08,
         delay: 0.12,
+      });
+      // Deep lofted willow echo resonance + celebratory boom
+      scheduleTone(ctx, {
+        freq: isHelicopter ? 185 : 160,
+        endFreq: 64,
+        duration: 0.18,
+        type: 'sine',
+        gain: isHelicopter ? 0.1 : 0.075,
+        delay: 0,
       });
       // Triumphant 3-note stadium horn lift
       scheduleTone(ctx, { freq: 523.25, duration: 0.12, type: 'triangle', gain: 0.065, delay: 0.04 });
@@ -467,6 +523,110 @@ function playBowlerReleaseSound(win) {
 }
 
 /**
+ * Subtle stadium crowd gasp ("oooh") for close LBW appeals and near-misses.
+ */
+export function playCrowdGaspSound(win = typeof window !== 'undefined' ? window : null) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+  try {
+    wakeContext(ctx);
+    scheduleFilteredNoise(ctx, {
+      kind: 'pink',
+      filterType: 'bandpass',
+      freq: 640,
+      endFreq: 350,
+      q: 2.4,
+      duration: 0.42,
+      attack: 0.05,
+      peakGain: 0.07,
+    });
+    scheduleTone(ctx, {
+      freq: 345,
+      endFreq: 235,
+      duration: 0.3,
+      type: 'sine',
+      gain: 0.022,
+      delay: 0.02,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Sharp leather-in-palms fielder catch clap transient.
+ */
+export function playCatchClapSound(win = typeof window !== 'undefined' ? window : null) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+  try {
+    wakeContext(ctx);
+    scheduleTone(ctx, {
+      freq: 220,
+      endFreq: 88,
+      duration: 0.042,
+      type: 'triangle',
+      gain: 0.085,
+      attack: 0.002,
+    });
+    scheduleFilteredNoise(ctx, {
+      kind: 'white',
+      filterType: 'bandpass',
+      freq: 1580,
+      endFreq: 760,
+      q: 1.7,
+      duration: 0.038,
+      attack: 0.002,
+      peakGain: 0.11,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Warm stadium applause swell when a 6-ball over concludes.
+ */
+export function playOverCompleteSound(win = typeof window !== 'undefined' ? window : null) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+  try {
+    wakeContext(ctx);
+    scheduleFilteredNoise(ctx, {
+      kind: 'pink',
+      filterType: 'bandpass',
+      freq: 920,
+      endFreq: 1320,
+      q: 0.9,
+      duration: 0.92,
+      attack: 0.14,
+      peakGain: 0.085,
+    });
+    scheduleFilteredNoise(ctx, {
+      kind: 'white',
+      filterType: 'bandpass',
+      freq: 1850,
+      endFreq: 1220,
+      q: 1.2,
+      duration: 0.68,
+      attack: 0.1,
+      peakGain: 0.04,
+      delay: 0.08,
+    });
+    scheduleTone(ctx, { freq: 440, duration: 0.12, type: 'sine', gain: 0.035, delay: 0.05 });
+    scheduleTone(ctx, { freq: 554.37, duration: 0.18, type: 'sine', gain: 0.04, delay: 0.15 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Dispatches any simulation event (or array of events) from stepCricketSimulation to physical foley audio.
  */
 export function playCricketEventAudio(event, win = typeof window !== 'undefined' ? window : null) {
@@ -487,25 +647,40 @@ export function playCricketEventAudio(event, win = typeof window !== 'undefined'
     case 'pitch_bounce':
       return playPitchBounceSound(event.intensity, win);
     case 'bat_sweet':
-      return playWillowHitSound({ timingGrade: event.timingGrade || 'perfect', loft: Boolean(event.loft) }, win);
+      return playWillowHitSound(
+        { timingGrade: event.timingGrade || 'perfect', loft: Boolean(event.loft), shotName: event.shotName || '' },
+        win
+      );
     case 'bat_edge':
-      return playWillowHitSound({ timingGrade: 'edge', loft: Boolean(event.loft) }, win);
+      return playWillowHitSound(
+        { timingGrade: 'edge', loft: Boolean(event.loft), shotName: event.shotName || '' },
+        win
+      );
     case 'bat_miss':
       return playWillowHitSound({ timingGrade: 'miss' }, win);
     case 'runs_scored':
       return playSingleRunTap(win);
     case 'boundary_4':
-      return playCrowdCheerSound({ kind: 'four' }, win);
+      return playCrowdCheerSound({ kind: 'four', shotName: event.shotName || '' }, win);
     case 'boundary_6':
-      return playCrowdCheerSound({ kind: 'six' }, win);
+      return playCrowdCheerSound({ kind: 'six', shotName: event.shotName || '' }, win);
     case 'wicket_bowled': {
       const timber = playStumpShatterSound(win);
       playCrowdCheerSound({ kind: 'wicket' }, win);
       return timber;
     }
-    case 'wicket_caught':
-    case 'wicket_lbw':
-      return playCrowdCheerSound({ kind: 'wicket' }, win);
+    case 'wicket_caught': {
+      const clap = playCatchClapSound(win);
+      playCrowdCheerSound({ kind: 'wicket' }, win);
+      return clap;
+    }
+    case 'wicket_lbw': {
+      const gasp = playCrowdGaspSound(win);
+      playCrowdCheerSound({ kind: 'wicket' }, win);
+      return gasp;
+    }
+    case 'over_complete':
+      return playOverCompleteSound(win);
     case 'milestone':
     case 'stage_won':
       return playCrowdCheerSound({ kind: 'milestone' }, win);

@@ -3,7 +3,7 @@ export const BATTER_STUMPS_Z = 10.06;
 export const BOWLER_STUMPS_Z = -10.06;
 export const BATTER_CREASE_Z = 8.84;
 export const BOWLER_CREASE_Z = -8.84;
-export const BAT_CONTACT_Z = 8.75;
+export const BAT_CONTACT_Z = 8.4;
 export const BOWLER_RELEASE_Z = -9.1;
 export const BOWLER_RELEASE_Y = 2.08;
 export const BOWLER_RUNUP_START_Z = -16.2;
@@ -16,15 +16,18 @@ export const GRAVITY_MPS2 = 9.81;
 
 export const READY_BEAT_SEC = 0.55;
 export const RUNUP_DURATION_SEC = 0.85;
-export const WICKET_DRAMATIC_BEAT_SEC = 0.55;
+export const WICKET_DRAMATIC_BEAT_SEC = 1.15;
 export const BALL_RESULT_DURATION_SEC = 1.4;
 export const BAT_SWING_DURATION_SEC = 0.34;
 export const MAX_BALL_IN_PLAY_SEC = 4.2;
 
-const FLIGHT_PLAYABILITY_SCALE = 0.55;
+const FLIGHT_PLAYABILITY_SCALE = 0.5;
 const AIR_DRAG_COEFF = 0.14;
-const GRASS_ROLL_DRAG = 0.52;
+const GRASS_ROLL_DRAG = 0.36;
 const FIELDER_SPRINT_MPS = 7.2;
+const LATE_GOOD_GRACE_SEC = 0.145;
+const SWEET_SPOT_WINDOW_SEC = 0.065;
+const SKIP_BALL_RESULT_MIN_SEC = 0.4;
 
 export const WCL_MILESTONES = Object.freeze([25, 50, 100, 150, 200]);
 
@@ -286,9 +289,9 @@ const FIELD_PRESETS = Object.freeze({
 });
 
 const LENGTH_Z_RANGES = Object.freeze({
-  yorker: Object.freeze([7.45, 8.35]),
-  full: Object.freeze([4.8, 6.9]),
-  good: Object.freeze([1.8, 4.4]),
+  yorker: Object.freeze([6.8, 7.45]),
+  full: Object.freeze([4.6, 6.45]),
+  good: Object.freeze([1.8, 4.3]),
   short: Object.freeze([-1.4, 1.35]),
 });
 
@@ -548,6 +551,34 @@ export function classifyCricketShot({
   return 'Flick';
 }
 
+export function getShotStyle(shotName = '') {
+  switch (shotName) {
+    case 'Helicopter Shot':
+      return 'helicopter';
+    case 'Pull Shot':
+    case 'Hook Shot':
+      return 'pull';
+    case 'Square Cut':
+    case 'Late Cut':
+      return 'cut';
+    case 'Lofted Straight Drive':
+    case 'Inside-Out Loft':
+    case 'Slog Sweep':
+      return 'loft';
+    case 'Flick':
+      return 'flick';
+    case 'Defensive Push':
+    case 'Play and Miss':
+    case 'Edged':
+      return 'defend';
+    case 'Cover Drive':
+    case 'Straight Drive':
+    case 'On Drive':
+    default:
+      return 'drive';
+  }
+}
+
 function chooseBowlerStyle(state, rngCtx, customRng) {
   if (state.mode === 'league' && state.leagueStage) {
     const overIdx = Math.floor(state.ballsBowled / 6);
@@ -633,7 +664,10 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
 
   const vyAtBounce = vy1 - GRAVITY_MPS2 * bounceTimeSec;
   const vxAtBounce = vx1 + axSwing * bounceTimeSec;
-  const vz2 = vz1 * 0.86;
+  const rawVz2 = vz1 * (length === 'yorker' ? 0.66 : 0.84);
+  const vz2 = length === 'yorker'
+    ? Math.min(rawVz2, Math.max(6.5, (BAT_CONTACT_Z - pitchZ) / 0.115))
+    : rawVz2;
   const lengthBounceFactor = length === 'yorker' ? 0.55 : length === 'short' ? 1.18 : 1.0;
   const vy2 = clamp(
     Math.abs(vyAtBounce) * style.restitution * style.bounceLift * lengthBounceFactor,
@@ -671,6 +705,10 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
     postBounceVel: { x: vx2, y: vy2, z: vz2 },
     axSwing,
     flightElapsedSec: 0,
+    flightProgress: 0,
+    inSweetSpotWindow: false,
+    lbwPending: false,
+    stumpImpact: null,
     bounceTimeSec,
     optimalContactTimeSec,
     hasBounced: false,
@@ -710,6 +748,7 @@ function createFreshBatState(aimDirectionDeg = 0, loft = false) {
     swingElapsedSec: 0,
     swingDirectionDeg: clamp(Number(aimDirectionDeg) || 0, -75, 75),
     swingLoft: Boolean(loft),
+    shotStyle: loft ? 'loft' : 'drive',
     timingGrade: null,
     timingDeltaMs: null,
     pendingContact: false,
@@ -763,6 +802,8 @@ export function createCricketMatchState({
     sixes: 0,
     fours: 0,
     highestShotM: 0,
+    longestSixM: 0,
+    shotHistory: [],
     strikeRate: 0,
     milestonesReached: [],
     endlessTier: 1,
@@ -904,6 +945,12 @@ export function triggerBatSwing(state, { directionDeg, loft, timestamp } = {}) {
 
   const deltaMs = (state.delivery.flightElapsedSec - state.delivery.optimalContactTimeSec) * 1000;
   const evaluation = getTimingEvaluation(deltaMs);
+  const predictedShotName = classifyCricketShot({
+    directionDeg: nextDir,
+    loft: nextLoft,
+    pitchLength: state.delivery?.pitchSpot?.length || 'good',
+    timingGrade: evaluation.grade,
+  });
 
   return {
     ...state,
@@ -919,6 +966,7 @@ export function triggerBatSwing(state, { directionDeg, loft, timestamp } = {}) {
       swingElapsedSec: 0,
       swingDirectionDeg: nextDir,
       swingLoft: nextLoft,
+      shotStyle: getShotStyle(predictedShotName),
       timingGrade: evaluation.grade,
       timingDeltaMs: evaluation.deltaMs,
       pendingContact: evaluation.grade !== 'miss',
@@ -926,6 +974,18 @@ export function triggerBatSwing(state, { directionDeg, loft, timestamp } = {}) {
       lastSwingTimestamp: Number.isFinite(Number(timestamp)) ? Number(timestamp) : null,
     },
   };
+}
+
+export function skipBallResult(state, rng) {
+  if (!state || state.phase !== 'ball_result' || (state.phaseTimerSec || 0) < SKIP_BALL_RESULT_MIN_SEC) {
+    return { state, events: [] };
+  }
+  const events = [];
+  const resolved = checkPostBallMatchResolution(state, events);
+  if (resolved) {
+    return { state: resolved, events };
+  }
+  return { state: prepareNextDelivery(state, rng), events };
 }
 
 function createShatteredStumps(ball) {
@@ -1017,16 +1077,45 @@ function stepBatAnimation(bat, dt) {
   };
 }
 
-function computeShotLaunch(delivery, bat, rngCtx, customRng) {
+function computeShotLaunch(delivery, bat, fielders, rngCtx, customRng) {
   const evalObj = getTimingEvaluation(bat.timingDeltaMs);
   const length = delivery.pitchSpot.length;
+  const line = delivery.pitchSpot.line || 'middle';
   const loft = bat.swingLoft;
   let dirDeg = bat.swingDirectionDeg;
 
-  const isEdge = (evalObj.grade === 'early' || evalObj.grade === 'late')
+  const isLineMatched = (line === 'off' && dirDeg >= -12) || (line === 'leg' && dirDeg <= 12);
+  const isHardCrossLine = (line === 'off' && dirDeg < -28) || (line === 'leg' && dirDeg > 28);
+
+  const nearDeepFielder = Array.isArray(fielders) && fielders.some((f) => {
+    if (Math.hypot(f.homeX, f.homeZ) < 42) return false;
+    const fAngleDeg = (Math.atan2(f.homeX, BAT_CONTACT_Z - f.homeZ) * 180) / Math.PI;
+    return Math.abs(dirDeg - fAngleDeg) <= 14;
+  });
+
+  let isEdge = (evalObj.grade === 'early' || evalObj.grade === 'late')
     && !loft
-    && dirDeg > 16
-    && !(evalObj.grade === 'late' && dirDeg >= 52);
+    && (
+      (dirDeg > 16 && !(evalObj.grade === 'late' && dirDeg >= 52))
+      || isHardCrossLine
+    );
+
+  // Hard cross-line ground swings on 'good' timing carry real outside/leading-edge risk
+  if (!isEdge && !loft && evalObj.grade === 'good' && isHardCrossLine) {
+    const edgeThreshold = (length === 'yorker' || length === 'short') ? 0.34 : 0.22;
+    if (drawRand(rngCtx, customRng) < edgeThreshold) {
+      isEdge = true;
+    }
+  }
+
+  // Hard cross-line mistimed lofts risk top-edging
+  const isHighCatchRisk = Boolean(
+    loft
+    && (
+      (evalObj.grade === 'good' && (nearDeepFielder || (isHardCrossLine && (length === 'yorker' || length === 'short'))))
+      || (isHardCrossLine && (evalObj.grade === 'early' || evalObj.grade === 'late'))
+    )
+  );
 
   const effectiveTimingGrade = isEdge ? 'edge' : evalObj.grade;
   const shotName = classifyCricketShot({
@@ -1038,12 +1127,19 @@ function computeShotLaunch(delivery, bat, rngCtx, customRng) {
 
   // Length + shot synergy bonus
   let synergy = 1.0;
-  if (length === 'full' && !loft && Math.abs(dirDeg) <= 45) synergy = 1.07;
+  if (length === 'full' && !loft && Math.abs(dirDeg) <= 45) synergy *= 1.07;
   if (length === 'short' && (shotName === 'Pull Shot' || shotName === 'Hook Shot' || shotName === 'Square Cut')) {
-    synergy = 1.08;
+    synergy *= 1.08;
   }
-  if (length === 'yorker' && shotName === 'Helicopter Shot') synergy = 1.1;
-  if (length === 'yorker' && loft && shotName !== 'Helicopter Shot') synergy = 0.84;
+  if (length === 'yorker' && shotName === 'Helicopter Shot') synergy *= 1.1;
+  if (length === 'yorker' && loft && shotName !== 'Helicopter Shot') synergy *= 0.84;
+
+  // Line-matching synergy (+7% sweet-spot power) vs cross-line penalty
+  if (isLineMatched && (evalObj.grade === 'perfect' || evalObj.grade === 'good')) {
+    synergy *= 1.07;
+  } else if (isHardCrossLine) {
+    synergy *= evalObj.grade === 'perfect' ? 0.94 : 0.88;
+  }
 
   const paceTransfer = clamp((delivery.speedKmh - 80) / 72, 0, 1) * 10;
   let exitSpeedKmh;
@@ -1058,25 +1154,30 @@ function computeShotLaunch(delivery, bat, rngCtx, customRng) {
     dirDeg = clamp(dirDeg + randRange(26, 48, rngCtx, customRng), 32, 118);
   } else if (loft) {
     if (evalObj.grade === 'perfect') {
-      exitSpeedKmh = (randRange(122, 140, rngCtx, customRng) + paceTransfer * 0.6) * synergy;
+      exitSpeedKmh = (randRange(120, 138, rngCtx, customRng) + paceTransfer * 0.55) * synergy;
       launchAngleDeg = randRange(27, 36, rngCtx, customRng);
     } else if (evalObj.grade === 'good') {
-      exitSpeedKmh = (randRange(96, 116, rngCtx, customRng) + paceTransfer * 0.4) * synergy;
-      launchAngleDeg = randRange(30, 42, rngCtx, customRng);
+      if (isHighCatchRisk) {
+        exitSpeedKmh = (randRange(92, 106, rngCtx, customRng) + paceTransfer * 0.25) * clamp(synergy, 0.84, 1.04);
+        launchAngleDeg = randRange(37, 46, rngCtx, customRng);
+      } else {
+        exitSpeedKmh = (randRange(94, 114, rngCtx, customRng) + paceTransfer * 0.35) * synergy;
+        launchAngleDeg = randRange(31, 41, rngCtx, customRng) + (isHardCrossLine ? 5 : 0);
+      }
     } else {
-      // Mistimed loft → high skier with catch risk
-      exitSpeedKmh = randRange(58, 78, rngCtx, customRng);
-      launchAngleDeg = randRange(48, 60, rngCtx, customRng);
+      // Mistimed loft → steeper skier with high catch risk
+      exitSpeedKmh = randRange(56, 76, rngCtx, customRng);
+      launchAngleDeg = randRange(50, 64, rngCtx, customRng);
     }
   } else if (evalObj.grade === 'perfect') {
-    exitSpeedKmh = (randRange(112, 130, rngCtx, customRng) + paceTransfer * 0.5) * synergy;
-    launchAngleDeg = randRange(4, 9.5, rngCtx, customRng);
+    exitSpeedKmh = (randRange(114, 132, rngCtx, customRng) + paceTransfer * 0.5) * synergy;
+    launchAngleDeg = randRange(3.5, 8.5, rngCtx, customRng);
   } else if (evalObj.grade === 'good') {
-    exitSpeedKmh = (randRange(82, 104, rngCtx, customRng) + paceTransfer * 0.3) * synergy;
-    launchAngleDeg = randRange(5.5, 12.5, rngCtx, customRng);
+    exitSpeedKmh = (randRange(95, 115, rngCtx, customRng) + paceTransfer * 0.35) * synergy;
+    launchAngleDeg = randRange(4.5, 10.5, rngCtx, customRng);
   } else {
-    exitSpeedKmh = randRange(52, 72, rngCtx, customRng);
-    launchAngleDeg = randRange(8, 17, rngCtx, customRng);
+    exitSpeedKmh = randRange(52, 74, rngCtx, customRng);
+    launchAngleDeg = randRange(7, 16, rngCtx, customRng);
   }
 
   const exitSpeedMps = exitSpeedKmh / 3.6;
@@ -1086,7 +1187,12 @@ function computeShotLaunch(delivery, bat, rngCtx, customRng) {
 
   return {
     shotName,
+    shotStyle: getShotStyle(shotName),
+    loft,
     isEdge,
+    isHighCatchRisk,
+    lineMatched: isLineMatched,
+    crossLine: isHardCrossLine,
     timingGrade: evalObj.grade,
     timingDeltaMs: evalObj.deltaMs,
     exitSpeedKmh: Math.round(exitSpeedKmh),
@@ -1116,7 +1222,11 @@ function finalizeBallOutcome(state, outcome, events) {
   const nextSixes = state.sixes + (outcome.isSix ? 1 : 0);
   const nextStreak = (outcome.isBoundary4 || outcome.isSix) ? state.streakBoundaries + 1 : 0;
   const nextBestStreak = Math.max(state.bestBoundaryStreak, nextStreak);
-  const nextHighestShotM = Math.max(state.highestShotM, Math.round(outcome.distanceM || 0));
+  const roundedDistM = Math.round(outcome.distanceM || 0);
+  const nextHighestShotM = Math.max(state.highestShotM, roundedDistM);
+  const nextLongestSixM = outcome.isSix
+    ? Math.max(state.longestSixM || 0, roundedDistM)
+    : (state.longestSixM || 0);
   const nextScore = state.carryScore + nextRuns;
 
   const token = outcome.isWicket
@@ -1162,13 +1272,29 @@ function finalizeBallOutcome(state, outcome, events) {
     });
   }
 
+  if (
+    nextBallsBowled > 0
+    && nextBallsBowled % 6 === 0
+    && nextWickets < state.maxWickets
+    && (state.targetRuns === null || nextRuns < state.targetRuns)
+  ) {
+    events.push({
+      type: 'over_complete',
+      overNumber: nextBallsBowled / 6,
+      runs: nextRuns,
+      wickets: nextWickets,
+    });
+  }
+
+  const dirDeg = Math.round(outcome.shotDirDeg || 0);
   const lastShot = {
     shotName: outcome.shotName,
     timingGrade: outcome.timingGrade,
     timingDeltaMs: outcome.timingDeltaMs,
     exitSpeedKmh: outcome.exitSpeedKmh || 0,
     launchAngleDeg: outcome.launchAngleDeg || 0,
-    distanceM: Math.round(outcome.distanceM || 0),
+    dirDeg,
+    distanceM: roundedDistM,
     runs: runsScored,
     isBoundary4: Boolean(outcome.isBoundary4),
     isSix: Boolean(outcome.isSix),
@@ -1177,6 +1303,19 @@ function finalizeBallOutcome(state, outcome, events) {
     caughtBy: outcome.caughtBy || null,
     token,
   };
+
+  const nextShotHistory = [
+    ...(state.shotHistory || []),
+    {
+      dirDeg,
+      distanceM: roundedDistM,
+      runs: runsScored,
+      isSix: Boolean(outcome.isSix),
+      isBoundary4: Boolean(outcome.isBoundary4),
+      isWicket: Boolean(outcome.isWicket),
+      shotName: outcome.shotName,
+    },
+  ];
 
   return {
     ...state,
@@ -1196,6 +1335,8 @@ function finalizeBallOutcome(state, outcome, events) {
     sixes: nextSixes,
     fours: nextFours,
     highestShotM: nextHighestShotM,
+    longestSixM: nextLongestSixM,
+    shotHistory: nextShotHistory,
     strikeRate: computeStrikeRate(nextRuns, nextBallsBowled),
     milestonesReached: nextMilestones,
     lastShot,
@@ -1296,10 +1437,11 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
 
   const events = [];
   const rngCtx = { seed: state.rngState >>> 0 };
+  const debrisDt = state.phase === 'bowled' ? dt * 0.55 : dt;
   let cur = {
     ...state,
     bat: stepBatAnimation(state.bat, dt),
-    stumpDebris: stepStumpDebris(state.stumpDebris, dt),
+    stumpDebris: stepStumpDebris(state.stumpDebris, debrisDt),
   };
 
   if (cur.bat.missEventPending) {
@@ -1464,17 +1606,51 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
       rotation,
       radialDistM: Math.hypot(x, z),
     };
+    const flightProgress = round2(
+      clamp(nextElapsed / Math.max(0.05, d.optimalContactTimeSec), 0, 1)
+    );
+    const inSweetSpotWindow = Math.abs(nextElapsed - d.optimalContactTimeSec) <= SWEET_SPOT_WINDOW_SEC;
+
+    const lbwPadZ = BATTER_CREASE_Z + 0.25;
+    let lbwPending = Boolean(d.lbwPending);
+    if (
+      cur.ball.z < lbwPadZ
+      && z >= lbwPadZ
+      && d.pitchSpot.x >= -0.14
+      && x >= -0.11
+      && x <= -0.02
+      && y <= 0.48
+      && Math.abs(d.projectedAtStumps.x) <= STUMP_HALF_WIDTH_M
+      && d.projectedAtStumps.y <= STUMP_HEIGHT_M
+    ) {
+      lbwPending = true;
+    }
+
+    let stumpImpact = d.stumpImpact || null;
+    if (!stumpImpact && cur.ball.z < BATTER_STUMPS_Z && z >= BATTER_STUMPS_Z) {
+      const dz = Math.max(0.0001, z - cur.ball.z);
+      const frac = clamp((BATTER_STUMPS_Z - cur.ball.z) / dz, 0, 1);
+      stumpImpact = {
+        x: cur.ball.x + (x - cur.ball.x) * frac,
+        y: cur.ball.y + (y - cur.ball.y) * frac,
+      };
+    }
+
     const nextDelivery = {
       ...d,
       flightElapsedSec: nextElapsed,
+      flightProgress,
+      inSweetSpotWindow,
       hasBounced,
+      lbwPending,
+      stumpImpact,
     };
 
-    // Check bat contact if swing was timed inside window
+    // Check bat contact FIRST if swing was timed inside window
     if (cur.bat.pendingContact && z >= BAT_CONTACT_Z - 0.55) {
       const contactZ = clamp(z, BAT_CONTACT_Z - 0.5, BAT_CONTACT_Z + 0.35);
       const contactY = clamp(y, 0.22, 1.55);
-      const launch = computeShotLaunch(nextDelivery, cur.bat, rngCtx, rng);
+      const launch = computeShotLaunch(nextDelivery, cur.bat, cur.fielders, rngCtx, rng);
       ball = {
         ...ball,
         y: contactY,
@@ -1515,7 +1691,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         bowler,
         delivery: nextDelivery,
         ball,
-        bat: { ...cur.bat, pendingContact: false },
+        bat: { ...cur.bat, pendingContact: false, shotStyle: launch.shotStyle },
         hawkEyeDelivery,
         hawkEyeShot: [{ x: round2(ball.x), y: round2(ball.y), z: round2(ball.z), t: 0 }],
         activeShotContext: launch,
@@ -1523,19 +1699,13 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
       return { state: cur, events };
     }
 
-    // Check LBW right at batter pad plane if batter did not connect
+    // Do NOT trigger LBW or Bowled while batter hasn't swung and is still in the valid late-Good window
     const noContact = !cur.bat.pendingContact;
-    if (
-      noContact
-      && cur.ball.z < BATTER_CREASE_Z + 0.25
-      && z >= BATTER_CREASE_Z + 0.25
-      && nextDelivery.pitchSpot.x >= -0.14
-      && x >= -0.11
-      && x <= -0.02
-      && y <= 0.48
-      && Math.abs(nextDelivery.projectedAtStumps.x) <= STUMP_HALF_WIDTH_M
-      && nextDelivery.projectedAtStumps.y <= STUMP_HEIGHT_M
-    ) {
+    const inLateGoodWindow = !cur.bat.hasSwungThisBall
+      && nextElapsed <= nextDelivery.optimalContactTimeSec + LATE_GOOD_GRACE_SEC;
+
+    // Check LBW right at batter pad plane if batter did not connect
+    if (noContact && !inLateGoodWindow && lbwPending) {
       events.push({
         type: 'wicket_lbw',
         speedKmh: nextDelivery.speedKmh,
@@ -1568,9 +1738,11 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
     }
 
     // Check BOWLED at batter stumps plane
-    if (noContact && z >= BATTER_STUMPS_Z) {
-      const hitsStumpWidth = Math.abs(x) <= STUMP_HALF_WIDTH_M + BALL_RADIUS_M + 0.02;
-      const hitsStumpHeight = y <= STUMP_HEIGHT_M + BALL_RADIUS_M + 0.03;
+    if (noContact && !inLateGoodWindow && z >= BATTER_STUMPS_Z) {
+      const impactX = stumpImpact ? stumpImpact.x : x;
+      const impactY = stumpImpact ? stumpImpact.y : y;
+      const hitsStumpWidth = Math.abs(impactX) <= STUMP_HALF_WIDTH_M + BALL_RADIUS_M + 0.02;
+      const hitsStumpHeight = impactY <= STUMP_HEIGHT_M + BALL_RADIUS_M + 0.03;
       if (hitsStumpWidth && hitsStumpHeight) {
         events.push({
           type: 'wicket_bowled',
@@ -1579,7 +1751,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
           wickets: cur.wickets + 1,
           maxWickets: cur.maxWickets,
         });
-        const shattered = createShatteredStumps(ball);
+        const shattered = createShatteredStumps({ ...ball, x: impactX, y: impactY });
         const updated = finalizeBallOutcome(
           {
             ...cur,
@@ -1607,7 +1779,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
     }
 
     // Missed ball safely passes to wicketkeeper
-    if (z >= 12.6) {
+    if (noContact && !inLateGoodWindow && z >= 12.6) {
       const updated = finalizeBallOutcome(
         {
           ...cur,
@@ -1739,12 +1911,14 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
     }
 
     // B. Check Catch on the full
-    if (!hasBouncedInPlay && elapsed >= 0.24 && y >= 0.25 && y <= 2.35 && vy < 4.5) {
+    if (!hasBouncedInPlay && elapsed >= 0.24 && y >= 0.25 && y <= 2.45 && vy < 4.5) {
       const catchRadius = (shotCtx.isEdge || shotCtx.timingGrade === 'early' || shotCtx.timingGrade === 'late')
-        ? 2.4
-        : shotCtx.timingGrade === 'good'
-          ? 1.55
-          : 0.95;
+        ? 2.45
+        : shotCtx.timingGrade === 'good' && shotCtx.loft
+          ? (shotCtx.isHighCatchRisk ? 2.35 : 2.15)
+          : shotCtx.timingGrade === 'good'
+            ? 1.55
+            : 0.95;
       const catcher = nextFielders.find((f) => Math.hypot(f.x - x, f.z - z) <= catchRadius);
       if (catcher) {
         events.push({
@@ -1819,13 +1993,14 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
   // 5. BOWLED / LBW DRAMATIC SHATTER BEAT → BALL RESULT
   if (cur.phase === 'bowled' || cur.phase === 'lbw') {
     const timer = cur.phaseTimerSec + dt;
-    // Let ball trickle slightly behind stumps
+    const ballDt = cur.phase === 'bowled' ? dt * 0.55 : dt;
+    // Let ball trickle slightly behind stumps (in slow-mo during bowled shatter)
     const ball = {
       ...cur.ball,
-      x: cur.ball.x + cur.ball.vx * dt,
-      y: Math.max(BALL_RADIUS_M, cur.ball.y + cur.ball.vy * dt),
-      z: cur.ball.z + cur.ball.vz * dt,
-      vy: cur.ball.y > BALL_RADIUS_M ? cur.ball.vy - GRAVITY_MPS2 * dt : 0,
+      x: cur.ball.x + cur.ball.vx * ballDt,
+      y: Math.max(BALL_RADIUS_M, cur.ball.y + cur.ball.vy * ballDt),
+      z: cur.ball.z + cur.ball.vz * ballDt,
+      vy: cur.ball.y > BALL_RADIUS_M ? cur.ball.vy - GRAVITY_MPS2 * ballDt : 0,
     };
     if (timer >= WICKET_DRAMATIC_BEAT_SEC) {
       cur = {

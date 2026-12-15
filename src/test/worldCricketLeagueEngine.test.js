@@ -32,10 +32,12 @@ import {
   getCricketMode,
   getCricketTeam,
   getOpponentTeam,
+  getShotStyle,
   getTimingEvaluation,
   prepareNextDelivery,
   setAimDirection,
   setShotMode,
+  skipBallResult,
   stepCricketSimulation,
   triggerBatSwing,
 } from '../services/games/worldCricketLeagueEngine.js';
@@ -70,6 +72,8 @@ describe('worldCricketLeagueEngine', () => {
     expect(PITCH_LENGTH_M).toBeCloseTo(20.12, 2);
     expect(BATTER_STUMPS_Z - BOWLER_STUMPS_Z).toBeCloseTo(PITCH_LENGTH_M, 2);
     expect(BATTER_CREASE_Z).toBe(8.84);
+    expect(BAT_CONTACT_Z).toBe(8.4);
+    expect(WICKET_DRAMATIC_BEAT_SEC).toBe(1.15);
     expect(BOWLER_CREASE_Z).toBe(-8.84);
     expect(BOUNDARY_RADIUS_M).toBe(68);
     expect(BOWLER_RELEASE_Z).toBe(-9.1);
@@ -434,7 +438,7 @@ describe('worldCricketLeagueEngine', () => {
       delivery: {
         ...bowlState.delivery,
         hasBounced: true,
-        flightElapsedSec: bowlState.delivery.optimalContactTimeSec + 0.02,
+        flightElapsedSec: bowlState.delivery.optimalContactTimeSec + 0.16,
       },
       ball: {
         ...bowlState.ball,
@@ -455,7 +459,14 @@ describe('worldCricketLeagueEngine', () => {
     expect(bowledRes.state.stumpDebris.some((p) => p.id === 'leg_stump' && !p.hit)).toBe(true);
     expect(bowledRes.state.stumpDebris.filter((p) => p.kind === 'bail' && p.zingLit)).toHaveLength(2);
 
-    // Step through bowled dramatic beat + stump ground bounce -> ball_result
+    // Verify 0.55x slow-mo stump debris stepping during bowled dramatic beat (1.15s)
+    const slowMoStep = stepCricketSimulation(bowledRes.state, 0.04);
+    const bailBefore = bowledRes.state.stumpDebris.find((p) => p.id === 'off_bail');
+    const bailAfter = slowMoStep.state.stumpDebris.find((p) => p.id === 'off_bail');
+    expect(bailAfter.z - bailBefore.z).toBeCloseTo(bailBefore.vz * 0.04 * 0.55, 3);
+    expect(slowMoStep.state.phase).toBe('bowled');
+
+    // Step through full 1.15s bowled dramatic beat -> ball_result
     const afterBowled = stepUntil(bowledRes.state, (s) => s.phase === 'ball_result', {
       dt: 0.04,
       maxSteps: 60,
@@ -471,13 +482,14 @@ describe('worldCricketLeagueEngine', () => {
     expect(groundedDebris.state.phase).toBe('ready');
     expect(groundedDebris.state.stumpDebris.every((p) => !p.hit)).toBe(true);
 
-    // 2. LBW dismissal in front of stumps
+    // 2. LBW dismissal in front of stumps once past late-Good grace window
     let { state: lbwState } = advanceToFlight(base);
     lbwState = {
       ...lbwState,
       delivery: {
         ...lbwState.delivery,
         hasBounced: true,
+        flightElapsedSec: lbwState.delivery.optimalContactTimeSec + 0.16,
         pitchSpot: { x: 0.0, z: 5.5, length: 'full', line: 'middle' },
         projectedAtStumps: { x: 0.0, y: 0.35 },
       },
@@ -495,14 +507,18 @@ describe('worldCricketLeagueEngine', () => {
     expect(lbwRes.state.phase).toBe('lbw');
     expect(lbwRes.events.some((e) => e.type === 'wicket_lbw')).toBe(true);
     expect(lbwRes.state.lastShot.dismissalType).toBe('lbw');
-    const afterLbw = stepUntil(lbwRes.state, (s) => s.phase === 'ball_result', { dt: 0.04, maxSteps: 40 });
+    const afterLbw = stepUntil(lbwRes.state, (s) => s.phase === 'ball_result', { dt: 0.04, maxSteps: 60 });
     expect(afterLbw.state.phase).toBe('ball_result');
 
     // 3. Ball outside off passes cleanly to keeper -> dot ball
     let { state: wideState } = advanceToFlight(base);
     wideState = {
       ...wideState,
-      delivery: { ...wideState.delivery, hasBounced: true },
+      delivery: {
+        ...wideState.delivery,
+        hasBounced: true,
+        flightElapsedSec: wideState.delivery.optimalContactTimeSec + 0.2,
+      },
       ball: {
         ...wideState.ball,
         x: 0.45,
@@ -760,5 +776,300 @@ describe('worldCricketLeagueEngine', () => {
     expect(READY_BEAT_SEC).toBeGreaterThan(0);
     expect(WICKET_DRAMATIC_BEAT_SEC).toBeGreaterThan(0);
     expect(BAT_SWING_DURATION_SEC).toBeGreaterThan(0);
+  });
+
+  it('tracks delivery flightProgress, inSweetSpotWindow, bat.shotStyle, shotHistory, longestSixM, over_complete, and skipBallResult', () => {
+    // 1. All 7 shotStyle mappings
+    expect(getShotStyle('Cover Drive')).toBe('drive');
+    expect(getShotStyle('Straight Drive')).toBe('drive');
+    expect(getShotStyle('On Drive')).toBe('drive');
+    expect(getShotStyle('Pull Shot')).toBe('pull');
+    expect(getShotStyle('Hook Shot')).toBe('pull');
+    expect(getShotStyle('Square Cut')).toBe('cut');
+    expect(getShotStyle('Late Cut')).toBe('cut');
+    expect(getShotStyle('Lofted Straight Drive')).toBe('loft');
+    expect(getShotStyle('Inside-Out Loft')).toBe('loft');
+    expect(getShotStyle('Slog Sweep')).toBe('loft');
+    expect(getShotStyle('Helicopter Shot')).toBe('helicopter');
+    expect(getShotStyle('Flick')).toBe('flick');
+    expect(getShotStyle('Defensive Push')).toBe('defend');
+    expect(getShotStyle('Edged')).toBe('defend');
+    expect(getShotStyle('Play and Miss')).toBe('defend');
+    expect(getShotStyle()).toBe('drive');
+
+    // 2. flightProgress and inSweetSpotWindow advance smoothly during flight
+    const start = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 404 });
+    expect(start.delivery.flightProgress).toBe(0);
+    expect(start.delivery.inSweetSpotWindow).toBe(false);
+    expect(start.shotHistory).toEqual([]);
+    expect(start.longestSixM).toBe(0);
+
+    let { state } = advanceToFlight(start);
+    const earlyFlight = stepCricketSimulation(state, 0.02).state;
+    expect(earlyFlight.delivery.flightProgress).toBeGreaterThan(0);
+    expect(earlyFlight.delivery.flightProgress).toBeLessThan(0.5);
+    expect(earlyFlight.delivery.inSweetSpotWindow).toBe(false);
+
+    const sweetFlight = stepUntil(
+      earlyFlight,
+      (s) => s.delivery.inSweetSpotWindow,
+      { dt: 0.01, maxSteps: 300 }
+    ).state;
+    expect(sweetFlight.delivery.inSweetSpotWindow).toBe(true);
+    expect(sweetFlight.delivery.flightProgress).toBeGreaterThanOrEqual(0.85);
+    expect(sweetFlight.delivery.flightProgress).toBeLessThanOrEqual(1);
+
+    // 3. Boundary FOUR updates highestShotM & shotHistory, but keeps longestSixM at 0
+    let fourState = triggerBatSwing(sweetFlight, { directionDeg: 34, loft: false });
+    expect(fourState.bat.shotStyle).toBe('drive');
+    const fourPlay = stepUntil(fourState, (s) => s.phase === 'ball_result', {
+      dt: 0.02,
+      maxSteps: 400,
+      rng: () => 0.95,
+    });
+    expect(fourPlay.state.fours).toBe(1);
+    expect(fourPlay.state.highestShotM).toBeGreaterThanOrEqual(68);
+    expect(fourPlay.state.longestSixM).toBe(0);
+    expect(fourPlay.state.shotHistory).toHaveLength(1);
+    expect(fourPlay.state.shotHistory[0]).toMatchObject({
+      dirDeg: 34,
+      runs: 4,
+      isBoundary4: true,
+      isSix: false,
+      isWicket: false,
+      shotName: expect.any(String),
+    });
+
+    // 4. skipBallResult guards (< 0.4s / non-ball_result / null) and fast-forward (>= 0.4s)
+    expect(skipBallResult(null)).toEqual({ state: null, events: [] });
+    expect(skipBallResult(sweetFlight)).toEqual({ state: sweetFlight, events: [] });
+    expect(skipBallResult({ ...fourPlay.state, phaseTimerSec: 0.25 })).toEqual({
+      state: { ...fourPlay.state, phaseTimerSec: 0.25 },
+      events: [],
+    });
+
+    const skippedToNext = skipBallResult({ ...fourPlay.state, phaseTimerSec: 0.45 });
+    expect(skippedToNext.events).toEqual([]);
+    expect(skippedToNext.state.phase).toBe('ready');
+
+    // skipBallResult also resolves innings_over / stage_won immediately with events
+    const skippedToOver = skipBallResult({
+      ...fourPlay.state,
+      phase: 'ball_result',
+      phaseTimerSec: 0.5,
+      ballsBowled: fourPlay.state.maxBalls,
+    });
+    expect(skippedToOver.state.phase).toBe('innings_over');
+    expect(skippedToOver.events.some((e) => e.type === 'innings_over')).toBe(true);
+
+    // 5. Boundary SIX updates longestSixM and emits over_complete on ball 6
+    let { state: ball6 } = advanceToFlight({ ...skippedToNext.state, ballsBowled: 5 });
+    ball6 = stepUntil(
+      ball6,
+      (s) => s.delivery.flightElapsedSec >= s.delivery.optimalContactTimeSec - 0.01,
+      { dt: 0.01 }
+    ).state;
+    ball6 = triggerBatSwing(ball6, { directionDeg: 0, loft: true });
+    expect(ball6.bat.shotStyle).toBe('loft');
+    const sixPlay = stepUntil(ball6, (s) => s.phase === 'ball_result', {
+      dt: 0.02,
+      maxSteps: 400,
+      rng: () => 0.92,
+    });
+    expect(sixPlay.state.sixes).toBe(1);
+    expect(sixPlay.state.longestSixM).toBeGreaterThanOrEqual(70);
+    expect(sixPlay.events.some((e) => e.type === 'over_complete' && e.overNumber === 1)).toBe(true);
+    expect(sixPlay.state.shotHistory[sixPlay.state.shotHistory.length - 1]).toMatchObject({
+      runs: 6,
+      isSix: true,
+      isBoundary4: false,
+      isWicket: false,
+    });
+  });
+
+  it('applies line-matching +7% sweet-spot power and cross-line edge / top-edge risk', () => {
+    const base = createCricketMatchState({ mode: 'league', teamId: 'ind', stageIndex: 2, seed: 612 });
+    const { state: flightBase } = advanceToFlight(base);
+
+    const makeContactState = (line, length, deltaSec) => ({
+      ...flightBase,
+      delivery: {
+        ...flightBase.delivery,
+        pitchSpot: { x: line === 'off' ? 0.28 : -0.26, z: length === 'yorker' ? 7.2 : 3.5, length, line },
+        hasBounced: true,
+        flightElapsedSec: flightBase.delivery.optimalContactTimeSec + deltaSec,
+      },
+      ball: { ...flightBase.ball, z: BAT_CONTACT_Z, y: 0.55 },
+    });
+
+    // Line-matched Off -> Cover (+30) gets +7% more exit speed than hard cross-line Off -> deep Leg (-45)
+    const matchedSwing = triggerBatSwing(makeContactState('off', 'good', 0), { directionDeg: 30, loft: false });
+    const matchedHit = stepCricketSimulation(matchedSwing, 0.01, () => 0.5);
+    const crossSwing = triggerBatSwing(makeContactState('off', 'good', 0), { directionDeg: -45, loft: false });
+    const crossHit = stepCricketSimulation(crossSwing, 0.01, () => 0.5);
+    expect(matchedHit.state.activeShotContext.lineMatched).toBe(true);
+    expect(crossHit.state.activeShotContext.crossLine).toBe(true);
+    expect(matchedHit.state.activeShotContext.exitSpeedKmh).toBeGreaterThan(
+      crossHit.state.activeShotContext.exitSpeedKmh
+    );
+
+    // Hard cross-line on 'good' ground timing triggers outside/leading edge when rng falls under threshold
+    const crossGoodGround = triggerBatSwing(makeContactState('off', 'yorker', 0.09), { directionDeg: -48, loft: false });
+    const crossEdgeRes = stepCricketSimulation(crossGoodGround, 0.01, () => 0.1);
+    expect(crossEdgeRes.events.some((e) => e.type === 'bat_edge')).toBe(true);
+    expect(crossEdgeRes.state.activeShotContext.shotName).toBe('Edged');
+    expect(crossEdgeRes.state.bat.shotStyle).toBe('defend');
+
+    // Hard cross-line on 'good' loft against short ball sets high catch risk & steeper launch
+    const crossGoodLoft = triggerBatSwing(makeContactState('leg', 'short', 0.09), { directionDeg: 46, loft: true });
+    const crossLoftRes = stepCricketSimulation(crossGoodLoft, 0.01, () => 0.5);
+    expect(crossLoftRes.state.activeShotContext.isHighCatchRisk).toBe(true);
+    expect(crossLoftRes.state.activeShotContext.launchAngleDeg).toBeGreaterThanOrEqual(37);
+
+    // Hard cross-line on 'good' loft against good length into open gap (standard preset) adds +5 deg launch penalty
+    const stdBase = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 615 });
+    const { state: stdFlight } = advanceToFlight(stdBase);
+    const crossGoodLengthLoft = triggerBatSwing(
+      {
+        ...stdFlight,
+        delivery: {
+          ...stdFlight.delivery,
+          pitchSpot: { x: -0.26, z: 3.5, length: 'good', line: 'leg' },
+          hasBounced: true,
+          flightElapsedSec: stdFlight.delivery.optimalContactTimeSec + 0.09,
+        },
+        ball: { ...stdFlight.ball, z: BAT_CONTACT_Z, y: 0.55 },
+      },
+      { directionDeg: 30, loft: true }
+    );
+    const crossGoodLengthRes = stepCricketSimulation(crossGoodLengthLoft, 0.01, () => 0.5);
+    expect(crossGoodLengthRes.state.activeShotContext.crossLine).toBe(true);
+    expect(crossGoodLengthRes.state.activeShotContext.isHighCatchRisk).toBe(false);
+    expect(crossGoodLengthRes.state.activeShotContext.launchAngleDeg).toBeGreaterThanOrEqual(36);
+
+    // Line-matched 'good' loft straight into open gap (isHighCatchRisk: false, crossLine: false)
+    const cleanGapLoft = triggerBatSwing(
+      {
+        ...stdFlight,
+        delivery: {
+          ...stdFlight.delivery,
+          pitchSpot: { x: 0.0, z: 3.5, length: 'good', line: 'middle' },
+          hasBounced: true,
+          flightElapsedSec: stdFlight.delivery.optimalContactTimeSec + 0.09,
+        },
+        ball: { ...stdFlight.ball, z: BAT_CONTACT_Z, y: 0.55 },
+      },
+      { directionDeg: 0, loft: true }
+    );
+    const cleanGapRes = stepCricketSimulation(cleanGapLoft, 0.01, () => 0.5);
+    expect(cleanGapRes.state.activeShotContext.isHighCatchRisk).toBe(false);
+    expect(cleanGapRes.state.activeShotContext.crossLine).toBe(false);
+
+    // Hard cross-line on 'early' ground leg-side forces an edge
+    const crossEarlyGround = triggerBatSwing(makeContactState('off', 'full', -0.18), { directionDeg: -45, loft: false });
+    const crossEarlyRes = stepCricketSimulation(crossEarlyGround, 0.01, () => 0.5);
+    expect(crossEarlyRes.state.activeShotContext.isEdge).toBe(true);
+  });
+
+  it('guarantees late-swing timing fairness, yorker visual read time, and Ground-vs-Loft risk/reward balance across a multi-ball matrix', () => {
+    // 1. Yorker pitchZ cap (<= 7.65) and >= 110ms post-bounce visual read time at max difficulty
+    let yorkerCount = 0;
+    for (let i = 0; i < 180; i += 1) {
+      const s = createCricketMatchState({ mode: 'league', teamId: 'ind', stageIndex: 4, seed: 5000 + i });
+      if (s.delivery.pitchSpot.length === 'yorker') {
+        yorkerCount += 1;
+        expect(s.delivery.pitchSpot.z).toBeLessThanOrEqual(7.65);
+        expect(s.delivery.optimalContactTimeSec - s.delivery.bounceTimeSec).toBeGreaterThanOrEqual(0.11);
+      }
+    }
+    expect(yorkerCount).toBeGreaterThan(15);
+
+    const simulateBatch = ({ deltaSec, loft, dirs, n = 80, streakBoundaries = 0 }) => {
+      let fours = 0;
+      let sixes = 0;
+      let caught = 0;
+      let bowled = 0;
+      let lbw = 0;
+      for (let i = 0; i < n; i += 1) {
+        let s = createCricketMatchState({ mode: 'endless', teamId: 'ind', seed: 1200 + i * 19 });
+        if (streakBoundaries >= 2) {
+          s = prepareNextDelivery({ ...s, streakBoundaries });
+        }
+        s = advanceToFlight(s).state;
+        const targetT = s.delivery.optimalContactTimeSec + deltaSec;
+        const dir = dirs[i % dirs.length];
+        let swung = false;
+        for (let k = 0; k < 900; k += 1) {
+          if (s.phase === 'flight' && !swung && s.delivery.flightElapsedSec >= targetT) {
+            s = triggerBatSwing(s, { directionDeg: dir, loft });
+            swung = true;
+          }
+          s = stepCricketSimulation(s, 0.01).state;
+          if (s.phase === 'ball_result' || s.phase === 'bowled' || s.phase === 'lbw') break;
+        }
+        const ls = s.lastShot;
+        if (ls.isBoundary4) fours += 1;
+        if (ls.isSix) sixes += 1;
+        if (ls.dismissalType === 'caught') caught += 1;
+        if (ls.dismissalType === 'bowled') bowled += 1;
+        if (ls.dismissalType === 'lbw') lbw += 1;
+      }
+      return {
+        foursPct: (fours * 100) / n,
+        sixesPct: (sixes * 100) / n,
+        caughtPct: (caught * 100) / n,
+        bowledPct: (bowled * 100) / n,
+        lbwPct: (lbw * 100) / n,
+      };
+    };
+
+    // 2. Late-swing fairness: +30ms Perfect and +100ms Good give 0% LBW & 0% Bowled
+    const latePerfect = simulateBatch({ deltaSec: 0.03, loft: false, dirs: [-35, 0, 35], n: 60 });
+    expect(latePerfect.lbwPct).toBe(0);
+    expect(latePerfect.bowledPct).toBe(0);
+
+    const lateGood = simulateBatch({ deltaSec: 0.1, loft: false, dirs: [-35, 0, 35], n: 60 });
+    expect(lateGood.lbwPct).toBe(0);
+    expect(lateGood.bowledPct).toBe(0);
+
+    // 3. Ground vs Loft rebalance
+    const perfGround = simulateBatch({
+      deltaSec: 0,
+      loft: false,
+      dirs: [-60, -42, -25, -10, 0, 10, 25, 42, 60],
+      n: 80,
+    });
+    expect(perfGround.foursPct).toBeGreaterThanOrEqual(65);
+    expect(perfGround.foursPct).toBeLessThanOrEqual(85);
+
+    const goodGround = simulateBatch({
+      deltaSec: 0.095,
+      loft: false,
+      dirs: [-60, -42, -25, -10, 0, 10, 25, 42, 60],
+      n: 80,
+    });
+    expect(goodGround.foursPct).toBeGreaterThanOrEqual(20);
+    expect(goodGround.foursPct).toBeLessThanOrEqual(42);
+
+    const goodLoftAtDeep = simulateBatch({
+      deltaSec: 0.095,
+      loft: true,
+      dirs: [-48, 47],
+      n: 80,
+    });
+    expect(goodLoftAtDeep.caughtPct).toBeGreaterThanOrEqual(20);
+
+    const perfLoftGap = simulateBatch({
+      deltaSec: 0,
+      loft: true,
+      dirs: [-30, 0, 30],
+      n: 60,
+    });
+    expect(perfLoftGap.sixesPct).toBeGreaterThanOrEqual(70);
+    expect(perfLoftGap.caughtPct).toBeLessThanOrEqual(5);
+
+    // 4. Deferred LBW & Bowled still trigger naturally when leaving balls alone
+    const leftAlone = simulateBatch({ deltaSec: 9.0, loft: false, dirs: [0], n: 80 });
+    expect(leftAlone.bowledPct).toBeGreaterThan(5);
   });
 });

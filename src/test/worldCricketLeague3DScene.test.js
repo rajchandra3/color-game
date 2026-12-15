@@ -29,7 +29,9 @@ import {
   WorldCricketLeague3DScene,
   buildJumbotronState,
   computeBatterSwingPose,
+  computeBowlerPose,
   computeCricketCameraFraming,
+  computeFielderPose,
   computeShadowMapSize,
   computeTimingRingState,
   getBounceMarkerHex,
@@ -37,6 +39,7 @@ import {
   isWebGLAvailable,
   normalizeTeamColors,
   resolveBatterShotStyle,
+  solveTwoBoneArmIK,
 } from '../scene/WorldCricketLeague3DScene.js';
 import {
   WCL_TEAMS,
@@ -994,5 +997,275 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.particles.length).toBeGreaterThan(0);
     scene.dispose();
     expect(scene.particles.length).toBe(0);
+  });
+
+  it('solves analytical 2-bone arm IK, fielder human actions, bowler biomechanics, and check-swings accurately', () => {
+    // 1. Analytical 2-bone Law-of-Cosines arm IK (normal, over-extended, compressed, and degenerate collinear poles)
+    const shoulder = new THREE.Vector3(-0.5, 1.35, 8.6);
+    const target = new THREE.Vector3(-0.22, 0.96, 8.55);
+    const pole = new THREE.Vector3(1, 0.2, -0.5);
+    const elbow = solveTwoBoneArmIK(shoulder, target, 0.31, 0.29, pole);
+    expect(elbow.distanceTo(shoulder)).toBeCloseTo(0.31, 2);
+    expect(elbow.distanceTo(target)).toBeCloseTo(0.29, 2);
+    expect(elbow.x).toBeGreaterThan(shoulder.x); // bends cleanly outward toward +X, never into chest
+
+    // Over-extended reach scales smoothly without NaN
+    const farTarget = new THREE.Vector3(0.4, 0.5, 8.6);
+    const farElbow = solveTwoBoneArmIK(shoulder, farTarget, 0.31, 0.29, pole);
+    expect(Number.isFinite(farElbow.x)).toBe(true);
+
+    // Collinear poleDir fallback (both |ux| < 0.8 and |ux| >= 0.8)
+    const upTarget = new THREE.Vector3(0, 0.4, 0);
+    const collinearUp = solveTwoBoneArmIK(new THREE.Vector3(0, 0, 0), upTarget, 0.3, 0.28, new THREE.Vector3(0, 1, 0));
+    expect(Number.isFinite(collinearUp.x)).toBe(true);
+    const xTarget = new THREE.Vector3(0.4, 0, 0);
+    const collinearX = solveTwoBoneArmIK(new THREE.Vector3(0, 0, 0), xTarget, 0.3, 0.28, new THREE.Vector3(1, 0, 0));
+    expect(Number.isFinite(collinearX.y)).toBe(true);
+
+    // 2. Batter check-swing & explicit isFrontFoot override + articulated knee/ankle joints
+    const frontDrive = computeBatterSwingPose(0.36, { shotStyle: 'drive', isFrontFoot: true, directionDeg: 15 });
+    const backPull = computeBatterSwingPose(0.36, { shotStyle: 'pull', isFrontFoot: false, directionDeg: -40 });
+    expect(frontDrive.frontHipRot[0]).toBeGreaterThan(0.4);
+    expect(frontDrive.frontKneeRot[0]).toBeLessThan(-0.5);
+    expect(frontDrive.backFootRot[0]).toBeGreaterThan(0.35); // trailing back heel lifts on front-foot drive
+    expect(backPull.backHipRot[1]).toBeLessThan(-0.2); // back hip pivots open
+    const checkMid = computeBatterSwingPose(0.45, { shotStyle: 'drive', isCheckSwing: true });
+    const checkReturn = computeBatterSwingPose(0.95, { shotStyle: 'drive', isCheckSwing: true });
+    expect(checkMid.batRot[0]).toBeLessThan(checkReturn.batRot[0]); // pulls bat back toward guard
+
+    // 3. Complete human fielder motion solver across all 7 actions
+    const readyPose = computeFielderPose('ready', { elapsedTime: 1.0, fielderIndex: 2 });
+    expect(readyPose.leftKnee[0]).toBeGreaterThan(0.5);
+    expect(readyPose.leftHip[2]).toBeGreaterThan(0); // wide athletic stance
+    expect(readyPose.rightHip[2]).toBeLessThan(0);
+
+    const splitApex = computeFielderPose('split_step', { actionProgress: 0.5 });
+    const splitLand = computeFielderPose('split_step', { actionProgress: 0.85 });
+    expect(splitApex.pelvisY).toBeGreaterThan(splitLand.pelvisY);
+
+    const sprintA = computeFielderPose('sprint', { stridePhase: Math.PI * 0.5, speedMps: 7.2 });
+    expect(sprintA.spineRot[0]).toBeGreaterThan(0.25); // forward athletic sprint lean
+    expect(Math.sign(sprintA.spineRot[1])).toBe(-Math.sign(sprintA.pelvisRot[1])); // spine counter-rotates against pelvis
+    expect(Math.sign(sprintA.leftShoulder[0])).toBe(-Math.sign(sprintA.rightShoulder[0])); // opposite arm pump
+    expect(sprintA.leftElbow[0]).toBeLessThan(-1.2); // ~85° bent sprinting elbows
+
+    const catchReach = computeFielderPose('catch', { actionProgress: 0.3 });
+    const catchCushion = computeFielderPose('catch', { actionProgress: 0.9 });
+    expect(catchReach.leftShoulder[0]).toBeLessThan(-1.8); // reaches both arms high
+    expect(catchCushion.leftElbow[0]).toBeLessThan(catchReach.leftElbow[0]); // bends elbows cushioning into chest
+
+    const celebratePose = computeFielderPose('celebrate', { actionProgress: 0.25 });
+    expect(celebratePose.leftShoulder[0]).toBeLessThan(-2.4);
+    expect(celebratePose.pelvisY).toBeGreaterThan(0.95);
+
+    const pickupScoop = computeFielderPose('pickup', { actionProgress: 0.55 });
+    const pickupRise = computeFielderPose('pickup', { actionProgress: 0.95 });
+    expect(pickupScoop.pelvisY).toBeLessThan(0.56); // low one-knee long-barrier drop
+    expect(pickupScoop.spineRot[0]).toBeGreaterThan(0.75); // ~48° forward pitch
+    expect(pickupRise.pelvisY).toBeGreaterThan(pickupScoop.pelvisY);
+
+    const throwWindup = computeFielderPose('throw', { actionProgress: 0.35 });
+    const throwRelease = computeFielderPose('throw', { actionProgress: 0.62 });
+    const throwFollow = computeFielderPose('throw', { actionProgress: 0.9 });
+    expect(throwWindup.pelvisRot[1]).toBeLessThan(-0.4); // side-on coil
+    expect(throwWindup.leftShoulder[0]).toBeLessThan(-1.2); // left non-throwing arm sights target
+    expect(throwWindup.rightShoulder[0]).toBeGreaterThan(0.5); // right arm cocked back behind shoulder
+    expect(throwRelease.spineRot[1]).toBeGreaterThan(throwWindup.spineRot[1]); // explosive torso whip
+    expect(throwFollow.rightShoulder[2]).toBeGreaterThan(0); // arm sweeps across body in deceleration
+
+    // 4. Bowler human pose solver across ready, early runup, gather leap (with & without armAngleRad), follow-through
+    const bReady = computeBowlerPose('ready', { elapsedTime: 0.5 });
+    const bRun = computeBowlerPose('runup', { runup: 0.35, stridePhase: 1.2 });
+    const bGather = computeBowlerPose('runup', { runup: 0.86, stridePhase: 6.2, armAngleRad: 2.1 });
+    const bGatherFallback = computeBowlerPose('runup', { runup: 0.86, stridePhase: 6.2 });
+    const bFollow = computeBowlerPose('followthrough');
+    expect(bReady.pelvisY).toBeGreaterThan(0.84);
+    expect(bRun.spineRot[0]).toBeGreaterThan(0.15);
+    expect(bGather.pelvisY).toBeGreaterThan(1.0); // gather leap
+    expect(bGatherFallback.leftElbow[0]).toBeCloseTo(-0.08, 2); // straight legal bowling arm
+    expect(bFollow.spineRot[0]).toBeGreaterThan(0.2);
+  });
+
+  it('drives pre-release shadow swings, articulated fielder pickup/catch/throw lifecycle, hand-anchored ball, and fielding broadcast camera', () => {
+    const { factory } = createFakeRendererFactory();
+    const container = createSizedContainer(1280, 720);
+    const scene = new WorldCricketLeague3DScene(container, {
+      isDark: false,
+      rendererFactory: factory,
+    });
+
+    // Verify full articulated multi-joint rigs exist on batter, bowler, and all 9 fielders
+    expect(scene.batterSpinePivot).toBeTruthy();
+    expect(scene.batterFrontKnee).toBeTruthy();
+    expect(scene.batterFrontFoot).toBeTruthy();
+    expect(scene.batterBackKnee).toBeTruthy();
+    expect(scene.batterBackFoot).toBeTruthy();
+    expect(scene.bowlerRig.leftHand).toBeTruthy();
+    expect(scene.fielderNodes.every((n) => n.rig.chest && n.rig.rightHand && n.rig.leftKnee && n.rig.rightFoot)).toBe(true);
+
+    // 1. Pre-release shadow swing during runup does NOT lock out a real delivery swing on the same ball!
+    scene.syncState({
+      phase: 'runup',
+      ballsBowled: 0,
+      delivery: {
+        ballNumber: 1,
+        pitchSpot: { x: 0.1, z: 4.0, length: 'full' },
+        releasePos: { x: 0.62, y: 2.08, z: -8.95 },
+      },
+      bowler: { x: 0.34, z: -9.2, runupProgress: 0.92, stridePhase: 8.4, armAngleRad: 2.4 },
+      bat: {
+        isSwinging: true,
+        isShadowSwing: true,
+        isCheckSwing: false,
+        hasSwungThisBall: false,
+        swingProgress: 0.25,
+        swingDurationSec: 0.46,
+        backliftFactor: 0.85,
+        isFrontFoot: true,
+        shotStyle: 'drive',
+      },
+    });
+    scene._update(0.02);
+    expect(scene.swingAnim.active).toBe(true);
+    expect(scene.swingAnim.isShadowSwing).toBe(true);
+    // Ball near release blends smoothly toward delivery.releasePos
+    expect(scene.ballMesh.position.z).toBeCloseTo(-8.95, 0);
+
+    // Shadow swing finishes, then real swing fires cleanly on the exact same ballKey!
+    scene.syncState({
+      phase: 'flight',
+      ballsBowled: 0,
+      delivery: { ballNumber: 1, pitchSpot: { x: 0.1, z: 4.0, length: 'full' }, flightProgress: 0.45 },
+      ball: { x: 0.2, y: 1.2, z: 0.5, visible: true },
+      bat: { isSwinging: false, hasSwungThisBall: false, backliftFactor: 0.95 },
+    });
+    scene._update(0.6); // finish shadow swing
+    expect(scene.swingAnim.active).toBe(false);
+
+    // Real swing triggers on same ball 0:1!
+    scene.syncState({
+      phase: 'flight',
+      ballsBowled: 0,
+      delivery: { ballNumber: 1, pitchSpot: { x: 0.1, z: 4.0, length: 'full' }, flightProgress: 0.92 },
+      ball: { x: 0.1, y: 0.8, z: 7.9, visible: true },
+      bat: {
+        isSwinging: true,
+        isShadowSwing: false,
+        hasSwungThisBall: true,
+        swingProgress: 0.12,
+        swingDurationSec: 0.58,
+        isFrontFoot: true,
+        shotStyle: 'drive',
+      },
+    });
+    scene._update(0.02);
+    expect(scene.swingAnim.active).toBe(true);
+    expect(scene.swingAnim.isShadowSwing).toBe(false);
+
+    // 2. Ground fielding lifecycle: pickup (ball snaps to rightHand + turf dust) -> throw_windup -> throw_flight (white silver trail + return camera!)
+    const particlesBeforePickup = scene.particles.length;
+    scene.syncState(
+      {
+        phase: 'ball_in_play',
+        ballsBowled: 1,
+        delivery: { ballNumber: 1 },
+        ball: { x: 22.0, y: 0.1, z: -12.0, visible: true },
+        fielding: {
+          phase: 'pickup',
+          activeFielderId: 'f3',
+          phaseElapsedSec: 0.25,
+          interceptPos: { x: 22.0, z: -12.0 },
+        },
+        fielders: [
+          { id: 'f1', x: 7.5, z: 16.5, speedMps: 0, facingRad: -0.3, action: 'ready', actionProgress: 0 },
+          { id: 'f2', x: 24.5, z: 5.5, speedMps: 0, facingRad: -1.1, action: 'ready', actionProgress: 0 },
+          { id: 'f3', x: 22.0, z: -12.0, speedMps: 1.5, facingRad: -0.8, action: 'pickup', actionProgress: 0.65 },
+        ],
+      },
+      [{ type: 'fielder_pickup' }]
+    );
+    scene._update(0.03);
+    expect(scene.particles.length).toBeGreaterThan(particlesBeforePickup);
+    const f3RightHand = new THREE.Vector3();
+    scene.fielderNodes[2].group.updateMatrixWorld(true);
+    scene.fielderNodes[2].rightHand.getWorldPosition(f3RightHand);
+    expect(scene.ballMesh.position.distanceTo(f3RightHand)).toBeLessThan(0.05);
+
+    // Throw windup keeps ball glued in rightHand and frames the throwing fielder
+    scene.syncState({
+      phase: 'ball_in_play',
+      ballsBowled: 1,
+      delivery: { ballNumber: 1 },
+      ball: { x: 22.0, y: 1.3, z: -12.0, visible: true },
+      fielding: {
+        phase: 'throw_windup',
+        activeFielderId: 'f3',
+        phaseElapsedSec: 0.16,
+      },
+      fielders: [
+        { id: 'f1', x: 7.5, z: 16.5, speedMps: 0, facingRad: -0.3, action: 'ready', actionProgress: 0 },
+        { id: 'f2', x: 24.5, z: 5.5, speedMps: 0, facingRad: -1.1, action: 'ready', actionProgress: 0 },
+        { id: 'f3', x: 22.0, z: -12.0, speedMps: 0, facingRad: -0.85, action: 'throw', actionProgress: 0.3 },
+      ],
+    });
+    for (let i = 0; i < 8; i += 1) scene._update(0.03);
+    expect(scene.camera.position.x).toBeGreaterThan(4.0);
+
+    // Throw flight launches ball with crisp white/silver throw trail (0xe2e8f0) and return-throw camera tracking
+    for (let step = 0; step < 5; step += 1) {
+      scene.syncState({
+        phase: 'ball_in_play',
+        ballsBowled: 1,
+        delivery: { ballNumber: 1 },
+        ball: { x: 20 - step * 3.8, y: 2.2 + Math.sin(step * 0.6) * 1.4, z: -11 + step * 4.1, visible: true },
+        fielding: {
+          phase: 'throw_flight',
+          activeFielderId: 'f3',
+          phaseElapsedSec: step * 0.1,
+          throwProgress: step * 0.2,
+        },
+        fielders: [
+          { id: 'f1', x: 7.5, z: 16.5, speedMps: 0, facingRad: -0.3, action: 'ready', actionProgress: 0 },
+          { id: 'f2', x: 24.5, z: 5.5, speedMps: 0, facingRad: -1.1, action: 'ready', actionProgress: 0 },
+          { id: 'f3', x: 22.0, z: -12.0, speedMps: 0, facingRad: -0.85, action: 'throw', actionProgress: 0.55 + step * 0.1 },
+        ],
+      });
+      scene._update(0.03);
+    }
+    expect(scene.deliveryTrailNodes.some((n) => n.mesh.visible)).toBe(true);
+    expect(scene.deliveryTrailNodes[0].mat.color.getHex()).toBe(0xe2e8f0);
+
+    // 3. Catching lifecycle: ball cushions into fielder's cupped hands (leftHand/rightHand midpoint) then celebrates
+    scene.syncState({
+      phase: 'ball_in_play',
+      ballsBowled: 2,
+      delivery: { ballNumber: 2 },
+      ball: { x: -12.5, y: 1.5, z: -24.5, visible: true },
+      fielding: {
+        phase: 'catching',
+        activeFielderId: 'f5',
+        phaseElapsedSec: 0.28,
+      },
+      fielders: [
+        { id: 'f1', x: 7.5, z: 16.5, action: 'ready', actionProgress: 0 },
+        { id: 'f2', x: 24.5, z: 5.5, action: 'ready', actionProgress: 0 },
+        { id: 'f3', x: 23.0, z: -11.5, action: 'ready', actionProgress: 0 },
+        { id: 'f4', x: 12.5, z: -24.5, action: 'ready', actionProgress: 0 },
+        { id: 'f5', x: -12.5, z: -24.5, facingRad: 0.4, action: 'catch', actionProgress: 0.72 },
+      ],
+    });
+    scene._update(0.03);
+    const f5Left = new THREE.Vector3();
+    const f5Right = new THREE.Vector3();
+    scene.fielderNodes[4].group.updateMatrixWorld(true);
+    scene.fielderNodes[4].leftHand.getWorldPosition(f5Left);
+    scene.fielderNodes[4].rightHand.getWorldPosition(f5Right);
+    const f5Mid = f5Left.add(f5Right).multiplyScalar(0.5);
+    expect(scene.ballMesh.position.distanceTo(f5Mid)).toBeLessThan(0.05);
+
+    // Unknown activeFielderId returns null cleanly
+    expect(scene._findFielderNodeById('missing')).toBeNull();
+
+    scene.dispose();
   });
 });

@@ -10,6 +10,9 @@ import {
   playCricketEventAudio,
   playCrowdCheerSound,
   playCrowdGaspSound,
+  playFielderPickupSound,
+  playFielderThrowSound,
+  playKeeperGatherSound,
   playOverCompleteSound,
   playPitchBounceSound,
   playStumpShatterSound,
@@ -130,6 +133,9 @@ describe('worldCricketAudio', () => {
     expect(playCrowdGaspSound(null)).toBe(false);
     expect(playCatchClapSound(null)).toBe(false);
     expect(playOverCompleteSound(null)).toBe(false);
+    expect(playFielderPickupSound(null)).toBe(false);
+    expect(playFielderThrowSound(null)).toBe(false);
+    expect(playKeeperGatherSound(null)).toBe(false);
     expect(playCricketEventAudio(null, null)).toBe(false);
     expect(playCricketEventAudio({ type: 'unknown' }, null)).toBe(false);
 
@@ -143,9 +149,15 @@ describe('worldCricketAudio', () => {
     expect(playCrowdGaspSound(win)).toBe(false);
     expect(playCatchClapSound(win)).toBe(false);
     expect(playOverCompleteSound(win)).toBe(false);
+    expect(playFielderPickupSound(win)).toBe(false);
+    expect(playFielderThrowSound(win)).toBe(false);
+    expect(playKeeperGatherSound(win)).toBe(false);
     expect(playCricketEventAudio({ type: 'runs_scored', runs: 1 }, win)).toBe(false);
     expect(playCricketEventAudio({ type: 'bowler_release' }, win)).toBe(false);
     expect(playCricketEventAudio({ type: 'over_complete', overNumber: 1 }, win)).toBe(false);
+    expect(playCricketEventAudio({ type: 'fielder_pickup' }, win)).toBe(false);
+    expect(playCricketEventAudio({ type: 'fielder_throw' }, win)).toBe(false);
+    expect(playCricketEventAudio({ type: 'throw_caught' }, win)).toBe(false);
     expect(vibrate).not.toHaveBeenCalled();
   });
 
@@ -168,10 +180,15 @@ describe('worldCricketAudio', () => {
     expect(playWillowHitSound({ timingGrade: 'good', loft: false }, win)).toBe(true);
     expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.confirm);
 
-    // Crowd gasp, fielder catch clap, and over-complete applause
+    // Crowd gasp, fielder catch clap, over-complete applause, and fielding pickup/throw/gather
     expect(playCrowdGaspSound(win)).toBe(true);
     expect(playCatchClapSound(win)).toBe(true);
     expect(playOverCompleteSound(win)).toBe(true);
+    expect(playFielderPickupSound(win)).toBe(true);
+    expect(playFielderThrowSound(win)).toBe(true);
+    resetHapticsForTest();
+    expect(playKeeperGatherSound(win)).toBe(true);
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.tap);
 
     // Edge / mistime & miss -> 'miss' haptic
     resetHapticsForTest();
@@ -224,6 +241,9 @@ describe('worldCricketAudio', () => {
       { type: 'wicket_caught' },
       { type: 'wicket_lbw' },
       { type: 'over_complete', overNumber: 1 },
+      { type: 'fielder_pickup', fielderId: 'f3', fielderRole: 'Cover' },
+      { type: 'fielder_throw', fielderId: 'f3', fielderRole: 'Cover' },
+      { type: 'throw_caught', fielderId: 'f3', targetEnd: 'bowler' },
       { type: 'milestone', milestone: 50 },
       { type: 'stage_won' },
       { type: 'unhandled_event' },
@@ -298,6 +318,9 @@ describe('worldCricketAudio', () => {
     expect(playCrowdGaspSound(throwWin)).toBe(false);
     expect(playCatchClapSound(throwWin)).toBe(false);
     expect(playOverCompleteSound(throwWin)).toBe(false);
+    expect(playFielderPickupSound(throwWin)).toBe(false);
+    expect(playFielderThrowSound(throwWin)).toBe(false);
+    expect(playKeeperGatherSound(throwWin)).toBe(false);
     expect(playCricketEventAudio({ type: 'runs_scored', runs: 1 }, throwWin)).toBe(false);
 
     // 5. Missing ctx for runs_scored & bowler_release + throw in bowler_release noise path

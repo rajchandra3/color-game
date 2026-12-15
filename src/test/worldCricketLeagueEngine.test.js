@@ -13,11 +13,19 @@ import {
   BOWLER_RUNUP_START_Z,
   BOWLER_STUMPS_Z,
   BOWLER_STYLES,
+  CATCHING_DURATION_SEC,
+  CATCH_CELEBRATE_DURATION_SEC,
+  CHECK_SWING_DURATION_SEC,
+  PICKUP_DURATION_SEC,
   PITCH_LENGTH_M,
   READY_BEAT_SEC,
   RUNUP_DURATION_SEC,
+  SHADOW_SWING_DURATION_SEC,
   STUMP_HALF_WIDTH_M,
   STUMP_HEIGHT_M,
+  THROW_FLIGHT_DURATION_SEC,
+  THROW_WINDUP_DURATION_SEC,
+  WCL_FIELD_PRESETS,
   WCL_LEAGUE_STAGES,
   WCL_MILESTONES,
   WCL_MODES,
@@ -76,8 +84,16 @@ describe('worldCricketLeagueEngine', () => {
     expect(WICKET_DRAMATIC_BEAT_SEC).toBe(1.15);
     expect(BOWLER_CREASE_Z).toBe(-8.84);
     expect(BOUNDARY_RADIUS_M).toBe(68);
-    expect(BOWLER_RELEASE_Z).toBe(-9.1);
+    expect(BOWLER_RELEASE_Z).toBe(-8.95);
     expect(BOWLER_RELEASE_Y).toBe(2.08);
+    expect(BAT_SWING_DURATION_SEC).toBe(0.58);
+    expect(CHECK_SWING_DURATION_SEC).toBe(0.24);
+    expect(SHADOW_SWING_DURATION_SEC).toBeGreaterThan(0.3);
+    expect(CATCHING_DURATION_SEC).toBe(0.38);
+    expect(CATCH_CELEBRATE_DURATION_SEC).toBe(0.45);
+    expect(PICKUP_DURATION_SEC).toBe(0.38);
+    expect(THROW_WINDUP_DURATION_SEC).toBe(0.26);
+    expect(THROW_FLIGHT_DURATION_SEC).toBe(0.52);
     expect(WCL_MILESTONES).toEqual([25, 50, 100, 150, 200]);
 
     expect(Object.keys(WCL_MODES)).toEqual(['blitz', 'league', 'endless']);
@@ -184,9 +200,12 @@ describe('worldCricketLeagueEngine', () => {
     expect(lofted.bat.loft).toBe(true);
     expect(setShotMode(null, true)).toBeNull();
 
-    // Swinging during 'ready' updates aim/loft without wasting the swing
+    // Swinging during 'ready' runs a visual shadow swing WITHOUT locking out the delivery
     const earlyTap = triggerBatSwing(a, { directionDeg: -22, loft: true, timestamp: 100 });
     expect(earlyTap.bat.hasSwungThisBall).toBe(false);
+    expect(earlyTap.bat.isSwinging).toBe(true);
+    expect(earlyTap.bat.isShadowSwing).toBe(true);
+    expect(earlyTap.bat.swingPhase).toBe('downswing');
     expect(earlyTap.aimDirectionDeg).toBe(-22);
     expect(earlyTap.shotLoft).toBe(true);
     expect(triggerBatSwing(null)).toBeNull();
@@ -358,18 +377,25 @@ describe('worldCricketLeagueEngine', () => {
     expect(runPlay.events.some((e) => e.type === 'runs_scored')).toBe(true);
   });
 
-  it('handles bat edges, mistimed loft skiers caught by fielders, and clean bat_miss', () => {
-    // 1. Bat miss (swing > 240ms too early)
+  it('handles bat edges, mistimed loft skiers caught with catch->celebrate lifecycle, and clean bat_miss', () => {
+    // 1. Bat miss (swing 250ms..295ms too early -> real miss, not early check-swing)
     const sMiss = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 20 });
     let { state } = advanceToFlight(sMiss);
+    state = stepUntil(
+      state,
+      (s) => s.delivery.flightElapsedSec >= s.delivery.optimalContactTimeSec - 0.27,
+      { dt: 0.01 }
+    ).state;
     state = triggerBatSwing(state, { directionDeg: 20, loft: false });
     expect(state.bat.timingGrade).toBe('miss');
+    expect(state.bat.isCheckSwing).toBe(false);
     const missStep = stepCricketSimulation(state, 0.02);
     expect(missStep.events.some((e) => e.type === 'bat_miss')).toBe(true);
 
-    // Let bat animation complete
-    const animDone = stepUntil(missStep.state, (s) => !s.bat.isSwinging, { dt: 0.02, maxSteps: 40 });
+    // Let full 0.58s bat animation complete
+    const animDone = stepUntil(missStep.state, (s) => !s.bat.isSwinging, { dt: 0.02, maxSteps: 50 });
     expect(animDone.state.bat.swingProgress).toBe(1);
+    expect(animDone.state.bat.swingPhase).toBe('idle');
 
     // 2. Outside edge toward off-side slip/third man
     const sEdge = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 21 });
@@ -387,17 +413,19 @@ describe('worldCricketLeagueEngine', () => {
     expect(edgeContact.events.some((e) => e.type === 'bat_edge')).toBe(true);
     expect(edgeContact.state.activeShotContext.shotName).toBe('Edged');
 
-    // 3. Caught out on a skier right to a fielder
+    // 3. Caught out on a skier right to a fielder -> catching (0.38s) -> celebrate (0.45s) -> ball_result
     const catchBase = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 22 });
+    const catcherHome = catchBase.fielders[2];
     const forcedInPlay = {
       ...catchBase,
       phase: 'ball_in_play',
       ballInPlayElapsedSec: 0.35,
+      fielding: { ...catchBase.fielding, phase: 'chase' },
       ball: {
         ...catchBase.ball,
-        x: catchBase.fielders[2].x + 0.4,
+        x: catcherHome.x + 0.4,
         y: 1.5,
-        z: catchBase.fielders[2].z + 0.4,
+        z: catcherHome.z + 0.4,
         vx: 0,
         vy: -1.5,
         vz: 0,
@@ -417,14 +445,43 @@ describe('worldCricketLeagueEngine', () => {
         launchAngleDeg: 52,
       },
     };
-    const caughtRes = stepCricketSimulation(forcedInPlay, 0.02);
-    expect(caughtRes.events.some((e) => e.type === 'wicket_caught')).toBe(true);
+    const caughtStart = stepCricketSimulation(forcedInPlay, 0.02);
+    expect(caughtStart.events.some((e) => e.type === 'wicket_caught')).toBe(true);
+    expect(caughtStart.state.phase).toBe('ball_in_play');
+    expect(caughtStart.state.fielding.phase).toBe('catching');
+    expect(caughtStart.state.fielding.activeFielderId).toBe(catcherHome.id);
+    const activeCatcher = caughtStart.state.fielders.find((f) => f.id === catcherHome.id);
+    expect(activeCatcher.action).toBe('catch');
+
+    // Mid-catch cushion at y ~ 1.45m
+    const midCatch = stepUntil(
+      caughtStart.state,
+      (s) => s.fielding.phaseElapsedSec >= 0.2,
+      { dt: 0.02, maxSteps: 20 }
+    );
+    expect(midCatch.state.ball.y).toBeGreaterThanOrEqual(1.3);
+    expect(midCatch.state.ball.y).toBeLessThanOrEqual(1.6);
+
+    // After 0.38s switches to celebrate (0.45s)
+    const celebStep = stepUntil(
+      midCatch.state,
+      (s) => s.fielders.find((f) => f.id === catcherHome.id)?.action === 'celebrate',
+      { dt: 0.02, maxSteps: 25 }
+    );
+    expect(celebStep.state.fielders.find((f) => f.id === catcherHome.id).action).toBe('celebrate');
+
+    // After celebrate completes -> transitions cleanly to ball_result
+    const caughtRes = stepUntil(celebStep.state, (s) => s.phase === 'ball_result', {
+      dt: 0.02,
+      maxSteps: 40,
+    });
     expect(caughtRes.state.phase).toBe('ball_result');
+    expect(caughtRes.state.fielding.phase).toBe('returned');
     expect(caughtRes.state.wickets).toBe(1);
     expect(caughtRes.state.lastShot).toMatchObject({
       isWicket: true,
       dismissalType: 'caught',
-      caughtBy: 'Cover',
+      caughtBy: catcherHome.role,
       token: 'W',
     });
   });
@@ -703,11 +760,12 @@ describe('worldCricketLeagueEngine', () => {
     const pull = stepCricketSimulation(s3, 0.01, () => 0.5);
     expect(pull.state.activeShotContext.shotName).toBe('Pull Shot');
 
-    // Force gentle grass roll stopping cleanly (< 1.35 m/s) in outfield far from fielders
+    // Force gentle grass roll stopping cleanly (< 1.35 m/s) in outfield -> fielder sprint -> pickup -> throw -> ball_result
     const rolling = {
       ...base,
       phase: 'ball_in_play',
       ballInPlayElapsedSec: 1.2,
+      fielding: { ...base.fielding, phase: 'chase' },
       ball: {
         ...base.ball,
         x: 0,
@@ -732,9 +790,12 @@ describe('worldCricketLeagueEngine', () => {
         launchAngleDeg: 3,
       },
     };
-    const stopped = stepCricketSimulation(rolling, 0.02);
+    const stopped = stepUntil(rolling, (s) => s.phase === 'ball_result', { dt: 0.02, maxSteps: 300 });
     expect(stopped.state.phase).toBe('ball_result');
     expect(stopped.state.runs).toBe(1);
+    expect(stopped.events.some((e) => e.type === 'fielder_pickup')).toBe(true);
+    expect(stopped.events.some((e) => e.type === 'fielder_throw')).toBe(true);
+    expect(stopped.events.some((e) => e.type === 'throw_caught')).toBe(true);
     // Good lofted shot + mistimed ground leg-side flick + unknown phase guard
     let { state: s4 } = advanceToFlight(base);
     s4 = {
@@ -1071,5 +1132,281 @@ describe('worldCricketLeagueEngine', () => {
     // 4. Deferred LBW & Bowled still trigger naturally when leaving balls alone
     const leftAlone = simulateBatch({ deltaSec: 9.0, loft: false, dirs: [0], n: 80 });
     expect(leftAlone.bowledPct).toBeGreaterThan(5);
+  });
+
+  it('supports pre-release shadow swings, early-flight check-swing recovery, rich bat kinematics, and release alignment', () => {
+    const start = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 1337 });
+
+    // 1. Authentic arm-over release alignment: releasePos = { x: bowler.x + 0.28, y: 2.08, z: -8.95 }
+    expect(start.delivery.releasePos.x).toBeCloseTo(start.bowler.x + 0.28, 2);
+    expect(start.delivery.releasePos.y).toBe(2.08);
+    expect(start.delivery.releasePos.z).toBe(-8.95);
+    expect(start.bat.isFrontFoot).toBe(start.delivery.pitchSpot.length !== 'short');
+
+    // 2. Pre-release shadow swing in 'ready' never locks out the ball
+    let shadowState = triggerBatSwing(start, { directionDeg: 25, loft: false, timestamp: 111 });
+    expect(shadowState.bat.isSwinging).toBe(true);
+    expect(shadowState.bat.isShadowSwing).toBe(true);
+    expect(shadowState.bat.hasSwungThisBall).toBe(false);
+    expect(shadowState.bat.swingPhase).toBe('downswing');
+
+    const phasesSeen = new Set([shadowState.bat.swingPhase]);
+    for (let i = 0; i < 35; i += 1) {
+      shadowState = stepCricketSimulation(shadowState, 0.02).state;
+      phasesSeen.add(shadowState.bat.swingPhase);
+    }
+    expect(phasesSeen.has('downswing')).toBe(true);
+    expect(phasesSeen.has('impact')).toBe(true);
+    expect(phasesSeen.has('followthrough')).toBe(true);
+    expect(phasesSeen.has('recovery')).toBe(true);
+    expect(shadowState.bat.hasSwungThisBall).toBe(false);
+
+    // 3. Shadow swing during 'runup' + backliftFactor rises smoothly + fielders split-step
+    let runupState = stepUntil(start, (s) => s.phase === 'runup', { dt: 0.03 }).state;
+    runupState = stepUntil(runupState, (s) => s.bowler.runupProgress >= 0.4, { dt: 0.02 }).state;
+    expect(runupState.bat.backliftFactor).toBeGreaterThan(0.2);
+    expect(runupState.bat.swingPhase).toBe('backlift');
+
+    runupState = triggerBatSwing(runupState, { directionDeg: -30, loft: true });
+    expect(runupState.bat.isShadowSwing).toBe(true);
+    expect(runupState.bat.hasSwungThisBall).toBe(false);
+
+    // Late runup (>= 0.78) triggers split-step across all 9 fielders
+    const lateRunup = stepUntil(runupState, (s) => s.bowler.runupProgress >= 0.85, { dt: 0.02 }).state;
+    expect(lateRunup.fielders.every((f) => f.action === 'split_step')).toBe(true);
+
+    // Finish runup -> flight; early flight keeps split-step, then settles to ready
+    const inFlight = stepUntil(lateRunup, (s) => s.phase === 'flight', { dt: 0.02 }).state;
+    expect(inFlight.ball.visible).toBe(true);
+    expect(inFlight.fielders.every((f) => f.action === 'split_step')).toBe(true);
+
+    // 4. Early-flight check-swing recovery (flightElapsedSec < optimalContactTimeSec - 0.30)
+    let checkState = triggerBatSwing(inFlight, { directionDeg: 10, loft: false, timestamp: 222 });
+    expect(checkState.bat.isCheckSwing).toBe(true);
+    expect(checkState.bat.isSwinging).toBe(true);
+    expect(checkState.bat.swingDurationSec).toBe(CHECK_SWING_DURATION_SEC);
+    expect(checkState.bat.swingPhase).toBe('downswing');
+
+    // Mid check-swing enters recovery phase
+    const midCheck = stepUntil(checkState, (s) => s.bat.swingPhase === 'recovery', { dt: 0.02, maxSteps: 12 }).state;
+    expect(midCheck.bat.swingPhase).toBe('recovery');
+
+    // After 0.24s check-swing completes and re-enables swinging automatically!
+    const recovered = stepUntil(midCheck, (s) => !s.bat.isCheckSwing, { dt: 0.02, maxSteps: 15 }).state;
+    expect(recovered.bat.hasSwungThisBall).toBe(false);
+    expect(recovered.bat.isSwinging).toBe(false);
+    expect(recovered.bat.swingPhase).toBe('backlift');
+    expect(recovered.bat.backliftFactor).toBeGreaterThan(0.75);
+
+    // Fielders settle to 'ready' once flightElapsedSec >= 0.24
+    const settledFlight = stepUntil(recovered, (s) => s.delivery.flightElapsedSec >= 0.26, { dt: 0.02 }).state;
+    expect(settledFlight.fielders.every((f) => f.action === 'ready')).toBe(true);
+
+    // 5. Real timed swing transitions cleanly to 'impact' at contact and completes follow-through & recovery (never frozen!)
+    const atOptimal = stepUntil(
+      settledFlight,
+      (s) => s.delivery.flightElapsedSec >= s.delivery.optimalContactTimeSec - 0.005,
+      { dt: 0.01 }
+    ).state;
+    const swung = triggerBatSwing(atOptimal, { directionDeg: 15, loft: false });
+    const contactStep = stepUntil(swung, (s) => s.phase === 'ball_in_play', { dt: 0.01, maxSteps: 15 });
+    expect(contactStep.state.phase).toBe('ball_in_play');
+    expect(contactStep.state.bat.swingPhase).toBe('impact');
+    expect(contactStep.state.bat.swingProgress).toBeGreaterThanOrEqual(0.28);
+    expect(contactStep.state.bat.isSwinging).toBe(true);
+
+    // Subsequent frames advance cleanly through followthrough -> recovery -> idle
+    const postPhases = new Set([contactStep.state.bat.swingPhase]);
+    let postCur = contactStep.state;
+    for (let i = 0; i < 35; i += 1) {
+      postCur = stepCricketSimulation(postCur, 0.02).state;
+      postPhases.add(postCur.bat.swingPhase);
+    }
+    expect(postPhases.has('followthrough')).toBe(true);
+    expect(postPhases.has('recovery')).toBe(true);
+
+    // 6. Interrupting an active check-swing once inside timing window commits immediately
+    let { state: f2 } = advanceToFlight(createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 1338 }));
+    f2 = triggerBatSwing(f2, { directionDeg: 0, loft: false });
+    expect(f2.bat.isCheckSwing).toBe(true);
+    const forcedWindow = {
+      ...f2,
+      delivery: {
+        ...f2.delivery,
+        flightElapsedSec: f2.delivery.optimalContactTimeSec - 0.02,
+      },
+    };
+    const interrupted = triggerBatSwing(forcedWindow, { directionDeg: -20, loft: true });
+    expect(interrupted.bat.isCheckSwing).toBe(false);
+    expect(interrupted.bat.timingGrade).toBe('perfect');
+    expect(interrupted.bat.pendingContact).toBe(true);
+
+    // Swinging in non-interactive phase (ball_in_play) only updates aim/loft without resetting swing
+    const aimOnly = triggerBatSwing(contactStep.state, { directionDeg: -40, loft: true });
+    expect(aimOnly.aimDirectionDeg).toBe(-40);
+    expect(aimOnly.bat.swingPhase).toBe(contactStep.state.bat.swingPhase);
+
+    // Short delivery sets isFrontFoot = false
+    let shortState = createCricketMatchState({ mode: 'endless', teamId: 'ind', seed: 77 });
+    for (let i = 0; i < 40 && shortState.delivery.pitchSpot.length !== 'short'; i += 1) {
+      shortState = prepareNextDelivery(shortState);
+    }
+    expect(shortState.delivery.pitchSpot.length).toBe('short');
+    expect(shortState.bat.isFrontFoot).toBe(false);
+  });
+
+  it('simulates full fielder chase -> pickup -> throw_windup -> throw_flight -> returned lifecycle and throw skip', () => {
+    const base = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 707 });
+    const fCover = base.fielders[2];
+
+    // Place a ground ball rolling just outside Cover's reach in bowler's half (z < 0 -> throws to BOWLER_STUMPS_Z)
+    const chaseStart = {
+      ...base,
+      phase: 'ball_in_play',
+      ballInPlayElapsedSec: 0.2,
+      fielding: { ...base.fielding, phase: 'chase' },
+      ball: {
+        ...base.ball,
+        x: fCover.x - 3.5,
+        y: BALL_RADIUS_M,
+        z: fCover.z - 2.0,
+        vx: 1.5,
+        vy: 0,
+        vz: 0.5,
+        visible: true,
+        hasBouncedInPlay: true,
+        bounceCountInPlay: 2,
+        carryDistanceM: 18,
+        radialDistM: Math.hypot(fCover.x - 3.5, fCover.z - 2.0),
+        shotDistanceM: Math.hypot(fCover.x - 3.5, fCover.z - 2.0 - BAT_CONTACT_Z),
+      },
+      activeShotContext: {
+        shotName: 'Cover Drive',
+        isEdge: false,
+        timingGrade: 'good',
+        timingDeltaMs: 90,
+        exitSpeedKmh: 72,
+        launchAngleDeg: 5,
+      },
+    };
+
+    // 1. Chase phase: nearest 2 fielders sprint with advancing stridePhase and positive speedMps
+    const chase1 = stepCricketSimulation(chaseStart, 0.04);
+    expect(chase1.state.fielding.phase).toBe('chase');
+    const sprinters = chase1.state.fielders.filter((f) => f.action === 'sprint');
+    expect(sprinters.length).toBe(2);
+    expect(sprinters[0].speedMps).toBeGreaterThan(5);
+    expect(sprinters[0].stridePhase).toBeGreaterThan(0);
+
+    // 2. Step into pickup phase
+    const intoPickup = stepUntil(chase1.state, (s) => s.fielding.phase === 'pickup', { dt: 0.02, maxSteps: 100 });
+    expect(intoPickup.state.fielding.phase).toBe('pickup');
+    const pickerId = intoPickup.state.fielding.activeFielderId;
+    expect(pickerId).toBeTruthy();
+
+    // 3. Step through pickup -> emits 'fielder_pickup' and enters 'throw_windup'
+    const intoWindup = stepUntil(intoPickup.state, (s) => s.fielding.phase === 'throw_windup', { dt: 0.02, maxSteps: 40 });
+    expect(intoWindup.events.some((e) => e.type === 'fielder_pickup' && e.fielderId === pickerId)).toBe(true);
+    expect(intoWindup.state.fielding.phase).toBe('throw_windup');
+    expect(intoWindup.state.fielding.throwTo.z).toBe(BOWLER_STUMPS_Z);
+    const windupFielder = intoWindup.state.fielders.find((f) => f.id === pickerId);
+    expect(windupFielder.action).toBe('throw');
+
+    // 4. Step through windup -> emits 'fielder_throw' and enters 'throw_flight'
+    const intoFlight = stepUntil(intoWindup.state, (s) => s.fielding.phase === 'throw_flight', { dt: 0.02, maxSteps: 30 });
+    expect(intoFlight.events.some((e) => e.type === 'fielder_throw' && e.fielderId === pickerId)).toBe(true);
+    expect(intoFlight.state.fielding.phase).toBe('throw_flight');
+
+    // Mid-flight ball flies in parabolic return arc (peakY between 2.6 and 4.2m)
+    const midFlight = stepUntil(intoFlight.state, (s) => s.fielding.throwProgress >= 0.48, { dt: 0.02, maxSteps: 30 });
+    expect(midFlight.state.ball.y).toBeGreaterThanOrEqual(2.5);
+    expect(midFlight.state.ball.y).toBeLessThanOrEqual(4.3);
+    const throwingFielder = midFlight.state.fielders.find((f) => f.id === pickerId);
+    expect(throwingFielder.action).toBe('throw');
+    expect(throwingFielder.actionProgress).toBeGreaterThan(0.5);
+
+    // 5. Complete throw_flight -> emits 'throw_caught', sets fielding.phase='returned', enters 'ball_result'
+    const returned = stepUntil(midFlight.state, (s) => s.phase === 'ball_result', { dt: 0.02, maxSteps: 40 });
+    expect(returned.events.some((e) => e.type === 'throw_caught' && e.targetEnd === 'bowler')).toBe(true);
+    expect(returned.state.fielding.phase).toBe('returned');
+    expect(returned.state.fielding.throwProgress).toBe(1);
+    expect(returned.state.ball.z).toBeCloseTo(BOWLER_STUMPS_Z, 2);
+
+    // 6. Test batter-end return target (z > 0) AND skipBallResult fast-finish on throw_flight >= 0.35s
+    const fSlip = base.fielders[0];
+    const batterSideStop = {
+      ...chaseStart,
+      ball: {
+        ...chaseStart.ball,
+        x: fSlip.x + 0.5,
+        z: fSlip.z,
+        vx: 0,
+        vz: 0,
+        shotDistanceM: 10,
+      },
+    };
+    const slipFlight = stepUntil(batterSideStop, (s) => s.fielding.phase === 'throw_flight', { dt: 0.02, maxSteps: 80 }).state;
+    expect(slipFlight.fielding.throwTo.z).toBe(BATTER_STUMPS_Z);
+
+    // Before 0.35s skipBallResult is a no-op
+    const tooEarlySkip = skipBallResult({ ...slipFlight, fielding: { ...slipFlight.fielding, phaseElapsedSec: 0.2 } });
+    expect(tooEarlySkip.state.phase).toBe('ball_in_play');
+    expect(tooEarlySkip.events).toEqual([]);
+
+    // At >= 0.35s skipBallResult fast-finishes throw_flight into ball_result with throw_caught
+    const fastSkip = skipBallResult({ ...slipFlight, fielding: { ...slipFlight.fielding, phaseElapsedSec: 0.36 } });
+    expect(fastSkip.state.phase).toBe('ball_result');
+    expect(fastSkip.state.fielding.phase).toBe('returned');
+    expect(fastSkip.events.some((e) => e.type === 'throw_caught' && e.targetEnd === 'batter')).toBe(true);
+  });
+
+  it('exports all 4 WCL_FIELD_PRESETS and auto-selects attacking, balanced, spin_ring, and spread dynamically', () => {
+    expect(Object.keys(WCL_FIELD_PRESETS)).toEqual(['attacking', 'balanced', 'spread', 'spin_ring']);
+    for (const preset of Object.values(WCL_FIELD_PRESETS)) {
+      expect(preset.fielders).toHaveLength(9);
+      for (const f of preset.fielders) {
+        expect(Math.hypot(f.x, f.z)).toBeLessThan(BOUNDARY_RADIUS_M);
+        expect(f.id).toMatch(/^f[1-9]$/);
+        expect(f.role.length).toBeGreaterThan(2);
+      }
+    }
+
+    // 1. Early pace/swing (ballsBowled = 0, blitz) -> attacking
+    const blitzStart = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 10 });
+    expect(blitzStart.fieldPreset).toEqual({
+      id: 'attacking',
+      label: 'Attacking Ring',
+      shortLabel: 'Attacking',
+    });
+
+    // 2. Mid-innings pace/swing (ballsBowled = 5, ballsRemaining = 7, not spin) -> balanced
+    const balancedState = prepareNextDelivery(
+      { ...blitzStart, ballsBowled: 4, ballsRemaining: 8, streakBoundaries: 0 },
+      () => 0.1
+    );
+    expect(balancedState.fieldPreset.id).toBe('balanced');
+
+    // 3. Spin bowler -> spin_ring
+    let spinState = createCricketMatchState({ mode: 'endless', teamId: 'ind', seed: 22 });
+    for (let i = 0; i < 20 && !BOWLER_STYLES[spinState.delivery.bowlerStyle].isSpin; i += 1) {
+      spinState = prepareNextDelivery({ ...spinState, ballsBowled: 1, streakBoundaries: 0 });
+    }
+    expect(BOWLER_STYLES[spinState.delivery.bowlerStyle].isSpin).toBe(true);
+    expect(spinState.fieldPreset).toEqual({
+      id: 'spin_ring',
+      label: 'Spin Catching',
+      shortLabel: 'Spin Ring',
+    });
+
+    // 4. Death over (ballsRemaining <= 4) OR 2+ boundary streak -> spread
+    const deathState = prepareNextDelivery({ ...blitzStart, ballsBowled: 9, ballsRemaining: 3, streakBoundaries: 0 });
+    expect(deathState.fieldPreset).toEqual({
+      id: 'spread',
+      label: 'Boundary Spread',
+      shortLabel: 'Spread',
+    });
+
+    const hotStreakState = prepareNextDelivery({ ...blitzStart, ballsBowled: 2, ballsRemaining: 10, streakBoundaries: 2 });
+    expect(hotStreakState.fieldPreset.id).toBe('spread');
   });
 });

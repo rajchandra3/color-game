@@ -4,7 +4,7 @@ export const BOWLER_STUMPS_Z = -10.06;
 export const BATTER_CREASE_Z = 8.84;
 export const BOWLER_CREASE_Z = -8.84;
 export const BAT_CONTACT_Z = 8.4;
-export const BOWLER_RELEASE_Z = -9.1;
+export const BOWLER_RELEASE_Z = -8.95;
 export const BOWLER_RELEASE_Y = 2.08;
 export const BOWLER_RUNUP_START_Z = -16.2;
 export const BOUNDARY_RADIUS_M = 68;
@@ -18,7 +18,14 @@ export const READY_BEAT_SEC = 0.55;
 export const RUNUP_DURATION_SEC = 0.85;
 export const WICKET_DRAMATIC_BEAT_SEC = 1.15;
 export const BALL_RESULT_DURATION_SEC = 1.4;
-export const BAT_SWING_DURATION_SEC = 0.34;
+export const BAT_SWING_DURATION_SEC = 0.58;
+export const SHADOW_SWING_DURATION_SEC = 0.46;
+export const CHECK_SWING_DURATION_SEC = 0.24;
+export const CATCHING_DURATION_SEC = 0.38;
+export const CATCH_CELEBRATE_DURATION_SEC = 0.45;
+export const PICKUP_DURATION_SEC = 0.38;
+export const THROW_WINDUP_DURATION_SEC = 0.26;
+export const THROW_FLIGHT_DURATION_SEC = 0.52;
 export const MAX_BALL_IN_PLAY_SEC = 4.2;
 
 const FLIGHT_PLAYABILITY_SCALE = 0.5;
@@ -27,7 +34,9 @@ const GRASS_ROLL_DRAG = 0.36;
 const FIELDER_SPRINT_MPS = 7.2;
 const LATE_GOOD_GRACE_SEC = 0.145;
 const SWEET_SPOT_WINDOW_SEC = 0.065;
+const EARLY_CHECK_SWING_THRESHOLD_SEC = 0.3;
 const SKIP_BALL_RESULT_MIN_SEC = 0.4;
+const SKIP_THROW_FLIGHT_MIN_SEC = 0.35;
 
 export const WCL_MILESTONES = Object.freeze([25, 50, 100, 150, 200]);
 
@@ -263,29 +272,71 @@ export const BOWLER_STYLES = Object.freeze({
 
 const BOWLER_STYLE_KEYS = Object.freeze(Object.keys(BOWLER_STYLES));
 
-const FIELD_PRESETS = Object.freeze({
-  standard: Object.freeze([
-    { id: 'f1', role: 'Slip', x: 7.5, z: 16.5 },
-    { id: 'f2', role: 'Point', x: 24.5, z: 5.5 },
-    { id: 'f3', role: 'Cover', x: 23.0, z: -11.5 },
-    { id: 'f4', role: 'Mid-Off', x: 12.5, z: -24.5 },
-    { id: 'f5', role: 'Mid-On', x: -12.5, z: -24.5 },
-    { id: 'f6', role: 'Midwicket', x: -23.5, z: -10.5 },
-    { id: 'f7', role: 'Square Leg', x: -24.5, z: 6.5 },
-    { id: 'f8', role: 'Deep Extra Cover', x: 45.0, z: -34.0 },
-    { id: 'f9', role: 'Deep Midwicket', x: -45.0, z: -32.0 },
-  ]),
-  boundary_guard: Object.freeze([
-    { id: 'f1', role: 'Short Third', x: 18.0, z: 19.0 },
-    { id: 'f2', role: 'Deep Point', x: 54.0, z: 8.0 },
-    { id: 'f3', role: 'Cover', x: 24.0, z: -12.0 },
-    { id: 'f4', role: 'Long-Off', x: 22.0, z: -56.0 },
-    { id: 'f5', role: 'Long-On', x: -22.0, z: -56.0 },
-    { id: 'f6', role: 'Midwicket', x: -24.0, z: -10.0 },
-    { id: 'f7', role: 'Deep Square Leg', x: -53.0, z: 10.0 },
-    { id: 'f8', role: 'Deep Cover', x: 47.0, z: -34.0 },
-    { id: 'f9', role: 'Deep Midwicket', x: -46.0, z: -33.0 },
-  ]),
+export const WCL_FIELD_PRESETS = Object.freeze({
+  attacking: Object.freeze({
+    id: 'attacking',
+    label: 'Attacking Ring',
+    shortLabel: 'Attacking',
+    fielders: Object.freeze([
+      Object.freeze({ id: 'f1', role: 'Slip', x: 5.5, z: 16.5 }),
+      Object.freeze({ id: 'f2', role: 'Point', x: 23.0, z: 6.0 }),
+      Object.freeze({ id: 'f3', role: 'Cover', x: 22.0, z: -10.5 }),
+      Object.freeze({ id: 'f4', role: 'Mid-Off', x: 11.5, z: -22.5 }),
+      Object.freeze({ id: 'f5', role: 'Mid-On', x: -11.5, z: -22.5 }),
+      Object.freeze({ id: 'f6', role: 'Mid-Wicket', x: -22.5, z: -9.5 }),
+      Object.freeze({ id: 'f7', role: 'Square Leg', x: -23.0, z: 6.5 }),
+      Object.freeze({ id: 'f8', role: 'Fine Leg', x: -26.0, z: 36.0 }),
+      Object.freeze({ id: 'f9', role: 'Deep Mid-Wicket', x: -46.0, z: -30.0 }),
+    ]),
+  }),
+  balanced: Object.freeze({
+    id: 'balanced',
+    label: 'Balanced',
+    shortLabel: 'Balanced',
+    fielders: Object.freeze([
+      Object.freeze({ id: 'f1', role: 'Third Man', x: 34.0, z: 42.0 }),
+      Object.freeze({ id: 'f2', role: 'Point', x: 24.5, z: 5.5 }),
+      Object.freeze({ id: 'f3', role: 'Extra Cover', x: 25.0, z: -15.0 }),
+      Object.freeze({ id: 'f4', role: 'Long-Off', x: 20.0, z: -55.0 }),
+      Object.freeze({ id: 'f5', role: 'Mid-On', x: -13.0, z: -24.0 }),
+      Object.freeze({ id: 'f6', role: 'Long-On', x: -20.0, z: -55.0 }),
+      Object.freeze({ id: 'f7', role: 'Square Leg', x: -24.5, z: 6.5 }),
+      Object.freeze({ id: 'f8', role: 'Deep Fine Leg', x: -34.0, z: 42.0 }),
+      Object.freeze({ id: 'f9', role: 'Deep Mid-Wicket', x: -46.0, z: -32.0 }),
+    ]),
+  }),
+  spread: Object.freeze({
+    id: 'spread',
+    label: 'Boundary Spread',
+    shortLabel: 'Spread',
+    fielders: Object.freeze([
+      Object.freeze({ id: 'f1', role: 'Third Man', x: 36.0, z: 44.0 }),
+      Object.freeze({ id: 'f2', role: 'Deep Point', x: 54.0, z: 8.0 }),
+      Object.freeze({ id: 'f3', role: 'Deep Cover', x: 47.0, z: -34.0 }),
+      Object.freeze({ id: 'f4', role: 'Long-Off', x: 21.0, z: -56.0 }),
+      Object.freeze({ id: 'f5', role: 'Long-On', x: -21.0, z: -56.0 }),
+      Object.freeze({ id: 'f6', role: 'Deep Mid-Wicket', x: -46.0, z: -33.0 }),
+      Object.freeze({ id: 'f7', role: 'Deep Square Leg', x: -53.0, z: 10.0 }),
+      Object.freeze({ id: 'f8', role: 'Fine Leg', x: -36.0, z: 43.0 }),
+      Object.freeze({ id: 'f9', role: 'Mid-Off', x: 13.0, z: -23.5 }),
+    ]),
+  }),
+  spin_ring: Object.freeze({
+    id: 'spin_ring',
+    label: 'Spin Catching',
+    shortLabel: 'Spin Ring',
+    fielders: Object.freeze([
+      Object.freeze({ id: 'f1', role: 'Slip', x: 4.5, z: 15.5 }),
+      Object.freeze({ id: 'f2', role: 'Short Cover', x: 16.5, z: -4.0 }),
+      Object.freeze({ id: 'f3', role: 'Extra Cover', x: 25.0, z: -15.5 }),
+      Object.freeze({ id: 'f4', role: 'Long-Off', x: 19.0, z: -54.0 }),
+      Object.freeze({ id: 'f5', role: 'Long-On', x: -19.0, z: -54.0 }),
+      Object.freeze({ id: 'f6', role: 'Short Leg', x: -11.0, z: 8.5 }),
+      Object.freeze({ id: 'f7', role: 'Square Leg', x: -24.0, z: 5.5 }),
+      Object.freeze({ id: 'f8', role: 'Deep Cover', x: 46.0, z: -32.0 }),
+      Object.freeze({ id: 'f9', role: 'Deep Mid-Wicket', x: -45.0, z: -32.0 }),
+    ]),
+  }),
 });
 
 const LENGTH_Z_RANGES = Object.freeze({
@@ -437,9 +488,25 @@ export function createIntactStumpDebris() {
   return [...stumps, ...bails];
 }
 
-function createFielders(presetKey = 'standard') {
-  const preset = FIELD_PRESETS[presetKey] || FIELD_PRESETS.standard;
-  return preset.map((f) => ({
+function selectFieldPresetId(state, delivery) {
+  const isDeathOver = state.maxBalls !== null
+    && state.ballsRemaining !== null
+    && state.ballsRemaining <= 4;
+  if (state.streakBoundaries >= 2 || isDeathOver || (state.leagueStage?.difficulty || 0) >= 4) {
+    return 'spread';
+  }
+  if (BOWLER_STYLES[delivery?.bowlerStyle]?.isSpin) {
+    return 'spin_ring';
+  }
+  if (state.ballsBowled < 4 && (state.leagueStage?.difficulty || 0) < 3) {
+    return 'attacking';
+  }
+  return 'balanced';
+}
+
+function createFielders(presetKey = 'attacking') {
+  const preset = WCL_FIELD_PRESETS[presetKey] || WCL_FIELD_PRESETS.attacking;
+  return preset.fielders.map((f) => ({
     id: f.id,
     role: f.role,
     homeX: f.x,
@@ -448,10 +515,26 @@ function createFielders(presetKey = 'standard') {
     z: f.z,
     vx: 0,
     vz: 0,
+    speedMps: 0,
+    stridePhase: 0,
     facingRad: Math.atan2(-f.x, BAT_CONTACT_Z - f.z),
     isChasing: false,
-    speedMps: FIELDER_SPRINT_MPS,
+    action: 'ready',
+    actionProgress: 0,
   }));
+}
+
+function createInitialFieldingState() {
+  return {
+    phase: 'none',
+    activeFielderId: null,
+    phaseElapsedSec: 0,
+    interceptPos: null,
+    throwFrom: null,
+    throwTo: null,
+    throwDurationSec: 0,
+    throwProgress: 0,
+  };
 }
 
 export function getTimingEvaluation(deltaMs) {
@@ -650,9 +733,10 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
     swingDir = isGoogly ? -1 : 1;
   }
 
+  const bowlerX = round2(style.releaseX - 0.12);
   const releasePos = {
-    x: style.releaseX,
-    y: style.releaseHeight,
+    x: round2(bowlerX + 0.28),
+    y: BOWLER_RELEASE_Y,
     z: BOWLER_RELEASE_Z,
   };
 
@@ -690,6 +774,7 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
     ballNumber: state.ballsBowled + 1,
     bowlerStyle: style.id,
     bowlerLabel: isGoogly ? 'Leg Spin (Googly)' : style.label,
+    bowlerX,
     speedKmh,
     swingDir,
     spinDir,
@@ -738,20 +823,28 @@ function createInitialBallAtBowler(delivery) {
   };
 }
 
-function createFreshBatState(aimDirectionDeg = 0, loft = false) {
+function createFreshBatState(aimDirectionDeg = 0, loft = false, pitchLength = 'good') {
+  const clampedDir = clamp(Number(aimDirectionDeg) || 0, -75, 75);
   return {
-    aimDirectionDeg: clamp(Number(aimDirectionDeg) || 0, -75, 75),
+    aimDirectionDeg: clampedDir,
     loft: Boolean(loft),
     isSwinging: false,
     hasSwungThisBall: false,
+    isShadowSwing: false,
+    isCheckSwing: false,
+    swingPhase: 'idle',
     swingProgress: 0,
     swingElapsedSec: 0,
-    swingDirectionDeg: clamp(Number(aimDirectionDeg) || 0, -75, 75),
+    swingDurationSec: BAT_SWING_DURATION_SEC,
+    backliftFactor: 0,
+    isFrontFoot: pitchLength !== 'short',
+    swingDirectionDeg: clampedDir,
     swingLoft: Boolean(loft),
     shotStyle: loft ? 'loft' : 'drive',
     timingGrade: null,
     timingDeltaMs: null,
     pendingContact: false,
+    missEventPending: false,
     lastSwingTimestamp: null,
   };
 }
@@ -823,9 +916,16 @@ export function createCricketMatchState({
       armAngleRad: 0,
     },
     ball: null,
-    bat: createFreshBatState(0, false),
+    bat: createFreshBatState(0, false, 'good'),
     stumpDebris: createIntactStumpDebris(),
-    fielders: createFielders('standard'),
+    fieldPreset: {
+      id: WCL_FIELD_PRESETS.attacking.id,
+      label: WCL_FIELD_PRESETS.attacking.label,
+      shortLabel: WCL_FIELD_PRESETS.attacking.shortLabel,
+    },
+    fielding: createInitialFieldingState(),
+    pendingFieldingOutcome: null,
+    fielders: createFielders('attacking'),
     hawkEyeDelivery: [],
     hawkEyeShot: [],
     lastShot: null,
@@ -844,9 +944,8 @@ export function prepareNextDelivery(state, rng) {
 
   const rngCtx = { seed: state.rngState >>> 0 };
   const delivery = buildDeliveryPlan(state, rngCtx, rng);
-  const presetKey = state.streakBoundaries >= 2 || (state.leagueStage?.difficulty || 0) >= 3
-    ? 'boundary_guard'
-    : 'standard';
+  const presetKey = selectFieldPresetId(state, delivery);
+  const preset = WCL_FIELD_PRESETS[presetKey] || WCL_FIELD_PRESETS.attacking;
 
   const nextOpponent = state.mode === 'endless'
     ? getOpponentTeam(state.playerTeam.id, 1 + Math.floor(state.ballsBowled / 6))
@@ -864,7 +963,7 @@ export function prepareNextDelivery(state, rng) {
     rngState: rngCtx.seed,
     delivery,
     bowler: {
-      x: delivery.releasePos.x,
+      x: delivery.bowlerX,
       y: 0,
       z: BOWLER_RUNUP_START_Z,
       runupProgress: 0,
@@ -872,8 +971,15 @@ export function prepareNextDelivery(state, rng) {
       armAngleRad: 0,
     },
     ball: createInitialBallAtBowler(delivery),
-    bat: createFreshBatState(state.aimDirectionDeg, state.shotLoft),
+    bat: createFreshBatState(state.aimDirectionDeg, state.shotLoft, delivery.pitchSpot.length),
     stumpDebris: createIntactStumpDebris(),
+    fieldPreset: {
+      id: preset.id,
+      label: preset.label,
+      shortLabel: preset.shortLabel,
+    },
+    fielding: createInitialFieldingState(),
+    pendingFieldingOutcome: null,
     fielders: createFielders(presetKey),
     hawkEyeDelivery: [],
     hawkEyeShot: [],
@@ -929,8 +1035,46 @@ export function triggerBatSwing(state, { directionDeg, loft, timestamp } = {}) {
     ? clamp(Number(directionDeg) || 0, -75, 75)
     : state.aimDirectionDeg;
   const nextLoft = loft !== undefined ? Boolean(loft) : state.shotLoft;
+  const pitchLength = state.delivery?.pitchSpot?.length || 'good';
+  const isFrontFoot = pitchLength !== 'short';
+  const safeTimestamp = Number.isFinite(Number(timestamp)) ? Number(timestamp) : null;
 
-  if (state.phase !== 'flight' || state.bat.hasSwungThisBall) {
+  // Pre-release shadow / practice swing during 'ready' or 'runup' without locking out the ball
+  if (state.phase === 'ready' || state.phase === 'runup') {
+    const previewShotName = classifyCricketShot({
+      directionDeg: nextDir,
+      loft: nextLoft,
+      pitchLength,
+      timingGrade: 'perfect',
+    });
+    return {
+      ...state,
+      aimDirectionDeg: nextDir,
+      shotLoft: nextLoft,
+      bat: {
+        ...state.bat,
+        aimDirectionDeg: nextDir,
+        loft: nextLoft,
+        isSwinging: true,
+        isShadowSwing: true,
+        isCheckSwing: false,
+        hasSwungThisBall: false,
+        swingPhase: 'downswing',
+        swingProgress: 0,
+        swingElapsedSec: 0,
+        swingDurationSec: SHADOW_SWING_DURATION_SEC,
+        isFrontFoot,
+        swingDirectionDeg: nextDir,
+        swingLoft: nextLoft,
+        shotStyle: getShotStyle(previewShotName),
+        pendingContact: false,
+        missEventPending: false,
+        lastSwingTimestamp: safeTimestamp,
+      },
+    };
+  }
+
+  if (state.phase !== 'flight') {
     return {
       ...state,
       aimDirectionDeg: nextDir,
@@ -943,12 +1087,59 @@ export function triggerBatSwing(state, { directionDeg, loft, timestamp } = {}) {
     };
   }
 
-  const deltaMs = (state.delivery.flightElapsedSec - state.delivery.optimalContactTimeSec) * 1000;
+  const deltaSec = state.delivery.flightElapsedSec - state.delivery.optimalContactTimeSec;
+  const canInterruptCheck = Boolean(state.bat.isCheckSwing) && deltaSec >= -EARLY_CHECK_SWING_THRESHOLD_SEC;
+
+  if (state.bat.hasSwungThisBall && !canInterruptCheck) {
+    return {
+      ...state,
+      aimDirectionDeg: nextDir,
+      shotLoft: nextLoft,
+      bat: {
+        ...state.bat,
+        aimDirectionDeg: nextDir,
+        loft: nextLoft,
+      },
+    };
+  }
+
+  // Early-flight check-swing recovery: quick 0.24s check-swing that automatically re-enables swinging
+  if (deltaSec < -EARLY_CHECK_SWING_THRESHOLD_SEC) {
+    return {
+      ...state,
+      aimDirectionDeg: nextDir,
+      shotLoft: nextLoft,
+      bat: {
+        ...state.bat,
+        aimDirectionDeg: nextDir,
+        loft: nextLoft,
+        isSwinging: true,
+        isShadowSwing: false,
+        isCheckSwing: true,
+        hasSwungThisBall: true,
+        swingPhase: 'downswing',
+        swingProgress: 0,
+        swingElapsedSec: 0,
+        swingDurationSec: CHECK_SWING_DURATION_SEC,
+        isFrontFoot,
+        swingDirectionDeg: nextDir,
+        swingLoft: nextLoft,
+        shotStyle: nextLoft ? 'loft' : 'drive',
+        timingGrade: null,
+        timingDeltaMs: Math.round(deltaSec * 1000),
+        pendingContact: false,
+        missEventPending: false,
+        lastSwingTimestamp: safeTimestamp,
+      },
+    };
+  }
+
+  const deltaMs = deltaSec * 1000;
   const evaluation = getTimingEvaluation(deltaMs);
   const predictedShotName = classifyCricketShot({
     directionDeg: nextDir,
     loft: nextLoft,
-    pitchLength: state.delivery?.pitchSpot?.length || 'good',
+    pitchLength,
     timingGrade: evaluation.grade,
   });
 
@@ -961,9 +1152,14 @@ export function triggerBatSwing(state, { directionDeg, loft, timestamp } = {}) {
       aimDirectionDeg: nextDir,
       loft: nextLoft,
       isSwinging: true,
+      isShadowSwing: false,
+      isCheckSwing: false,
       hasSwungThisBall: true,
+      swingPhase: 'downswing',
       swingProgress: 0,
       swingElapsedSec: 0,
+      swingDurationSec: BAT_SWING_DURATION_SEC,
+      isFrontFoot,
       swingDirectionDeg: nextDir,
       swingLoft: nextLoft,
       shotStyle: getShotStyle(predictedShotName),
@@ -971,13 +1167,70 @@ export function triggerBatSwing(state, { directionDeg, loft, timestamp } = {}) {
       timingDeltaMs: evaluation.deltaMs,
       pendingContact: evaluation.grade !== 'miss',
       missEventPending: evaluation.grade === 'miss',
-      lastSwingTimestamp: Number.isFinite(Number(timestamp)) ? Number(timestamp) : null,
+      lastSwingTimestamp: safeTimestamp,
     },
   };
 }
 
 export function skipBallResult(state, rng) {
-  if (!state || state.phase !== 'ball_result' || (state.phaseTimerSec || 0) < SKIP_BALL_RESULT_MIN_SEC) {
+  if (!state) {
+    return { state, events: [] };
+  }
+
+  // Fast-finish return throw flight after 0.35s for brisk pace
+  if (
+    state.phase === 'ball_in_play'
+    && state.fielding?.phase === 'throw_flight'
+    && (state.fielding.phaseElapsedSec || 0) >= SKIP_THROW_FLIGHT_MIN_SEC
+    && state.pendingFieldingOutcome
+  ) {
+    const events = [];
+    const outcome = state.pendingFieldingOutcome;
+    const throwTo = state.fielding.throwTo || { x: 0, y: 1.05, z: BATTER_STUMPS_Z };
+    const activeFielder = state.fielders.find((f) => f.id === state.fielding.activeFielderId);
+    events.push({
+      type: 'throw_caught',
+      fielderId: state.fielding.activeFielderId,
+      fielderRole: activeFielder?.role || outcome.fielderRole || 'Fielder',
+      targetEnd: throwTo.z > 0 ? 'batter' : 'bowler',
+      x: throwTo.x,
+      y: throwTo.y,
+      z: throwTo.z,
+    });
+    const resetFielders = state.fielders.map((f) => (
+      f.id === state.fielding.activeFielderId
+        ? { ...f, vx: 0, vz: 0, speedMps: 0, isChasing: false, action: 'ready', actionProgress: 0 }
+        : f
+    ));
+    const finished = finalizeBallOutcome(
+      {
+        ...state,
+        ball: {
+          ...state.ball,
+          x: throwTo.x,
+          y: throwTo.y,
+          z: throwTo.z,
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          radialDistM: Math.hypot(throwTo.x, throwTo.z),
+        },
+        fielders: resetFielders,
+        fielding: {
+          ...state.fielding,
+          phase: 'returned',
+          phaseElapsedSec: 0,
+          throwProgress: 1,
+        },
+        pendingFieldingOutcome: null,
+      },
+      outcome,
+      events
+    );
+    return { state: finished, events };
+  }
+
+  if (state.phase !== 'ball_result' || (state.phaseTimerSec || 0) < SKIP_BALL_RESULT_MIN_SEC) {
     return { state, events: [] };
   }
   const events = [];
@@ -1065,15 +1318,107 @@ function stepStumpDebris(debris, dt) {
   });
 }
 
-function stepBatAnimation(bat, dt) {
-  if (!bat.isSwinging) return bat;
+function computeSwingProgress(raw) {
+  const r = clamp(raw, 0, 1);
+  if (r < 0.28) {
+    const t = r / 0.28;
+    return 0.28 * (0.25 * t + 0.75 * t * t);
+  }
+  if (r < 0.38) {
+    return r;
+  }
+  if (r < 0.78) {
+    const t = (r - 0.38) / 0.4;
+    return 0.38 + 0.4 * (1 - (1 - t) * (1 - t));
+  }
+  const t = (r - 0.78) / 0.22;
+  return 0.78 + 0.22 * (t * t * (3 - 2 * t));
+}
+
+function getSwingPhaseForProgress(progress) {
+  if (progress < 0.28) return 'downswing';
+  if (progress < 0.38) return 'impact';
+  if (progress < 0.78) return 'followthrough';
+  return 'recovery';
+}
+
+function stepBatAnimation(bat, dt, matchPhase, runupProgress = 0, flightProgress = 0) {
+  if (!bat.isSwinging) {
+    let nextBacklift = bat.backliftFactor || 0;
+    if (matchPhase === 'runup') {
+      nextBacklift = round2(clamp(runupProgress * 0.78, 0, 0.78));
+    } else if (matchPhase === 'flight' && !bat.hasSwungThisBall) {
+      nextBacklift = round2(clamp(0.78 + flightProgress * 0.34, 0, 1));
+    } else {
+      nextBacklift = round2(Math.max(0, nextBacklift - dt * 2.8));
+    }
+    const swingPhase = nextBacklift > 0.08 ? 'backlift' : 'idle';
+    return {
+      ...bat,
+      backliftFactor: nextBacklift,
+      swingPhase,
+    };
+  }
+
+  const duration = bat.swingDurationSec || BAT_SWING_DURATION_SEC;
   const elapsed = bat.swingElapsedSec + dt;
-  const progress = clamp(elapsed / BAT_SWING_DURATION_SEC, 0, 1);
+  const raw = clamp(elapsed / duration, 0, 1);
+  const decayedBacklift = round2(Math.max(0, (bat.backliftFactor || 0) - dt * 5));
+
+  if (bat.isCheckSwing) {
+    if (raw >= 1) {
+      const recoveredBacklift = matchPhase === 'flight'
+        ? round2(clamp(0.78 + flightProgress * 0.34, 0, 1))
+        : 0;
+      return {
+        ...bat,
+        isSwinging: false,
+        isCheckSwing: false,
+        hasSwungThisBall: false,
+        swingElapsedSec: 0,
+        swingProgress: 0,
+        swingDurationSec: BAT_SWING_DURATION_SEC,
+        backliftFactor: recoveredBacklift,
+        swingPhase: recoveredBacklift > 0.08 ? 'backlift' : 'idle',
+        timingGrade: null,
+        timingDeltaMs: null,
+      };
+    }
+    const isDown = raw < 0.5;
+    const progress = isDown
+      ? round2((raw / 0.5) * 0.28)
+      : round2(0.78 + ((raw - 0.5) / 0.5) * 0.22);
+    return {
+      ...bat,
+      swingElapsedSec: elapsed,
+      swingProgress: progress,
+      swingPhase: isDown ? 'downswing' : 'recovery',
+      backliftFactor: decayedBacklift,
+    };
+  }
+
+  const progress = raw >= 1 ? 1 : round2(computeSwingProgress(raw));
+  if (raw >= 1) {
+    const postBacklift = bat.isShadowSwing && matchPhase === 'runup'
+      ? round2(clamp(runupProgress * 0.78, 0, 0.78))
+      : 0;
+    return {
+      ...bat,
+      swingElapsedSec: elapsed,
+      swingProgress: 1,
+      isSwinging: false,
+      isShadowSwing: false,
+      backliftFactor: postBacklift,
+      swingPhase: postBacklift > 0.08 ? 'backlift' : 'idle',
+    };
+  }
+
   return {
     ...bat,
     swingElapsedSec: elapsed,
     swingProgress: progress,
-    isSwinging: progress < 1,
+    swingPhase: getSwingPhaseForProgress(progress),
+    backliftFactor: decayedBacklift,
   };
 }
 
@@ -1341,6 +1686,7 @@ function finalizeBallOutcome(state, outcome, events) {
     milestonesReached: nextMilestones,
     lastShot,
     activeShotContext: null,
+    pendingFieldingOutcome: null,
   };
 }
 
@@ -1388,22 +1734,45 @@ function checkPostBallMatchResolution(state, events) {
   return null;
 }
 
-function updateFieldersChase(fielders, ball, dt) {
+function updateFieldersSplitStep(fielders, action, actionProgress) {
+  const safeProgress = round2(clamp(actionProgress, 0, 1));
+  return fielders.map((f) => ({
+    ...f,
+    vx: 0,
+    vz: 0,
+    speedMps: 0,
+    isChasing: false,
+    facingRad: Math.atan2(-f.x, BAT_CONTACT_Z - f.z),
+    action,
+    actionProgress: safeProgress,
+  }));
+}
+
+function updateFieldersChase(fielders, ball, dt, sprintSpeed = FIELDER_SPRINT_MPS) {
   const ranked = fielders
     .map((f, idx) => ({ idx, d: Math.hypot(f.x - ball.x, f.z - ball.z) }))
     .sort((a, b) => a.d - b.d);
   const chaserSet = new Set([ranked[0].idx, ranked[1].idx]);
 
-  return fielders.map((f, idx) => {
+  const updated = fielders.map((f, idx) => {
     const isChasing = chaserSet.has(idx);
     const dx = ball.x - f.x;
     const dz = ball.z - f.z;
     const dist = Math.hypot(dx, dz);
     const facingRad = Math.atan2(dx, dz);
     if (!isChasing || dist < 0.35) {
-      return { ...f, vx: 0, vz: 0, facingRad, isChasing };
+      return {
+        ...f,
+        vx: 0,
+        vz: 0,
+        speedMps: 0,
+        facingRad,
+        isChasing,
+        action: 'ready',
+        actionProgress: 0,
+      };
     }
-    const stepDist = Math.min(dist, f.speedMps * dt);
+    const stepDist = Math.min(dist, sprintSpeed * dt);
     const ux = dx / dist;
     const uz = dz / dist;
     const nx = f.x + ux * stepDist;
@@ -1413,16 +1782,439 @@ function updateFieldersChase(fielders, ball, dt) {
     const limit = BOUNDARY_RADIUS_M - 0.8;
     const clampedX = rad > limit ? (nx / rad) * limit : nx;
     const clampedZ = rad > limit ? (nz / rad) * limit : nz;
+    const movedDist = Math.hypot(clampedX - f.x, clampedZ - f.z);
+    const actualSpeed = movedDist / dt;
+    const nextStride = f.stridePhase + actualSpeed * dt * 1.45;
+    const strideProgress = round2(((nextStride % (Math.PI * 2)) / (Math.PI * 2)));
     return {
       ...f,
       x: clampedX,
       z: clampedZ,
-      vx: ux * f.speedMps,
-      vz: uz * f.speedMps,
+      vx: ux * actualSpeed,
+      vz: uz * actualSpeed,
+      speedMps: round2(actualSpeed),
+      stridePhase: nextStride,
       facingRad,
       isChasing: true,
+      action: 'sprint',
+      actionProgress: strideProgress,
     };
   });
+
+  return {
+    fielders: updated,
+    leadFielder: updated[ranked[0].idx],
+  };
+}
+
+function chooseReturnStumpsTarget(x, z) {
+  const distBatter = Math.hypot(x, BATTER_STUMPS_Z - z);
+  const distBowler = Math.hypot(x, BOWLER_STUMPS_Z - z);
+  return {
+    x: 0,
+    y: 1.05,
+    z: distBatter <= distBowler ? BATTER_STUMPS_Z : BOWLER_STUMPS_Z,
+  };
+}
+
+function startGroundPickup(cur, nextBall, nextFielders, activeFielder, shotCtx, elapsed, hawkEyeShot) {
+  const dist = Math.round(nextBall.shotDistanceM);
+  const runs = dist < 13 ? 0 : dist < 29 ? 1 : dist < 48 ? 2 : 3;
+  const throwTo = chooseReturnStumpsTarget(nextBall.x, nextBall.z);
+  const dx = nextBall.x - activeFielder.x;
+  const dz = nextBall.z - activeFielder.z;
+  const gap = Math.hypot(dx, dz);
+  const approachFacing = gap > 0.01 ? Math.atan2(dx, dz) : activeFielder.facingRad;
+
+  const updatedFielders = nextFielders.map((f) => {
+    if (f.id !== activeFielder.id) {
+      return {
+        ...f,
+        vx: 0,
+        vz: 0,
+        speedMps: 0,
+        isChasing: false,
+        facingRad: Math.atan2(nextBall.x - f.x, nextBall.z - f.z),
+        action: 'ready',
+        actionProgress: 0,
+      };
+    }
+    const startX = gap > 1.2 ? nextBall.x - Math.sin(approachFacing) * 0.55 : f.x;
+    const startZ = gap > 1.2 ? nextBall.z - Math.cos(approachFacing) * 0.55 : f.z;
+    return {
+      ...f,
+      x: startX,
+      z: startZ,
+      vx: Math.sin(approachFacing) * 1.4,
+      vz: Math.cos(approachFacing) * 1.4,
+      speedMps: 1.4,
+      isChasing: true,
+      facingRad: approachFacing,
+      action: 'pickup',
+      actionProgress: 0,
+    };
+  });
+
+  return {
+    ...cur,
+    ballInPlayElapsedSec: elapsed,
+    ball: { ...nextBall, y: BALL_RADIUS_M, vx: 0, vy: 0, vz: 0 },
+    fielders: updatedFielders,
+    hawkEyeShot,
+    fielding: {
+      phase: 'pickup',
+      activeFielderId: activeFielder.id,
+      phaseElapsedSec: 0,
+      interceptPos: { x: round2(nextBall.x), z: round2(nextBall.z) },
+      throwFrom: null,
+      throwTo,
+      throwDurationSec: THROW_FLIGHT_DURATION_SEC,
+      throwProgress: 0,
+    },
+    pendingFieldingOutcome: {
+      ...shotCtx,
+      distanceM: dist,
+      runs,
+      isWicket: false,
+      fielderId: activeFielder.id,
+      fielderRole: activeFielder.role,
+    },
+  };
+}
+
+function stepFieldingLifecycle(cur, dt, events) {
+  const fielding = cur.fielding;
+  const elapsed = cur.ballInPlayElapsedSec + dt;
+  const prevPhaseElapsed = fielding.phaseElapsedSec;
+  const nextPhaseElapsed = prevPhaseElapsed + dt;
+  const activeFielder = cur.fielders.find((f) => f.id === fielding.activeFielderId) || cur.fielders[0];
+
+  if (fielding.phase === 'catching') {
+    const totalCatchSec = CATCHING_DURATION_SEC + CATCH_CELEBRATE_DURATION_SEC;
+    if (nextPhaseElapsed < CATCHING_DURATION_SEC) {
+      const p = clamp(nextPhaseElapsed / CATCHING_DURATION_SEC, 0, 1);
+      const ballX = activeFielder.x + Math.sin(activeFielder.facingRad) * 0.22;
+      const ballZ = activeFielder.z + Math.cos(activeFielder.facingRad) * 0.22;
+      const ballY = round2(1.6 - 0.28 * p);
+      const fielders = cur.fielders.map((f) => (
+        f.id === activeFielder.id
+          ? { ...f, vx: 0, vz: 0, speedMps: 0, isChasing: false, action: 'catch', actionProgress: round2(p) }
+          : { ...f, vx: 0, vz: 0, speedMps: 0, isChasing: false, action: 'ready', actionProgress: 0 }
+      ));
+      return {
+        state: {
+          ...cur,
+          ballInPlayElapsedSec: elapsed,
+          ball: { ...cur.ball, x: ballX, y: ballY, z: ballZ, vx: 0, vy: 0, vz: 0 },
+          fielders,
+          fielding: { ...fielding, phaseElapsedSec: nextPhaseElapsed },
+        },
+        events,
+      };
+    }
+
+    if (nextPhaseElapsed < totalCatchSec) {
+      const celebP = clamp((nextPhaseElapsed - CATCHING_DURATION_SEC) / CATCH_CELEBRATE_DURATION_SEC, 0, 1);
+      const ballX = activeFielder.x + Math.sin(activeFielder.facingRad) * 0.2;
+      const ballZ = activeFielder.z + Math.cos(activeFielder.facingRad) * 0.2;
+      const ballY = round2(1.42 + Math.sin(celebP * Math.PI) * 0.42);
+      const fielders = cur.fielders.map((f) => (
+        f.id === activeFielder.id
+          ? { ...f, vx: 0, vz: 0, speedMps: 0, isChasing: false, action: 'celebrate', actionProgress: round2(celebP) }
+          : f
+      ));
+      return {
+        state: {
+          ...cur,
+          ballInPlayElapsedSec: elapsed,
+          ball: { ...cur.ball, x: ballX, y: ballY, z: ballZ, vx: 0, vy: 0, vz: 0 },
+          fielders,
+          fielding: { ...fielding, phaseElapsedSec: nextPhaseElapsed },
+        },
+        events,
+      };
+    }
+
+    const fielders = cur.fielders.map((f) => (
+      f.id === activeFielder.id
+        ? { ...f, vx: 0, vz: 0, speedMps: 0, isChasing: false, action: 'celebrate', actionProgress: 1 }
+        : f
+    ));
+    const finished = finalizeBallOutcome(
+      {
+        ...cur,
+        ballInPlayElapsedSec: elapsed,
+        fielders,
+        fielding: { ...fielding, phase: 'returned', phaseElapsedSec: 0 },
+      },
+      cur.pendingFieldingOutcome,
+      events
+    );
+    return { state: finished, events };
+  }
+
+  if (fielding.phase === 'pickup') {
+    const prevP = clamp(prevPhaseElapsed / PICKUP_DURATION_SEC, 0, 1);
+    const p = clamp(nextPhaseElapsed / PICKUP_DURATION_SEC, 0, 1);
+    const targetPos = fielding.interceptPos || { x: cur.ball.x, z: cur.ball.z };
+    const dx = targetPos.x - activeFielder.x;
+    const dz = targetPos.z - activeFielder.z;
+    const dist = Math.hypot(dx, dz);
+    const decelSpeed = p < 0.55 ? Math.max(0, (1 - p / 0.55) * 2.2) : 0;
+    const stepDist = p < 0.55 && dist > 0.28 ? Math.min(dist - 0.28, decelSpeed * dt) : 0;
+    const nextFx = stepDist > 0 ? activeFielder.x + (dx / dist) * stepDist : activeFielder.x;
+    const nextFz = stepDist > 0 ? activeFielder.z + (dz / dist) * stepDist : activeFielder.z;
+    const facingRad = dist > 0.05 ? Math.atan2(dx, dz) : activeFielder.facingRad;
+
+    if (prevP < 0.55 && p >= 0.55) {
+      events.push({
+        type: 'fielder_pickup',
+        fielderId: activeFielder.id,
+        fielderRole: activeFielder.role,
+        x: round2(nextFx),
+        z: round2(nextFz),
+      });
+    }
+
+    const snappedBall = p >= 0.55
+      ? {
+        ...cur.ball,
+        x: nextFx + Math.sin(facingRad) * 0.32,
+        y: round2(0.14 + ((p - 0.55) / 0.45) * 0.72),
+        z: nextFz + Math.cos(facingRad) * 0.32,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+      }
+      : cur.ball;
+
+    if (nextPhaseElapsed >= PICKUP_DURATION_SEC) {
+      const throwTo = fielding.throwTo || chooseReturnStumpsTarget(nextFx, nextFz);
+      const throwFacing = Math.atan2(throwTo.x - nextFx, throwTo.z - nextFz);
+      const throwFrom = {
+        x: round2(nextFx + Math.sin(throwFacing) * 0.28 + Math.cos(throwFacing) * 0.22),
+        y: 1.88,
+        z: round2(nextFz + Math.cos(throwFacing) * 0.28 - Math.sin(throwFacing) * 0.22),
+      };
+      const fielders = cur.fielders.map((f) => (
+        f.id === activeFielder.id
+          ? {
+            ...f,
+            x: nextFx,
+            z: nextFz,
+            vx: 0,
+            vz: 0,
+            speedMps: 0,
+            facingRad: throwFacing,
+            isChasing: false,
+            action: 'throw',
+            actionProgress: 0,
+          }
+          : f
+      ));
+      return {
+        state: {
+          ...cur,
+          ballInPlayElapsedSec: elapsed,
+          ball: snappedBall,
+          fielders,
+          fielding: {
+            ...fielding,
+            phase: 'throw_windup',
+            phaseElapsedSec: 0,
+            throwFrom,
+            throwTo,
+            throwDurationSec: THROW_FLIGHT_DURATION_SEC,
+            throwProgress: 0,
+          },
+        },
+        events,
+      };
+    }
+
+    const fielders = cur.fielders.map((f) => (
+      f.id === activeFielder.id
+        ? {
+          ...f,
+          x: nextFx,
+          z: nextFz,
+          vx: Math.sin(facingRad) * decelSpeed,
+          vz: Math.cos(facingRad) * decelSpeed,
+          speedMps: round2(decelSpeed),
+          facingRad,
+          isChasing: true,
+          action: 'pickup',
+          actionProgress: round2(p),
+        }
+        : f
+    ));
+    return {
+      state: {
+        ...cur,
+        ballInPlayElapsedSec: elapsed,
+        ball: snappedBall,
+        fielders,
+        fielding: { ...fielding, phaseElapsedSec: nextPhaseElapsed },
+      },
+      events,
+    };
+  }
+
+  if (fielding.phase === 'throw_windup') {
+    const w = clamp(nextPhaseElapsed / THROW_WINDUP_DURATION_SEC, 0, 1);
+    const throwFrom = fielding.throwFrom;
+    const throwTo = fielding.throwTo;
+    const ballX = activeFielder.x + (throwFrom.x - activeFielder.x) * w;
+    const ballZ = activeFielder.z + (throwFrom.z - activeFielder.z) * w;
+    const ballY = round2(0.86 + w * (throwFrom.y - 0.86));
+
+    if (nextPhaseElapsed >= THROW_WINDUP_DURATION_SEC) {
+      events.push({
+        type: 'fielder_throw',
+        fielderId: activeFielder.id,
+        fielderRole: activeFielder.role,
+        from: throwFrom,
+        to: throwTo,
+      });
+      const fielders = cur.fielders.map((f) => (
+        f.id === activeFielder.id
+          ? { ...f, vx: 0, vz: 0, speedMps: 0, isChasing: false, action: 'throw', actionProgress: 0.45 }
+          : f
+      ));
+      return {
+        state: {
+          ...cur,
+          ballInPlayElapsedSec: elapsed,
+          ball: {
+            ...cur.ball,
+            x: throwFrom.x,
+            y: throwFrom.y,
+            z: throwFrom.z,
+            vx: 0,
+            vy: 0,
+            vz: 0,
+          },
+          fielders,
+          fielding: {
+            ...fielding,
+            phase: 'throw_flight',
+            phaseElapsedSec: 0,
+            throwProgress: 0,
+          },
+        },
+        events,
+      };
+    }
+
+    const fielders = cur.fielders.map((f) => (
+      f.id === activeFielder.id
+        ? { ...f, vx: 0, vz: 0, speedMps: 0, isChasing: false, action: 'throw', actionProgress: round2(w * 0.45) }
+        : f
+    ));
+    return {
+      state: {
+        ...cur,
+        ballInPlayElapsedSec: elapsed,
+        ball: { ...cur.ball, x: ballX, y: ballY, z: ballZ, vx: 0, vy: 0, vz: 0 },
+        fielders,
+        fielding: { ...fielding, phaseElapsedSec: nextPhaseElapsed },
+      },
+      events,
+    };
+  }
+
+  // throw_flight: smooth flat parabolic return arc back to stumps/keeper
+  const duration = fielding.throwDurationSec || THROW_FLIGHT_DURATION_SEC;
+  const t = clamp(nextPhaseElapsed / duration, 0, 1);
+  const throwFrom = fielding.throwFrom;
+  const throwTo = fielding.throwTo;
+  const throwDist = Math.hypot(throwTo.x - throwFrom.x, throwTo.z - throwFrom.z);
+  const peakY = clamp(2.4 + throwDist * 0.032, 2.6, 4.2);
+  const midY = 0.5 * (throwFrom.y + throwTo.y);
+
+  const bx = throwFrom.x + (throwTo.x - throwFrom.x) * t;
+  const bz = throwFrom.z + (throwTo.z - throwFrom.z) * t;
+  const by = (1 - t) * throwFrom.y + t * throwTo.y + 4 * t * (1 - t) * (peakY - midY);
+  const bvx = (throwTo.x - throwFrom.x) / duration;
+  const bvz = (throwTo.z - throwFrom.z) / duration;
+  const bvy = (throwTo.y - throwFrom.y + 4 * (1 - 2 * t) * (peakY - midY)) / duration;
+
+  if (nextPhaseElapsed >= duration) {
+    events.push({
+      type: 'throw_caught',
+      fielderId: activeFielder.id,
+      fielderRole: activeFielder.role,
+      targetEnd: throwTo.z > 0 ? 'batter' : 'bowler',
+      x: throwTo.x,
+      y: throwTo.y,
+      z: throwTo.z,
+    });
+    const fielders = cur.fielders.map((f) => (
+      f.id === activeFielder.id
+        ? { ...f, vx: 0, vz: 0, speedMps: 0, isChasing: false, action: 'ready', actionProgress: 0 }
+        : f
+    ));
+    const finished = finalizeBallOutcome(
+      {
+        ...cur,
+        ballInPlayElapsedSec: elapsed,
+        ball: {
+          ...cur.ball,
+          x: throwTo.x,
+          y: throwTo.y,
+          z: throwTo.z,
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          radialDistM: Math.hypot(throwTo.x, throwTo.z),
+        },
+        fielders,
+        fielding: {
+          ...fielding,
+          phase: 'returned',
+          phaseElapsedSec: 0,
+          throwProgress: 1,
+        },
+      },
+      cur.pendingFieldingOutcome,
+      events
+    );
+    return { state: finished, events };
+  }
+
+  const fielders = cur.fielders.map((f) => (
+    f.id === activeFielder.id
+      ? { ...f, vx: 0, vz: 0, speedMps: 0, isChasing: false, action: 'throw', actionProgress: round2(0.45 + t * 0.55) }
+      : f
+  ));
+  return {
+    state: {
+      ...cur,
+      ballInPlayElapsedSec: elapsed,
+      ball: {
+        ...cur.ball,
+        x: bx,
+        y: by,
+        z: bz,
+        vx: bvx,
+        vy: bvy,
+        vz: bvz,
+        radialDistM: Math.hypot(bx, bz),
+        rotation: {
+          x: cur.ball.rotation.x + 22 * dt,
+          y: cur.ball.rotation.y,
+          z: cur.ball.rotation.z,
+        },
+      },
+      fielders,
+      fielding: {
+        ...fielding,
+        phaseElapsedSec: nextPhaseElapsed,
+        throwProgress: round2(t),
+      },
+    },
+    events,
+  };
 }
 
 export function stepCricketSimulation(state, dtSeconds, rng) {
@@ -1440,7 +2232,13 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
   const debrisDt = state.phase === 'bowled' ? dt * 0.55 : dt;
   let cur = {
     ...state,
-    bat: stepBatAnimation(state.bat, dt),
+    bat: stepBatAnimation(
+      state.bat,
+      dt,
+      state.phase,
+      state.bowler?.runupProgress || 0,
+      state.delivery?.flightProgress || 0
+    ),
     stumpDebris: stepStumpDebris(state.stumpDebris, debrisDt),
   };
 
@@ -1487,6 +2285,9 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
       stridePhase: progress * Math.PI * 6,
       armAngleRad,
     };
+    const fielders = progress >= 0.78
+      ? updateFieldersSplitStep(cur.fielders, 'split_step', ((progress - 0.78) / 0.22) * 0.5)
+      : cur.fielders;
 
     if (progress >= 1) {
       const d = cur.delivery;
@@ -1520,6 +2321,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         hawkEyeSampleTimerSec: 0,
         bowler,
         ball,
+        fielders: updateFieldersSplitStep(fielders, 'split_step', 0.5),
         hawkEyeDelivery: [{ x: ball.x, y: ball.y, z: ball.z, t: 0 }],
       };
     } else {
@@ -1527,6 +2329,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         ...cur,
         phaseTimerSec: timer,
         bowler,
+        fielders,
       };
     }
     return { state: cur, events };
@@ -1539,12 +2342,15 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
     let hasBounced = d.hasBounced;
     let { x, y, z, vx, vy, vz } = cur.ball;
 
-    // Follow-through bowler glide
+    // Follow-through bowler glide & fielder split-step landing -> ready
     const bowler = {
       ...cur.bowler,
       z: Math.min(-7.6, cur.bowler.z + dt * 2.4),
       stridePhase: cur.bowler.stridePhase + dt * 8,
     };
+    const flightFielders = nextElapsed < 0.24
+      ? updateFieldersSplitStep(cur.fielders, 'split_step', 0.5 + (nextElapsed / 0.24) * 0.5)
+      : updateFieldersSplitStep(cur.fielders, 'ready', 0);
 
     if (!hasBounced && nextElapsed >= d.bounceTimeSec) {
       hasBounced = true;
@@ -1681,6 +2487,10 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         z: ball.z,
       });
 
+      const impactMinElapsed = 0.28 * (cur.bat.swingDurationSec || BAT_SWING_DURATION_SEC);
+      const nextSwingElapsed = Math.max(cur.bat.swingElapsedSec, impactMinElapsed);
+      const nextSwingProgress = Math.max(cur.bat.swingProgress, 0.28);
+
       cur = {
         ...cur,
         phase: 'ball_in_play',
@@ -1691,7 +2501,21 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         bowler,
         delivery: nextDelivery,
         ball,
-        bat: { ...cur.bat, pendingContact: false, shotStyle: launch.shotStyle },
+        fielders: flightFielders,
+        fielding: {
+          ...createInitialFieldingState(),
+          phase: 'chase',
+        },
+        pendingFieldingOutcome: null,
+        bat: {
+          ...cur.bat,
+          pendingContact: false,
+          isSwinging: true,
+          swingPhase: 'impact',
+          swingElapsedSec: nextSwingElapsed,
+          swingProgress: nextSwingProgress,
+          shotStyle: launch.shotStyle,
+        },
         hawkEyeDelivery,
         hawkEyeShot: [{ x: round2(ball.x), y: round2(ball.y), z: round2(ball.z), t: 0 }],
         activeShotContext: launch,
@@ -1809,14 +2633,25 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
       bowler,
       delivery: nextDelivery,
       ball,
+      fielders: flightFielders,
       hawkEyeDelivery,
       hawkEyeSampleTimerSec: nextSampleTimer >= 0.03 ? 0 : nextSampleTimer,
     };
     return { state: cur, events };
   }
 
-  // 4. BALL IN PLAY (POST-CONTACT 3D OUTFIELD & FIELDER INTERCEPT)
+  // 4. BALL IN PLAY (POST-CONTACT 3D OUTFIELD, FIELDER INTERCEPT, PICKUP & RETURN THROW)
   if (cur.phase === 'ball_in_play') {
+    const fieldingPhase = cur.fielding?.phase || 'chase';
+    if (
+      fieldingPhase === 'catching'
+      || fieldingPhase === 'pickup'
+      || fieldingPhase === 'throw_windup'
+      || fieldingPhase === 'throw_flight'
+    ) {
+      return stepFieldingLifecycle(cur, dt, events);
+    }
+
     const shotCtx = cur.activeShotContext;
     const elapsed = cur.ballInPlayElapsedSec + dt;
     let { x, y, z, vx, vy, vz, hasBouncedInPlay, bounceCountInPlay, carryDistanceM } = cur.ball;
@@ -1826,6 +2661,10 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
       const rollDamp = Math.exp(-GRASS_ROLL_DRAG * dt);
       vx *= rollDamp;
       vz *= rollDamp;
+      if (Math.hypot(vx, vz) < 1.35) {
+        vx = 0;
+        vz = 0;
+      }
       vy = 0;
       y = BALL_RADIUS_M;
       x += vx * dt;
@@ -1879,13 +2718,22 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
       },
     };
 
-    const nextFielders = updateFieldersChase(cur.fielders, nextBall, dt);
+    const horizSpeed = Math.hypot(vx, vz);
+    const ballStoppedOnGrass = hasBouncedInPlay && horizSpeed < 1.35;
+    const chaseResult = updateFieldersChase(
+      cur.fielders,
+      nextBall,
+      dt,
+      ballStoppedOnGrass ? 8.2 : FIELDER_SPRINT_MPS
+    );
+    const nextFielders = chaseResult.fielders;
+    const leadFielder = chaseResult.leadFielder;
     const nextSampleTimer = cur.hawkEyeSampleTimerSec + dt;
     const hawkEyeShot = nextSampleTimer >= 0.04
       ? [...cur.hawkEyeShot, { x: round2(x), y: round2(y), z: round2(z), t: round2(elapsed) }]
       : cur.hawkEyeShot;
 
-    // A. Check Boundary (4 or 6)
+    // A. Check Boundary (4 or 6) — no pickup/throw for boundaries
     if (radialDistM >= BOUNDARY_RADIUS_M) {
       const isSix = !hasBouncedInPlay;
       const finalDistM = isSix ? estimateFullSixDistanceM(nextBall) : Math.max(68, Math.round(shotDistanceM));
@@ -1895,6 +2743,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
           ballInPlayElapsedSec: elapsed,
           ball: nextBall,
           fielders: nextFielders,
+          fielding: createInitialFieldingState(),
           hawkEyeShot: [...hawkEyeShot, { x: round2(x), y: round2(y), z: round2(z), t: round2(elapsed) }],
         },
         {
@@ -1910,7 +2759,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
       return { state: updated, events };
     }
 
-    // B. Check Catch on the full
+    // B. Check Catch on the full -> catching (0.38s) -> celebrate (0.45s) -> ball_result
     if (!hasBouncedInPlay && elapsed >= 0.24 && y >= 0.25 && y <= 2.45 && vy < 4.5) {
       const catchRadius = (shotCtx.isEdge || shotCtx.timingGrade === 'early' || shotCtx.timingGrade === 'late')
         ? 2.45
@@ -1929,54 +2778,81 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
           wickets: cur.wickets + 1,
           maxWickets: cur.maxWickets,
         });
-        const updated = finalizeBallOutcome(
-          {
+        const catchFacing = Math.atan2(-catcher.x, BAT_CONTACT_Z - catcher.z);
+        const catchFielders = nextFielders.map((f) => (
+          f.id === catcher.id
+            ? {
+              ...f,
+              vx: 0,
+              vz: 0,
+              speedMps: 0,
+              isChasing: false,
+              facingRad: catchFacing,
+              action: 'catch',
+              actionProgress: 0,
+            }
+            : { ...f, vx: 0, vz: 0, speedMps: 0, isChasing: false, action: 'ready', actionProgress: 0 }
+        ));
+        return {
+          state: {
             ...cur,
             ballInPlayElapsedSec: elapsed,
-            ball: { ...nextBall, vx: 0, vy: 0, vz: 0 },
-            fielders: nextFielders,
+            ball: {
+              ...nextBall,
+              x: catcher.x + Math.sin(catchFacing) * 0.22,
+              y: 1.6,
+              z: catcher.z + Math.cos(catchFacing) * 0.22,
+              vx: 0,
+              vy: 0,
+              vz: 0,
+            },
+            fielders: catchFielders,
             hawkEyeShot,
+            fielding: {
+              phase: 'catching',
+              activeFielderId: catcher.id,
+              phaseElapsedSec: 0,
+              interceptPos: { x: round2(catcher.x), z: round2(catcher.z) },
+              throwFrom: null,
+              throwTo: null,
+              throwDurationSec: 0,
+              throwProgress: 0,
+            },
+            pendingFieldingOutcome: {
+              ...shotCtx,
+              distanceM: Math.round(shotDistanceM),
+              runs: 0,
+              isWicket: true,
+              dismissalType: 'caught',
+              caughtBy: catcher.role,
+            },
           },
-          {
-            ...shotCtx,
-            distanceM: Math.round(shotDistanceM),
-            runs: 0,
-            isWicket: true,
-            dismissalType: 'caught',
-            caughtBy: catcher.role,
-          },
-          events
-        );
-        return { state: updated, events };
+          events,
+        };
       }
     }
 
-    // C. Check Ground Fielding Intercept or Ball Stopping
-    const horizSpeed = Math.hypot(vx, vz);
+    // C. Check Ground Fielding Intercept or Ball Stopping -> pickup -> throw_windup -> throw_flight -> returned
     const groundFielder = hasBouncedInPlay && y <= 1.15
       ? nextFielders.find((f) => Math.hypot(f.x - x, f.z - z) <= 1.7)
       : null;
 
-    if (groundFielder || (hasBouncedInPlay && horizSpeed < 1.35) || elapsed >= MAX_BALL_IN_PLAY_SEC) {
-      const dist = Math.round(shotDistanceM);
-      const runs = dist < 13 ? 0 : dist < 29 ? 1 : dist < 48 ? 2 : 3;
-      const updated = finalizeBallOutcome(
-        {
-          ...cur,
-          ballInPlayElapsedSec: elapsed,
-          ball: { ...nextBall, vx: 0, vy: 0, vz: 0 },
-          fielders: nextFielders,
-          hawkEyeShot,
-        },
-        {
-          ...shotCtx,
-          distanceM: dist,
-          runs,
-          isWicket: false,
-        },
-        events
+    if (
+      groundFielder
+      || (ballStoppedOnGrass && Math.hypot(leadFielder.x - x, leadFielder.z - z) <= 2.2)
+      || elapsed >= MAX_BALL_IN_PLAY_SEC
+    ) {
+      const activeFielder = groundFielder || leadFielder;
+      const pickupState = startGroundPickup(
+        cur,
+        nextBall,
+        nextFielders,
+        activeFielder,
+        shotCtx,
+        elapsed,
+        hawkEyeShot
       );
-      return { state: updated, events };
+      return { state: pickupState, events };
     }
 
     cur = {
@@ -1985,6 +2861,13 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
       hawkEyeSampleTimerSec: nextSampleTimer >= 0.04 ? 0 : nextSampleTimer,
       ball: nextBall,
       fielders: nextFielders,
+      fielding: {
+        ...createInitialFieldingState(),
+        phase: 'chase',
+        activeFielderId: leadFielder.id,
+        phaseElapsedSec: elapsed,
+        interceptPos: { x: round2(x), z: round2(z) },
+      },
       hawkEyeShot,
     };
     return { state: cur, events };

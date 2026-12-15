@@ -4,13 +4,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BEST_SCORE_STORAGE_KEY,
   GameWorldCricketLeaguePage,
+  RADAR_BATTER_Y,
+  RADAR_CENTER,
   buildSwipeTrailGeometry,
+  canSkipCricketPhase,
+  computeRadarAimDeg,
   computeSwipeDirectionDeg,
   draw2DCricketBroadcast,
   formatPitchLengthBadge,
   formatShotCallout,
+  getFieldPresetDisplay,
   groupOverHistory,
   projectCricket2D,
+  projectFieldRadarPoint,
 } from '../pages/GameWorldCricketLeaguePage.jsx';
 import * as engineModule from '../services/games/worldCricketLeagueEngine.js';
 import * as audioModule from '../services/games/worldCricketAudio.js';
@@ -243,6 +249,63 @@ describe('World Cricket League UI helpers & 2D broadcast fallback', () => {
       { overNumber: 1, balls: ['4', '6', '1', '•', 'W', '2'] },
       { overNumber: 2, balls: ['6'] },
     ]);
+
+    // Field radar projection, click-to-aim angle, field preset display, and skip guard
+    const centerRadar = projectFieldRadarPoint(0, 0);
+    expect(centerRadar).toEqual({ x: RADAR_CENTER, y: RADAR_CENTER });
+    const clampedHigh = projectFieldRadarPoint(200, -200);
+    expect(clampedHigh.x).toBe(114);
+    expect(clampedHigh.y).toBe(6);
+
+    const radarRect = { left: 0, top: 0, width: 120, height: 120 };
+    expect(computeRadarAimDeg(60, 20, radarRect)).toBe(0);
+    expect(computeRadarAimDeg(95, RADAR_BATTER_Y - 35, radarRect)).toBe(45);
+    expect(computeRadarAimDeg(25, RADAR_BATTER_Y - 35, radarRect)).toBe(-45);
+    expect(computeRadarAimDeg(10, 100, radarRect)).toBe(-75);
+    expect(computeRadarAimDeg(110, 100, radarRect)).toBe(75);
+    expect(computeRadarAimDeg(60, 20, null)).toBe(0);
+    expect(computeRadarAimDeg(NaN, 20, radarRect)).toBe(0);
+
+    expect(getFieldPresetDisplay({ id: 'spread', label: 'Boundary Spread', shortLabel: 'Spread' })).toEqual({
+      id: 'spread',
+      label: 'Boundary Spread',
+      shortLabel: 'Spread',
+    });
+    expect(getFieldPresetDisplay({ id: 'attacking', label: 'Attacking Ring' })).toEqual({
+      id: 'attacking',
+      label: 'Attacking Ring',
+      shortLabel: 'Attacking Ring',
+    });
+    expect(getFieldPresetDisplay({})).toEqual({
+      id: 'balanced',
+      label: 'Balanced',
+      shortLabel: 'Balanced',
+    });
+    expect(getFieldPresetDisplay(null)).toEqual({
+      id: 'balanced',
+      label: 'Balanced',
+      shortLabel: 'Balanced',
+    });
+
+    expect(canSkipCricketPhase(null)).toBe(false);
+    expect(canSkipCricketPhase({ status: 'innings_over', phase: 'ball_result', phaseTimerSec: 1 })).toBe(false);
+    expect(canSkipCricketPhase({ status: 'playing', phase: 'ball_result', phaseTimerSec: 0.2 })).toBe(false);
+    expect(canSkipCricketPhase({ status: 'playing', phase: 'ball_result', phaseTimerSec: 0.5 })).toBe(true);
+    expect(
+      canSkipCricketPhase({
+        status: 'playing',
+        phase: 'ball_in_play',
+        fielding: { phase: 'throw_flight', phaseElapsedSec: 0.2 },
+      })
+    ).toBe(false);
+    expect(
+      canSkipCricketPhase({
+        status: 'playing',
+        phase: 'ball_in_play',
+        fielding: { phase: 'throw_flight', phaseElapsedSec: 0.4 },
+      })
+    ).toBe(true);
+    expect(canSkipCricketPhase({ status: 'playing', phase: 'flight' })).toBe(false);
   });
 
   it('projects coordinates and draws complete 2D broadcast pitch in Light and Dark themes', () => {
@@ -334,7 +397,8 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
     expect(screen.queryByTestId('cricket-mode-blitz')).not.toBeInTheDocument();
     expect(screen.queryByTestId('cricket-team-ind')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('cricket-broadcast-strip')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cricket-bottom-scorecard')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cricket-field-radar')).not.toBeInTheDocument();
 
     // Inputs ignored outside fullscreen
     const stage = screen.getByTestId('world-cricket-stage');
@@ -356,11 +420,23 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
       mode: 'blitz',
       restart: false,
     });
-    expect(screen.getByTestId('cricket-broadcast-strip')).toBeInTheDocument();
+    // Top header is uncluttered (zero stacked Runs/Overs metrics, zero top broadcast strip)
+    expect(screen.queryByTestId('arena-metrics')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cricket-broadcast-strip')).not.toBeInTheDocument();
+    expect(screen.getByTestId('arena-fullscreen-header')).not.toHaveTextContent('Runs');
+    expect(screen.getByTestId('arena-fullscreen-header')).not.toHaveTextContent('Overs');
+
+    // Bottom TV-broadcast scorecard & interactive live Field Radar render cleanly
+    const bottomScorecard = screen.getByTestId('cricket-bottom-scorecard');
+    expect(bottomScorecard).toBeInTheDocument();
+    expect(bottomScorecard).toHaveClass('bg-paper-card/95');
+    expect(screen.getByTestId('cricket-live-score')).toHaveTextContent('0/0');
+    expect(screen.getByTestId('cricket-live-overs')).toHaveTextContent('0.0/2');
     expect(screen.getByTestId('cricket-bowler-pill')).toHaveTextContent(/km\/h/);
     expect(screen.getByTestId('cricket-over-strip')).toBeInTheDocument();
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Runs');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Overs');
+    expect(screen.getByTestId('cricket-field-preset')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-field-radar')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-radar-preset-label')).toBeInTheDocument();
 
     // Typography & copy invariants: zero exclamation marks, zero bold/uppercase tracked classes, valid Tailwind v3 opacities
     expect(container.textContent).not.toContain('!');
@@ -370,18 +446,26 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     const allClassNames = Array.from(container.querySelectorAll('[class]'))
       .map((el) => el.getAttribute('class') || '')
       .join(' ');
-    const opacityMatches = [...allClassNames.matchAll(/(?:bg|border|text)-[^\s"']+\/(\d+)/g)].map(
+    const opacityMatches = [...allClassNames.matchAll(/(?:bg|border|text|ring)-[^\s"']+\/(\d+)/g)].map(
       (m) => Number(m[1])
     );
     for (const op of opacityMatches) {
       expect(op % 5).toBe(0);
     }
     expect(screen.getByTestId('cricket-setup-btn')).toHaveClass('shrink-0', 'px-2');
-    expect(screen.getByTestId('cricket-bowler-pill')).toHaveClass('bg-paper-card/90');
     expect(screen.getByTestId('cricket-opponent-dot')).toHaveClass('ring-1', 'ring-white/40', 'dark:ring-white/50');
     expect(screen.queryByTestId('cricket-pitch-length-badge')).not.toBeInTheDocument();
-    expect(screen.getByTestId('cricket-over-strip')).toHaveClass('bg-paper-card/90');
     expect(screen.getByTestId('cricket-over-ball-0')).toHaveClass('border-paper-ink/30');
+
+    // Toggle field radar OFF then back ON
+    const radarToggle = screen.getByTestId('cricket-radar-toggle');
+    expect(radarToggle).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(radarToggle);
+    expect(radarToggle).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByTestId('cricket-field-radar')).not.toBeInTheDocument();
+    fireEvent.click(radarToggle);
+    expect(radarToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('cricket-field-radar')).toBeInTheDocument();
 
     // Exit via Escape -> auto-pauses inline with Resume + End Game
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -455,9 +539,9 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     fireEvent.click(screen.getByTestId('cricket-mode-league'));
     expect(screen.queryByTestId('cricket-setup-overlay')).not.toBeInTheDocument();
     expect(stage).toHaveAttribute('data-mode', 'league');
-    expect(screen.getByTestId('cricket-target-badge')).toHaveTextContent(/Need 18 off 12/);
+    expect(screen.getByTestId('cricket-target-badge')).toHaveTextContent('Need 18 (12b)');
     expect(screen.getByTestId('cricket-stage-chip')).toHaveTextContent('Qualifier');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Need');
+    expect(screen.getByTestId('cricket-bottom-scorecard')).toHaveTextContent('Need 18 (12b)');
 
     // Open setup -> select Australia team
     fireEvent.click(screen.getByTestId('cricket-setup-btn'));
@@ -720,19 +804,15 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     await act(async () => {
       vi.advanceTimersByTime(16);
     });
-    const topHud = screen.getByTestId('cricket-top-hud');
-    const broadcastStrip = screen.getByTestId('cricket-broadcast-strip');
     const calloutWrap = screen.getByTestId('cricket-shot-callout-wrap');
-    expect(topHud).toHaveClass('flex', 'flex-col', 'gap-2');
-    expect(topHud).toContainElement(broadcastStrip);
-    expect(topHud).toContainElement(calloutWrap);
-    expect(calloutWrap).toHaveClass('w-full', 'flex', 'flex-col', 'items-center', 'justify-center');
-    expect(calloutWrap).not.toHaveClass('absolute');
+    expect(calloutWrap).toHaveClass('pointer-events-none', 'absolute', 'inset-x-0', 'flex', 'flex-col', 'items-center');
     expect(calloutWrap).not.toHaveClass('sb-tile-pop');
     const calloutBanner = screen.getByTestId('cricket-shot-callout');
     expect(calloutBanner).toHaveClass('sb-tile-pop');
     expect(calloutBanner).not.toHaveClass('-translate-x-1/2');
     expect(calloutBanner).toHaveTextContent('SIX · 104m · Cover Drive · Perfect');
+    expect(screen.getByTestId('cricket-live-score')).toHaveTextContent('26/0');
+    expect(screen.getByTestId('cricket-live-overs')).toHaveTextContent('0.3/2');
     expect(screen.getByTestId('celebration-burst')).toBeInTheDocument();
     expect(screen.getByTestId('cricket-over-ball-0')).toHaveTextContent('4');
     expect(screen.getByTestId('cricket-over-ball-1')).toHaveTextContent('W');
@@ -1157,11 +1237,121 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     // Case C: Too early (< 450ms) does NOT skip ball_result
     skipSpy.mockReset();
     const ballResultEarly = { ...ballResultReady, phaseTimerSec: 0.2 };
-    render(<GameWorldCricketLeaguePage initialState={ballResultEarly} />);
+    const { unmount: unmountEarly } = render(<GameWorldCricketLeaguePage initialState={ballResultEarly} />);
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.queryByTestId('cricket-skip-hint')).not.toBeInTheDocument();
     fireEvent.pointerDown(screen.getByTestId('world-cricket-stage'), { clientX: 200, clientY: 200 });
     fireEvent.pointerUp(screen.getByTestId('world-cricket-stage'), { clientX: 201, clientY: 200 });
     expect(skipSpy).not.toHaveBeenCalled();
+    unmountEarly();
+
+    // Case D: Late throw_flight (>= 350ms) allows tap-to-skip & renders live return-throw radar arc
+    skipSpy.mockReset();
+    skipSpy.mockImplementationOnce((curr) => ({
+      state: { ...curr, phase: 'runup', phaseTimerSec: 0 },
+      events: [],
+    }));
+    const throwFlightState = {
+      ...base,
+      phase: 'ball_in_play',
+      fieldPreset: { id: 'spread', label: 'Boundary Spread', shortLabel: 'Spread' },
+      ball: { ...base.ball, visible: true, x: 18, y: 2.8, z: -12 },
+      fielders: base.fielders.map((f, idx) => ({
+        ...f,
+        isChasing: idx === 0,
+        action: idx === 0 ? 'throw' : 'ready',
+      })),
+      fielding: {
+        phase: 'throw_flight',
+        activeFielderId: base.fielders[0]?.id || 'f0',
+        phaseElapsedSec: 0.42,
+        throwFrom: { x: 32, y: 1.7, z: -24 },
+        throwTo: { x: 0, y: 0.7, z: 10.06 },
+        throwDurationSec: 0.52,
+        throwProgress: 0.8,
+      },
+    };
+    render(<GameWorldCricketLeaguePage initialState={throwFlightState} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.getByTestId('cricket-field-preset')).toHaveTextContent('Spread');
+    expect(screen.getByTestId('cricket-radar-preset-label')).toHaveTextContent('Spread');
+    expect(screen.getByTestId('cricket-radar-ball')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-radar-throw')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-skip-hint')).toHaveTextContent('Tap to continue');
+    const throwStage = screen.getByTestId('world-cricket-stage');
+    fireEvent.pointerDown(throwStage, { clientX: 200, clientY: 200 });
+    fireEvent.pointerUp(throwStage, { clientX: 202, clientY: 201 });
+    expect(skipSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports interactive Field Positioning Radar click/keyboard aiming and non-locking pre-release shadow swings', () => {
+    mock2DCanvasContext();
+    const swingSpy = vi.spyOn(engineModule, 'triggerBatSwing');
+    const base = engineModule.createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 55 });
+    const runupState = {
+      ...base,
+      phase: 'runup',
+      fieldPreset: { id: 'attacking', label: 'Attacking Ring', shortLabel: 'Attacking' },
+      bat: { ...base.bat, hasSwungThisBall: false },
+    };
+
+    render(<GameWorldCricketLeaguePage initialState={runupState} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+
+    const stage = screen.getByTestId('world-cricket-stage');
+    const radar = screen.getByTestId('cricket-field-radar');
+    const radarWrap = screen.getByTestId('cricket-field-radar-wrap');
+
+    // All 9 fielders plotted on live radar
+    expect(radar.querySelectorAll('[data-testid^="cricket-radar-fielder-"]')).toHaveLength(9);
+    expect(radar).toHaveAttribute('data-preset', 'attacking');
+
+    // Pointer events on radar wrapper stop propagation (never trigger stage swipe/swing)
+    fireEvent.pointerDown(radarWrap, { clientX: 90, clientY: 30 });
+    fireEvent.pointerMove(radarWrap, { clientX: 95, clientY: 28 });
+    fireEvent.pointerUp(radarWrap, { clientX: 95, clientY: 28 });
+    expect(swingSpy).not.toHaveBeenCalled();
+
+    // Clicking off-side gap on radar rotates aimDirectionDeg directly into Off side
+    vi.spyOn(radar, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 120,
+      height: 120,
+      right: 120,
+      bottom: 120,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    });
+    fireEvent.click(radar, { clientX: 95, clientY: 31 });
+    expect(Number(stage.getAttribute('data-aim'))).toBeGreaterThan(30);
+    expect(Number(screen.getByTestId('cricket-radar-aim').getAttribute('data-aim'))).toBeGreaterThan(30);
+    expect(swingSpy).not.toHaveBeenCalled();
+
+    // Clicking leg-side gap on radar rotates aimDirectionDeg into Leg side
+    fireEvent.click(radar, { clientX: 25, clientY: 31 });
+    expect(Number(stage.getAttribute('data-aim'))).toBeLessThan(-30);
+
+    // Keyboard controls on radar adjust aim cleanly
+    fireEvent.keyDown(radar, { key: 'ArrowRight' });
+    const afterRight = Number(stage.getAttribute('data-aim'));
+    fireEvent.keyDown(radar, { key: 'ArrowLeft' });
+    expect(Number(stage.getAttribute('data-aim'))).toBeLessThan(afterRight);
+    fireEvent.keyDown(radar, { key: 'Enter' });
+    expect(stage).toHaveAttribute('data-aim', '0');
+
+    // Pre-release quick tap (< 10px) during runup triggers shadow swing without blocking stage
+    fireEvent.pointerDown(stage, { clientX: 200, clientY: 200 });
+    fireEvent.pointerUp(stage, { clientX: 202, clientY: 201 });
+    expect(swingSpy).toHaveBeenCalledTimes(1);
+
+    // Pre-release decisive flick (>= 40px) during runup triggers directional shadow swing
+    swingSpy.mockClear();
+    fireEvent.pointerDown(stage, { clientX: 200, clientY: 220 });
+    fireEvent.pointerMove(stage, { clientX: 250, clientY: 160 });
+    fireEvent.pointerUp(stage, { clientX: 250, clientY: 160 });
+    expect(swingSpy).toHaveBeenCalledTimes(1);
+    expect(Number(stage.getAttribute('data-aim'))).toBeGreaterThan(0);
   });
 });

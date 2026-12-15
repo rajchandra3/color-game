@@ -627,6 +627,107 @@ export function playOverCompleteSound(win = typeof window !== 'undefined' ? wind
 }
 
 /**
+ * Soft grass-scoop + leather-in-hand thud when a fielder gathers the ball off the outfield.
+ */
+export function playFielderPickupSound(win = typeof window !== 'undefined' ? window : null) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+  try {
+    wakeContext(ctx);
+    scheduleFilteredNoise(ctx, {
+      kind: 'white',
+      filterType: 'bandpass',
+      freq: 920,
+      endFreq: 420,
+      q: 1.4,
+      duration: 0.055,
+      attack: 0.005,
+      peakGain: 0.055,
+    });
+    scheduleTone(ctx, {
+      freq: 195,
+      endFreq: 82,
+      duration: 0.04,
+      type: 'triangle',
+      gain: 0.06,
+      delay: 0.015,
+      attack: 0.003,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Crisp overarm whip-whoosh as a fielder fires a return throw toward the stumps.
+ */
+export function playFielderThrowSound(win = typeof window !== 'undefined' ? window : null) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+  try {
+    wakeContext(ctx);
+    scheduleFilteredNoise(ctx, {
+      kind: 'white',
+      filterType: 'bandpass',
+      freq: 780,
+      endFreq: 2100,
+      q: 2.0,
+      duration: 0.085,
+      attack: 0.018,
+      peakGain: 0.055,
+    });
+    scheduleTone(ctx, {
+      freq: 260,
+      endFreq: 460,
+      duration: 0.065,
+      type: 'sine',
+      gain: 0.025,
+      attack: 0.01,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Padded wicketkeeper/bowler glove pop when the return throw is gathered at the stumps.
+ */
+export function playKeeperGatherSound(win = typeof window !== 'undefined' ? window : null) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+  try {
+    wakeContext(ctx);
+    scheduleTone(ctx, {
+      freq: 175,
+      endFreq: 68,
+      duration: 0.05,
+      type: 'triangle',
+      gain: 0.09,
+      attack: 0.002,
+    });
+    scheduleFilteredNoise(ctx, {
+      kind: 'white',
+      filterType: 'bandpass',
+      freq: 1420,
+      endFreq: 620,
+      q: 1.8,
+      duration: 0.036,
+      attack: 0.002,
+      peakGain: 0.085,
+    });
+    triggerHaptic('tap', win);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Dispatches any simulation event (or array of events) from stepCricketSimulation to physical foley audio.
  */
 export function playCricketEventAudio(event, win = typeof window !== 'undefined' ? window : null) {
@@ -681,6 +782,12 @@ export function playCricketEventAudio(event, win = typeof window !== 'undefined'
     }
     case 'over_complete':
       return playOverCompleteSound(win);
+    case 'fielder_pickup':
+      return playFielderPickupSound(win);
+    case 'fielder_throw':
+      return playFielderThrowSound(win);
+    case 'throw_caught':
+      return playKeeperGatherSound(win);
     case 'milestone':
     case 'stage_won':
       return playCrowdCheerSound({ kind: 'milestone' }, win);

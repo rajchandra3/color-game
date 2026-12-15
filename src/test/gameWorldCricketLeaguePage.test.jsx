@@ -1024,6 +1024,12 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     const { unmount: unmountChamp } = render(<GameWorldCricketLeaguePage initialState={champState} />);
     expect(screen.getByTestId('cricket-summary-heading')).toHaveTextContent('World League Champions');
     expect(screen.queryByTestId('cricket-next-stage-btn')).not.toBeInTheDocument();
+
+    // End Game from summary overlay resets the match and returns to the inline Play gate (exits fullscreen)
+    fireEvent.click(screen.getByTestId('cricket-summary-end-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.queryByTestId('cricket-summary-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
     unmountChamp();
 
     // Case 3: World League Chased Short (overs_complete) & zero highestShotM dash

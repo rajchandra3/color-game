@@ -2922,6 +2922,16 @@ export function GameWorldCricketLeaguePage({
                         <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Team and Mode</span>
                       </button>
+
+                      <button
+                        type="button"
+                        data-testid="cricket-summary-end-btn"
+                        onClick={handleEndGame}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-transparent px-3.5 py-2 text-xs font-semibold text-paper-muted dark:text-graphite-muted hover:text-paper-ink dark:hover:text-graphite-ink hover:border-paper-ink/40"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>End Game</span>
+                      </button>
                     </div>
                   </div>
                 </div>

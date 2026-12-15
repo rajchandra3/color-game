@@ -486,13 +486,14 @@ describe('adsManager', () => {
       expect(permLeft.classList.contains('is-unfilled')).toBe(true);
       expect(permLeft.hidden).toBe(false);
 
-      // unfill-optimized WITH rendered iframe (>10px) transitions to is-filled
+      // unfill-optimized WITH ghost iframe (>10px) stays is-unfilled & permanent visible (no blank dark box)
       const iframe = document.createElement('iframe');
       Object.defineProperty(iframe, 'offsetWidth', { configurable: true, value: 300 });
       Object.defineProperty(iframe, 'offsetHeight', { configurable: true, value: 600 });
       leftIns.appendChild(iframe);
       callbacks.forEach((cb) => cb());
-      expect(permLeft.classList.contains('is-filled')).toBe(true);
+      expect(permLeft.classList.contains('is-filled')).toBe(false);
+      expect(permLeft.classList.contains('is-unfilled')).toBe(true);
       expect(permLeft.hidden).toBe(false);
 
       // AdSense inline collapse styles on .ad-slot-stage are stripped on unfilled permanent slots
@@ -530,7 +531,7 @@ describe('adsManager', () => {
   it('supports onStatusChange, REWARDED_FILL_TIMEOUT_MS, and iframe childList fill without data-ad-status', () => {
     vi.useFakeTimers();
     try {
-      expect(REWARDED_FILL_TIMEOUT_MS).toBe(3500);
+      expect(REWARDED_FILL_TIMEOUT_MS).toBe(6000);
       document.head.innerHTML = '';
       document.body.innerHTML = `
         <section id="rewarded-slot" class="ad-slot ad-slot--rewarded" data-ad-managed="rewarded" data-ad-load="rewarded" data-ad-slot="${AD_SLOTS.desktopRail}" data-ad-format="auto">
@@ -580,7 +581,8 @@ describe('adsManager', () => {
       expect(statuses).toEqual(['loading', 'filled']);
       expect(rewardedSlot.classList.contains('is-filled')).toBe(true);
 
-      // Timeout fires unfilled callback at 3500ms
+      // Timeout fires unfilled callback at REWARDED_FILL_TIMEOUT_MS (6000ms)
+      expect(REWARDED_FILL_TIMEOUT_MS).toBe(6000);
       const timeoutStatuses = [];
       mountAdSlot(rewardedTimeout, {
         doc: document,
@@ -590,6 +592,37 @@ describe('adsManager', () => {
       });
       vi.advanceTimersByTime(REWARDED_FILL_TIMEOUT_MS + 10);
       expect(timeoutStatuses).toEqual(['loading', 'unfilled']);
+
+      // Regression: AdSense pending shell iframe + data-ad-status="unfill-optimized" never gets stuck in .is-filled
+      const unfillOptSlot = document.createElement('section');
+      unfillOptSlot.className = 'ad-slot ad-slot--zen-rail';
+      unfillOptSlot.dataset.adSlot = '77777';
+      unfillOptSlot.dataset.adPermanent = 'true';
+      unfillOptSlot.innerHTML = '<div class="ad-slot-stage"><div class="ad-frame"></div></div>';
+      document.body.appendChild(unfillOptSlot);
+      Object.defineProperty(unfillOptSlot, 'offsetWidth', { configurable: true, value: 300 });
+
+      win.innerWidth = 1440;
+      const optStatuses = [];
+      mountAdSlot(unfillOptSlot, {
+        doc: document,
+        win,
+        onStatusChange: (status) => optStatuses.push(status),
+      });
+      const optIns = unfillOptSlot.querySelector('ins.adsbygoogle');
+      optIns.setAttribute('data-adsbygoogle-status', 'done');
+      const shellIframe = document.createElement('iframe');
+      Object.defineProperty(shellIframe, 'offsetHeight', { configurable: true, value: 600 });
+      optIns.appendChild(shellIframe);
+      moCallbacks.forEach((cb) => cb());
+      expect(unfillOptSlot.classList.contains('is-filled')).toBe(false);
+
+      optIns.setAttribute('data-ad-status', 'unfill-optimized');
+      moCallbacks.forEach((cb) => cb());
+      expect(optStatuses).toEqual(['loading', 'unfilled']);
+      expect(unfillOptSlot.classList.contains('is-filled')).toBe(false);
+      expect(unfillOptSlot.classList.contains('is-unfilled')).toBe(true);
+      expect(unfillOptSlot.hidden).toBe(false);
     } finally {
       vi.useRealTimers();
     }

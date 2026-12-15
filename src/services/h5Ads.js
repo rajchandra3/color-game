@@ -3,13 +3,12 @@ import { isSoundMuted, setSoundMuted } from './sound.js';
 
 export const INTER_RUN_COOLDOWN_MS = 180_000;
 export const REVIVE_MIN_STREAK = 3;
-export const H5_AD_TIMEOUT_MS = 900;
+export const H5_AD_TIMEOUT_MS = 2500;
 export const H5_ADS_SCRIPT_SRC =
   'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8598751574376549';
 const PROD_HOST = 'games.rajchandra.me';
 
 let lastInterRunBreakAt = 0;
-let h5RewardTimedOut = false;
 
 function createAdAudioHandlers(win) {
   let wasMuted = false;
@@ -130,9 +129,6 @@ export function requestH5RewardedVideo({
   if (scriptEl?.dataset?.adScriptState === 'blocked') {
     return Promise.resolve({ supported: false, granted: false, reason: 'script_blocked' });
   }
-  if (h5RewardTimedOut) {
-    return Promise.resolve({ supported: false, granted: false, reason: 'timeout_cached' });
-  }
   if (!hasAdBreakApi(win)) {
     return Promise.resolve({ supported: false, granted: false, reason: 'unavailable' });
   }
@@ -155,7 +151,6 @@ export function requestH5RewardedVideo({
 
     if (timeoutMs > 0) {
       timeoutId = setTimeout(() => {
-        h5RewardTimedOut = true;
         finish({ supported: false, granted: false, reason: 'timeout' });
       }, timeoutMs);
     }
@@ -169,7 +164,6 @@ export function requestH5RewardedVideo({
         beforeAd: audioHandlers.beforeAd,
         afterAd: audioHandlers.afterAd,
         beforeReward: (showAdFn) => {
-          h5RewardTimedOut = false;
           clearSafetyTimeout();
           trackEvent('h5_ad_offer', { placement, streak }, { win });
           showAdFn();
@@ -182,7 +176,6 @@ export function requestH5RewardedVideo({
           finish({ supported: true, granted: false, reason: 'dismissed' });
         },
         adBreakDone: (placementInfo) => {
-          h5RewardTimedOut = false;
           finish({
             supported: true,
             granted: false,
@@ -263,5 +256,4 @@ export function requestInterRunBreak({
 
 export function resetH5AdsStateForTest() {
   lastInterRunBreakAt = 0;
-  h5RewardTimedOut = false;
 }

@@ -502,6 +502,7 @@ ins.adsbygoogle iframe {
 
 .ad-slot--sidebar-rect[data-ad-permanent="true"] {
   min-height: 294px;
+  max-height: 294px;
 }
 
 .ad-slot--sidebar-rect .ad-slot-stage,

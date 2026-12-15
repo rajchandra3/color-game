@@ -107,7 +107,7 @@ export function RewardedVideoModal({
     rewardLabel: rewardLabel || baseCopy.rewardLabel,
   };
   const fallbackTip = PLACEMENT_TIPS[placement] || DEFAULT_FALLBACK_TIP;
-  const completed = isDirectVideo ? videoEnded : secondsLeft <= 0;
+  const completed = isDirectVideo ? videoEnded : true;
 
   useEffect(() => {
     if (!open) return undefined;
@@ -118,22 +118,21 @@ export function RewardedVideoModal({
     return undefined;
   }, [open, videoUrl, mode]);
 
-  // Countdown timer for AdSense / calm fallback break
+  // Countdown timer for AdSense / calm fallback break indicator
   useEffect(() => {
-    if (!open || isDirectVideo || completed) return undefined;
+    if (!open || isDirectVideo || secondsLeft <= 0) return undefined;
     const id = window.setInterval(() => {
       setSecondsLeft((prev) => Math.max(0, prev - 1));
     }, 1000);
     return () => window.clearInterval(id);
-  }, [open, isDirectVideo, completed]);
+  }, [open, isDirectVideo, secondsLeft]);
 
   // Layout-ready mount for AdSense break drawer across Chrome/Safari/Firefox/WebViews
   useEffect(() => {
-    if (!open || isDirectVideo || completed) return undefined;
+    if (!open || isDirectVideo) return undefined;
 
     let cancelled = false;
     let rafId = null;
-    let fallbackTimer = null;
     let resizeObs = null;
     let mounted = false;
     let attempts = 0;
@@ -141,7 +140,6 @@ export function RewardedVideoModal({
     const triggerFallbackCountdown = () => {
       if (cancelled) return;
       setAdState('fallback');
-      setSecondsLeft((prev) => Math.min(prev, 2));
     };
 
     const attemptMount = () => {
@@ -153,10 +151,6 @@ export function RewardedVideoModal({
 
       mounted = true;
       resizeObs?.disconnect?.();
-      if (fallbackTimer !== null) {
-        window.clearTimeout(fallbackTimer);
-        fallbackTimer = null;
-      }
 
       const res = mountAdSlot(el, {
         trigger: 'rewarded_fallback_break',
@@ -196,21 +190,12 @@ export function RewardedVideoModal({
       resizeObs.observe(adSlotRef.current);
     }
 
-    if (!mounted && typeof window?.setTimeout === 'function') {
-      fallbackTimer = window.setTimeout(() => {
-        if (!mounted && !attemptMount()) {
-          triggerFallbackCountdown();
-        }
-      }, 500);
-    }
-
     return () => {
       cancelled = true;
       if (rafId !== null) window.cancelAnimationFrame?.(rafId);
-      if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
       resizeObs?.disconnect?.();
     };
-  }, [open, isDirectVideo, completed]);
+  }, [open, isDirectVideo]);
 
   const handleCloseEarly = () => {
     onDismiss?.({ granted: false, reason: 'dismissed' });
@@ -302,7 +287,7 @@ export function RewardedVideoModal({
               {completed ? 'Reward ready' : `${videoProgressPct}%`}
             </div>
           </div>
-        ) : !completed ? (
+        ) : (
           <div
             data-testid="rewarded-ad-break-panel"
             className="relative overflow-hidden rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-2"
@@ -330,28 +315,23 @@ export function RewardedVideoModal({
                 load="rewarded"
                 location="rewarded-fallback-ad"
                 slot={AD_SLOTS.desktopRail}
-                format="auto"
-                fullWidthResponsive="true"
+                format="rectangle"
+                fullWidthResponsive="false"
                 variant="rewarded"
               />
             )}
             <div className="mt-2 flex items-center justify-between px-1 text-xs text-paper-muted dark:text-graphite-muted">
-              <span>{adState === 'fallback' ? 'Finishing short break' : 'Break timer'}</span>
+              <span>
+                {adState === 'fallback'
+                  ? 'No ad available right now'
+                  : adState === 'filled'
+                    ? 'Sponsored break'
+                    : 'Loading ad'}
+              </span>
               <span className="font-mono font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
-                {secondsLeft}s
+                {secondsLeft > 0 ? `${secondsLeft}s` : 'Ready'}
               </span>
             </div>
-          </div>
-        ) : (
-          <div
-            data-testid="rewarded-break-complete-panel"
-            className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs font-medium text-emerald-700 dark:text-emerald-300"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Break complete · Reward ready</span>
-            </span>
-            <span className="font-mono tabular-nums">100%</span>
           </div>
         )}
 

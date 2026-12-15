@@ -247,15 +247,16 @@ describe('h5Ads service', () => {
     expect(waterfallRes).toEqual({ granted: true, provider: 'house_showcase', reason: 'completed' });
     vi.useRealTimers();
 
-    // 3) Cached session timeout short-circuits subsequent adBreak calls immediately (0ms)
-    expect(H5_AD_TIMEOUT_MS).toBe(900);
-    const cachedRes = await requestH5RewardedVideo({
+    // 3) One timeout does NOT permanently block subsequent adBreak calls in the session
+    expect(H5_AD_TIMEOUT_MS).toBe(2500);
+    const retryRes = await requestH5RewardedVideo({
       placement: 'rewarded_hint',
-      win: silentWin,
+      win: rewardWin,
       doc: document,
       env: { VITE_H5_ADS_ENABLED: 'true' },
+      timeoutMs: 10,
     });
-    expect(cachedRes).toEqual({ supported: false, granted: false, reason: 'timeout_cached' });
+    expect(retryRes).toEqual({ supported: true, granted: true, reason: 'viewed' });
 
     // 4) Pre-blocked adsbygoogle script fast-fails immediately (0ms)
     resetH5AdsStateForTest();

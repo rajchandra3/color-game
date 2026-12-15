@@ -153,11 +153,20 @@ export function GamePlayArena({
       mountZenRails();
     }
     window.addEventListener('resize', mountZenRails);
+    let resizeObserver = null;
+    if (typeof window.ResizeObserver === 'function') {
+      resizeObserver = new window.ResizeObserver(() => {
+        mountZenRails();
+      });
+      if (leftAdSlotRef.current) resizeObserver.observe(leftAdSlotRef.current);
+      if (rightAdSlotRef.current) resizeObserver.observe(rightAdSlotRef.current);
+    }
     return () => {
       if (rafId !== undefined) {
         window.cancelAnimationFrame?.(rafId);
       }
       window.removeEventListener('resize', mountZenRails);
+      resizeObserver?.disconnect?.();
     };
   }, [active]);
 

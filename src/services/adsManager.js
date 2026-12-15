@@ -15,7 +15,7 @@ export const AD_SLOTS = Object.freeze({
 
 export const DESKTOP_BREAKPOINT = 1280;
 export const AD_FILL_TIMEOUT_MS = 6000;
-export const REWARDED_FILL_TIMEOUT_MS = 3500;
+export const REWARDED_FILL_TIMEOUT_MS = 6000;
 export const AD_DUMMY_STORAGE_KEY = 'study_break_ad_dummy_v1';
 export const AD_DUMMY_CHANGE_EVENT = 'sb-ad-dummy-change';
 
@@ -292,8 +292,14 @@ function observeAdStatus(
   let stageStyleObserver = null;
 
   const applyStatus = (status, unfilledReason = 'no_fill') => {
-    if (status === 'filled' || (status === 'unfill-optimized' && hasRenderedAdIframe(insEl)) || hasRenderedAdIframe(insEl)) {
-      disconnectObserver();
+    const pendingAdSense = Boolean(insEl.getAttribute?.('data-adsbygoogle-status'));
+    const iframeReadyWithoutStatus = !status && !pendingAdSense && hasRenderedAdIframe(insEl);
+    if (status === 'filled' || iframeReadyWithoutStatus) {
+      if (status === 'filled') {
+        disconnectObserver();
+      } else {
+        clearFillTimer();
+      }
       stageStyleObserver?.disconnect?.();
       slotEl.hidden = false;
       slotEl.classList?.remove('is-loading', 'is-unfilled', 'is-awaiting-action');
@@ -304,7 +310,7 @@ function observeAdStatus(
       startViewabilityOnce();
       return true;
     }
-    if (status === 'unfilled') {
+    if (status === 'unfilled' || status === 'unfill-optimized') {
       if (permanent && unfilledReason === 'timeout') {
         // Keep MutationObserver alive so late AdSense fills still transition to .is-filled
         clearFillTimer();

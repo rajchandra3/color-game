@@ -430,7 +430,8 @@ export function AppShell({
                 location="desktop-right-rail"
                 slot={AD_SLOTS.desktopRightRail}
                 minWidth={1280}
-                format="auto"
+                format="rectangle"
+                fullWidthResponsive="false"
                 variant="sidebar-rect"
                 permanent={true}
               />

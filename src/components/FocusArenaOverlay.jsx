@@ -120,11 +120,20 @@ export function FocusArenaOverlay({
       mountFocusRails();
     }
     window.addEventListener('resize', mountFocusRails);
+    let resizeObserver = null;
+    if (typeof window.ResizeObserver === 'function') {
+      resizeObserver = new window.ResizeObserver(() => {
+        mountFocusRails();
+      });
+      if (leftAdSlotRef.current) resizeObserver.observe(leftAdSlotRef.current);
+      if (rightAdSlotRef.current) resizeObserver.observe(rightAdSlotRef.current);
+    }
     return () => {
       if (rafId !== undefined) {
         window.cancelAnimationFrame?.(rafId);
       }
       window.removeEventListener('resize', mountFocusRails);
+      resizeObserver?.disconnect?.();
     };
   }, [open]);
 

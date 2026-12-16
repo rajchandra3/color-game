@@ -1,9 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Coffee, Gift, Volume2, VolumeX } from 'lucide-react';
-import { AD_SLOTS, REWARDED_FILL_TIMEOUT_MS, mountAdSlot } from '../services/adsManager.js';
+import { AD_SLOTS, mountAdSlot } from '../services/adsManager.js';
 import { HOUSE_SHOWCASE_DURATION_SEC } from '../services/rewardedVideo.js';
 import { AdSlot } from './AdSlot.jsx';
 import { StudioDrawer } from './StudioDrawer.jsx';
+
+const REWARDED_RETRY_TIMEOUT_MS = 3200;
+const REWARDED_AD_SLOT_WATERFALL = [
+  { slot: AD_SLOTS.desktopRightRail, format: 'rectangle' },
+  { slot: AD_SLOTS.horizontalSecondary, format: 'auto' },
+  { slot: AD_SLOTS.desktopLeftRail, format: 'rectangle' },
+];
 
 const PLACEMENT_COPY = {
   rewarded_hint: {
@@ -98,6 +105,7 @@ export function RewardedVideoModal({
   const [videoEnded, setVideoEnded] = useState(false);
   const [muted, setMuted] = useState(false);
   const [adState, setAdState] = useState('loading'); // 'loading' | 'filled' | 'fallback'
+  const [retryAttempt, setRetryAttempt] = useState(0);
 
   const isDirectVideo = mode === 'direct_video' && Boolean(videoUrl);
   const elapsedSec = HOUSE_SHOWCASE_DURATION_SEC - secondsLeft;
@@ -107,7 +115,9 @@ export function RewardedVideoModal({
     rewardLabel: rewardLabel || baseCopy.rewardLabel,
   };
   const fallbackTip = PLACEMENT_TIPS[placement] || DEFAULT_FALLBACK_TIP;
-  const completed = isDirectVideo ? videoEnded : true;
+  const completed = isDirectVideo ? videoEnded : secondsLeft <= 0;
+  const activeAdConfig =
+    REWARDED_AD_SLOT_WATERFALL[Math.min(retryAttempt, REWARDED_AD_SLOT_WATERFALL.length - 1)];
 
   useEffect(() => {
     if (!open) return undefined;
@@ -115,6 +125,7 @@ export function RewardedVideoModal({
     setVideoProgressPct(0);
     setVideoEnded(false);
     setAdState('loading');
+    setRetryAttempt(0);
     return undefined;
   }, [open, videoUrl, mode]);
 
@@ -127,9 +138,9 @@ export function RewardedVideoModal({
     return () => window.clearInterval(id);
   }, [open, isDirectVideo, secondsLeft]);
 
-  // Layout-ready mount for AdSense break drawer across Chrome/Safari/Firefox/WebViews
+  // Layout-ready mount for AdSense break drawer with multi-slot auto-retry on unfill
   useEffect(() => {
-    if (!open || isDirectVideo) return undefined;
+    if (!open || isDirectVideo || adState === 'fallback' || adState === 'filled') return undefined;
 
     let cancelled = false;
     let rafId = null;
@@ -137,8 +148,12 @@ export function RewardedVideoModal({
     let mounted = false;
     let attempts = 0;
 
-    const triggerFallbackCountdown = () => {
+    const handleSlotFailure = (blocked) => {
       if (cancelled) return;
+      if (!blocked && retryAttempt < REWARDED_AD_SLOT_WATERFALL.length - 1) {
+        setRetryAttempt((prev) => prev + 1);
+        return;
+      }
       setAdState('fallback');
     };
 
@@ -153,20 +168,24 @@ export function RewardedVideoModal({
       resizeObs?.disconnect?.();
 
       const res = mountAdSlot(el, {
-        trigger: 'rewarded_fallback_break',
-        fillTimeoutMs: REWARDED_FILL_TIMEOUT_MS,
+        trigger: `rewarded_break_attempt_${retryAttempt + 1}`,
+        fillTimeoutMs: REWARDED_RETRY_TIMEOUT_MS,
         onStatusChange: (status) => {
           if (cancelled) return;
           if (status === 'filled') {
             setAdState('filled');
-          } else if (status === 'blocked' || status === 'unfilled') {
-            triggerFallbackCountdown();
+          } else if (status === 'blocked') {
+            handleSlotFailure(true);
+          } else if (status === 'unfilled') {
+            handleSlotFailure(false);
           }
         },
       });
 
-      if (res?.blocked || !res?.activated) {
-        triggerFallbackCountdown();
+      if (res?.blocked) {
+        handleSlotFailure(true);
+      } else if (!res?.activated) {
+        handleSlotFailure(false);
       } else if (res?.preview) {
         setAdState('filled');
       }
@@ -195,7 +214,7 @@ export function RewardedVideoModal({
       if (rafId !== null) window.cancelAnimationFrame?.(rafId);
       resizeObs?.disconnect?.();
     };
-  }, [open, isDirectVideo]);
+  }, [open, isDirectVideo, retryAttempt, adState]);
 
   const handleCloseEarly = () => {
     onDismiss?.({ granted: false, reason: 'dismissed' });
@@ -309,13 +328,14 @@ export function RewardedVideoModal({
               </div>
             ) : (
               <AdSlot
+                key={`rewarded-slot-${retryAttempt}`}
                 slotRef={adSlotRef}
                 testId="rewarded-fallback-ad-slot"
                 managed="rewarded"
                 load="rewarded"
                 location="rewarded-fallback-ad"
-                slot={AD_SLOTS.desktopRail}
-                format="rectangle"
+                slot={activeAdConfig.slot}
+                format={activeAdConfig.format}
                 fullWidthResponsive="false"
                 variant="rewarded"
               />
@@ -326,7 +346,9 @@ export function RewardedVideoModal({
                   ? 'No ad available right now'
                   : adState === 'filled'
                     ? 'Sponsored break'
-                    : 'Loading ad'}
+                    : retryAttempt > 0
+                      ? `Retrying ad (${retryAttempt + 1}/${REWARDED_AD_SLOT_WATERFALL.length})…`
+                      : 'Loading ad'}
               </span>
               <span className="font-mono font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
                 {secondsLeft > 0 ? `${secondsLeft}s` : 'Ready'}

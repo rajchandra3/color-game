@@ -249,6 +249,8 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
   const [isNewBest, setIsNewBest] = useState(false);
   const [burstTick, setBurstTick] = useState(0);
   const [burstVariant, setBurstVariant] = useState('win');
+  const [nearMissCallout, setNearMissCallout] = useState(null);
+  const nearMissTimerRef = useRef(null);
 
   const webglContainerRef = useRef(null);
   const sceneRef = useRef(null);
@@ -387,6 +389,14 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
             setBurstVariant('combo');
             setBurstTick((t) => t + 1);
           }
+        } else if (ev.type === 'near_miss') {
+          playEatFruitSound(true, nextState.nearMisses);
+          sceneRef.current?.triggerNearMissShake?.();
+          setNearMissCallout({ points: ev.points, id: Date.now() });
+          if (nearMissTimerRef.current) clearTimeout(nearMissTimerRef.current);
+          nearMissTimerRef.current = setTimeout(() => setNearMissCallout(null), 950);
+        } else if (ev.type === 'landed') {
+          sceneRef.current?.triggerLandingSquash?.();
         }
       }
 
@@ -533,6 +543,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
     }
     if (curr.isGrounded) {
       playTilePressSound(4);
+      sceneRef.current?.triggerJumpStretch?.();
       setGameState((prev) => triggerRunnerJump(prev));
     }
   }, [requestAutoFullscreen]);
@@ -856,6 +867,18 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                   aria-label="Cube Runner 3D runway board"
                   className="block w-full h-full"
                 />
+              )}
+
+              {/* Floating near-miss bonus callout */}
+              {nearMissCallout && gameState.status === 'playing' && (
+                <div
+                  key={nearMissCallout.id}
+                  data-testid="cube-near-miss-callout"
+                  aria-live="polite"
+                  className="pointer-events-none absolute left-1/2 top-14 md:top-5 z-20 -translate-x-1/2 rounded-full border border-amber-500/40 bg-paper-card/90 dark:bg-graphite-card/90 px-3 py-1 font-mono text-xs font-semibold tabular-nums text-amber-700 dark:text-amber-300 shadow-sm backdrop-blur-sm"
+                >
+                  Close call +{nearMissCallout.points}
+                </div>
               )}
 
               {/* Ready Overlay */}

@@ -2,7 +2,7 @@ import { trackEvent } from './analytics.js';
 import { requestH5RewardedVideo } from './h5Ads.js';
 
 export const GPT_SCRIPT_SRC = 'https://securepubads.g.doubleclick.net/tag/js/gpt.js';
-export const HOUSE_SHOWCASE_DURATION_SEC = 8;
+export const HOUSE_SHOWCASE_DURATION_SEC = 10;
 
 export function getGamRewardedUnitPath(env = import.meta.env) {
   return String(env?.VITE_GAM_REWARDED_UNIT_PATH || '').trim();

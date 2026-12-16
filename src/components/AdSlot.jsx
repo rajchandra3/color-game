@@ -15,6 +15,7 @@ export function AdSlot({
   placeholder = false,
   permanent = false,
   fullWidthResponsive,
+  headerAction = null,
 }) {
   const responsiveAttr =
     fullWidthResponsive !== undefined
@@ -40,8 +41,9 @@ export function AdSlot({
       data-ad-placeholder={placeholder ? 'true' : undefined}
       data-ad-permanent={permanent ? 'true' : undefined}
     >
-      <div className="ad-slot-bar">
+      <div className={`ad-slot-bar${headerAction ? ' ad-slot-bar--with-action' : ''}`}>
         <span className="ad-label">Advertisement</span>
+        {headerAction && <div className="ad-slot-bar-action">{headerAction}</div>}
       </div>
       <div className="ad-slot-stage">
         {permanent && (

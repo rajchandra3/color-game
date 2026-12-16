@@ -189,6 +189,9 @@ export class CubeRunner3DScene {
     this.playerMesh = new THREE.Mesh(playerGeo, this.playerMat);
     this.playerMesh.castShadow = true;
     this.playerMesh.position.set(0, PLAYER_HALF_SIZE, 0);
+    this.playerScaleY = 1;
+    this.playerScaleXZ = 1;
+    this.shakeTime = 0;
     this.scene.add(this.playerMesh);
 
     const shadowGeo = new THREE.CircleGeometry(0.48, 20);
@@ -222,6 +225,20 @@ export class CubeRunner3DScene {
     if (this.shadowDiscMat) {
       this.shadowDiscMat.opacity = spec.shadowOpacity;
     }
+  }
+
+  triggerJumpStretch() {
+    this.playerScaleY = 1.24;
+    this.playerScaleXZ = 0.88;
+  }
+
+  triggerLandingSquash() {
+    this.playerScaleY = 0.82;
+    this.playerScaleXZ = 1.14;
+  }
+
+  triggerNearMissShake() {
+    this.shakeTime = 0.16;
   }
 
   triggerPickupBurst(x, y, z) {
@@ -368,6 +385,19 @@ export class CubeRunner3DScene {
       this.lastTime = now;
 
       if (!this._isOffscreen) {
+        // Smooth elastic squash/stretch recovery on player cube
+        if (this.playerMesh) {
+          const lerp = Math.min(1, dt * 14);
+          this.playerScaleY += (1 - this.playerScaleY) * lerp;
+          this.playerScaleXZ += (1 - this.playerScaleXZ) * lerp;
+          this.playerMesh.scale.set(this.playerScaleXZ, this.playerScaleY, this.playerScaleXZ);
+        }
+        if (this.shakeTime > 0) {
+          this.shakeTime = Math.max(0, this.shakeTime - dt);
+          const mag = this.shakeTime * 0.45;
+          this.camera.position.x += Math.sin(now * 0.09) * mag;
+          this.camera.position.y += Math.cos(now * 0.11) * mag * 0.6;
+        }
         for (const mesh of this.prismMeshes.values()) {
           mesh.rotation.y += dt * 2.8;
         }

@@ -8,7 +8,7 @@ export const GRAVITY = 30.0;
 export const SPAWN_Z = -62;
 export const DESPAWN_Z = 7;
 export const PRISM_POINTS = 25;
-export const NEAR_MISS_POINTS = 15;
+export const NEAR_MISS_POINTS = 25;
 
 export const RUNNER_MODES = Object.freeze({
   zen: Object.freeze({
@@ -48,6 +48,23 @@ function safeRng(rng) {
 export function generateObstacleWave(waveIndex = 0, spawnZ = SPAWN_Z, rng = Math.random) {
   const safeIdx = Math.floor(safeRng(rng) * RUNNER_LANES.length);
   const safeLane = RUNNER_LANES[safeIdx];
+
+  // Dynamic flow pacing: every 6th wave spawns a celebratory 3-prism breather ribbon
+  if (waveIndex > 0 && waveIndex % 6 === 0) {
+    const collectibles = [0, 1, 2].map((step) => ({
+      id: `prism-breather-${waveIndex}-${step}`,
+      lane: safeLane,
+      y: 0.72,
+      z: spawnZ - step * 3.4,
+      collected: false,
+    }));
+    return {
+      obstacles: [],
+      collectibles,
+      passableCount: RUNNER_LANES.length,
+    };
+  }
+
   const obstacles = [];
   const collectibles = [];
 
@@ -180,6 +197,9 @@ export function stepRunnerSimulation(state, dtSec, rng = Math.random) {
     if (nextPlayerY <= 0) {
       nextPlayerY = 0;
       nextVy = 0;
+      if (!state.isGrounded) {
+        events.push({ type: 'landed' });
+      }
       nextGrounded = true;
     }
   }

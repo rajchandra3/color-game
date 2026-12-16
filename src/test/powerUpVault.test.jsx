@@ -66,7 +66,7 @@ describe('PowerUpVault UI & 2D skin framing', () => {
     expect(screen.getByTestId('rewarded-video-modal')).toHaveAttribute('data-drawer', 'true');
 
     act(() => {
-      vi.advanceTimersByTime(8000);
+      vi.advanceTimersByTime(10100);
     });
     vi.useRealTimers();
 
@@ -98,7 +98,7 @@ describe('PowerUpVault UI & 2D skin framing', () => {
       await Promise.resolve();
     });
     act(() => {
-      vi.advanceTimersByTime(8000);
+      vi.advanceTimersByTime(10100);
     });
     vi.useRealTimers();
     fireEvent.click(screen.getByTestId('rewarded-video-claim-btn'));

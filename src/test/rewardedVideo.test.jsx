@@ -176,7 +176,7 @@ describe('rewardedVideo 3-tier waterfall & RewardedVideoModal', () => {
     expect(await gamFallbackPromise).toEqual({ granted: true, provider: 'house_showcase', reason: 'completed' });
   });
 
-  it('keeps RewardedVideoModal ad panel mounted without auto-collapse and keeps proceed button clickable', () => {
+  it('gates RewardedVideoModal claim button behind 10s countdown without auto-collapsing the ad panel', () => {
     vi.useFakeTimers();
     HTMLDialogElement.prototype.showModal = HTMLDialogElement.prototype.showModal || function () {
       this.open = true;
@@ -198,20 +198,32 @@ describe('rewardedVideo 3-tier waterfall & RewardedVideoModal', () => {
     );
 
     const claimBtn = screen.getByTestId('rewarded-video-claim-btn');
-    expect(claimBtn).not.toBeDisabled();
-    expect(claimBtn).toHaveTextContent('Activate 2x Points');
+    expect(claimBtn).toBeDisabled();
+    expect(claimBtn).toHaveTextContent('Wait 10s…');
     expect(screen.queryByLabelText('Mute break')).not.toBeInTheDocument();
     expect(screen.getByTestId('rewarded-ad-break-panel')).toBeInTheDocument();
     expect(screen.getByTestId('rewarded-fallback-ad-slot')).toBeInTheDocument();
 
-    // Advancing past break duration does NOT auto-collapse or unmount the ad panel
+    // Early click cannot skip the countdown
+    fireEvent.click(claimBtn);
+    expect(onComplete).not.toHaveBeenCalled();
+
+    // Advancing 5s still keeps the button gated
     act(() => {
-      vi.advanceTimersByTime(10000);
+      vi.advanceTimersByTime(5000);
+    });
+    expect(claimBtn).toBeDisabled();
+    expect(claimBtn).toHaveTextContent('Wait 5s…');
+
+    // Advancing past full 10s duration unlocks claim WITHOUT auto-collapsing the ad panel
+    act(() => {
+      vi.advanceTimersByTime(5500);
     });
 
     expect(screen.getByTestId('rewarded-ad-break-panel')).toBeInTheDocument();
     expect(screen.queryByTestId('rewarded-break-complete-panel')).not.toBeInTheDocument();
     expect(claimBtn).not.toBeDisabled();
+    expect(claimBtn).toHaveTextContent('Activate 2x Points');
     fireEvent.click(claimBtn);
     expect(onComplete).toHaveBeenCalledWith({ granted: true, reason: 'completed' });
 

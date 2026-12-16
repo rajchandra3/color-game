@@ -342,7 +342,7 @@ describe('GameTileMatchPage', () => {
       await Promise.resolve();
     });
     await act(async () => {
-      vi.advanceTimersByTime(8500);
+      vi.advanceTimersByTime(10500);
     });
     fireEvent.click(screen.getByTestId('rewarded-video-claim-btn'));
     await act(async () => {

@@ -338,7 +338,7 @@ describe('GameBlockFitPage', () => {
     });
     expect(screen.getByTestId('rewarded-video-modal')).toBeInTheDocument();
     await act(async () => {
-      vi.advanceTimersByTime(8100);
+      vi.advanceTimersByTime(10100);
     });
     await act(async () => {
       fireEvent.click(screen.getByTestId('rewarded-video-claim-btn'));

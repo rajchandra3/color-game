@@ -435,7 +435,17 @@ export function GameStackTower3DPage({
       }
     } else {
       playTilePressSound(dropRes.state.floor % 6);
-      setStatusNotice(`Placed on floor ${dropRes.state.floor} (+${dropRes.points} pts)`);
+      const prevAxisSize = curr.current?.axis === 'z' ? curr.current?.depth : curr.current?.width;
+      const placedAxisSize = curr.current?.axis === 'z' ? dropRes.placed?.depth : dropRes.placed?.width;
+      const offPct =
+        prevAxisSize > 0 && placedAxisSize > 0
+          ? Math.max(1, Math.round(((prevAxisSize - placedAxisSize) / prevAxisSize) * 100))
+          : 0;
+      if (offPct > 0 && offPct <= 14) {
+        setStatusNotice(`So close — ${offPct}% off perfect (+${dropRes.points} pts)`);
+      } else {
+        setStatusNotice(`Placed on floor ${dropRes.state.floor} (+${dropRes.points} pts)`);
+      }
     }
 
     if (dropRes.state.score > bestScoreRef.current) {

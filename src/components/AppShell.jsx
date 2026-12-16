@@ -31,6 +31,7 @@ import { isSoundMuted, setSoundMuted } from '../services/sound.js';
 import { AdSlot } from './AdSlot.jsx';
 import { ChallengeBanner } from './ChallengeBanner.jsx';
 import { GameSwitcherPS5 } from './GameSwitcherPS5.jsx';
+import { LivePresencePill } from './LivePresencePill.jsx';
 import { OnboardingGuide } from './OnboardingGuide.jsx';
 import { PowerUpVaultModal, VaultRailCard } from './PowerUpVault.jsx';
 import { ProfileDrawer } from './ProfileDrawer.jsx';
@@ -391,7 +392,14 @@ export function AppShell({
 
           {/* Center Stage */}
           <div className="min-w-0 space-y-6">
-            <ChallengeBanner gameId={getShareGameIdForRoute(routeKey)} />
+            {getShareGameIdForRoute(routeKey) && (
+              <div className="space-y-3">
+                <ChallengeBanner gameId={getShareGameIdForRoute(routeKey)} />
+                <div className="flex flex-wrap items-center justify-end">
+                  <LivePresencePill gameId={getShareGameIdForRoute(routeKey)} auth={auth} />
+                </div>
+              </div>
+            )}
             {children}
 
             {routeKey !== 'hub' && routeKey !== 'how-to-play' && (
@@ -481,7 +489,7 @@ export function AppShell({
           data-testid="sticky-bottom-anchor"
           className="sb-sticky-anchor xl:hidden fixed inset-x-0 bottom-0 z-40 border-t border-paper-border dark:border-graphite-border bg-paper-surface/95 dark:bg-graphite-surface/95 backdrop-blur px-1.5 sm:px-2.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-sm"
         >
-          <div className="relative mx-auto w-full max-w-[780px]">
+          <div className="mx-auto w-full max-w-[780px]">
             <AdSlot
               testId="sticky-bottom-anchor-ad"
               location="sticky-bottom-anchor"
@@ -491,16 +499,18 @@ export function AppShell({
               fullWidthResponsive="false"
               variant="anchor"
               className="w-full"
+              headerAction={
+                <button
+                  type="button"
+                  data-testid="sticky-ad-dismiss-btn"
+                  onClick={() => setStickyAnchorDismissed(true)}
+                  aria-label="Hide bottom advertisement"
+                  className="inline-flex h-5 w-5 items-center justify-center rounded border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink transition-colors"
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </button>
+              }
             />
-            <button
-              type="button"
-              data-testid="sticky-ad-dismiss-btn"
-              onClick={() => setStickyAnchorDismissed(true)}
-              aria-label="Hide bottom advertisement"
-              className="sb-touch-hit absolute right-1 top-1 z-10 inline-flex h-6 w-6 items-center justify-center rounded-md border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink transition-colors"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
           </div>
         </div>
       )}

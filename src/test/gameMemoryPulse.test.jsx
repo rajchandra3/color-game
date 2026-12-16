@@ -184,7 +184,7 @@ describe('GameMemoryPulsePage interactive flows', () => {
     });
     expect(screen.getByTestId('rewarded-video-modal')).toBeInTheDocument();
 
-    for (let i = 0; i < 8; i += 1) {
+    for (let i = 0; i < 10; i += 1) {
       await act(async () => {
         vi.advanceTimersByTime(1000);
       });
@@ -270,7 +270,7 @@ describe('GameMemoryPulsePage interactive flows', () => {
     });
     expect(screen.getByTestId('rewarded-video-modal')).toBeInTheDocument();
 
-    for (let i = 0; i < 8; i += 1) {
+    for (let i = 0; i < 10; i += 1) {
       await act(async () => {
         vi.advanceTimersByTime(1000);
       });

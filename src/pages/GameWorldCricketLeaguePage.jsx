@@ -1651,12 +1651,15 @@ function CricketTutorialOverlay({ step, onBack, onNext, onSkip, onStartPractice 
     <div
       data-testid="cricket-tutorial-overlay"
       data-step={safeStep + 1}
+      data-scrollable="true"
       role="region"
       aria-label="World Cricket League tutorial"
       onPointerDown={(e) => e.stopPropagation()}
       onPointerMove={(e) => e.stopPropagation()}
       onPointerUp={(e) => e.stopPropagation()}
-      className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/45 dark:bg-slate-950/60 backdrop-blur-sm p-3 sm:p-5 overflow-y-auto"
+      onTouchMove={(e) => e.stopPropagation()}
+      style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
+      className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/45 dark:bg-slate-950/60 backdrop-blur-sm p-3 sm:p-5 overflow-y-auto overscroll-contain"
     >
       <div className="sb-tile-pop my-auto w-full max-w-[440px] rounded-2xl border border-[#15803D]/35 bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur-md p-4 sm:p-5 shadow-xl space-y-4">
         <div className="flex items-center justify-between gap-2">
@@ -2415,16 +2418,19 @@ function CricketScorecardTable({ simState }) {
   );
 }
 
-function CricketScorecardModal({ simState, onClose }) {
+function CricketScorecardModal({ simState, inFullscreen = false, onClose }) {
   const pitchCfg = simState?.pitchConfig || getCricketPitch(simState?.pitchId);
   return (
     <div
       data-testid="cricket-scorecard-modal"
+      data-scrollable="true"
       role="dialog"
       aria-modal="true"
       aria-label="Live batting scorecard"
       onPointerDown={(e) => e.stopPropagation()}
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-3 sm:p-5 overflow-y-auto"
+      onTouchMove={(e) => e.stopPropagation()}
+      style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
+      className={`${inFullscreen ? 'absolute' : 'fixed'} inset-0 z-[70] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-3 sm:p-5 overflow-y-auto overscroll-contain`}
     >
       <div className="sb-tile-pop my-auto w-full max-w-[620px] max-h-[90dvh] flex flex-col rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card shadow-xl overflow-hidden">
         <div className="flex items-center justify-between gap-2 border-b border-paper-border dark:border-graphite-border px-4 py-3">
@@ -2447,7 +2453,12 @@ function CricketScorecardModal({ simState, onClose }) {
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3 sm:p-4">
+        <div
+          data-testid="cricket-scorecard-body"
+          data-scrollable="true"
+          style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-4"
+        >
           <CricketScorecardTable simState={simState} />
         </div>
 
@@ -2539,6 +2550,7 @@ function CricketCareerRecordCard({ careerRecord, activeMode, onSelectMode }) {
 }
 
 function CricketMatchSetupModal({
+  inFullscreen = false,
   draftMode,
   draftOvers,
   draftPitchId,
@@ -2577,11 +2589,14 @@ function CricketMatchSetupModal({
   return (
     <div
       data-testid="cricket-setup-overlay"
+      data-scrollable="true"
       role="dialog"
       aria-modal="true"
       aria-label="Match setup"
       onPointerDown={(e) => e.stopPropagation()}
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-2.5 sm:p-5 overflow-y-auto"
+      onTouchMove={(e) => e.stopPropagation()}
+      style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
+      className={`${inFullscreen ? 'absolute' : 'fixed'} inset-0 z-[70] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-2.5 sm:p-5 overflow-y-auto overscroll-contain`}
     >
       <div className="my-auto w-full max-w-[720px] max-h-[92dvh] flex flex-col rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card shadow-xl overflow-hidden">
         {/* Sticky Header */}
@@ -2609,7 +2624,12 @@ function CricketMatchSetupModal({
         </div>
 
         {/* Scrollable Config Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div
+          data-testid="cricket-setup-body"
+          data-scrollable="true"
+          style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-4"
+        >
           {firstInningsSummary?.summaryText && (
             <div
               data-testid="cricket-setup-first-innings"
@@ -2868,7 +2888,11 @@ function CricketMatchSetupModal({
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[260px] overflow-y-auto pr-0.5">
+            <div
+              data-scrollable="true"
+              style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
+              className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[260px] overflow-y-auto overscroll-contain pr-0.5"
+            >
               {squad.map((player) => {
                 const isSelected = selectedIdSet.has(player.id);
                 return (
@@ -3057,6 +3081,7 @@ export function GameWorldCricketLeaguePage({
       : getDefaultPlayingXI(startTeamId).map((p) => p.id);
   });
 
+  const stageRef = useRef(null);
   const webglHostRef = useRef(null);
   const canvas2DRef = useRef(null);
   const sceneRef = useRef(null);
@@ -3105,6 +3130,7 @@ export function GameWorldCricketLeaguePage({
   const rafRef = useRef(null);
   const lastFrameTsRef = useRef(typeof performance !== 'undefined' ? performance.now() : Date.now());
   const swipeStartRef = useRef(null);
+  const activePointerIdRef = useRef(null);
   const swipeVisualRef = useRef(null);
   const swipeFadeTimerRef = useRef(null);
   const shiftHeldLoftRef = useRef(null);
@@ -3113,6 +3139,15 @@ export function GameWorldCricketLeaguePage({
     if (swipeFadeTimerRef.current !== null) {
       clearTimeout(swipeFadeTimerRef.current);
       swipeFadeTimerRef.current = null;
+    }
+    const capturedId = activePointerIdRef.current;
+    activePointerIdRef.current = null;
+    if (capturedId !== null && stageRef.current?.hasPointerCapture?.(capturedId)) {
+      try {
+        stageRef.current.releasePointerCapture?.(capturedId);
+      } catch {
+        // Ignore synthetic/jsdom pointer capture errors
+      }
     }
     swipeStartRef.current = null;
     swipeVisualRef.current = null;
@@ -3456,8 +3491,10 @@ export function GameWorldCricketLeaguePage({
     setSetupOpen(false);
     setScorecardOpen(false);
     setTutorialOpen(false);
+    clearSwipeState();
+    shiftHeldLoftRef.current = null;
     exitFullscreen();
-  }, [exitFullscreen, resetMatch]);
+  }, [clearSwipeState, exitFullscreen, resetMatch]);
 
   const handleRestartMatch = useCallback(() => {
     playClickSound();
@@ -4103,6 +4140,7 @@ export function GameWorldCricketLeaguePage({
     const pt = getPointerCoords(e);
     if (!pt) return;
     if (e.pointerId !== undefined) {
+      activePointerIdRef.current = e.pointerId;
       try {
         e.currentTarget?.setPointerCapture?.(e.pointerId);
       } catch {
@@ -4236,6 +4274,7 @@ export function GameWorldCricketLeaguePage({
     setSwipeFeedback(null);
 
     if (e.pointerId !== undefined) {
+      activePointerIdRef.current = null;
       try {
         if (e.currentTarget?.hasPointerCapture?.(e.pointerId)) {
           e.currentTarget.releasePointerCapture?.(e.pointerId);
@@ -4335,6 +4374,31 @@ export function GameWorldCricketLeaguePage({
     simState.status === 'stage_won';
   const isMatchEnded =
     isVictory || simState.status === 'innings_over' || simState.matchOutcome === 'lost';
+  const stageTouchLocked =
+    isFullscreen && !isMatchEnded && !setupOpen && !scorecardOpen && !tutorialOpen;
+  const renderMatchSetupModal = (insideFullscreen) => (
+    <CricketMatchSetupModal
+      inFullscreen={insideFullscreen}
+      draftMode={draftMode}
+      draftOvers={draftOvers}
+      draftPitchId={draftPitchId}
+      draftTeamId={draftTeamId}
+      draftDifficulty={draftDifficulty}
+      draftXIIds={draftXIIds}
+      firstInningsSummary={simState.firstInningsSummary}
+      opponentTeamCode={simState.opponentTeam?.code}
+      onChangeMode={handleDraftChangeMode}
+      onChangeOvers={handleDraftChangeOvers}
+      onChangePitch={handleDraftChangePitch}
+      onChangeTeam={handleDraftChangeTeam}
+      onChangeDifficulty={handleDraftChangeDifficulty}
+      onToggleSquadPlayer={handleToggleSquadPlayer}
+      onResetXI={handleResetDraftXI}
+      onApply={handleApplyMatchSetup}
+      onRestart={handleRestartMatch}
+      onClose={() => setSetupOpen(false)}
+    />
+  );
   const isFinalWorldCupStage =
     simState.mode === 'world_cup' && simState.stageIndex >= WCL_LEAGUE_STAGES.length - 1;
   const isFinalTestMatch =
@@ -4582,6 +4646,20 @@ export function GameWorldCricketLeaguePage({
             onEndGame={handleEndGame}
             onExit={handleExitFullscreen}
             stageClassName={isFullscreen ? 'w-full h-full' : ''}
+            modals={
+              isFullscreen ? (
+                <>
+                  {setupOpen && renderMatchSetupModal(true)}
+                  {scorecardOpen && !isMatchEnded && (
+                    <CricketScorecardModal
+                      inFullscreen={true}
+                      simState={simState}
+                      onClose={() => setScorecardOpen(false)}
+                    />
+                  )}
+                </>
+              ) : null
+            }
             controls={
               <div className="flex flex-col items-center w-full">
                 {/* Desktop-Only Slim Translucent Quick-Shot & Crease Bar (tucked cleanly above bottom broadcast strip) */}
@@ -4729,6 +4807,7 @@ export function GameWorldCricketLeaguePage({
                     data-testid="cricket-broadcast-strip"
                     role="region"
                     aria-label="Live cricket broadcast scorecard"
+                    onPointerDown={(e) => e.stopPropagation()}
                     className="pointer-events-auto w-full overflow-hidden bg-[#0F172A]/90 border-t border-white/15 backdrop-blur-md text-white px-2 sm:px-4 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]"
                   >
                     <div
@@ -4997,8 +5076,12 @@ export function GameWorldCricketLeaguePage({
                             data-testid="cricket-scorecard-btn"
                             aria-expanded={scorecardOpen}
                             aria-label="Open full live batting scorecard"
-                            onClick={handleToggleScorecard}
-                            className={`inline-flex h-6 items-center gap-0.5 sm:gap-1 rounded-full border px-1.5 md:px-2 text-[10px] font-medium transition-colors whitespace-nowrap ${
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleToggleScorecard();
+                            }}
+                            className={`touch-manipulation relative z-30 inline-flex h-6 items-center gap-0.5 sm:gap-1 rounded-full border px-1.5 md:px-2 text-[10px] font-medium transition-colors whitespace-nowrap ${
                               scorecardOpen
                                 ? 'border-amber-400 bg-amber-500 text-slate-950'
                                 : 'border-white/20 bg-white/10 text-slate-100 hover:bg-white/20'
@@ -5016,6 +5099,7 @@ export function GameWorldCricketLeaguePage({
             }
           >
             <div
+              ref={stageRef}
               data-testid="world-cricket-stage"
               data-phase={simState.phase}
               data-status={simState.status}
@@ -5040,8 +5124,10 @@ export function GameWorldCricketLeaguePage({
               onPointerMove={handleStagePointerMove}
               onPointerUp={handleStagePointerUp}
               onPointerCancel={handleStagePointerCancel}
-              style={{ touchAction: 'none' }}
-              className={`sb-play-surface touch-none overscroll-none relative mx-auto overflow-hidden bg-paper-surface dark:bg-graphite-surface select-none ${
+              style={{ touchAction: stageTouchLocked ? 'none' : 'pan-y' }}
+              className={`sb-play-surface ${
+                stageTouchLocked ? 'touch-none overscroll-none' : 'touch-pan-y'
+              } relative mx-auto overflow-hidden bg-paper-surface dark:bg-graphite-surface select-none ${
                 isFullscreen
                   ? 'w-full h-full rounded-none border-0'
                   : 'w-full max-w-[540px] h-[300px] sm:h-[360px] rounded-2xl border border-paper-border dark:border-graphite-border'
@@ -5166,8 +5252,7 @@ export function GameWorldCricketLeaguePage({
                       <div
                         data-testid="cricket-first-innings-brief"
                         role="status"
-                        onPointerDown={(e) => e.stopPropagation()}
-                        className="pointer-events-auto inline-flex max-w-[94%] items-center gap-2 rounded-full border border-white/20 bg-[#0F172A]/85 px-3 py-1 text-[11px] font-medium text-slate-100 shadow-md backdrop-blur-md"
+                        className="pointer-events-none inline-flex max-w-[94%] items-center gap-2 rounded-full border border-white/20 bg-[#0F172A]/85 px-3 py-1 text-[11px] font-medium text-slate-100 shadow-md backdrop-blur-md"
                       >
                         <span className="truncate">
                           {simState.opponentTeam.code} {simState.firstInningsSummary.summaryText}
@@ -5176,8 +5261,12 @@ export function GameWorldCricketLeaguePage({
                           type="button"
                           data-testid="cricket-first-innings-brief-dismiss"
                           aria-label="Dismiss first innings summary"
-                          onClick={() => setFirstInningsBriefVisible(false)}
-                          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/10 text-slate-200 hover:bg-white/20"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setFirstInningsBriefVisible(false);
+                          }}
+                          className="pointer-events-auto touch-manipulation inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/10 text-slate-200 hover:bg-white/20"
                         >
                           <X className="h-3 w-3" aria-hidden="true" />
                         </button>
@@ -5296,14 +5385,22 @@ export function GameWorldCricketLeaguePage({
               {isMatchEnded && !setupOpen && (
                 <div
                   data-testid="cricket-summary-backdrop"
+                  data-scrollable="true"
                   onPointerDown={(e) => e.stopPropagation()}
-                  className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/50 backdrop-blur-[2px] p-2.5 sm:p-4 overflow-y-auto"
+                  onTouchMove={(e) => e.stopPropagation()}
+                  style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
+                  className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/50 backdrop-blur-[2px] p-2.5 sm:p-4 overflow-y-auto overscroll-contain"
                 >
                   <div
                     data-testid="cricket-summary-overlay"
-                    role="status"
-                    aria-live="polite"
-                    className="sb-tile-pop my-auto w-full max-w-[620px] max-h-[92dvh] overflow-y-auto mx-auto flex flex-col items-center gap-3 rounded-2xl border border-[#15803D]/35 bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur-md p-4 sm:p-5 text-center shadow-xl"
+                    data-scrollable="true"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Match summary and scorecard"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onTouchMove={(e) => e.stopPropagation()}
+                    style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
+                    className="sb-tile-pop my-auto w-full max-w-[620px] max-h-[92dvh] overflow-y-auto overscroll-contain mx-auto flex flex-col items-center gap-3 rounded-2xl border border-[#15803D]/35 bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur-md p-4 sm:p-5 text-center shadow-xl"
                   >
                     <span
                       data-testid="cricket-result-banner"
@@ -5510,37 +5607,8 @@ export function GameWorldCricketLeaguePage({
           </GamePlayArena>
         </section>
 
-        {/* Match Setup Modal (accessible from both landing page & fullscreen header) */}
-        {setupOpen && (
-          <CricketMatchSetupModal
-            draftMode={draftMode}
-            draftOvers={draftOvers}
-            draftPitchId={draftPitchId}
-            draftTeamId={draftTeamId}
-            draftDifficulty={draftDifficulty}
-            draftXIIds={draftXIIds}
-            firstInningsSummary={simState.firstInningsSummary}
-            opponentTeamCode={simState.opponentTeam?.code}
-            onChangeMode={handleDraftChangeMode}
-            onChangeOvers={handleDraftChangeOvers}
-            onChangePitch={handleDraftChangePitch}
-            onChangeTeam={handleDraftChangeTeam}
-            onChangeDifficulty={handleDraftChangeDifficulty}
-            onToggleSquadPlayer={handleToggleSquadPlayer}
-            onResetXI={handleResetDraftXI}
-            onApply={handleApplyMatchSetup}
-            onRestart={handleRestartMatch}
-            onClose={() => setSetupOpen(false)}
-          />
-        )}
-
-        {/* Live Full Batting Scorecard Modal (mid-match Card button) */}
-        {isFullscreen && scorecardOpen && !isMatchEnded && (
-          <CricketScorecardModal
-            simState={simState}
-            onClose={() => setScorecardOpen(false)}
-          />
-        )}
+        {/* Landing-Page Match Setup Modal (fullscreen modals render inside GamePlayArena Top Layer) */}
+        {!isFullscreen && setupOpen && renderMatchSetupModal(false)}
 
         {/* Career Win / Loss Record Card */}
         <CricketCareerRecordCard

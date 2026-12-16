@@ -19,6 +19,7 @@ export function GamePlayArena({
   metrics = [],
   headerActions = null,
   controls = null,
+  modals = null,
   onStartFullscreen,
   onResume,
   onEndGame,
@@ -30,6 +31,7 @@ export function GamePlayArena({
 }) {
   const containerRef = useRef(null);
   const stageRef = useRef(null);
+  const enteredNativeFsRef = useRef(false);
   const onExitRef = useRef(onExit);
   onExitRef.current = onExit;
 
@@ -56,10 +58,20 @@ export function GamePlayArena({
 
   // Lock document/body scroll + block touchmove scroll inside active stage
   useEffect(() => {
-    if (!active || typeof document === 'undefined') return undefined;
+    if (typeof document === 'undefined') return undefined;
 
     const htmlStyle = document.documentElement.style;
     const bodyStyle = document.body.style;
+
+    if (!active) {
+      enteredNativeFsRef.current = false;
+      if (htmlStyle.overflow === 'hidden') htmlStyle.overflow = '';
+      if (bodyStyle.overflow === 'hidden') bodyStyle.overflow = '';
+      if (htmlStyle.overscrollBehavior === 'none') htmlStyle.overscrollBehavior = '';
+      if (bodyStyle.overscrollBehavior === 'none') bodyStyle.overscrollBehavior = '';
+      return undefined;
+    }
+
     const prevHtmlOverflow = htmlStyle.overflow;
     const prevBodyOverflow = bodyStyle.overflow;
     const prevHtmlOverscroll = htmlStyle.overscrollBehavior;
@@ -71,6 +83,18 @@ export function GamePlayArena({
     bodyStyle.overscrollBehavior = 'none';
 
     const el = containerRef.current;
+    enteredNativeFsRef.current = Boolean(el && document.fullscreenElement === el);
+
+    const onFullscreenChange = () => {
+      if (el && document.fullscreenElement === el) {
+        enteredNativeFsRef.current = true;
+      } else if (enteredNativeFsRef.current) {
+        enteredNativeFsRef.current = false;
+        onExitRef.current?.();
+      }
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+
     const isMobileViewport =
       typeof window !== 'undefined' &&
       (window.innerWidth < 768 || Boolean(window.matchMedia?.('(pointer: coarse)')?.matches));
@@ -86,6 +110,13 @@ export function GamePlayArena({
 
     const stageEl = stageRef.current;
     const preventStageScroll = (e) => {
+      if (
+        e.target &&
+        typeof e.target.closest === 'function' &&
+        e.target.closest('[role="dialog"], [data-scrollable="true"], .overflow-y-auto')
+      ) {
+        return;
+      }
       if (e.cancelable) {
         e.preventDefault();
       }
@@ -103,10 +134,12 @@ export function GamePlayArena({
     window.addEventListener('keydown', onKeyDown);
 
     return () => {
-      htmlStyle.overflow = prevHtmlOverflow;
-      bodyStyle.overflow = prevBodyOverflow;
-      htmlStyle.overscrollBehavior = prevHtmlOverscroll;
-      bodyStyle.overscrollBehavior = prevBodyOverscroll;
+      enteredNativeFsRef.current = false;
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      htmlStyle.overflow = prevHtmlOverflow === 'hidden' ? '' : prevHtmlOverflow;
+      bodyStyle.overflow = prevBodyOverflow === 'hidden' ? '' : prevBodyOverflow;
+      htmlStyle.overscrollBehavior = prevHtmlOverscroll === 'none' ? '' : prevHtmlOverscroll;
+      bodyStyle.overscrollBehavior = prevBodyOverscroll === 'none' ? '' : prevBodyOverscroll;
       if (stageEl) {
         stageEl.removeEventListener('touchmove', preventStageScroll);
       }
@@ -364,6 +397,7 @@ export function GamePlayArena({
           )}
         </div>
       </div>
+      {modals ? <div className="!m-0">{modals}</div> : null}
     </div>
   );
 }

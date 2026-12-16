@@ -871,4 +871,191 @@ describe('GamePlayArena', () => {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth });
     }
   });
+
+  it('renders modals inside [data-testid="game-play-arena"] outside stageRef for native fullscreen Top-Layer visibility', () => {
+    const { rerender, unmount } = render(
+      <GamePlayArena
+        active={true}
+        title="World Cricket League"
+        onExit={vi.fn()}
+        modals={
+          <div role="dialog" data-testid="top-layer-modal" className="fixed inset-0 z-[70]">
+            <div data-testid="modal-scroll-body" className="overflow-y-auto">
+              Scorecard Content
+            </div>
+          </div>
+        }
+      >
+        <canvas data-testid="stage-canvas" />
+      </GamePlayArena>
+    );
+
+    const arena = screen.getByTestId('game-play-arena');
+    const arenaBody = screen.getByTestId('arena-body');
+    const stage = screen.getByTestId('arena-stage');
+    const modal = screen.getByTestId('top-layer-modal');
+    const modalScrollBody = screen.getByTestId('modal-scroll-body');
+
+    expect(arena.contains(modal)).toBe(true);
+    expect(arenaBody.contains(modal)).toBe(false);
+    expect(stage.contains(modal)).toBe(false);
+
+    // Touch scrolling inside the Top-Layer modal is never blocked
+    const modalTouch = new Event('touchmove', { bubbles: true, cancelable: true });
+    modalScrollBody.dispatchEvent(modalTouch);
+    expect(modalTouch.defaultPrevented).toBe(false);
+
+    // Also stays mounted inside containerRef when inline (active={false})
+    rerender(
+      <GamePlayArena
+        active={false}
+        title="World Cricket League"
+        onExit={vi.fn()}
+        modals={
+          <div role="dialog" data-testid="top-layer-modal">
+            Inline Modal
+          </div>
+        }
+      >
+        <canvas data-testid="stage-canvas" />
+      </GamePlayArena>
+    );
+    expect(screen.getByTestId('game-play-arena').contains(screen.getByTestId('top-layer-modal'))).toBe(true);
+    unmount();
+  });
+
+  it('allows touchmove scrolling inside [data-scrollable="true"], [role="dialog"], and .overflow-y-auto within stage while preventing bare canvas touchmove', () => {
+    const { unmount } = render(
+      <GamePlayArena active={true} title="World Cricket League" onExit={vi.fn()}>
+        <div data-testid="stage-root">
+          <canvas data-testid="bare-canvas" />
+          <div data-scrollable="true">
+            <span data-testid="scrollable-child">Scrollable scorecard</span>
+          </div>
+          <div role="dialog">
+            <span data-testid="dialog-child">In-stage dialog</span>
+          </div>
+          <div className="overflow-y-auto">
+            <span data-testid="overflow-child">Overflow list</span>
+          </div>
+        </div>
+      </GamePlayArena>
+    );
+
+    const canvasTouch = new Event('touchmove', { bubbles: true, cancelable: true });
+    screen.getByTestId('bare-canvas').dispatchEvent(canvasTouch);
+    expect(canvasTouch.defaultPrevented).toBe(true);
+
+    for (const testId of ['scrollable-child', 'dialog-child', 'overflow-child']) {
+      const touchEvt = new Event('touchmove', { bubbles: true, cancelable: true });
+      screen.getByTestId(testId).dispatchEvent(touchEvt);
+      expect(touchEvt.defaultPrevented).toBe(false);
+    }
+
+    unmount();
+  });
+
+  it('never leaves scroll stuck locked on cleanup or active: true -> false even when previous overflow was hidden / overscrollBehavior was none', () => {
+    // Case 1: Defensive guard when mounting/rendering with active={false} while stale lock exists
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overscrollBehavior = 'none';
+    document.body.style.overscrollBehavior = 'none';
+
+    const { unmount: unmountInactive } = render(
+      <GamePlayArena active={false} title="Cricket" onExit={vi.fn()}>
+        <div>Stage</div>
+      </GamePlayArena>
+    );
+
+    expect(document.documentElement.style.overflow).toBe('');
+    expect(document.body.style.overflow).toBe('');
+    expect(document.documentElement.style.overscrollBehavior).toBe('');
+    expect(document.body.style.overscrollBehavior).toBe('');
+    unmountInactive();
+
+    // Case 2: Stale 'hidden' / 'none' captured as prev when entering active={true} is NEVER restored on cleanup
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overscrollBehavior = 'none';
+    document.body.style.overscrollBehavior = 'none';
+
+    const { rerender, unmount } = render(
+      <GamePlayArena active={true} title="Cricket" onExit={vi.fn()}>
+        <div>Stage</div>
+      </GamePlayArena>
+    );
+
+    expect(document.documentElement.style.overflow).toBe('hidden');
+    expect(document.body.style.overflow).toBe('hidden');
+    expect(document.documentElement.style.overscrollBehavior).toBe('none');
+    expect(document.body.style.overscrollBehavior).toBe('none');
+
+    rerender(
+      <GamePlayArena active={false} title="Cricket" onExit={vi.fn()}>
+        <div>Stage</div>
+      </GamePlayArena>
+    );
+
+    expect(document.documentElement.style.overflow).toBe('');
+    expect(document.body.style.overflow).toBe('');
+    expect(document.documentElement.style.overscrollBehavior).toBe('');
+    expect(document.body.style.overscrollBehavior).toBe('');
+    unmount();
+  });
+
+  it('syncs native fullscreenchange exit (e.g. Android Back button) by invoking onExit and unlocking page scroll', () => {
+    const onExit = vi.fn();
+
+    const { rerender, unmount } = render(
+      <GamePlayArena active={true} title="World Cricket League" onExit={onExit}>
+        <div>Stage</div>
+      </GamePlayArena>
+    );
+
+    const arena = screen.getByTestId('game-play-arena');
+
+    try {
+      // Spurious fullscreenchange before entering native fullscreen does NOT call onExit
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
+      act(() => {
+        document.dispatchEvent(new Event('fullscreenchange'));
+      });
+      expect(onExit).not.toHaveBeenCalled();
+
+      // Browser enters native fullscreen on arena container
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: arena });
+      act(() => {
+        document.dispatchEvent(new Event('fullscreenchange'));
+      });
+      expect(onExit).not.toHaveBeenCalled();
+
+      // User exits native fullscreen via Android Back / swipe down
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
+      act(() => {
+        document.dispatchEvent(new Event('fullscreenchange'));
+      });
+      expect(onExit).toHaveBeenCalledTimes(1);
+
+      // Repeated fullscreenchange while not in native fullscreen does not double-fire onExit
+      act(() => {
+        document.dispatchEvent(new Event('fullscreenchange'));
+      });
+      expect(onExit).toHaveBeenCalledTimes(1);
+
+      // Parent responds to onExit by setting active={false} -> page scroll unlocks cleanly
+      rerender(
+        <GamePlayArena active={false} title="World Cricket League" onExit={onExit}>
+          <div>Stage</div>
+        </GamePlayArena>
+      );
+      expect(document.documentElement.style.overflow).toBe('auto');
+      expect(document.body.style.overflow).toBe('scroll');
+      expect(document.documentElement.style.overscrollBehavior).toBe('auto');
+      expect(document.body.style.overscrollBehavior).toBe('contain');
+    } finally {
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
+      unmount();
+    }
+  });
 });

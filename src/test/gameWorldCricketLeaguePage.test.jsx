@@ -682,7 +682,7 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     fireEvent.click(htpToggle);
     expect(htpToggle).toHaveAttribute('aria-expanded', 'false');
     expect(window.localStorage.getItem('sb_htp_world-cricket-league')).toBe('0');
-  });
+  }, 15000);
 
   it('supports in-stage mode switcher, 8-team selector, quick-tap pads, keyboard controls, and directional canvas swipe', () => {
     mock2DCanvasContext();

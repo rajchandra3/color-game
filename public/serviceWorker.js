@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gaming-hub-v5.17.1';
+const CACHE_NAME = 'gaming-hub-v5.17.2';
 
 const PRECACHE_URLS = [
   '/',

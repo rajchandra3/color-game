@@ -490,25 +490,23 @@ describe('WorldCricketLeague3DScene pure helpers', () => {
     expect(normalizeCameraMode('behind')).toBe('behind');
     expect(normalizeCameraMode('unknown')).toBe('behind');
 
-    // Front camera framing from behind the bowler (elevated broadcast angle over-the-wicket, clear of umpire!)
+    // Front camera framing from behind the umpire & bowler runup (elevated TV broadcast angle looking down the full 22-yard pitch!)
     const frontDesktop = computeCricketCameraFraming(1440 / 900, 'front');
     expect(frontDesktop.mode).toBe('front');
-    expect(frontDesktop.fov).toBeGreaterThanOrEqual(16.5);
-    expect(frontDesktop.fov).toBeLessThanOrEqual(19);
-    expect(frontDesktop.position[0]).toBeGreaterThan(0.5); // over-the-wicket +X line
-    expect(frontDesktop.position[1]).toBeGreaterThanOrEqual(3.15); // elevated broadcast sightline
-    expect(frontDesktop.position[2]).toBeLessThan(-16.2); // behind BOWLER_RUNUP_START_Z (-16.2)
-    expect(frontDesktop.lookAt[2]).toBeGreaterThan(7);
+    expect(frontDesktop.fov).toBe(24.0);
+    expect(frontDesktop.position).toEqual([0.82, 4.15, -21.8]);
+    expect(frontDesktop.lookAt).toEqual([-0.08, 1.35, 6.2]);
 
     const frontAlias = computeCricketCameraFraming(1440 / 900, 'tv_front');
     expect(frontAlias).toEqual(frontDesktop);
 
     const frontMobile = computeCricketCameraFraming(390 / 844, 'front');
     expect(frontMobile.mode).toBe('front');
-    expect(frontMobile.fov).toBeGreaterThanOrEqual(21);
-    expect(frontMobile.fov).toBeLessThanOrEqual(23);
-    expect(frontMobile.position[1]).toBeGreaterThanOrEqual(3.15);
-    expect(frontMobile.position[2]).toBeLessThan(-16.2);
+    expect(frontMobile.fov).toBeGreaterThanOrEqual(26.5);
+    expect(frontMobile.fov).toBeLessThanOrEqual(29.5);
+    expect(frontMobile.position[1]).toBeGreaterThanOrEqual(4.25);
+    expect(frontMobile.position[2]).toBe(-21.8);
+    expect(frontMobile.lookAt).toEqual([-0.06, 1.25, 5.8]);
 
     // Classic behind-stumps Batter-Eye framing
     const behindDesktop = computeCricketCameraFraming(1440 / 900);
@@ -791,8 +789,8 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.deliveryTrailNodes).toHaveLength(8);
     expect(scene.nightStarfield).toBeInstanceOf(THREE.Points);
     expect(scene.nightStarfield.visible).toBe(false);
-    expect(scene.umpireGroup.position.x).toBeCloseTo(-1.15, 2);
-    expect(scene.umpireGroup.position.z).toBeCloseTo(-11.35, 2);
+    expect(scene.umpireGroup.position.x).toBeCloseTo(-0.35, 2);
+    expect(scene.umpireGroup.position.z).toBeCloseTo(-10.85, 2);
 
     // Trigger one RAF tick
     expect(typeof rafCb).toBe('function');
@@ -858,9 +856,9 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     scene.setCameraMode('front');
     expect(scene.getCameraMode()).toBe('front');
     expect(scene.batterSightscreenGroup.visible).toBe(false);
-    expect(scene.camera.fov).toBeGreaterThanOrEqual(21);
-    expect(scene.camera.fov).toBeLessThanOrEqual(23);
-    expect(scene.camera.position.z).toBeLessThan(-16.2);
+    expect(scene.camera.fov).toBeGreaterThanOrEqual(26.5);
+    expect(scene.camera.fov).toBeLessThanOrEqual(29.5);
+    expect(scene.camera.position.z).toBeLessThan(-20);
     // Backward-compat alias 'tv_front' normalizes cleanly to 'front'
     scene.setCameraMode('tv_front');
     expect(scene.getCameraMode()).toBe('front');
@@ -1617,7 +1615,8 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(wkDiveRight.pelvisRot[2]).toBeGreaterThan(0.3);
     expect(wkAppeal.leftShoulder[0]).toBeLessThan(-2.4);
 
-    // 4. Live front scene: Umpire hat NEVER photobombs Front camera lens (desktop + mobile) + Contact Showcase + keeper takes
+    // 4. Live front scene: Umpire visible in foreground behind non-striker stumps WITHOUT occluding batter/stumps sightline,
+    //    and Front camera stays strictly on the Front side (z < -15) across every phase with ZERO back-end cut or flicker!
     const { factory } = createFakeRendererFactory();
     const container = createSizedContainer(1440, 900);
     const scene = new WorldCricketLeague3DScene(container, {
@@ -1629,16 +1628,25 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     });
     expect(scene.getCameraMode()).toBe('front');
 
-    // Verify Umpire's hat crown & brim project 100% outside the Front camera viewport on desktop (1440x900)
+    // Verify Umpire is cleanly visible in foreground behind non-striker stumps WITHOUT occluding the batter/stumps sightline (desktop 1440x900)
     scene.camera.updateMatrixWorld(true);
-    const umpireHatPts = [
-      new THREE.Vector3(scene.umpireGroup.position.x, 1.79, scene.umpireGroup.position.z),
-      new THREE.Vector3(scene.umpireGroup.position.x + 0.2, 1.7, scene.umpireGroup.position.z),
-    ];
-    for (const pt of umpireHatPts) {
-      const ndc = pt.clone().project(scene.camera);
-      expect(Math.abs(ndc.x) > 1.0 || ndc.y < -1.0).toBe(true);
-    }
+    const umpireHatNdc = new THREE.Vector3(scene.umpireGroup.position.x, 1.79, scene.umpireGroup.position.z).project(scene.camera);
+    const stumpsTopNdc = new THREE.Vector3(0, 0.73, PITCH_STUMP_Z).project(scene.camera);
+    const batterTorsoNdc = new THREE.Vector3(BASE_BATTER_X, 1.15, POPPING_CREASE_Z).project(scene.camera);
+    expect(Math.abs(umpireHatNdc.x)).toBeLessThan(1.0);
+    expect(Math.abs(umpireHatNdc.y)).toBeLessThan(1.0);
+    expect(Math.hypot(umpireHatNdc.x - stumpsTopNdc.x, umpireHatNdc.y - stumpsTopNdc.y)).toBeGreaterThan(0.18);
+    expect(Math.hypot(umpireHatNdc.x - batterTorsoNdc.x, umpireHatNdc.y - batterTorsoNdc.y)).toBeGreaterThan(0.15);
+
+    // Runup stays strictly on Front side (z < -15)
+    scene.syncState({
+      phase: 'runup',
+      ballsBowled: 1,
+      delivery: { ballNumber: 1, runupProgress: 0.45 },
+      ball: { x: 0.35, y: 1.4, z: -13.5, visible: true },
+    });
+    scene._update(0.03);
+    expect(scene.camera.position.z).toBeLessThan(-15);
 
     // Flight reflex + ball-tracking head + wicketkeeper standing up to spin (z = 11.55)
     scene.syncState({
@@ -1660,6 +1668,7 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     for (let i = 0; i < 6; i += 1) scene._update(0.03);
     expect(scene.batterPelvisGroup.position.y).toBeLessThan(0.7);
     expect(scene.keeperGroup.position.z).toBeLessThan(12.2);
+    expect(scene.camera.position.z).toBeLessThan(-15);
 
     // Keeper takes missed ball cleanly into webbed gloves with spark puff on keeper_take event
     const particlesBeforeKeep = scene.particles.length;
@@ -1680,6 +1689,7 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     );
     scene._update(0.03);
     expect(scene.particles.length).toBeGreaterThan(particlesBeforeKeep);
+    expect(scene.camera.position.z).toBeLessThan(-15);
     const wkL = new THREE.Vector3();
     const wkR = new THREE.Vector3();
     scene.keeperGroup.updateMatrixWorld(true);
@@ -1688,7 +1698,7 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     const wkMid = wkL.add(wkR).multiplyScalar(0.5);
     expect(scene.ballMesh.position.distanceTo(wkMid)).toBeLessThan(0.05);
 
-    // Bat contact with contactShowcaseTimerSec > 0 AND real engine fielding.phase === 'chase' -> instant Front-3/4 Hero Broadcast Showcase cut!
+    // Bat contact in Front cam stays on Front perch (z < -15) with ZERO instantCut jump to z > 0!
     scene.syncState(
       {
         phase: 'ball_in_play',
@@ -1715,12 +1725,9 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
       [{ type: 'bat_sweet' }]
     );
     scene._update(0.02);
-    expect(scene._inContactShowcase).toBe(true);
-    expect(scene.camera.fov).toBeCloseTo(26, 0);
-    expect(scene.camera.position.z).toBeGreaterThan(2); // cut right in front of batsman!
-    expect(scene.camera.position.z).toBeLessThan(7);
+    expect(scene.camera.position.z).toBeLessThan(-15);
 
-    // Once contactShowcaseTimerSec hits 0, sweeps smoothly out to stadium ball follow-cam!
+    // As ball flies deep into outfield, Front cam stays strictly on Front side (z < -18) and smoothly widens FOV & pans to track ball!
     scene.syncState({
       phase: 'ball_in_play',
       ballsBowled: 2,
@@ -1739,10 +1746,46 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
       ],
     });
     for (let i = 0; i < 20; i += 1) scene._update(0.03);
-    expect(scene._inContactShowcase).toBe(false);
-    expect(scene.camera.fov).toBeGreaterThan(30);
+    expect(scene.camera.position.z).toBeLessThan(-18);
+    expect(scene.camera.fov).toBeGreaterThan(28);
+    expect(scene.camera.fov).toBeLessThanOrEqual(35.5);
 
-    // LBW in tv_front triggers front stump-cam close-up & keeper appeal!
+    // Active fielder catching & throw_flight in Front cam ALSO stay on Front side (z < -15) while panning to fielder/ball!
+    scene.syncState({
+      phase: 'ball_in_play',
+      ballsBowled: 2,
+      delivery: { ballNumber: 2 },
+      ball: { x: 23, y: 1.2, z: -11.5, visible: true },
+      fielding: {
+        phase: 'catching',
+        activeFielderId: 'f3',
+        fielders: [{ id: 'f3', x: 23, z: -11.5, action: 'catch', actionProgress: 0.5 }],
+      },
+    });
+    for (let i = 0; i < 10; i += 1) scene._update(0.03);
+    expect(scene.camera.position.z).toBeLessThan(-15);
+
+    scene.syncState({
+      phase: 'ball_in_play',
+      ballsBowled: 2,
+      delivery: { ballNumber: 2 },
+      ball: { x: 11, y: 3.1, z: -2, visible: true },
+      fielding: { phase: 'throw_flight', activeFielderId: 'f3' },
+    });
+    for (let i = 0; i < 10; i += 1) scene._update(0.03);
+    expect(scene.camera.position.z).toBeLessThan(-15);
+
+    // Bowled & LBW in Front cam stay on Front side (z < -18) and smoothly tighten FOV onto stumps (NO instantCut teleport!)
+    scene.syncState({
+      phase: 'bowled',
+      ballsBowled: 3,
+      delivery: { ballNumber: 3 },
+      ball: { x: 0, y: 0.45, z: PITCH_STUMP_Z, visible: true },
+    });
+    for (let i = 0; i < 15; i += 1) scene._update(0.04);
+    expect(scene.camera.position.z).toBeLessThan(-18);
+    expect(scene.camera.fov).toBeLessThan(22);
+
     scene.syncState({
       phase: 'lbw',
       ballsBowled: 3,
@@ -1750,43 +1793,44 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
       ball: { x: 0, y: 0.45, z: POPPING_CREASE_Z, visible: true },
       keeper: { x: 0, y: 0, z: 13.1, homeZ: 13.1, gloveY: 1.6, action: 'appeal', actionProgress: 0.35, facingRad: Math.PI },
     });
-    scene._update(0.02);
-    expect(scene._inBowledCut).toBe(true);
-    expect(scene.camera.position.z).toBeCloseTo(4.75, 1);
+    for (let i = 0; i < 15; i += 1) scene._update(0.04);
+    expect(scene.camera.position.z).toBeLessThan(-18);
+    expect(scene.camera.fov).toBeLessThan(22);
 
-    // Ready resets delivery snap cleanly back to bowler-end tv_front framing
+    // Ready eases smoothly back to bowler-end Front framing without cutting
     scene.syncState({ phase: 'ready', ballsBowled: 4, delivery: { ballNumber: 4 } });
-    scene._update(0.02);
-    expect(scene.camera.position.z).toBeLessThan(-10);
+    for (let i = 0; i < 15; i += 1) scene._update(0.04);
+    expect(scene.camera.position.z).toBeLessThan(-18);
 
-    // Portrait mobile showcase & LBW FOV branches + mobile Front camera Umpire clearance!
+    // Portrait mobile Front camera: Umpire clear of stumps sightline, ball_in_play & lbw stay on Front side (z < -15)
     Object.defineProperty(container, 'clientWidth', { value: 390, configurable: true });
     Object.defineProperty(container, 'clientHeight', { value: 844, configurable: true });
     scene.resize();
     scene._update(0.02);
     scene.camera.updateMatrixWorld(true);
-    for (const pt of umpireHatPts) {
-      const ndc = pt.clone().project(scene.camera);
-      expect(Math.abs(ndc.x) > 1.0 || ndc.y < -1.0).toBe(true);
-    }
+    const mobileUmpireNdc = new THREE.Vector3(scene.umpireGroup.position.x, 1.79, scene.umpireGroup.position.z).project(scene.camera);
+    const mobileStumpsNdc = new THREE.Vector3(0, 0.73, PITCH_STUMP_Z).project(scene.camera);
+    expect(Math.hypot(mobileUmpireNdc.x - mobileStumpsNdc.x, mobileUmpireNdc.y - mobileStumpsNdc.y)).toBeGreaterThan(0.18);
     scene.syncState({
       phase: 'ball_in_play',
       ballsBowled: 5,
       delivery: { ballNumber: 5 },
-      ball: { x: 1, y: 1.2, z: 6, visible: true },
-      bat: { contactShowcaseTimerSec: 0.4 },
-      hawkEyeShot: [{ x: 0, y: 0.8, z: POPPING_CREASE_Z }, { x: 2, y: 3, z: -15 }],
+      ball: { x: 18, y: 6.2, z: -34, visible: true },
+      hawkEyeShot: [{ x: 0, y: 0.8, z: POPPING_CREASE_Z }, { x: 18, y: 6.2, z: -34 }],
     });
-    scene._update(0.02);
-    expect(scene.camera.fov).toBeCloseTo(32, 0);
+    for (let i = 0; i < 20; i += 1) scene._update(0.04);
+    expect(scene.camera.position.z).toBeLessThan(-18);
+    expect(scene.camera.fov).toBeGreaterThan(33);
+    expect(scene.camera.fov).toBeLessThanOrEqual(40.5);
     scene.syncState({
       phase: 'lbw',
       ballsBowled: 5,
       delivery: { ballNumber: 5 },
       ball: { x: 0, y: 0.4, z: POPPING_CREASE_Z, visible: true },
     });
-    scene._update(0.02);
-    expect(scene.camera.fov).toBeCloseTo(31, 0);
+    for (let i = 0; i < 20; i += 1) scene._update(0.04);
+    expect(scene.camera.position.z).toBeLessThan(-18);
+    expect(scene.camera.fov).toBeLessThan(26);
 
     scene.dispose();
 

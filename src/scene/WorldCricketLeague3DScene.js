@@ -188,27 +188,27 @@ export function computeCricketCameraFraming(aspect = 1, cameraMode = 'behind') {
     };
   }
 
-  // Front camera from behind the bowler: elevated International TV broadcast angle over-the-wicket
-  // (+X offset & high elevation y ≈ 3.42m cleanly clear of the bowler-end umpire's hat and pitch sightline!)
+  // Front camera from behind the umpire & bowler runup: elevated International TV broadcast angle
+  // looking cleanly over the umpire's shoulder down the full 22-yard pitch!
   if (safeAspect < 1.0) {
     const t = Math.min(1, Math.max(0, (1.0 - safeAspect) / 0.56));
-    const fov = Math.round((19.6 + t * 2.8) * 10) / 10;
+    const fov = Math.round((26.5 + t * 3.0) * 10) / 10;
     return {
       mode: 'front',
       fov,
       position: [
-        Number((0.64 - t * 0.06).toFixed(2)),
-        Number((3.42 + t * 0.06).toFixed(2)),
-        -18.4,
+        Number((0.76 - t * 0.06).toFixed(2)),
+        Number((4.25 + t * 0.12).toFixed(2)),
+        -21.8,
       ],
-      lookAt: [Number((-0.16 + t * 0.02).toFixed(2)), Number((1.92 - t * 0.04).toFixed(2)), 8.84],
+      lookAt: [-0.06, 1.25, 5.8],
     };
   }
   return {
     mode: 'front',
-    fov: 18.0,
-    position: [0.68, 3.42, -18.4],
-    lookAt: [-0.18, 1.92, 8.84],
+    fov: 24.0,
+    position: [0.82, 4.15, -21.8],
+    lookAt: [-0.08, 1.35, 6.2],
   };
 }
 
@@ -1961,9 +1961,6 @@ export class WorldCricketLeague3DScene {
     this._crowdDummy = new THREE.Object3D();
     this._prevEngineSwinging = false;
     this._prevSwingProgress = 0;
-    this._inContactShowcase = false;
-    this._inBowledCut = false;
-    this._fallbackShowcaseTimer = 0;
     this._needsDeliverySnap = false;
 
     // Animation transient state
@@ -2079,8 +2076,6 @@ export class WorldCricketLeague3DScene {
     const aspect = this.camera?.aspect || 1;
     this._camFraming = computeCricketCameraFraming(aspect, this.cameraMode);
     this._targetFov = this._camFraming.fov;
-    this._inContactShowcase = false;
-    this._inBowledCut = false;
     this._needsDeliverySnap = false;
     this.currentCamPos.set(...this._camFraming.position);
     this.currentCamLook.set(...this._camFraming.lookAt);
@@ -3782,8 +3777,8 @@ export class WorldCricketLeague3DScene {
     const hatBandMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 });
 
     this.umpireGroup = new THREE.Group();
-    // Realistic bowler-end standing position slightly leg-side of non-striker stumps, cleanly clear of Front TV camera sightline!
-    this.umpireGroup.position.set(-1.15, 0, -11.35);
+    // Authentic bowler-end standing position behind non-striker stumps, visible in Front TV broadcast frame without blocking pitch sightline
+    this.umpireGroup.position.set(-0.35, 0, -10.85);
     this.scene.add(this.umpireGroup);
 
     const shadow = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.76), this.playerShadowDiscMat);
@@ -4673,10 +4668,9 @@ export class WorldCricketLeague3DScene {
       this.ballInPlayTime = 0;
       this.swingAnim.contactSnapped = false;
       this.swingAnim.hitstopTimer = 0;
-      this._inContactShowcase = false;
-      this._inBowledCut = false;
-      this._fallbackShowcaseTimer = 0;
-      this._needsDeliverySnap = true;
+      if (this.cameraMode !== 'front') {
+        this._needsDeliverySnap = true;
+      }
     }
 
     // Detect bat swing trigger (supports pre-release shadow swings, check-swings, and delivery swings!)
@@ -4818,10 +4812,6 @@ export class WorldCricketLeague3DScene {
           this.cameraShakeTimer = this.cameraShakeDuration;
           this.cameraShakeIntensity = 0.065;
         }
-      }
-      // Arm fallback Front-3/4 contact showcase timer when engine doesn't supply contactShowcaseTimerSec
-      if (!Number.isFinite(Number(bat?.contactShowcaseTimerSec))) {
-        this._fallbackShowcaseTimer = 0.48;
       }
     }
 
@@ -5890,7 +5880,7 @@ export class WorldCricketLeague3DScene {
     let targetFov = framing.fov;
     let instantCut = false;
 
-    if (this._needsDeliverySnap && (phase === 'ready' || phase === 'runup')) {
+    if (!isFrontCam && this._needsDeliverySnap && (phase === 'ready' || phase === 'runup')) {
       this._needsDeliverySnap = false;
       instantCut = true;
     }
@@ -5914,14 +5904,9 @@ export class WorldCricketLeague3DScene {
       targetLook.x += bx * (isFrontCam ? 0.14 : 0.18);
     } else if (phase === 'bowled' || (isFrontCam && phase === 'lbw')) {
       if (isFrontCam) {
-        // Front-3/4 Stump-Cam Close-Up (front-facing batsman + glowing crimson Zing bails + appealing keeper!)
-        targetPos.set(1.22, 1.18, 4.75);
-        targetLook.set(-0.2, 0.8, 9.55);
-        targetFov = isPortrait ? 31 : 25;
-        if (!this._inBowledCut) {
-          this._inBowledCut = true;
-          instantCut = true;
-        }
+        // Stay anchored on the Front broadcast perch (z < -18, NO instantCut teleport); smoothly tighten FOV on shattered stumps
+        targetLook.set(0, 0.72, 9.8);
+        targetFov = Math.max(17, framing.fov - 5);
       } else {
         // Classic 'behind' angled rear stump-cam framing shattered glowing crimson Zing stumps & flying bails
         targetPos.set(1.35, 1.32, 13.35);
@@ -5931,43 +5916,43 @@ export class WorldCricketLeague3DScene {
       const fPhase = state.fielding?.phase || 'none';
       const activeFielderNode = phase === 'ball_in_play' ? this._findFielderNodeById(state.fielding?.activeFielderId) : null;
 
-      // Resolve Front-Angle Batsman Contact Showcase timer (engine-driven contactShowcaseTimerSec or 0.48s fallback)
-      let showcaseTimer = 0;
-      if (isFrontCam && phase === 'ball_in_play') {
-        if (state.bat && Number.isFinite(Number(state.bat.contactShowcaseTimerSec))) {
-          showcaseTimer = Number(state.bat.contactShowcaseTimerSec);
-        } else if (this._fallbackShowcaseTimer > 0) {
-          this._fallbackShowcaseTimer = Math.max(0, this._fallbackShowcaseTimer - dt);
-          showcaseTimer = this._fallbackShowcaseTimer;
+      if (isFrontCam) {
+        // Front camera stays anchored on Front broadcast perch (z < -18) and smoothly pans/widens FOV to track ball or fielder — ZERO back-end cut or flicker!
+        const bx = Number(state.ball.x) || 0;
+        const by = Math.max(0.2, Number(state.ball.y) || 0.2);
+        const bz = Number(state.ball.z) || 0;
+        const distFromCrease = Math.hypot(bx, bz - POPPING_CREASE_Z);
+        targetPos.set(
+          framing.position[0] + bx * 0.14,
+          framing.position[1] + Math.min(3.8, distFromCrease * 0.045 + by * 0.22),
+          framing.position[2] - Math.min(3.5, distFromCrease * 0.04)
+        );
+        if (
+          phase === 'ball_in_play' &&
+          activeFielderNode &&
+          (fPhase === 'catching' || fPhase === 'pickup' || fPhase === 'throw_windup')
+        ) {
+          const fx = activeFielderNode.group.position.x;
+          const fz = activeFielderNode.group.position.z;
+          targetLook.set(fx, 1.1, fz);
+        } else {
+          targetLook.set(bx * 0.82, Math.max(0.85, by * 0.72), bz * 0.82);
         }
-      }
-
-      if (isFrontCam && phase === 'ball_in_play' && showcaseTimer > 0 && (fPhase === 'none' || fPhase === 'chase')) {
-        // Front-3/4 Hero Contact Showcase framing head over ball, high elbow, footwork & exact shot follow-through!
-        const batterX = this.batterGroup.position.x;
-        const batterZ = this.batterGroup.position.z;
-        targetPos.set(batterX + 2.95, 1.56, batterZ - 4.55);
-        targetLook.set(batterX + 0.18, 0.98, batterZ - 0.15);
-        targetFov = isPortrait ? 32 : 26;
-        if (!this._inContactShowcase) {
-          this._inContactShowcase = true;
-          instantCut = true;
-        }
+        const maxFov = isPortrait ? 40 : 35;
+        const fovLerp = Math.min(1, distFromCrease / 55);
+        targetFov = framing.fov + (maxFov - framing.fov) * fovLerp;
       } else if (
         phase === 'ball_in_play' &&
         activeFielderNode &&
         (fPhase === 'catching' || fPhase === 'pickup' || fPhase === 'throw_windup')
       ) {
-        this._inContactShowcase = false;
         // Broadcast medium shot framing the human fielder catching, stooping to scoop, or coiling to throw!
         const fx = activeFielderNode.group.position.x;
         const fz = activeFielderNode.group.position.z;
         const sideSign = fx >= 0 ? -1 : 1;
         targetPos.set(fx + sideSign * 6.4, 3.6, fz + 8.6);
         targetLook.set(fx, 1.1, fz);
-        if (isFrontCam) targetFov = isPortrait ? 44 : 36;
       } else if (phase === 'ball_in_play' && fPhase === 'throw_flight') {
-        this._inContactShowcase = false;
         // Track crisp white-trailed return throw arc flying back toward the stumps/keeper!
         const bx = Number(state.ball.x) || 0;
         const by = Math.max(0.4, Number(state.ball.y) || 0.4);
@@ -5979,9 +5964,7 @@ export class WorldCricketLeague3DScene {
           Math.max(-52, Math.min(34, bz + 12.2))
         );
         targetLook.set(bx * 0.78, Math.max(0.95, by * 0.72), bz * 0.78);
-        if (isFrontCam) targetFov = isPortrait ? 44 : 36;
       } else if (this.hawkEyePointCount >= 2) {
-        this._inContactShowcase = false;
         this.ballInPlayTime += dt;
         if (this.ballInPlayTime > 0.1) {
           const bx = Number(state.ball.x) || 0;
@@ -5991,22 +5974,12 @@ export class WorldCricketLeague3DScene {
           const straightFactor = Math.max(0, 1 - Math.abs(bx) / 10);
           const dollyRamp = Math.min(1, Math.max(0, (this.ballInPlayTime - 0.1) / 0.45));
           const lateralDolly = this._followDollySign * 8.0 * straightFactor * dollyRamp;
-          if (isFrontCam) {
-            targetPos.set(
-              bx * 0.24 + lateralDolly,
-              5.4 + Math.min(4.2, by * 0.3),
-              18.2 + Math.min(4.0, Math.abs(bz) * 0.05)
-            );
-            targetLook.set(bx * 0.78, Math.max(0.85, by * 0.65), bz * 0.78);
-            targetFov = isPortrait ? 42 : 36;
-          } else {
-            targetPos.set(
-              framing.position[0] + bx * 0.22 + lateralDolly,
-              framing.position[1] + 2.8 + Math.min(4.4, by * 0.3),
-              framing.position[2] + 3.6 + Math.min(4.0, Math.abs(bz) * 0.06)
-            );
-            targetLook.set(bx * 0.78, Math.max(0.85, by * 0.65), bz * 0.78);
-          }
+          targetPos.set(
+            framing.position[0] + bx * 0.22 + lateralDolly,
+            framing.position[1] + 2.8 + Math.min(4.4, by * 0.3),
+            framing.position[2] + 3.6 + Math.min(4.0, Math.abs(bz) * 0.06)
+          );
+          targetLook.set(bx * 0.78, Math.max(0.85, by * 0.65), bz * 0.78);
         }
       }
     }

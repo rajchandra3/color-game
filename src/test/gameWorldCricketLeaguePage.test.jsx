@@ -408,11 +408,17 @@ describe('World Cricket League UI helpers & 2D broadcast fallback', () => {
     const clampedHigh = projectFieldRadarPoint(200, -200, 'behind');
     expect(clampedHigh.x).toBe(114);
     expect(clampedHigh.y).toBe(6);
-    // In front, Off (+x) mirrors to LEFT (x < center) and Leg (-x) mirrors to RIGHT (x > center)
+    // In front, full 180° rotation flips BOTH X and Y around RADAR_CENTER:
+    // Off (+x) -> LEFT (x < center), Leg (-x) -> RIGHT (x > center), bowler-end (-z) -> BOTTOM (y > center)
+    const behindOffPt = projectFieldRadarPoint(30, -10, 'behind');
     const frontOffPt = projectFieldRadarPoint(30, -10, 'front');
     const frontLegPt = projectFieldRadarPoint(-30, -10, 'front');
     expect(frontOffPt.x).toBeLessThan(RADAR_CENTER);
+    expect(frontOffPt.y).toBeGreaterThan(RADAR_CENTER);
+    expect(frontOffPt.x).toBeCloseTo(2 * RADAR_CENTER - behindOffPt.x, 4);
+    expect(frontOffPt.y).toBeCloseTo(2 * RADAR_CENTER - behindOffPt.y, 4);
     expect(frontLegPt.x).toBeGreaterThan(RADAR_CENTER);
+    expect(frontLegPt.y).toBeGreaterThan(RADAR_CENTER);
 
     const radarRect = { left: 0, top: 0, width: 120, height: 120 };
     expect(computeRadarAimDeg(60, 20, radarRect, 'behind')).toBe(0);
@@ -420,10 +426,14 @@ describe('World Cricket League UI helpers & 2D broadcast fallback', () => {
     expect(computeRadarAimDeg(25, RADAR_BATTER_Y - 35, radarRect, 'behind')).toBe(-45);
     expect(computeRadarAimDeg(10, 100, radarRect, 'behind')).toBe(-75);
     expect(computeRadarAimDeg(110, 100, radarRect, 'behind')).toBe(75);
-    // In front, clicking LEFT aims Off (+45) and clicking RIGHT aims Leg (-45)
-    expect(computeRadarAimDeg(60, 20, radarRect, 'front')).toBe(0);
-    expect(computeRadarAimDeg(25, RADAR_BATTER_Y - 35, radarRect, 'front')).toBe(45);
-    expect(computeRadarAimDeg(95, RADAR_BATTER_Y - 35, radarRect, 'front')).toBe(-45);
+    // In front (180° rotated), batter sits at top (frontBatterY = 2 * RADAR_CENTER - RADAR_BATTER_Y),
+    // straight down is 0°, bottom-left aims Off (+45), bottom-right aims Leg (-45), behind-top clamps ±75
+    const frontBatterY = 2 * RADAR_CENTER - RADAR_BATTER_Y;
+    expect(computeRadarAimDeg(60, 100, radarRect, 'front')).toBe(0);
+    expect(computeRadarAimDeg(25, frontBatterY + 35, radarRect, 'front')).toBe(45);
+    expect(computeRadarAimDeg(95, frontBatterY + 35, radarRect, 'front')).toBe(-45);
+    expect(computeRadarAimDeg(10, 20, radarRect, 'front')).toBe(75);
+    expect(computeRadarAimDeg(110, 20, radarRect, 'front')).toBe(-75);
     expect(computeRadarAimDeg(60, 20, null)).toBe(0);
     expect(computeRadarAimDeg(NaN, 20, radarRect)).toBe(0);
 
@@ -1656,14 +1666,22 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     fireEvent.keyDown(radar, { key: 'Enter' });
     expect(stage).toHaveAttribute('data-aim', '0');
 
-    // Flip camera to 'front': radar labels flip O left / L right and clicking LEFT aims Off (+deg)
+    // Flip camera to 'front': radar rotates 180° — batter moves to top end, aim cone points downward,
+    // labels flip O left / L right, clicking bottom-left aims Off (+deg), bottom-right aims Leg (-deg)
     fireEvent.click(screen.getByTestId('cricket-camera-toggle'));
     expect(radar).toHaveAttribute('data-camera', 'front');
     expect(screen.getByTestId('cricket-radar-left-label')).toHaveTextContent('O');
     expect(screen.getByTestId('cricket-radar-right-label')).toHaveTextContent('L');
-    fireEvent.click(radar, { clientX: 25, clientY: 31 });
+    const frontBatterDot = screen.getByTestId('cricket-radar-batter');
+    const frontAimLine = screen.getByTestId('cricket-radar-aim-line');
+    expect(Number(frontBatterDot.getAttribute('cy'))).toBeLessThan(RADAR_CENTER);
+    expect(Number(frontAimLine.getAttribute('y1'))).toBeLessThan(RADAR_CENTER);
+    expect(Number(frontAimLine.getAttribute('y2'))).toBeGreaterThan(
+      Number(frontAimLine.getAttribute('y1'))
+    );
+    fireEvent.click(radar, { clientX: 25, clientY: 89 });
     expect(Number(stage.getAttribute('data-aim'))).toBeGreaterThan(30);
-    fireEvent.click(radar, { clientX: 95, clientY: 31 });
+    fireEvent.click(radar, { clientX: 95, clientY: 89 });
     expect(Number(stage.getAttribute('data-aim'))).toBeLessThan(-30);
     fireEvent.keyDown(radar, { key: 'ArrowLeft' });
     const afterLeftTv = Number(stage.getAttribute('data-aim'));

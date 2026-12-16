@@ -503,12 +503,13 @@ export function buildSwipeTrailGeometry(swipe) {
 
 /**
  * Projects stadium world meters (+x = off, +z = batter) onto the circular 120x120 Field Radar SVG,
- * mirroring horizontal X in 'front' so Off sits on screen-left and Leg sits on screen-right.
+ * rotating both X and Z by 180° in 'front' so Off sits on screen-left, Leg on screen-right,
+ * and the batter sits at the top end of the pitch facing downward toward the bowler.
  */
 export function projectFieldRadarPoint(worldX, worldZ, cameraMode = 'behind') {
-  const xSign = normalizeCricketCameraMode(cameraMode) === 'front' ? -1 : 1;
-  const nx = ((Number(worldX) || 0) * xSign) / BOUNDARY_RADIUS_M;
-  const nz = (Number(worldZ) || 0) / BOUNDARY_RADIUS_M;
+  const rotSign = normalizeCricketCameraMode(cameraMode) === 'front' ? -1 : 1;
+  const nx = ((Number(worldX) || 0) * rotSign) / BOUNDARY_RADIUS_M;
+  const nz = ((Number(worldZ) || 0) * rotSign) / BOUNDARY_RADIUS_M;
   const rawX = RADAR_CENTER + nx * RADAR_BOUNDARY_R;
   const rawY = RADAR_CENTER + nz * RADAR_BOUNDARY_R;
   return {
@@ -519,18 +520,27 @@ export function projectFieldRadarPoint(worldX, worldZ, cameraMode = 'behind') {
 
 /**
  * Converts a click/tap position on the Field Positioning Radar into an aim angle in [-75, +75],
- * aligned with the active camera orientation ('front' flips screen-left -> Off +deg).
+ * aligned with the active camera orientation ('front' rotates 180°: batter at top, forward down,
+ * screen-left -> Off +deg, screen-right -> Leg -deg).
  */
 export function computeRadarAimDeg(clientX, clientY, rect, cameraMode = 'behind') {
   if (!rect || rect.width <= 0 || rect.height <= 0) return 0;
   if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return 0;
+  const isFront = normalizeCricketCameraMode(cameraMode) === 'front';
+  const radarBatterY = isFront ? 2 * RADAR_CENTER - RADAR_BATTER_Y : RADAR_BATTER_Y;
   const originX = rect.left + rect.width * (RADAR_CENTER / RADAR_SIZE);
-  const originY = rect.top + rect.height * (RADAR_BATTER_Y / RADAR_SIZE);
+  const originY = rect.top + rect.height * (radarBatterY / RADAR_SIZE);
   const dx = clientX - originX;
   const dy = clientY - originY;
-  const forward = dy < 0 ? -dy : Math.max(8, Math.abs(dx) * 0.25);
+  const forward = isFront
+    ? dy > 0
+      ? dy
+      : Math.max(8, Math.abs(dx) * 0.25)
+    : dy < 0
+      ? -dy
+      : Math.max(8, Math.abs(dx) * 0.25);
   const rawDeg = (Math.atan2(dx, forward) * 180) / Math.PI;
-  const orientedDeg = normalizeCricketCameraMode(cameraMode) === 'front' ? -rawDeg : rawDeg;
+  const orientedDeg = isFront ? -rawDeg : rawDeg;
   const rounded = Math.round(Math.max(-75, Math.min(75, orientedDeg)));
   return rounded === 0 ? 0 : rounded;
 }
@@ -1167,18 +1177,20 @@ function CricketFieldRadar({ simState, isDark, cameraMode = 'behind', onAimSelec
   const pitchBotY = RADAR_CENTER + ((BATTER_STUMPS_Z + 0.8) / BOUNDARY_RADIUS_M) * RADAR_BOUNDARY_R;
 
   const isFrontCam = normalizeCricketCameraMode(cameraMode) === 'front';
-  const xSign = isFrontCam ? -1 : 1;
+  const rotSign = isFrontCam ? -1 : 1;
+  const batterY = projectFieldRadarPoint(0, BAT_CONTACT_Z, cameraMode).y;
+  const ySign = isFrontCam ? 1 : -1;
   const aimDeg = Number(simState.aimDirectionDeg) || 0;
-  const screenAimRad = ((aimDeg * xSign) * Math.PI) / 180;
+  const screenAimRad = ((aimDeg * rotSign) * Math.PI) / 180;
   const aimLen = simState.shotLoft ? 48 : 38;
   const aimTipX = RADAR_CENTER + Math.sin(screenAimRad) * aimLen;
-  const aimTipY = RADAR_BATTER_Y - Math.cos(screenAimRad) * aimLen;
+  const aimTipY = batterY + ySign * Math.cos(screenAimRad) * aimLen;
   const wedgeHalfRad = (12 * Math.PI) / 180;
   const wedgeLeftX = RADAR_CENTER + Math.sin(screenAimRad - wedgeHalfRad) * aimLen;
-  const wedgeLeftY = RADAR_BATTER_Y - Math.cos(screenAimRad - wedgeHalfRad) * aimLen;
+  const wedgeLeftY = batterY + ySign * Math.cos(screenAimRad - wedgeHalfRad) * aimLen;
   const wedgeRightX = RADAR_CENTER + Math.sin(screenAimRad + wedgeHalfRad) * aimLen;
-  const wedgeRightY = RADAR_BATTER_Y - Math.cos(screenAimRad + wedgeHalfRad) * aimLen;
-  const headAngle = Math.atan2(aimTipY - RADAR_BATTER_Y, aimTipX - RADAR_CENTER);
+  const wedgeRightY = batterY + ySign * Math.cos(screenAimRad + wedgeHalfRad) * aimLen;
+  const headAngle = Math.atan2(aimTipY - batterY, aimTipX - RADAR_CENTER);
   const headLen = 5.5;
   const headLeftX = aimTipX - Math.cos(headAngle - 0.5) * headLen;
   const headLeftY = aimTipY - Math.sin(headAngle - 0.5) * headLen;
@@ -1243,11 +1255,11 @@ function CricketFieldRadar({ simState, isDark, cameraMode = 'behind', onAimSelec
         if (e.key === 'ArrowLeft') {
           e.preventDefault();
           e.stopPropagation();
-          onAimSelect(Math.max(-75, Math.min(75, aimDeg - 15 * xSign)));
+          onAimSelect(Math.max(-75, Math.min(75, aimDeg - 15 * rotSign)));
         } else if (e.key === 'ArrowRight') {
           e.preventDefault();
           e.stopPropagation();
-          onAimSelect(Math.max(-75, Math.min(75, aimDeg + 15 * xSign)));
+          onAimSelect(Math.max(-75, Math.min(75, aimDeg + 15 * rotSign)));
         } else if (e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           e.stopPropagation();
@@ -1314,13 +1326,14 @@ function CricketFieldRadar({ simState, isDark, cameraMode = 'behind', onAimSelec
       {/* Batter aim direction wedge & arrow */}
       <g data-testid="cricket-radar-aim" data-aim={aimDeg}>
         <path
-          d={`M ${RADAR_CENTER} ${RADAR_BATTER_Y.toFixed(1)} L ${wedgeLeftX.toFixed(1)} ${wedgeLeftY.toFixed(1)} L ${wedgeRightX.toFixed(1)} ${wedgeRightY.toFixed(1)} Z`}
+          d={`M ${RADAR_CENTER} ${batterY.toFixed(1)} L ${wedgeLeftX.toFixed(1)} ${wedgeLeftY.toFixed(1)} L ${wedgeRightX.toFixed(1)} ${wedgeRightY.toFixed(1)} Z`}
           fill={aimColor}
           fillOpacity={0.22}
         />
         <line
+          data-testid="cricket-radar-aim-line"
           x1={RADAR_CENTER}
-          y1={RADAR_BATTER_Y.toFixed(1)}
+          y1={batterY.toFixed(1)}
           x2={aimTipX.toFixed(1)}
           y2={aimTipY.toFixed(1)}
           stroke={aimColor}
@@ -1409,8 +1422,9 @@ function CricketFieldRadar({ simState, isDark, cameraMode = 'behind', onAimSelec
 
       {/* Batter marker at crease */}
       <circle
+        data-testid="cricket-radar-batter"
         cx={RADAR_CENTER}
-        cy={RADAR_BATTER_Y.toFixed(1)}
+        cy={batterY.toFixed(1)}
         r={3}
         fill={simState.playerTeam?.primaryHex || '#1B5FD1'}
         stroke={simState.playerTeam?.accentHex || '#F58220'}

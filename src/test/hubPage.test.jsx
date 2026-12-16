@@ -36,7 +36,7 @@ describe('gamesCatalog & HubPage', () => {
   it('defines all 12 STUDY_BREAK_GAMES in familiar-first order with 3D flags and covers catalog helpers', () => {
     expect(GAME_CATEGORIES.map((c) => c.key)).toEqual(['all', '3d', 'puzzle', 'zen', 'reflex']);
     expect(STUDY_BREAK_GAMES).toHaveLength(12);
-    expect(STUDY_BREAK_GAMES.every((g) => g.featured === false)).toBe(true);
+    expect(STUDY_BREAK_GAMES.filter((g) => g.featured).map((g) => g.id)).toEqual(['cube-runner-3d']);
 
     expect(
       STUDY_BREAK_GAMES.map((g) => ({
@@ -47,13 +47,13 @@ describe('gamesCatalog & HubPage', () => {
         bestUnit: g.bestUnit,
       }))
     ).toEqual([
+      { id: 'cube-runner-3d', href: '/games/cube-runner-3d/', category: 'reflex', is3D: true, bestUnit: 'pts' },
       { id: 'snake-zen', href: '/games/snake-zen/', category: 'reflex', is3D: false, bestUnit: 'pts' },
       { id: '2048', href: '/games/2048/', category: 'puzzle', is3D: false, bestUnit: 'pts' },
       { id: 'stack-tower-3d', href: '/games/stack-tower-3d/', category: 'reflex', is3D: true, bestUnit: 'pts' },
       { id: 'word-sprint', href: '/games/word-sprint/', category: 'puzzle', is3D: false, bestUnit: 'pts' },
       { id: 'color-tile', href: '/color-tile/', category: 'puzzle', is3D: true, bestUnit: 'pts' },
       { id: 'marble-tilt-3d', href: '/games/marble-tilt-3d/', category: 'zen', is3D: true, bestUnit: 'pts' },
-      { id: 'cube-runner-3d', href: '/games/cube-runner-3d/', category: 'reflex', is3D: true, bestUnit: 'pts' },
       { id: 'world-cricket-league', href: '/games/world-cricket-league/', category: 'reflex', is3D: true, bestUnit: 'runs' },
       { id: 'block-fit', href: '/games/block-fit/', category: 'puzzle', is3D: false, bestUnit: 'pts' },
       { id: 'tile-match', href: '/games/tile-match/', category: 'zen', is3D: false, bestUnit: 'pts' },
@@ -73,10 +73,10 @@ describe('gamesCatalog & HubPage', () => {
 
     expect(filterGamesByCategory('all')).toHaveLength(12);
     expect(filterGamesByCategory('3d').map((g) => g.id)).toEqual([
+      'cube-runner-3d',
       'stack-tower-3d',
       'color-tile',
       'marble-tilt-3d',
-      'cube-runner-3d',
       'world-cricket-league',
     ]);
     expect(filterGamesByCategory('puzzle').map((g) => g.id)).toEqual([
@@ -91,14 +91,14 @@ describe('gamesCatalog & HubPage', () => {
       'memory-pulse',
     ]);
     expect(filterGamesByCategory('reflex').map((g) => g.id)).toEqual([
+      'cube-runner-3d',
       'snake-zen',
       'stack-tower-3d',
-      'cube-runner-3d',
       'world-cricket-league',
       'reaction-tap',
     ]);
 
-    expect(pickRandomGame({ excludeId: 'snake-zen', random: () => 0 }).id).toBe('2048');
+    expect(pickRandomGame({ excludeId: 'cube-runner-3d', random: () => 0 }).id).toBe('snake-zen');
     expect(pickRandomGame({ random: () => 0.99 }).id).toBe('reaction-tap');
 
     const reaction = getGameById('reaction-tap');
@@ -162,19 +162,20 @@ describe('gamesCatalog & HubPage', () => {
       el.getAttribute('data-testid')
     );
     expect(cardIds).toEqual([
+      'game-card-cube-runner-3d',
       'game-card-snake-zen',
       'game-card-2048',
       'game-card-stack-tower-3d',
       'game-card-word-sprint',
       'game-card-color-tile',
       'game-card-marble-tilt-3d',
-      'game-card-cube-runner-3d',
       'game-card-world-cricket-league',
       'game-card-block-fit',
       'game-card-tile-match',
       'game-card-memory-pulse',
       'game-card-reaction-tap',
     ]);
+    expect(screen.getByTestId('game-featured-badge-cube-runner-3d')).toHaveTextContent('Featured');
 
     for (const game of STUDY_BREAK_GAMES) {
       const card = screen.getByTestId(`game-card-${game.id}`);
@@ -194,7 +195,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('game-best-reaction-tap')).toHaveTextContent('212 ms');
 
     // Standard non-repetitive footer & zero ad-dummy toggle
-    expect(screen.getByText('v5.15.6')).toBeInTheDocument();
+    expect(screen.getByText('v5.16.1')).toBeInTheDocument();
     expect(screen.getByText('Free browser games')).toBeInTheDocument();
     expect(screen.getByText('games.rajchandra.me')).toBeInTheDocument();
     expect(screen.queryByTestId('ad-dummy-toggle-btn')).not.toBeInTheDocument();

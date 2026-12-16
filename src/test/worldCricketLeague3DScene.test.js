@@ -23,7 +23,9 @@ import {
 } from '../scene/worldCricketTextures.js';
 import {
   BALL_RADIUS_VISUAL,
+  BASE_BATTER_X,
   CONTACT_HITSTOP_SEC,
+  EXACT_SHOT_IDS,
   IMPACT_SWING_SNAP_PROGRESS,
   PITCH_STUMP_Z,
   POPPING_CREASE_Z,
@@ -34,6 +36,7 @@ import {
   computeBatterSwingPose,
   computeBowlerPose,
   computeCricketCameraFraming,
+  computeExactShotSwingSpec,
   computeFielderPose,
   computeShadowMapSize,
   computeTimingRingState,
@@ -430,24 +433,29 @@ describe('WorldCricketLeague3DScene pure helpers', () => {
     expect(dark.bailIdleEmissiveIntensity).toBeGreaterThan(0);
   });
 
-  it('computes responsive International TV Front and Behind-Stumps camera framing for desktop and mobile', () => {
+  it('computes responsive Front (from behind the bowler) and Behind-Stumps camera framing for desktop and mobile', () => {
     expect(normalizeCameraMode()).toBe('behind');
-    expect(normalizeCameraMode('tv_front')).toBe('tv_front');
+    expect(normalizeCameraMode('front')).toBe('front');
+    expect(normalizeCameraMode('tv_front')).toBe('front'); // backward-compat alias
     expect(normalizeCameraMode('behind')).toBe('behind');
     expect(normalizeCameraMode('unknown')).toBe('behind');
 
-    // International TV Front-On telephoto broadcast framing (strictly behind bowler mark z = -17.2)
-    const tvDesktop = computeCricketCameraFraming(1440 / 900, 'tv_front');
-    expect(tvDesktop.mode).toBe('tv_front');
-    expect(tvDesktop.fov).toBeGreaterThanOrEqual(16.5);
-    expect(tvDesktop.fov).toBeLessThanOrEqual(18);
-    expect(tvDesktop.position[2]).toBeLessThan(-16.2); // behind BOWLER_RUNUP_START_Z (-16.2)
-    expect(tvDesktop.lookAt[2]).toBeGreaterThan(7);
+    // Front camera framing from behind the bowler (strictly behind bowler mark z = -17.2)
+    const frontDesktop = computeCricketCameraFraming(1440 / 900, 'front');
+    expect(frontDesktop.mode).toBe('front');
+    expect(frontDesktop.fov).toBeGreaterThanOrEqual(16.5);
+    expect(frontDesktop.fov).toBeLessThanOrEqual(18);
+    expect(frontDesktop.position[2]).toBeLessThan(-16.2); // behind BOWLER_RUNUP_START_Z (-16.2)
+    expect(frontDesktop.lookAt[2]).toBeGreaterThan(7);
 
-    const tvMobile = computeCricketCameraFraming(390 / 844, 'tv_front');
-    expect(tvMobile.fov).toBeGreaterThanOrEqual(21);
-    expect(tvMobile.fov).toBeLessThanOrEqual(23);
-    expect(tvMobile.position[2]).toBeLessThan(-16.2);
+    const frontAlias = computeCricketCameraFraming(1440 / 900, 'tv_front');
+    expect(frontAlias).toEqual(frontDesktop);
+
+    const frontMobile = computeCricketCameraFraming(390 / 844, 'front');
+    expect(frontMobile.mode).toBe('front');
+    expect(frontMobile.fov).toBeGreaterThanOrEqual(21);
+    expect(frontMobile.fov).toBeLessThanOrEqual(23);
+    expect(frontMobile.position[2]).toBeLessThan(-16.2);
 
     // Classic behind-stumps Batter-Eye framing
     const behindDesktop = computeCricketCameraFraming(1440 / 900);
@@ -697,13 +705,16 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(spies.setSize).toHaveBeenCalledWith(390, 844);
     expect(spies.render.mock.calls.length).toBeGreaterThan(rendersBeforeResize);
 
-    // Toggle camera mode: behind -> tv_front (hides batter sightscreen) -> behind (reveals sightscreen)
-    scene.setCameraMode('tv_front');
-    expect(scene.getCameraMode()).toBe('tv_front');
+    // Toggle camera mode: behind -> front (hides batter sightscreen) -> behind (reveals sightscreen)
+    scene.setCameraMode('front');
+    expect(scene.getCameraMode()).toBe('front');
     expect(scene.batterSightscreenGroup.visible).toBe(false);
     expect(scene.camera.fov).toBeGreaterThanOrEqual(21);
     expect(scene.camera.fov).toBeLessThanOrEqual(23);
     expect(scene.camera.position.z).toBeLessThan(-16.2);
+    // Backward-compat alias 'tv_front' normalizes cleanly to 'front'
+    scene.setCameraMode('tv_front');
+    expect(scene.getCameraMode()).toBe('front');
     scene.setCameraMode('behind');
     expect(scene.getCameraMode()).toBe('behind');
     expect(scene.batterSightscreenGroup.visible).toBe(true);
@@ -1429,16 +1440,17 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(wkDiveRight.pelvisRot[2]).toBeGreaterThan(0.3);
     expect(wkAppeal.leftShoulder[0]).toBeLessThan(-2.4);
 
-    // 4. Live tv_front scene: Front-3/4 Contact Showcase cut -> post-showcase follow-cam -> keeper_take glove cushion -> lbw front stump-cam
+    // 4. Live front scene: Front-3/4 Contact Showcase cut -> post-showcase follow-cam -> keeper_take glove cushion -> lbw front stump-cam
     const { factory } = createFakeRendererFactory();
     const container = createSizedContainer(1440, 900);
     const scene = new WorldCricketLeague3DScene(container, {
       isDark: true,
-      cameraMode: 'tv_front',
+      cameraMode: 'front',
       playerTeam: WCL_TEAMS[0],
       opponentTeam: WCL_TEAMS[1],
       rendererFactory: factory,
     });
+    expect(scene.getCameraMode()).toBe('front');
 
     // Flight reflex + ball-tracking head + wicketkeeper standing up to spin (z = 11.55)
     scene.syncState({
@@ -1609,5 +1621,146 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     for (let i = 0; i < 15; i += 1) behindScene._update(0.04);
     expect(behindScene.camera.position.z).toBeGreaterThan(16.4);
     behindScene.dispose();
+  });
+
+  it('animates all 14 exact signature cricket shots, lateral crease shuffling, and physical bat-to-ball reach IK', () => {
+    // 1. All 14 canonical exact shot IDs produce distinct, valid biomechanics specs + fallback
+    expect(EXACT_SHOT_IDS).toHaveLength(14);
+    const seenIds = new Set();
+    for (const id of EXACT_SHOT_IDS) {
+      const spec = computeExactShotSwingSpec(id);
+      expect(spec.exactShotId).toBe(id);
+      seenIds.add(spec.exactShotId);
+
+      const impactPose = computeBatterSwingPose(IMPACT_SWING_SNAP_PROGRESS, { exactShotId: id });
+      const finishPose = computeBatterSwingPose(0.92, { exactShotId: id });
+      expect(impactPose.exactShotId).toBe(id);
+      expect(finishPose.exactShotId).toBe(id);
+      expect(impactPose.batPos.every(Number.isFinite)).toBe(true);
+      expect(finishPose.batRot.every(Number.isFinite)).toBe(true);
+    }
+    expect(seenIds.size).toBe(14);
+    expect(computeExactShotSwingSpec('unknown_shot').exactShotId).toBe('straight_drive');
+
+    // Legacy shotStyle fallback branches cover inside_out_loft, slog_sweep, on_drive, helicopter_shot
+    expect(computeBatterSwingPose(0.36, { shotStyle: 'loft', directionDeg: 32 }).exactShotId).toBe('inside_out_loft');
+    expect(computeBatterSwingPose(0.36, { shotStyle: 'loft', directionDeg: -42 }).exactShotId).toBe('slog_sweep');
+    expect(computeBatterSwingPose(0.36, { shotStyle: 'loft', pitchLength: 'yorker' }).exactShotId).toBe('helicopter_shot');
+    expect(computeBatterSwingPose(0.36, { shotStyle: 'drive', directionDeg: -26 }).exactShotId).toBe('on_drive');
+    expect(computeBatterSwingPose(0.36, { shotStyle: 'drive', directionDeg: 0 }).exactShotId).toBe('straight_drive');
+
+    // Signature biomechanics verification across iconic shots
+    const slogSweep = computeBatterSwingPose(0.42, { exactShotId: 'slog_sweep' });
+    expect(slogSweep.pelvisDipY).toBeLessThan(-0.22); // knee-down sweep drop!
+    expect(slogSweep.backKneeRot[0]).toBeLessThan(-1.4); // back knee drops to turf!
+
+    const heliImpact = computeBatterSwingPose(0.36, { exactShotId: 'helicopter_shot', loft: true });
+    const heliFinish = computeBatterSwingPose(0.95, { exactShotId: 'helicopter_shot', loft: true });
+    expect(heliFinish.batRot[2] - heliImpact.batRot[2]).toBeGreaterThan(Math.PI * 1.5); // 360° Dhoni helicopter twirl!
+
+    const pullImpact = computeBatterSwingPose(0.36, { exactShotId: 'pull_shot' });
+    const hookImpact = computeBatterSwingPose(0.36, { exactShotId: 'hook_shot' });
+    expect(hookImpact.batPos[1]).toBeGreaterThan(pullImpact.batPos[1] + 0.2); // above shoulder height!
+
+    const sqCut = computeBatterSwingPose(0.36, { exactShotId: 'square_cut' });
+    const lateCut = computeBatterSwingPose(0.36, { exactShotId: 'late_cut' });
+    expect(lateCut.batPos[2]).toBeGreaterThan(sqCut.batPos[2] + 0.1); // delayed behind square!
+
+    const coverDrive = computeBatterSwingPose(0.36, { exactShotId: 'cover_drive' });
+    const insideOut = computeBatterSwingPose(0.36, { exactShotId: 'inside_out_loft' });
+    expect(insideOut.groupPos[0]).toBeLessThan(coverDrive.groupPos[0]); // leg-side room step!
+
+    const edgedImpact = computeBatterSwingPose(0.36, { exactShotId: 'edged' });
+    const edgedFinish = computeBatterSwingPose(0.9, { exactShotId: 'edged' });
+    expect(edgedFinish.headRot[1]).toBeGreaterThan(edgedImpact.headRot[1] + 0.35); // head turns toward deflection!
+
+    // 2. Lateral crease positioning & shuffle footwork cadence in reflex poses
+    const guardCenter = computeBatterReflexPose('guard', { creaseOffsetX: 0, shuffleTimerSec: 0, lastMoveDir: 0 });
+    const guardOffShuffle = computeBatterReflexPose('guard', { creaseOffsetX: 0.36, shuffleTimerSec: 0.11, lastMoveDir: 1 });
+    expect(guardOffShuffle.groupPos[0] - guardCenter.groupPos[0]).toBeCloseTo(0.36, 2);
+    expect(guardOffShuffle.batPos[0] - guardCenter.batPos[0]).toBeCloseTo(0.36, 2);
+    expect(guardOffShuffle.pelvisY).toBeLessThan(guardCenter.pelvisY); // subtle lateral shuffle knee dip
+    expect(guardOffShuffle.frontKneeRot[0]).toBeLessThan(guardCenter.frontKneeRot[0]);
+
+    // 3. Physical bat-to-ball reach aiming toward contactPoint (middled, edged, and out_of_reach whiff cap)
+    const noTargetPose = computeBatterSwingPose(0.36, { exactShotId: 'cover_drive', creaseOffsetX: 0.36 });
+    const middledReach = computeBatterSwingPose(0.36, {
+      exactShotId: 'cover_drive',
+      creaseOffsetX: 0.36,
+      contactPoint: { x: 0.44, y: 0.78, z: POPPING_CREASE_Z - 0.25 },
+      contactQuality: 'middled',
+    });
+    const edgedReach = computeBatterSwingPose(0.36, {
+      exactShotId: 'cover_drive',
+      creaseOffsetX: 0,
+      contactPoint: { x: 0.42, y: 0.8, z: POPPING_CREASE_Z - 0.2 },
+      contactQuality: 'edged',
+    });
+    const outOfReachWhiff = computeBatterSwingPose(0.36, {
+      exactShotId: 'cover_drive',
+      creaseOffsetX: 0,
+      contactPoint: { x: 0.95, y: 0.72, z: POPPING_CREASE_Z - 0.2 },
+      contactQuality: 'out_of_reach',
+    });
+    expect(middledReach.batPos[0]).toBeGreaterThan(noTargetPose.batPos[0]);
+    expect(edgedReach.batPos[0]).toBeGreaterThan(-0.2);
+    // Out-of-reach wide ball clamps cleanly inside physical human arm limit so willow visibly whiffs short!
+    expect(outOfReachWhiff.batPos[0]).toBeLessThan(0.15);
+
+    // 4. Live WorldCricketLeague3DScene syncs creaseOffsetX, shuffleTimerSec, exactShotId, contactPoint & 2-bone arm IK!
+    const { factory } = createFakeRendererFactory();
+    const container = createSizedContainer(1280, 720);
+    const scene = new WorldCricketLeague3DScene(container, {
+      cameraMode: 'behind',
+      rendererFactory: factory,
+    });
+
+    scene.syncState({
+      phase: 'ready',
+      ballsBowled: 0,
+      delivery: { ballNumber: 1 },
+      bat: {
+        isSwinging: false,
+        creaseOffsetX: 0.36,
+        lastMoveDir: 1,
+        shuffleTimerSec: 0.11,
+        reflexPose: 'guard',
+      },
+    });
+    for (let i = 0; i < 20; i += 1) scene._update(0.03);
+    expect(scene.batterGroup.position.x).toBeCloseTo(BASE_BATTER_X + 0.36, 1);
+
+    // Trigger helicopter_shot swing with contactPoint and verify 2-bone elbow IK stays cleanly attached
+    scene.syncState(
+      {
+        phase: 'ball_in_play',
+        ballsBowled: 1,
+        delivery: { ballNumber: 1, pitchSpot: { x: 0.28, z: 7.4, length: 'yorker' } },
+        ball: { x: 0.28, y: 0.42, z: POPPING_CREASE_Z - 0.2, vx: -6, visible: true },
+        bat: {
+          isSwinging: true,
+          swingProgress: 0.36,
+          swingDurationSec: 0.56,
+          exactShotId: 'helicopter_shot',
+          creaseOffsetX: 0.36,
+          contactPoint: { x: 0.28, y: 0.42, z: POPPING_CREASE_Z - 0.2 },
+          contactQuality: 'middled',
+          swingLoft: true,
+        },
+        hawkEyeShot: [
+          { x: 0.28, y: 0.42, z: POPPING_CREASE_Z - 0.2 },
+          { x: -12, y: 14, z: -48 },
+        ],
+      },
+      [{ type: 'bat_sweet' }]
+    );
+    for (let i = 0; i < 20; i += 1) scene._update(0.03);
+    expect(scene.swingAnim.exactShotId).toBe('helicopter_shot');
+    expect(Number.isFinite(scene.batterFrontElbow.position.x)).toBe(true);
+    expect(Number.isFinite(scene.batterBackElbow.position.x)).toBe(true);
+    expect(scene.batterFrontArm.scale.y).toBeGreaterThan(0.05);
+    expect(scene.batterBackArm.scale.y).toBeGreaterThan(0.05);
+
+    scene.dispose();
   });
 });

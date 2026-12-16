@@ -8,6 +8,13 @@ Gaming Hub provides twelve quiet browser games — including five in 3D — desi
 
 ## Game Directory (Controls, Rules & Tips)
 
+### Cube Runner 3D
+- URL: https://games.rajchandra.me/games/cube-runner-3d/
+- Category: 3D · Reflex | Typical break: 2 min
+- Summary: Glide along a sunlit three-lane 3D runway, switch lanes, hop low sandstone hurdles, and collect amber prisms in Zen or Sprint mode.
+- Controls: ArrowLeft/ArrowRight or A/D to switch lanes; Space, ArrowUp, or W to jump; swipe on touch.
+- Tip: Time jumps right in front of low hurdles so you land cleanly before the next lane wave.
+
 ### Snake Zen
 - URL: https://games.rajchandra.me/games/snake-zen/
 - Category: Reflex | Typical break: 2 min
@@ -49,13 +56,6 @@ Gaming Hub provides twelve quiet browser games — including five in 3D — desi
 - Summary: Tilt six handcrafted 3D wooden labyrinth boards to steer a rolling brass marble around recessed holes, collect stars, and reach the goal pocket.
 - Controls: Arrow keys, WASD, pointer drag across the 3D tabletop, or the on-screen tilt pad.
 - Tip: Use small opposite counter-tilts before narrow corners to brake marble momentum cleanly.
-
-### Cube Runner 3D
-- URL: https://games.rajchandra.me/games/cube-runner-3d/
-- Category: 3D · Reflex | Typical break: 2 min
-- Summary: Glide along a sunlit three-lane 3D runway, switch lanes, hop low sandstone hurdles, and collect amber prisms in Zen or Sprint mode.
-- Controls: ArrowLeft/ArrowRight or A/D to switch lanes; Space, ArrowUp, or W to jump; swipe on touch.
-- Tip: Time jumps right in front of low hurdles so you land cleanly before the next lane wave.
 
 ### World Cricket League
 - URL: https://games.rajchandra.me/games/world-cricket-league/

@@ -1257,7 +1257,7 @@ export function createJumbotronTexture(isDark = false, jumboState = null) {
 /**
  * Procedural broadcast international cricket jersey texture (front + back) for the hero batsman.
  * Mapped onto open-ended batter torso cylinder rotated -PI/2 around Y (seam strictly on hidden -X hip):
- *  - u = 0.69 -> front chest facing -Z/+X (dead-on to tv_front in semi-open guard & Front-3/4 Contact Cam!)
+ *  - u = 0.69 -> front chest facing -Z/+X (dead-on to front camera in semi-open guard & Front-3/4 Contact Cam!)
  *  - u = 0.25 -> back face (+Z) facing 'behind' camera with "WCL PRO" and crisp jersey number ('10')
  */
 export function createBatterJerseyTexture(
@@ -1321,7 +1321,7 @@ export function createBatterJerseyTexture(
   ctx.fillRect(W * 0.032, 28, W * 0.01, H - 60);
   ctx.fillRect(W * 0.458, 28, W * 0.01, H - 60);
 
-  // --- FRONT CHEST (centered at u = 0.69 facing -Z / tv_front & Front-3/4 Contact Cam!) ---
+  // --- FRONT CHEST (centered at u = 0.69 facing -Z / front camera & Front-3/4 Contact Cam!) ---
   const frontX = W * 0.69;
 
   // Dynamic subtle chevron athletic front chest panel

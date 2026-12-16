@@ -17,7 +17,13 @@ function isScoreValidForGame(gameId, score) {
   if (gameId === '2048') return num >= 2 && num <= 1000000;
   if (gameId === 'memory-pulse') return num >= 1 && num <= 500;
   if (gameId === 'color-tile-blitz') return num >= 1 && num <= 100000;
-  if (gameId === 'world-cricket-league') return num >= 1 && num <= 5000;
+  if (
+    gameId === 'world-cricket-league' ||
+    gameId === 'world-cricket-league-league' ||
+    gameId === 'world-cricket-league-endless'
+  ) {
+    return num >= 1 && num <= 5000;
+  }
   return num >= 1 && num <= 500000;
 }
 
@@ -26,7 +32,13 @@ function formatLocalBest(gameId, score) {
   if (!Number.isFinite(num) || num <= 0) return null;
   if (gameId === 'reaction-tap') return `${Math.round(num)} ms`;
   if (gameId === 'memory-pulse') return `Lvl ${Math.round(num)}`;
-  if (gameId === 'world-cricket-league') return `${Math.round(num)} runs`;
+  if (
+    gameId === 'world-cricket-league' ||
+    gameId === 'world-cricket-league-league' ||
+    gameId === 'world-cricket-league-endless'
+  ) {
+    return `${Math.round(num)} runs`;
+  }
   return `${Math.round(num)} pts`;
 }
 

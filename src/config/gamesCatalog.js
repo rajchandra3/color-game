@@ -8,6 +8,21 @@ export const GAME_CATEGORIES = Object.freeze([
 
 export const STUDY_BREAK_GAMES = Object.freeze([
   Object.freeze({
+    id: 'cube-runner-3d',
+    title: 'Cube Runner 3D',
+    subtitle: 'Three-lane horizon glide',
+    description:
+      'Switch lanes and hop low sandstone hurdles along a calm sunlit 3D runway while collecting amber prisms.',
+    href: '/games/cube-runner-3d/',
+    featured: true,
+    is3D: true,
+    category: 'reflex',
+    duration: '2 min',
+    accent: '#0D9488',
+    bestUnit: 'pts',
+    lowerIsBetter: false,
+  }),
+  Object.freeze({
     id: 'snake-zen',
     title: 'Snake Zen',
     subtitle: 'Smooth arcade glide',
@@ -98,21 +113,6 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     category: 'zen',
     duration: '3 min',
     accent: '#2D6A4F',
-    bestUnit: 'pts',
-    lowerIsBetter: false,
-  }),
-  Object.freeze({
-    id: 'cube-runner-3d',
-    title: 'Cube Runner 3D',
-    subtitle: 'Three-lane horizon glide',
-    description:
-      'Switch lanes and hop low sandstone hurdles along a calm sunlit 3D runway while collecting amber prisms.',
-    href: '/games/cube-runner-3d/',
-    featured: false,
-    is3D: true,
-    category: 'reflex',
-    duration: '2 min',
-    accent: '#0D9488',
     bestUnit: 'pts',
     lowerIsBetter: false,
   }),

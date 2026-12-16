@@ -45,13 +45,13 @@ const PRIMARY_NAV_ITEMS = [
 ];
 
 const QUICK_SWITCH_GAMES = [
+  { href: '/games/cube-runner-3d/', key: 'game-cube-runner-3d', label: 'Cube Runner 3D', tag: '3D', dot: '#0D9488' },
   { href: '/games/snake-zen/', key: 'game-snake-zen', label: 'Snake Zen', tag: 'Reflex', dot: '#16A34A' },
   { href: '/games/2048/', key: 'game-2048', label: '2048 Chill', tag: 'Puzzle', dot: '#F59E0B' },
   { href: '/games/stack-tower-3d/', key: 'game-stack-tower-3d', label: 'Stack Tower 3D', tag: '3D', dot: '#D97706' },
   { href: '/games/word-sprint/', key: 'game-word-sprint', label: 'Word Sprint', tag: 'Words', dot: '#10B981' },
   { href: '/color-tile/', key: 'classic', label: 'Color Tile', tag: 'RGB', dot: '#E5484D' },
   { href: '/games/marble-tilt-3d/', key: 'game-marble-tilt-3d', label: 'Marble Tilt 3D', tag: '3D', dot: '#2D6A4F' },
-  { href: '/games/cube-runner-3d/', key: 'game-cube-runner-3d', label: 'Cube Runner 3D', tag: '3D', dot: '#0D9488' },
   { href: '/games/world-cricket-league/', key: 'game-world-cricket-league', label: 'World Cricket League', tag: '3D', dot: '#15803D' },
   { href: '/games/block-fit/', key: 'game-block-fit', label: 'Block Fit', tag: 'Puzzle', dot: '#0D9488' },
   { href: '/games/tile-match/', key: 'game-tile-match', label: 'Tile Match', tag: 'Zen', dot: '#2563EB' },

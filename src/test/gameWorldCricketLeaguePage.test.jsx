@@ -1,8 +1,9 @@
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BEST_SCORE_STORAGE_KEY,
+  CRICKET_MODE_LEADERBOARDS,
   GameWorldCricketLeaguePage,
   RADAR_BATTER_Y,
   RADAR_CENTER,
@@ -12,11 +13,16 @@ import {
   computeRadarAimDeg,
   computeSwipeDirectionDeg,
   draw2DCricketBroadcast,
+  formatBallOutcomeCard,
+  formatCreaseGuardLabel,
   formatPitchLengthBadge,
   formatShotCallout,
+  getCricketModeLeaderboard,
   getFieldPresetDisplay,
+  getScreenCreaseStepDelta,
   getScreenDirectionDeg,
   groupOverHistory,
+  normalizeCricketCameraMode,
   projectCricket2D,
   projectFieldRadarPoint,
 } from '../pages/GameWorldCricketLeaguePage.jsx';
@@ -121,13 +127,35 @@ afterEach(() => {
 });
 
 describe('World Cricket League UI helpers & 2D broadcast fallback', () => {
-  it('maps directional swipes and screen directions cleanly into [-75, +75] degrees across tv_front and behind cameras', () => {
-    expect(getScreenDirectionDeg('left', 'tv_front')).toBe(48);
-    expect(getScreenDirectionDeg('right', 'tv_front')).toBe(-48);
-    expect(getScreenDirectionDeg('straight', 'tv_front')).toBe(0);
+  it('maps directional swipes, crease steps, and screen directions cleanly across behind and front cameras', () => {
+    expect(normalizeCricketCameraMode('behind')).toBe('behind');
+    expect(normalizeCricketCameraMode('front')).toBe('front');
+    expect(normalizeCricketCameraMode('tv_front')).toBe('front');
+    expect(normalizeCricketCameraMode()).toBe('behind');
+
+    expect(getScreenDirectionDeg('left', 'front')).toBe(48);
+    expect(getScreenDirectionDeg('right', 'front')).toBe(-48);
+    expect(getScreenDirectionDeg('straight', 'front')).toBe(0);
     expect(getScreenDirectionDeg('left', 'behind')).toBe(-48);
     expect(getScreenDirectionDeg('right', 'behind')).toBe(48);
     expect(getScreenDirectionDeg('straight', 'behind')).toBe(0);
+
+    // Screen-aligned crease stepping: left/right always match screen perspective
+    expect(getScreenCreaseStepDelta('left', 'behind')).toBeCloseTo(-0.18, 4);
+    expect(getScreenCreaseStepDelta('right', 'behind')).toBeCloseTo(0.18, 4);
+    expect(getScreenCreaseStepDelta('left', 'front')).toBeCloseTo(0.18, 4);
+    expect(getScreenCreaseStepDelta('right', 'front')).toBeCloseTo(-0.18, 4);
+    expect(getScreenCreaseStepDelta('center', 'behind')).toBe(0);
+
+    expect(formatCreaseGuardLabel(0)).toBe('Mid');
+    expect(formatCreaseGuardLabel(0.05)).toBe('Mid');
+    expect(formatCreaseGuardLabel(0.36)).toBe('Off');
+    expect(formatCreaseGuardLabel(-0.36)).toBe('Leg');
+
+    expect(getCricketModeLeaderboard('blitz').gameId).toBe('world-cricket-league');
+    expect(getCricketModeLeaderboard('league').gameId).toBe('world-cricket-league-league');
+    expect(getCricketModeLeaderboard('endless').gameId).toBe('world-cricket-league-endless');
+    expect(getCricketModeLeaderboard('unknown').gameId).toBe('world-cricket-league');
 
     // Behind-stumps orientation: Left = Leg (-), Right = Off (+)
     expect(computeSwipeDirectionDeg(0, -80, 'behind')).toBe(0);
@@ -138,13 +166,94 @@ describe('World Cricket League UI helpers & 2D broadcast fallback', () => {
     expect(computeSwipeDirectionDeg(-40, 20, 'behind')).toBe(-75);
     expect(computeSwipeDirectionDeg(0, 0, 'behind')).toBe(0);
 
-    // International TV front broadcast orientation: Left = Off (+), Right = Leg (-)
-    expect(computeSwipeDirectionDeg(0, -80, 'tv_front')).toBe(0);
-    expect(computeSwipeDirectionDeg(-60, -60, 'tv_front')).toBe(45);
-    expect(computeSwipeDirectionDeg(60, -60, 'tv_front')).toBe(-45);
-    expect(computeSwipeDirectionDeg(-120, 0, 'tv_front')).toBe(75);
-    expect(computeSwipeDirectionDeg(120, 0, 'tv_front')).toBe(-75);
-    expect(computeSwipeDirectionDeg(0, 0, 'tv_front')).toBe(0);
+    // Front (behind-bowler) orientation: Left = Off (+), Right = Leg (-)
+    expect(computeSwipeDirectionDeg(0, -80, 'front')).toBe(0);
+    expect(computeSwipeDirectionDeg(-60, -60, 'front')).toBe(45);
+    expect(computeSwipeDirectionDeg(60, -60, 'front')).toBe(-45);
+    expect(computeSwipeDirectionDeg(-120, 0, 'front')).toBe(75);
+    expect(computeSwipeDirectionDeg(120, 0, 'front')).toBe(-75);
+    expect(computeSwipeDirectionDeg(0, 0, 'front')).toBe(0);
+  });
+
+  it('formats center-screen ball outcome cards across all 5 tiers without exclamation marks', () => {
+    expect(formatBallOutcomeCard(null)).toBeNull();
+
+    const six = formatBallOutcomeCard({
+      kind: 'six',
+      token: '6',
+      runs: 6,
+      shotName: 'Helicopter Shot',
+      distanceM: 108,
+      timingGrade: 'perfect',
+    });
+    expect(six.badge).toBe('6');
+    expect(six.title).toBe('SIX');
+    expect(six.subline).toBe('Helicopter Shot · 108m · Perfect');
+
+    const sixGood = formatBallOutcomeCard({
+      kind: 'six',
+      token: '6',
+      runs: 6,
+      shotName: 'Slog Sweep',
+      distanceM: 88,
+      timingGrade: 'good',
+    });
+    expect(sixGood.subline).toBe('Slog Sweep · 88m · Good');
+
+    const sixFallback = formatBallOutcomeCard({ kind: 'six', token: '6', runs: 6 });
+    expect(sixFallback.subline).toBe('Maximum');
+
+    const four = formatBallOutcomeCard({
+      kind: 'four',
+      token: '4',
+      runs: 4,
+      shotName: 'Cover Drive',
+      distanceM: 74,
+    });
+    expect(four.badge).toBe('4');
+    expect(four.title).toBe('FOUR');
+    expect(four.subline).toBe('Cover Drive · 74m');
+    expect(formatBallOutcomeCard({ kind: 'four', token: '4', runs: 4 }).subline).toBe('Boundary');
+
+    const single = formatBallOutcomeCard({
+      kind: 'runs',
+      token: '1',
+      runs: 1,
+      shotName: 'Flick',
+      distanceM: 24,
+    });
+    expect(single.badge).toBe('+1');
+    expect(single.title).toBe('1 Run');
+    expect(single.subline).toBe('Flick · 24m');
+
+    const two = formatBallOutcomeCard({ kind: 'runs', token: '2', runs: 2 });
+    expect(two.badge).toBe('+2');
+    expect(two.title).toBe('2 Runs');
+    expect(two.subline).toBe('Quick running');
+
+    const dotReach = formatBallOutcomeCard({
+      kind: 'dot',
+      token: '•',
+      runs: 0,
+      missReason: 'out_of_reach',
+    });
+    expect(dotReach.badge).toBe('•');
+    expect(dotReach.subline).toBe('Out of reach');
+    expect(formatBallOutcomeCard({ kind: 'dot', token: '•', runs: 0, headline: 'Beaten' }).subline).toBe('Beaten');
+    expect(formatBallOutcomeCard({ kind: 'dot', token: '•', runs: 0 }).subline).toBe('Dot ball');
+
+    const bowled = formatBallOutcomeCard({
+      kind: 'wicket',
+      token: 'W',
+      runs: 0,
+      dismissalType: 'bowled',
+    });
+    expect(bowled.badge).toBe('OUT');
+    expect(bowled.subline).toBe('Bowled · Timber');
+    expect(formatBallOutcomeCard({ kind: 'wicket', token: 'W', dismissalType: 'lbw' }).subline).toBe(
+      'LBW · Trapped in front'
+    );
+    expect(formatBallOutcomeCard({ kind: 'wicket', token: 'W', dismissalType: 'caught' }).subline).toBe('Caught');
   });
 
   it('formats broadcast shot callouts across sixes, fours, runs, dots, wickets, and milestones without exclamation marks', () => {
@@ -261,18 +370,18 @@ describe('World Cricket League UI helpers & 2D broadcast fallback', () => {
     expect(fallbackGeo.viewBox).toBe('0 0 560 380');
     expect(fallbackGeo.stroke).toBe('#10B981');
 
-    // TV front swipe LEFT yields +45 Off world angle and renders trail pointing LEFT (tipX < originX)
-    const tvFrontLeftGeo = buildSwipeTrailGeometry({
+    // Front camera swipe LEFT yields +45 Off world angle and renders trail pointing LEFT (tipX < originX)
+    const frontLeftGeo = buildSwipeTrailGeometry({
       startX: 250,
       startY: 260,
       stageW: 600,
       stageH: 400,
       directionDeg: 45,
-      cameraMode: 'tv_front',
+      cameraMode: 'front',
       dist: 60,
       loft: false,
     });
-    expect(tvFrontLeftGeo.tipX).toBeLessThan(tvFrontLeftGeo.originX);
+    expect(frontLeftGeo.tipX).toBeLessThan(frontLeftGeo.originX);
 
     expect(groupOverHistory(null)).toEqual([]);
     expect(groupOverHistory([])).toEqual([]);
@@ -281,17 +390,17 @@ describe('World Cricket League UI helpers & 2D broadcast fallback', () => {
       { overNumber: 2, balls: ['6'] },
     ]);
 
-    // Field radar projection, click-to-aim angle (behind + tv_front), field preset display, and skip guard
+    // Field radar projection, click-to-aim angle (behind + front), field preset display, and skip guard
     const centerRadar = projectFieldRadarPoint(0, 0);
     expect(centerRadar).toEqual({ x: RADAR_CENTER, y: RADAR_CENTER });
     const clampedHigh = projectFieldRadarPoint(200, -200, 'behind');
     expect(clampedHigh.x).toBe(114);
     expect(clampedHigh.y).toBe(6);
-    // In tv_front, Off (+x) mirrors to LEFT (x < center) and Leg (-x) mirrors to RIGHT (x > center)
-    const tvOffPt = projectFieldRadarPoint(30, -10, 'tv_front');
-    const tvLegPt = projectFieldRadarPoint(-30, -10, 'tv_front');
-    expect(tvOffPt.x).toBeLessThan(RADAR_CENTER);
-    expect(tvLegPt.x).toBeGreaterThan(RADAR_CENTER);
+    // In front, Off (+x) mirrors to LEFT (x < center) and Leg (-x) mirrors to RIGHT (x > center)
+    const frontOffPt = projectFieldRadarPoint(30, -10, 'front');
+    const frontLegPt = projectFieldRadarPoint(-30, -10, 'front');
+    expect(frontOffPt.x).toBeLessThan(RADAR_CENTER);
+    expect(frontLegPt.x).toBeGreaterThan(RADAR_CENTER);
 
     const radarRect = { left: 0, top: 0, width: 120, height: 120 };
     expect(computeRadarAimDeg(60, 20, radarRect, 'behind')).toBe(0);
@@ -299,10 +408,10 @@ describe('World Cricket League UI helpers & 2D broadcast fallback', () => {
     expect(computeRadarAimDeg(25, RADAR_BATTER_Y - 35, radarRect, 'behind')).toBe(-45);
     expect(computeRadarAimDeg(10, 100, radarRect, 'behind')).toBe(-75);
     expect(computeRadarAimDeg(110, 100, radarRect, 'behind')).toBe(75);
-    // In tv_front, clicking LEFT aims Off (+45) and clicking RIGHT aims Leg (-45)
-    expect(computeRadarAimDeg(60, 20, radarRect, 'tv_front')).toBe(0);
-    expect(computeRadarAimDeg(25, RADAR_BATTER_Y - 35, radarRect, 'tv_front')).toBe(45);
-    expect(computeRadarAimDeg(95, RADAR_BATTER_Y - 35, radarRect, 'tv_front')).toBe(-45);
+    // In front, clicking LEFT aims Off (+45) and clicking RIGHT aims Leg (-45)
+    expect(computeRadarAimDeg(60, 20, radarRect, 'front')).toBe(0);
+    expect(computeRadarAimDeg(25, RADAR_BATTER_Y - 35, radarRect, 'front')).toBe(45);
+    expect(computeRadarAimDeg(95, RADAR_BATTER_Y - 35, radarRect, 'front')).toBe(-45);
     expect(computeRadarAimDeg(60, 20, null)).toBe(0);
     expect(computeRadarAimDeg(NaN, 20, radarRect)).toBe(0);
 
@@ -353,9 +462,9 @@ describe('World Cricket League UI helpers & 2D broadcast fallback', () => {
     expect(center.x).toBe(280);
     expect(center.y).toBe(190);
     const offBehind = projectCricket2D(20, 0, 560, 380, 'behind');
-    const offTvFront = projectCricket2D(20, 0, 560, 380, 'tv_front');
+    const offFront = projectCricket2D(20, 0, 560, 380, 'front');
     expect(offBehind.x).toBeGreaterThan(280);
-    expect(offTvFront.x).toBeLessThan(280);
+    expect(offFront.x).toBeLessThan(280);
 
     const ctx = createFake2DContext();
     const fakeCanvas = { width: 560, height: 380, getContext: () => ctx };
@@ -394,7 +503,7 @@ describe('World Cricket League UI helpers & 2D broadcast fallback', () => {
         },
         length === 'short' || length === 'good',
         { active: true, directionDeg: -35 },
-        length === 'short' ? 'behind' : 'tv_front'
+        length === 'short' ? 'behind' : 'front'
       );
     }
 
@@ -431,14 +540,28 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
 
     const { container } = render(<GameWorldCricketLeaguePage />);
 
-    // 2D fallback rendered & best score hydrated
+    // 2D fallback rendered & best score hydrated; outdated 4-tile strip is GONE from inline landing page
     expect(screen.getByTestId('world-cricket-2d-canvas')).toBeInTheDocument();
     expect(ctx.fillRect).toHaveBeenCalled();
     expect(screen.getByTestId('cricket-best-hud')).toHaveTextContent('Best 48 runs');
-    expect(screen.getByTestId('cricket-runs-hud')).toHaveTextContent('0/0');
-    expect(screen.getByTestId('cricket-overs-hud')).toHaveTextContent('0.0 / 2.0');
-    expect(screen.getByTestId('cricket-sr-hud')).toHaveTextContent('0.0');
-    expect(screen.getByTestId('cricket-boundaries-hud')).toHaveTextContent('0 / 0');
+    expect(screen.queryByTestId('cricket-runs-hud')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cricket-overs-hud')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cricket-sr-hud')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cricket-boundaries-hud')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cricket-crease-controls')).not.toBeInTheDocument();
+
+    // Per-mode leaderboard tabs render cleanly above GameLeaderboard
+    const lbTabs = screen.getByTestId('cricket-leaderboard-tabs');
+    expect(within(lbTabs).getAllByRole('tab')).toHaveLength(3);
+    expect(screen.getByTestId('cricket-lb-tab-blitz')).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByTestId('cricket-lb-tab-league'));
+    expect(screen.getByTestId('cricket-lb-tab-league')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('World Cricket League (World League) Leaderboard')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('cricket-lb-tab-endless'));
+    expect(screen.getByTestId('cricket-lb-tab-endless')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('World Cricket League (Endless) Leaderboard')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('cricket-lb-tab-blitz'));
+    expect(screen.getByText('World Cricket League (2-Over Blitz) Leaderboard')).toBeInTheDocument();
 
     // Fullscreen-only gate active inline; zero outside mode/team/restart buttons
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
@@ -496,8 +619,9 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(screen.getByTestId('cricket-radar-left-label')).toHaveTextContent('L');
     expect(screen.getByTestId('cricket-radar-right-label')).toHaveTextContent('O');
 
-    // Typography & copy invariants: zero exclamation marks, zero bold/uppercase tracked classes, valid Tailwind v3 opacities
+    // Typography & copy invariants: zero exclamation marks, zero TV Cam branding, zero bold/uppercase tracked classes, valid Tailwind v3 opacities
     expect(container.textContent).not.toContain('!');
+    expect(container.textContent).not.toContain('TV Cam');
     expect(container.querySelector('.font-bold')).toBeNull();
     expect(container.querySelector('.uppercase')).toBeNull();
     expect(container.querySelector('.tracking-wider')).toBeNull();
@@ -552,7 +676,7 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
 
     // GameLeaderboard & HowToPlayCard below arena
-    expect(screen.getByText('World Cricket League Leaderboard')).toBeInTheDocument();
+    expect(screen.getByText('World Cricket League (2-Over Blitz) Leaderboard')).toBeInTheDocument();
     const htpToggle = screen.getByTestId('how-to-play-toggle-world-cricket-league');
     expect(htpToggle).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(htpToggle);
@@ -591,12 +715,14 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     fireEvent.click(screen.getByTestId('cricket-setup-btn'));
     expect(screen.getByTestId('cricket-setup-overlay')).toBeInTheDocument();
     // Clicking inside setup overlay should not propagate to stage swipe
-    fireEvent.pointerDown(screen.getByTestId('cricket-setup-overlay'), { clientX: 100, clientY: 100 });
-    expect(screen.getAllByRole('tab')).toHaveLength(3);
+    const setupOverlay = screen.getByTestId('cricket-setup-overlay');
+    fireEvent.pointerDown(setupOverlay, { clientX: 100, clientY: 100 });
+    expect(within(setupOverlay).getAllByRole('tab')).toHaveLength(3);
 
     fireEvent.click(screen.getByTestId('cricket-mode-league'));
     expect(screen.queryByTestId('cricket-setup-overlay')).not.toBeInTheDocument();
     expect(stage).toHaveAttribute('data-mode', 'league');
+    expect(screen.getByTestId('cricket-lb-tab-league')).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('cricket-target-badge')).toHaveTextContent('Need 18 (12b)');
     expect(screen.getByTestId('cricket-stage-chip')).toHaveTextContent('Qualifier');
     expect(screen.getByTestId('cricket-bottom-scorecard')).toHaveTextContent('Need 18 (12b)');
@@ -653,11 +779,11 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(stage).toHaveAttribute('data-aim', '0');
 
-    // Toggle Behind -> TV Cam: buttons, keyboard & radar orient cleanly to international TV front view
+    // Toggle Behind -> Front: buttons, keyboard, crease steps & radar orient cleanly to behind-bowler Front view
     const camToggle = screen.getByTestId('cricket-camera-toggle');
     fireEvent.click(camToggle);
-    expect(camToggle).toHaveTextContent('TV Cam');
-    expect(stage).toHaveAttribute('data-camera', 'tv_front');
+    expect(camToggle).toHaveTextContent('Front');
+    expect(stage).toHaveAttribute('data-camera', 'front');
     expect(screen.getByTestId('cricket-btn-off')).toHaveAttribute('data-screen-side', 'left');
     expect(screen.getByTestId('cricket-btn-leg')).toHaveAttribute('data-screen-side', 'right');
     expect(screen.getByTestId('cricket-radar-left-label')).toHaveTextContent('O');
@@ -933,7 +1059,8 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(screen.getAllByTestId('cricket-wagon-ray')).toHaveLength(3);
     expect(screen.getByTestId('cricket-summary-over-1')).toBeInTheDocument();
     expect(runCompletedListener).toHaveBeenCalledTimes(1);
-    expect(readStudyBreakProfile().bestScores['world-cricket-league'].score).toBe(26);
+    expect(readStudyBreakProfile().bestScores['world-cricket-league-league'].score).toBe(26);
+    expect(window.localStorage.getItem(CRICKET_MODE_LEADERBOARDS.league.storageKey)).toBe('26');
     expect(trackLevelUp).toHaveBeenCalledWith(
       expect.objectContaining({
         level: 2,
@@ -1252,27 +1379,27 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(mockScene.setPaused).toHaveBeenCalledWith(false);
     expect(mockScene.resize).toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('cricket-camera-toggle'));
-    expect(mockScene.setCameraMode).toHaveBeenCalledWith('tv_front');
+    expect(mockScene.setCameraMode).toHaveBeenCalledWith('front');
     fireEvent.click(screen.getByTestId('cricket-camera-toggle'));
     expect(mockScene.setCameraMode).toHaveBeenCalledWith('behind');
 
     unmount();
     expect(mockScene.dispose).toHaveBeenCalledTimes(1);
 
-    // Initial tv_front camera mode prop passes 'tv_front' to sceneFactory
+    // Initial front (and backward-compat tv_front) camera mode prop passes 'front' to sceneFactory
     sceneFactory.mockClear();
-    const { unmount: unmountTvFront } = render(
+    const { unmount: unmountFront } = render(
       <GameWorldCricketLeaguePage
-        initialCameraMode="tv_front"
+        initialCameraMode="front"
         forceWebGL={true}
         sceneFactory={sceneFactory}
       />
     );
     expect(sceneFactory).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ cameraMode: 'tv_front' })
+      expect.objectContaining({ cameraMode: 'front' })
     );
-    unmountTvFront();
+    unmountFront();
 
     // Throwing sceneFactory falls back gracefully to 2D broadcast canvas
     const brokenFactory = vi.fn(() => {
@@ -1512,9 +1639,9 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     fireEvent.keyDown(radar, { key: 'Enter' });
     expect(stage).toHaveAttribute('data-aim', '0');
 
-    // Flip camera to 'tv_front': radar labels flip O left / L right and clicking LEFT aims Off (+deg)
+    // Flip camera to 'front': radar labels flip O left / L right and clicking LEFT aims Off (+deg)
     fireEvent.click(screen.getByTestId('cricket-camera-toggle'));
-    expect(radar).toHaveAttribute('data-camera', 'tv_front');
+    expect(radar).toHaveAttribute('data-camera', 'front');
     expect(screen.getByTestId('cricket-radar-left-label')).toHaveTextContent('O');
     expect(screen.getByTestId('cricket-radar-right-label')).toHaveTextContent('L');
     fireEvent.click(radar, { clientX: 25, clientY: 31 });
@@ -1543,6 +1670,127 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     fireEvent.pointerUp(stage, { clientX: 150, clientY: 160 });
     expect(swingSpy).toHaveBeenCalledTimes(1);
     expect(Number(stage.getAttribute('data-aim'))).toBeLessThan(0);
+  });
+
+  it('supports screen-aligned crease position controls (buttons + Q/E + reset) and renders animated center-screen ball outcomes', async () => {
+    mock2DCanvasContext();
+    vi.useFakeTimers();
+
+    const base = engineModule.createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 303 });
+    const readyState = { ...base, phase: 'ready' };
+
+    let stepIdx = 0;
+    vi.spyOn(engineModule, 'stepCricketSimulation').mockImplementation((curr) => {
+      stepIdx += 1;
+      if (stepIdx === 1) {
+        return {
+          state: { ...curr, phase: 'flight' },
+          events: [{ type: 'bat_miss', missReason: 'out_of_reach', timingDeltaMs: 12 }],
+        };
+      }
+      if (stepIdx === 2) {
+        return {
+          state: {
+            ...curr,
+            phase: 'ball_result',
+            phaseTimerSec: 0.45,
+            runs: 6,
+            score: 6,
+            ballsBowled: 1,
+            ballBanner: {
+              kind: 'six',
+              token: '6',
+              runs: 6,
+              shotName: 'Helicopter Shot',
+              exactShotId: 'helicopter_shot',
+              distanceM: 108,
+              timingGrade: 'perfect',
+            },
+          },
+          events: [{ type: 'boundary_6', runs: 6, distanceM: 108 }],
+        };
+      }
+      if (stepIdx === 3) {
+        return {
+          state: {
+            ...curr,
+            phase: 'bowled',
+            phaseTimerSec: 0.2,
+            wickets: 1,
+            ballsBowled: 2,
+            ballBanner: {
+              kind: 'wicket',
+              token: 'W',
+              runs: 0,
+              dismissalType: 'bowled',
+              subline: 'Bowled · Timber',
+            },
+          },
+          events: [{ type: 'wicket_bowled' }],
+        };
+      }
+      return { state: curr, events: [] };
+    });
+
+    render(<GameWorldCricketLeaguePage initialState={readyState} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+
+    const stage = screen.getByTestId('world-cricket-stage');
+    expect(screen.getByTestId('cricket-crease-controls')).toBeInTheDocument();
+    expect(stage).toHaveAttribute('data-crease-x', '0.00');
+    expect(screen.getByTestId('cricket-crease-guard')).toHaveTextContent('Mid');
+
+    // In default 'behind': step right -> +0.18 (Off), step left -> 0.00 (Mid), Q -> -0.18 (Leg), E -> 0.00
+    fireEvent.click(screen.getByTestId('cricket-step-right'));
+    expect(stage).toHaveAttribute('data-crease-x', '0.18');
+    expect(screen.getByTestId('cricket-crease-guard')).toHaveTextContent('Off');
+
+    fireEvent.click(screen.getByTestId('cricket-step-left'));
+    expect(stage).toHaveAttribute('data-crease-x', '0.00');
+
+    fireEvent.keyDown(window, { key: 'q' });
+    expect(stage).toHaveAttribute('data-crease-x', '-0.18');
+    expect(screen.getByTestId('cricket-crease-guard')).toHaveTextContent('Leg');
+
+    // Tapping the guard bar resets cleanly to Middle (0.00)
+    fireEvent.click(screen.getByTestId('cricket-crease-guard'));
+    expect(stage).toHaveAttribute('data-crease-x', '0.00');
+
+    // In 'front' camera: E (screen-right) steps toward Leg (-0.18) and Q (screen-left) steps toward Off (+0.18)
+    fireEvent.click(screen.getByTestId('cricket-camera-toggle'));
+    expect(stage).toHaveAttribute('data-camera', 'front');
+    fireEvent.keyDown(window, { key: 'e' });
+    expect(stage).toHaveAttribute('data-crease-x', '-0.18');
+    fireEvent.keyDown(window, { key: 'q' });
+    expect(stage).toHaveAttribute('data-crease-x', '0.00');
+
+    // Frame 1: out_of_reach miss callout in upper sky while in flight
+    await act(async () => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(screen.getByTestId('cricket-shot-callout')).toHaveTextContent('Out of reach · Missed');
+
+    // Frame 2: bold animated center-screen SIX outcome card + skip hint + CelebrationBurst
+    await act(async () => {
+      vi.advanceTimersByTime(16);
+    });
+    const sixCard = screen.getByTestId('cricket-center-outcome');
+    expect(sixCard).toHaveAttribute('data-kind', 'six');
+    expect(sixCard).toHaveAttribute('data-token', '6');
+    expect(sixCard).toHaveTextContent('6');
+    expect(sixCard).toHaveTextContent('SIX');
+    expect(sixCard).toHaveTextContent('Helicopter Shot · 108m · Perfect');
+    expect(screen.getByTestId('cricket-skip-hint')).toHaveTextContent('Tap to continue');
+    expect(screen.queryByTestId('cricket-shot-callout')).not.toBeInTheDocument();
+
+    // Frame 3: dramatic center-screen OUT wicket card
+    await act(async () => {
+      vi.advanceTimersByTime(16);
+    });
+    const wicketCard = screen.getByTestId('cricket-center-outcome');
+    expect(wicketCard).toHaveAttribute('data-kind', 'wicket');
+    expect(wicketCard).toHaveTextContent('OUT');
+    expect(wicketCard).toHaveTextContent('Bowled · Timber');
   });
 });
 

@@ -453,6 +453,14 @@ export function HubPage() {
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
+                        {game.featured && (
+                          <span
+                            data-testid={`game-featured-badge-${game.id}`}
+                            className="rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] font-medium text-amber-700 dark:text-amber-300"
+                          >
+                            Featured
+                          </span>
+                        )}
                         {game.is3D && (
                           <span
                             data-testid={`game-3d-badge-${game.id}`}

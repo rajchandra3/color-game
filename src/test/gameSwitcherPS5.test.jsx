@@ -80,7 +80,7 @@ describe('GameSwitcherPS5', () => {
     expect(tile2048).toHaveAttribute('data-highlighted', 'true');
     expect(screen.getByTestId('ps5-tile-active-bar-2048')).toHaveClass('opacity-100');
     expect(screen.getByTestId('ps5-tile-active-bar-snake-zen')).toHaveClass('opacity-0');
-    expect(screen.getByTestId('ps5-switcher-counter')).toHaveTextContent('2 / 12');
+    expect(screen.getByTestId('ps5-switcher-counter')).toHaveTextContent('3 / 12');
 
     // Spotlight bar matches 2048 Chill
     expect(screen.getByTestId('ps5-spotlight-title')).toHaveTextContent('2048 Chill');
@@ -112,8 +112,8 @@ describe('GameSwitcherPS5', () => {
     expect(screen.getByTestId('ps5-spotlight-title')).toHaveTextContent('World Cricket League');
 
     rerender(<GameSwitcherPS5 activeRouteKey="unknown-route" />);
-    expect(screen.getByTestId('ps5-spotlight-title')).toHaveTextContent('Snake Zen');
-    expect(screen.getByTestId('ps5-tile-snake-zen')).not.toHaveAttribute('aria-current');
+    expect(screen.getByTestId('ps5-spotlight-title')).toHaveTextContent('Cube Runner 3D');
+    expect(screen.getByTestId('ps5-tile-cube-runner-3d')).not.toHaveAttribute('aria-current');
   });
 
   it('supports continuous looping via track.scrollBy (never scrollIntoView) and updates spotlight on hover, focus, and arrow keys', () => {
@@ -121,7 +121,7 @@ describe('GameSwitcherPS5', () => {
     Element.prototype.scrollIntoView = scrollIntoViewSpy;
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: false }));
 
-    render(<GameSwitcherPS5 activeRouteKey="game-snake-zen" />);
+    render(<GameSwitcherPS5 activeRouteKey="game-cube-runner-3d" />);
     const track = screen.getByTestId('ps5-switcher-track');
     const scrollBySpy = vi.fn();
     track.scrollBy = scrollBySpy;
@@ -138,11 +138,11 @@ describe('GameSwitcherPS5', () => {
     expect(scrollBySpy.mock.calls[0][0]).toEqual({ left: 1320, behavior: 'smooth' });
     expect(scrollIntoViewSpy).not.toHaveBeenCalled();
 
-    // Next from index 11 wraps continuously back to index 0 (Snake Zen)
+    // Next from index 11 wraps continuously back to index 0 (Cube Runner 3D)
     mockTrackGeometry(track, slideEls, { centerOnIndex: 11 });
     fireEvent.click(screen.getByTestId('ps5-switcher-next'));
     expect(screen.getByTestId('ps5-switcher-counter')).toHaveTextContent('1 / 12');
-    expect(screen.getByTestId('ps5-spotlight-title')).toHaveTextContent('Snake Zen');
+    expect(screen.getByTestId('ps5-spotlight-title')).toHaveTextContent('Cube Runner 3D');
     expect(scrollBySpy).toHaveBeenCalledTimes(2);
     expect(scrollBySpy.mock.calls[1][0]).toEqual({ left: -1320, behavior: 'smooth' });
     expect(scrollIntoViewSpy).not.toHaveBeenCalled();
@@ -150,11 +150,11 @@ describe('GameSwitcherPS5', () => {
     // Hover and focus update spotlight without navigating away
     fireEvent.mouseEnter(screen.getByTestId('ps5-tile-marble-tilt-3d'));
     expect(screen.getByTestId('ps5-spotlight-title')).toHaveTextContent('Marble Tilt 3D');
-    expect(screen.getByTestId('ps5-switcher-counter')).toHaveTextContent('6 / 12');
+    expect(screen.getByTestId('ps5-switcher-counter')).toHaveTextContent('7 / 12');
 
     fireEvent.focus(screen.getByTestId('ps5-tile-word-sprint'));
     expect(screen.getByTestId('ps5-spotlight-title')).toHaveTextContent('Word Sprint');
-    expect(screen.getByTestId('ps5-switcher-counter')).toHaveTextContent('4 / 12');
+    expect(screen.getByTestId('ps5-switcher-counter')).toHaveTextContent('5 / 12');
 
     // Keyboard ArrowRight / ArrowLeft on focused tile updates spotlight and moves focus
     const tileWord = screen.getByTestId('ps5-tile-word-sprint');
@@ -193,9 +193,9 @@ describe('GameSwitcherPS5', () => {
 
     // Zero delta when already centered immediately updates polite status without waiting for scrollend
     const slideEls = Array.from(track.querySelectorAll('[aria-roledescription="slide"]'));
-    mockTrackGeometry(track, slideEls, { centerOnIndex: 2 });
+    mockTrackGeometry(track, slideEls, { centerOnIndex: 3 });
     fireEvent.click(screen.getByTestId('ps5-switcher-next'));
-    expect(screen.getByTestId('ps5-switcher-status')).toHaveTextContent('Stack Tower 3D, 3 of 12');
+    expect(screen.getByTestId('ps5-switcher-status')).toHaveTextContent('Stack Tower 3D, 4 of 12');
   });
 
   it('updates polite status region on scrollend when supported and falls back to debounced scroll when unsupported', () => {
@@ -205,24 +205,24 @@ describe('GameSwitcherPS5', () => {
     const track1 = screen.getByTestId('ps5-switcher-track');
     track1.scrollBy = vi.fn();
     const slideEls1 = Array.from(track1.querySelectorAll('[aria-roledescription="slide"]'));
-    mockTrackGeometry(track1, slideEls1, { centerOnIndex: 0 });
+    mockTrackGeometry(track1, slideEls1, { centerOnIndex: 1 });
 
     fireEvent.click(screen.getByTestId('ps5-switcher-next'));
     expect(screen.getByTestId('ps5-switcher-status')).toHaveTextContent('');
     fireEvent(track1, new Event('scrollend'));
-    expect(screen.getByTestId('ps5-switcher-status')).toHaveTextContent('2048 Chill, 2 of 12');
+    expect(screen.getByTestId('ps5-switcher-status')).toHaveTextContent('2048 Chill, 3 of 12');
 
     // Manual scroll settles to nearest slide on scrollend
-    mockTrackGeometry(track1, slideEls1, { centerOnIndex: 4 });
+    mockTrackGeometry(track1, slideEls1, { centerOnIndex: 5 });
     fireEvent(track1, new Event('scrollend'));
-    expect(screen.getByTestId('ps5-switcher-status')).toHaveTextContent('Color Tile, 5 of 12');
+    expect(screen.getByTestId('ps5-switcher-status')).toHaveTextContent('Color Tile, 6 of 12');
     expect(screen.getByTestId('ps5-spotlight-title')).toHaveTextContent('Color Tile');
     unmount();
     delete window.onscrollend;
 
     // Case 2: scrollend unsupported -> debounced scroll fallback
     vi.useFakeTimers();
-    render(<GameSwitcherPS5 activeRouteKey="game-snake-zen" />);
+    render(<GameSwitcherPS5 activeRouteKey="game-cube-runner-3d" />);
     const track2 = screen.getByTestId('ps5-switcher-track');
     const slideEls2 = Array.from(track2.querySelectorAll('[aria-roledescription="slide"]'));
     mockTrackGeometry(track2, slideEls2, { centerOnIndex: 2 });
@@ -233,13 +233,13 @@ describe('GameSwitcherPS5', () => {
     act(() => {
       vi.advanceTimersByTime(60);
     });
-    mockTrackGeometry(track2, slideEls2, { centerOnIndex: 2 });
+    mockTrackGeometry(track2, slideEls2, { centerOnIndex: 3 });
     fireEvent.scroll(track2);
     expect(screen.getByTestId('ps5-switcher-status')).toHaveTextContent('');
     act(() => {
       vi.advanceTimersByTime(150);
     });
-    expect(screen.getByTestId('ps5-switcher-status')).toHaveTextContent('Stack Tower 3D, 3 of 12');
+    expect(screen.getByTestId('ps5-switcher-status')).toHaveTextContent('Stack Tower 3D, 4 of 12');
   });
 
   it('tracks ps5_switcher_game analytics on tile click and spotlight Play click', () => {
@@ -280,7 +280,7 @@ describe('GameSwitcherPS5', () => {
     expect(screen.getByTestId('ps5-spotlight-title')).toHaveTextContent('Snake Zen');
     // Only the desktop right-rail QuickSwitchGamesCard remains (no duplicate mobile card)
     expect(screen.getAllByTestId('quick-switch-games-card')).toHaveLength(1);
-    expect(screen.getByText('v5.15.6')).toBeInTheDocument();
+    expect(screen.getByText('v5.16.1')).toBeInTheDocument();
 
     // Color Tile classic route shows PS5 switcher, Vault, and mobile drawer without obsolete Focus Mode button
     rerender(

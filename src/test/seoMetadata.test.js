@@ -46,13 +46,13 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
     expect(HOW_TO_PLAY_FAQS).toHaveLength(3);
     expect(GUIDE_GAME_SUMMARIES).toHaveLength(12);
     expect(GUIDE_GAME_SUMMARIES.map((g) => g.id)).toEqual([
+      'cube-runner-3d',
       'snake-zen',
       '2048',
       'stack-tower-3d',
       'word-sprint',
       'color-tile',
       'marble-tilt-3d',
-      'cube-runner-3d',
       'world-cricket-league',
       'block-fit',
       'tile-match',

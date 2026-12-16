@@ -327,6 +327,9 @@ describe('GameLeaderboard component', () => {
     expect(signInBtn).toHaveClass('w-full', 'sm:w-auto', 'justify-center');
     const refreshBtn = screen.getByTestId('game-leaderboard-refresh-btn');
     expect(refreshBtn).toHaveClass('shrink-0');
+    await act(async () => {
+      fireEvent.click(refreshBtn);
+    });
     expect(container.innerHTML).not.toContain('font-bold');
     expect(container.textContent).not.toContain('!');
     unmount();
@@ -588,5 +591,87 @@ describe('GameLeaderboard component', () => {
     const postCalls = calls.filter((c) => c.method === 'POST');
     expect(postCalls).toHaveLength(postCountBefore + 1);
     expect(postCalls[postCalls.length - 1].body).toEqual({ score: 18, label: '18 ms' });
+  });
+
+  it('validates and formats per-mode world cricket league leaderboards (league and endless)', async () => {
+    const calls = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url, init) => {
+        const parsed = init?.body ? JSON.parse(init.body) : null;
+        calls.push({ url: String(url), method: init?.method || 'GET', body: parsed });
+        const gameId = String(url).includes('endless')
+          ? 'world-cricket-league-endless'
+          : 'world-cricket-league-league';
+        return jsonResponse(200, {
+          error: false,
+          data: {
+            gameId,
+            gameName:
+              gameId === 'world-cricket-league-endless'
+                ? 'World Cricket League (Endless)'
+                : 'World Cricket League (World League)',
+            unit: 'runs',
+            lowerIsBetter: false,
+            totalPlayers: 0,
+            entries: [],
+            currentUserRank: null,
+            currentUserEntry: null,
+          },
+        });
+      })
+    );
+
+    const { rerender } = render(
+      <GameLeaderboard
+        gameId="world-cricket-league-league"
+        gameName="World Cricket League (World League)"
+        auth={{ isAuthenticated: true }}
+        localBest={84}
+      />
+    );
+
+    await waitFor(() => {
+      expect(
+        calls.some(
+          (c) =>
+            c.url.endsWith('/leaderboards/world-cricket-league-league/score') &&
+            c.method === 'POST' &&
+            c.body?.score === 84 &&
+            c.body?.label === '84 runs'
+        )
+      ).toBe(true);
+    });
+
+    rerender(
+      <GameLeaderboard
+        gameId="world-cricket-league-endless"
+        gameName="World Cricket League (Endless)"
+        auth={{ isAuthenticated: true }}
+        localBest={142}
+      />
+    );
+
+    await waitFor(() => {
+      expect(
+        calls.some(
+          (c) =>
+            c.url.endsWith('/leaderboards/world-cricket-league-endless/score') &&
+            c.method === 'POST' &&
+            c.body?.score === 142 &&
+            c.body?.label === '142 runs'
+        )
+      ).toBe(true);
+    });
+
+    const postsBeforeInvalid = calls.filter((c) => c.method === 'POST').length;
+    await act(async () => {
+      window.dispatchEvent(
+        new CustomEvent(GAMING_HUB_RUN_COMPLETED_EVENT, {
+          detail: { gameId: 'world-cricket-league-endless', score: 6000 },
+        })
+      );
+    });
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(postsBeforeInvalid);
   });
 });

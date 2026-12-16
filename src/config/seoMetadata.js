@@ -102,6 +102,16 @@ export const HOW_TO_PLAY_FAQS = Object.freeze([
 
 export const GUIDE_GAME_SUMMARIES = Object.freeze([
   Object.freeze({
+    id: 'cube-runner-3d',
+    name: 'Cube Runner 3D',
+    href: '/games/cube-runner-3d/',
+    category: '3D · Reflex',
+    duration: '2 min',
+    summary: 'Glide along a sunlit three-lane 3D runway, switch lanes, hop low sandstone hurdles, and collect amber prisms in Zen or Sprint mode.',
+    controls: 'ArrowLeft/ArrowRight or A/D to switch lanes; Space, ArrowUp, or W to jump; swipe on touch.',
+    tip: 'Time jumps right in front of low hurdles so you land cleanly before the next lane wave.',
+  }),
+  Object.freeze({
     id: 'snake-zen',
     name: 'Snake Zen',
     href: '/games/snake-zen/',
@@ -160,16 +170,6 @@ export const GUIDE_GAME_SUMMARIES = Object.freeze([
     summary: 'Tilt six handcrafted 3D wooden labyrinth boards to steer a rolling brass marble around recessed holes, collect stars, and reach the goal pocket.',
     controls: 'Arrow keys, WASD, pointer drag across the 3D tabletop, or the on-screen tilt pad.',
     tip: 'Use small opposite counter-tilts before narrow corners to brake marble momentum cleanly.',
-  }),
-  Object.freeze({
-    id: 'cube-runner-3d',
-    name: 'Cube Runner 3D',
-    href: '/games/cube-runner-3d/',
-    category: '3D · Reflex',
-    duration: '2 min',
-    summary: 'Glide along a sunlit three-lane 3D runway, switch lanes, hop low sandstone hurdles, and collect amber prisms in Zen or Sprint mode.',
-    controls: 'ArrowLeft/ArrowRight or A/D to switch lanes; Space, ArrowUp, or W to jump; swipe on touch.',
-    tip: 'Time jumps right in front of low hurdles so you land cleanly before the next lane wave.',
   }),
   Object.freeze({
     id: 'world-cricket-league',

@@ -6,17 +6,20 @@ import {
   setSoundMuted,
 } from '../services/sound.js';
 import {
+  playBoundaryFanfareSound,
   playBouncerWhooshSound,
   playCatchClapSound,
   playCricketEventAudio,
   playCrowdCheerSound,
   playCrowdGaspSound,
+  playDotBallSound,
   playFielderPickupSound,
   playFielderThrowSound,
   playKeeperGatherSound,
   playOverCompleteSound,
   playPitchBounceSound,
   playStumpShatterSound,
+  playWicketDullSound,
   playWillowHitSound,
   resetCricketAudioForTest,
 } from '../services/games/worldCricketAudio.js';
@@ -138,6 +141,9 @@ describe('worldCricketAudio', () => {
     expect(playFielderThrowSound(null)).toBe(false);
     expect(playKeeperGatherSound(null)).toBe(false);
     expect(playBouncerWhooshSound(null)).toBe(false);
+    expect(playBoundaryFanfareSound({ isSix: true }, null)).toBe(false);
+    expect(playDotBallSound(null)).toBe(false);
+    expect(playWicketDullSound(null)).toBe(false);
     expect(playCricketEventAudio(null, null)).toBe(false);
     expect(playCricketEventAudio({ type: 'unknown' }, null)).toBe(false);
 
@@ -155,7 +161,11 @@ describe('worldCricketAudio', () => {
     expect(playFielderThrowSound(win)).toBe(false);
     expect(playKeeperGatherSound(win)).toBe(false);
     expect(playBouncerWhooshSound(win)).toBe(false);
+    expect(playBoundaryFanfareSound({ isSix: false }, win)).toBe(false);
+    expect(playDotBallSound(win)).toBe(false);
+    expect(playWicketDullSound(win)).toBe(false);
     expect(playCricketEventAudio({ type: 'runs_scored', runs: 1 }, win)).toBe(false);
+    expect(playCricketEventAudio({ type: 'dot_ball', runs: 0 }, win)).toBe(false);
     expect(playCricketEventAudio({ type: 'bowler_release' }, win)).toBe(false);
     expect(playCricketEventAudio({ type: 'over_complete', overNumber: 1 }, win)).toBe(false);
     expect(playCricketEventAudio({ type: 'fielder_pickup' }, win)).toBe(false);
@@ -227,8 +237,18 @@ describe('worldCricketAudio', () => {
     expect(playCrowdCheerSound({ kind: 'wicket' }, win)).toBe(true);
     expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.loss);
 
-    expect(oscCalls.length).toBeGreaterThan(15);
-    expect(noiseCalls.length).toBeGreaterThan(8);
+    // Wave 5 joy fanfare (4s & 6s + Helicopter) & dull feel-bad foley (dot_ball & wicket)
+    expect(playBoundaryFanfareSound({ isSix: false }, win)).toBe(true);
+    expect(playBoundaryFanfareSound({ isSix: true, shotName: 'Helicopter Shot' }, win)).toBe(true);
+    expect(playBoundaryFanfareSound({ isSix: true, shotName: 'Lofted Straight Drive' }, win)).toBe(true);
+    expect(playBoundaryFanfareSound(undefined, win)).toBe(true);
+    expect(playDotBallSound(win)).toBe(true);
+    resetHapticsForTest();
+    expect(playWicketDullSound(win)).toBe(true);
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.loss);
+
+    expect(oscCalls.length).toBeGreaterThan(25);
+    expect(noiseCalls.length).toBeGreaterThan(10);
   });
 
   it('dispatches all simulation events and event arrays via playCricketEventAudio', () => {
@@ -241,6 +261,7 @@ describe('worldCricketAudio', () => {
       { type: 'bat_edge', timingGrade: 'late', loft: false },
       { type: 'bat_miss' },
       { type: 'runs_scored', runs: 1 },
+      { type: 'dot_ball', runs: 0, shotName: 'Left Alone' },
       { type: 'boundary_4', shotName: 'Cover Drive' },
       { type: 'boundary_6', shotName: 'Helicopter Shot' },
       { type: 'wicket_bowled' },
@@ -330,6 +351,9 @@ describe('worldCricketAudio', () => {
     expect(playFielderThrowSound(throwWin)).toBe(false);
     expect(playKeeperGatherSound(throwWin)).toBe(false);
     expect(playBouncerWhooshSound(throwWin)).toBe(false);
+    expect(playBoundaryFanfareSound({ isSix: true }, throwWin)).toBe(false);
+    expect(playDotBallSound(throwWin)).toBe(false);
+    expect(playWicketDullSound(throwWin)).toBe(false);
     expect(playCricketEventAudio({ type: 'runs_scored', runs: 1 }, throwWin)).toBe(false);
 
     // 5. Missing ctx for runs_scored & bowler_release + throw in bowler_release noise path

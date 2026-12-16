@@ -761,6 +761,144 @@ export function playBouncerWhooshSound(win = typeof window !== 'undefined' ? win
 }
 
 /**
+ * Celebratory "Aha!" boundary fanfare for 4s & 6s:
+ * Resonant willow chest boom + uplifting major harmonic chord/chime sparkle.
+ */
+export function playBoundaryFanfareSound(
+  { isSix = false, shotName = '' } = {},
+  win = typeof window !== 'undefined' ? window : null
+) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+
+  const isHelicopter = shotName === 'Helicopter Shot';
+  try {
+    wakeContext(ctx);
+    // Resonant willow boom foundation
+    scheduleTone(ctx, {
+      freq: isSix ? (isHelicopter ? 198 : 176) : 158,
+      endFreq: isSix ? 58 : 74,
+      duration: isSix ? 0.22 : 0.14,
+      type: 'triangle',
+      gain: isSix ? 0.115 : 0.085,
+      attack: 0.004,
+    });
+    if (isSix) {
+      // Bright C-major celebratory fanfare chime arpeggio (C5 -> E5 -> G5 -> C6)
+      scheduleTone(ctx, { freq: 523.25, duration: 0.14, type: 'triangle', gain: 0.068, delay: 0.02 });
+      scheduleTone(ctx, { freq: 659.25, duration: 0.16, type: 'sine', gain: 0.072, delay: 0.085 });
+      scheduleTone(ctx, { freq: 783.99, duration: 0.18, type: 'triangle', gain: 0.076, delay: 0.15 });
+      scheduleTone(ctx, { freq: 1046.5, duration: 0.34, type: 'sine', gain: 0.088, delay: 0.22 });
+      scheduleTone(ctx, { freq: 1567.98, duration: 0.26, type: 'sine', gain: 0.042, delay: 0.25 });
+      return true;
+    }
+
+    // Crisp uplifting D-major 4-run chime (D5 -> F#5 -> A5)
+    scheduleTone(ctx, { freq: 587.33, duration: 0.11, type: 'sine', gain: 0.058, delay: 0.02 });
+    scheduleTone(ctx, { freq: 739.99, duration: 0.13, type: 'triangle', gain: 0.062, delay: 0.085 });
+    scheduleTone(ctx, { freq: 880, duration: 0.22, type: 'sine', gain: 0.07, delay: 0.15 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Muted dull woody thud + soft disappointed crowd sigh on dot/miss ball resolutions.
+ */
+export function playDotBallSound(win = typeof window !== 'undefined' ? window : null) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+
+  try {
+    wakeContext(ctx);
+    // Low muted dull woody thud
+    scheduleTone(ctx, {
+      freq: 142,
+      endFreq: 62,
+      duration: 0.11,
+      type: 'triangle',
+      gain: 0.062,
+      attack: 0.008,
+    });
+    scheduleTone(ctx, {
+      freq: 98,
+      endFreq: 52,
+      duration: 0.13,
+      type: 'sine',
+      gain: 0.048,
+      delay: 0.015,
+      attack: 0.01,
+    });
+    // Soft disappointed stadium crowd sigh
+    scheduleFilteredNoise(ctx, {
+      kind: 'pink',
+      filterType: 'bandpass',
+      freq: 480,
+      endFreq: 240,
+      q: 2.1,
+      duration: 0.34,
+      attack: 0.06,
+      peakGain: 0.045,
+      delay: 0.04,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Low dull descending muted brass/bass groan + deflated stadium "ohhh" on wicket dismissals.
+ */
+export function playWicketDullSound(win = typeof window !== 'undefined' ? window : null) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+
+  try {
+    wakeContext(ctx);
+    // Descending muted brass/bass groan layered cleanly after timber/catch impact
+    scheduleTone(ctx, {
+      freq: 196,
+      endFreq: 138,
+      duration: 0.24,
+      type: 'sawtooth',
+      gain: 0.042,
+      delay: 0.09,
+      attack: 0.025,
+    });
+    scheduleTone(ctx, {
+      freq: 146.83,
+      endFreq: 92.5,
+      duration: 0.36,
+      type: 'triangle',
+      gain: 0.065,
+      delay: 0.24,
+      attack: 0.03,
+    });
+    // Deflated stadium "ohhh" exhale
+    scheduleFilteredNoise(ctx, {
+      kind: 'pink',
+      filterType: 'bandpass',
+      freq: 520,
+      endFreq: 210,
+      q: 1.9,
+      duration: 0.62,
+      attack: 0.08,
+      peakGain: 0.08,
+      delay: 0.1,
+    });
+    triggerHaptic('loss', win);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Dispatches any simulation event (or array of events) from stepCricketSimulation to physical foley audio.
  */
 export function playCricketEventAudio(event, win = typeof window !== 'undefined' ? window : null) {
@@ -794,23 +932,34 @@ export function playCricketEventAudio(event, win = typeof window !== 'undefined'
       return playWillowHitSound({ timingGrade: 'miss' }, win);
     case 'runs_scored':
       return playSingleRunTap(win);
-    case 'boundary_4':
-      return playCrowdCheerSound({ kind: 'four', shotName: event.shotName || '' }, win);
-    case 'boundary_6':
-      return playCrowdCheerSound({ kind: 'six', shotName: event.shotName || '' }, win);
+    case 'dot_ball':
+      return playDotBallSound(win);
+    case 'boundary_4': {
+      const cheer = playCrowdCheerSound({ kind: 'four', shotName: event.shotName || '' }, win);
+      playBoundaryFanfareSound({ isSix: false, shotName: event.shotName || '' }, win);
+      return cheer;
+    }
+    case 'boundary_6': {
+      const cheer = playCrowdCheerSound({ kind: 'six', shotName: event.shotName || '' }, win);
+      playBoundaryFanfareSound({ isSix: true, shotName: event.shotName || '' }, win);
+      return cheer;
+    }
     case 'wicket_bowled': {
       const timber = playStumpShatterSound(win);
       playCrowdCheerSound({ kind: 'wicket' }, win);
+      playWicketDullSound(win);
       return timber;
     }
     case 'wicket_caught': {
       const clap = playCatchClapSound(win);
       playCrowdCheerSound({ kind: 'wicket' }, win);
+      playWicketDullSound(win);
       return clap;
     }
     case 'wicket_lbw': {
       const gasp = playCrowdGaspSound(win);
       playCrowdCheerSound({ kind: 'wicket' }, win);
+      playWicketDullSound(win);
       return gasp;
     }
     case 'over_complete':

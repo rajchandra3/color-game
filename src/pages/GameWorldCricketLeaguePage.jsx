@@ -5,9 +5,8 @@ import {
   ArrowUp,
   ArrowUpRight,
   Award,
+  ChevronLeft,
   ChevronRight,
-  Flame,
-  Gauge,
   Play,
   Radar,
   RotateCcw,
@@ -38,6 +37,9 @@ import {
 } from '../services/analytics.js';
 import { playCricketEventAudio } from '../services/games/worldCricketAudio.js';
 import {
+  BATTER_CREASE_MAX_X,
+  BATTER_CREASE_MIN_X,
+  BATTER_CREASE_STEP_X,
   BATTER_CREASE_Z,
   BATTER_STUMPS_Z,
   BAT_CONTACT_Z,
@@ -51,7 +53,9 @@ import {
   advanceLeagueStage,
   createCricketMatchState,
   getCricketMode,
+  moveBatterPosition,
   setAimDirection,
+  setBatterPosition,
   setShotMode,
   skipBallResult,
   stepCricketSimulation,
@@ -65,12 +69,40 @@ import {
 } from '../services/studyBreakProfile.js';
 
 export const BEST_SCORE_STORAGE_KEY = 'sb_world_cricket_league_best';
+export const CRICKET_MODE_LEADERBOARDS = Object.freeze({
+  blitz: Object.freeze({
+    mode: 'blitz',
+    label: '2-Over Blitz',
+    gameId: 'world-cricket-league',
+    gameName: 'World Cricket League (2-Over Blitz)',
+    storageKey: BEST_SCORE_STORAGE_KEY,
+  }),
+  league: Object.freeze({
+    mode: 'league',
+    label: 'World League',
+    gameId: 'world-cricket-league-league',
+    gameName: 'World Cricket League (World League)',
+    storageKey: 'sb_world_cricket_league_best_league',
+  }),
+  endless: Object.freeze({
+    mode: 'endless',
+    label: 'Endless',
+    gameId: 'world-cricket-league-endless',
+    gameName: 'World Cricket League (Endless)',
+    storageKey: 'sb_world_cricket_league_best_endless',
+  }),
+});
+const CRICKET_LEADERBOARD_TAB_LIST = Object.freeze([
+  CRICKET_MODE_LEADERBOARDS.blitz,
+  CRICKET_MODE_LEADERBOARDS.league,
+  CRICKET_MODE_LEADERBOARDS.endless,
+]);
 const FALLBACK_WIDTH = 560;
 const FALLBACK_HEIGHT = 380;
 const SWIPE_TRIGGER_PX = 24;
 const SWIPE_RELEASE_MIN_PX = 16;
 const SWIPE_PREAIM_MAX_PX = 40;
-const SKIP_BALL_RESULT_MIN_SEC = 0.45;
+const SKIP_BALL_RESULT_MIN_SEC = 0.35;
 const SKIP_THROW_FLIGHT_MIN_SEC = 0.35;
 const SWIPE_TRAIL_FADE_MS = 180;
 export const RADAR_SIZE = 120;
@@ -79,17 +111,26 @@ export const RADAR_BOUNDARY_R = 52;
 export const RADAR_BATTER_Y =
   RADAR_CENTER + (BAT_CONTACT_Z / BOUNDARY_RADIUS_M) * RADAR_BOUNDARY_R;
 
-function readInitialBestScore() {
+export function getCricketModeLeaderboard(mode) {
+  return CRICKET_MODE_LEADERBOARDS[mode] || CRICKET_MODE_LEADERBOARDS.blitz;
+}
+
+export function normalizeCricketCameraMode(mode = 'behind') {
+  return mode === 'front' || mode === 'tv_front' ? 'front' : 'behind';
+}
+
+function readInitialBestScoreForMode(mode = 'blitz') {
+  const cfg = getCricketModeLeaderboard(mode);
   let localBest = 0;
   try {
-    localBest = Number(window.localStorage?.getItem(BEST_SCORE_STORAGE_KEY) || 0) || 0;
+    localBest = Number(window.localStorage?.getItem(cfg.storageKey) || 0) || 0;
   } catch {
     localBest = 0;
   }
   let profileBest = 0;
   try {
     const profile = readStudyBreakProfile?.();
-    const raw = profile?.bestScores?.['world-cricket-league'];
+    const raw = profile?.bestScores?.[cfg.gameId];
     profileBest = typeof raw === 'number' ? raw : Number(raw?.score || 0) || 0;
   } catch {
     profileBest = 0;
@@ -97,9 +138,18 @@ function readInitialBestScore() {
   return Math.max(localBest, profileBest);
 }
 
-function persistBestScore(val) {
+function readAllInitialBestScores() {
+  return {
+    blitz: readInitialBestScoreForMode('blitz'),
+    league: readInitialBestScoreForMode('league'),
+    endless: readInitialBestScoreForMode('endless'),
+  };
+}
+
+function persistBestScoreForMode(mode, val) {
+  const cfg = getCricketModeLeaderboard(mode);
   try {
-    window.localStorage?.setItem(BEST_SCORE_STORAGE_KEY, String(val));
+    window.localStorage?.setItem(cfg.storageKey, String(val));
   } catch {
     // Ignore storage issues
   }
@@ -122,23 +172,45 @@ function getPointerCoords(e) {
  * (+48 = Off, 0 = Straight, -48 = Leg) aligned with the active camera perspective.
  */
 export function getScreenDirectionDeg(screenSide, cameraMode = 'behind') {
-  const sign = cameraMode === 'behind' ? 1 : -1;
+  const isFront = normalizeCricketCameraMode(cameraMode) === 'front';
+  const sign = isFront ? -1 : 1;
   if (screenSide === 'left') return -48 * sign;
   if (screenSide === 'right') return 48 * sign;
   return 0;
 }
 
 /**
+ * Maps a screen-space crease step ('left' | 'right') to world X delta in meters,
+ * always moving the batsman toward the tapped side of the screen.
+ */
+export function getScreenCreaseStepDelta(screenSide, cameraMode = 'behind') {
+  const isFront = normalizeCricketCameraMode(cameraMode) === 'front';
+  const sign = isFront ? -1 : 1;
+  if (screenSide === 'left') return -BATTER_CREASE_STEP_X * sign;
+  if (screenSide === 'right') return BATTER_CREASE_STEP_X * sign;
+  return 0;
+}
+
+/**
+ * Formats a concise batsman guard stance label for the crease position indicator.
+ */
+export function formatCreaseGuardLabel(creaseOffsetX = 0) {
+  const x = Number(creaseOffsetX) || 0;
+  if (Math.abs(x) < 0.08) return 'Mid';
+  return x > 0 ? 'Off' : 'Leg';
+}
+
+/**
  * Maps a pointer swipe delta (dx, dy) on the stage to cricket shot directionDeg in [-75, +75].
  * In 'behind' camera: Left = negative (Leg), Up = 0 (Straight), Right = positive (Off).
- * In 'tv_front' camera: Left = positive (Off), Up = 0 (Straight), Right = negative (Leg).
+ * In 'front' camera: Left = positive (Off), Up = 0 (Straight), Right = negative (Leg).
  */
 export function computeSwipeDirectionDeg(dx, dy, cameraMode = 'behind') {
   const safeDx = Number(dx) || 0;
   const safeDy = Number(dy) || 0;
   const forward = safeDy < 0 ? -safeDy : Math.max(10, Math.abs(safeDx) * 0.25);
   const rawDeg = (Math.atan2(safeDx, forward) * 180) / Math.PI;
-  const orientedDeg = cameraMode === 'tv_front' ? -rawDeg : rawDeg;
+  const orientedDeg = normalizeCricketCameraMode(cameraMode) === 'front' ? -rawDeg : rawDeg;
   const rounded = Math.round(Math.max(-75, Math.min(75, orientedDeg)));
   return rounded === 0 ? 0 : rounded;
 }
@@ -253,7 +325,7 @@ export function buildSwipeTrailGeometry(swipe) {
   const originX = Math.max(16, Math.min(w - 16, Number(swipe.startX) || w / 2));
   const originY = Math.max(16, Math.min(h - 16, Number(swipe.startY) || h * 0.72));
   const rawDirDeg = Number(swipe.directionDeg) || 0;
-  const screenDirDeg = swipe.cameraMode === 'tv_front' ? -rawDirDeg : rawDirDeg;
+  const screenDirDeg = normalizeCricketCameraMode(swipe.cameraMode) === 'front' ? -rawDirDeg : rawDirDeg;
   const rad = (screenDirDeg * Math.PI) / 180;
   const arrowLen = Math.max(46, Math.min(120, (Number(swipe.dist) || 40) * 1.15));
   const tipX = originX + Math.sin(rad) * arrowLen;
@@ -284,10 +356,10 @@ export function buildSwipeTrailGeometry(swipe) {
 
 /**
  * Projects stadium world meters (+x = off, +z = batter) onto the circular 120x120 Field Radar SVG,
- * mirroring horizontal X in 'tv_front' so Off sits on screen-left and Leg sits on screen-right.
+ * mirroring horizontal X in 'front' so Off sits on screen-left and Leg sits on screen-right.
  */
 export function projectFieldRadarPoint(worldX, worldZ, cameraMode = 'behind') {
-  const xSign = cameraMode === 'tv_front' ? -1 : 1;
+  const xSign = normalizeCricketCameraMode(cameraMode) === 'front' ? -1 : 1;
   const nx = ((Number(worldX) || 0) * xSign) / BOUNDARY_RADIUS_M;
   const nz = (Number(worldZ) || 0) / BOUNDARY_RADIUS_M;
   const rawX = RADAR_CENTER + nx * RADAR_BOUNDARY_R;
@@ -300,7 +372,7 @@ export function projectFieldRadarPoint(worldX, worldZ, cameraMode = 'behind') {
 
 /**
  * Converts a click/tap position on the Field Positioning Radar into an aim angle in [-75, +75],
- * aligned with the active camera orientation ('tv_front' flips screen-left -> Off +deg).
+ * aligned with the active camera orientation ('front' flips screen-left -> Off +deg).
  */
 export function computeRadarAimDeg(clientX, clientY, rect, cameraMode = 'behind') {
   if (!rect || rect.width <= 0 || rect.height <= 0) return 0;
@@ -311,7 +383,7 @@ export function computeRadarAimDeg(clientX, clientY, rect, cameraMode = 'behind'
   const dy = clientY - originY;
   const forward = dy < 0 ? -dy : Math.max(8, Math.abs(dx) * 0.25);
   const rawDeg = (Math.atan2(dx, forward) * 180) / Math.PI;
-  const orientedDeg = cameraMode === 'tv_front' ? -rawDeg : rawDeg;
+  const orientedDeg = normalizeCricketCameraMode(cameraMode) === 'front' ? -rawDeg : rawDeg;
   const rounded = Math.round(Math.max(-75, Math.min(75, orientedDeg)));
   return rounded === 0 ? 0 : rounded;
 }
@@ -426,7 +498,7 @@ export function buildCricketShareMoment(
 
 /**
  * Projects stadium world coordinates (meters, +x = off, +z = batter) onto 2D broadcast canvas,
- * mirroring horizontal X in 'tv_front' so Off aligns to screen-left and Leg to screen-right.
+ * mirroring horizontal X in 'front' so Off aligns to screen-left and Leg to screen-right.
  */
 export function projectCricket2D(
   worldX,
@@ -439,7 +511,7 @@ export function projectCricket2D(
   const cy = height / 2;
   const rx = width * 0.44;
   const ry = height * 0.44;
-  const xSign = cameraMode === 'tv_front' ? -1 : 1;
+  const xSign = normalizeCricketCameraMode(cameraMode) === 'front' ? -1 : 1;
   const nx = ((Number(worldX) || 0) * xSign) / BOUNDARY_RADIUS_M;
   const nz = (Number(worldZ) || 0) / BOUNDARY_RADIUS_M;
   return {
@@ -483,7 +555,7 @@ export function draw2DCricketBroadcast(
   const cy = h / 2;
   const rx = w * 0.44;
   const ry = h * 0.44;
-  const xSign = cameraMode === 'tv_front' ? -1 : 1;
+  const xSign = normalizeCricketCameraMode(cameraMode) === 'front' ? -1 : 1;
 
   // Stadium apron / surrounding stands backdrop
   ctx.fillStyle = isDark ? '#111827' : '#E7E2D6';
@@ -711,7 +783,7 @@ export function draw2DCricketBroadcast(
   }
 
   // Batter aim direction indicator + willow bat swing arc at contact crease
-  const batOrigin = projectCricket2D(0, BAT_CONTACT_Z, w, h, cameraMode);
+  const batOrigin = projectCricket2D((sim.bat?.creaseOffsetX || 0) * 5, BAT_CONTACT_Z, w, h, cameraMode);
   const aimRad = (((sim.aimDirectionDeg || 0) * xSign) * Math.PI) / 180;
   const aimLen = sim.shotLoft ? 42 : 30;
   ctx.strokeStyle = sim.shotLoft
@@ -947,8 +1019,8 @@ function CricketFieldRadar({ simState, isDark, cameraMode = 'behind', onAimSelec
   const pitchTopY = RADAR_CENTER + ((BOWLER_STUMPS_Z - 0.8) / BOUNDARY_RADIUS_M) * RADAR_BOUNDARY_R;
   const pitchBotY = RADAR_CENTER + ((BATTER_STUMPS_Z + 0.8) / BOUNDARY_RADIUS_M) * RADAR_BOUNDARY_R;
 
-  const isTvFront = cameraMode === 'tv_front';
-  const xSign = isTvFront ? -1 : 1;
+  const isFrontCam = normalizeCricketCameraMode(cameraMode) === 'front';
+  const xSign = isFrontCam ? -1 : 1;
   const aimDeg = Number(simState.aimDirectionDeg) || 0;
   const screenAimRad = ((aimDeg * xSign) * Math.PI) / 180;
   const aimLen = simState.shotLoft ? 48 : 38;
@@ -1220,7 +1292,7 @@ function CricketFieldRadar({ simState, isDark, cameraMode = 'behind', onAimSelec
         fontSize="7.5"
         fill="rgba(255, 255, 255, 0.85)"
       >
-        {isTvFront ? 'O' : 'L'}
+        {isFrontCam ? 'O' : 'L'}
       </text>
       <text
         data-testid="cricket-radar-right-label"
@@ -1230,10 +1302,112 @@ function CricketFieldRadar({ simState, isDark, cameraMode = 'behind', onAimSelec
         fontSize="7.5"
         fill="rgba(255, 255, 255, 0.85)"
       >
-        {isTvFront ? 'L' : 'O'}
+        {isFrontCam ? 'L' : 'O'}
       </text>
     </svg>
   );
+}
+
+/**
+ * Formats a resolved engine ballBanner into display props for the Center-Screen Outcome Card.
+ */
+export function formatBallOutcomeCard(ballBanner) {
+  if (!ballBanner || typeof ballBanner !== 'object') return null;
+  const kind = ballBanner.kind || 'dot';
+  const runs = Math.max(0, Math.round(Number(ballBanner.runs) || 0));
+  const cleanText = (val) => String(val || '').replace(/!+/g, '').trim();
+
+  if (kind === 'six') {
+    const details = [];
+    if (ballBanner.shotName) details.push(cleanText(ballBanner.shotName));
+    if (ballBanner.distanceM > 0) details.push(`${Math.round(ballBanner.distanceM)}m`);
+    if (ballBanner.timingGrade === 'perfect') details.push('Perfect');
+    else if (ballBanner.timingGrade === 'good') details.push('Good');
+    return {
+      kind: 'six',
+      badge: '6',
+      title: 'SIX',
+      subline: cleanText(ballBanner.subline) || details.join(' · ') || 'Maximum',
+      cardClass:
+        'border-amber-300/90 bg-amber-500/95 text-slate-950 ring-4 ring-amber-300/40 px-6 py-3.5 min-w-[180px] max-w-[290px]',
+      badgeClass: 'font-mono text-4xl sm:text-5xl font-semibold leading-none tabular-nums text-slate-950',
+      titleClass: 'font-display text-base sm:text-lg font-semibold leading-tight text-slate-950',
+      sublineClass: 'font-mono text-[11px] sm:text-xs font-medium tabular-nums text-slate-900/90',
+    };
+  }
+
+  if (kind === 'four') {
+    const details = [];
+    if (ballBanner.shotName) details.push(cleanText(ballBanner.shotName));
+    if (ballBanner.distanceM > 0) details.push(`${Math.round(ballBanner.distanceM)}m`);
+    return {
+      kind: 'four',
+      badge: '4',
+      title: 'FOUR',
+      subline: cleanText(ballBanner.subline) || details.join(' · ') || 'Boundary',
+      cardClass:
+        'border-emerald-300/90 bg-emerald-600/95 text-white ring-2 ring-amber-300/45 px-5 py-3 min-w-[168px] max-w-[280px]',
+      badgeClass: 'font-mono text-4xl sm:text-5xl font-semibold leading-none tabular-nums text-amber-200',
+      titleClass: 'font-display text-base sm:text-lg font-semibold leading-tight text-white',
+      sublineClass: 'font-mono text-[11px] sm:text-xs font-medium tabular-nums text-emerald-50/90',
+    };
+  }
+
+  if (kind === 'wicket') {
+    const dismissalSubline =
+      cleanText(ballBanner.subline) ||
+      (ballBanner.dismissalType === 'bowled'
+        ? 'Bowled · Timber'
+        : ballBanner.dismissalType === 'lbw'
+          ? 'LBW · Trapped in front'
+          : 'Caught');
+    return {
+      kind: 'wicket',
+      badge: 'OUT',
+      title: cleanText(ballBanner.headline) || 'Wicket',
+      subline: dismissalSubline,
+      cardClass:
+        'border-rose-300/85 bg-rose-600/95 text-white ring-2 ring-rose-300/40 px-5 py-3 min-w-[168px] max-w-[280px]',
+      badgeClass: 'font-display text-3xl sm:text-4xl font-semibold leading-none text-white',
+      titleClass: 'font-display text-xs sm:text-sm font-medium leading-tight text-rose-100',
+      sublineClass: 'font-mono text-[11px] sm:text-xs font-medium tabular-nums text-rose-50/95',
+    };
+  }
+
+  if (kind === 'runs' && runs > 0) {
+    const details = [];
+    if (ballBanner.shotName) details.push(cleanText(ballBanner.shotName));
+    if (ballBanner.distanceM > 0) details.push(`${Math.round(ballBanner.distanceM)}m`);
+    return {
+      kind: 'runs',
+      badge: `+${runs}`,
+      title: runs === 1 ? '1 Run' : `${runs} Runs`,
+      subline: cleanText(ballBanner.subline) || details.join(' · ') || 'Quick running',
+      cardClass:
+        'border-sky-400/80 bg-paper-card/95 dark:bg-graphite-card/95 text-paper-ink dark:text-graphite-ink ring-1 ring-sky-400/35 px-4 py-2.5 min-w-[148px] max-w-[250px]',
+      badgeClass:
+        'font-mono text-2xl sm:text-3xl font-semibold leading-none tabular-nums text-[#15803D] dark:text-[#52B788]',
+      titleClass: 'font-display text-xs sm:text-sm font-medium leading-tight text-paper-ink dark:text-graphite-ink',
+      sublineClass: 'font-mono text-[11px] font-medium tabular-nums text-paper-muted dark:text-graphite-muted',
+    };
+  }
+
+  const dotSubline =
+    cleanText(ballBanner.subline) ||
+    (ballBanner.missReason === 'out_of_reach'
+      ? 'Out of reach'
+      : cleanText(ballBanner.headline) || 'Dot ball');
+  return {
+    kind: 'dot',
+    badge: '•',
+    title: 'Dot ball',
+    subline: dotSubline,
+    cardClass:
+      'border-paper-border/90 dark:border-graphite-border/90 bg-paper-card/90 dark:bg-graphite-card/90 text-paper-muted dark:text-graphite-muted px-4 py-2 min-w-[140px] max-w-[240px]',
+    badgeClass: 'font-mono text-2xl font-semibold leading-none text-paper-muted dark:text-graphite-muted',
+    titleClass: 'font-display text-xs font-medium leading-tight text-paper-ink dark:text-graphite-ink',
+    sublineClass: 'font-mono text-[11px] font-medium text-paper-muted dark:text-graphite-muted',
+  };
 }
 
 export function GameWorldCricketLeaguePage({
@@ -1271,7 +1445,10 @@ export function GameWorldCricketLeaguePage({
   const [hasStarted, setHasStarted] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
-  const [bestScore, setBestScore] = useState(() => readInitialBestScore());
+  const [bestScoresByMode, setBestScoresByMode] = useState(() => readAllInitialBestScores());
+  const [leaderboardMode, setLeaderboardMode] = useState(
+    () => getCricketModeLeaderboard(initialState?.mode || initialMode).mode
+  );
   const [isNewBest, setIsNewBest] = useState(false);
   const [burstTick, setBurstTick] = useState(0);
   const [burstVariant, setBurstVariant] = useState('win');
@@ -1279,9 +1456,7 @@ export function GameWorldCricketLeaguePage({
   const [swipeFeedback, setSwipeFeedback] = useState(null);
   const [swipeTrail, setSwipeTrail] = useState(null);
   const [radarOpen, setRadarOpen] = useState(true);
-  const [cameraMode, setCameraMode] = useState(() =>
-    initialCameraMode === 'tv_front' ? 'tv_front' : 'behind'
-  );
+  const [cameraMode, setCameraMode] = useState(() => normalizeCricketCameraMode(initialCameraMode));
 
   const webglHostRef = useRef(null);
   const canvas2DRef = useRef(null);
@@ -1300,8 +1475,8 @@ export function GameWorldCricketLeaguePage({
   isDarkRef.current = isDark;
   const cameraModeRef = useRef(cameraMode);
   cameraModeRef.current = cameraMode;
-  const bestScoreRef = useRef(bestScore);
-  bestScoreRef.current = bestScore;
+  const bestScoresByModeRef = useRef(bestScoresByMode);
+  bestScoresByModeRef.current = bestScoresByMode;
 
   const startedAtRef = useRef(Date.now());
   const runRecordedKeyRef = useRef('');
@@ -1421,21 +1596,25 @@ export function GameWorldCricketLeaguePage({
     if (runRecordedKeyRef.current === key) return;
     runRecordedKeyRef.current = key;
 
+    const lbCfg = getCricketModeLeaderboard(endedState.mode);
+    const modeKey = lbCfg.mode;
+    const prevModeBest = bestScoresByModeRef.current[modeKey] || 0;
     const finalScore = Math.max(0, Math.round(Number(endedState.score) || 0));
     const durationSec = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
-    const beatLocal = finalScore > 0 && finalScore > bestScoreRef.current;
+    const beatLocal = finalScore > 0 && finalScore > prevModeBest;
 
     if (beatLocal) {
-      bestScoreRef.current = finalScore;
-      setBestScore(finalScore);
-      persistBestScore(finalScore);
+      const nextMap = { ...bestScoresByModeRef.current, [modeKey]: finalScore };
+      bestScoresByModeRef.current = nextMap;
+      setBestScoresByMode(nextMap);
+      persistBestScoreForMode(modeKey, finalScore);
     }
 
     const isStageWin = outcomeKind === 'stage_won';
     const xpEarned = isStageWin ? 25 : finalScore > 0 ? 15 : 5;
 
     const rec = recordGameResult({
-      gameId: 'world-cricket-league',
+      gameId: lbCfg.gameId,
       score: finalScore,
       label: `${finalScore} runs`,
       xpEarned,
@@ -1443,10 +1622,11 @@ export function GameWorldCricketLeaguePage({
 
     const wonNewBest = Boolean(rec?.isNewBest || beatLocal);
     if (wonNewBest) {
-      const nextBest = Math.max(bestScoreRef.current, finalScore);
-      bestScoreRef.current = nextBest;
-      setBestScore(nextBest);
-      persistBestScore(nextBest);
+      const nextBest = Math.max(bestScoresByModeRef.current[modeKey] || 0, finalScore);
+      const nextMap = { ...bestScoresByModeRef.current, [modeKey]: nextBest };
+      bestScoresByModeRef.current = nextMap;
+      setBestScoresByMode(nextMap);
+      persistBestScoreForMode(modeKey, nextBest);
       setIsNewBest(true);
     }
 
@@ -1634,6 +1814,7 @@ export function GameWorldCricketLeaguePage({
       setHasStarted(true);
       setIsPaused(false);
       setSetupOpen(false);
+      setLeaderboardMode(getCricketModeLeaderboard(nextMode).mode);
       resetMatch({
         mode: nextMode,
         teamId: simRef.current.playerTeam?.id || 'ind',
@@ -1674,7 +1855,30 @@ export function GameWorldCricketLeaguePage({
 
   const handleToggleCamera = useCallback(() => {
     playClickSound();
-    setCameraMode((prev) => (prev === 'tv_front' ? 'behind' : 'tv_front'));
+    setCameraMode((prev) => (prev === 'front' ? 'behind' : 'front'));
+  }, []);
+
+  const handleStepCrease = useCallback((screenSide) => {
+    if (!isFullscreenRef.current || isPausedRef.current || setupOpenRef.current) return;
+    const curr = simRef.current;
+    if (curr.status !== 'playing') return;
+    const deltaX = getScreenCreaseStepDelta(screenSide, cameraModeRef.current);
+    const next = moveBatterPosition(curr, deltaX);
+    if (next === curr) return;
+    simRef.current = next;
+    setSimState(next);
+    sceneRef.current?.syncState?.(next);
+  }, []);
+
+  const handleResetCrease = useCallback(() => {
+    if (!isFullscreenRef.current || isPausedRef.current || setupOpenRef.current) return;
+    const curr = simRef.current;
+    if (curr.status !== 'playing') return;
+    const next = setBatterPosition(curr, 0);
+    if (next === curr) return;
+    simRef.current = next;
+    setSimState(next);
+    sceneRef.current?.syncState?.(next);
   }, []);
 
   const handleRadarAimSelect = useCallback((directionDeg) => {
@@ -1781,11 +1985,13 @@ export function GameWorldCricketLeaguePage({
               });
             } else if (ev.type === 'bat_miss') {
               const missHeadline =
-                typeof ev.timingDeltaMs === 'number'
-                  ? ev.timingDeltaMs < 0
-                    ? 'Early swing · Missed'
-                    : 'Late swing · Missed'
-                  : 'Play and Miss';
+                ev.missReason === 'out_of_reach'
+                  ? 'Out of reach · Missed'
+                  : typeof ev.timingDeltaMs === 'number'
+                    ? ev.timingDeltaMs < 0
+                      ? 'Early swing · Missed'
+                      : 'Late swing · Missed'
+                    : 'Play and Miss';
               setShotCallout({ tone: 'dot', headline: missHeadline });
             } else if (ev.type === 'bouncer_duck') {
               setShotCallout({ tone: 'dot', headline: 'Ducked Bouncer' });
@@ -1822,10 +2028,12 @@ export function GameWorldCricketLeaguePage({
           setShotCallout(null);
         }
 
-        if (nextState.score > bestScoreRef.current) {
-          bestScoreRef.current = nextState.score;
-          setBestScore(nextState.score);
-          persistBestScore(nextState.score);
+        const activeModeKey = getCricketModeLeaderboard(nextState.mode).mode;
+        if (nextState.score > (bestScoresByModeRef.current[activeModeKey] || 0)) {
+          const nextMap = { ...bestScoresByModeRef.current, [activeModeKey]: nextState.score };
+          bestScoresByModeRef.current = nextMap;
+          setBestScoresByMode(nextMap);
+          persistBestScoreForMode(activeModeKey, nextState.score);
         }
 
         if (nextState.status === 'stage_won') {
@@ -1909,6 +2117,12 @@ export function GameWorldCricketLeaguePage({
             handleToggleLoft(true);
           }
         }
+      } else if (e.key === 'q' || e.key === 'Q') {
+        e.preventDefault();
+        handleStepCrease('left');
+      } else if (e.key === 'e' || e.key === 'E') {
+        e.preventDefault();
+        handleStepCrease('right');
       } else if (e.key === 'r' || e.key === 'R') {
         e.preventDefault();
         handleRestartMatch();
@@ -1938,7 +2152,14 @@ export function GameWorldCricketLeaguePage({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [applyShotSwing, clearSwipeState, handleRestartMatch, handleSkipBallResult, handleToggleLoft]);
+  }, [
+    applyShotSwing,
+    clearSwipeState,
+    handleRestartMatch,
+    handleSkipBallResult,
+    handleStepCrease,
+    handleToggleLoft,
+  ]);
 
   // Direct canvas directional swipe (mobile touch & desktop mouse drag)
   const handleStagePointerDown = (e) => {
@@ -2135,11 +2356,37 @@ export function GameWorldCricketLeaguePage({
       }),
     [simState, isFinalLeagueStage, isNewBest]
   );
-  const isTvFront = cameraMode === 'tv_front';
-  const leftPad = isTvFront
+  const isFrontCam = cameraMode === 'front';
+  const activeModeKey = getCricketModeLeaderboard(simState.mode).mode;
+  const bestScore = bestScoresByMode[activeModeKey] || 0;
+  const activeLeaderboardCfg = getCricketModeLeaderboard(leaderboardMode);
+  const creaseOffsetX = Number(simState.bat?.creaseOffsetX) || 0;
+  const creaseSpan = Math.max(0.01, BATTER_CREASE_MAX_X - BATTER_CREASE_MIN_X);
+  const screenCreaseX = isFrontCam ? -creaseOffsetX : creaseOffsetX;
+  const creaseMarkerPct = Math.max(
+    6,
+    Math.min(94, ((screenCreaseX - BATTER_CREASE_MIN_X) / creaseSpan) * 100)
+  );
+  const creaseGuardLabel = formatCreaseGuardLabel(creaseOffsetX);
+  const activeBallBanner =
+    isFullscreen &&
+    !isMatchEnded &&
+    !setupOpen &&
+    simState.ballBanner &&
+    (simState.phase === 'ball_result' ||
+      simState.phase === 'bowled' ||
+      simState.phase === 'lbw' ||
+      simState.phase === 'wicket_caught')
+      ? simState.ballBanner
+      : null;
+  const centerOutcomeCard = useMemo(
+    () => (activeBallBanner ? formatBallOutcomeCard(activeBallBanner) : null),
+    [activeBallBanner]
+  );
+  const leftPad = isFrontCam
     ? { testId: 'cricket-btn-off', label: 'Off', ariaLabel: 'Swing off side', deg: 48 }
     : { testId: 'cricket-btn-leg', label: 'Leg', ariaLabel: 'Swing leg side', deg: -48 };
-  const rightPad = isTvFront
+  const rightPad = isFrontCam
     ? { testId: 'cricket-btn-leg', label: 'Leg', ariaLabel: 'Swing leg side', deg: -48 }
     : { testId: 'cricket-btn-off', label: 'Off', ariaLabel: 'Swing off side', deg: 48 };
 
@@ -2187,61 +2434,6 @@ export function GameWorldCricketLeaguePage({
             </div>
           </div>
 
-          {/* 4-Tile Scoreboard Summary Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
-              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                Runs
-              </div>
-              <div
-                data-testid="cricket-runs-hud"
-                className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink"
-              >
-                {simState.runs}/{simState.wickets}
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
-              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                Overs
-              </div>
-              <div
-                data-testid="cricket-overs-hud"
-                className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink"
-              >
-                {simState.maxBalls
-                  ? `${simState.oversText} / ${simState.maxBalls / 6}.0`
-                  : simState.oversText}
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
-              <div className="flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                <Gauge className="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span>Strike Rate</span>
-              </div>
-              <div
-                data-testid="cricket-sr-hud"
-                className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink"
-              >
-                {simState.strikeRate.toFixed(1)}
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
-              <div className="flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                <Flame className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-                <span>4s / 6s</span>
-              </div>
-              <div
-                data-testid="cricket-boundaries-hud"
-                className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink"
-              >
-                {simState.fours} / {simState.sixes}
-              </div>
-            </div>
-          </div>
-
           {/* Fullscreen-Only Cricket Arena */}
           <GamePlayArena
             active={isFullscreen}
@@ -2274,7 +2466,7 @@ export function GameWorldCricketLeaguePage({
             onExit={handleExitFullscreen}
             stageClassName={isFullscreen ? 'w-full h-full' : ''}
             controls={
-              <div className="flex flex-col items-center gap-1.5 w-full">
+              <div className="flex flex-col items-center gap-1 sm:gap-1.5 w-full">
                 {/* Authentic TV-Broadcast Bottom Scorecard (2-row compact ticker on < md, single sleek bar on md+) */}
                 {isFullscreen && (
                   <div
@@ -2403,21 +2595,21 @@ export function GameWorldCricketLeaguePage({
                           type="button"
                           data-testid="cricket-camera-toggle"
                           data-camera={cameraMode}
-                          aria-pressed={isTvFront}
+                          aria-pressed={isFrontCam}
                           aria-label={
-                            isTvFront
-                              ? 'TV front broadcast camera active, switch to behind stumps camera'
-                              : 'Behind stumps camera active, switch to TV front broadcast camera'
+                            isFrontCam
+                              ? 'Front camera active, switch to behind stumps camera'
+                              : 'Behind stumps camera active, switch to front camera'
                           }
                           onClick={handleToggleCamera}
                           className={`inline-flex h-6 items-center gap-1 rounded-full border px-1.5 md:px-2 text-[10px] font-medium transition-colors whitespace-nowrap ${
-                            isTvFront
+                            isFrontCam
                               ? 'border-[#15803D]/45 bg-[#15803D]/15 text-[#15803D] dark:border-[#52B788]/45 dark:bg-[#52B788]/15 dark:text-[#52B788]'
                               : 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 text-paper-muted dark:text-graphite-muted'
                           }`}
                         >
                           <Video className="h-3 w-3 shrink-0" aria-hidden="true" />
-                          <span>{isTvFront ? 'TV Cam' : 'Behind'}</span>
+                          <span>{isFrontCam ? 'Front' : 'Behind'}</span>
                         </button>
                         <button
                           type="button"
@@ -2438,6 +2630,71 @@ export function GameWorldCricketLeaguePage({
                         </button>
                       </div>
                     </div>
+                  </div>
+                )}
+
+                {/* Compact Batsman Crease Position Shifter (Mobile + Desktop) */}
+                {isFullscreen && (
+                  <div
+                    data-testid="cricket-crease-controls"
+                    role="group"
+                    aria-label="Batsman crease position controls"
+                    className="pointer-events-auto mx-auto flex w-full max-w-[460px] items-center justify-between gap-2 rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/85 dark:bg-graphite-card/85 backdrop-blur-md px-1.5 py-1 shadow-sm"
+                  >
+                    <button
+                      type="button"
+                      data-testid="cricket-step-left"
+                      aria-label="Step left across crease"
+                      onClick={() => handleStepCrease('left')}
+                      className="inline-flex h-7 min-w-[40px] shrink-0 items-center justify-center gap-0.5 rounded-lg border border-paper-border/85 dark:border-graphite-border/85 bg-paper-surface/90 dark:bg-graphite-surface/90 px-2 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 active:scale-95 transition-transform"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="hidden sm:inline font-mono text-[10px] text-paper-muted dark:text-graphite-muted">
+                        Q
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid="cricket-crease-guard"
+                      data-crease-x={creaseOffsetX.toFixed(2)}
+                      aria-label={`Batsman guard ${creaseGuardLabel}, tap to reset to middle stump`}
+                      onClick={handleResetCrease}
+                      className="flex flex-1 min-w-0 flex-col items-center gap-0.5 px-1 py-0.5 rounded-lg hover:bg-paper-surface/60 dark:hover:bg-graphite-surface/60 transition-colors"
+                    >
+                      <div className="flex w-full items-center justify-between font-mono text-[10px] font-medium leading-none text-paper-muted dark:text-graphite-muted">
+                        <span>{isFrontCam ? 'Off' : 'Leg'}</span>
+                        <span className="text-paper-ink dark:text-graphite-ink tabular-nums">
+                          {creaseGuardLabel}
+                        </span>
+                        <span>{isFrontCam ? 'Leg' : 'Off'}</span>
+                      </div>
+                      <div className="relative h-1.5 w-full rounded-full bg-paper-surface dark:bg-graphite-surface border border-paper-border/75 dark:border-graphite-border/75">
+                        <span
+                          className="absolute top-1/2 left-1/2 h-2 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-paper-muted/45 dark:bg-graphite-muted/45"
+                          aria-hidden="true"
+                        />
+                        <span
+                          data-testid="cricket-crease-marker"
+                          className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#15803D] dark:bg-[#52B788] ring-2 ring-paper-card dark:ring-graphite-card transition-all duration-150"
+                          style={{ left: `${creaseMarkerPct.toFixed(1)}%` }}
+                          aria-hidden="true"
+                        />
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid="cricket-step-right"
+                      aria-label="Step right across crease"
+                      onClick={() => handleStepCrease('right')}
+                      className="inline-flex h-7 min-w-[40px] shrink-0 items-center justify-center gap-0.5 rounded-lg border border-paper-border/85 dark:border-graphite-border/85 bg-paper-surface/90 dark:bg-graphite-surface/90 px-2 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 active:scale-95 transition-transform"
+                    >
+                      <span className="hidden sm:inline font-mono text-[10px] text-paper-muted dark:text-graphite-muted">
+                        E
+                      </span>
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    </button>
                   </div>
                 )}
 
@@ -2515,7 +2772,7 @@ export function GameWorldCricketLeaguePage({
 
                 {isFullscreen && (
                   <p className="hidden md:block text-[11px] text-paper-muted dark:text-graphite-muted text-center">
-                    Swipe canvas or press <kbd className="font-mono">A</kbd>/<kbd className="font-mono">W</kbd>/<kbd className="font-mono">D</kbd>, Arrows, or <kbd className="font-mono">Enter</kbd> to swing · <kbd className="font-mono">Space</kbd> or hold <kbd className="font-mono">Shift</kbd> for Loft
+                    Swipe canvas or press <kbd className="font-mono">A</kbd>/<kbd className="font-mono">W</kbd>/<kbd className="font-mono">D</kbd>, Arrows, or <kbd className="font-mono">Enter</kbd> to swing · <kbd className="font-mono">Q</kbd>/<kbd className="font-mono">E</kbd> step crease · <kbd className="font-mono">Space</kbd> or <kbd className="font-mono">Shift</kbd> for Loft
                   </p>
                 )}
               </div>
@@ -2529,6 +2786,7 @@ export function GameWorldCricketLeaguePage({
               data-team={simState.playerTeam.id}
               data-loft={simState.shotLoft ? 'true' : 'false'}
               data-aim={simState.aimDirectionDeg}
+              data-crease-x={creaseOffsetX.toFixed(2)}
               data-camera={cameraMode}
               data-renderer={webglSupported ? 'webgl' : 'canvas2d'}
               onPointerDown={handleStagePointerDown}
@@ -2605,8 +2863,46 @@ export function GameWorldCricketLeaguePage({
                 </svg>
               )}
 
-              {/* Dead-Center Transient Shot Callout Banner in Open Upper Sky */}
-              {isFullscreen && (shotCallout || canSkipBallResult) && !isMatchEnded && !setupOpen && (
+              {/* Bold Animated Center-Screen Per-Ball Run / Wicket Outcome Overlay */}
+              {centerOutcomeCard && (
+                <div
+                  data-testid="cricket-center-outcome-wrap"
+                  className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 p-4"
+                >
+                  <div
+                    key={`${centerOutcomeCard.kind}-${centerOutcomeCard.badge}-${simState.ballsBowled}-${simState.runs}`}
+                    data-testid="cricket-center-outcome"
+                    data-kind={centerOutcomeCard.kind}
+                    data-token={activeBallBanner.token}
+                    role="status"
+                    aria-live="polite"
+                    className={`sb-tile-pop relative flex flex-col items-center justify-center gap-1 rounded-2xl border text-center backdrop-blur-md shadow-xl ${centerOutcomeCard.cardClass}`}
+                  >
+                    <div className="flex items-baseline justify-center gap-2">
+                      <span className={centerOutcomeCard.badgeClass}>{centerOutcomeCard.badge}</span>
+                      {centerOutcomeCard.kind !== 'wicket' && centerOutcomeCard.kind !== 'dot' && (
+                        <span className={centerOutcomeCard.titleClass}>
+                          {centerOutcomeCard.title}
+                        </span>
+                      )}
+                    </div>
+                    <div className={centerOutcomeCard.sublineClass}>
+                      {centerOutcomeCard.subline}
+                    </div>
+                  </div>
+                  {canSkipBallResult && (
+                    <span
+                      data-testid="cricket-skip-hint"
+                      className="rounded-full border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/85 dark:bg-graphite-card/85 px-2.5 py-0.5 text-[10px] font-medium text-paper-muted dark:text-graphite-muted shadow-sm backdrop-blur-md"
+                    >
+                      Tap to continue
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* Dead-Center Transient Shot Callout Banner in Open Upper Sky (while ball is in flight) */}
+              {isFullscreen && !centerOutcomeCard && (shotCallout || canSkipBallResult) && !isMatchEnded && !setupOpen && (
                 <div
                   data-testid="cricket-shot-callout-wrap"
                   className="pointer-events-none absolute inset-x-0 top-14 md:top-4 z-20 flex flex-col items-center justify-center gap-1 px-3"
@@ -2640,7 +2936,7 @@ export function GameWorldCricketLeaguePage({
                   onPointerDown={(e) => e.stopPropagation()}
                   onPointerMove={(e) => e.stopPropagation()}
                   onPointerUp={(e) => e.stopPropagation()}
-                  className="pointer-events-auto absolute bottom-[158px] right-2.5 md:bottom-3 md:right-3 z-20 flex flex-col items-center gap-0.5 rounded-2xl border border-paper-border/85 dark:border-graphite-border/85 bg-paper-card/90 dark:bg-graphite-card/90 backdrop-blur-md p-1.5 shadow-md select-none"
+                  className="pointer-events-auto absolute bottom-[196px] right-2.5 md:bottom-3 md:right-3 z-20 flex flex-col items-center gap-0.5 rounded-2xl border border-paper-border/85 dark:border-graphite-border/85 bg-paper-card/90 dark:bg-graphite-card/90 backdrop-blur-md p-1.5 shadow-md select-none"
                 >
                   <CricketFieldRadar
                     simState={simState}
@@ -2659,7 +2955,7 @@ export function GameWorldCricketLeaguePage({
 
               {/* Active Swipe Direction Pill */}
               {isFullscreen && swipeFeedback?.active && !setupOpen && (
-                <div className="pointer-events-none absolute inset-x-0 bottom-[164px] md:bottom-4 z-10 flex justify-center px-3">
+                <div className="pointer-events-none absolute inset-x-0 bottom-[202px] md:bottom-4 z-10 flex justify-center px-3">
                   <div
                     data-testid="cricket-swipe-indicator"
                     className="rounded-full border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/85 dark:bg-graphite-card/85 backdrop-blur-md px-3 py-1 font-mono text-[11px] font-medium tabular-nums text-paper-ink dark:text-graphite-ink shadow-sm"
@@ -3028,29 +3324,66 @@ export function GameWorldCricketLeaguePage({
           </GamePlayArena>
         </section>
 
-        <GameLeaderboard
-          gameId="world-cricket-league"
-          gameName="World Cricket League"
-          auth={auth}
-          localBest={bestScore}
-        />
+        <div className="space-y-2.5">
+          <div
+            data-testid="cricket-leaderboard-tabs"
+            role="tablist"
+            aria-label="Cricket leaderboard modes"
+            className="grid grid-cols-3 gap-1.5 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-1.5 shadow-sm"
+          >
+            {CRICKET_LEADERBOARD_TAB_LIST.map((tab) => {
+              const active = leaderboardMode === tab.mode;
+              return (
+                <button
+                  key={tab.mode}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  data-testid={`cricket-lb-tab-${tab.mode}`}
+                  onClick={() => {
+                    playClickSound();
+                    setLeaderboardMode(tab.mode);
+                  }}
+                  className={`min-h-[38px] rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                    active
+                      ? 'bg-[#15803D] text-white dark:bg-[#52B788] dark:text-[#0F1411] shadow-sm'
+                      : 'text-paper-muted dark:text-graphite-muted hover:text-paper-ink dark:hover:text-graphite-ink'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <GameLeaderboard
+            gameId={activeLeaderboardCfg.gameId}
+            gameName={activeLeaderboardCfg.gameName}
+            auth={auth}
+            localBest={bestScoresByMode[activeLeaderboardCfg.mode] || 0}
+          />
+        </div>
 
         <HowToPlayCard
           storageKey="world-cricket-league"
           defaultOpen={true}
-          goal="Read each delivery off the pitch, time your swing as the ball reaches the popping crease, and pierce the field for boundaries across 2-Over Blitz, World League knockouts, and Endless innings."
+          goal="Read each delivery off the pitch, adjust your crease stance to get your willow over the ball, and unleash 14 authentic cricket shots across 2-Over Blitz, World League knockouts, and Endless innings — each with its own leaderboard."
           controls={[
             {
-              label: 'Swipe shot',
-              value: 'Drag left, up, or right on the stadium canvas to drive the ball into that side of the screen',
+              label: 'Crease position',
+              value: 'Tap the crease arrows or press Q / E to step across the crease and reach wide deliveries; tap the guard bar to reset to Middle',
             },
             {
-              label: 'Quick pads',
-              value: 'Tap Off, Straight, or Leg and toggle Ground, Loft, or TV Cam in the bottom bar',
+              label: 'Swipe shot',
+              value: 'Drag left, up, or right on the stadium canvas to play 14 signature shots into that side of the screen',
+            },
+            {
+              label: 'Quick pads & camera',
+              value: 'Tap Off, Straight, or Leg and toggle Ground, Loft, or Behind / Front camera in the bottom dock',
             },
             {
               label: 'Keyboard',
-              value: 'A / W / D, Arrow keys, or Enter to swing; Space or hold Shift for Loft',
+              value: 'A / W / D, Arrow keys, or Enter to swing; Q / E to step across the crease; Space or hold Shift for Loft',
             },
             {
               label: 'Field radar',
@@ -3058,12 +3391,12 @@ export function GameWorldCricketLeaguePage({
             },
             {
               label: 'Teams and formats',
-              value: 'Open the header setup pill inside full screen to pick from 8 teams and 3 modes',
+              value: 'Open the header setup pill inside full screen to pick from 8 teams and 3 modes with separate leaderboards',
             },
           ]}
           tips={[
-            'Watch the subtle pitch bounce ring to judge yorkers, full drives, and short pull shots before swinging.',
-            'Use Ground shots to thread gaps safely, and toggle Loft on full or good lengths to clear the 68m boundary rope for six.',
+            'Step across the crease with Q / E or the crease arrows when bowlers pitch wide outside off or drift down leg — your bat has true physical reach.',
+            'Watch the pitch bounce ring to judge yorkers, full drives, and short pull shots, and toggle Loft to clear the 68m rope for six.',
           ]}
         />
       </div>

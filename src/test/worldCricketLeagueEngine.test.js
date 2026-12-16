@@ -10,6 +10,7 @@ import {
   BATTER_CREASE_Z,
   BATTER_SHUFFLE_DURATION_SEC,
   BATTER_STUMPS_Z,
+  BAT_AUTO_FOOTWORK_MAX_M,
   BAT_CONTACT_Z,
   BAT_DIRECTION_REACH_BIAS_M,
   BAT_REACH_EDGED_M,
@@ -1809,8 +1810,9 @@ describe('worldCricketLeagueEngine', () => {
     expect(BATTER_CREASE_MAX_X).toBe(0.55);
     expect(BATTER_CREASE_STEP_X).toBe(0.18);
     expect(BATTER_SHUFFLE_DURATION_SEC).toBe(0.22);
-    expect(BAT_REACH_MIDDLED_M).toBe(0.32);
-    expect(BAT_REACH_EDGED_M).toBe(0.54);
+    expect(BAT_REACH_MIDDLED_M).toBe(0.42);
+    expect(BAT_REACH_EDGED_M).toBe(0.66);
+    expect(BAT_AUTO_FOOTWORK_MAX_M).toBe(0.24);
     expect(BAT_DIRECTION_REACH_BIAS_M).toBe(0.14);
     expect(BALL_RESULT_CELEBRATION_DURATION_SEC).toBe(1.65);
     expect(BALL_RESULT_SNAPPY_DURATION_SEC).toBe(1.1);
@@ -1892,13 +1894,25 @@ describe('worldCricketLeagueEngine', () => {
     // Blocked in ball_result
     expect(setBatterPosition({ ...start, phase: 'ball_result' }, 0.36).bat.creaseOffsetX).toBe(0);
 
-    // 4. evaluateBatBallReach tiers & direction reach bias
-    expect(evaluateBatBallReach(0.15, 0, 0).contactQuality).toBe('middled');
-    expect(evaluateBatBallReach(0.42, 0, 0).contactQuality).toBe('edged');
-    expect(evaluateBatBallReach(0.6, 0, 0).contactQuality).toBe('out_of_reach');
+    // 4. evaluateBatBallReach tiers, reactive auto-footwork, and direction reach bias
+    const routineMiddle = evaluateBatBallReach(0.2, 0, 0);
+    expect(routineMiddle.contactQuality).toBe('middled');
+    expect(routineMiddle.autoFootworkX).toBe(0.15);
+    expect(routineMiddle.absReachM).toBe(0.05);
+
+    // Wide off-side ball at +0.72m from middle guard -> auto-footwork caps at +0.24m -> 0.48m error -> edged
+    const stretchedWide = evaluateBatBallReach(0.72, 0, 0);
+    expect(stretchedWide.autoFootworkX).toBe(BAT_AUTO_FOOTWORK_MAX_M);
+    expect(stretchedWide.contactQuality).toBe('edged');
+
+    // Extreme mismatch (stepped far onto leg -0.55m vs wide off +0.48m) -> out_of_reach (0.79m > 0.66m)
+    const bigMismatch = evaluateBatBallReach(0.48, -0.55, 0);
+    expect(bigMismatch.contactQuality).toBe('out_of_reach');
+    expect(bigMismatch.absReachM).toBeGreaterThan(BAT_REACH_EDGED_M);
     expect(evaluateBatBallReach(Number.NaN, 0, 0).contactQuality).toBe('middled');
-    // Aiming +75 deg adds +0.14m reach bias -> ball at +0.44m is 0.30m from center -> middled!
-    const aimedReach = evaluateBatBallReach(0.44, 0, 75);
+
+    // Aiming +75 deg adds +0.14m reach bias -> ball at +0.72m with auto-footwork +0.24m is 0.34m from center -> middled!
+    const aimedReach = evaluateBatBallReach(0.72, 0, 75);
     expect(aimedReach.directionReachBias).toBe(0.14);
     expect(aimedReach.contactQuality).toBe('middled');
 
@@ -1914,8 +1928,9 @@ describe('worldCricketLeagueEngine', () => {
       ball: { ...inFlight.ball, x: ballX, y: 0.6, z: BAT_CONTACT_Z, vx: 0, vy: 0, vz: 14 },
     });
 
-    // 5a. Out of reach -> emits bat_miss (missReason: 'out_of_reach'), continues to keeper -> dot_ball + ballBanner
-    const wideOutOfReachSwing = triggerBatSwing(makeWideFlight(0.48), { directionDeg: -45, loft: false });
+    // 5a. Genuine big line mismatch (stepped onto leg -0.55 vs wide off +0.48) -> bat_miss ('out_of_reach') -> dot_ball + ballBanner
+    const wrongWayFlight = setBatterPosition(makeWideFlight(0.48), -0.55);
+    const wideOutOfReachSwing = triggerBatSwing(wrongWayFlight, { directionDeg: -45, loft: false });
     const missStep = stepCricketSimulation(wideOutOfReachSwing, 0.01);
     expect(missStep.state.phase).toBe('flight');
     expect(missStep.events.some((e) => e.type === 'bat_miss' && e.missReason === 'out_of_reach')).toBe(true);
@@ -1934,30 +1949,30 @@ describe('worldCricketLeagueEngine', () => {
       contactQuality: 'out_of_reach',
     });
 
-    // 5b. Stretched off-side edge (0.32..0.54m) on ground & loft + leg-side inside edge
-    const offEdgeSwing = triggerBatSwing(makeWideFlight(0.44), { directionDeg: 0, loft: false });
+    // 5b. Stretched wide off-side edge (0.42..0.66m effective reach) on ground & loft + leg-side inside edge
+    const offEdgeSwing = triggerBatSwing(makeWideFlight(0.72), { directionDeg: 0, loft: false });
     const offEdgeRes = stepCricketSimulation(offEdgeSwing, 0.01, () => 0.5);
     expect(offEdgeRes.state.phase).toBe('ball_in_play');
     expect(offEdgeRes.events.some((e) => e.type === 'bat_edge' && e.contactQuality === 'edged')).toBe(true);
     expect(offEdgeRes.state.bat.contactQuality).toBe('edged');
     expect(offEdgeRes.state.bat.exactShotId).toBe('edged');
-    expect(offEdgeRes.state.bat.contactPoint).toMatchObject({ x: 0.44, y: 0.6 });
+    expect(offEdgeRes.state.bat.contactPoint).toMatchObject({ x: 0.72, y: 0.6 });
 
-    const legLoftEdgeSwing = triggerBatSwing(makeWideFlight(-0.44), { directionDeg: 0, loft: true });
+    const legLoftEdgeSwing = triggerBatSwing(makeWideFlight(-0.72), { directionDeg: 0, loft: true });
     const legLoftEdgeRes = stepCricketSimulation(legLoftEdgeSwing, 0.01, () => 0.5);
     expect(legLoftEdgeRes.state.bat.contactQuality).toBe('edged');
     expect(legLoftEdgeRes.state.activeShotContext.shotDirDeg).toBeLessThan(0);
     expect(legLoftEdgeRes.state.activeShotContext.launchAngleDeg).toBeGreaterThanOrEqual(34);
 
-    // 5c. Step across the crease (creaseOffsetX = 0.36) -> SAME wide ball at x=0.44 is cleanly MIDDLED!
-    const shuffledWide = setBatterPosition(makeWideFlight(0.44), 0.36);
+    // 5c. Step across the crease (creaseOffsetX = 0.55) -> SAME stretched wide ball at x=0.72 is cleanly MIDDLED!
+    const shuffledWide = setBatterPosition(makeWideFlight(0.72), 0.55);
     const crushedSwing = triggerBatSwing(shuffledWide, { directionDeg: 28, loft: false });
     const crushedRes = stepCricketSimulation(crushedSwing, 0.01, () => 0.5);
     expect(crushedRes.events.some((e) => e.type === 'bat_sweet' && e.contactQuality === 'middled')).toBe(true);
     expect(crushedRes.state.bat.contactQuality).toBe('middled');
     expect(crushedRes.state.bat.exactShotId).toBe('cover_drive');
     expect(crushedRes.state.bat.contactPoint).toEqual({
-      x: 0.44,
+      x: 0.72,
       y: 0.6,
       z: expect.any(Number),
     });
@@ -2074,5 +2089,198 @@ describe('worldCricketLeagueEngine', () => {
       token: 'W',
       headline: 'WICKET!',
     });
+  });
+
+  it('delivers reactive auto-footwork assist, manual crease sweet-spot alignment bonus, fair wide vs out_of_reach, zero dropped flicks, and all 14 exact shots', () => {
+    // 1. Reactive auto-footwork keeps routine corridor & normal wide balls cleanly middled from middle guard (creaseOffsetX = 0)
+    for (const ballX of [-0.48, -0.2, -0.1, 0, 0.1, 0.2, 0.48]) {
+      for (const aimDeg of [-75, -30, 0, 30, 75]) {
+        const reach = evaluateBatBallReach(ballX, 0, aimDeg);
+        expect(reach.contactQuality).toBe('middled');
+        expect(Math.abs(reach.autoFootworkX)).toBeLessThanOrEqual(BAT_AUTO_FOOTWORK_MAX_M);
+        expect(reach.alignmentBonus).toBe(0);
+        // Preserves exact required fields
+        expect(reach).toMatchObject({
+          batterReachCenterX: expect.any(Number),
+          directionReachBias: expect.any(Number),
+          reachErrorM: expect.any(Number),
+          absReachM: expect.any(Number),
+          contactQuality: 'middled',
+        });
+      }
+    }
+
+    // 2. Manual crease stepping behind the ball's line gives tighter effective reach error & sweet-spot alignment bonus
+    const middleGuardOff = evaluateBatBallReach(0.44, 0, 0);
+    const alignedOff = evaluateBatBallReach(0.44, 0.36, 0);
+    expect(alignedOff.contactQuality).toBe('middled');
+    expect(alignedOff.alignmentBonus).toBeGreaterThan(0.5);
+    expect(alignedOff.absReachM).toBeLessThan(middleGuardOff.absReachM);
+
+    // Leg-side manual alignment works symmetrically; moving away or wrong way gives 0 bonus
+    const alignedLeg = evaluateBatBallReach(-0.44, -0.36, 0);
+    expect(alignedLeg.alignmentBonus).toBeGreaterThan(0.5);
+    expect(evaluateBatBallReach(0.44, -0.18, 0).alignmentBonus).toBe(0);
+    expect(evaluateBatBallReach(0.02, 0.18, 0).alignmentBonus).toBe(0);
+
+    // 3. Wide ball reach vs genuine out_of_reach (both off and leg mismatches)
+    const wideCutMiddleGuard = evaluateBatBallReach(0.74, 0, 0);
+    expect(wideCutMiddleGuard.contactQuality).toBe('edged');
+    const wideCutStepped = evaluateBatBallReach(0.74, 0.55, 25);
+    expect(wideCutStepped.contactQuality).toBe('middled');
+    expect(wideCutStepped.alignmentBonus).toBeGreaterThan(0);
+
+    const legStumpVsWideOff = evaluateBatBallReach(0.48, -0.55, 0);
+    expect(legStumpVsWideOff.contactQuality).toBe('out_of_reach');
+    const offStumpVsWideLeg = evaluateBatBallReach(-0.48, 0.55, 0);
+    expect(offStumpVsWideLeg.contactQuality).toBe('out_of_reach');
+    const extremeWideFromMiddle = evaluateBatBallReach(0.95, 0, 0);
+    expect(extremeWideFromMiddle.contactQuality).toBe('out_of_reach');
+
+    // 4. Manual crease alignment sweet-spot boost in live contact:
+    //    - Borderline 'good' timing (+78ms) gets upgraded to 'perfect' when manually stepped behind the line
+    //    - Already dead-center (+10ms) clamps smoothly and gains cleaner exit speed vs standing at middle guard
+    const start = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 901 });
+    const inFlight = advanceToFlight(start).state;
+    const makeDeliveryAt = (ballX, deltaSec) => ({
+      ...inFlight,
+      delivery: {
+        ...inFlight.delivery,
+        hasBounced: true,
+        pitchSpot: { x: ballX, z: 5.2, length: 'full', line: ballX >= 0 ? 'off' : 'leg' },
+        flightElapsedSec: inFlight.delivery.optimalContactTimeSec + deltaSec,
+      },
+      ball: { ...inFlight.ball, x: ballX, y: 0.62, z: BAT_CONTACT_Z, vx: 0, vy: 0, vz: 15 },
+    });
+
+    // +78ms is 'good' at middle guard, promoted to 'perfect' when aligned at creaseOffsetX = 0.36
+    const goodMiddleSwing = triggerBatSwing(makeDeliveryAt(0.4, 0.078), { directionDeg: 28, loft: false });
+    const goodMiddleHit = stepCricketSimulation(goodMiddleSwing, 0.01, () => 0.5);
+    expect(goodMiddleHit.state.activeShotContext.timingGrade).toBe('good');
+    expect(goodMiddleHit.state.activeShotContext.alignmentBonus).toBe(0);
+
+    const alignedBorderline = setBatterPosition(makeDeliveryAt(0.4, 0.078), 0.36);
+    const alignedBorderlineSwing = triggerBatSwing(alignedBorderline, { directionDeg: 28, loft: false });
+    const alignedBorderlineHit = stepCricketSimulation(alignedBorderlineSwing, 0.01, () => 0.5);
+    expect(alignedBorderlineHit.state.activeShotContext.timingGrade).toBe('perfect');
+    expect(alignedBorderlineHit.state.bat.timingGrade).toBe('perfect');
+    expect(alignedBorderlineHit.state.activeShotContext.alignmentBonus).toBeGreaterThan(0.7);
+    expect(alignedBorderlineHit.state.activeShotContext.exitSpeedKmh).toBeGreaterThan(
+      goodMiddleHit.state.activeShotContext.exitSpeedKmh
+    );
+
+    // +10ms (already <= assistMs) clamps effective delta to 0 and boosts exit speed over middle guard
+    const perfectMiddleHit = stepCricketSimulation(
+      triggerBatSwing(makeDeliveryAt(0.4, 0.01), { directionDeg: 28, loft: false }),
+      0.01,
+      () => 0.5
+    );
+    const perfectAlignedHit = stepCricketSimulation(
+      triggerBatSwing(setBatterPosition(makeDeliveryAt(0.4, 0.01), 0.36), { directionDeg: 28, loft: false }),
+      0.01,
+      () => 0.5
+    );
+    expect(perfectAlignedHit.state.activeShotContext.timingGrade).toBe('perfect');
+    expect(perfectAlignedHit.state.activeShotContext.exitSpeedKmh).toBeGreaterThan(
+      perfectMiddleHit.state.activeShotContext.exitSpeedKmh
+    );
+
+    // 5. Timing forgiveness:
+    //    5a. Re-flicking during an active check-swing BEFORE -240ms does NOT lock out into a hard miss!
+    let checkFlight = triggerBatSwing(inFlight, { directionDeg: 0, loft: false });
+    expect(checkFlight.bat.isCheckSwing).toBe(true);
+    const prematureReTap = triggerBatSwing(
+      {
+        ...checkFlight,
+        delivery: {
+          ...checkFlight.delivery,
+          flightElapsedSec: checkFlight.delivery.optimalContactTimeSec - 0.27,
+        },
+      },
+      { directionDeg: 24, loft: false }
+    );
+    expect(prematureReTap.bat.isCheckSwing).toBe(true);
+    expect(prematureReTap.bat.timingGrade).toBeNull();
+    expect(prematureReTap.bat.missEventPending).toBe(false);
+
+    // Once inside [-240ms, +240ms], flick interrupts check-swing cleanly and connects!
+    const validCommit = triggerBatSwing(
+      {
+        ...prematureReTap,
+        delivery: {
+          ...prematureReTap.delivery,
+          flightElapsedSec: prematureReTap.delivery.optimalContactTimeSec - 0.02,
+        },
+        ball: { ...prematureReTap.ball, x: 0.15, y: 0.6, z: BAT_CONTACT_Z - 0.1, vx: 0, vy: 0, vz: 15 },
+      },
+      { directionDeg: 28, loft: false }
+    );
+    expect(validCommit.bat.isCheckSwing).toBe(false);
+    expect(validCommit.bat.pendingContact).toBe(true);
+    const committedContact = stepCricketSimulation(validCommit, 0.01, () => 0.5);
+    expect(committedContact.state.phase).toBe('ball_in_play');
+    expect(committedContact.events.some((e) => e.type === 'bat_sweet')).toBe(true);
+
+    //    5b. Well-timed flick at optimalContactTimeSec NEVER silently drops even if ball.z lags slightly behind BAT_CONTACT_Z - 0.55
+    const laggingBallSwing = triggerBatSwing(
+      {
+        ...inFlight,
+        delivery: {
+          ...inFlight.delivery,
+          hasBounced: true,
+          flightElapsedSec: inFlight.delivery.optimalContactTimeSec,
+        },
+        ball: { ...inFlight.ball, x: 0.1, y: 0.65, z: BAT_CONTACT_Z - 0.8, vx: 0, vy: 0, vz: 10 },
+      },
+      { directionDeg: 0, loft: false }
+    );
+    const guaranteedContact = stepCricketSimulation(laggingBallSwing, 0.01, () => 0.5);
+    expect(guaranteedContact.state.phase).toBe('ball_in_play');
+    expect(guaranteedContact.events.some((e) => e.type === 'bat_sweet')).toBe(true);
+
+    //    5c. Valid late flick (+180ms Late Cut on wide off ball) connects cleanly instead of dropping
+    const lateCutState = triggerBatSwing(
+      {
+        ...inFlight,
+        delivery: {
+          ...inFlight.delivery,
+          hasBounced: true,
+          pitchSpot: { x: 0.25, z: 4.5, length: 'good', line: 'off' },
+          flightElapsedSec: inFlight.delivery.optimalContactTimeSec + 0.18,
+        },
+        ball: { ...inFlight.ball, x: 0.25, y: 0.72, z: BATTER_STUMPS_Z + 0.8, vx: 0, vy: 0, vz: 15 },
+      },
+      { directionDeg: 62, loft: false }
+    );
+    expect(lateCutState.bat.pendingContact).toBe(true);
+    const lateCutHit = stepCricketSimulation(lateCutState, 0.01, () => 0.5);
+    expect(lateCutHit.state.phase).toBe('ball_in_play');
+    expect(lateCutHit.state.activeShotContext.shotName).toBe('Late Cut');
+    expect(lateCutHit.state.activeShotContext.exactShotId).toBe('late_cut');
+
+    // 6. Verify all 14 exact shot IDs map cleanly across classifyCricketShot + getExactShotId + getShotStyle
+    const all14Shots = [
+      [{ directionDeg: 35, loft: false, pitchLength: 'full', timingGrade: 'perfect' }, 'Cover Drive', 'cover_drive', 'drive'],
+      [{ directionDeg: 0, loft: false, pitchLength: 'good', timingGrade: 'perfect' }, 'Straight Drive', 'straight_drive', 'drive'],
+      [{ directionDeg: -24, loft: false, pitchLength: 'full', timingGrade: 'good' }, 'On Drive', 'on_drive', 'drive'],
+      [{ directionDeg: -52, loft: false, pitchLength: 'full', timingGrade: 'perfect' }, 'Flick', 'flick', 'flick'],
+      [{ directionDeg: -30, loft: false, pitchLength: 'short', timingGrade: 'perfect' }, 'Pull Shot', 'pull_shot', 'pull'],
+      [{ directionDeg: -40, loft: true, pitchLength: 'short', timingGrade: 'perfect' }, 'Hook Shot', 'hook_shot', 'pull'],
+      [{ directionDeg: 35, loft: false, pitchLength: 'short', timingGrade: 'good' }, 'Square Cut', 'square_cut', 'cut'],
+      [{ directionDeg: 62, loft: false, pitchLength: 'good', timingGrade: 'late' }, 'Late Cut', 'late_cut', 'cut'],
+      [{ directionDeg: 4, loft: true, pitchLength: 'good', timingGrade: 'perfect' }, 'Lofted Straight Drive', 'lofted_straight_drive', 'loft'],
+      [{ directionDeg: 38, loft: true, pitchLength: 'full', timingGrade: 'perfect' }, 'Inside-Out Loft', 'inside_out_loft', 'loft'],
+      [{ directionDeg: -45, loft: true, pitchLength: 'good', timingGrade: 'perfect' }, 'Slog Sweep', 'slog_sweep', 'loft'],
+      [{ directionDeg: -10, loft: true, pitchLength: 'yorker', timingGrade: 'perfect' }, 'Helicopter Shot', 'helicopter_shot', 'helicopter'],
+      [{ directionDeg: 0, loft: false, pitchLength: 'good', timingGrade: 'early' }, 'Defensive Push', 'defensive_push', 'defend'],
+      [{ directionDeg: 28, loft: false, pitchLength: 'good', timingGrade: 'edge' }, 'Edged', 'edged', 'defend'],
+    ];
+    expect(all14Shots).toHaveLength(Object.keys(WCL_EXACT_SHOT_IDS).length);
+    for (const [params, expectedName, expectedId, expectedStyle] of all14Shots) {
+      const name = classifyCricketShot(params);
+      expect(name).toBe(expectedName);
+      expect(getExactShotId(name)).toBe(expectedId);
+      expect(getShotStyle(name)).toBe(expectedStyle);
+    }
   });
 });

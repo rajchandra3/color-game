@@ -39,9 +39,10 @@ export const BATTER_CREASE_MIN_X = -0.55;
 export const BATTER_CREASE_MAX_X = 0.55;
 export const BATTER_CREASE_STEP_X = 0.18;
 export const BATTER_SHUFFLE_DURATION_SEC = 0.22;
-export const BAT_REACH_MIDDLED_M = 0.32;
-export const BAT_REACH_EDGED_M = 0.54;
+export const BAT_REACH_MIDDLED_M = 0.42;
+export const BAT_REACH_EDGED_M = 0.66;
 export const BAT_DIRECTION_REACH_BIAS_M = 0.14;
+export const BAT_AUTO_FOOTWORK_MAX_M = 0.24;
 
 const FLIGHT_PLAYABILITY_SCALE = 0.5;
 const AIR_DRAG_COEFF = 0.14;
@@ -49,6 +50,7 @@ const GRASS_ROLL_DRAG = 0.36;
 const FIELDER_SPRINT_MPS = 7.2;
 const LATE_GOOD_GRACE_SEC = 0.145;
 const SWEET_SPOT_WINDOW_SEC = 0.065;
+const CONTACT_WINDOW_SEC = 0.24;
 const EARLY_CHECK_SWING_THRESHOLD_SEC = 0.3;
 const SKIP_BALL_RESULT_MIN_SEC = 0.35;
 const SKIP_THROW_FLIGHT_MIN_SEC = 0.35;
@@ -688,7 +690,21 @@ export function evaluateBatBallReach(ballX, creaseOffsetX = 0, aimDirectionDeg =
   const safeBallX = Number.isFinite(Number(ballX)) ? Number(ballX) : 0;
   const safeCreaseX = clamp(Number(creaseOffsetX) || 0, BATTER_CREASE_MIN_X, BATTER_CREASE_MAX_X);
   const directionReachBias = clamp((Number(aimDirectionDeg) || 0) / 75, -1, 1) * BAT_DIRECTION_REACH_BIAS_M;
-  const batterReachCenterX = safeCreaseX + directionReachBias;
+  const baseReachCenterX = safeCreaseX + directionReachBias;
+
+  // Manual crease stepping directly behind the ball's line earns a clean sweet-spot alignment bonus
+  const manualCreaseGap = Math.abs(safeBallX - safeCreaseX);
+  const movedTowardBall = Math.abs(safeCreaseX) >= 0.05 && manualCreaseGap < Math.abs(safeBallX);
+  const alignmentBonus = movedTowardBall && manualCreaseGap <= 0.22
+    ? round2(clamp(1 - manualCreaseGap / 0.22, 0, 1))
+    : 0;
+
+  // Natural reactive auto-footwork stride toward the ball's line (capped at BAT_AUTO_FOOTWORK_MAX_M)
+  const rawGap = safeBallX - baseReachCenterX;
+  const footworkGain = 0.75 + alignmentBonus * 0.25;
+  const autoFootworkX = clamp(rawGap * footworkGain, -BAT_AUTO_FOOTWORK_MAX_M, BAT_AUTO_FOOTWORK_MAX_M);
+
+  const batterReachCenterX = baseReachCenterX + autoFootworkX;
   const reachError = safeBallX - batterReachCenterX;
   const absReach = Math.abs(reachError);
   const contactQuality = absReach <= BAT_REACH_MIDDLED_M
@@ -700,6 +716,8 @@ export function evaluateBatBallReach(ballX, creaseOffsetX = 0, aimDirectionDeg =
   return {
     batterReachCenterX: round3(batterReachCenterX),
     directionReachBias: round3(directionReachBias),
+    autoFootworkX: round3(autoFootworkX),
+    alignmentBonus,
     reachErrorM: round3(reachError),
     absReachM: round3(absReach),
     contactQuality,
@@ -1284,7 +1302,7 @@ export function triggerBatSwing(state, { directionDeg, loft, timestamp } = {}) {
   }
 
   const deltaSec = state.delivery.flightElapsedSec - state.delivery.optimalContactTimeSec;
-  const canInterruptCheck = Boolean(state.bat.isCheckSwing) && deltaSec >= -EARLY_CHECK_SWING_THRESHOLD_SEC;
+  const canInterruptCheck = Boolean(state.bat.isCheckSwing) && deltaSec >= -CONTACT_WINDOW_SEC;
 
   if (state.bat.hasSwungThisBall && !canInterruptCheck) {
     return {
@@ -1893,7 +1911,16 @@ function stepKeeperInPlay(keeper, ball, fielding, dt) {
 }
 
 function computeShotLaunch(delivery, bat, fielders, rngCtx, customRng, reach = null) {
-  const evalObj = getTimingEvaluation(bat.timingDeltaMs);
+  const alignmentBonus = reach?.contactQuality === 'middled' ? (reach.alignmentBonus || 0) : 0;
+  let effectiveTimingDeltaMs = bat.timingDeltaMs;
+  if (alignmentBonus > 0 && Number.isFinite(Number(bat.timingDeltaMs))) {
+    const rawDeltaMs = Number(bat.timingDeltaMs);
+    const assistMs = Math.round(alignmentBonus * 20);
+    effectiveTimingDeltaMs = Math.abs(rawDeltaMs) <= assistMs
+      ? 0
+      : rawDeltaMs - Math.sign(rawDeltaMs) * assistMs;
+  }
+  const evalObj = getTimingEvaluation(effectiveTimingDeltaMs);
   const length = delivery.pitchSpot.length;
   const line = delivery.pitchSpot.line || 'middle';
   const loft = bat.swingLoft;
@@ -1962,6 +1989,11 @@ function computeShotLaunch(delivery, bat, fielders, rngCtx, customRng, reach = n
     synergy *= evalObj.grade === 'perfect' ? 0.94 : 0.88;
   }
 
+  // Manual crease alignment behind the ball's line adds up to +6% clean sweet-spot power
+  if (alignmentBonus > 0 && (evalObj.grade === 'perfect' || evalObj.grade === 'good')) {
+    synergy *= 1 + alignmentBonus * 0.06;
+  }
+
   const paceTransfer = clamp((delivery.speedKmh - 80) / 72, 0, 1) * 10;
   let exitSpeedKmh;
   let launchAngleDeg;
@@ -2024,8 +2056,9 @@ function computeShotLaunch(delivery, bat, fielders, rngCtx, customRng, reach = n
     crossLine: isHardCrossLine,
     contactQuality: reach?.contactQuality || 'middled',
     reachErrorM: reach ? reach.reachErrorM : 0,
+    alignmentBonus,
     timingGrade: evalObj.grade,
-    timingDeltaMs: evalObj.deltaMs,
+    timingDeltaMs: bat.timingDeltaMs ?? evalObj.deltaMs,
     exitSpeedKmh: Math.round(exitSpeedKmh),
     launchAngleDeg: Math.round(launchAngleDeg * 10) / 10,
     shotDirDeg: dirDeg,
@@ -3132,7 +3165,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
     };
 
     // Check bat contact FIRST if swing was timed inside window
-    if (cur.bat.pendingContact && z >= BAT_CONTACT_Z - 0.55) {
+    if (cur.bat.pendingContact && (z >= BAT_CONTACT_Z - 0.55 || nextElapsed >= nextDelivery.optimalContactTimeSec)) {
       const contactZ = clamp(z, BAT_CONTACT_Z - 0.5, BAT_CONTACT_Z + 0.35);
       const contactY = clamp(y, 0.22, 1.55);
       const contactX = z > contactZ && vz > 0.5
@@ -3247,6 +3280,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
             shotStyle: launch.shotStyle,
             exactShotId: launch.exactShotId,
             exactShotName: launch.shotName,
+            timingGrade: launch.timingGrade,
             contactPoint,
             reachErrorM: reach.reachErrorM,
             contactQuality: reach.contactQuality,

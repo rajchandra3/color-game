@@ -7,6 +7,7 @@ import {
   Award,
   ChevronLeft,
   ChevronRight,
+  HelpCircle,
   Play,
   Radar,
   RotateCcw,
@@ -69,6 +70,7 @@ import {
 } from '../services/studyBreakProfile.js';
 
 export const BEST_SCORE_STORAGE_KEY = 'sb_world_cricket_league_best';
+export const WCL_TUTORIAL_STORAGE_KEY = 'wcl_tutorial_done_v1';
 export const CRICKET_MODE_LEADERBOARDS = Object.freeze({
   blitz: Object.freeze({
     mode: 'blitz',
@@ -102,6 +104,9 @@ const FALLBACK_HEIGHT = 380;
 const SWIPE_TRIGGER_PX = 24;
 const SWIPE_RELEASE_MIN_PX = 16;
 const SWIPE_PREAIM_MAX_PX = 40;
+const SWIPE_STRAIGHT_CONE_DEG = 18;
+const CREASE_DRAG_ZONE_MIN_RATIO = 0.65;
+const CREASE_DRAG_MIN_PX = 12;
 const SKIP_BALL_RESULT_MIN_SEC = 0.35;
 const SKIP_THROW_FLIGHT_MIN_SEC = 0.35;
 const SWIPE_TRAIL_FADE_MS = 180;
@@ -150,6 +155,22 @@ function persistBestScoreForMode(mode, val) {
   const cfg = getCricketModeLeaderboard(mode);
   try {
     window.localStorage?.setItem(cfg.storageKey, String(val));
+  } catch {
+    // Ignore storage issues
+  }
+}
+
+export function hasCompletedCricketTutorial() {
+  try {
+    return window.localStorage?.getItem(WCL_TUTORIAL_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function persistCricketTutorialDone() {
+  try {
+    window.localStorage?.setItem(WCL_TUTORIAL_STORAGE_KEY, '1');
   } catch {
     // Ignore storage issues
   }
@@ -204,12 +225,16 @@ export function formatCreaseGuardLabel(creaseOffsetX = 0) {
  * Maps a pointer swipe delta (dx, dy) on the stage to cricket shot directionDeg in [-75, +75].
  * In 'behind' camera: Left = negative (Leg), Up = 0 (Straight), Right = positive (Off).
  * In 'front' camera: Left = positive (Off), Up = 0 (Straight), Right = negative (Leg).
+ * An upward flick within +-18 degrees snaps cleanly to 0 for a crisp Straight Drive.
  */
 export function computeSwipeDirectionDeg(dx, dy, cameraMode = 'behind') {
   const safeDx = Number(dx) || 0;
   const safeDy = Number(dy) || 0;
   const forward = safeDy < 0 ? -safeDy : Math.max(10, Math.abs(safeDx) * 0.25);
   const rawDeg = (Math.atan2(safeDx, forward) * 180) / Math.PI;
+  if (safeDy < 0 && Math.abs(rawDeg) <= SWIPE_STRAIGHT_CONE_DEG) {
+    return 0;
+  }
   const orientedDeg = normalizeCricketCameraMode(cameraMode) === 'front' ? -rawDeg : rawDeg;
   const rounded = Math.round(Math.max(-75, Math.min(75, orientedDeg)));
   return rounded === 0 ? 0 : rounded;
@@ -1410,6 +1435,235 @@ export function formatBallOutcomeCard(ballBanner) {
   };
 }
 
+const WCL_TUTORIAL_STEPS = Object.freeze([
+  Object.freeze({
+    id: 'pitch-timing',
+    title: 'Read the Pitch & Timing Ring',
+    mobileCopy:
+      'Color-coded pitch marker (green = full or yorker, blue = good, orange = short) and shrinking ring show the sweet spot.',
+    desktopCopy:
+      'Color-coded pitch marker (green = full or yorker, blue = good, orange = short) and shrinking ring show the sweet spot.',
+  }),
+  Object.freeze({
+    id: 'play-shot',
+    title: 'Play Your Shot',
+    mobileCopy:
+      'Swipe Left (Leg), Up (Straight), or Right (Off) as the ball bounces — tap Loft for Sixes.',
+    desktopCopy:
+      'Click Leg / Straight / Off or press A / W / D as the ball bounces — press Space for Loft.',
+  }),
+  Object.freeze({
+    id: 'step-gaps',
+    title: 'Step & Find Gaps',
+    mobileCopy:
+      'Drag left or right before release to adjust guard, and check the Field Radar for open gaps.',
+    desktopCopy:
+      'Use Q / E to shift guard across the crease and target open gaps on the Field Radar.',
+  }),
+]);
+
+function CricketTutorialOverlay({ step, onBack, onNext, onSkip }) {
+  const safeStep = Math.max(0, Math.min(WCL_TUTORIAL_STEPS.length - 1, Number(step) || 0));
+  const current = WCL_TUTORIAL_STEPS[safeStep];
+  const isLastStep = safeStep === WCL_TUTORIAL_STEPS.length - 1;
+
+  return (
+    <div
+      data-testid="cricket-tutorial-overlay"
+      data-step={safeStep + 1}
+      role="region"
+      aria-label="World Cricket League tutorial"
+      onPointerDown={(e) => e.stopPropagation()}
+      onPointerMove={(e) => e.stopPropagation()}
+      onPointerUp={(e) => e.stopPropagation()}
+      className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/45 dark:bg-slate-950/60 backdrop-blur-sm p-3 sm:p-5 overflow-y-auto"
+    >
+      <div className="sb-tile-pop my-auto w-full max-w-[440px] rounded-2xl border border-[#15803D]/35 bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur-md p-4 sm:p-5 shadow-xl space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-1.5">
+            {WCL_TUTORIAL_STEPS.map((item, idx) => (
+              <span
+                key={item.id}
+                aria-hidden="true"
+                className={`h-1.5 rounded-full transition-all ${
+                  idx === safeStep
+                    ? 'w-6 bg-[#15803D] dark:bg-[#52B788]'
+                    : idx < safeStep
+                      ? 'w-3 bg-[#15803D]/45 dark:bg-[#52B788]/45'
+                      : 'w-2 bg-paper-border dark:bg-graphite-border'
+                }`}
+              />
+            ))}
+            <span className="ml-1.5 font-mono text-[11px] font-medium tabular-nums text-paper-muted dark:text-graphite-muted">
+              Step {safeStep + 1} of {WCL_TUTORIAL_STEPS.length}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            data-testid="cricket-tutorial-skip"
+            onClick={onSkip}
+            className="inline-flex min-h-[36px] items-center rounded-lg px-2.5 py-1 text-xs font-medium text-paper-muted dark:text-graphite-muted hover:text-paper-ink dark:hover:text-graphite-ink transition-colors"
+          >
+            Skip
+          </button>
+        </div>
+
+        {/* Visual Step Illustration */}
+        <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 p-3">
+          {safeStep === 0 && (
+            <div className="flex flex-col items-center gap-2.5">
+              <div className="flex items-center justify-center gap-4">
+                <div className="flex flex-col items-center gap-1">
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border-2 border-emerald-500 bg-emerald-500/15">
+                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                  </span>
+                  <span className="font-mono text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                    Full / Yorker
+                  </span>
+                </div>
+                <div className="flex flex-col items-center gap-1">
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-full border-2 border-amber-500 bg-sky-500/15 ring-2 ring-amber-400/40">
+                    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-sky-500">
+                      <span className="h-2 w-2 rounded-full bg-sky-500" />
+                    </span>
+                  </span>
+                  <span className="font-mono text-[10px] font-medium text-sky-700 dark:text-sky-300">
+                    Good · Sweet Spot
+                  </span>
+                </div>
+                <div className="flex flex-col items-center gap-1">
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border-2 border-orange-500 bg-orange-500/15">
+                    <span className="h-2.5 w-2.5 rounded-full bg-orange-500" />
+                  </span>
+                  <span className="font-mono text-[10px] font-medium text-orange-700 dark:text-orange-300">
+                    Short
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {safeStep === 1 && (
+            <div className="flex flex-col items-center gap-2">
+              <div className="flex md:hidden items-center justify-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1.5 text-xs font-medium text-paper-ink dark:text-graphite-ink">
+                  <ArrowLeft className="h-3.5 w-3.5 text-[#15803D] dark:text-[#52B788]" aria-hidden="true" />
+                  <span>Leg</span>
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-xl border border-[#15803D]/45 bg-[#15803D]/15 px-2.5 py-1.5 text-xs font-medium text-[#15803D] dark:text-[#52B788]">
+                  <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Straight</span>
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1.5 text-xs font-medium text-paper-ink dark:text-graphite-ink">
+                  <span>Off</span>
+                  <ArrowRight className="h-3.5 w-3.5 text-[#15803D] dark:text-[#52B788]" aria-hidden="true" />
+                </span>
+              </div>
+
+              <div className="hidden md:flex items-center justify-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1.5 font-mono text-xs font-medium text-paper-ink dark:text-graphite-ink">
+                  A / ← Leg
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-xl border border-[#15803D]/45 bg-[#15803D]/15 px-2.5 py-1.5 font-mono text-xs font-medium text-[#15803D] dark:text-[#52B788]">
+                  W / ↑ Straight
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1.5 font-mono text-xs font-medium text-paper-ink dark:text-graphite-ink">
+                  D / → Off
+                </span>
+              </div>
+
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>Loft clears the rope for Six</span>
+              </span>
+            </div>
+          )}
+
+          {safeStep === 2 && (
+            <div className="flex items-center justify-center gap-4">
+              <div className="flex flex-col items-center gap-1.5">
+                <div className="flex items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2.5 py-1.5 font-mono text-[11px] font-medium text-paper-ink dark:text-graphite-ink">
+                  <ChevronLeft className="h-3.5 w-3.5 text-[#15803D] dark:text-[#52B788]" aria-hidden="true" />
+                  <span>Leg · Mid · Off</span>
+                  <ChevronRight className="h-3.5 w-3.5 text-[#15803D] dark:text-[#52B788]" aria-hidden="true" />
+                </div>
+                <span className="font-mono text-[10px] text-paper-muted dark:text-graphite-muted">
+                  Crease Guard
+                </span>
+              </div>
+
+              <div className="flex flex-col items-center gap-1.5">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#15803D]/50 bg-[#15803D]/15 text-[#15803D] dark:border-[#52B788]/50 dark:bg-[#52B788]/15 dark:text-[#52B788]">
+                  <Radar className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span className="font-mono text-[10px] text-paper-muted dark:text-graphite-muted">
+                  Field Radar
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Adaptive Title & Description */}
+        <div className="space-y-1.5 text-center">
+          <h2 className="font-display text-lg font-medium text-balance text-paper-ink dark:text-graphite-ink">
+            {current.title}
+          </h2>
+          <p
+            data-testid="cricket-tutorial-mobile-copy"
+            className="md:hidden text-xs leading-relaxed text-pretty text-paper-muted dark:text-graphite-muted"
+          >
+            {current.mobileCopy}
+          </p>
+          <p
+            data-testid="cricket-tutorial-desktop-copy"
+            className="hidden md:block text-xs leading-relaxed text-pretty text-paper-muted dark:text-graphite-muted"
+          >
+            {current.desktopCopy}
+          </p>
+        </div>
+
+        {/* Footer Navigation */}
+        <div className="flex items-center justify-between gap-2 pt-1">
+          {safeStep > 0 ? (
+            <button
+              type="button"
+              data-testid="cricket-tutorial-back"
+              onClick={onBack}
+              className="inline-flex min-h-[42px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Back</span>
+            </button>
+          ) : (
+            <span aria-hidden="true" />
+          )}
+
+          <button
+            type="button"
+            data-testid="cricket-tutorial-next"
+            onClick={onNext}
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#15803D] dark:bg-[#52B788] px-4 py-2 text-xs font-semibold text-white dark:text-[#0F1411] hover:opacity-90 transition-opacity"
+          >
+            {isLastStep ? (
+              <>
+                <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                <span>Start Batting</span>
+              </>
+            ) : (
+              <>
+                <span>Next</span>
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function GameWorldCricketLeaguePage({
   initialMode = 'blitz',
   initialTeamId = 'ind',
@@ -1445,6 +1699,8 @@ export function GameWorldCricketLeaguePage({
   const [hasStarted, setHasStarted] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [tutorialStep, setTutorialStep] = useState(0);
   const [bestScoresByMode, setBestScoresByMode] = useState(() => readAllInitialBestScores());
   const [leaderboardMode, setLeaderboardMode] = useState(
     () => getCricketModeLeaderboard(initialState?.mode || initialMode).mode
@@ -1469,6 +1725,9 @@ export function GameWorldCricketLeaguePage({
   isPausedRef.current = isPaused;
   const setupOpenRef = useRef(setupOpen);
   setupOpenRef.current = setupOpen;
+  const tutorialOpenRef = useRef(tutorialOpen);
+  tutorialOpenRef.current = tutorialOpen;
+  const tutorialDoneRef = useRef(hasCompletedCricketTutorial());
   const isFullscreenRef = useRef(isFullscreen);
   isFullscreenRef.current = isFullscreen;
   const isDarkRef = useRef(isDark);
@@ -1524,7 +1783,12 @@ export function GameWorldCricketLeaguePage({
         : new WorldCricketLeague3DScene(webglHostRef.current, options);
       sceneRef.current = scene;
       scene.syncState?.(curr);
-      scene.setPaused?.(!isFullscreenRef.current || isPausedRef.current || setupOpenRef.current);
+      scene.setPaused?.(
+        !isFullscreenRef.current ||
+          isPausedRef.current ||
+          setupOpenRef.current ||
+          tutorialOpenRef.current
+      );
       return () => {
         scene.dispose?.();
         if (sceneRef.current === scene) {
@@ -1573,9 +1837,9 @@ export function GameWorldCricketLeaguePage({
     });
   }, [simState.playerTeam, simState.opponentTeam]);
 
-  // Sync pause & resize when fullscreen / pause / setup drawer changes
+  // Sync pause & resize when fullscreen / pause / setup / tutorial overlay changes
   useEffect(() => {
-    const pausedScene = !isFullscreen || isPaused || setupOpen;
+    const pausedScene = !isFullscreen || isPaused || setupOpen || tutorialOpen;
     sceneRef.current?.setPaused?.(pausedScene);
     if (isFullscreen) {
       sceneRef.current?.resize?.();
@@ -1589,7 +1853,7 @@ export function GameWorldCricketLeaguePage({
         cameraModeRef.current
       );
     }
-  }, [isDark, isFullscreen, isPaused, setupOpen, webglSupported]);
+  }, [isDark, isFullscreen, isPaused, setupOpen, tutorialOpen, webglSupported]);
 
   const recordOutcomeIfNeeded = useCallback((endedState, outcomeKind) => {
     const key = `${endedState.mode}:${endedState.stageIndex}:${endedState.ballsBowled}:${endedState.score}:${outcomeKind}`;
@@ -1719,6 +1983,15 @@ export function GameWorldCricketLeaguePage({
     setHasStarted(true);
     setIsPaused(false);
     setSetupOpen(false);
+    if (
+      simRef.current.status === 'playing' &&
+      !tutorialDoneRef.current &&
+      !hasCompletedCricketTutorial()
+    ) {
+      setTutorialStep(0);
+      setTutorialOpen(true);
+      tutorialOpenRef.current = true;
+    }
     startedAtRef.current = Date.now();
     lastFrameTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (firstStart) {
@@ -1736,6 +2009,7 @@ export function GameWorldCricketLeaguePage({
       setIsPaused(true);
     }
     setSetupOpen(false);
+    setTutorialOpen(false);
     clearSwipeState();
     shiftHeldLoftRef.current = null;
     exitFullscreen();
@@ -1762,6 +2036,7 @@ export function GameWorldCricketLeaguePage({
     setHasStarted(false);
     setIsPaused(false);
     setSetupOpen(false);
+    setTutorialOpen(false);
     exitFullscreen();
   }, [exitFullscreen, resetMatch]);
 
@@ -1845,7 +2120,38 @@ export function GameWorldCricketLeaguePage({
 
   const handleToggleSetup = useCallback(() => {
     playClickSound();
+    setTutorialOpen(false);
     setSetupOpen((prev) => !prev);
+  }, []);
+
+  const handleOpenTutorial = useCallback(() => {
+    playClickSound();
+    setSetupOpen(false);
+    setTutorialStep(0);
+    setTutorialOpen((prev) => !prev);
+    lastFrameTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  }, []);
+
+  const handleCompleteTutorial = useCallback(() => {
+    playClickSound();
+    tutorialDoneRef.current = true;
+    persistCricketTutorialDone();
+    setTutorialOpen(false);
+    lastFrameTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  }, []);
+
+  const handleTutorialNext = useCallback(() => {
+    if (tutorialStep >= WCL_TUTORIAL_STEPS.length - 1) {
+      handleCompleteTutorial();
+      return;
+    }
+    playClickSound();
+    setTutorialStep((prev) => Math.min(WCL_TUTORIAL_STEPS.length - 1, prev + 1));
+  }, [handleCompleteTutorial, tutorialStep]);
+
+  const handleTutorialBack = useCallback(() => {
+    playClickSound();
+    setTutorialStep((prev) => Math.max(0, prev - 1));
   }, []);
 
   const handleToggleRadar = useCallback(() => {
@@ -1859,7 +2165,14 @@ export function GameWorldCricketLeaguePage({
   }, []);
 
   const handleStepCrease = useCallback((screenSide) => {
-    if (!isFullscreenRef.current || isPausedRef.current || setupOpenRef.current) return;
+    if (
+      !isFullscreenRef.current ||
+      isPausedRef.current ||
+      setupOpenRef.current ||
+      tutorialOpenRef.current
+    ) {
+      return;
+    }
     const curr = simRef.current;
     if (curr.status !== 'playing') return;
     const deltaX = getScreenCreaseStepDelta(screenSide, cameraModeRef.current);
@@ -1871,7 +2184,14 @@ export function GameWorldCricketLeaguePage({
   }, []);
 
   const handleResetCrease = useCallback(() => {
-    if (!isFullscreenRef.current || isPausedRef.current || setupOpenRef.current) return;
+    if (
+      !isFullscreenRef.current ||
+      isPausedRef.current ||
+      setupOpenRef.current ||
+      tutorialOpenRef.current
+    ) {
+      return;
+    }
     const curr = simRef.current;
     if (curr.status !== 'playing') return;
     const next = setBatterPosition(curr, 0);
@@ -1882,7 +2202,14 @@ export function GameWorldCricketLeaguePage({
   }, []);
 
   const handleRadarAimSelect = useCallback((directionDeg) => {
-    if (!isFullscreenRef.current || isPausedRef.current || setupOpenRef.current) return;
+    if (
+      !isFullscreenRef.current ||
+      isPausedRef.current ||
+      setupOpenRef.current ||
+      tutorialOpenRef.current
+    ) {
+      return;
+    }
     const curr = simRef.current;
     if (curr.status !== 'playing') return;
     const aimed = setAimDirection(curr, directionDeg);
@@ -1892,7 +2219,14 @@ export function GameWorldCricketLeaguePage({
   }, []);
 
   const applyShotSwing = useCallback((directionDeg, loftOverride) => {
-    if (!isFullscreenRef.current || isPausedRef.current || setupOpenRef.current) return;
+    if (
+      !isFullscreenRef.current ||
+      isPausedRef.current ||
+      setupOpenRef.current ||
+      tutorialOpenRef.current
+    ) {
+      return;
+    }
     const curr = simRef.current;
     if (curr.status !== 'playing') return;
 
@@ -1908,7 +2242,7 @@ export function GameWorldCricketLeaguePage({
   }, []);
 
   const handleToggleLoft = useCallback((forcedValue) => {
-    if (!isFullscreenRef.current || isPausedRef.current) return;
+    if (!isFullscreenRef.current || isPausedRef.current || tutorialOpenRef.current) return;
     const curr = simRef.current;
     const nextLoft = typeof forcedValue === 'boolean' ? forcedValue : !curr.shotLoft;
     const next = setShotMode(curr, nextLoft);
@@ -1918,7 +2252,14 @@ export function GameWorldCricketLeaguePage({
   }, []);
 
   const handleSkipBallResult = useCallback(() => {
-    if (!isFullscreenRef.current || isPausedRef.current || setupOpenRef.current) return false;
+    if (
+      !isFullscreenRef.current ||
+      isPausedRef.current ||
+      setupOpenRef.current ||
+      tutorialOpenRef.current
+    ) {
+      return false;
+    }
     const curr = simRef.current;
     if (!canSkipCricketPhase(curr)) return false;
 
@@ -1956,7 +2297,8 @@ export function GameWorldCricketLeaguePage({
         curr.status === 'playing' &&
         isFullscreenRef.current &&
         !isPausedRef.current &&
-        !setupOpenRef.current
+        !setupOpenRef.current &&
+        !tutorialOpenRef.current
       ) {
         const prevPhase = curr.phase;
         const { state: nextState, events } = stepCricketSimulation(curr, dt);
@@ -2083,7 +2425,14 @@ export function GameWorldCricketLeaguePage({
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.defaultPrevented) return;
-      if (!isFullscreenRef.current || isPausedRef.current || setupOpenRef.current) return;
+      if (
+        !isFullscreenRef.current ||
+        isPausedRef.current ||
+        setupOpenRef.current ||
+        tutorialOpenRef.current
+      ) {
+        return;
+      }
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
@@ -2163,10 +2512,24 @@ export function GameWorldCricketLeaguePage({
 
   // Direct canvas directional swipe (mobile touch & desktop mouse drag)
   const handleStagePointerDown = (e) => {
-    if (!isFullscreenRef.current || isPausedRef.current || setupOpenRef.current) return;
+    if (
+      !isFullscreenRef.current ||
+      isPausedRef.current ||
+      setupOpenRef.current ||
+      tutorialOpenRef.current
+    ) {
+      return;
+    }
     if (simRef.current.status !== 'playing') return;
     const pt = getPointerCoords(e);
     if (!pt) return;
+    if (e.pointerId !== undefined) {
+      try {
+        e.currentTarget?.setPointerCapture?.(e.pointerId);
+      } catch {
+        // Ignore synthetic/jsdom pointer capture errors
+      }
+    }
     if (swipeFadeTimerRef.current !== null) {
       clearTimeout(swipeFadeTimerRef.current);
       swipeFadeTimerRef.current = null;
@@ -2184,6 +2547,9 @@ export function GameWorldCricketLeaguePage({
       stageW,
       stageH,
       startedPhase: simRef.current.phase,
+      initialCreaseX: Number(simRef.current.bat?.creaseOffsetX) || 0,
+      isLowerCreaseZone: startY >= stageH * CREASE_DRAG_ZONE_MIN_RATIO,
+      creaseDragActive: false,
       swung: false,
       dragged: false,
       directionDeg: simRef.current.aimDirectionDeg || 0,
@@ -2192,18 +2558,64 @@ export function GameWorldCricketLeaguePage({
 
   const handleStagePointerMove = (e) => {
     const start = swipeStartRef.current;
-    if (!start || !isFullscreenRef.current || isPausedRef.current || setupOpenRef.current) return;
+    if (
+      !start ||
+      !isFullscreenRef.current ||
+      isPausedRef.current ||
+      setupOpenRef.current ||
+      tutorialOpenRef.current
+    ) {
+      return;
+    }
     const pt = getPointerCoords(e);
     if (!pt) return;
+    const curr = simRef.current;
     const dx = pt.x - start.x;
     const dy = pt.y - start.y;
+
+    // Pre-release horizontal drag across lower stage smoothly shifts batsman crease guard
+    if (
+      (curr.phase === 'ready' || curr.phase === 'runup') &&
+      start.isLowerCreaseZone &&
+      !start.swung &&
+      (start.creaseDragActive ||
+        (Math.abs(dx) >= CREASE_DRAG_MIN_PX && Math.abs(dx) > Math.abs(dy) * 1.4))
+    ) {
+      start.creaseDragActive = true;
+      start.dragged = false;
+      swipeVisualRef.current = null;
+      setSwipeFeedback(null);
+      setSwipeTrail(null);
+      const sign = normalizeCricketCameraMode(cameraModeRef.current) === 'front' ? -1 : 1;
+      const dragSpanPx = Math.max(120, start.stageW * 0.36);
+      const creaseSpanMeters = BATTER_CREASE_MAX_X - BATTER_CREASE_MIN_X;
+      const nextX = start.initialCreaseX + (dx / dragSpanPx) * creaseSpanMeters * sign;
+      const next = setBatterPosition(curr, nextX);
+      if (next !== curr) {
+        simRef.current = next;
+        setSimState(next);
+        sceneRef.current?.syncState?.(next);
+      }
+      return;
+    }
+
+    // If the ball enters flight while a lower-stage crease drag was active, re-anchor for immediate flicks
+    if (curr.phase === 'flight' && start.creaseDragActive) {
+      const rect = e.currentTarget?.getBoundingClientRect?.();
+      start.x = pt.x;
+      start.y = pt.y;
+      start.startX = rect?.width > 0 ? pt.x - rect.left : pt.x;
+      start.startY = rect?.height > 0 ? pt.y - rect.top : pt.y;
+      start.creaseDragActive = false;
+      return;
+    }
+
     const dist = Math.hypot(dx, dy);
     if (!Number.isFinite(dist) || dist < 10) return;
 
     const dirDeg = computeSwipeDirectionDeg(dx, dy, cameraModeRef.current);
     start.directionDeg = dirDeg;
     start.dragged = true;
-    const curr = simRef.current;
     const visual = { active: true, directionDeg: dirDeg };
     swipeVisualRef.current = visual;
     setSwipeFeedback(visual);
@@ -2220,12 +2632,10 @@ export function GameWorldCricketLeaguePage({
       loft: curr.shotLoft,
     });
 
+    // Anytime in flight, ANY deliberate flick (>= SWIPE_TRIGGER_PX) swings immediately regardless of startedPhase
     const canFlickSwing =
       !start.swung &&
-      ((curr.phase === 'flight' &&
-        !curr.bat.hasSwungThisBall &&
-        dist >= SWIPE_TRIGGER_PX &&
-        (start.startedPhase === 'flight' || dist >= SWIPE_PREAIM_MAX_PX)) ||
+      ((curr.phase === 'flight' && !curr.bat.hasSwungThisBall && dist >= SWIPE_TRIGGER_PX) ||
         ((curr.phase === 'ready' || curr.phase === 'runup') && dist >= SWIPE_PREAIM_MAX_PX));
 
     if (canFlickSwing) {
@@ -2245,6 +2655,16 @@ export function GameWorldCricketLeaguePage({
     swipeVisualRef.current = null;
     setSwipeFeedback(null);
 
+    if (e.pointerId !== undefined) {
+      try {
+        if (e.currentTarget?.hasPointerCapture?.(e.pointerId)) {
+          e.currentTarget.releasePointerCapture?.(e.pointerId);
+        }
+      } catch {
+        // Ignore synthetic/jsdom pointer capture errors
+      }
+    }
+
     if (start?.dragged) {
       setSwipeTrail((prev) => (prev ? { ...prev, fading: true } : null));
       swipeFadeTimerRef.current = setTimeout(() => {
@@ -2255,9 +2675,17 @@ export function GameWorldCricketLeaguePage({
       setSwipeTrail(null);
     }
 
-    if (!start || !isFullscreenRef.current || isPausedRef.current || setupOpenRef.current) return;
+    if (
+      !start ||
+      !isFullscreenRef.current ||
+      isPausedRef.current ||
+      setupOpenRef.current ||
+      tutorialOpenRef.current
+    ) {
+      return;
+    }
     const curr = simRef.current;
-    if (start.swung || curr.status !== 'playing') return;
+    if (start.swung || start.creaseDragActive || curr.status !== 'playing') return;
 
     const pt = getPointerCoords(e);
     const dx = (pt ? pt.x : start.x) - start.x;
@@ -2270,15 +2698,12 @@ export function GameWorldCricketLeaguePage({
       return;
     }
 
+    // Anytime in flight, ANY deliberate release swipe (>= SWIPE_RELEASE_MIN_PX) or clean flight tap swings immediately
     if (curr.phase === 'flight' && !curr.bat.hasSwungThisBall) {
-      if (start.startedPhase === 'flight') {
-        if (Number.isFinite(dist) && dist >= SWIPE_RELEASE_MIN_PX) {
-          applyShotSwing(computeSwipeDirectionDeg(dx, dy, cameraModeRef.current));
-        } else {
-          applyShotSwing(curr.aimDirectionDeg || 0);
-        }
-      } else if (Number.isFinite(dist) && dist >= SWIPE_PREAIM_MAX_PX) {
+      if (Number.isFinite(dist) && dist >= SWIPE_RELEASE_MIN_PX) {
         applyShotSwing(computeSwipeDirectionDeg(dx, dy, cameraModeRef.current));
+      } else if (start.startedPhase === 'flight') {
+        applyShotSwing(curr.aimDirectionDeg || 0);
       } else if (Number.isFinite(dist) && dist >= 10) {
         const aimed = setAimDirection(curr, computeSwipeDirectionDeg(dx, dy, cameraModeRef.current));
         simRef.current = aimed;
@@ -2372,6 +2797,7 @@ export function GameWorldCricketLeaguePage({
     isFullscreen &&
     !isMatchEnded &&
     !setupOpen &&
+    !tutorialOpen &&
     simState.ballBanner &&
     (simState.phase === 'ball_result' ||
       simState.phase === 'bowled' ||
@@ -2442,23 +2868,41 @@ export function GameWorldCricketLeaguePage({
             ended={isMatchEnded}
             overlayControls={true}
             musicMood="arcade"
-            musicPlaying={isFullscreen && !isPaused && !setupOpen && simState.status === 'playing'}
+            musicPlaying={
+              isFullscreen && !isPaused && !setupOpen && !tutorialOpen && simState.status === 'playing'
+            }
             title="World Cricket League"
             metrics={[]}
             headerActions={
-              <button
-                type="button"
-                data-testid="cricket-setup-btn"
-                aria-expanded={setupOpen}
-                aria-label="Open match mode and team selector"
-                onClick={handleToggleSetup}
-                className="sb-touch-hit shrink-0 inline-flex h-8 items-center gap-1 md:gap-1.5 whitespace-nowrap rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 md:bg-paper-card md:dark:bg-graphite-card backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none px-2 md:px-2.5 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:opacity-90"
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="font-mono text-[11px] tabular-nums">
-                  {simState.playerTeam.code} · {modeCfg.shortLabel}
-                </span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  data-testid="cricket-tutorial-replay-btn"
+                  aria-expanded={tutorialOpen}
+                  aria-label="Open batting tutorial"
+                  onClick={handleOpenTutorial}
+                  className={`sb-touch-hit shrink-0 inline-flex h-8 w-8 items-center justify-center rounded-full md:rounded-lg border backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none transition-colors ${
+                    tutorialOpen
+                      ? 'border-[#15803D]/50 bg-[#15803D]/15 text-[#15803D] dark:border-[#52B788]/50 dark:bg-[#52B788]/15 dark:text-[#52B788]'
+                      : 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 md:bg-paper-card md:dark:bg-graphite-card text-paper-ink dark:text-graphite-ink hover:opacity-90'
+                  }`}
+                >
+                  <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="cricket-setup-btn"
+                  aria-expanded={setupOpen}
+                  aria-label="Open match mode and team selector"
+                  onClick={handleToggleSetup}
+                  className="sb-touch-hit shrink-0 inline-flex h-8 items-center gap-1 md:gap-1.5 whitespace-nowrap rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 md:bg-paper-card md:dark:bg-graphite-card backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none px-2 md:px-2.5 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:opacity-90"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="font-mono text-[11px] tabular-nums">
+                    {simState.playerTeam.code} · {modeCfg.shortLabel}
+                  </span>
+                </button>
+              </>
             }
             onStartFullscreen={handleStartFullscreen}
             onResume={handleResumeFullscreen}
@@ -2571,7 +3015,7 @@ export function GameWorldCricketLeaguePage({
                         >
                           ·
                         </span>
-                        <span className="truncate max-w-[54px] sm:max-w-[76px]">
+                        <span className="truncate max-w-[44px] sm:max-w-[76px]">
                           {simState.delivery?.bowlerLabel || 'Swing'}
                         </span>
                         {pitchLengthBadge && (
@@ -2591,6 +3035,43 @@ export function GameWorldCricketLeaguePage({
                         >
                           {fieldPresetDisplay.shortLabel}
                         </span>
+                        <button
+                          type="button"
+                          data-testid="cricket-mobile-guard-pill"
+                          data-crease-x={creaseOffsetX.toFixed(2)}
+                          aria-label={`Batsman guard ${creaseGuardLabel}, tap to reset to middle stump`}
+                          onClick={handleResetCrease}
+                          className={`inline-flex md:hidden h-6 items-center rounded-full border px-1.5 font-mono text-[10px] font-medium leading-none tabular-nums transition-colors whitespace-nowrap ${
+                            creaseGuardLabel !== 'Mid'
+                              ? 'border-[#15803D]/45 bg-[#15803D]/15 text-[#15803D] dark:border-[#52B788]/45 dark:bg-[#52B788]/15 dark:text-[#52B788]'
+                              : 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 text-paper-muted dark:text-graphite-muted'
+                          }`}
+                        >
+                          {creaseGuardLabel}
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="cricket-mobile-loft-toggle"
+                          aria-pressed={simState.shotLoft}
+                          aria-label={
+                            simState.shotLoft
+                              ? 'Loft shot selected, toggle to ground shot'
+                              : 'Ground shot selected, toggle to loft shot'
+                          }
+                          onClick={() => handleToggleLoft()}
+                          className={`inline-flex md:hidden h-6 items-center gap-0.5 rounded-full border px-1.5 text-[10px] font-medium transition-colors whitespace-nowrap ${
+                            simState.shotLoft
+                              ? 'border-[#15803D] bg-[#15803D] text-white dark:border-[#52B788] dark:bg-[#52B788] dark:text-[#0F1411]'
+                              : 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 text-paper-muted dark:text-graphite-muted'
+                          }`}
+                        >
+                          {simState.shotLoft ? (
+                            <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <Target className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          )}
+                          <span>{simState.shotLoft ? 'Loft' : 'Ground'}</span>
+                        </button>
                         <button
                           type="button"
                           data-testid="cricket-camera-toggle"
@@ -2633,13 +3114,13 @@ export function GameWorldCricketLeaguePage({
                   </div>
                 )}
 
-                {/* Compact Batsman Crease Position Shifter (Mobile + Desktop) */}
+                {/* Compact Batsman Crease Position Shifter (Desktop md+ only; mobile uses lower-stage drag) */}
                 {isFullscreen && (
                   <div
                     data-testid="cricket-crease-controls"
                     role="group"
                     aria-label="Batsman crease position controls"
-                    className="pointer-events-auto mx-auto flex w-full max-w-[460px] items-center justify-between gap-2 rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/85 dark:bg-graphite-card/85 backdrop-blur-md px-1.5 py-1 shadow-sm"
+                    className="pointer-events-auto mx-auto hidden md:flex w-full max-w-[460px] items-center justify-between gap-2 rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/85 dark:bg-graphite-card/85 backdrop-blur-md px-1.5 py-1 shadow-sm"
                   >
                     <button
                       type="button"
@@ -2701,9 +3182,10 @@ export function GameWorldCricketLeaguePage({
                 )}
 
                 <div
+                  data-testid="cricket-shot-controls"
                   role="group"
                   aria-label="Batting direction and shot elevation controls"
-                  className={`pointer-events-auto mx-auto flex w-full max-w-[460px] items-center justify-center gap-1.5 sm:gap-2 rounded-2xl border border-paper-border/80 dark:border-graphite-border/80 p-1.5 ${
+                  className={`pointer-events-auto mx-auto hidden md:flex w-full max-w-[460px] items-center justify-center gap-1.5 sm:gap-2 rounded-2xl border border-paper-border/80 dark:border-graphite-border/80 p-1.5 ${
                     isFullscreen
                       ? 'bg-paper-card/80 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm'
                       : 'bg-paper-surface dark:bg-graphite-surface'
@@ -2795,11 +3277,10 @@ export function GameWorldCricketLeaguePage({
               onPointerMove={handleStagePointerMove}
               onPointerUp={handleStagePointerUp}
               onPointerCancel={handleStagePointerCancel}
-              onPointerLeave={handleStagePointerCancel}
               style={{ touchAction: 'none' }}
               className={`sb-play-surface touch-none overscroll-none relative mx-auto overflow-hidden bg-paper-surface dark:bg-graphite-surface select-none ${
                 isFullscreen
-                  ? 'w-full h-full rounded-none border-0 md:rounded-2xl md:border md:border-paper-border md:dark:border-graphite-border md:max-w-[1200px]'
+                  ? 'w-full h-full rounded-none border-0 md:rounded-2xl md:border md:border-paper-border md:dark:border-graphite-border md:max-w-[1440px]'
                   : 'w-full max-w-[540px] h-[300px] sm:h-[360px] rounded-2xl border border-paper-border dark:border-graphite-border'
               }`}
             >
@@ -2822,7 +3303,7 @@ export function GameWorldCricketLeaguePage({
               )}
 
               {/* Live Touch/Pointer Swipe Direction Arc & Arrow Overlay */}
-              {isFullscreen && swipeTrailGeo && !setupOpen && (
+              {isFullscreen && swipeTrailGeo && !setupOpen && !tutorialOpen && (
                 <svg
                   data-testid="cricket-swipe-trail"
                   data-fading={swipeTrail?.fading ? 'true' : 'false'}
@@ -2904,7 +3385,7 @@ export function GameWorldCricketLeaguePage({
               )}
 
               {/* Dead-Center Transient Shot Callout Banner in Open Upper Sky (while ball is in flight) */}
-              {isFullscreen && !centerOutcomeCard && (shotCallout || canSkipBallResult) && !isMatchEnded && !setupOpen && (
+              {isFullscreen && !centerOutcomeCard && (shotCallout || canSkipBallResult) && !isMatchEnded && !setupOpen && !tutorialOpen && (
                 <div
                   data-testid="cricket-shot-callout-wrap"
                   className="pointer-events-none absolute inset-x-0 top-14 md:top-4 z-20 flex flex-col items-center justify-center gap-1 px-3"
@@ -2932,13 +3413,13 @@ export function GameWorldCricketLeaguePage({
               )}
 
               {/* Interactive Live Field Positioning Radar */}
-              {isFullscreen && radarOpen && !isMatchEnded && !setupOpen && (
+              {isFullscreen && radarOpen && !isMatchEnded && !setupOpen && !tutorialOpen && (
                 <div
                   data-testid="cricket-field-radar-wrap"
                   onPointerDown={(e) => e.stopPropagation()}
                   onPointerMove={(e) => e.stopPropagation()}
                   onPointerUp={(e) => e.stopPropagation()}
-                  className="pointer-events-auto absolute bottom-[196px] right-2.5 md:bottom-3 md:right-3 z-20 flex flex-col items-center gap-0.5 rounded-2xl border border-paper-border/85 dark:border-graphite-border/85 bg-paper-card/90 dark:bg-graphite-card/90 backdrop-blur-md p-1.5 shadow-md select-none"
+                  className="pointer-events-auto absolute bottom-[92px] right-2.5 md:bottom-3 md:right-3 z-20 flex flex-col items-center gap-0.5 rounded-2xl border border-paper-border/85 dark:border-graphite-border/85 bg-paper-card/90 dark:bg-graphite-card/90 backdrop-blur-md p-1.5 shadow-md select-none"
                 >
                   <CricketFieldRadar
                     simState={simState}
@@ -2956,8 +3437,8 @@ export function GameWorldCricketLeaguePage({
               )}
 
               {/* Active Swipe Direction Pill */}
-              {isFullscreen && swipeFeedback?.active && !setupOpen && (
-                <div className="pointer-events-none absolute inset-x-0 bottom-[202px] md:bottom-4 z-10 flex justify-center px-3">
+              {isFullscreen && swipeFeedback?.active && !setupOpen && !tutorialOpen && (
+                <div className="pointer-events-none absolute inset-x-0 bottom-[96px] md:bottom-4 z-10 flex justify-center px-3">
                   <div
                     data-testid="cricket-swipe-indicator"
                     className="rounded-full border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/85 dark:bg-graphite-card/85 backdrop-blur-md px-3 py-1 font-mono text-[11px] font-medium tabular-nums text-paper-ink dark:text-graphite-ink shadow-sm"
@@ -2969,6 +3450,16 @@ export function GameWorldCricketLeaguePage({
                         : 'Straight · 0 deg'}
                   </div>
                 </div>
+              )}
+
+              {/* Interactive 3-Step First-Time In-Game Tutorial Overlay */}
+              {isFullscreen && tutorialOpen && !setupOpen && !isMatchEnded && (
+                <CricketTutorialOverlay
+                  step={tutorialStep}
+                  onBack={handleTutorialBack}
+                  onNext={handleTutorialNext}
+                  onSkip={handleCompleteTutorial}
+                />
               )}
 
               {/* In-Stage Mode & Team Selector Overlay */}
@@ -3372,33 +3863,29 @@ export function GameWorldCricketLeaguePage({
           goal="Read each delivery off the pitch, adjust your crease stance to get your willow over the ball, and unleash 14 authentic cricket shots across 2-Over Blitz, World League knockouts, and Endless innings — each with its own leaderboard."
           controls={[
             {
-              label: 'Crease position',
-              value: 'Tap the crease arrows or press Q / E to step across the crease and reach wide deliveries; tap the guard bar to reset to Middle',
+              label: 'Mobile swipes',
+              value: 'Swipe Left (Leg), Up (Straight), or Right (Off) as the ball bounces; tap Ground / Loft in the scorecard bar for sixes',
             },
             {
-              label: 'Swipe shot',
-              value: 'Drag left, up, or right on the stadium canvas to play 14 signature shots into that side of the screen',
+              label: 'Crease guard',
+              value: 'Drag left or right across the lower pitch before release on mobile, or use Q / E and the desktop crease bar; tap the guard pill to reset to Middle',
             },
             {
-              label: 'Quick pads & camera',
-              value: 'Tap Off, Straight, or Leg and toggle Ground, Loft, or Behind / Front camera in the bottom dock',
+              label: 'Desktop controls',
+              value: 'Click Leg, Straight, or Off, swipe the pitch, or press A / W / D, Arrow keys, or Enter to swing; Space or hold Shift for Loft',
             },
             {
-              label: 'Keyboard',
-              value: 'A / W / D, Arrow keys, or Enter to swing; Q / E to step across the crease; Space or hold Shift for Loft',
-            },
-            {
-              label: 'Field radar',
-              value: 'Tap any gap on the live field map to aim between fielders before swinging',
+              label: 'Field radar & camera',
+              value: 'Tap any gap on the live Field Radar to aim between fielders, and switch Behind or Front camera in the bottom scorecard',
             },
             {
               label: 'Teams and formats',
-              value: 'Open the header setup pill inside full screen to pick from 8 teams and 3 modes with separate leaderboards',
+              value: 'Open the header setup pill inside full screen to pick from 8 teams and 3 modes with separate leaderboards, or tap the help icon to replay the guide',
             },
           ]}
           tips={[
-            'Step across the crease with Q / E or the crease arrows when bowlers pitch wide outside off or drift down leg — your bat has true physical reach.',
-            'Watch the pitch bounce ring to judge yorkers, full drives, and short pull shots, and toggle Loft to clear the 68m rope for six.',
+            'Adjust your crease guard before release when bowlers pitch wide outside off or drift down leg — your bat has true physical reach.',
+            'Watch the color-coded pitch marker and shrinking timing ring to nail yorkers, full drives, and short pull shots, and toggle Loft to clear the 68m rope for six.',
           ]}
         />
       </div>

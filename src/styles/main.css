@@ -621,15 +621,6 @@ ins.adsbygoogle iframe {
   }
 }
 
-/* Quiet vertical ad rails inside Zen/Focus full-screen arenas (>=1280px only) */
-.sb-zen-ad-rail .ad-slot {
-  width: 100%;
-}
-
-.sb-zen-ad-rail .ad-preview-box {
-  min-height: min(560px, calc(100dvh - 7rem));
-}
-
 /* Collapse inline mobile/horizontal wrappers gracefully when unfilled or hidden (desktop side rails stay permanently reserved) */
 .sb-sticky-anchor:has(.ad-slot[hidden]),
 html:not([data-ad-dummy="on"]) .sb-sticky-anchor:has(.ad-slot.is-unfilled),

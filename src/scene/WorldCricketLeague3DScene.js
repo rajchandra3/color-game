@@ -188,26 +188,27 @@ export function computeCricketCameraFraming(aspect = 1, cameraMode = 'behind') {
     };
   }
 
-  // Front camera from behind the bowler (strictly behind bowler mark z=-17.2 framing batsman + keeper + unobstructed Jumbotron + floodlights + stars)
+  // Front camera from behind the bowler: elevated International TV broadcast angle over-the-wicket
+  // (+X offset & high elevation y ≈ 3.42m cleanly clear of the bowler-end umpire's hat and pitch sightline!)
   if (safeAspect < 1.0) {
     const t = Math.min(1, Math.max(0, (1.0 - safeAspect) / 0.56));
-    const fov = Math.round((19.2 + t * 2.8) * 10) / 10;
+    const fov = Math.round((19.6 + t * 2.8) * 10) / 10;
     return {
       mode: 'front',
       fov,
       position: [
-        Number((-1.02 + t * 0.24).toFixed(2)),
-        Number((2.55 + t * 0.1).toFixed(2)),
-        -17.2,
+        Number((0.64 - t * 0.06).toFixed(2)),
+        Number((3.42 + t * 0.06).toFixed(2)),
+        -18.4,
       ],
-      lookAt: [Number((-0.08 - t * 0.02).toFixed(2)), Number((2.22 - t * 0.07).toFixed(2)), 8.6],
+      lookAt: [Number((-0.16 + t * 0.02).toFixed(2)), Number((1.92 - t * 0.04).toFixed(2)), 8.84],
     };
   }
   return {
     mode: 'front',
-    fov: 17.0,
-    position: [-1.05, 2.55, -17.2],
-    lookAt: [-0.08, 2.22, 8.6],
+    fov: 18.0,
+    position: [0.68, 3.42, -18.4],
+    lookAt: [-0.18, 1.92, 8.84],
   };
 }
 
@@ -442,9 +443,11 @@ function resolveExactShotIdFromOptions({ exactShotId = null, shotStyle = 'drive'
 }
 
 /**
- * Pure biomechanics specification for all 14 signature cricket shots.
- * Defines authentic footwork, knee flexion, pelvis/torso rotation, bat Bezier arc,
- * head deflection tracking, and special flourishes (knee-down sweep, 360° helicopter twirl).
+ * Pure biomechanics specification for all 14 signature cricket shots (side-on batsman frame):
+ * - Chest faces +X (off-side), back faces -X (leg-side), front/left side at -Z (bowler), back/right at +Z (keeper).
+ * - Hip/knee flexion rotates around +Z (`hipRot[2] > 0` pushes knee forward toward +X, `kneeRot[2] < 0` bends shin back).
+ * - Stance width/stride splays along Z via `hipRot[0]` (`+` strides toward -Z bowler, `-` braces toward +Z keeper).
+ * - Athletic forward batting crouch hinges torso forward toward +X via `torsoRot[2] < 0` (-0.44 to -0.52 rad).
  */
 export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { directionDeg = 0, loft = false } = {}) {
   const id = EXACT_SHOT_ID_SET.has(exactShotId) ? exactShotId : 'straight_drive';
@@ -458,21 +461,21 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: false,
         strideZ: -0.3,
         strideX: 0.14,
-        pelvisDipTarget: -0.074,
+        pelvisDipTarget: -0.105,
         pelvisYawImpact: 0.12 - sRad * 0.14,
         pelvisYawFinish: 0.22 - sRad * 0.18,
-        impactFrontHip: [0.62, -0.14, -0.06],
-        impactFrontKnee: [-0.78, 0, 0],
-        impactFrontFoot: [0.18, 0, 0],
-        impactBackHip: [-0.42, 0.16, 0.04],
-        impactBackKnee: [-0.22, 0, 0],
-        impactBackFoot: [0.54, 0, 0],
-        impactTorso: [0.28, 0.22, -0.06],
-        finishTorso: [0.06, 0.34, -0.08],
-        downSlotBatPos: [-0.32, 0.94, POPPING_CREASE_Z - 0.04],
-        impactBatPos: [-0.1, 0.91, POPPING_CREASE_Z - 0.32],
-        extArcBatPos: [-0.02, 1.18, POPPING_CREASE_Z - 0.36],
-        finishBatPos: [-0.08, 1.38, POPPING_CREASE_Z - 0.14],
+        impactFrontHip: [0.38, -0.12, 0.6],
+        impactFrontKnee: [0, 0, -0.96],
+        impactFrontFoot: [-0.38, 0, 0.36],
+        impactBackHip: [-0.34, 0.14, 0.28],
+        impactBackKnee: [0, 0, -0.46],
+        impactBackFoot: [0.46, 0, 0.18],
+        impactTorso: [-0.14, 0.24, -0.5],
+        finishTorso: [-0.04, 0.36, -0.24],
+        downSlotBatPos: [-0.26, 0.94, POPPING_CREASE_Z - 0.04],
+        impactBatPos: [-0.08, 0.91, POPPING_CREASE_Z - 0.32],
+        extArcBatPos: [0.0, 1.18, POPPING_CREASE_Z - 0.36],
+        finishBatPos: [-0.06, 1.38, POPPING_CREASE_Z - 0.14],
         downSlotBatRot: [-0.16, -0.26, -0.14],
         impactBatRot: [-0.88, -0.44, -0.24],
         extArcBatRot: [-1.26, -0.52, -0.3],
@@ -486,21 +489,21 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: false,
         strideZ: -0.27,
         strideX: -0.09,
-        pelvisDipTarget: -0.064,
+        pelvisDipTarget: -0.096,
         pelvisYawImpact: 0.38,
         pelvisYawFinish: 0.54,
-        impactFrontHip: [0.56, 0.18, -0.04],
-        impactFrontKnee: [-0.72, 0, 0],
-        impactFrontFoot: [0.16, 0, 0],
-        impactBackHip: [-0.36, 0.18, 0.04],
-        impactBackKnee: [-0.26, 0, 0],
-        impactBackFoot: [0.48, 0, 0],
-        impactTorso: [0.22, 0.56, -0.05],
-        finishTorso: [0.06, 0.74, -0.07],
-        downSlotBatPos: [-0.38, 0.95, POPPING_CREASE_Z - 0.02],
-        impactBatPos: [-0.28, 0.92, POPPING_CREASE_Z - 0.26],
-        extArcBatPos: [-0.34, 1.16, POPPING_CREASE_Z - 0.24],
-        finishBatPos: [-0.42, 1.32, POPPING_CREASE_Z - 0.04],
+        impactFrontHip: [0.36, 0.16, 0.56],
+        impactFrontKnee: [0, 0, -0.92],
+        impactFrontFoot: [-0.36, 0, 0.36],
+        impactBackHip: [-0.32, 0.16, 0.28],
+        impactBackKnee: [0, 0, -0.48],
+        impactBackFoot: [0.44, 0, 0.2],
+        impactTorso: [-0.12, 0.56, -0.44],
+        finishTorso: [-0.02, 0.74, -0.22],
+        downSlotBatPos: [-0.32, 0.95, POPPING_CREASE_Z - 0.02],
+        impactBatPos: [-0.24, 0.92, POPPING_CREASE_Z - 0.26],
+        extArcBatPos: [-0.32, 1.16, POPPING_CREASE_Z - 0.24],
+        finishBatPos: [-0.4, 1.32, POPPING_CREASE_Z - 0.04],
         downSlotBatRot: [-0.14, 0.14, 0.1],
         impactBatRot: [-0.82, 0.34, 0.22],
         extArcBatRot: [-1.18, 0.44, 0.3],
@@ -514,21 +517,21 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: false,
         strideZ: -0.18,
         strideX: 0.05,
-        pelvisDipTarget: -0.052,
+        pelvisDipTarget: -0.088,
         pelvisYawImpact: 0.48,
         pelvisYawFinish: 0.72,
-        impactFrontHip: [0.46, 0.22, -0.06],
-        impactFrontKnee: [-0.6, 0, 0],
-        impactFrontFoot: [0.14, 0, 0],
-        impactBackHip: [-0.3, 0.2, 0.04],
-        impactBackKnee: [-0.3, 0, 0],
-        impactBackFoot: [0.42, 0, 0],
-        impactTorso: [0.16, 0.66, -0.06],
-        finishTorso: [0.06, 0.98, -0.08],
-        downSlotBatPos: [-0.36, 0.96, POPPING_CREASE_Z],
-        impactBatPos: [-0.32, 0.94, POPPING_CREASE_Z - 0.18],
-        extArcBatPos: [-0.42, 1.12, POPPING_CREASE_Z - 0.12],
-        finishBatPos: [-0.48, 1.26, POPPING_CREASE_Z + 0.06],
+        impactFrontHip: [0.32, 0.2, 0.52],
+        impactFrontKnee: [0, 0, -0.88],
+        impactFrontFoot: [-0.32, 0, 0.36],
+        impactBackHip: [-0.28, 0.18, 0.34],
+        impactBackKnee: [0, 0, -0.58],
+        impactBackFoot: [0.38, 0, 0.24],
+        impactTorso: [-0.08, 0.66, -0.4],
+        finishTorso: [0.02, 0.98, -0.2],
+        downSlotBatPos: [-0.3, 0.96, POPPING_CREASE_Z],
+        impactBatPos: [-0.28, 0.94, POPPING_CREASE_Z - 0.18],
+        extArcBatPos: [-0.4, 1.12, POPPING_CREASE_Z - 0.12],
+        finishBatPos: [-0.46, 1.26, POPPING_CREASE_Z + 0.06],
         downSlotBatRot: [-0.18, 0.28, 0.22],
         impactBatRot: [-0.78, 0.68, 0.56],
         extArcBatRot: [-1.0, 0.96, 0.78],
@@ -542,21 +545,21 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: true,
         strideZ: 0.16,
         strideX: -0.04,
-        pelvisDipTarget: -0.038,
+        pelvisDipTarget: -0.082,
         pelvisYawImpact: 0.52,
         pelvisYawFinish: 0.76,
-        impactFrontHip: [0.18, 0.42, 0.06],
-        impactFrontKnee: [-0.28, 0, 0],
-        impactFrontFoot: [0.1, 0, 0],
-        impactBackHip: [-0.26, -0.36, 0.06],
-        impactBackKnee: [-0.5, 0, 0],
-        impactBackFoot: [0.22, 0, 0],
-        impactTorso: [0.06, 0.86, -0.15],
-        finishTorso: [-0.04, 1.24, -0.2],
-        downSlotBatPos: [-0.34, 1.16, POPPING_CREASE_Z + 0.08],
-        impactBatPos: [-0.34, 1.12, POPPING_CREASE_Z - 0.04],
-        extArcBatPos: [-0.46, 1.18, POPPING_CREASE_Z + 0.04],
-        finishBatPos: [-0.54, 1.26, POPPING_CREASE_Z + 0.18],
+        impactFrontHip: [0.2, 0.36, 0.32],
+        impactFrontKnee: [0, 0, -0.56],
+        impactFrontFoot: [-0.2, 0, 0.24],
+        impactBackHip: [-0.24, -0.28, 0.56],
+        impactBackKnee: [0, 0, -0.96],
+        impactBackFoot: [0.24, 0, 0.4],
+        impactTorso: [0.08, 0.86, -0.32],
+        finishTorso: [0.12, 1.24, -0.16],
+        downSlotBatPos: [-0.3, 1.16, POPPING_CREASE_Z + 0.08],
+        impactBatPos: [-0.32, 1.12, POPPING_CREASE_Z - 0.04],
+        extArcBatPos: [-0.44, 1.18, POPPING_CREASE_Z + 0.04],
+        finishBatPos: [-0.52, 1.26, POPPING_CREASE_Z + 0.18],
         downSlotBatRot: [0.18, 0.24, 0.78],
         impactBatRot: [-0.32, 0.76, 1.28],
         extArcBatRot: [-0.42, 1.22, 1.42],
@@ -570,21 +573,21 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: true,
         strideZ: 0.22,
         strideX: -0.12,
-        pelvisDipTarget: -0.024,
+        pelvisDipTarget: -0.076,
         pelvisYawImpact: 0.58,
         pelvisYawFinish: 0.84,
-        impactFrontHip: [0.14, 0.48, 0.08],
-        impactFrontKnee: [-0.24, 0, 0],
-        impactFrontFoot: [0.08, 0, 0],
-        impactBackHip: [-0.3, -0.4, 0.08],
-        impactBackKnee: [-0.56, 0, 0],
-        impactBackFoot: [0.24, 0, 0],
-        impactTorso: [-0.14, 0.92, -0.22],
-        finishTorso: [-0.22, 1.32, -0.26],
-        downSlotBatPos: [-0.36, 1.34, POPPING_CREASE_Z + 0.12],
-        impactBatPos: [-0.38, 1.38, POPPING_CREASE_Z + 0.02],
-        extArcBatPos: [-0.5, 1.44, POPPING_CREASE_Z + 0.1],
-        finishBatPos: [-0.58, 1.48, POPPING_CREASE_Z + 0.24],
+        impactFrontHip: [0.18, 0.42, 0.28],
+        impactFrontKnee: [0, 0, -0.48],
+        impactFrontFoot: [-0.18, 0, 0.2],
+        impactBackHip: [-0.26, -0.32, 0.6],
+        impactBackKnee: [0, 0, -1.02],
+        impactBackFoot: [0.26, 0, 0.42],
+        impactTorso: [0.18, 0.92, -0.24],
+        finishTorso: [0.22, 1.32, -0.12],
+        downSlotBatPos: [-0.34, 1.34, POPPING_CREASE_Z + 0.12],
+        impactBatPos: [-0.36, 1.38, POPPING_CREASE_Z + 0.02],
+        extArcBatPos: [-0.48, 1.44, POPPING_CREASE_Z + 0.1],
+        finishBatPos: [-0.56, 1.48, POPPING_CREASE_Z + 0.24],
         downSlotBatRot: [0.24, 0.32, 0.96],
         impactBatRot: [-0.18, 0.84, 1.42],
         extArcBatRot: [-0.24, 1.32, 1.52],
@@ -598,18 +601,18 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: true,
         strideZ: 0.15,
         strideX: -0.09,
-        pelvisDipTarget: -0.042,
+        pelvisDipTarget: -0.086,
         pelvisYawImpact: -0.28,
         pelvisYawFinish: -0.44,
-        impactFrontHip: [0.2, 0.34, 0.06],
-        impactFrontKnee: [-0.3, 0, 0],
-        impactFrontFoot: [0.1, 0, 0],
-        impactBackHip: [-0.28, -0.34, 0.06],
-        impactBackKnee: [-0.52, 0, 0],
-        impactBackFoot: [0.22, 0, 0],
-        impactTorso: [0.1, -0.38, 0.14],
-        finishTorso: [0.04, -0.62, 0.18],
-        downSlotBatPos: [-0.24, 1.12, POPPING_CREASE_Z + 0.08],
+        impactFrontHip: [0.22, 0.28, 0.34],
+        impactFrontKnee: [0, 0, -0.58],
+        impactFrontFoot: [-0.22, 0, 0.24],
+        impactBackHip: [-0.24, -0.28, 0.56],
+        impactBackKnee: [0, 0, -0.96],
+        impactBackFoot: [0.24, 0, 0.4],
+        impactTorso: [0.08, -0.42, -0.42],
+        finishTorso: [0.06, -0.64, -0.28],
+        downSlotBatPos: [-0.22, 1.12, POPPING_CREASE_Z + 0.08],
         impactBatPos: [0.04, 1.06, POPPING_CREASE_Z - 0.02],
         extArcBatPos: [0.12, 1.04, POPPING_CREASE_Z + 0.05],
         finishBatPos: [0.16, 1.02, POPPING_CREASE_Z + 0.14],
@@ -626,18 +629,18 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: true,
         strideZ: 0.18,
         strideX: -0.06,
-        pelvisDipTarget: -0.048,
+        pelvisDipTarget: -0.092,
         pelvisYawImpact: -0.34,
         pelvisYawFinish: -0.52,
-        impactFrontHip: [0.22, 0.28, 0.04],
-        impactFrontKnee: [-0.34, 0, 0],
-        impactFrontFoot: [0.12, 0, 0],
-        impactBackHip: [-0.26, -0.3, 0.05],
-        impactBackKnee: [-0.54, 0, 0],
-        impactBackFoot: [0.2, 0, 0],
-        impactTorso: [0.18, -0.48, 0.1],
-        finishTorso: [0.14, -0.68, 0.12],
-        downSlotBatPos: [-0.26, 1.04, POPPING_CREASE_Z + 0.14],
+        impactFrontHip: [0.22, 0.24, 0.38],
+        impactFrontKnee: [0, 0, -0.64],
+        impactFrontFoot: [-0.22, 0, 0.26],
+        impactBackHip: [-0.24, -0.26, 0.6],
+        impactBackKnee: [0, 0, -1.02],
+        impactBackFoot: [0.24, 0, 0.42],
+        impactTorso: [0.1, -0.5, -0.48],
+        finishTorso: [0.1, -0.7, -0.36],
+        downSlotBatPos: [-0.24, 1.04, POPPING_CREASE_Z + 0.14],
         impactBatPos: [-0.04, 0.98, POPPING_CREASE_Z + 0.16],
         extArcBatPos: [0.02, 0.97, POPPING_CREASE_Z + 0.22],
         finishBatPos: [0.06, 0.96, POPPING_CREASE_Z + 0.26],
@@ -654,21 +657,21 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: false,
         strideZ: -0.28,
         strideX: 0.02,
-        pelvisDipTarget: -0.092,
+        pelvisDipTarget: -0.118,
         pelvisYawImpact: 0.26 - sRad * 0.18,
         pelvisYawFinish: 0.42 - sRad * 0.24,
-        impactFrontHip: [0.64, -0.04, -0.04],
-        impactFrontKnee: [-0.84, 0, 0],
-        impactFrontFoot: [0.18, 0, 0],
-        impactBackHip: [-0.42, 0.14, 0.04],
-        impactBackKnee: [-0.24, 0, 0],
-        impactBackFoot: [0.54, 0, 0],
-        impactTorso: [-0.02, 0.42 - sRad * 0.25, -0.06],
-        finishTorso: [-0.18, 0.6 - sRad * 0.3, -0.1],
-        downSlotBatPos: [-0.35, 0.86, POPPING_CREASE_Z - 0.04],
-        impactBatPos: [-0.2, 0.88, POPPING_CREASE_Z - 0.26],
-        extArcBatPos: [-0.18, 1.22, POPPING_CREASE_Z - 0.28],
-        finishBatPos: [-0.22, 1.44, POPPING_CREASE_Z - 0.1],
+        impactFrontHip: [0.38, -0.04, 0.64],
+        impactFrontKnee: [0, 0, -1.04],
+        impactFrontFoot: [-0.38, 0, 0.4],
+        impactBackHip: [-0.34, 0.12, 0.3],
+        impactBackKnee: [0, 0, -0.5],
+        impactBackFoot: [0.46, 0, 0.2],
+        impactTorso: [-0.08, 0.42 - sRad * 0.25, -0.46],
+        finishTorso: [0.1, 0.6 - sRad * 0.3, -0.14],
+        downSlotBatPos: [-0.3, 0.86, POPPING_CREASE_Z - 0.04],
+        impactBatPos: [-0.18, 0.88, POPPING_CREASE_Z - 0.26],
+        extArcBatPos: [-0.16, 1.22, POPPING_CREASE_Z - 0.28],
+        finishBatPos: [-0.2, 1.44, POPPING_CREASE_Z - 0.1],
         downSlotBatRot: [-0.24, -0.08, -0.1],
         impactBatRot: [-1.08, -0.12, -0.14],
         extArcBatRot: [-1.48, -0.16, -0.18],
@@ -682,19 +685,19 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: false,
         strideZ: -0.24,
         strideX: -0.14,
-        pelvisDipTarget: -0.078,
+        pelvisDipTarget: -0.106,
         pelvisYawImpact: -0.06,
         pelvisYawFinish: -0.18,
-        impactFrontHip: [0.58, -0.18, -0.06],
-        impactFrontKnee: [-0.76, 0, 0],
-        impactFrontFoot: [0.18, 0, 0],
-        impactBackHip: [-0.38, 0.12, 0.06],
-        impactBackKnee: [-0.28, 0, 0],
-        impactBackFoot: [0.5, 0, 0],
-        impactTorso: [0.04, 0.12, 0.08],
-        finishTorso: [-0.14, -0.14, 0.12],
-        downSlotBatPos: [-0.3, 0.9, POPPING_CREASE_Z - 0.04],
-        impactBatPos: [-0.08, 0.94, POPPING_CREASE_Z - 0.26],
+        impactFrontHip: [0.36, -0.16, 0.58],
+        impactFrontKnee: [0, 0, -0.96],
+        impactFrontFoot: [-0.36, 0, 0.38],
+        impactBackHip: [-0.32, 0.1, 0.34],
+        impactBackKnee: [0, 0, -0.56],
+        impactBackFoot: [0.44, 0, 0.22],
+        impactTorso: [-0.08, 0.12, -0.44],
+        finishTorso: [0.08, -0.14, -0.18],
+        downSlotBatPos: [-0.26, 0.9, POPPING_CREASE_Z - 0.04],
+        impactBatPos: [-0.06, 0.94, POPPING_CREASE_Z - 0.26],
         extArcBatPos: [0.06, 1.24, POPPING_CREASE_Z - 0.26],
         finishBatPos: [0.1, 1.44, POPPING_CREASE_Z - 0.08],
         downSlotBatRot: [-0.2, -0.36, -0.24],
@@ -711,21 +714,21 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: false,
         strideZ: -0.26,
         strideX: 0.04,
-        pelvisDipTarget: -0.28,
+        pelvisDipTarget: -0.268,
         pelvisYawImpact: 0.56,
         pelvisYawFinish: 0.84,
-        impactFrontHip: [0.84, 0.18, -0.06],
-        impactFrontKnee: [-1.18, 0, 0],
-        impactFrontFoot: [0.28, 0, 0],
-        impactBackHip: [0.18, 0.22, 0.06],
-        impactBackKnee: [-1.52, 0, 0],
-        impactBackFoot: [0.68, 0, 0],
-        impactTorso: [0.24, 0.72, -0.18],
-        finishTorso: [-0.04, 1.18, -0.24],
-        downSlotBatPos: [-0.18, 0.66, POPPING_CREASE_Z - 0.18],
-        impactBatPos: [-0.26, 0.74, POPPING_CREASE_Z - 0.24],
-        extArcBatPos: [-0.44, 1.06, POPPING_CREASE_Z - 0.1],
-        finishBatPos: [-0.52, 1.28, POPPING_CREASE_Z + 0.14],
+        impactFrontHip: [0.36, 0.16, 1.02],
+        impactFrontKnee: [0, 0, -1.6],
+        impactFrontFoot: [-0.36, 0, 0.58],
+        impactBackHip: [-0.14, 0.18, 0.18],
+        impactBackKnee: [0, 0, -1.56],
+        impactBackFoot: [0.22, 0, 0.72],
+        impactTorso: [-0.08, 0.72, -0.56],
+        finishTorso: [0.06, 1.18, -0.28],
+        downSlotBatPos: [-0.16, 0.66, POPPING_CREASE_Z - 0.18],
+        impactBatPos: [-0.24, 0.74, POPPING_CREASE_Z - 0.24],
+        extArcBatPos: [-0.42, 1.06, POPPING_CREASE_Z - 0.1],
+        finishBatPos: [-0.5, 1.28, POPPING_CREASE_Z + 0.14],
         downSlotBatRot: [-0.14, 0.34, 0.72],
         impactBatRot: [-0.62, 0.86, 1.18],
         extArcBatRot: [-0.94, 1.24, 1.32],
@@ -740,21 +743,21 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: false,
         strideZ: -0.22,
         strideX: -0.04,
-        pelvisDipTarget: -0.11,
+        pelvisDipTarget: -0.142,
         pelvisYawImpact: 0.44,
         pelvisYawFinish: 0.78,
-        impactFrontHip: [0.68, 0.12, -0.04],
-        impactFrontKnee: [-0.88, 0, 0],
-        impactFrontFoot: [0.22, 0, 0],
-        impactBackHip: [-0.32, 0.2, 0.05],
-        impactBackKnee: [-0.62, 0, 0],
-        impactBackFoot: [0.5, 0, 0],
-        impactTorso: [0.06, 0.72, -0.14],
-        finishTorso: [-0.18, 1.16, -0.24],
-        downSlotBatPos: [-0.34, 0.82, POPPING_CREASE_Z - 0.08],
-        impactBatPos: [-0.26, 0.86, POPPING_CREASE_Z - 0.22],
-        extArcBatPos: [-0.34, 1.28, POPPING_CREASE_Z - 0.16],
-        finishBatPos: [-0.44, 1.44, POPPING_CREASE_Z + 0.04],
+        impactFrontHip: [0.34, 0.12, 0.72],
+        impactFrontKnee: [0, 0, -1.16],
+        impactFrontFoot: [-0.34, 0, 0.44],
+        impactBackHip: [-0.26, 0.18, 0.56],
+        impactBackKnee: [0, 0, -1.04],
+        impactBackFoot: [0.38, 0, 0.48],
+        impactTorso: [-0.08, 0.72, -0.52],
+        finishTorso: [0.12, 1.16, -0.18],
+        downSlotBatPos: [-0.3, 0.82, POPPING_CREASE_Z - 0.08],
+        impactBatPos: [-0.24, 0.86, POPPING_CREASE_Z - 0.22],
+        extArcBatPos: [-0.32, 1.28, POPPING_CREASE_Z - 0.16],
+        finishBatPos: [-0.42, 1.44, POPPING_CREASE_Z + 0.04],
         downSlotBatRot: [-0.3, 0.14, 0.24],
         impactBatRot: [-1.12, 0.42, 0.58],
         extArcBatRot: [-1.58, 0.88, 1.18],
@@ -768,21 +771,21 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: false,
         strideZ: -0.15,
         strideX: 0.02,
-        pelvisDipTarget: -0.046,
-        pelvisYawImpact: 0.16,
-        pelvisYawFinish: 0.2,
-        impactFrontHip: [0.44, -0.04, -0.03],
-        impactFrontKnee: [-0.58, 0, 0],
-        impactFrontFoot: [0.16, 0, 0],
-        impactBackHip: [-0.28, 0.08, 0.03],
-        impactBackKnee: [-0.3, 0, 0],
-        impactBackFoot: [0.34, 0, 0],
-        impactTorso: [0.3, 0.14, 0],
-        finishTorso: [0.28, 0.18, 0],
-        downSlotBatPos: [-0.38, 0.96, POPPING_CREASE_Z - 0.04],
-        impactBatPos: [-0.34, 0.92, POPPING_CREASE_Z - 0.16],
-        extArcBatPos: [-0.34, 0.93, POPPING_CREASE_Z - 0.16],
-        finishBatPos: [-0.34, 0.94, POPPING_CREASE_Z - 0.14],
+        pelvisDipTarget: -0.088,
+        pelvisYawImpact: 0.14,
+        pelvisYawFinish: 0.18,
+        impactFrontHip: [0.32, -0.04, 0.54],
+        impactFrontKnee: [0, 0, -0.92],
+        impactFrontFoot: [-0.32, 0, 0.38],
+        impactBackHip: [-0.28, 0.08, 0.42],
+        impactBackKnee: [0, 0, -0.74],
+        impactBackFoot: [0.34, 0, 0.32],
+        impactTorso: [-0.14, 0.14, -0.52],
+        finishTorso: [-0.12, 0.18, -0.48],
+        downSlotBatPos: [-0.32, 0.96, POPPING_CREASE_Z - 0.04],
+        impactBatPos: [-0.28, 0.92, POPPING_CREASE_Z - 0.16],
+        extArcBatPos: [-0.28, 0.93, POPPING_CREASE_Z - 0.16],
+        finishBatPos: [-0.28, 0.94, POPPING_CREASE_Z - 0.14],
         downSlotBatRot: [0.08, -sRad * 0.15, 0.04],
         impactBatRot: [-0.22, -0.18 - sRad * 0.14, 0.04],
         extArcBatRot: [-0.26, -0.2 - sRad * 0.14, 0.04],
@@ -796,21 +799,21 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: false,
         strideZ: -0.12,
         strideX: 0.05,
-        pelvisDipTarget: -0.036,
+        pelvisDipTarget: -0.082,
         pelvisYawImpact: -0.08,
         pelvisYawFinish: -0.18,
-        impactFrontHip: [0.38, -0.08, -0.02],
-        impactFrontKnee: [-0.52, 0, 0],
-        impactFrontFoot: [0.14, 0, 0],
-        impactBackHip: [-0.24, 0.04, 0.02],
-        impactBackKnee: [-0.32, 0, 0],
-        impactBackFoot: [0.24, 0, 0],
-        impactTorso: [0.24, -0.22, 0.06],
-        finishTorso: [0.2, -0.38, 0.08],
-        downSlotBatPos: [-0.3, 0.98, POPPING_CREASE_Z - 0.04],
+        impactFrontHip: [0.3, -0.08, 0.5],
+        impactFrontKnee: [0, 0, -0.86],
+        impactFrontFoot: [-0.3, 0, 0.36],
+        impactBackHip: [-0.26, 0.04, 0.44],
+        impactBackKnee: [0, 0, -0.78],
+        impactBackFoot: [0.28, 0, 0.34],
+        impactTorso: [-0.08, -0.22, -0.46],
+        finishTorso: [-0.04, -0.38, -0.38],
+        downSlotBatPos: [-0.26, 0.98, POPPING_CREASE_Z - 0.04],
         impactBatPos: [-0.14, 0.96, POPPING_CREASE_Z - 0.16],
         extArcBatPos: [-0.18, 0.98, POPPING_CREASE_Z - 0.08],
-        finishBatPos: [-0.24, 1.0, POPPING_CREASE_Z - 0.02],
+        finishBatPos: [-0.22, 1.0, POPPING_CREASE_Z - 0.02],
         downSlotBatRot: [0.04, -0.34, -0.14],
         impactBatRot: [-0.42, -0.58, -0.28],
         extArcBatRot: [-0.34, -0.52, -0.22],
@@ -823,23 +826,23 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
       return {
         exactShotId: 'straight_drive',
         isBackFoot: false,
-        strideZ: -0.26,
+        strideZ: -0.28,
         strideX: 0.02 + sRad * 0.08,
-        pelvisDipTarget: -0.056 - loftBoost * 0.016,
+        pelvisDipTarget: -0.098 - loftBoost * 0.016,
         pelvisYawImpact: 0.24 - sRad * 0.22,
         pelvisYawFinish: 0.34 - sRad * 0.26,
-        impactFrontHip: [0.54, -sRad * 0.14, -0.04],
-        impactFrontKnee: [-0.68, 0, 0],
-        impactFrontFoot: [0.16, 0, 0],
-        impactBackHip: [-0.36, 0.14, 0.04],
-        impactBackKnee: [-0.24, 0, 0],
-        impactBackFoot: [0.48, 0, 0],
-        impactTorso: [0.24 - loftBoost * 0.14, 0.38 - sRad * 0.35, -0.03],
-        finishTorso: [0.08 - loftBoost * 0.1, 0.46 - sRad * 0.42, -0.04],
-        downSlotBatPos: [-0.36 + sRad * 0.08, 0.94, POPPING_CREASE_Z - 0.02],
-        impactBatPos: [-0.22 + sRad * 0.18, 0.93 - loftBoost * 0.04, POPPING_CREASE_Z - 0.28],
-        extArcBatPos: [-0.18 + sRad * 0.24, 1.14 + loftBoost * 0.1, POPPING_CREASE_Z - 0.32],
-        finishBatPos: [-0.24 + sRad * 0.24, 1.3 + loftBoost * 0.12, POPPING_CREASE_Z - 0.1],
+        impactFrontHip: [0.36, -sRad * 0.14, 0.58],
+        impactFrontKnee: [0, 0, -0.94],
+        impactFrontFoot: [-0.36, 0, 0.36],
+        impactBackHip: [-0.32, 0.14, 0.3],
+        impactBackKnee: [0, 0, -0.5],
+        impactBackFoot: [0.44, 0, 0.2],
+        impactTorso: [-0.14 + loftBoost * 0.08, 0.36 - sRad * 0.35, -0.48],
+        finishTorso: [-0.04 + loftBoost * 0.1, 0.46 - sRad * 0.42, -0.24 + loftBoost * 0.08],
+        downSlotBatPos: [-0.3 + sRad * 0.08, 0.94, POPPING_CREASE_Z - 0.02],
+        impactBatPos: [-0.18 + sRad * 0.18, 0.93 - loftBoost * 0.04, POPPING_CREASE_Z - 0.28],
+        extArcBatPos: [-0.16 + sRad * 0.24, 1.14 + loftBoost * 0.1, POPPING_CREASE_Z - 0.32],
+        finishBatPos: [-0.2 + sRad * 0.24, 1.3 + loftBoost * 0.12, POPPING_CREASE_Z - 0.1],
         downSlotBatRot: [-0.14, -sRad * 0.28, -0.04 - sRad * 0.12],
         impactBatRot: [-0.88 - loftBoost * 0.22, -0.04 - sRad * 0.55, -0.04 - sRad * 0.28],
         extArcBatRot: [-1.22 - loftBoost * 0.26, -0.06 - sRad * 0.62, -0.05 - sRad * 0.32],
@@ -893,35 +896,35 @@ export function computeBatterSwingPose(
   const batDownEase = isDownswing ? 1 - Math.pow(1 - downT, 3) : 1;
   const batFollowEase = isDownswing ? 0 : 1 - Math.pow(1 - followT, 2);
 
-  // Footwork & articulated multi-joint leg angles (hip -> knee -> ankle)
+  // Footwork & articulated multi-joint leg angles (side-on: Z-axis knee flexion, X-axis wide stance/stride!)
   const strideZ = spec.strideZ;
   const strideX = spec.strideX;
 
-  const guardFrontHip = [0.22, 0.04, 0.04];
-  const guardFrontKnee = [-0.36, 0, 0];
-  const guardFrontFoot = [0.14, 0, 0];
-  const guardBackHip = [-0.18, -0.04, -0.04];
-  const guardBackKnee = [-0.3, 0, 0];
-  const guardBackFoot = [0.18, 0, 0];
+  const guardFrontHip = [0.26, 0.04, 0.54];
+  const guardFrontKnee = [0, 0, -0.98];
+  const guardFrontFoot = [-0.26, 0, 0.44];
+  const guardBackHip = [-0.26, -0.04, 0.5];
+  const guardBackKnee = [0, 0, -0.94];
+  const guardBackFoot = [0.26, 0, 0.44];
 
   // Legacy-compatible leg position/rotation summaries alongside true hierarchical joint angles
   const frontLegImpactPos = isBackFoot
-    ? [0.09, 0.02, -0.24]
-    : [0.08 + sRad * 0.05, 0, -0.37];
+    ? [0.07, 0.02, -0.25]
+    : [0.08 + sRad * 0.05, 0, -0.44];
   const frontLegImpactRot = isBackFoot
-    ? [0.14, 0.42, 0.04]
-    : [-0.22, -sRad * 0.18, -0.04];
+    ? [0.14, 0.36, 0.32]
+    : [0.36, -sRad * 0.18, 0.58];
   const backLegImpactPos = isBackFoot
-    ? [-0.08, -0.03, 0.22]
-    : [-0.07, 0, 0.23];
+    ? [-0.06, -0.02, 0.32]
+    : [-0.06, 0, 0.3];
   const backLegImpactRot = isBackFoot
-    ? [-0.14, -0.36, 0.05]
-    : [0.24, 0.12, 0.03];
+    ? [-0.24, -0.28, 0.56]
+    : [-0.32, 0.14, 0.3];
 
-  const frontLegPos = lerp3([0.06, 0, -0.18], frontLegImpactPos, legBlend);
-  const frontLegRot = lerp3([0, 0, 0], frontLegImpactRot, legBlend);
-  const backLegPos = lerp3([-0.06, 0, 0.18], backLegImpactPos, legBlend);
-  const backLegRot = lerp3([0, 0, 0], backLegImpactRot, legBlend);
+  const frontLegPos = lerp3([0.05, 0, -0.29], frontLegImpactPos, legBlend);
+  const frontLegRot = lerp3([0.24, 0.06, 0.48], frontLegImpactRot, legBlend);
+  const backLegPos = lerp3([-0.03, 0, 0.29], backLegImpactPos, legBlend);
+  const backLegRot = lerp3([-0.24, -0.04, 0.44], backLegImpactRot, legBlend);
 
   const frontHipRot = lerp3(guardFrontHip, spec.impactFrontHip, legBlend);
   const frontKneeRot = lerp3(guardFrontKnee, spec.impactFrontKnee, legBlend);
@@ -930,13 +933,14 @@ export function computeBatterSwingPose(
   const backKneeRot = lerp3(guardBackKnee, spec.impactBackKnee, legBlend);
   const backFootRot = lerp3(guardBackFoot, spec.impactBackFoot, legBlend);
 
-  const pelvisDipY = THREE.MathUtils.lerp(0, spec.pelvisDipTarget, legBlend);
+  const followRise = !isDownswing && spec.exactShotId !== 'slog_sweep' ? batFollowEase * 0.024 : 0;
+  const pelvisDipY = THREE.MathUtils.lerp(-0.084, spec.pelvisDipTarget, legBlend) + followRise;
   const pelvisRot = [
     0,
     isDownswing
-      ? THREE.MathUtils.lerp(-0.14, spec.pelvisYawImpact, hipWhip)
+      ? THREE.MathUtils.lerp(-0.08, spec.pelvisYawImpact, hipWhip)
       : THREE.MathUtils.lerp(spec.pelvisYawImpact, spec.pelvisYawFinish, batFollowEase),
-    0,
+    THREE.MathUtils.lerp(-0.06, -0.04, batFollowEase),
   ];
 
   const impactBodyX = BASE_BATTER_X + creaseX + 0.08 + strideX;
@@ -946,9 +950,9 @@ export function computeBatterSwingPose(
     THREE.MathUtils.lerp(POPPING_CREASE_Z + 0.04, POPPING_CREASE_Z + 0.04 + strideZ, legBlend),
   ];
 
-  const startTorso = [0.12, -0.28, 0.04];
-  const startBatPos = [-0.48 + creaseX, 1.18, POPPING_CREASE_Z + 0.16];
-  const startBatRot = [0.68, -0.32, 0.2];
+  const startTorso = [-0.04, -0.14, -0.48];
+  const startBatPos = [-0.36 + creaseX, 1.22, POPPING_CREASE_Z + 0.16];
+  const startBatRot = [0.74, -0.26, 0.22];
 
   let downSlotBatPos = [spec.downSlotBatPos[0] + creaseX, spec.downSlotBatPos[1], spec.downSlotBatPos[2]];
   let impactBatPos = [spec.impactBatPos[0] + creaseX, spec.impactBatPos[1], spec.impactBatPos[2]];
@@ -1016,13 +1020,13 @@ export function computeBatterSwingPose(
       : finalBatPos;
   const batRot = finalBatRot;
 
-  // Head stays level looking down at impact, then lifts naturally (or turns toward edge deflection!)
+  // Head stays level (counter-rolling torso Z-crouch!) looking down at impact, then lifts naturally (or turns toward edge!)
   const headRot = [
     isDownswing
-      ? THREE.MathUtils.lerp(-0.08, 0.14, batDownEase)
-      : THREE.MathUtils.lerp(0.14, -0.22 - loftBoost * 0.18, batFollowEase),
-    -torsoRot[1] * 0.55 - pelvisRot[1] * 0.45 + (spec.headYawExtra ? spec.headYawExtra * batFollowEase : 0),
-    -torsoRot[2] * 0.4,
+      ? THREE.MathUtils.lerp(-0.06, 0.12, batDownEase)
+      : THREE.MathUtils.lerp(0.12, -0.22 - loftBoost * 0.18, batFollowEase),
+    -torsoRot[1] * 0.58 - pelvisRot[1] * 0.48 + (spec.headYawExtra ? spec.headYawExtra * batFollowEase : 0),
+    -(torsoRot[2] + pelvisRot[2]) * 0.88,
   ];
 
   return {
@@ -1239,23 +1243,24 @@ export function computeFielderPose(
     };
   }
 
-  // Default: 'ready' — athletic forward-leaning cricket crouch with bent knees & open ready hands
+  // Default: 'ready' — athletic forward-leaning cricket crouch with bent knees, live weight-shift sway & open ready hands
+  const sway = Math.sin(elapsedTime * 1.45 + fielderIndex * 1.7) * 0.032;
   return {
-    pelvisY: 0.8 + breathe,
-    pelvisRot: [0, 0, 0],
-    spineRot: [0.28 + breathe * 1.4, 0, 0],
-    chestRot: [0.08, 0, 0],
-    headRot: [-0.32, 0, 0],
-    leftHip: [-0.4, 0, 0.1],
-    leftKnee: [0.64, 0, 0],
-    leftFoot: [-0.22, 0, 0],
-    rightHip: [-0.4, 0, -0.1],
-    rightKnee: [0.64, 0, 0],
-    rightFoot: [-0.22, 0, 0],
-    leftShoulder: [-0.44, 0, 0.16],
-    leftElbow: [-0.96, 0, 0],
-    rightShoulder: [-0.44, 0, -0.16],
-    rightElbow: [-0.96, 0, 0],
+    pelvisY: 0.78 + breathe,
+    pelvisRot: [0, sway * 0.4, sway * 0.35],
+    spineRot: [0.34 + breathe * 1.6, sway * 0.5, -sway * 0.25],
+    chestRot: [0.09, 0, 0],
+    headRot: [-0.36, -sway * 0.65, 0],
+    leftHip: [-0.46, 0, 0.13 + sway * 0.2],
+    leftKnee: [0.74, 0, 0],
+    leftFoot: [-0.26, 0, 0],
+    rightHip: [-0.46, 0, -0.13 + sway * 0.2],
+    rightKnee: [0.74, 0, 0],
+    rightFoot: [-0.26, 0, 0],
+    leftShoulder: [-0.48 + breathe * 1.2, 0, 0.18],
+    leftElbow: [-0.98, 0, 0],
+    rightShoulder: [-0.48 - breathe * 1.2, 0, -0.18],
+    rightElbow: [-0.98, 0, 0],
   };
 }
 
@@ -1270,22 +1275,23 @@ export function computeBowlerPose(
 ) {
   if (phase === 'ready') {
     const breathe = Math.sin(elapsedTime * 2.4) * 0.012;
+    const sway = Math.sin(elapsedTime * 1.6) * 0.025;
     return {
-      pelvisY: 0.88 + breathe,
-      pelvisRot: [0, 0.08, 0],
-      spineRot: [0.14, -0.06, 0],
+      pelvisY: 0.87 + breathe,
+      pelvisRot: [0, 0.08 + sway * 0.5, sway * 0.3],
+      spineRot: [0.16, -0.06, -sway * 0.25],
       chestRot: [0.05, 0, 0],
-      headRot: [-0.14, 0, 0],
-      leftHip: [-0.18, 0, 0.05],
-      leftKnee: [0.28, 0, 0],
-      leftFoot: [-0.1, 0, 0],
-      rightHip: [0.12, 0, -0.05],
-      rightKnee: [0.18, 0, 0],
+      headRot: [-0.15, -sway * 0.4, 0],
+      leftHip: [-0.2, 0, 0.06],
+      leftKnee: [0.32, 0, 0],
+      leftFoot: [-0.12, 0, 0],
+      rightHip: [0.12, 0, -0.06],
+      rightKnee: [0.22, 0, 0],
       rightFoot: [0.06, 0, 0],
       // Left (+X) bowling hand cradles ball near chest/chin while walking in
-      leftShoulder: [-0.42, 0, 0.14],
+      leftShoulder: [-0.44 + breathe, 0, 0.14],
       leftElbow: [-1.18, 0, 0],
-      rightShoulder: [-0.36, 0, -0.14],
+      rightShoulder: [-0.36 - breathe, 0, -0.14],
       rightElbow: [-0.92, 0, 0],
     };
   }
@@ -1391,12 +1397,13 @@ export function computeBatterHeadLookRotation(
   return [
     THREE.MathUtils.clamp(worldPitch - parentPitch, -0.44, 0.38),
     THREE.MathUtils.clamp(worldYaw - parentYaw, -1.12, 1.12),
-    THREE.MathUtils.clamp(-parentRoll * 0.65, -0.22, 0.22),
+    THREE.MathUtils.clamp(-parentRoll * 0.92, -0.54, 0.54),
   ];
 }
 
 /**
  * Real-time international batsman stance, trigger press & flight reflex pose solver.
+ * Side-on biomechanical frame: chest faces +X, front leg/shoulder at -Z, back leg/shoulder at +Z.
  * Covers all 10 reflex states: guard, trigger, forward_press, back_foot_set,
  * yorker_dig, bouncer_duck, beaten_flinch, edge_check, stroke_play, follow_hold.
  */
@@ -1437,7 +1444,7 @@ export function computeBatterReflexPose(
   const wt = Math.max(-1, Math.min(1, Number(weightTransfer) || 0));
   const strideM = Math.max(-0.3, Math.min(0.72, Number(footworkStrideM) || 0));
   const loftLift = loft ? 0.05 : 0;
-  const breath = Math.sin(elapsedTime * 3.0) * 0.016;
+  const breath = Math.sin(elapsedTime * 3.0) * 0.014;
 
   // Lateral crease shuffle footwork cadence (subtle knee dip + side-step weight shift driven by shuffleTimerSec/lastMoveDir)
   const shuffleNorm = Math.max(0, Math.min(1, (Number(shuffleTimerSec) || 0) / 0.22));
@@ -1445,8 +1452,8 @@ export function computeBatterReflexPose(
   const moveDir = Math.sign(Number(lastMoveDir) || 0);
   const shuffleDip = shufflePulse * 0.036;
   const shuffleKneeBend = shufflePulse * 0.16;
-  const shuffleLeanZ = -moveDir * shufflePulse * 0.08;
-  const shuffleHipSplay = moveDir * shufflePulse * 0.12;
+  const shuffleLeanZ = -moveDir * shufflePulse * 0.06;
+  const shuffleHipSplay = moveDir * shufflePulse * 0.08;
 
   // Authentic rhythmic double crease-tap during relaxed guard before trigger press coils
   const tapClock = ((Number(stanceTapPhase) > 0 ? Number(stanceTapPhase) : elapsedTime * 2.2) % 2.4);
@@ -1458,18 +1465,18 @@ export function computeBatterReflexPose(
     // Deep athletic duck & sway inside line with bat tucked safely down out of harms way
     return {
       groupPos: [-0.74 + creaseX, 0, POPPING_CREASE_Z + 0.14],
-      pelvisY: 0.56,
-      pelvisRot: [0, 0.06, -0.08],
-      torsoRot: [0.54, 0.12, -0.26],
-      headRot: [-0.36, -0.18, 0.18],
-      batPos: [-0.56 + creaseX, 0.78, POPPING_CREASE_Z + 0.14],
+      pelvisY: 0.58,
+      pelvisRot: [0, 0.06, -0.14],
+      torsoRot: [0.16, 0.12, -0.74],
+      headRot: [-0.22, -0.18, 0.52],
+      batPos: [-0.52 + creaseX, 0.78, POPPING_CREASE_Z + 0.14],
       batRot: [0.42, -0.24, 0.54],
-      frontHipRot: [0.76, 0.08, 0.06],
-      frontKneeRot: [-1.1, 0, 0],
-      frontFootRot: [0.32, 0, 0],
-      backHipRot: [0.58, -0.08, -0.06],
-      backKneeRot: [-1.04, 0, 0],
-      backFootRot: [0.36, 0, 0],
+      frontHipRot: [0.28, 0.08, 1.02],
+      frontKneeRot: [0, 0, -1.76],
+      frontFootRot: [-0.28, 0, 0.74],
+      backHipRot: [-0.28, -0.08, 0.98],
+      backKneeRot: [0, 0, -1.7],
+      backFootRot: [0.28, 0, 0.72],
     };
   }
 
@@ -1477,58 +1484,60 @@ export function computeBatterReflexPose(
     // Deep toe-crusher crouch & sharp vertical bat jam directly at base of popping crease
     return {
       groupPos: [-0.62 + creaseX, 0, POPPING_CREASE_Z - 0.12],
-      pelvisY: 0.72,
-      pelvisRot: [0, 0.14, 0],
-      torsoRot: [0.36, 0.16 - aimRad * 0.12, 0.02],
-      headRot: [-0.28, -0.14, 0],
-      batPos: [-0.36 + creaseX + aimRad * 0.06, 0.9, POPPING_CREASE_Z - 0.14],
+      pelvisY: 0.71,
+      pelvisRot: [0, 0.12, -0.08],
+      torsoRot: [-0.14, 0.14 - aimRad * 0.12, -0.62],
+      headRot: [0.12, -0.14, 0.52],
+      batPos: [-0.3 + creaseX + aimRad * 0.06, 0.9, POPPING_CREASE_Z - 0.14],
       batRot: [-0.12, -0.18 - aimRad * 0.16, 0.04],
-      frontHipRot: [0.56, 0.04, 0.04],
-      frontKneeRot: [-0.82, 0, 0],
-      frontFootRot: [0.24, 0, 0],
-      backHipRot: [-0.26, -0.04, -0.04],
-      backKneeRot: [-0.56, 0, 0],
-      backFootRot: [0.3, 0, 0],
+      frontHipRot: [0.32, 0.04, 0.7],
+      frontKneeRot: [0, 0, -1.24],
+      frontFootRot: [-0.32, 0, 0.54],
+      backHipRot: [-0.28, -0.04, 0.62],
+      backKneeRot: [0, 0, -1.14],
+      backFootRot: [0.28, 0, 0.52],
     };
   }
 
   if (reflexPose === 'back_foot_set') {
     // Crisp back-and-across weight rock onto back leg, hands coiled high for pull/cut
     const backShift = Math.max(0.12, -strideM * 0.5 + 0.14);
+    const torsoCrouch = -0.44 + shuffleLeanZ;
     return {
       groupPos: [-0.68 + creaseX, 0, POPPING_CREASE_Z + backShift],
-      pelvisY: 0.81 - shuffleDip,
-      pelvisRot: [0, -0.12, 0],
-      torsoRot: [0.08, -0.22 - aimRad * 0.16, 0.08 + shuffleLeanZ],
-      headRot: [-0.08, 0.22, -0.04],
-      batPos: [-0.47 + creaseX + aimRad * 0.05, 1.28 + loftLift - shuffleDip, POPPING_CREASE_Z + backShift + 0.12],
+      pelvisY: 0.78 - shuffleDip,
+      pelvisRot: [0, -0.12, -0.05],
+      torsoRot: [0.08, -0.22 - aimRad * 0.16, torsoCrouch],
+      headRot: [-0.08, 0.24, -(torsoCrouch - 0.05) * 0.9],
+      batPos: [-0.38 + creaseX + aimRad * 0.05, 1.28 + loftLift - shuffleDip, POPPING_CREASE_Z + backShift + 0.12],
       batRot: [0.84 + (loft ? 0.12 : 0), -0.34 - aimRad * 0.18, 0.26],
-      frontHipRot: [0.16, 0.16, 0.04 + shuffleHipSplay],
-      frontKneeRot: [-0.28 - shuffleKneeBend, 0, 0],
-      frontFootRot: [0.12 + shufflePulse * 0.1, 0, 0],
-      backHipRot: [-0.28, -0.18, -0.04 - shuffleHipSplay],
-      backKneeRot: [-0.6 - shuffleKneeBend, 0, 0],
-      backFootRot: [0.26, 0, 0],
+      frontHipRot: [0.2 + shuffleHipSplay, 0.14, 0.4 + shuffleKneeBend * 0.5],
+      frontKneeRot: [0, 0, -0.74 - shuffleKneeBend],
+      frontFootRot: [-0.2, 0, 0.34 + shuffleKneeBend * 0.5],
+      backHipRot: [-0.28 - shuffleHipSplay, -0.16, 0.6 + shuffleKneeBend * 0.5],
+      backKneeRot: [0, 0, -1.04 - shuffleKneeBend],
+      backFootRot: [0.28, 0, 0.44 + shuffleKneeBend * 0.5],
     };
   }
 
   if (reflexPose === 'forward_press') {
     // Athletic front-foot stride into pitch, front shoulder dips, head moves smoothly over front knee
     const fwd = Math.max(0.12, Math.max(strideM, wt * 0.35) * 0.45);
+    const torsoCrouch = -0.5 + shuffleLeanZ;
     return {
       groupPos: [-0.62 + creaseX + aimRad * 0.05, 0, POPPING_CREASE_Z - fwd],
-      pelvisY: 0.79 - shuffleDip,
-      pelvisRot: [0, 0.12 - aimRad * 0.08, 0],
-      torsoRot: [0.24, 0.06 - aimRad * 0.15, 0.05 + shuffleLeanZ],
-      headRot: [-0.14, -0.08, -0.02],
-      batPos: [-0.44 + creaseX + aimRad * 0.07, 1.18 + loftLift - shuffleDip, POPPING_CREASE_Z - fwd + 0.1],
+      pelvisY: 0.76 - shuffleDip,
+      pelvisRot: [0, 0.1 - aimRad * 0.08, -0.06],
+      torsoRot: [-0.14, 0.06 - aimRad * 0.15, torsoCrouch],
+      headRot: [0.1, -0.08, -(torsoCrouch - 0.06) * 0.88],
+      batPos: [-0.34 + creaseX + aimRad * 0.07, 1.18 + loftLift - shuffleDip, POPPING_CREASE_Z - fwd + 0.1],
       batRot: [0.64 + (loft ? 0.12 : 0), -0.28 - aimRad * 0.18, 0.18 - aimRad * 0.08],
-      frontHipRot: [0.44, -aimRad * 0.08, 0.04 + shuffleHipSplay],
-      frontKneeRot: [-0.62 - shuffleKneeBend, 0, 0],
-      frontFootRot: [0.18 + shufflePulse * 0.1, 0, 0],
-      backHipRot: [-0.32, 0.06, -0.04 - shuffleHipSplay],
-      backKneeRot: [-0.34 - shuffleKneeBend, 0, 0],
-      backFootRot: [0.32, 0, 0],
+      frontHipRot: [0.34 + shuffleHipSplay, -aimRad * 0.08, 0.58 + shuffleKneeBend * 0.5],
+      frontKneeRot: [0, 0, -1.0 - shuffleKneeBend],
+      frontFootRot: [-0.34, 0, 0.42 + shuffleKneeBend * 0.5],
+      backHipRot: [-0.3 - shuffleHipSplay, 0.06, 0.38 + shuffleKneeBend * 0.5],
+      backKneeRot: [0, 0, -0.7 - shuffleKneeBend],
+      backFootRot: [0.34, 0, 0.32 + shuffleKneeBend * 0.5],
     };
   }
 
@@ -1536,18 +1545,18 @@ export function computeBatterReflexPose(
     // Beaten outside edge: torso & helmet twist to watch ball zip into wicketkeeper's gloves
     return {
       groupPos: [-0.64 + creaseX, 0, POPPING_CREASE_Z - 0.04],
-      pelvisY: 0.81,
-      pelvisRot: [0, -0.18, 0],
-      torsoRot: [0.2, -0.34, -0.06],
-      headRot: [-0.12, 0.56, 0.04],
-      batPos: [-0.26 + creaseX, 0.94, POPPING_CREASE_Z - 0.12],
+      pelvisY: 0.78,
+      pelvisRot: [0, -0.18, -0.04],
+      torsoRot: [-0.06, -0.34, -0.44],
+      headRot: [0.06, 0.56, 0.42],
+      batPos: [-0.22 + creaseX, 0.94, POPPING_CREASE_Z - 0.12],
       batRot: [-0.34, -0.56, -0.16],
-      frontHipRot: [0.36, -0.08, 0.04],
-      frontKneeRot: [-0.52, 0, 0],
-      frontFootRot: [0.16, 0, 0],
-      backHipRot: [-0.24, 0.04, -0.04],
-      backKneeRot: [-0.34, 0, 0],
-      backFootRot: [0.22, 0, 0],
+      frontHipRot: [0.3, -0.08, 0.52],
+      frontKneeRot: [0, 0, -0.9],
+      frontFootRot: [-0.3, 0, 0.38],
+      backHipRot: [-0.26, 0.04, 0.44],
+      backKneeRot: [0, 0, -0.8],
+      backFootRot: [0.26, 0, 0.36],
     };
   }
 
@@ -1555,50 +1564,64 @@ export function computeBatterReflexPose(
     // Compact defensive soft-hand check recoil
     return {
       groupPos: [-0.65 + creaseX, 0, POPPING_CREASE_Z + 0.02],
-      pelvisY: 0.81,
-      pelvisRot: [0, 0.06, 0],
-      torsoRot: [0.24, 0.08, 0.02],
-      headRot: [-0.14, -0.06, 0],
-      batPos: [-0.38 + creaseX, 0.98, POPPING_CREASE_Z - 0.04],
+      pelvisY: 0.79,
+      pelvisRot: [0, 0.06, -0.05],
+      torsoRot: [-0.1, 0.08, -0.48],
+      headRot: [0.08, -0.08, 0.45],
+      batPos: [-0.32 + creaseX, 0.98, POPPING_CREASE_Z - 0.04],
       batRot: [0.06, -0.22, 0.14],
-      frontHipRot: [0.32, 0.04, 0.04],
-      frontKneeRot: [-0.48, 0, 0],
-      frontFootRot: [0.16, 0, 0],
-      backHipRot: [-0.22, -0.04, -0.04],
-      backKneeRot: [-0.36, 0, 0],
-      backFootRot: [0.2, 0, 0],
+      frontHipRot: [0.28, 0.04, 0.5],
+      frontKneeRot: [0, 0, -0.9],
+      frontFootRot: [-0.28, 0, 0.4],
+      backHipRot: [-0.26, -0.04, 0.46],
+      backKneeRot: [0, 0, -0.84],
+      backFootRot: [0.26, 0, 0.38],
     };
   }
 
-  // 'guard' & 'trigger': Coiled athletic semi-open international stance -> back-and-across trigger press + lateral crease shuffle
-  const pressZ = POPPING_CREASE_Z + 0.04 + trigger * 0.05 - strideM * 0.32;
-  const pressX = BASE_BATTER_X + creaseX + trigger * 0.03;
-  const torsoPitch = THREE.MathUtils.lerp(0.23 + breath * 0.5, 0.18, trigger);
-  const torsoYaw = THREE.MathUtils.lerp(0.16, -0.14, trigger) - aimRad * 0.14;
-  const torsoRoll = THREE.MathUtils.lerp(0.03, 0.06, trigger) + shuffleLeanZ;
+  // 'guard' & 'trigger': Authentic athletic side-on batting crouch (~0.58m wide stance straddling crease,
+  // knees bent forward toward +X around Z, torso hinged ~26° over the ball, head level over front shoulder!)
+  const pressZ = POPPING_CREASE_Z + 0.04 + trigger * 0.04 - strideM * 0.32;
+  const pressX = BASE_BATTER_X + creaseX + trigger * 0.02;
+  const pelvisYaw = THREE.MathUtils.lerp(0.06, -0.08, trigger);
+  const pelvisTiltZ = THREE.MathUtils.lerp(-0.04, -0.06, trigger);
+  const torsoLeanX = THREE.MathUtils.lerp(-0.03, -0.04, trigger);
+  const torsoYaw = THREE.MathUtils.lerp(0.04, -0.14, trigger) - aimRad * 0.14;
+  const torsoCrouchZ = THREE.MathUtils.lerp(-0.45 - breath * 0.4, -0.48, trigger) + shuffleLeanZ;
+
+  const frontHipRx = THREE.MathUtils.lerp(0.24, 0.26, trigger) + shuffleHipSplay;
+  const frontHipRz = THREE.MathUtils.lerp(0.48, 0.54, trigger) + shuffleKneeBend * 0.5;
+  const frontKneeRz = THREE.MathUtils.lerp(-0.88, -0.98, trigger) - shuffleKneeBend;
+  const backHipRx = THREE.MathUtils.lerp(-0.24, -0.26, trigger) - shuffleHipSplay;
+  const backHipRz = THREE.MathUtils.lerp(0.44, 0.5, trigger) + shuffleKneeBend * 0.5;
+  const backKneeRz = THREE.MathUtils.lerp(-0.84, -0.94, trigger) - shuffleKneeBend;
 
   return {
     groupPos: [pressX, 0, pressZ],
-    pelvisY: THREE.MathUtils.lerp(0.8 + breath * 0.25, 0.77, trigger) - shuffleDip,
-    pelvisRot: [0, THREE.MathUtils.lerp(0.18, -0.08, trigger), 0],
-    torsoRot: [torsoPitch, torsoYaw, torsoRoll],
-    headRot: [-torsoPitch * 0.55, -(torsoYaw + THREE.MathUtils.lerp(0.18, -0.08, trigger)) * 0.72, -torsoRoll * 0.5],
+    pelvisY: THREE.MathUtils.lerp(0.8 + breath * 0.25, 0.774, trigger) - shuffleDip,
+    pelvisRot: [0, pelvisYaw, pelvisTiltZ],
+    torsoRot: [torsoLeanX, torsoYaw, torsoCrouchZ],
+    headRot: [
+      -torsoLeanX * 0.5,
+      -(torsoYaw + pelvisYaw) * 0.72,
+      -(torsoCrouchZ + pelvisTiltZ) * 0.9,
+    ],
     batPos: [
-      THREE.MathUtils.lerp(-0.42, -0.48, trigger) + creaseX + aimRad * 0.06,
-      THREE.MathUtils.lerp(1.01 + breath * 0.3 - tapPulse * 0.042, 1.18 + loftLift, trigger) - shuffleDip,
-      THREE.MathUtils.lerp(POPPING_CREASE_Z + 0.01, POPPING_CREASE_Z + 0.16, trigger),
+      THREE.MathUtils.lerp(-0.3, -0.36, trigger) + creaseX + aimRad * 0.06,
+      THREE.MathUtils.lerp(1.05 + breath * 0.2 - tapPulse * 0.036, 1.22 + loftLift, trigger) - shuffleDip,
+      THREE.MathUtils.lerp(POPPING_CREASE_Z + 0.08, POPPING_CREASE_Z + 0.16, trigger),
     ],
     batRot: [
-      THREE.MathUtils.lerp(0.08 + breath - tapPulse * 0.09, 0.68 + (loft ? 0.12 : 0), trigger),
-      THREE.MathUtils.lerp(-0.22, -0.32, trigger) - aimRad * 0.18,
-      THREE.MathUtils.lerp(0.09, 0.2, trigger) - aimRad * 0.1,
+      THREE.MathUtils.lerp(0.16 + breath - tapPulse * 0.08, 0.74 + (loft ? 0.12 : 0), trigger),
+      THREE.MathUtils.lerp(-0.18, -0.26, trigger) - aimRad * 0.18,
+      THREE.MathUtils.lerp(0.12, 0.22, trigger) - aimRad * 0.1,
     ],
-    frontHipRot: [THREE.MathUtils.lerp(0.36, 0.44, trigger), 0.04, 0.04 + shuffleHipSplay],
-    frontKneeRot: [THREE.MathUtils.lerp(-0.58, -0.68, trigger) - shuffleKneeBend, 0, 0],
-    frontFootRot: [THREE.MathUtils.lerp(0.22, 0.24, trigger) + shufflePulse * 0.12, 0, 0],
-    backHipRot: [THREE.MathUtils.lerp(-0.26, -0.34, trigger), -0.04, -0.04 - shuffleHipSplay],
-    backKneeRot: [THREE.MathUtils.lerp(-0.5, -0.58, trigger) - shuffleKneeBend, 0, 0],
-    backFootRot: [THREE.MathUtils.lerp(0.24, 0.28, trigger), 0, 0],
+    frontHipRot: [frontHipRx, 0.06, frontHipRz],
+    frontKneeRot: [0, 0, frontKneeRz],
+    frontFootRot: [-frontHipRx, 0, -(frontHipRz + frontKneeRz)],
+    backHipRot: [backHipRx, -0.04, backHipRz],
+    backKneeRot: [0, 0, backKneeRz],
+    backFootRot: [-backHipRx, 0, -(backHipRz + backKneeRz)],
   };
 }
 
@@ -1706,24 +1729,50 @@ export function computeWicketkeeperPose(
     };
   }
 
-  // Default: 'crouch' — iconic deep athletic wicketkeeper crouch with gloves cupped low together
+  // Default: 'crouch' — iconic deep athletic wicketkeeper crouch with live breathing, subtle sway & cupped gloves
+  const sway = Math.sin(elapsedTime * 1.8) * 0.025;
   return {
-    pelvisY: 0.55 + breathe,
-    pelvisRot: [0, 0, 0],
-    spineRot: [0.6 + breathe * 1.2, 0, 0],
+    pelvisY: 0.54 + breathe,
+    pelvisRot: [0, sway * 0.3, sway * 0.45],
+    spineRot: [0.62 + breathe * 1.3, 0, -sway * 0.25],
     chestRot: [0.14, 0, 0],
-    headRot: [-0.58, 0, 0],
-    leftHip: [-0.94, 0, 0.26],
-    leftKnee: [1.32, 0, 0],
+    headRot: [-0.58, -sway * 0.35, 0],
+    leftHip: [-0.96, 0, 0.28],
+    leftKnee: [1.34, 0, 0],
     leftFoot: [-0.36, 0, 0],
-    rightHip: [-0.94, 0, -0.26],
-    rightKnee: [1.32, 0, 0],
+    rightHip: [-0.96, 0, -0.28],
+    rightKnee: [1.34, 0, 0],
     rightFoot: [-0.36, 0, 0],
-    leftShoulder: [-0.78, 0, -0.18],
-    leftElbow: [-0.94, 0, 0],
-    rightShoulder: [-0.78, 0, 0.18],
-    rightElbow: [-0.94, 0, 0],
+    leftShoulder: [-0.8 + breathe * 1.4, 0, -0.18],
+    leftElbow: [-0.96, 0, 0],
+    rightShoulder: [-0.8 + breathe * 1.4, 0, 0.18],
+    rightElbow: [-0.96, 0, 0],
   };
+}
+
+function createSoftContactShadowTexture() {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  let ctx = null;
+  try {
+    ctx = canvas.getContext('2d');
+  } catch {
+    ctx = null;
+  }
+  if (!ctx) return null;
+  const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(8, 12, 10, 0.85)');
+  grad.addColorStop(0.45, 'rgba(8, 12, 10, 0.42)');
+  grad.addColorStop(0.78, 'rgba(8, 12, 10, 0.08)');
+  grad.addColorStop(1, 'rgba(8, 12, 10, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 function createSculptedBatBladeGeometry() {
@@ -1995,6 +2044,7 @@ export class WorldCricketLeague3DScene {
         this._playerTeamCode
       ),
       batterPad: createBattingPadTexture(this.playerColors.accent),
+      contactShadow: createSoftContactShadowTexture(),
     };
   }
 
@@ -2542,7 +2592,7 @@ export class WorldCricketLeague3DScene {
     this.scene.add(this.batterGroup);
 
     this.batterPelvisGroup = new THREE.Group();
-    this.batterPelvisGroup.position.set(0, 0.86, 0);
+    this.batterPelvisGroup.position.set(0, 0.8, 0);
     this.batterGroup.add(this.batterPelvisGroup);
 
     // Sculpted athletic hips & tailored waist belt bridging both thighs tightly into the torso (zero gap!)
@@ -2550,7 +2600,7 @@ export class WorldCricketLeague3DScene {
       new THREE.SphereGeometry(0.154, 18, 14),
       this.playerTrouserMat
     );
-    pelvisBlock.scale.set(0.92, 0.76, 1.24);
+    pelvisBlock.scale.set(0.86, 0.76, 1.24);
     pelvisBlock.position.set(0, 0.01, 0);
     pelvisBlock.castShadow = true;
     this.batterPelvisGroup.add(pelvisBlock);
@@ -2559,26 +2609,26 @@ export class WorldCricketLeague3DScene {
       new THREE.CylinderGeometry(0.142, 0.15, 0.052, 18),
       new THREE.MeshStandardMaterial({ color: 0x1a222d, roughness: 0.65 })
     );
-    waistBelt.scale.set(0.9, 1, 1.08);
+    waistBelt.scale.set(0.84, 1, 1.1);
     waistBelt.position.set(0, 0.055, 0);
     this.batterPelvisGroup.add(waistBelt);
 
     // Articulated multi-joint batter legs (hip -> tapered thigh -> knee -> molded 3-roll batting pad -> ankle -> spiked shoe)
-    const hipSocketGeo = new THREE.SphereGeometry(0.082, 14, 10);
-    const thighGeo = new THREE.CylinderGeometry(0.082, 0.068, 0.39, 14);
-    const kneeJointGeo = new THREE.SphereGeometry(0.074, 12, 10);
+    const hipSocketGeo = new THREE.SphereGeometry(0.084, 14, 10);
+    const thighGeo = new THREE.CylinderGeometry(0.084, 0.068, 0.4, 14);
+    const kneeJointGeo = new THREE.SphereGeometry(0.076, 12, 10);
     const padShinGeo = new THREE.CylinderGeometry(0.087, 0.072, 0.43, 16);
     const padKneeRollGeo = new THREE.TorusGeometry(0.082, 0.017, 8, 16, Math.PI * 1.2);
-    const padThighArchGeo = new THREE.CylinderGeometry(0.08, 0.088, 0.11, 14, 1, false, -Math.PI * 0.45, Math.PI * 1.15);
+    const padThighArchGeo = new THREE.CylinderGeometry(0.08, 0.088, 0.11, 14, 1, false, 0.02, Math.PI * 1.04);
     const padTopCapGeo = new THREE.SphereGeometry(0.084, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5);
     const padStrapGeo = new THREE.CylinderGeometry(0.089, 0.089, 0.02, 14);
-    const ankleGeo = new THREE.SphereGeometry(0.044, 10, 8);
-    const shoeGeo = new THREE.CapsuleGeometry(0.048, 0.14, 4, 8);
+    const ankleGeo = new THREE.SphereGeometry(0.045, 10, 8);
+    const shoeGeo = new THREE.CapsuleGeometry(0.048, 0.145, 4, 8);
     shoeGeo.rotateX(Math.PI / 2);
-    const shoeSoleGeo = new THREE.BoxGeometry(0.088, 0.018, 0.21);
-    const shoeStripeGeo = new THREE.BoxGeometry(0.094, 0.02, 0.07);
+    const shoeSoleGeo = new THREE.BoxGeometry(0.09, 0.018, 0.215);
+    const shoeStripeGeo = new THREE.BoxGeometry(0.095, 0.02, 0.07);
 
-    const buildArticulatedBatterLeg = (localX, localZ) => {
+    const buildArticulatedBatterLeg = (localX, localZ, isFront) => {
       const hip = new THREE.Group();
       hip.position.set(localX, -0.02, localZ);
 
@@ -2596,27 +2646,27 @@ export class WorldCricketLeague3DScene {
       const kneeCap = new THREE.Mesh(kneeJointGeo, this.batterPadMat);
       knee.add(kneeCap);
 
-      // Molded international batting leg pad with cane-rib texture, 3 horizontal knee rolls & top thigh arch!
+      // Molded international batting leg pad with cane-rib texture, 3 horizontal knee rolls & top thigh arch facing +X!
       const padGroup = new THREE.Group();
-      padGroup.position.set(0.016, -0.205, 0);
-      padGroup.scale.set(1.06, 1, 1.14);
+      padGroup.position.set(0.018, -0.205, 0);
+      padGroup.scale.set(1.08, 1, 1.12);
 
       const padShin = new THREE.Mesh(padShinGeo, this.batterPadMat);
       padShin.castShadow = true;
       padShin.receiveShadow = true;
       padGroup.add(padShin);
 
-      // 3 sculpted 3D horizontal knee-roll cushions across the front/outside of the knee
+      // 3 sculpted 3D horizontal knee-roll cushions across the front (+X) of the knee
       for (const rollY of [0.115, 0.165, 0.215]) {
         const roll = new THREE.Mesh(padKneeRollGeo, this.padMat);
         roll.rotation.x = Math.PI / 2;
-        roll.rotation.z = -Math.PI * 0.65;
-        roll.position.set(0.008, rollY, -0.004);
+        roll.rotation.z = -Math.PI * 0.6;
+        roll.position.set(0.008, rollY, 0);
         roll.castShadow = true;
         padGroup.add(roll);
       }
 
-      // Contoured top thigh-arch wing rising cleanly above the knee rolls
+      // Contoured top thigh-arch wing rising cleanly above the knee rolls on +X
       const padThighArch = new THREE.Mesh(padThighArchGeo, this.batterPadMat);
       padThighArch.position.y = 0.265;
       padThighArch.castShadow = true;
@@ -2635,24 +2685,30 @@ export class WorldCricketLeague3DScene {
       knee.add(padGroup);
 
       const foot = new THREE.Group();
+      foot.rotation.order = 'ZYX';
       foot.position.set(0, -0.395, 0);
       const ankle = new THREE.Mesh(ankleGeo, this.padMat);
       foot.add(ankle);
 
+      // Spiked cricket shoes pointed naturally toward +X off-side (front toe slightly angled toward bowler -Z)
+      const shoeYaw = isFront ? Math.PI * 0.56 : Math.PI * 0.48;
+      const shoeOffsetX = 0.042;
+      const shoeOffsetZ = isFront ? -0.008 : 0.004;
+
       const shoe = new THREE.Mesh(shoeGeo, this.padMat);
-      shoe.position.set(0.02, -0.02, -0.02);
-      shoe.rotation.y = Math.PI * 0.35;
+      shoe.position.set(shoeOffsetX, -0.022, shoeOffsetZ);
+      shoe.rotation.y = shoeYaw;
       shoe.castShadow = true;
       foot.add(shoe);
 
       const sole = new THREE.Mesh(shoeSoleGeo, this.stemGuardMat);
-      sole.position.set(0.02, -0.056, -0.02);
-      sole.rotation.y = Math.PI * 0.35;
+      sole.position.set(shoeOffsetX, -0.056, shoeOffsetZ);
+      sole.rotation.y = shoeYaw;
       foot.add(sole);
 
       const stripe = new THREE.Mesh(shoeStripeGeo, this.playerAccentMat);
-      stripe.position.set(0.02, -0.024, -0.02);
-      stripe.rotation.y = Math.PI * 0.35;
+      stripe.position.set(shoeOffsetX, -0.024, shoeOffsetZ);
+      stripe.rotation.y = shoeYaw;
       foot.add(stripe);
 
       knee.add(foot);
@@ -2661,8 +2717,9 @@ export class WorldCricketLeague3DScene {
       return { hip, knee, foot };
     };
 
-    const frontLegRig = buildArticulatedBatterLeg(0.04, -0.14);
-    const backLegRig = buildArticulatedBatterLeg(-0.04, 0.14);
+    // Anatomical hip sockets tucked inside pelvis; wide ~0.58m athletic batting stance achieved via X-axis leg splay
+    const frontLegRig = buildArticulatedBatterLeg(0.025, -0.125, true);
+    const backLegRig = buildArticulatedBatterLeg(-0.025, 0.125, false);
     this.batterFrontHip = frontLegRig.hip;
     this.batterFrontKnee = frontLegRig.knee;
     this.batterFrontFoot = frontLegRig.foot;
@@ -2673,16 +2730,16 @@ export class WorldCricketLeague3DScene {
     this.batterFrontLeg = this.batterFrontHip;
     this.batterBackLeg = this.batterBackHip;
 
-    // Articulated spine -> chest torso chain (coils during backlift, uncoils explosively into shot!)
+    // Articulated spine -> chest torso chain (hinges forward over +X ball, coils & uncoils explosively into shot!)
     this.batterSpinePivot = new THREE.Group();
     this.batterSpinePivot.position.set(0, 0.05, 0);
     this.batterPelvisGroup.add(this.batterSpinePivot);
 
     const waistOverlap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.142, 14, 10),
+      new THREE.SphereGeometry(0.144, 14, 10),
       this.playerJerseyMat
     );
-    waistOverlap.scale.set(0.9, 0.55, 1.06);
+    waistOverlap.scale.set(0.84, 0.58, 1.1);
     waistOverlap.position.y = 0.02;
     this.batterSpinePivot.add(waistOverlap);
 
@@ -2690,12 +2747,15 @@ export class WorldCricketLeague3DScene {
     this.batterTorsoPivot.position.set(0, 0.02, 0);
     this.batterSpinePivot.add(this.batterTorsoPivot);
 
-    // Open-ended athletic V-tapered jersey torso rotated -PI/2 around Y (seam on hidden -X hip, front -Z at u=0.75, back +Z at u=0.25!)
+    // Open-ended athletic V-tapered jersey torso rotated +1.06*PI around Y so:
+    //  - Front chest crest/team name (u=0.69) faces +X (off-side chest!)
+    //  - Back #10 & "WCL PRO" (u=0.25) faces -X (actual back toward leg-side!)
+    //  - Side seams align cleanly under left (-Z) and right (+Z) armpits!
     const torsoGeo = new THREE.CylinderGeometry(0.184, 0.142, 0.51, 20, 1, true);
-    torsoGeo.rotateY(-Math.PI / 2);
+    torsoGeo.rotateY(Math.PI * 1.06);
     this.batterTorsoGeo = torsoGeo;
     const torso = new THREE.Mesh(torsoGeo, this.playerTorsoMat);
-    torso.scale.set(0.88, 1, 1.12);
+    torso.scale.set(0.82, 1, 1.16);
     torso.position.y = 0.255;
     torso.castShadow = true;
     this.batterTorsoPivot.add(torso);
@@ -2705,18 +2765,18 @@ export class WorldCricketLeague3DScene {
       new THREE.SphereGeometry(0.185, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
       this.playerJerseyMat
     );
-    shoulderYoke.scale.set(0.89, 0.45, 1.125);
+    shoulderYoke.scale.set(0.83, 0.45, 1.165);
     shoulderYoke.position.y = 0.5;
     this.batterTorsoPivot.add(shoulderYoke);
 
-    // Rounded deltoid shoulder sockets tucked cleanly into the shoulder yoke (zero boxy nubs!)
-    const shoulderCapGeo = new THREE.SphereGeometry(0.064, 12, 10);
+    // Rounded deltoid shoulder sockets tucked smoothly into the shoulder yoke (zero boxy nubs or gaps!)
+    const shoulderCapGeo = new THREE.SphereGeometry(0.068, 14, 12);
     this.batterFrontShoulder = new THREE.Mesh(shoulderCapGeo, this.playerJerseyMat);
-    this.batterFrontShoulder.position.set(0.085, 0.46, -0.155);
+    this.batterFrontShoulder.position.set(0.032, 0.46, -0.195);
     this.batterTorsoPivot.add(this.batterFrontShoulder);
 
     this.batterBackShoulder = new THREE.Mesh(shoulderCapGeo, this.playerJerseyMat);
-    this.batterBackShoulder.position.set(0.035, 0.46, 0.155);
+    this.batterBackShoulder.position.set(0.014, 0.46, 0.195);
     this.batterTorsoPivot.add(this.batterBackShoulder);
 
     // Articulated neck -> head + Matte Team Cricket Helmet with curved peak & metallic face grille
@@ -2837,28 +2897,37 @@ export class WorldCricketLeague3DScene {
     }
     this.batterNeck.add(this.batterHead);
 
-    // Organic 2-bone IK arms (jersey short sleeve + accent cuff + skin bicep -> elbow -> tapered forearm + leading forearm guard)
-    const sleeveSegGeo = new THREE.CylinderGeometry(0.051, 0.056, 0.56, 12);
-    const sleeveCuffGeo = new THREE.CylinderGeometry(0.052, 0.052, 0.06, 12);
-    const bicepSegGeo = new THREE.CylinderGeometry(0.042, 0.047, 0.48, 12);
-    const elbowGeo = new THREE.SphereGeometry(0.045, 12, 10);
-    const forearmGeo = new THREE.CylinderGeometry(0.035, 0.043, 1, 12);
-    const forearmGuardGeo = new THREE.CylinderGeometry(0.044, 0.047, 0.58, 12, 1, false, -Math.PI * 0.45, Math.PI * 1.05);
-    const forearmStrapGeo = new THREE.CylinderGeometry(0.048, 0.048, 0.065, 12);
+    // Organic 2-bone IK arms: seamless jersey short sleeves flowing smoothly out of deltoid caps
+    // -> overlapping muscular bicep -> continuous spherical elbow cap -> tapered forearm + armguard/sweatband -> wrist cap!
+    const sleeveShoulderCapGeo = new THREE.SphereGeometry(0.062, 14, 10);
+    const sleeveSegGeo = new THREE.CylinderGeometry(0.056, 0.064, 0.64, 14);
+    const sleeveCuffGeo = new THREE.CylinderGeometry(0.058, 0.058, 0.075, 14);
+    const bicepSegGeo = new THREE.CylinderGeometry(0.048, 0.054, 0.5, 14);
+    const elbowGeo = new THREE.SphereGeometry(0.05, 14, 12);
+    const forearmGeo = new THREE.CylinderGeometry(0.039, 0.05, 1.08, 14);
+    const forearmGuardGeo = new THREE.CylinderGeometry(0.049, 0.053, 0.6, 14, 1, false, -Math.PI * 0.45, Math.PI * 1.1);
+    const forearmStrapGeo = new THREE.CylinderGeometry(0.053, 0.053, 0.065, 14);
+    const sweatbandGeo = new THREE.CylinderGeometry(0.044, 0.044, 0.15, 14);
+    const wristCapGeo = new THREE.SphereGeometry(0.042, 12, 10);
 
     const buildOrganicUpperArm = () => {
       const grp = new THREE.Group();
+      const shoulderCap = new THREE.Mesh(sleeveShoulderCapGeo, this.playerJerseyMat);
+      shoulderCap.position.y = -0.48;
+      shoulderCap.scale.set(1, 0.9, 1);
+      grp.add(shoulderCap);
+
       const sleeve = new THREE.Mesh(sleeveSegGeo, this.playerJerseyMat);
       sleeve.position.y = -0.22;
       sleeve.castShadow = true;
       grp.add(sleeve);
 
       const cuff = new THREE.Mesh(sleeveCuffGeo, this.playerAccentMat);
-      cuff.position.y = 0.05;
+      cuff.position.y = 0.095;
       grp.add(cuff);
 
       const bicep = new THREE.Mesh(bicepSegGeo, this.batterSkinMat);
-      bicep.position.y = 0.26;
+      bicep.position.y = 0.29;
       bicep.castShadow = true;
       grp.add(bicep);
       return grp;
@@ -2869,7 +2938,7 @@ export class WorldCricketLeague3DScene {
     this.batterFrontElbow = new THREE.Mesh(elbowGeo, this.batterSkinMat);
     this.scene.add(this.batterFrontElbow);
 
-    // Leading (left) forearm carries contoured white & team-accent protective forearm guard
+    // Leading (left) forearm carries contoured white & team-accent protective forearm guard + wrist sweatband
     this.batterFrontForearm = new THREE.Group();
     const frontForearmCore = new THREE.Mesh(forearmGeo, this.batterSkinMat);
     frontForearmCore.castShadow = true;
@@ -2878,22 +2947,40 @@ export class WorldCricketLeague3DScene {
     this.batterForearmGuard.position.set(0.008, -0.02, 0);
     this.batterForearmGuard.castShadow = true;
     this.batterFrontForearm.add(this.batterForearmGuard);
-    const guardStrap = new THREE.Mesh(forearmStrapGeo, this.playerAccentMat);
-    guardStrap.position.y = -0.14;
-    this.batterFrontForearm.add(guardStrap);
+    for (const strapY of [-0.18, 0.14]) {
+      const guardStrap = new THREE.Mesh(forearmStrapGeo, this.playerAccentMat);
+      guardStrap.position.y = strapY;
+      this.batterFrontForearm.add(guardStrap);
+    }
+    const frontSweatband = new THREE.Mesh(sweatbandGeo, this.playerAccentMat);
+    frontSweatband.position.y = 0.38;
+    this.batterFrontForearm.add(frontSweatband);
     this.scene.add(this.batterFrontForearm);
 
     this.batterBackArm = buildOrganicUpperArm();
     this.scene.add(this.batterBackArm);
     this.batterBackElbow = new THREE.Mesh(elbowGeo, this.batterSkinMat);
     this.scene.add(this.batterBackElbow);
-    this.batterBackForearm = new THREE.Mesh(forearmGeo, this.batterSkinMat);
-    this.batterBackForearm.castShadow = true;
+
+    // Trailing (right) forearm with athletic tapered silhouette + team-accent wrist sweatband
+    this.batterBackForearm = new THREE.Group();
+    const backForearmCore = new THREE.Mesh(forearmGeo, this.batterSkinMat);
+    backForearmCore.castShadow = true;
+    this.batterBackForearm.add(backForearmCore);
+    const backSweatband = new THREE.Mesh(sweatbandGeo, this.playerAccentMat);
+    backSweatband.position.y = 0.38;
+    this.batterBackForearm.add(backSweatband);
     this.scene.add(this.batterBackForearm);
 
-    // Bat Root & Pivot (gripped directly by both segmented white-leather pro batting gloves!)
+    // Continuous wrist joint caps bridging forearms seamlessly into batting glove cuffs (zero gaps in any swing!)
+    this.batterFrontWrist = new THREE.Mesh(wristCapGeo, this.playerAccentMat);
+    this.scene.add(this.batterFrontWrist);
+    this.batterBackWrist = new THREE.Mesh(wristCapGeo, this.playerAccentMat);
+    this.scene.add(this.batterBackWrist);
+
+    // Bat Root & Pivot (gripped cleanly together by chunky split-finger sausage-roll pro batting gloves!)
     this.batRoot = new THREE.Group();
-    this.batRoot.position.set(-0.46, 0.96, POPPING_CREASE_Z + 0.02);
+    this.batRoot.position.set(-0.3, 1.05, POPPING_CREASE_Z + 0.08);
     this.scene.add(this.batRoot);
 
     this.batPivot = new THREE.Group();
@@ -2914,11 +3001,13 @@ export class WorldCricketLeague3DScene {
     handleMesh.castShadow = true;
     this.batPivot.add(handleMesh);
 
-    // Segmented white-leather pro batting gloves with 4 padded finger bolsters, split thumb & team wrist sweatband
-    const gloveCoreGeo = new THREE.CapsuleGeometry(0.038, 0.056, 6, 10);
-    const fingerRollGeo = new THREE.CapsuleGeometry(0.0125, 0.048, 4, 8);
-    const thumbRollGeo = new THREE.CapsuleGeometry(0.013, 0.036, 4, 8);
-    const cuffGeo = new THREE.CylinderGeometry(0.047, 0.044, 0.042, 12);
+    // Chunky international split-finger sausage-roll padded batting gloves with knuckle shield, thumb bolster & angled wrist cuff
+    const gloveCoreGeo = new THREE.CapsuleGeometry(0.044, 0.06, 6, 12);
+    const dorsalShieldGeo = new THREE.BoxGeometry(0.062, 0.086, 0.032);
+    const fingerRollGeo = new THREE.CapsuleGeometry(0.0155, 0.056, 5, 10);
+    const knuckleAccentGeo = new THREE.BoxGeometry(0.052, 0.014, 0.018);
+    const thumbRollGeo = new THREE.CapsuleGeometry(0.0155, 0.044, 5, 10);
+    const cuffGeo = new THREE.CylinderGeometry(0.048, 0.045, 0.054, 14);
 
     const buildProBattingGlove = (yOffset, isTopHand) => {
       const gloveGroup = new THREE.Group();
@@ -2929,33 +3018,53 @@ export class WorldCricketLeague3DScene {
       palm.castShadow = true;
       gloveGroup.add(palm);
 
-      // 4 segmented padded leather finger bolsters wrapping over knuckles
+      // Padded back-of-hand dorsal shield facing the bowler / off-side
+      const shield = new THREE.Mesh(dorsalShieldGeo, this.padMat);
+      shield.position.set(0.008, 0, -0.028);
+      shield.castShadow = true;
+      gloveGroup.add(shield);
+
+      // 4 chunky split-finger sausage-roll pads wrapping tightly over the willow grip
       for (let f = 0; f < 4; f += 1) {
         const roll = new THREE.Mesh(fingerRollGeo, this.padMat);
         roll.rotation.z = Math.PI / 2;
-        roll.position.set(0.012, -0.032 + f * 0.021, -0.032);
+        roll.position.set(0.016, -0.034 + f * 0.0225, -0.036);
         roll.castShadow = true;
         gloveGroup.add(roll);
       }
 
-      // Articulated split thumb bolster
+      // Team-accent knuckle bar stripe across the split-finger bolsters
+      const accentBar = new THREE.Mesh(knuckleAccentGeo, this.playerAccentMat);
+      accentBar.position.set(0.014, 0.012, -0.048);
+      gloveGroup.add(accentBar);
+
+      // 2-piece articulated split thumb guard protecting inside grip edge
       const thumb = new THREE.Mesh(thumbRollGeo, this.padMat);
-      thumb.position.set(0.014, isTopHand ? -0.028 : 0.028, 0.028);
-      thumb.rotation.x = isTopHand ? 0.55 : -0.55;
+      thumb.position.set(0.018, isTopHand ? -0.03 : 0.03, 0.032);
+      thumb.rotation.x = isTopHand ? 0.58 : -0.58;
+      thumb.castShadow = true;
       gloveGroup.add(thumb);
 
-      // Team-accent wrist sweatband cuff
+      // Angled terry-cloth wrist cuff + dedicated IK wristTarget where forearm terminates cleanly
+      const cuffZ = isTopHand ? -0.016 : 0.018;
       const cuff = new THREE.Mesh(cuffGeo, this.playerAccentMat);
-      cuff.position.set(-0.046, 0, 0);
+      cuff.position.set(-0.046, 0, cuffZ);
       cuff.rotation.z = Math.PI / 2;
+      cuff.rotation.y = isTopHand ? -0.25 : 0.25;
       gloveGroup.add(cuff);
+
+      const wristAnchor = new THREE.Object3D();
+      wristAnchor.position.set(-0.056, 0, cuffZ);
+      gloveGroup.add(wristAnchor);
+      gloveGroup.userData.wristAnchor = wristAnchor;
       return gloveGroup;
     };
 
-    this.batTopGlove = buildProBattingGlove(-0.095, true);
+    // Both gloved hands sit snug together on the willow handle (top left hand high, bottom right hand right beneath)
+    this.batTopGlove = buildProBattingGlove(-0.105, true);
     this.batPivot.add(this.batTopGlove);
 
-    this.batBottomGlove = buildProBattingGlove(-0.215, false);
+    this.batBottomGlove = buildProBattingGlove(-0.205, false);
     this.batPivot.add(this.batBottomGlove);
 
     // Team-accent top grip collar ring
@@ -2997,32 +3106,33 @@ export class WorldCricketLeague3DScene {
     toeMesh.position.set(0, -1.075, 0.008);
     this.batPivot.add(toeMesh);
 
-    // Grounded contact shadow under batter's planted shoes
-    const batterShadowGeo = new THREE.CircleGeometry(0.36, 20);
+    // Subtle, feather-edged grounded contact shadow under batter's wide planted stance (zero harsh oval smudges!)
+    const softShadowTex = this._textures.contactShadow || null;
+    const batterShadowGeo = new THREE.PlaneGeometry(0.62, 0.96);
     this.batterShadowMat = new THREE.MeshBasicMaterial({
-      color: 0x060908,
+      color: softShadowTex ? 0xffffff : 0x060908,
+      map: softShadowTex,
       transparent: true,
-      opacity: 0.3,
+      opacity: softShadowTex ? 0.34 : 0.16,
       depthWrite: false,
     });
     this.batterShadowMesh = new THREE.Mesh(batterShadowGeo, this.batterShadowMat);
     this.batterShadowMesh.rotation.x = -Math.PI / 2;
-    this.batterShadowMesh.scale.set(0.82, 1.35, 1);
-    this.batterShadowMesh.position.set(-0.66, 0.024, POPPING_CREASE_Z + 0.04);
+    this.batterShadowMesh.position.set(-0.62, 0.022, POPPING_CREASE_Z + 0.04);
     this.scene.add(this.batterShadowMesh);
 
-    // Dynamic bat contact shadow anchored directly beneath the bat blade's world XZ, fading with elevation
-    const batShadowGeo = new THREE.CircleGeometry(0.16, 18);
+    // Subtle grounded bat-toe contact shadow (visible near turf, fades smoothly to 0 as bat lifts!)
+    const batShadowGeo = new THREE.PlaneGeometry(0.28, 0.24);
     this.batShadowMat = new THREE.MeshBasicMaterial({
-      color: 0x060908,
+      color: softShadowTex ? 0xffffff : 0x060908,
+      map: softShadowTex,
       transparent: true,
-      opacity: 0.22,
+      opacity: softShadowTex ? 0.22 : 0.1,
       depthWrite: false,
     });
     this.batShadowMesh = new THREE.Mesh(batShadowGeo, this.batShadowMat);
     this.batShadowMesh.rotation.x = -Math.PI / 2;
-    this.batShadowMesh.scale.set(1.15, 0.75, 1);
-    this.batShadowMesh.position.set(-0.46, 0.025, POPPING_CREASE_Z + 0.02);
+    this.batShadowMesh.position.set(-0.3, 0.023, POPPING_CREASE_Z + 0.08);
     this.scene.add(this.batShadowMesh);
 
     // Reusable vectors for 2-bone analytical arm IK, hand-to-ball tracking & world bat shadow
@@ -3090,17 +3200,19 @@ export class WorldCricketLeague3DScene {
       this.deliveryTrailNodes.push({ mesh, mat, baseOpacity: 0.38 * frac * frac });
     }
 
-    // Ground contact shadow directly beneath the ball (scales smoothly with height)
-    const shadowGeo = new THREE.CircleGeometry(0.16, 20);
+    // Ground contact shadow directly beneath the ball (soft radial feather, scales smoothly with height)
+    const softShadowTex = this._textures.contactShadow || null;
+    const shadowGeo = new THREE.PlaneGeometry(0.32, 0.32);
     this.ballShadowMat = new THREE.MeshBasicMaterial({
-      color: 0x060908,
+      color: softShadowTex ? 0xffffff : 0x060908,
+      map: softShadowTex,
       transparent: true,
-      opacity: 0.36,
+      opacity: softShadowTex ? 0.36 : 0.24,
       depthWrite: false,
     });
     this.ballShadowMesh = new THREE.Mesh(shadowGeo, this.ballShadowMat);
     this.ballShadowMesh.rotation.x = -Math.PI / 2;
-    this.ballShadowMesh.position.set(-0.35, 0.024, -9.2);
+    this.ballShadowMesh.position.set(-0.35, 0.022, -9.2);
     this.scene.add(this.ballShadowMesh);
   }
 
@@ -3135,7 +3247,7 @@ export class WorldCricketLeague3DScene {
       ankle: new THREE.SphereGeometry(0.038, 8, 6),
       shoe: shoeGeo,
       sole: soleGeo,
-      shadow: new THREE.CircleGeometry(0.42, 16),
+      shadow: new THREE.PlaneGeometry(0.84, 0.84),
     };
     this._beltMat = new THREE.MeshStandardMaterial({ color: 0x1b222c, roughness: 0.72, metalness: 0.08 });
     this._shoeSoleMat = new THREE.MeshStandardMaterial({ color: 0x1e2530, roughness: 0.8 });
@@ -3419,10 +3531,12 @@ export class WorldCricketLeague3DScene {
       roughness: 0.45,
       metalness: 0.05,
     });
+    const softShadowTex = this._textures.contactShadow || null;
     this.playerShadowDiscMat = new THREE.MeshBasicMaterial({
-      color: 0x050807,
+      color: softShadowTex ? 0xffffff : 0x050807,
+      map: softShadowTex,
       transparent: true,
-      opacity: 0.3,
+      opacity: softShadowTex ? 0.34 : 0.18,
       depthWrite: false,
     });
 
@@ -3463,12 +3577,13 @@ export class WorldCricketLeague3DScene {
     const hatBandMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 });
 
     this.umpireGroup = new THREE.Group();
-    this.umpireGroup.position.set(-0.35, 0, -11.4);
+    // Realistic bowler-end standing position slightly leg-side of non-striker stumps, cleanly clear of Front TV camera sightline!
+    this.umpireGroup.position.set(-1.15, 0, -11.35);
     this.scene.add(this.umpireGroup);
 
-    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.38, 14), this.playerShadowDiscMat);
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.76), this.playerShadowDiscMat);
     shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = 0.024;
+    shadow.position.y = 0.022;
     this.umpireGroup.add(shadow);
 
     // Legs in dark umpire trousers
@@ -3490,21 +3605,21 @@ export class WorldCricketLeague3DScene {
     collar.position.y = 1.52;
     this.umpireGroup.add(collar);
 
-    // Head + iconic wide-brim white cricket umpire sun hat
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.106, 12, 10), this.skinMat);
-    head.position.y = 1.64;
+    // Head + realistic wide-brim white cricket umpire sun hat
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.104, 12, 10), this.skinMat);
+    head.position.y = 1.63;
     this.umpireGroup.add(head);
 
-    const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.25, 0.016, 18), coatMat);
-    hatBrim.position.y = 1.71;
+    const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.205, 0.015, 18), coatMat);
+    hatBrim.position.y = 1.695;
     this.umpireGroup.add(hatBrim);
 
-    const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.125, 0.11, 14), coatMat);
-    hatCrown.position.y = 1.77;
+    const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.118, 0.095, 14), coatMat);
+    hatCrown.position.y = 1.745;
     this.umpireGroup.add(hatCrown);
 
-    const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.126, 0.126, 0.024, 14), hatBandMat);
-    hatBand.position.y = 1.73;
+    const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.022, 14), hatBandMat);
+    hatBand.position.y = 1.712;
     this.umpireGroup.add(hatBand);
 
     // Articulated arms for live broadcast signals (1 arm up on Wicket, both arms up on Six!)
@@ -4851,11 +4966,11 @@ export class WorldCricketLeague3DScene {
 
       if (headTrackTarget) {
         const trackedHead = computeBatterHeadLookRotation(
-          { x: pose.groupPos[0], y: 1.56 + pose.pelvisDipY, z: pose.groupPos[2] },
+          { x: pose.groupPos[0] + 0.22, y: 1.48 + pose.pelvisDipY, z: pose.groupPos[2] },
           headTrackTarget,
           pose.pelvisRot[1] + pose.torsoRot[1],
           pose.torsoRot[0],
-          pose.torsoRot[2]
+          pose.pelvisRot[2] + pose.torsoRot[2]
         );
         this.batterHead.rotation.set(
           THREE.MathUtils.lerp(pose.headRot[0], trackedHead[0], 0.65),
@@ -4958,11 +5073,11 @@ export class WorldCricketLeague3DScene {
     // Eyes & helmet smoothly track headTrackTarget (bowler hand -> incoming ball -> keeper/stumps!)
     const targetHeadRot = headTrackTarget
       ? computeBatterHeadLookRotation(
-          { x: pose.groupPos[0], y: pose.pelvisY + 0.7, z: pose.groupPos[2] },
+          { x: pose.groupPos[0] + 0.22, y: pose.pelvisY + 0.66, z: pose.groupPos[2] },
           headTrackTarget,
           pose.pelvisRot[1] + pose.torsoRot[1],
           pose.torsoRot[0],
-          pose.torsoRot[2]
+          pose.pelvisRot[2] + pose.torsoRot[2]
         )
       : pose.headRot;
     lerpRot(this.batterHead, targetHeadRot[0], targetHeadRot[1], targetHeadRot[2]);
@@ -4979,53 +5094,58 @@ export class WorldCricketLeague3DScene {
     this.batterGroup.updateMatrixWorld(true);
     this.batRoot.updateMatrixWorld(true);
 
-    // Connect batter shoulders through true analytical 2-bone elbow IK to the padded batting gloves on the willow handle
+    // Connect batter shoulders through true analytical 2-bone elbow IK directly into each glove's angled wrist cuff!
     this.batterFrontShoulder.getWorldPosition(this._tmpShoulderA);
     this.batterBackShoulder.getWorldPosition(this._tmpShoulderB);
-    this.batTopGlove.getWorldPosition(this._tmpGloveA);
-    this.batBottomGlove.getWorldPosition(this._tmpGloveB);
+    const topTarget = this.batTopGlove.userData.wristAnchor || this.batTopGlove;
+    const bottomTarget = this.batBottomGlove.userData.wristAnchor || this.batBottomGlove;
+    topTarget.getWorldPosition(this._tmpGloveA);
+    bottomTarget.getWorldPosition(this._tmpGloveB);
 
-    // Dynamic torso-aware pole vectors so elbows always bend naturally outward (NEVER backward or clipping chest!)
+    // Dynamic torso-aware pole vectors so elbows always bend naturally outward (high cocked lead elbow, tucked back elbow!)
     const totalYaw = this.batterPelvisGroup.rotation.y + this.batterSpinePivot.rotation.y + this.batterTorsoPivot.rotation.y;
     const cosY = Math.cos(totalYaw * 0.45);
     const sinY = Math.sin(totalYaw * 0.45);
 
-    // Front (left) arm forms classic high outward front batting elbow
-    this._tmpPoleA.set(0.88 * cosY + 0.32 * sinY, 0.26, -0.58 * cosY + 0.35 * sinY);
+    // Front (left) arm forms classic high cocked lead batting elbow pointing toward mid-off / bowler
+    this._tmpPoleA.set(0.75 * cosY + 0.35 * sinY, 0.42, -0.78 * cosY + 0.3 * sinY);
     this._solveTwoBoneArm(
       this.batterFrontArm,
       this.batterFrontElbow,
       this.batterFrontForearm,
       this._tmpShoulderA,
       this._tmpGloveA,
-      0.31,
-      0.29,
+      0.3,
+      0.28,
       this._tmpPoleA
     );
+    this.batterFrontWrist.position.copy(this._tmpGloveA);
 
     // Back (right) arm wraps comfortably outside the right ribcage/hip
-    this._tmpPoleB.set(0.86 * cosY - 0.24 * sinY, -0.22, 0.68 * cosY + 0.24 * sinY);
+    this._tmpPoleB.set(0.62 * cosY - 0.25 * sinY, -0.28, 0.82 * cosY + 0.22 * sinY);
     this._solveTwoBoneArm(
       this.batterBackArm,
       this.batterBackElbow,
       this.batterBackForearm,
       this._tmpShoulderB,
       this._tmpGloveB,
-      0.31,
-      0.29,
+      0.3,
+      0.28,
       this._tmpPoleB
     );
+    this.batterBackWrist.position.copy(this._tmpGloveB);
 
-    // Keep batter foot shadow planted directly under batter's feet
-    this.batterShadowMesh.position.set(this.batterGroup.position.x, 0.024, this.batterGroup.position.z);
+    // Keep subtle grounded contact shadow centered neatly under batter's wide planted stance
+    this.batterShadowMesh.position.set(this.batterGroup.position.x + 0.04, 0.022, this.batterGroup.position.z);
 
-    // Anchor bat shadow dynamically under the actual world blade center & fade smoothly with elevation
+    // Anchor subtle bat-toe shadow directly beneath blade when near turf; fade cleanly to 0 when elevated (zero pitch smudges!)
     this.batBladeMesh.getWorldPosition(this._tmpBladePos);
-    const bladeElevation = Math.max(0, this._tmpBladePos.y - 0.12);
-    this.batShadowMesh.position.set(this._tmpBladePos.x, 0.025, this._tmpBladePos.z);
-    const elevScale = Math.max(0.45, 1 / (1 + bladeElevation * 0.7));
-    this.batShadowMesh.scale.set(1.15 * elevScale, 0.75 * elevScale, 1);
-    this.batShadowMat.opacity = Math.max(0.03, 0.24 / (1 + bladeElevation * 2.2));
+    const bladeElevation = Math.max(0, this._tmpBladePos.y - 0.14);
+    this.batShadowMesh.position.set(this._tmpBladePos.x, 0.023, this._tmpBladePos.z);
+    const elevScale = Math.max(0.55, 1 / (1 + bladeElevation * 0.9));
+    this.batShadowMesh.scale.set(elevScale, elevScale, 1);
+    const baseBatOpacity = this._textures.contactShadow ? 0.2 : 0.1;
+    this.batShadowMat.opacity = bladeElevation > 0.55 ? 0 : Math.max(0, baseBatOpacity * (1 - bladeElevation / 0.55));
   }
 
   _updateFielders(state, phase, dt) {
@@ -5440,6 +5560,7 @@ export class WorldCricketLeague3DScene {
       disposeTex(tex.batterJersey);
       disposeTex(tex.batterPad?.map);
       disposeTex(tex.batterPad?.bumpMap);
+      disposeTex(tex.contactShadow);
     }
 
     if (this.envRenderTarget) {

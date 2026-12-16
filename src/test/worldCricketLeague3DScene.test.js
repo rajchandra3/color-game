@@ -440,11 +440,13 @@ describe('WorldCricketLeague3DScene pure helpers', () => {
     expect(normalizeCameraMode('behind')).toBe('behind');
     expect(normalizeCameraMode('unknown')).toBe('behind');
 
-    // Front camera framing from behind the bowler (strictly behind bowler mark z = -17.2)
+    // Front camera framing from behind the bowler (elevated broadcast angle over-the-wicket, clear of umpire!)
     const frontDesktop = computeCricketCameraFraming(1440 / 900, 'front');
     expect(frontDesktop.mode).toBe('front');
     expect(frontDesktop.fov).toBeGreaterThanOrEqual(16.5);
-    expect(frontDesktop.fov).toBeLessThanOrEqual(18);
+    expect(frontDesktop.fov).toBeLessThanOrEqual(19);
+    expect(frontDesktop.position[0]).toBeGreaterThan(0.5); // over-the-wicket +X line
+    expect(frontDesktop.position[1]).toBeGreaterThanOrEqual(3.15); // elevated broadcast sightline
     expect(frontDesktop.position[2]).toBeLessThan(-16.2); // behind BOWLER_RUNUP_START_Z (-16.2)
     expect(frontDesktop.lookAt[2]).toBeGreaterThan(7);
 
@@ -455,6 +457,7 @@ describe('WorldCricketLeague3DScene pure helpers', () => {
     expect(frontMobile.mode).toBe('front');
     expect(frontMobile.fov).toBeGreaterThanOrEqual(21);
     expect(frontMobile.fov).toBeLessThanOrEqual(23);
+    expect(frontMobile.position[1]).toBeGreaterThanOrEqual(3.15);
     expect(frontMobile.position[2]).toBeLessThan(-16.2);
 
     // Classic behind-stumps Batter-Eye framing
@@ -633,23 +636,75 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.batterBackForearm.scale.y).toBeGreaterThan(0.08);
     expect(scene.batterFrontElbow.position.x).toBeGreaterThan(scene.batterGroup.position.x);
     expect(scene.batterBackElbow.position.x).toBeGreaterThan(scene.batterGroup.position.x);
+    expect(scene.batterFrontWrist).toBeTruthy();
+    expect(scene.batterBackWrist).toBeTruthy();
     expect(scene.playerTorsoMat.map).toBeInstanceOf(THREE.CanvasTexture);
     expect(scene.batterShadowMesh).toBeTruthy();
     expect(scene.batShadowMesh).toBeTruthy();
+    expect(scene.batterShadowMat.map).toBeInstanceOf(THREE.CanvasTexture);
     expect(scene.playerJerseyMat.color.getHex()).toBe(0x1b5fd1);
+
+    // Jersey UV orientation: back #10 (u≈0.25) faces -X (actual back toward leg-side); front chest crest (u≈0.69) faces +X (off-side)!
+    const tPos = scene.batterTorsoGeo.attributes.position;
+    const tUv = scene.batterTorsoGeo.attributes.uv;
+    let backSumX = 0;
+    let backCount = 0;
+    let frontSumX = 0;
+    let frontCount = 0;
+    for (let i = 0; i < tPos.count; i += 1) {
+      const u = tUv.getX(i);
+      if (Math.abs(u - 0.25) < 0.04) {
+        backSumX += tPos.getX(i);
+        backCount += 1;
+      }
+      if (Math.abs(u - 0.69) < 0.04) {
+        frontSumX += tPos.getX(i);
+        frontCount += 1;
+      }
+    }
+    expect(backCount).toBeGreaterThan(0);
+    expect(frontCount).toBeGreaterThan(0);
+    expect(backSumX / backCount).toBeLessThan(-0.14);
+    expect(frontSumX / frontCount).toBeGreaterThan(0.14);
+
+    // Side-on stance biomechanics: wide ~0.58m athletic stance, grounded shoes, Z-axis knee bend & forward crouch!
+    for (let i = 0; i < 20; i += 1) scene._update(0.03);
+    scene.batterGroup.updateMatrixWorld(true);
+    const frontFootW = new THREE.Vector3();
+    const backFootW = new THREE.Vector3();
+    const frontHipW = new THREE.Vector3();
+    const frontKneeW = new THREE.Vector3();
+    const pelvisW = new THREE.Vector3();
+    const headW = new THREE.Vector3();
+    scene.batterFrontFoot.getWorldPosition(frontFootW);
+    scene.batterBackFoot.getWorldPosition(backFootW);
+    scene.batterFrontHip.getWorldPosition(frontHipW);
+    scene.batterFrontKnee.getWorldPosition(frontKneeW);
+    scene.batterPelvisGroup.getWorldPosition(pelvisW);
+    scene.batterHead.getWorldPosition(headW);
+    expect(Math.abs(backFootW.z - frontFootW.z)).toBeGreaterThan(0.52); // ~0.58m wide stance straddling crease!
+    expect(frontFootW.y).toBeGreaterThan(0.05);
+    expect(frontFootW.y).toBeLessThan(0.12); // sole bottom flush on pitch surface!
+    expect(backFootW.y).toBeGreaterThan(0.05);
+    expect(backFootW.y).toBeLessThan(0.12);
+    expect(frontKneeW.x).toBeGreaterThan(frontHipW.x + 0.12); // knees push forward toward +X off-side!
+    expect(headW.x).toBeGreaterThan(pelvisW.x + 0.14); // torso hinges forward athletically over the ball!
+    expect(scene.batterFrontElbow.position.y).toBeGreaterThan(scene.batterBackElbow.position.y); // high cocked lead elbow!
+    expect(Math.abs(scene.batTopGlove.position.y - scene.batBottomGlove.position.y)).toBeLessThanOrEqual(0.11);
 
     // Crisp ball halo sprite, delivery comet trail pool, night starfield (hidden in light), and bowler-end Umpire silhouette
     expect(scene.ballHaloSprite).toBeInstanceOf(THREE.Sprite);
     expect(scene.deliveryTrailNodes).toHaveLength(8);
     expect(scene.nightStarfield).toBeInstanceOf(THREE.Points);
     expect(scene.nightStarfield.visible).toBe(false);
-    expect(scene.umpireGroup.position.x).toBeCloseTo(-0.35, 2);
-    expect(scene.umpireGroup.position.z).toBeCloseTo(-11.4, 2);
+    expect(scene.umpireGroup.position.x).toBeCloseTo(-1.15, 2);
+    expect(scene.umpireGroup.position.z).toBeCloseTo(-11.35, 2);
 
     // Trigger one RAF tick
     expect(typeof rafCb).toBe('function');
+    const rendersBeforeRaf = spies.render.mock.calls.length;
     rafCb(performance.now() + 16);
-    expect(spies.render).toHaveBeenCalledTimes(2);
+    expect(spies.render).toHaveBeenCalledTimes(rendersBeforeRaf + 1);
 
     // Switch to Floodlit Night T20 mode: outer floodlight halos & sky scatter visible, crisp THREE.Points stars visible, LED Zing bails & fascia glowing
     scene.setTheme(true);
@@ -1125,22 +1180,25 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     const collinearX = solveTwoBoneArmIK(new THREE.Vector3(0, 0, 0), xTarget, 0.3, 0.28, new THREE.Vector3(1, 0, 0));
     expect(Number.isFinite(collinearX.y)).toBe(true);
 
-    // 2. Batter check-swing & explicit isFrontFoot override + articulated knee/ankle joints
+    // 2. Batter check-swing & explicit isFrontFoot override + side-on articulated Z-axis knee/ankle joints
     const frontDrive = computeBatterSwingPose(0.36, { shotStyle: 'drive', isFrontFoot: true, directionDeg: 15 });
     const backPull = computeBatterSwingPose(0.36, { shotStyle: 'pull', isFrontFoot: false, directionDeg: -40 });
-    expect(frontDrive.frontHipRot[0]).toBeGreaterThan(0.4);
-    expect(frontDrive.frontKneeRot[0]).toBeLessThan(-0.5);
+    expect(frontDrive.frontHipRot[0]).toBeGreaterThan(0.3); // front leg strides forward toward -Z bowler
+    expect(frontDrive.frontHipRot[2]).toBeGreaterThan(0.5); // knee drives forward toward +X off-side
+    expect(frontDrive.frontKneeRot[2]).toBeLessThan(-0.8); // shin bends back cleanly around Z-axis
     expect(frontDrive.backFootRot[0]).toBeGreaterThan(0.35); // trailing back heel lifts on front-foot drive
     expect(backPull.backHipRot[1]).toBeLessThan(-0.2); // back hip pivots open
     const checkMid = computeBatterSwingPose(0.45, { shotStyle: 'drive', isCheckSwing: true });
     const checkReturn = computeBatterSwingPose(0.95, { shotStyle: 'drive', isCheckSwing: true });
     expect(checkMid.batRot[0]).toBeLessThan(checkReturn.batRot[0]); // pulls bat back toward guard
 
-    // 3. Complete human fielder motion solver across all 7 actions
+    // 3. Complete human fielder motion solver across all 7 actions + live athletic ready sway
     const readyPose = computeFielderPose('ready', { elapsedTime: 1.0, fielderIndex: 2 });
-    expect(readyPose.leftKnee[0]).toBeGreaterThan(0.5);
+    const readyPoseLater = computeFielderPose('ready', { elapsedTime: 2.2, fielderIndex: 2 });
+    expect(readyPose.leftKnee[0]).toBeGreaterThan(0.7);
     expect(readyPose.leftHip[2]).toBeGreaterThan(0); // wide athletic stance
     expect(readyPose.rightHip[2]).toBeLessThan(0);
+    expect(readyPose.pelvisRot[2]).not.toBeCloseTo(readyPoseLater.pelvisRot[2], 3); // live weight-shift sway
 
     const splitApex = computeFielderPose('split_step', { actionProgress: 0.5 });
     const splitLand = computeFielderPose('split_step', { actionProgress: 0.85 });
@@ -1413,19 +1471,24 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
       lastSwingOpts: { shotStyle: 'pull', directionDeg: -45, loft: true },
     });
 
+    expect(guardRest.torsoRot[2]).toBeLessThanOrEqual(-0.44); // ~26° side-on forward crouch over ball
+    expect(guardRest.frontHipRot[2]).toBeGreaterThan(0.42); // Z-axis hip flexion pushing knee toward +X
+    expect(guardRest.frontKneeRot[2]).toBeLessThan(-0.8); // Z-axis knee bend
+    expect(guardRest.headRot[2]).toBeGreaterThan(0.35); // head counter-rolls level watching bowler
     expect(triggerPose.batPos[1]).toBeGreaterThan(guardRest.batPos[1]); // coiled high backlift
     expect(fwdPress.groupPos[2]).toBeLessThan(POPPING_CREASE_Z); // front stride forward
     expect(backSet.groupPos[2]).toBeGreaterThan(POPPING_CREASE_Z + 0.1); // back-foot depth
     expect(yorkerDig.pelvisY).toBeLessThan(0.76); // deep toe-crusher crouch
     expect(bouncerDuck.pelvisY).toBeLessThan(0.6); // sharp bouncer duck squat
-    expect(bouncerDuck.torsoRot[0]).toBeGreaterThan(0.45); // ducks torso under bouncer
+    expect(bouncerDuck.torsoRot[2]).toBeLessThan(-0.65); // ducks torso deeply under bouncer around Z-axis
     expect(beatenFlinch.torsoRot[1]).toBeLessThan(-0.25); // twists watching ball pass edge
     expect(edgeCheck.batPos[1]).toBeLessThan(triggerPose.batPos[1]);
     expect(followHold.pelvisY).toBeGreaterThan(0.75);
     expect(followHoldCustom.batRot[2]).toBeGreaterThan(1.0);
 
-    // 3. All 6 wicketkeeper biomechanical poses
+    // 3. All 6 wicketkeeper biomechanical poses (including live crouch breathing/sway)
     const wkCrouch = computeWicketkeeperPose('crouch', { elapsedTime: 0.4 });
+    const wkCrouchLater = computeWicketkeeperPose('crouch', { elapsedTime: 1.6 });
     const wkRise = computeWicketkeeperPose('rise', { actionProgress: 0.7, gloveY: 1.3 });
     const wkGatherMeet = computeWicketkeeperPose('gather', { actionProgress: 0.3, gloveY: 1.1 });
     const wkGatherCushion = computeWicketkeeperPose('gather', { actionProgress: 0.85, gloveY: 1.1 });
@@ -1434,13 +1497,14 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     const wkAppeal = computeWicketkeeperPose('appeal', { actionProgress: 0.25 });
 
     expect(wkCrouch.pelvisY).toBeLessThan(0.6);
+    expect(wkCrouch.pelvisRot[2]).not.toBeCloseTo(wkCrouchLater.pelvisRot[2], 3); // live keeper ready sway
     expect(wkRise.pelvisY).toBeGreaterThan(wkCrouch.pelvisY);
     expect(wkGatherCushion.leftElbow[0]).toBeLessThan(wkGatherMeet.leftElbow[0]);
     expect(wkDiveLeft.pelvisRot[2]).toBeLessThan(-0.3);
     expect(wkDiveRight.pelvisRot[2]).toBeGreaterThan(0.3);
     expect(wkAppeal.leftShoulder[0]).toBeLessThan(-2.4);
 
-    // 4. Live front scene: Front-3/4 Contact Showcase cut -> post-showcase follow-cam -> keeper_take glove cushion -> lbw front stump-cam
+    // 4. Live front scene: Umpire hat NEVER photobombs Front camera lens (desktop + mobile) + Contact Showcase + keeper takes
     const { factory } = createFakeRendererFactory();
     const container = createSizedContainer(1440, 900);
     const scene = new WorldCricketLeague3DScene(container, {
@@ -1451,6 +1515,17 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
       rendererFactory: factory,
     });
     expect(scene.getCameraMode()).toBe('front');
+
+    // Verify Umpire's hat crown & brim project 100% outside the Front camera viewport on desktop (1440x900)
+    scene.camera.updateMatrixWorld(true);
+    const umpireHatPts = [
+      new THREE.Vector3(scene.umpireGroup.position.x, 1.79, scene.umpireGroup.position.z),
+      new THREE.Vector3(scene.umpireGroup.position.x + 0.2, 1.7, scene.umpireGroup.position.z),
+    ];
+    for (const pt of umpireHatPts) {
+      const ndc = pt.clone().project(scene.camera);
+      expect(Math.abs(ndc.x) > 1.0 || ndc.y < -1.0).toBe(true);
+    }
 
     // Flight reflex + ball-tracking head + wicketkeeper standing up to spin (z = 11.55)
     scene.syncState({
@@ -1571,10 +1646,16 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     scene._update(0.02);
     expect(scene.camera.position.z).toBeLessThan(-10);
 
-    // Portrait mobile showcase & LBW FOV branches
+    // Portrait mobile showcase & LBW FOV branches + mobile Front camera Umpire clearance!
     Object.defineProperty(container, 'clientWidth', { value: 390, configurable: true });
     Object.defineProperty(container, 'clientHeight', { value: 844, configurable: true });
     scene.resize();
+    scene._update(0.02);
+    scene.camera.updateMatrixWorld(true);
+    for (const pt of umpireHatPts) {
+      const ndc = pt.clone().project(scene.camera);
+      expect(Math.abs(ndc.x) > 1.0 || ndc.y < -1.0).toBe(true);
+    }
     scene.syncState({
       phase: 'ball_in_play',
       ballsBowled: 5,
@@ -1652,7 +1733,7 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     // Signature biomechanics verification across iconic shots
     const slogSweep = computeBatterSwingPose(0.42, { exactShotId: 'slog_sweep' });
     expect(slogSweep.pelvisDipY).toBeLessThan(-0.22); // knee-down sweep drop!
-    expect(slogSweep.backKneeRot[0]).toBeLessThan(-1.4); // back knee drops to turf!
+    expect(slogSweep.backKneeRot[2]).toBeLessThan(-1.4); // back knee drops to turf around Z-axis!
 
     const heliImpact = computeBatterSwingPose(0.36, { exactShotId: 'helicopter_shot', loft: true });
     const heliFinish = computeBatterSwingPose(0.95, { exactShotId: 'helicopter_shot', loft: true });
@@ -1680,7 +1761,7 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(guardOffShuffle.groupPos[0] - guardCenter.groupPos[0]).toBeCloseTo(0.36, 2);
     expect(guardOffShuffle.batPos[0] - guardCenter.batPos[0]).toBeCloseTo(0.36, 2);
     expect(guardOffShuffle.pelvisY).toBeLessThan(guardCenter.pelvisY); // subtle lateral shuffle knee dip
-    expect(guardOffShuffle.frontKneeRot[0]).toBeLessThan(guardCenter.frontKneeRot[0]);
+    expect(guardOffShuffle.frontKneeRot[2]).toBeLessThan(guardCenter.frontKneeRot[2]); // deeper Z-axis knee bend!
 
     // 3. Physical bat-to-ball reach aiming toward contactPoint (middled, edged, and out_of_reach whiff cap)
     const noTargetPose = computeBatterSwingPose(0.36, { exactShotId: 'cover_drive', creaseOffsetX: 0.36 });
@@ -1754,13 +1835,26 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
       },
       [{ type: 'bat_sweet' }]
     );
-    for (let i = 0; i < 20; i += 1) scene._update(0.03);
+    for (let i = 0; i < 10; i += 1) scene._update(0.03);
     expect(scene.swingAnim.exactShotId).toBe('helicopter_shot');
     expect(Number.isFinite(scene.batterFrontElbow.position.x)).toBe(true);
     expect(Number.isFinite(scene.batterBackElbow.position.x)).toBe(true);
     expect(scene.batterFrontArm.scale.y).toBeGreaterThan(0.05);
     expect(scene.batterBackArm.scale.y).toBeGreaterThan(0.05);
+    // Elevated overhead follow-through bat fades contact shadow cleanly to 0 (no floating pitch smudges!)
+    expect(scene.batShadowMat.opacity).toBe(0);
 
+    for (let i = 0; i < 12; i += 1) scene._update(0.03);
     scene.dispose();
+
+    // Verify graceful contactShadow fallback when getContext throws
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => {
+      throw new Error('canvas blocked');
+    });
+    const fallbackScene = new WorldCricketLeague3DScene(createSizedContainer(800, 600), {
+      rendererFactory: factory,
+    });
+    expect(fallbackScene._textures.contactShadow).toBeNull();
+    fallbackScene.dispose();
   });
 });

@@ -1,7 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Minimize2, Music, Play, Square, VolumeX } from 'lucide-react';
-import { AD_SLOTS, DESKTOP_BREAKPOINT, mountAdSlot } from '../services/adsManager.js';
-import { AdSlot } from './AdSlot.jsx';
 import {
   AUDIO_CHANGE_EVENT,
   isMusicMuted,
@@ -31,8 +29,6 @@ export function GamePlayArena({
 }) {
   const containerRef = useRef(null);
   const stageRef = useRef(null);
-  const leftAdSlotRef = useRef(null);
-  const rightAdSlotRef = useRef(null);
   const onExitRef = useRef(onExit);
   onExitRef.current = onExit;
 
@@ -132,42 +128,6 @@ export function GamePlayArena({
     }
     dispatchResize();
     return undefined;
-  }, [active]);
-
-  // Mount desktop-only (>= 1280px) vertical Zen side-rail ads once per DOM node
-  useEffect(() => {
-    if (!active || typeof window === 'undefined') return undefined;
-    const mountZenRails = () => {
-      if (window.innerWidth < DESKTOP_BREAKPOINT) return;
-      if (leftAdSlotRef.current) {
-        mountAdSlot(leftAdSlotRef.current, { trigger: 'zen_arena_enter' });
-      }
-      if (rightAdSlotRef.current) {
-        mountAdSlot(rightAdSlotRef.current, { trigger: 'zen_arena_enter' });
-      }
-    };
-    let rafId;
-    if (typeof window.requestAnimationFrame === 'function') {
-      rafId = window.requestAnimationFrame(mountZenRails);
-    } else {
-      mountZenRails();
-    }
-    window.addEventListener('resize', mountZenRails);
-    let resizeObserver = null;
-    if (typeof window.ResizeObserver === 'function') {
-      resizeObserver = new window.ResizeObserver(() => {
-        mountZenRails();
-      });
-      if (leftAdSlotRef.current) resizeObserver.observe(leftAdSlotRef.current);
-      if (rightAdSlotRef.current) resizeObserver.observe(rightAdSlotRef.current);
-    }
-    return () => {
-      if (rafId !== undefined) {
-        window.cancelAnimationFrame?.(rafId);
-      }
-      window.removeEventListener('resize', mountZenRails);
-      resizeObserver?.disconnect?.();
-    };
   }, [active]);
 
   const visibleMetrics = Array.isArray(metrics) ? metrics.slice(0, 2) : [];
@@ -271,30 +231,6 @@ export function GamePlayArena({
         data-testid="arena-body"
         className={active ? 'flex-1 min-h-0 w-full flex items-stretch overflow-hidden' : 'space-y-3'}
       >
-        <aside
-          data-testid="arena-left-ad-rail"
-          aria-label="Advertisement"
-          aria-hidden={!active}
-          className={
-            active
-              ? 'sb-zen-ad-rail hidden xl:flex w-[240px] min-[1440px]:w-[340px] shrink-0 flex-col items-center justify-center px-3 py-3 overflow-clip'
-              : 'hidden'
-          }
-        >
-          <AdSlot
-            slotRef={leftAdSlotRef}
-            testId="zen-left-ad-slot"
-            managed="zen"
-            load="zen"
-            location="zen-arena-left"
-            slot={AD_SLOTS.desktopLeftRail}
-            minWidth={DESKTOP_BREAKPOINT}
-            format="auto"
-            variant="zen-rail"
-            permanent={true}
-          />
-        </aside>
-
         <div
           data-testid="arena-center"
           className={
@@ -339,7 +275,7 @@ export function GamePlayArena({
               data-testid={paused ? 'arena-paused-overlay' : 'arena-inline-gate'}
               role="region"
               aria-label={paused ? 'Game paused' : 'Full screen required'}
-              className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-paper-bg/75 dark:bg-graphite-bg/78 backdrop-blur-sm p-4"
+              className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-paper-bg/75 dark:bg-graphite-bg/80 backdrop-blur-sm p-4"
             >
               <div className="w-full max-w-[340px] rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5 text-center shadow-lg space-y-3">
                 <div className="space-y-1">
@@ -393,30 +329,6 @@ export function GamePlayArena({
             </div>
           )}
         </div>
-
-        <aside
-          data-testid="arena-right-ad-rail"
-          aria-label="Advertisement"
-          aria-hidden={!active}
-          className={
-            active
-              ? 'sb-zen-ad-rail hidden xl:flex w-[240px] min-[1440px]:w-[340px] shrink-0 flex-col items-center justify-center px-3 py-3 overflow-clip'
-              : 'hidden'
-          }
-        >
-          <AdSlot
-            slotRef={rightAdSlotRef}
-            testId="zen-right-ad-slot"
-            managed="zen"
-            load="zen"
-            location="zen-arena-right"
-            slot={AD_SLOTS.desktopRightRail}
-            minWidth={DESKTOP_BREAKPOINT}
-            format="auto"
-            variant="zen-rail"
-            permanent={true}
-          />
-        </aside>
       </div>
     </div>
   );

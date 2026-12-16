@@ -14,9 +14,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { AD_SLOTS, DESKTOP_BREAKPOINT, mountAdSlot } from '../services/adsManager.js';
 import { trackEvent } from '../services/analytics.js';
-import { AdSlot } from './AdSlot.jsx';
 import { DIFFICULTIES } from '../services/colorEngine.js';
 import {
   AUDIO_CHANGE_EVENT,
@@ -57,8 +55,6 @@ export function FocusArenaOverlay({
 }) {
   const containerRef = useRef(null);
   const moreRef = useRef(null);
-  const leftAdSlotRef = useRef(null);
-  const rightAdSlotRef = useRef(null);
   const enteredAtRef = useRef(null);
   const [vault, setVault] = useState(() => readLocalVault());
   const [moreOpen, setMoreOpen] = useState(false);
@@ -101,41 +97,6 @@ export function FocusArenaOverlay({
     document.addEventListener('pointerdown', onPointerDown);
     return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [moreOpen]);
-
-  useEffect(() => {
-    if (!open || typeof window === 'undefined') return undefined;
-    const mountFocusRails = () => {
-      if (window.innerWidth < DESKTOP_BREAKPOINT) return;
-      if (leftAdSlotRef.current) {
-        mountAdSlot(leftAdSlotRef.current, { trigger: 'focus_arena_enter' });
-      }
-      if (rightAdSlotRef.current) {
-        mountAdSlot(rightAdSlotRef.current, { trigger: 'focus_arena_enter' });
-      }
-    };
-    let rafId;
-    if (typeof window.requestAnimationFrame === 'function') {
-      rafId = window.requestAnimationFrame(mountFocusRails);
-    } else {
-      mountFocusRails();
-    }
-    window.addEventListener('resize', mountFocusRails);
-    let resizeObserver = null;
-    if (typeof window.ResizeObserver === 'function') {
-      resizeObserver = new window.ResizeObserver(() => {
-        mountFocusRails();
-      });
-      if (leftAdSlotRef.current) resizeObserver.observe(leftAdSlotRef.current);
-      if (rightAdSlotRef.current) resizeObserver.observe(rightAdSlotRef.current);
-    }
-    return () => {
-      if (rafId !== undefined) {
-        window.cancelAnimationFrame?.(rafId);
-      }
-      window.removeEventListener('resize', mountFocusRails);
-      resizeObserver?.disconnect?.();
-    };
-  }, [open]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -457,27 +418,8 @@ export function FocusArenaOverlay({
         </div>
       </header>
 
-      {/* Full-bleed responsive stage flanked on >=1280px by persistent symmetric vertical ad rails */}
+      {/* Full-bleed responsive stage (100% ad-free while active) */}
       <div data-testid="focus-arena-body" className="flex-1 min-h-0 w-full flex items-stretch overflow-hidden">
-        <aside
-          data-testid="focus-left-ad-rail"
-          aria-label="Advertisement"
-          className="sb-zen-ad-rail hidden xl:flex w-[240px] min-[1440px]:w-[340px] shrink-0 flex-col items-center justify-center px-3 py-3 overflow-clip"
-        >
-          <AdSlot
-            slotRef={leftAdSlotRef}
-            testId="focus-left-ad-slot"
-            managed="zen"
-            load="zen"
-            location="focus-arena-left"
-            slot={AD_SLOTS.desktopLeftRail}
-            minWidth={DESKTOP_BREAKPOINT}
-            format="auto"
-            variant="zen-rail"
-            permanent={true}
-          />
-        </aside>
-
         <main className="flex-1 min-w-0 min-h-0 flex flex-col pt-[calc(env(safe-area-inset-top)+3.25rem)] px-0 pb-0 sm:p-5 overflow-y-auto overscroll-none">
           <div
             data-testid="focus-stage-container"
@@ -494,25 +436,6 @@ export function FocusArenaOverlay({
             )}
           </div>
         </main>
-
-        <aside
-          data-testid="focus-right-ad-rail"
-          aria-label="Advertisement"
-          className="sb-zen-ad-rail hidden xl:flex w-[240px] min-[1440px]:w-[340px] shrink-0 flex-col items-center justify-center px-3 py-3 overflow-clip"
-        >
-          <AdSlot
-            slotRef={rightAdSlotRef}
-            testId="focus-right-ad-slot"
-            managed="zen"
-            load="zen"
-            location="focus-arena-right"
-            slot={AD_SLOTS.desktopRightRail}
-            minWidth={DESKTOP_BREAKPOINT}
-            format="auto"
-            variant="zen-rail"
-            permanent={true}
-          />
-        </aside>
       </div>
     </div>
   );
@@ -535,7 +458,7 @@ export function FocusInlineGate({
       data-testid={paused ? 'focus-paused-overlay' : 'focus-inline-gate'}
       role="region"
       aria-label={paused ? 'Game paused' : 'Full screen required'}
-      className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-paper-bg/75 dark:bg-graphite-bg/78 backdrop-blur-sm p-4"
+      className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-paper-bg/75 dark:bg-graphite-bg/80 backdrop-blur-sm p-4"
     >
       <div className="w-full max-w-[340px] rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5 text-center shadow-lg space-y-3">
         <div className="space-y-1">

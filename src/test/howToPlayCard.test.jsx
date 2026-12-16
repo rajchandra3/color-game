@@ -121,7 +121,7 @@ describe('StudyBreakLogo and AppShell v5.7.0', () => {
     const rails = screen.getAllByTestId('quick-switch-games-card');
     expect(rails.length).toBeGreaterThanOrEqual(1);
     expect(rails[0]).not.toHaveTextContent('Break XP');
-    expect(screen.getByText('v5.17.2')).toBeInTheDocument();
+    expect(screen.getByText('v5.18.0')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('sound-toggle-btn'));
     fireEvent.click(screen.getByTestId('theme-toggle-btn'));

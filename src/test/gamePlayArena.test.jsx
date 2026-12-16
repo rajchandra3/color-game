@@ -388,6 +388,74 @@ describe('GamePlayArena', () => {
     fireEvent.click(screen.getByText('SFX On'));
     expect(onToggleMute).toHaveBeenCalledTimes(1);
 
+    // Cover vault update event, pointerdown outside More menu, mode switcher click, onOpenVault, viewMode='2d', muted=true, and fullscreen enter/exit
+    const onOpenVault = vi.fn();
+    const focusReqFs = vi.fn().mockRejectedValue(new Error('denied'));
+    const focusExitFs = vi.fn().mockResolvedValue(undefined);
+    HTMLElement.prototype.requestFullscreen = focusReqFs;
+    document.exitFullscreen = focusExitFs;
+
+    rerender(
+      <FocusArenaOverlay
+        open={true}
+        activeMode="classic"
+        difficulty="easy"
+        onDifficultyChange={onDifficultyChange}
+        viewMode="2d"
+        onToggleViewMode={onToggleViewMode}
+        muted={true}
+        onToggleMute={onToggleMute}
+        onOpenVault={onOpenVault}
+        onExit={onExit}
+      >
+        <div>Focus Child</div>
+      </FocusArenaOverlay>
+    );
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent('ct-vault-change', { detail: { hints: 2, shields: 1, boosters: 1 } }));
+    });
+    fireEvent.click(screen.getByTestId('focus-more-btn'));
+    expect(screen.getByTestId('focus-vault-btn')).toHaveTextContent('4');
+    expect(screen.getByText('3D Studio')).toBeInTheDocument();
+    expect(screen.getByText('SFX Off')).toBeInTheDocument();
+
+    // Pointer down outside closes More popover
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByTestId('focus-more-menu')).not.toBeInTheDocument();
+
+    // Reopen and click Vault with explicit onOpenVault callback
+    fireEvent.click(screen.getByTestId('focus-more-btn'));
+    fireEvent.click(screen.getByTestId('focus-vault-btn'));
+    expect(onOpenVault).toHaveBeenCalledTimes(1);
+
+    // Click mode switcher links (both inactive & active) without navigating jsdom
+    const dailyLink = screen.getAllByText('Daily')[0].closest('a');
+    const classicLink = screen.getAllByText('Classic')[0].closest('a');
+    dailyLink.addEventListener('click', (e) => e.preventDefault());
+    classicLink.addEventListener('click', (e) => e.preventDefault());
+    fireEvent.click(dailyLink);
+    fireEvent.click(classicLink);
+
+    // Escape exits when More popover is closed
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onExit).toHaveBeenCalledTimes(1);
+
+    // Fullscreen exit cleanup on close
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      value: screen.getByTestId('focus-arena-overlay'),
+    });
+    rerender(
+      <FocusArenaOverlay open={false} activeMode="classic" onExit={onExit}>
+        <div>Focus Child</div>
+      </FocusArenaOverlay>
+    );
+    expect(focusExitFs).toHaveBeenCalled();
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
+    delete HTMLElement.prototype.requestFullscreen;
+    delete document.exitFullscreen;
+
     // Explicit AdSlot prop variations (placeholder & fullWidthResponsive)
     const { container } = render(
       <AdSlot
@@ -408,32 +476,13 @@ describe('GamePlayArena', () => {
     expect(customSlot).toHaveAttribute('data-ad-max-width', '960');
   });
 
-  it('mounts desktop-only (>=1280px) vertical Zen ad rails without remounting children or double-pushing on re-entry', () => {
+  it('renders GamePlayArena 100% ad-free across mobile and wide desktop viewports without remounting children', () => {
     const origInnerWidth = window.innerWidth;
-    const origOffsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
-    const origRaf = window.requestAnimationFrame;
-    const origCancelRaf = window.cancelAnimationFrame;
     const onMount = vi.fn();
     const onUnmount = vi.fn();
-
-    window.requestAnimationFrame = (cb) => {
-      cb();
-      return 1;
-    };
-    window.cancelAnimationFrame = vi.fn();
     window.adsbygoogle = [];
-    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
-      configurable: true,
-      get() {
-        if (this.classList?.contains('ad-slot') && window.innerWidth >= 1280) {
-          return 160;
-        }
-        return 0;
-      },
-    });
 
     try {
-      // Narrow (< 1280px): rails stay hidden and never push ads
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
 
       const { rerender, unmount } = render(
@@ -442,22 +491,11 @@ describe('GamePlayArena', () => {
         </GamePlayArena>
       );
 
-      const leftRail = screen.getByTestId('arena-left-ad-rail');
-      const rightRail = screen.getByTestId('arena-right-ad-rail');
-      const leftSlot = leftRail.querySelector('.ad-slot');
-      const rightSlot = rightRail.querySelector('.ad-slot');
-
-      expect(leftRail).toHaveClass('hidden');
-      expect(leftRail).toHaveAttribute('aria-hidden', 'true');
-      expect(rightRail).toHaveClass('hidden');
-      expect(leftSlot).toHaveAttribute('data-ad-min-width', '1280');
-      expect(leftSlot).toHaveAttribute('data-ad-slot', '7637288848');
-      expect(leftSlot).toHaveAttribute('data-ad-format', 'auto');
-      expect(leftSlot).toHaveAttribute('data-ad-permanent', 'true');
-      expect(leftSlot).toHaveAttribute('data-ad-managed', 'zen');
-      expect(rightSlot).toHaveAttribute('data-ad-slot', '6993669367');
-      expect(rightSlot).toHaveAttribute('data-ad-format', 'auto');
-      expect(rightSlot).toHaveAttribute('data-ad-permanent', 'true');
+      expect(screen.queryByTestId('arena-left-ad-rail')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('arena-right-ad-rail')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('zen-left-ad-slot')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('zen-right-ad-slot')).not.toBeInTheDocument();
+      expect(screen.getByTestId('game-play-arena').querySelectorAll('.ad-slot, ins.adsbygoogle, aside')).toHaveLength(0);
 
       rerender(
         <GamePlayArena active={true} title="Block Fit" onExit={vi.fn()}>
@@ -465,27 +503,26 @@ describe('GamePlayArena', () => {
         </GamePlayArena>
       );
 
-      expect(leftRail).toHaveClass('hidden', 'xl:flex', 'w-[240px]', 'min-[1440px]:w-[340px]');
-      expect(leftRail).toHaveAttribute('aria-hidden', 'false');
-      expect(leftRail).toHaveTextContent('Advertisement');
-      expect(rightRail).toHaveTextContent('Advertisement');
-      expect(leftRail.querySelector('.ad-size-badge')).toBeNull();
-      expect(leftRail.textContent).not.toMatch(/Half Page|300×600|Responsive/i);
-      expect(leftSlot).not.toHaveAttribute('data-ad-placeholder');
+      const arena = screen.getByTestId('game-play-arena');
+      expect(screen.queryByTestId('arena-left-ad-rail')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('arena-right-ad-rail')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('zen-left-ad-slot')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('zen-right-ad-slot')).not.toBeInTheDocument();
+      expect(arena.querySelectorAll('.ad-slot, ins.adsbygoogle, aside')).toHaveLength(0);
       expect(window.adsbygoogle).toHaveLength(0);
-      expect(leftSlot.querySelectorAll('ins.adsbygoogle')).toHaveLength(0);
 
-      // Widening window >= 1280px while active mounts both vertical rails once
+      // Widening window >= 1280px while active still mounts zero ads
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
       act(() => {
         window.dispatchEvent(new Event('resize'));
       });
 
-      expect(leftSlot.querySelectorAll('ins.adsbygoogle')).toHaveLength(1);
-      expect(rightSlot.querySelectorAll('ins.adsbygoogle')).toHaveLength(1);
-      expect(window.adsbygoogle).toHaveLength(2);
+      expect(screen.queryByTestId('arena-left-ad-rail')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('arena-right-ad-rail')).not.toBeInTheDocument();
+      expect(arena.querySelectorAll('.ad-slot, ins.adsbygoogle, aside')).toHaveLength(0);
+      expect(window.adsbygoogle).toHaveLength(0);
 
-      // Exiting and re-entering fullscreen reuses existing AdSense slots without double-push or remount
+      // Exiting and re-entering fullscreen preserves child without mounting any ad slots
       rerender(
         <GamePlayArena active={false} title="Block Fit" onExit={vi.fn()}>
           <ChildProbe onMount={onMount} onUnmount={onUnmount} />
@@ -497,42 +534,23 @@ describe('GamePlayArena', () => {
         </GamePlayArena>
       );
 
-      expect(leftSlot.querySelectorAll('ins.adsbygoogle')).toHaveLength(1);
-      expect(rightSlot.querySelectorAll('ins.adsbygoogle')).toHaveLength(1);
-      expect(window.adsbygoogle).toHaveLength(2);
+      expect(screen.getByTestId('arena-body').children).toHaveLength(1);
+      expect(screen.getByTestId('arena-body').firstElementChild).toBe(screen.getByTestId('arena-center'));
+      expect(arena.querySelectorAll('.ad-slot, ins.adsbygoogle, aside')).toHaveLength(0);
+      expect(window.adsbygoogle).toHaveLength(0);
       expect(onMount).toHaveBeenCalledTimes(1);
       expect(onUnmount).not.toHaveBeenCalled();
 
       unmount();
     } finally {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth });
-      if (origOffsetWidth) {
-        Object.defineProperty(HTMLElement.prototype, 'offsetWidth', origOffsetWidth);
-      } else {
-        delete HTMLElement.prototype.offsetWidth;
-      }
-      window.requestAnimationFrame = origRaf;
-      window.cancelAnimationFrame = origCancelRaf;
       delete window.adsbygoogle;
     }
   });
 
-  it('mounts desktop-only (>=1280px) vertical rails inside FocusArenaOverlay and skips mobile', () => {
+  it('renders FocusArenaOverlay 100% ad-free across mobile and wide desktop viewports', () => {
     const origInnerWidth = window.innerWidth;
-    const origOffsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
-    const origRaf = window.requestAnimationFrame;
-
-    window.requestAnimationFrame = undefined;
     window.adsbygoogle = [];
-    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
-      configurable: true,
-      get() {
-        if (this.classList?.contains('ad-slot') && window.innerWidth >= 1280) {
-          return 160;
-        }
-        return 0;
-      },
-    });
 
     try {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
@@ -542,37 +560,25 @@ describe('GamePlayArena', () => {
         </FocusArenaOverlay>
       );
 
-      const leftRail = screen.getByTestId('focus-left-ad-rail');
-      const rightRail = screen.getByTestId('focus-right-ad-rail');
-      expect(leftRail).toHaveClass('hidden', 'xl:flex', 'w-[240px]', 'min-[1440px]:w-[340px]');
-      expect(rightRail).toHaveClass('hidden', 'xl:flex', 'min-[1440px]:w-[340px]');
-      expect(leftRail).toHaveTextContent('Advertisement');
-      expect(rightRail).toHaveTextContent('Advertisement');
-      expect(leftRail.querySelector('.ad-size-badge')).toBeNull();
-      expect(leftRail.textContent).not.toMatch(/Half Page|300×600|Responsive/i);
-      expect(leftRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-min-width', '1280');
-      expect(leftRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-slot', '7637288848');
-      expect(leftRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-format', 'auto');
-      expect(leftRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-permanent', 'true');
-      expect(rightRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-slot', '6993669367');
-      expect(rightRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-format', 'auto');
-      expect(rightRail.querySelector('.ad-slot')).toHaveAttribute('data-ad-permanent', 'true');
+      const overlay = screen.getByTestId('focus-arena-overlay');
+      expect(screen.queryByTestId('focus-left-ad-rail')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('focus-right-ad-rail')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('focus-left-ad-slot')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('focus-right-ad-slot')).not.toBeInTheDocument();
+      expect(overlay.querySelectorAll('.ad-slot, ins.adsbygoogle, aside')).toHaveLength(0);
       expect(window.adsbygoogle).toHaveLength(0);
 
-      // Resize to wide desktop -> mounts once
+      // Resize to wide desktop -> still zero ad rails or ad slots
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
       act(() => {
         window.dispatchEvent(new Event('resize'));
       });
-      expect(window.adsbygoogle).toHaveLength(2);
-      expect(leftRail.querySelectorAll('ins.adsbygoogle')).toHaveLength(1);
-      expect(rightRail.querySelectorAll('ins.adsbygoogle')).toHaveLength(1);
+      expect(screen.queryByTestId('focus-left-ad-rail')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('focus-right-ad-rail')).not.toBeInTheDocument();
+      expect(overlay.querySelectorAll('.ad-slot, ins.adsbygoogle, aside')).toHaveLength(0);
+      expect(window.adsbygoogle).toHaveLength(0);
 
-      // Also cover synchronous RAF path when RAF exists
-      window.requestAnimationFrame = (cb) => {
-        cb();
-        return 7;
-      };
+      // Close and reopen at wide desktop -> still 100% ad-free
       rerender(
         <FocusArenaOverlay open={false} activeMode="blitz" onExit={vi.fn()}>
           <div>Focus Swatch Stage</div>
@@ -583,17 +589,14 @@ describe('GamePlayArena', () => {
           <div>Focus Swatch Stage</div>
         </FocusArenaOverlay>
       );
-      expect(screen.getByTestId('focus-left-ad-rail').querySelectorAll('ins.adsbygoogle')).toHaveLength(1);
+      const reopenedOverlay = screen.getByTestId('focus-arena-overlay');
+      expect(screen.getByTestId('focus-arena-body').children).toHaveLength(1);
+      expect(reopenedOverlay.querySelectorAll('.ad-slot, ins.adsbygoogle, aside')).toHaveLength(0);
+      expect(window.adsbygoogle).toHaveLength(0);
 
       unmount();
     } finally {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth });
-      if (origOffsetWidth) {
-        Object.defineProperty(HTMLElement.prototype, 'offsetWidth', origOffsetWidth);
-      } else {
-        delete HTMLElement.prototype.offsetWidth;
-      }
-      window.requestAnimationFrame = origRaf;
       delete window.adsbygoogle;
     }
   });
@@ -616,6 +619,7 @@ describe('GamePlayArena', () => {
         onResume={onResume}
         onEndGame={onEndGame}
         onExit={onExitFullscreen}
+        controls={<div data-testid="locked-controls">Pad</div>}
       >
         <div data-testid="inner-board">Board</div>
       </GamePlayArena>
@@ -623,6 +627,7 @@ describe('GamePlayArena', () => {
 
     expect(screen.getByTestId('arena-inline-gate')).toHaveTextContent('Tap Play to jump in.');
     expect(screen.getByTestId('arena-stage')).toHaveClass('pointer-events-none', 'select-none');
+    expect(screen.getByTestId('arena-controls')).toHaveClass('pointer-events-none', 'select-none');
     expect(screen.getByTestId('arena-start-fullscreen-btn')).toHaveTextContent('Play');
     expect(screen.getByTestId('arena-start-fullscreen-btn')).not.toHaveTextContent('Full Screen');
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));

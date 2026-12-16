@@ -7,6 +7,7 @@ import {
   GameWorldCricketLeaguePage,
   RADAR_BATTER_Y,
   RADAR_CENTER,
+  WCL_TUTORIAL_STORAGE_KEY,
   buildCricketShareMoment,
   buildSwipeTrailGeometry,
   canSkipCricketPhase,
@@ -22,6 +23,7 @@ import {
   getScreenCreaseStepDelta,
   getScreenDirectionDeg,
   groupOverHistory,
+  hasCompletedCricketTutorial,
   normalizeCricketCameraMode,
   projectCricket2D,
   projectFieldRadarPoint,
@@ -110,6 +112,7 @@ function mock2DCanvasContext() {
 
 beforeEach(() => {
   window.localStorage?.clear?.();
+  window.localStorage?.setItem?.(WCL_TUTORIAL_STORAGE_KEY, '1');
   resetStudyBreakProfileForTest();
   markOnboardingSeen();
   vi.clearAllMocks();
@@ -157,8 +160,11 @@ describe('World Cricket League UI helpers & 2D broadcast fallback', () => {
     expect(getCricketModeLeaderboard('endless').gameId).toBe('world-cricket-league-endless');
     expect(getCricketModeLeaderboard('unknown').gameId).toBe('world-cricket-league');
 
-    // Behind-stumps orientation: Left = Leg (-), Right = Off (+)
+    // Behind-stumps orientation: Left = Leg (-), Right = Off (+), upward +-18 deg cone = 0 (Straight)
     expect(computeSwipeDirectionDeg(0, -80, 'behind')).toBe(0);
+    expect(computeSwipeDirectionDeg(14, -60, 'behind')).toBe(0);
+    expect(computeSwipeDirectionDeg(-18, -60, 'behind')).toBe(0);
+    expect(computeSwipeDirectionDeg(25, -60, 'behind')).toBe(23);
     expect(computeSwipeDirectionDeg(-60, -60, 'behind')).toBe(-45);
     expect(computeSwipeDirectionDeg(60, -60, 'behind')).toBe(45);
     expect(computeSwipeDirectionDeg(-120, 0, 'behind')).toBe(-75);
@@ -166,8 +172,10 @@ describe('World Cricket League UI helpers & 2D broadcast fallback', () => {
     expect(computeSwipeDirectionDeg(-40, 20, 'behind')).toBe(-75);
     expect(computeSwipeDirectionDeg(0, 0, 'behind')).toBe(0);
 
-    // Front (behind-bowler) orientation: Left = Off (+), Right = Leg (-)
+    // Front (behind-bowler) orientation: Left = Off (+), Right = Leg (-), upward +-18 deg cone = 0 (Straight)
     expect(computeSwipeDirectionDeg(0, -80, 'front')).toBe(0);
+    expect(computeSwipeDirectionDeg(-15, -60, 'front')).toBe(0);
+    expect(computeSwipeDirectionDeg(15, -60, 'front')).toBe(0);
     expect(computeSwipeDirectionDeg(-60, -60, 'front')).toBe(45);
     expect(computeSwipeDirectionDeg(60, -60, 'front')).toBe(-45);
     expect(computeSwipeDirectionDeg(-120, 0, 'front')).toBe(75);
@@ -1288,7 +1296,12 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
 
     render(<GameWorldCricketLeaguePage initialMode="blitz" />);
     expect(screen.getByTestId('cricket-best-hud')).toHaveTextContent('Best —');
+    expect(hasCompletedCricketTutorial()).toBe(false);
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    // Storage failure treats tutorial as unseen -> auto-opens, and Skip handles persist failure safely
+    expect(screen.getByTestId('cricket-tutorial-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('cricket-tutorial-skip'));
+    expect(screen.queryByTestId('cricket-tutorial-overlay')).not.toBeInTheDocument();
 
     // Dialog open blocks keyboard controls
     const dialog = document.createElement('div');
@@ -1803,6 +1816,255 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(wicketCard).toHaveAttribute('data-kind', 'wicket');
     expect(wicketCard).toHaveTextContent('OUT');
     expect(wicketCard).toHaveTextContent('Bowled · Timber');
+  });
+
+  it('never drops swipes started in runup/ready finishing in flight or crossing stage edge on pointerLeave', async () => {
+    mock2DCanvasContext();
+    vi.useFakeTimers();
+
+    const swingSpy = vi.spyOn(engineModule, 'triggerBatSwing');
+    const base = engineModule.createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 404 });
+    const runupState = {
+      ...base,
+      phase: 'runup',
+      bat: { ...base.bat, hasSwungThisBall: false },
+    };
+
+    // Case 1: Finger down in runup -> ball enters flight -> 26px upward flick during pointerMove triggers Straight Drive immediately
+    const stepSpy = vi.spyOn(engineModule, 'stepCricketSimulation').mockImplementationOnce((curr) => ({
+      state: { ...curr, phase: 'flight' },
+      events: [],
+    }));
+    const { unmount: unmountMove } = render(<GameWorldCricketLeaguePage initialState={runupState} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    const stage1 = screen.getByTestId('world-cricket-stage');
+    const captureSpy = vi.fn();
+    const releaseSpy = vi.fn();
+    stage1.setPointerCapture = captureSpy;
+    stage1.hasPointerCapture = vi.fn(() => true);
+    stage1.releasePointerCapture = releaseSpy;
+
+    const dispatchPointer = (target, type, init) => {
+      const evt = new window.PointerEvent(type, { bubbles: true, ...init });
+      if (init.pointerId !== undefined) {
+        Object.defineProperty(evt, 'pointerId', { value: init.pointerId });
+      }
+      fireEvent(target, evt);
+    };
+
+    dispatchPointer(stage1, 'pointerdown', { clientX: 200, clientY: 220, pointerId: 7 });
+    expect(captureSpy).toHaveBeenCalledWith(7);
+    await act(async () => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(stage1).toHaveAttribute('data-phase', 'flight');
+    // Slight upward angle (dx=4, dy=-26 -> dist=26.3 >= 24, angle=8.7 deg <= 18 deg cone) -> 0 deg Straight Drive!
+    dispatchPointer(stage1, 'pointermove', { clientX: 204, clientY: 194, pointerId: 7 });
+    expect(swingSpy).toHaveBeenCalledTimes(1);
+    expect(swingSpy).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ directionDeg: 0 }));
+    dispatchPointer(stage1, 'pointerup', { clientX: 204, clientY: 194, pointerId: 7 });
+    expect(releaseSpy).toHaveBeenCalledWith(7);
+    stepSpy.mockRestore();
+    unmountMove();
+
+    // Case 2: Finger down in ready -> ball enters flight -> 20px flick on pointerUp (>= 16px) triggers swing immediately
+    swingSpy.mockClear();
+    const stepSpy2 = vi.spyOn(engineModule, 'stepCricketSimulation').mockImplementationOnce((curr) => ({
+      state: { ...curr, phase: 'flight' },
+      events: [],
+    }));
+    const readyState = { ...base, phase: 'ready', bat: { ...base.bat, hasSwungThisBall: false } };
+    const { unmount: unmountUp } = render(<GameWorldCricketLeaguePage initialState={readyState} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    const stage2 = screen.getByTestId('world-cricket-stage');
+    stage2.setPointerCapture = vi.fn(() => {
+      throw new Error('unsupported pointerId');
+    });
+    stage2.hasPointerCapture = vi.fn(() => {
+      throw new Error('unsupported pointerId');
+    });
+
+    dispatchPointer(stage2, 'pointerdown', { clientX: 200, clientY: 220, pointerId: 9 });
+    await act(async () => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(stage2).toHaveAttribute('data-phase', 'flight');
+    dispatchPointer(stage2, 'pointerup', { clientX: 202, clientY: 200, pointerId: 9 });
+    expect(swingSpy).toHaveBeenCalledTimes(1);
+    expect(swingSpy).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ directionDeg: 0 }));
+    stepSpy2.mockRestore();
+    unmountUp();
+
+    // Case 3: pointerLeave mid-swipe does NOT cancel an active upward Straight Drive swipe
+    swingSpy.mockClear();
+    const flightState = { ...base, phase: 'flight', bat: { ...base.bat, hasSwungThisBall: false } };
+    render(<GameWorldCricketLeaguePage initialState={flightState} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    const stage3 = screen.getByTestId('world-cricket-stage');
+
+    fireEvent.pointerDown(stage3, { clientX: 220, clientY: 80, pointerId: 3 });
+    fireEvent.pointerMove(stage3, { clientX: 222, clientY: 66, pointerId: 3 }); // 14px drag
+    fireEvent.pointerLeave(stage3, { clientX: 222, clientY: -10, pointerId: 3 }); // leaves top edge
+    expect(screen.getByTestId('cricket-swipe-indicator')).toHaveTextContent(/Straight/);
+    fireEvent.pointerUp(stage3, { clientX: 224, clientY: 20, pointerId: 3 }); // 60px upward flick finishes
+    expect(swingSpy).toHaveBeenCalledTimes(1);
+    expect(swingSpy).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ directionDeg: 0 }));
+  });
+
+  it('hides mobile shot & crease buttons, exposes mobile Loft & Guard pills in scorecard, supports lower-stage crease drag, and expands desktop stage', async () => {
+    mock2DCanvasContext();
+    vi.useFakeTimers();
+
+    const swingSpy = vi.spyOn(engineModule, 'triggerBatSwing');
+    const base = engineModule.createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 505 });
+    const runupState = { ...base, phase: 'runup', bat: { ...base.bat, hasSwungThisBall: false } };
+
+    const stepSpy = vi.spyOn(engineModule, 'stepCricketSimulation').mockImplementation((curr) => ({
+      state: { ...curr, phase: 'flight' },
+      events: [],
+    }));
+
+    render(<GameWorldCricketLeaguePage initialState={runupState} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+
+    const stage = screen.getByTestId('world-cricket-stage');
+    expect(stage).toHaveClass('md:max-w-[1440px]');
+
+    // Shot buttons & crease stepper row are hidden on mobile (< md) and shown on desktop (md+)
+    expect(screen.getByTestId('cricket-shot-controls')).toHaveClass('hidden', 'md:flex');
+    expect(screen.getByTestId('cricket-crease-controls')).toHaveClass('hidden', 'md:flex');
+
+    // Mobile Loft & Guard pills live inside the single compact bottom scorecard bar
+    const scorecard = screen.getByTestId('cricket-bottom-scorecard');
+    const mobileLoft = within(scorecard).getByTestId('cricket-mobile-loft-toggle');
+    const mobileGuard = within(scorecard).getByTestId('cricket-mobile-guard-pill');
+    expect(mobileLoft).toHaveClass('md:hidden');
+    expect(mobileGuard).toHaveClass('md:hidden');
+    expect(mobileLoft).toHaveAttribute('aria-pressed', 'false');
+    expect(mobileLoft).toHaveTextContent('Ground');
+    expect(mobileGuard).toHaveTextContent('Mid');
+
+    // Toggle mobile Loft pill -> updates stage & desktop loft state in lockstep
+    fireEvent.click(mobileLoft);
+    expect(mobileLoft).toHaveAttribute('aria-pressed', 'true');
+    expect(mobileLoft).toHaveTextContent('Loft');
+    expect(stage).toHaveAttribute('data-loft', 'true');
+    expect(screen.getByTestId('cricket-btn-loft')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(mobileLoft);
+    expect(stage).toHaveAttribute('data-loft', 'false');
+
+    // Lower-stage horizontal drag during runup smoothly shifts crease guard without triggering shadow swing
+    fireEvent.pointerDown(stage, { clientX: 200, clientY: 310 }); // y=310 >= 0.65 * 380
+    fireEvent.pointerMove(stage, { clientX: 260, clientY: 312 }); // right drag -> Off in behind
+    expect(Number(stage.getAttribute('data-crease-x'))).toBeGreaterThan(0.2);
+    expect(mobileGuard).toHaveTextContent('Off');
+    expect(screen.queryByTestId('cricket-swipe-trail')).not.toBeInTheDocument();
+    fireEvent.pointerUp(stage, { clientX: 260, clientY: 312 });
+    expect(swingSpy).not.toHaveBeenCalled();
+
+    // Tapping mobile guard pill resets batsman guard cleanly back to Mid
+    fireEvent.click(mobileGuard);
+    expect(stage).toHaveAttribute('data-crease-x', '0.00');
+    expect(mobileGuard).toHaveTextContent('Mid');
+
+    // If ball enters flight mid lower-stage crease drag, pointer re-anchors cleanly and immediate flick swings
+    fireEvent.pointerDown(stage, { clientX: 200, clientY: 310 });
+    fireEvent.pointerMove(stage, { clientX: 160, clientY: 312 }); // left drag -> Leg in behind
+    expect(mobileGuard).toHaveTextContent('Leg');
+    await act(async () => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(stage).toHaveAttribute('data-phase', 'flight');
+    fireEvent.pointerMove(stage, { clientX: 160, clientY: 312 }); // re-anchors at flight transition
+    fireEvent.pointerMove(stage, { clientX: 160, clientY: 270 }); // 42px upward flick -> Straight Drive
+    expect(swingSpy).toHaveBeenCalledTimes(1);
+    expect(swingSpy).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ directionDeg: 0 }));
+    fireEvent.pointerUp(stage, { clientX: 160, clientY: 270 });
+    stepSpy.mockRestore();
+  });
+
+  it('auto-shows 3-step adaptive first-time tutorial pausing simulation, persists completion, and supports ? replay and Skip', async () => {
+    mock2DCanvasContext();
+    vi.useFakeTimers();
+    window.localStorage.removeItem(WCL_TUTORIAL_STORAGE_KEY);
+
+    const stepSpy = vi.spyOn(engineModule, 'stepCricketSimulation');
+    const swingSpy = vi.spyOn(engineModule, 'triggerBatSwing');
+
+    const { container, unmount } = render(<GameWorldCricketLeaguePage />);
+
+    // First-time player enters fullscreen -> tutorial auto-opens at Step 1 and pauses simulation
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    const overlay = screen.getByTestId('cricket-tutorial-overlay');
+    expect(overlay).toHaveAttribute('data-step', '1');
+    expect(overlay).toHaveTextContent('Read the Pitch & Timing Ring');
+    expect(screen.queryByTestId('cricket-tutorial-back')).not.toBeInTheDocument();
+
+    // Design invariants hold while tutorial overlay is open
+    expect(container.textContent).not.toContain('!');
+    expect(container.querySelector('.font-bold')).toBeNull();
+    expect(container.querySelector('.uppercase')).toBeNull();
+    expect(container.querySelector('.tracking-wider')).toBeNull();
+
+    // Simulation, keyboard, and stage pointer inputs are paused while tutorial is open
+    await act(async () => {
+      vi.advanceTimersByTime(48);
+    });
+    expect(stepSpy).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: 'a' });
+    fireEvent.pointerDown(overlay, { clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(overlay, { clientX: 140, clientY: 60 });
+    fireEvent.pointerUp(overlay, { clientX: 140, clientY: 60 });
+    expect(swingSpy).not.toHaveBeenCalled();
+
+    // Advance to Step 2 -> adaptive mobile swipe + desktop button/keyboard copy
+    fireEvent.click(screen.getByTestId('cricket-tutorial-next'));
+    expect(screen.getByTestId('cricket-tutorial-overlay')).toHaveAttribute('data-step', '2');
+    expect(screen.getByTestId('cricket-tutorial-mobile-copy')).toHaveTextContent(/Swipe Left.*Loft for Sixes/);
+    expect(screen.getByTestId('cricket-tutorial-desktop-copy')).toHaveTextContent(/Click Leg.*A \/ W \/ D.*Space for Loft/);
+
+    // Go Back to Step 1 then forward to Step 3
+    fireEvent.click(screen.getByTestId('cricket-tutorial-back'));
+    expect(screen.getByTestId('cricket-tutorial-overlay')).toHaveAttribute('data-step', '1');
+    fireEvent.click(screen.getByTestId('cricket-tutorial-next'));
+    fireEvent.click(screen.getByTestId('cricket-tutorial-next'));
+    expect(screen.getByTestId('cricket-tutorial-overlay')).toHaveAttribute('data-step', '3');
+    expect(screen.getByTestId('cricket-tutorial-mobile-copy')).toHaveTextContent(/Drag left or right.*Field Radar/);
+    expect(screen.getByTestId('cricket-tutorial-desktop-copy')).toHaveTextContent(/Q \/ E.*Field Radar/);
+    expect(screen.getByTestId('cricket-tutorial-next')).toHaveTextContent('Start Batting');
+
+    // Complete tutorial -> persists to localStorage and resumes simulation
+    fireEvent.click(screen.getByTestId('cricket-tutorial-next'));
+    expect(screen.queryByTestId('cricket-tutorial-overlay')).not.toBeInTheDocument();
+    expect(window.localStorage.getItem(WCL_TUTORIAL_STORAGE_KEY)).toBe('1');
+    expect(hasCompletedCricketTutorial()).toBe(true);
+
+    await act(async () => {
+      vi.advanceTimersByTime(32);
+    });
+    expect(stepSpy).toHaveBeenCalled();
+
+    // Header ? Help button reopens tutorial at Step 1 anytime, and Skip dismisses it
+    fireEvent.click(screen.getByTestId('cricket-tutorial-replay-btn'));
+    expect(screen.getByTestId('cricket-tutorial-overlay')).toHaveAttribute('data-step', '1');
+    fireEvent.click(screen.getByTestId('cricket-tutorial-skip'));
+    expect(screen.queryByTestId('cricket-tutorial-overlay')).not.toBeInTheDocument();
+    unmount();
+
+    // Returning player (localStorage flag set) does NOT auto-see tutorial on fullscreen entry
+    const { unmount: unmountReturn } = render(<GameWorldCricketLeaguePage />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.queryByTestId('cricket-tutorial-overlay')).not.toBeInTheDocument();
+    unmountReturn();
+
+    // Fresh player clicking Skip on Step 1 immediately persists completion
+    window.localStorage.removeItem(WCL_TUTORIAL_STORAGE_KEY);
+    render(<GameWorldCricketLeaguePage />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.getByTestId('cricket-tutorial-overlay')).toHaveAttribute('data-step', '1');
+    fireEvent.click(screen.getByTestId('cricket-tutorial-skip'));
+    expect(screen.queryByTestId('cricket-tutorial-overlay')).not.toBeInTheDocument();
+    expect(window.localStorage.getItem(WCL_TUTORIAL_STORAGE_KEY)).toBe('1');
   });
 });
 

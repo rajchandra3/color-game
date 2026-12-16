@@ -1316,13 +1316,25 @@ describe('worldCricketLeagueEngine', () => {
       },
     };
 
-    // 1. Chase phase: nearest 2 fielders sprint with advancing stridePhase and positive speedMps
+    // 1. Chase phase: nearest 2 fielders accelerate smoothly into sprint with advancing stridePhase
     const chase1 = stepCricketSimulation(chaseStart, 0.04);
     expect(chase1.state.fielding.phase).toBe('chase');
     const sprinters = chase1.state.fielders.filter((f) => f.action === 'sprint');
     expect(sprinters.length).toBe(2);
-    expect(sprinters[0].speedMps).toBeGreaterThan(5);
+    expect(sprinters[0].speedMps).toBeGreaterThan(0);
+    expect(sprinters[0].speedMps).toBeLessThan(1.5);
     expect(sprinters[0].stridePhase).toBeGreaterThan(0);
+
+    // After ~0.45s of chasing, active sprinter accelerates smoothly past 3.5 m/s
+    let accelState = chase1.state;
+    let peakSpeed = sprinters[0].speedMps;
+    for (let i = 0; i < 20 && accelState.fielding.phase === 'chase'; i += 1) {
+      accelState = stepCricketSimulation(accelState, 0.025).state;
+      for (const f of accelState.fielders) {
+        if (f.speedMps > peakSpeed) peakSpeed = f.speedMps;
+      }
+    }
+    expect(peakSpeed).toBeGreaterThan(3.5);
 
     // 2. Step into pickup phase
     const intoPickup = stepUntil(chase1.state, (s) => s.fielding.phase === 'pickup', { dt: 0.02, maxSteps: 100 });
@@ -3067,5 +3079,194 @@ describe('worldCricketLeagueEngine', () => {
     // Legacy state without drama field initializes drama cleanly
     const restoredDrama = prepareNextDelivery({ ...start, drama: null });
     expect(restoredDrama.drama).toMatchObject({ boundaryStreak: 0, wicketStreak: 0, fireworksId: 0 });
+  });
+
+  it('enforces zero backwards running, zero teleporting, smooth jog-back, and human bowler kinematics', () => {
+    const dt = 0.02;
+    const maxAllowedSpeedMps = 8.2 * 1.15; // hard difficulty + grass-stopped sprint cap
+
+    const assertLocomotionInvariants = (prevFielders, nextFielders, phaseLabel) => {
+      for (let i = 0; i < nextFielders.length; i += 1) {
+        const prev = prevFielders[i];
+        const next = nextFielders[i];
+        const disp = Math.hypot(next.x - prev.x, next.z - prev.z);
+        expect(disp, `teleport detected in ${phaseLabel} for ${next.id}`).toBeLessThanOrEqual(
+          maxAllowedSpeedMps * dt + 0.15
+        );
+        const speed = Math.hypot(next.vx || 0, next.vz || 0);
+        if (next.speedMps > 0.5 && speed > 0.5) {
+          const dot =
+            Math.sin(next.facingRad) * (next.vx / speed)
+            + Math.cos(next.facingRad) * (next.vz / speed);
+          expect(dot, `backwards running in ${phaseLabel} for ${next.id}`).toBeGreaterThan(0.5);
+        }
+      }
+    };
+
+    // 1. Bowler motionPhase progression (ready -> walk_in -> runup -> bound -> delivery -> followthrough) & speedMps ramp
+    const start = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 404 });
+    expect(start.bowler.motionPhase).toBe('ready');
+    expect(start.bowler.speedMps).toBe(0);
+
+    const phasesSeen = [start.bowler.motionPhase];
+    const runupSpeeds = [];
+    let sawBoundHop = false;
+    let cur = start;
+    for (let i = 0; i < 120; i += 1) {
+      cur = stepCricketSimulation(cur, dt).state;
+      const mp = cur.bowler.motionPhase;
+      if (phasesSeen[phasesSeen.length - 1] !== mp) {
+        phasesSeen.push(mp);
+      }
+      if (mp === 'runup') runupSpeeds.push(cur.bowler.speedMps);
+      if (mp === 'bound' && cur.bowler.y > 0.05) sawBoundHop = true;
+      if (cur.phase === 'flight' && cur.delivery.flightElapsedSec > 0.5) break;
+    }
+    expect(phasesSeen).toEqual(['ready', 'walk_in', 'runup', 'bound', 'delivery', 'followthrough']);
+    expect(runupSpeeds[0]).toBeGreaterThanOrEqual(2.3);
+    expect(runupSpeeds[runupSpeeds.length - 1]).toBeGreaterThan(6.3);
+    expect(sawBoundHop).toBe(true);
+    // Bowler decelerates smoothly during followthrough
+    const followSpeedStart = cur.bowler.speedMps;
+    for (let i = 0; i < 15; i += 1) {
+      cur = stepCricketSimulation(cur, dt).state;
+    }
+    expect(cur.bowler.speedMps).toBeLessThanOrEqual(followSpeedStart);
+
+    // 2. Full shot simulation: chase (including 180-deg behind-fielder pivot), pickup, throw, and ball_result jog-back
+    const scenarios = [
+      { seed: 303, dir: 34, loft: false, delta: -0.01 }, // Four / boundary chase
+      { seed: 56, dir: -26, loft: false, delta: -0.1 }, // Ground stop -> pickup -> throw -> jog-back
+      { seed: 901, dir: 0, loft: true, delta: -0.015 }, // Lofted six chase
+    ];
+
+    let sawJogBack = false;
+    for (const sc of scenarios) {
+      let s = advanceToFlight(createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: sc.seed })).state;
+      s = stepUntil(
+        s,
+        (st) => st.delivery.flightElapsedSec >= st.delivery.optimalContactTimeSec + sc.delta,
+        { dt: 0.01 }
+      ).state;
+      s = triggerBatSwing(s, { directionDeg: sc.dir, loft: sc.loft });
+      s = stepUntil(s, (st) => st.phase === 'ball_in_play', { dt: 0.01, rng: () => 0.4 }).state;
+
+      for (let i = 0; i < 240 && s.phase === 'ball_in_play'; i += 1) {
+        const prev = s.fielders;
+        s = stepCricketSimulation(s, dt, () => 0.4).state;
+        assertLocomotionInvariants(prev, s.fielders, `ball_in_play(seed=${sc.seed})`);
+      }
+      expect(s.phase).toBe('ball_result');
+
+      // Step through ball_result and confirm displaced fielders smoothly jog back without teleporting or running backwards
+      for (let i = 0; i < 50 && s.phase === 'ball_result'; i += 1) {
+        const prev = s.fielders;
+        s = stepCricketSimulation(s, dt).state;
+        if (s.phase === 'ball_result') {
+          assertLocomotionInvariants(prev, s.fielders, `ball_result(seed=${sc.seed})`);
+          if (s.fielders.some((f) => f.action === 'jog' && f.speedMps > 0.5)) {
+            sawJogBack = true;
+          }
+        }
+      }
+    }
+    expect(sawJogBack).toBe(true);
+
+    // 3. Explicit 180-degree behind-fielder chase + boundary rope clamp + MAX_BALL_IN_PLAY_SEC timeout (zero teleport!)
+    const base = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 515 });
+    const deepFielder = base.fielders[8]; // Deep Mid-Wicket (-46, -30)
+    let behindState = {
+      ...base,
+      phase: 'ball_in_play',
+      ballInPlayElapsedSec: 4.16,
+      fielding: { ...base.fielding, phase: 'chase' },
+      fielders: base.fielders.map((f) =>
+        f.id === deepFielder.id
+          ? { ...f, x: -56, z: -38, vx: -4.0, vz: -3.0, speedMps: 5.0, facingRad: Math.atan2(-4.0, -3.0) }
+          : f
+      ),
+      ball: {
+        ...base.ball,
+        x: -66.5,
+        y: BALL_RADIUS_M,
+        z: -45,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        visible: true,
+        hasBouncedInPlay: true,
+        bounceCountInPlay: 3,
+        carryDistanceM: 40,
+        radialDistM: 66.5,
+        shotDistanceM: 58,
+      },
+      activeShotContext: {
+        shotName: 'Pull Shot',
+        isEdge: false,
+        timingGrade: 'good',
+        timingDeltaMs: 40,
+        exitSpeedKmh: 95,
+        launchAngleDeg: 10,
+      },
+    };
+    for (let i = 0; i < 15 && behindState.phase === 'ball_in_play'; i += 1) {
+      const prev = behindState.fielders;
+      behindState = stepCricketSimulation(behindState, dt).state;
+      assertLocomotionInvariants(prev, behindState.fielders, 'boundary_and_timeout');
+    }
+
+    // 4. prepareNextDelivery preserves fielder (x, z) continuity on same preset from ball_result,
+    //    and cleanly resets when switching to a far-away preset (attacking -> spread)
+    const displacedResult = {
+      ...base,
+      phase: 'ball_result',
+      fielders: base.fielders.map((f, idx) => (idx === 2 ? { ...f, x: f.homeX + 2.5, z: f.homeZ - 1.5 } : f)),
+    };
+    const samePresetNext = prepareNextDelivery(displacedResult);
+    expect(samePresetNext.fieldPreset.id).toBe('attacking');
+    expect(samePresetNext.fielders[2].x).toBeCloseTo(base.fielders[2].homeX + 2.5, 2);
+
+    const spreadNext = prepareNextDelivery({ ...displacedResult, streakBoundaries: 3 });
+    expect(spreadNext.fieldPreset.id).toBe('spread');
+    expect(spreadNext.fielders[2].x).toBe(WCL_FIELD_PRESETS.spread.fielders[2].x);
+
+    // 5. Boundary cushion clamp when sprinting straight into boundary rope
+    const ropeState = {
+      ...base,
+      phase: 'ball_in_play',
+      ballInPlayElapsedSec: 0.5,
+      fielding: { ...base.fielding, phase: 'chase' },
+      fielders: base.fielders.map((f, idx) =>
+        idx === 8
+          ? { ...f, x: 0, z: -(BOUNDARY_RADIUS_M - 0.81), vx: 0, vz: -7.0, speedMps: 7.0, facingRad: Math.PI }
+          : f
+      ),
+      ball: {
+        ...base.ball,
+        x: 0,
+        y: BALL_RADIUS_M,
+        z: -(BOUNDARY_RADIUS_M - 0.5),
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        visible: true,
+        hasBouncedInPlay: true,
+        bounceCountInPlay: 2,
+        carryDistanceM: 45,
+        radialDistM: BOUNDARY_RADIUS_M - 0.5,
+        shotDistanceM: 60,
+      },
+      activeShotContext: {
+        shotName: 'Straight Drive',
+        isEdge: false,
+        timingGrade: 'good',
+        timingDeltaMs: 10,
+        exitSpeedKmh: 90,
+        launchAngleDeg: 5,
+      },
+    };
+    const ropeNext = stepCricketSimulation(ropeState, dt).state;
+    const ropeFielder = ropeNext.fielders[8];
+    expect(Math.hypot(ropeFielder.x, ropeFielder.z)).toBeLessThanOrEqual(BOUNDARY_RADIUS_M - 0.79);
   });
 });

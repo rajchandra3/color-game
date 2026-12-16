@@ -76,8 +76,11 @@ function createMock2DContext() {
     closePath: vi.fn(),
     moveTo: vi.fn(),
     lineTo: vi.fn(),
+    quadraticCurveTo: vi.fn(),
+    bezierCurveTo: vi.fn(),
     arc: vi.fn(),
     ellipse: vi.fn(),
+    roundRect: vi.fn(),
     fill: vi.fn(),
     stroke: vi.fn(),
     fillText: vi.fn(),
@@ -85,6 +88,11 @@ function createMock2DContext() {
     setLineDash: vi.fn(),
     save: vi.fn(),
     restore: vi.fn(),
+    translate: vi.fn(),
+    rotate: vi.fn(),
+    scale: vi.fn(),
+    clearRect: vi.fn(),
+    clip: vi.fn(),
   };
 }
 
@@ -2125,5 +2133,158 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     scene.dispose();
     expect(scene.fireworkPool.every((p) => !p.active && !p.mesh.visible)).toBe(true);
     expect(scene.fireworkRockets.every((r) => !r.active && !r.mesh.visible)).toBe(true);
+  });
+
+  it('builds sculpted LatheGeometry human anatomy, expressive faces/jerseys for all 12 players, bowler bound/delivery phases, fielder jog & velocity-aligned zero-backwards running', () => {
+    const mockCtx = createMock2DContext();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((type) =>
+      type === '2d' ? mockCtx : null
+    );
+
+    // 1. Pure pose solvers: bowler walk_in, bound, delivery, followthrough strides + fielder jog & turnBank
+    const bWalk = computeBowlerPose('walk_in', { stridePhase: 1.1 });
+    const bBound = computeBowlerPose('bound', { runup: 0.83 });
+    const bBoundWithArm = computeBowlerPose('bound', { runup: 0.83, armAngleRad: 1.6 });
+    const bDelivery = computeBowlerPose('delivery', { runup: 0.96 });
+    const bDeliveryWithArm = computeBowlerPose('delivery', { runup: 0.96, armAngleRad: 2.3 });
+    const bFollowStride = computeBowlerPose('followthrough', { stridePhase: 1.4, speedMps: 4.5 });
+    expect(bWalk.pelvisY).toBeGreaterThan(0.86);
+    expect(bBound.pelvisY).toBeGreaterThan(1.05); // athletic pre-delivery gather leap!
+    expect(bBound.rightShoulder[0]).toBeLessThan(-1.8); // front arm high pointing at batter!
+    expect(bBoundWithArm.pelvisRot[1]).toBeGreaterThan(0.2); // side-on coiled chest!
+    expect(bDelivery.leftElbow[0]).toBeCloseTo(-0.08, 2); // straight legal bowling arm!
+    expect(bDelivery.rightKnee[0]).toBeLessThan(0.26); // braced front leg!
+    expect(bDeliveryWithArm.leftShoulder[0]).toBeLessThan(-2.5); // explosive overarm wheel!
+    expect(bFollowStride.leftHip[0]).not.toBeCloseTo(-0.28, 2); // active decelerating strides!
+
+    const fJog = computeFielderPose('jog', { stridePhase: Math.PI * 0.5, speedMps: 3.8, turnBank: 0.16 });
+    const fSprintBank = computeFielderPose('sprint', { stridePhase: Math.PI * 0.5, speedMps: 7.2, turnBank: -0.18 });
+    expect(fJog.spineRot[0]).toBeLessThan(fSprintBank.spineRot[0]); // upright jog vs forward-leaning sprint!
+    expect(fJog.pelvisRot[2]).toBeGreaterThan(0.05); // athletic turn banking applied!
+    expect(fSprintBank.pelvisRot[2]).toBeLessThan(-0.1);
+
+    // 2. Live 3D Scene: sculpted LatheGeometry anatomy & expressive faces/jerseys across ALL 12 players!
+    const { factory } = createFakeRendererFactory();
+    const container = createSizedContainer(1280, 720);
+    const scene = new WorldCricketLeague3DScene(container, {
+      isDark: false,
+      playerTeam: WCL_TEAMS[0],
+      opponentTeam: WCL_TEAMS[1],
+      rendererFactory: factory,
+    });
+
+    // Cached sculpted LatheGeometry profiles
+    const g = scene._humanRigGeos;
+    expect(g.torsoLathe).toBeInstanceOf(THREE.LatheGeometry);
+    expect(g.umpireCoatLathe).toBeInstanceOf(THREE.LatheGeometry);
+    expect(g.thigh).toBeInstanceOf(THREE.LatheGeometry);
+    expect(g.shin).toBeInstanceOf(THREE.LatheGeometry);
+    expect(g.upperArm).toBeInstanceOf(THREE.LatheGeometry);
+    expect(g.forearm).toBeInstanceOf(THREE.LatheGeometry);
+    expect(g.neck).toBeInstanceOf(THREE.LatheGeometry);
+    expect(scene.batterThighGeo).toBeInstanceOf(THREE.LatheGeometry);
+
+    // Expressive human face & jersey textures on Batter, Bowler, Wicketkeeper, Umpire, and all 9 Fielders (12 total!)
+    expect(scene.batterFaceMat.map).toBeInstanceOf(THREE.Texture);
+    expect(scene.bowlerRig.faceMat.map).toBeInstanceOf(THREE.Texture);
+    expect(scene.bowlerRig.torsoMat.map).toBeInstanceOf(THREE.Texture);
+    expect(scene.bowlerRig.hairGroup.visible).toBe(true); // bowler has capStyle 'none' -> 3D hair visible!
+    expect(scene.bowlerRig.capGroup.visible).toBe(false);
+    expect(scene.keeperRig.faceMat.map).toBeInstanceOf(THREE.Texture);
+    expect(scene.keeperRig.torsoMat.map).toBeInstanceOf(THREE.Texture);
+    expect(scene.keeperRig.helmetGroup.visible).toBe(true); // keeper wears helmet!
+    expect(scene.umpireRig.faceMat.map).toBeInstanceOf(THREE.Texture);
+    expect(scene.umpireRig.torsoMat.map).toBeInstanceOf(THREE.Texture);
+    expect(scene.umpireRig.sunhatGroup.visible).toBe(true); // umpire wears wide-brim sunhat!
+    expect(scene.fielderNodes).toHaveLength(9);
+    expect(scene.fielderNodes.every((n) => n.rig.faceMat.map instanceof THREE.Texture)).toBe(true);
+    expect(scene.fielderNodes.every((n) => n.rig.torsoMat.map instanceof THREE.Texture)).toBe(true);
+    // 3 of the 9 fielders wear sporty 3D wrap-around sunglasses
+    const sunglassesCount = scene.fielderNodes.filter((n) => n.rig.sunglassesGroup.visible).length;
+    expect(sunglassesCount).toBeGreaterThanOrEqual(1);
+
+    // Switching teams refreshes player appearances cleanly without errors
+    scene.setTeams({ playerTeam: WCL_TEAMS[2], opponentTeam: WCL_TEAMS[3] });
+    expect(scene.batterAppearance).toBeTruthy();
+    expect(scene.bowlerRig.appearance).toBeTruthy();
+    expect(scene.fielderNodes[0].rig.appearance).toBeTruthy();
+
+    // 3. Bowler smooth multi-phase progression (ready -> walk_in -> runup -> bound -> delivery -> followthrough)
+    scene.syncState({
+      phase: 'ready',
+      ballsBowled: 0,
+      bowler: { x: 0.34, z: -16.2, runupProgress: 0, speedMps: 0, motionPhase: 'ready' },
+      fielders: [
+        { id: 'f1', x: 7.5, z: 16.5, vx: 0, vz: 0, speedMps: 0, action: 'ready' },
+      ],
+    });
+    scene._update(0.03);
+    expect(scene.bowlerGroup.position.z).toBeCloseTo(-16.2, 1);
+
+    // Mid-runup -> bound -> delivery -> followthrough smoothly interpolates (never teleports!)
+    scene.syncState({
+      phase: 'runup',
+      ballsBowled: 0,
+      bowler: { x: 0.34, z: -14.8, runupProgress: 0.1, speedMps: 2.2 }, // auto-resolves 'walk_in'
+    });
+    scene._update(0.03);
+    expect(scene.bowlerGroup.position.z).toBeGreaterThan(-16.2);
+    expect(scene.bowlerGroup.position.z).toBeLessThan(-14.8); // smooth interpolation, not instant snap!
+
+    scene.syncState({
+      phase: 'runup',
+      ballsBowled: 0,
+      bowler: { x: 0.34, z: -10.2, runupProgress: 0.82, speedMps: 6.4, motionPhase: 'bound' },
+    });
+    for (let i = 0; i < 6; i += 1) scene._update(0.03);
+    expect(scene.bowlerRig.pelvis.position.y).toBeGreaterThan(0.95);
+
+    scene.syncState({
+      phase: 'runup',
+      ballsBowled: 0,
+      bowler: { x: 0.34, z: -9.0, runupProgress: 0.96, speedMps: 6.8, armAngleRad: 2.2, motionPhase: 'delivery' },
+    });
+    for (let i = 0; i < 6; i += 1) scene._update(0.03);
+    expect(scene.bowlerGroup.position.z).toBeGreaterThan(-10.2);
+
+    scene.syncState({
+      phase: 'flight',
+      ballsBowled: 0,
+      bowler: { x: 0.34, z: -7.4, runupProgress: 1, speedMps: 4.2, stridePhase: 3.1 }, // auto-resolves 'followthrough'
+      ball: { x: 0.1, y: 1.2, z: 2.0, visible: true },
+    });
+    for (let i = 0; i < 5; i += 1) scene._update(0.03);
+    expect(scene.bowlerGroup.position.z).toBeGreaterThan(-9.0);
+
+    // 4. ZERO Backwards Running & ZERO Fielder Teleporting mid-play!
+    // Even if facingRad points toward batter (Math.PI), a fielder sprinting/jogging toward (+X, -Z) MUST turn to face Math.atan2(vx, vz)!
+    const f1StartX = scene.fielderNodes[0].group.position.x;
+    scene.syncState({
+      phase: 'ball_in_play',
+      ballsBowled: 1,
+      ball: { x: 25, y: 0.5, z: -20, visible: true },
+      fielders: [
+        { id: 'f1', x: 16.0, z: 6.0, vx: 5.2, vz: -5.2, speedMps: 7.35, facingRad: Math.PI, action: 'sprint' },
+        { id: 'f2', x: 20.0, z: 1.0, vx: 0, vz: 0, speedMps: 3.8, action: 'jog' },
+        { id: 'f3', x: 23.0, z: -11.5, vx: 0, vz: 0, speedMps: 3.5, facingRad: 0.5, action: 'jog' },
+        { id: 'f4', x: 12.5, z: -24.5, vx: 0, vz: 0, speedMps: 3.5, action: 'jog' },
+      ],
+    });
+    scene._update(0.03);
+    // Smooth position interpolation: f1 did NOT teleport instantaneously to x=16.0 in 1 frame!
+    expect(scene.fielderNodes[0].group.position.x).toBeGreaterThan(f1StartX);
+    expect(scene.fielderNodes[0].group.position.x).toBeLessThan(15.5);
+
+    // Advance several frames and verify f1 faces its true velocity direction Math.atan2(5.2, -5.2) ≈ 2.356 rad (NOT backwards!)
+    for (let i = 0; i < 15; i += 1) scene._update(0.03);
+    const expectedSprintYaw = Math.atan2(5.2, -5.2);
+    const forwardDot =
+      Math.sin(scene.fielderNodes[0].group.rotation.y) * Math.sin(expectedSprintYaw) +
+      Math.cos(scene.fielderNodes[0].group.rotation.y) * Math.cos(expectedSprintYaw);
+    expect(forwardDot).toBeGreaterThan(0.95); // strictly facing velocity direction -> ZERO backwards running!
+
+    // Clean disposal frees cached Lathe geometries & human texture cache
+    scene.dispose();
+    expect(scene._humanRigGeos).toBeNull();
   });
 });

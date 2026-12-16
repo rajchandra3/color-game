@@ -2675,8 +2675,10 @@ export function GameWorldCricketLeaguePage({
                           aria-hidden="true"
                         />
                         <span
+                          key={cameraMode}
                           data-testid="cricket-crease-marker"
-                          className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#15803D] dark:bg-[#52B788] ring-2 ring-paper-card dark:ring-graphite-card transition-all duration-150"
+                          data-pct={creaseMarkerPct.toFixed(1)}
+                          className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#15803D] dark:bg-[#52B788] ring-2 ring-paper-card dark:ring-graphite-card transition-[left] duration-100"
                           style={{ left: `${creaseMarkerPct.toFixed(1)}%` }}
                           aria-hidden="true"
                         />

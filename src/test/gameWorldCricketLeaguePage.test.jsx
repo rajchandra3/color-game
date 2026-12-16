@@ -1740,10 +1740,22 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(stage).toHaveAttribute('data-crease-x', '0.00');
     expect(screen.getByTestId('cricket-crease-guard')).toHaveTextContent('Mid');
 
-    // In default 'behind': step right -> +0.18 (Off), step left -> 0.00 (Mid), Q -> -0.18 (Leg), E -> 0.00
+    // In default 'behind': step right -> +0.18 (Off, thumb on right > 50%), step left -> 0.00 (Mid), Q -> -0.18 (Leg), E -> 0.00
     fireEvent.click(screen.getByTestId('cricket-step-right'));
     expect(stage).toHaveAttribute('data-crease-x', '0.18');
     expect(screen.getByTestId('cricket-crease-guard')).toHaveTextContent('Off');
+    expect(Number(screen.getByTestId('cricket-crease-marker').getAttribute('data-pct'))).toBeGreaterThan(60);
+
+    // Flipping to 'front' with creaseOffsetX = +0.18 (Off) immediately mirrors thumb to left (< 40%, toward Off label)
+    fireEvent.click(screen.getByTestId('cricket-camera-toggle'));
+    expect(stage).toHaveAttribute('data-camera', 'front');
+    expect(Number(screen.getByTestId('cricket-crease-marker').getAttribute('data-pct'))).toBeLessThan(40);
+    expect(screen.getByTestId('cricket-crease-marker').style.left).toBe('33.6%');
+
+    // Flip back to 'behind' for remaining behind-cam checks
+    fireEvent.click(screen.getByTestId('cricket-camera-toggle'));
+    expect(stage).toHaveAttribute('data-camera', 'behind');
+    expect(screen.getByTestId('cricket-crease-marker').style.left).toBe('66.4%');
 
     fireEvent.click(screen.getByTestId('cricket-step-left'));
     expect(stage).toHaveAttribute('data-crease-x', '0.00');

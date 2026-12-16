@@ -479,24 +479,25 @@ export function AppShell({
       {!stickyAnchorDismissed && (
         <div
           data-testid="sticky-bottom-anchor"
-          className="sb-sticky-anchor xl:hidden fixed inset-x-0 bottom-0 z-40 border-t border-paper-border dark:border-graphite-border bg-paper-surface/95 dark:bg-graphite-surface/95 backdrop-blur px-2.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-sm"
+          className="sb-sticky-anchor xl:hidden fixed inset-x-0 bottom-0 z-40 border-t border-paper-border dark:border-graphite-border bg-paper-surface/95 dark:bg-graphite-surface/95 backdrop-blur px-1.5 sm:px-2.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-sm"
         >
-          <div className="mx-auto flex w-full max-w-[780px] items-start gap-2">
+          <div className="relative mx-auto w-full max-w-[780px]">
             <AdSlot
               testId="sticky-bottom-anchor-ad"
               location="sticky-bottom-anchor"
               slot={AD_SLOTS.horizontalSecondary}
               maxWidth={1279}
               format="horizontal"
+              fullWidthResponsive="false"
               variant="anchor"
-              className="flex-1"
+              className="w-full"
             />
             <button
               type="button"
               data-testid="sticky-ad-dismiss-btn"
               onClick={() => setStickyAnchorDismissed(true)}
               aria-label="Hide bottom advertisement"
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink transition-colors"
+              className="sb-touch-hit absolute right-1 top-1 z-10 inline-flex h-6 w-6 items-center justify-center rounded-md border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink transition-colors"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>

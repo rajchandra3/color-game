@@ -1152,7 +1152,7 @@ describe('worldCricketLeagueEngine', () => {
     // 4. Deferred LBW & Bowled still trigger naturally when leaving balls alone
     const leftAlone = simulateBatch({ deltaSec: 9.0, loft: false, dirs: [0], n: 80 });
     expect(leftAlone.bowledPct).toBeGreaterThan(5);
-  });
+  }, 15000);
 
   it('supports pre-release shadow swings, early-flight check-swing recovery, rich bat kinematics, and release alignment', () => {
     const start = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 1337 });

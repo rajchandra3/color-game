@@ -38,6 +38,7 @@ import {
   computeCricketCameraFraming,
   computeExactShotSwingSpec,
   computeFielderPose,
+  computePitchTurnIndicatorState,
   computeShadowMapSize,
   computeTimingRingState,
   computeWicketkeeperPose,
@@ -352,9 +353,58 @@ describe('worldCricketTextures', () => {
       bannerType: 'wicket',
       dismissalLabel: 'BOWLED',
     });
+    drawJumbotronCanvas(mockCtx, 512, 192, true, {
+      hasLiveScore: true,
+      teamCode: 'IND',
+      runs: 50,
+      wickets: 1,
+      oversText: '3.2',
+      bannerType: 'fifty',
+      bannerHeadline: 'FIFTY · 50 RUNS',
+      bannerSubline: 'RAISE THE BAT',
+    });
+    drawJumbotronCanvas(mockCtx, 512, 192, true, {
+      hasLiveScore: true,
+      teamCode: 'IND',
+      runs: 100,
+      wickets: 2,
+      oversText: '6.4',
+      bannerType: 'century',
+      bannerHeadline: 'CENTURY · 100',
+      bannerSubline: 'STANDING OVATION',
+    });
+    drawJumbotronCanvas(mockCtx, 512, 192, true, {
+      hasLiveScore: true,
+      teamCode: 'IND',
+      runs: 28,
+      wickets: 0,
+      oversText: '1.3',
+      bannerType: 'on_fire',
+    });
+    drawJumbotronCanvas(mockCtx, 512, 192, false, {
+      hasLiveScore: true,
+      teamCode: 'IND',
+      runs: 28,
+      wickets: 2,
+      oversText: '1.5',
+      bannerType: 'hat_trick',
+    });
+    drawJumbotronCanvas(mockCtx, 512, 192, true, {
+      hasLiveScore: true,
+      teamCode: 'IND',
+      runs: 42,
+      wickets: 2,
+      oversText: '4.3',
+      bannerType: 'close_chase',
+    });
     expect(mockCtx.fillText).toHaveBeenCalledWith('SIX · 105M', expect.any(Number), expect.any(Number), expect.any(Number));
     expect(mockCtx.fillText).toHaveBeenCalledWith('FOUR · 72M', expect.any(Number), expect.any(Number), expect.any(Number));
     expect(mockCtx.fillText).toHaveBeenCalledWith('OUT · BOWLED', expect.any(Number), expect.any(Number), expect.any(Number));
+    expect(mockCtx.fillText).toHaveBeenCalledWith('FIFTY · 50 RUNS', expect.any(Number), expect.any(Number), expect.any(Number));
+    expect(mockCtx.fillText).toHaveBeenCalledWith('CENTURY · 100', expect.any(Number), expect.any(Number), expect.any(Number));
+    expect(mockCtx.fillText).toHaveBeenCalledWith('ON FIRE', expect.any(Number), expect.any(Number), expect.any(Number));
+    expect(mockCtx.fillText).toHaveBeenCalledWith('HAT-TRICK BALL', expect.any(Number), expect.any(Number), expect.any(Number));
+    expect(mockCtx.fillText).toHaveBeenCalledWith('CLOSE CHASE', expect.any(Number), expect.any(Number), expect.any(Number));
     expect(mockCtx.fillText).toHaveBeenCalledWith('IND 24/1', expect.any(Number), expect.any(Number), expect.any(Number));
 
     const jerseyTex = createBatterJerseyTexture(0x1b5fd1, 0xf58220, '10', 'India', 'IND');
@@ -535,7 +585,19 @@ describe('WorldCricketLeague3DScene pure helpers', () => {
     expect(fallbackRing.flightProgress).toBeCloseTo(0.88, 2);
     expect(fallbackRing.inSweetSpot).toBe(true);
 
-    // Dynamic Jumbotron state builder (including active game mode label)
+    // Pitch turn/swing chevron pure helper
+    expect(computePitchTurnIndicatorState(null).visible).toBe(false);
+    expect(computePitchTurnIndicatorState({ showTrajectoryHint: false, pitchSpot: { turnDir: 1, turnMagnitudeM: 0.2 } }).visible).toBe(false);
+    expect(computePitchTurnIndicatorState({ showTrajectoryHint: true, pitchSpot: { turnDir: 1, turnMagnitudeM: 0.04 } }).visible).toBe(false);
+    expect(computePitchTurnIndicatorState({ showTrajectoryHint: true, pitchSpot: { turnDir: 0, turnMagnitudeM: 0.15 } }).visible).toBe(false);
+    const rightTurn = computePitchTurnIndicatorState({ showTrajectoryHint: true, pitchSpot: { turnDir: 1, turnMagnitudeM: 0.22 } });
+    const leftTurn = computePitchTurnIndicatorState({ showTrajectoryHint: true, pitchSpot: { turnDir: -1, turnMagnitudeM: 0.18 } });
+    expect(rightTurn.visible).toBe(true);
+    expect(rightTurn.scaleX).toBeGreaterThan(0.9);
+    expect(leftTurn.visible).toBe(true);
+    expect(leftTurn.scaleX).toBeLessThan(-0.9);
+
+    // Dynamic Jumbotron state builder (including active game mode label & cricket drama banners)
     expect(buildJumbotronState(null).hasLiveScore).toBe(false);
     expect(buildJumbotronState({ mode: 'blitz', phase: 'flight', runs: 12, wickets: 0, oversText: '0.3', playerTeam: { code: 'IND' }, opponentTeam: { code: 'AUS' } }).modeLabel).toBe('BLITZ');
     expect(buildJumbotronState({ mode: 'league', phase: 'flight', runs: 12, wickets: 0, oversText: '0.3' }).modeLabel).toBe('LEAGUE');
@@ -546,6 +608,13 @@ describe('WorldCricketLeague3DScene pure helpers', () => {
     expect(buildJumbotronState({ phase: 'bowled', runs: 22, wickets: 1, oversText: '1.0' }).dismissalLabel).toBe('BOWLED');
     expect(buildJumbotronState({ phase: 'lbw', runs: 22, wickets: 2, oversText: '1.1' }).dismissalLabel).toBe('LBW');
     expect(buildJumbotronState({ phase: 'caught', runs: 22, wickets: 3, oversText: '1.2' }).dismissalLabel).toBe('CAUGHT');
+    expect(buildJumbotronState({ phase: 'ball_result', runs: 52, wickets: 1, oversText: '3.4', drama: { milestoneActive: 50 } }).bannerType).toBe('fifty');
+    expect(buildJumbotronState({ phase: 'ball_result', runs: 104, wickets: 1, oversText: '6.2', drama: { milestoneActive: 100 } }).bannerType).toBe('century');
+    expect(buildJumbotronState({ phase: 'ball_result', runs: 152, wickets: 1, oversText: '9.1', drama: { milestoneActive: 150 } }).bannerHeadline).toBe('MILESTONE · 150');
+    expect(buildJumbotronState({ phase: 'flight', runs: 20, wickets: 2, oversText: '1.4', drama: { hatTrickBall: true } }).bannerType).toBe('hat_trick');
+    expect(buildJumbotronState({ phase: 'flight', runs: 34, wickets: 0, oversText: '1.3', drama: { onFire: true, boundaryStreak: 4 } }).bannerSubline).toBe('4 BOUNDARIES IN A ROW');
+    expect(buildJumbotronState({ phase: 'flight', runs: 44, wickets: 2, oversText: '4.2', drama: { closeChase: true, runsNeeded: 8, ballsRemaining: 4 } }).bannerSubline).toBe('NEED 8 OFF 4');
+    expect(buildJumbotronState({ phase: 'flight', runs: 44, wickets: 2, oversText: '4.2', drama: { closeChase: true } }).bannerSubline).toBe('FINAL OVER THRILLER');
   });
 });
 
@@ -623,13 +692,15 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(rightFarU).not.toBeNull();
     expect(rightFarU).toBeGreaterThan(leftFarU);
 
-    // Grounded pro batter stands on leg-side guard clear of all 3 batter stumps, 100% opaque, open-ended torso capped by shoulderYoke
-    expect(scene.batterGroup.position.x).toBeLessThanOrEqual(-0.6);
+    // Grounded Sachin/Kohli middle-leg guard (BASE_BATTER_X = -0.46), 100% opaque, open-ended torso capped by shoulderYoke, white forearm guard!
+    expect(BASE_BATTER_X).toBe(-0.46);
+    expect(scene.batterGroup.position.x).toBeCloseTo(-0.46, 2);
     expect(scene.batterTorsoGeo.parameters.openEnded).toBe(true);
     expect(scene.playerJerseyMat.transparent).toBe(false);
     expect(scene.playerTorsoMat.transparent).toBe(false);
     expect(scene.playerHelmetMat.transparent).toBe(false);
     expect(scene.batterSkinMat.transparent).toBe(false);
+    expect(scene.forearmGuardMat.color.getHex()).toBe(0xf8fafc);
     expect(scene.batterFrontArm.scale.y).toBeGreaterThan(0.08);
     expect(scene.batterFrontForearm.scale.y).toBeGreaterThan(0.08);
     expect(scene.batterBackArm.scale.y).toBeGreaterThan(0.08);
@@ -643,6 +714,16 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.batShadowMesh).toBeTruthy();
     expect(scene.batterShadowMat.map).toBeInstanceOf(THREE.CanvasTexture);
     expect(scene.playerJerseyMat.color.getHex()).toBe(0x1b5fd1);
+    // Living animated stadium crowd stands (360 individual human-scale spectators, zero giant rectangular blocks!) & pooled fireworks
+    expect(scene.crowdInstancedMesh).toBeInstanceOf(THREE.InstancedMesh);
+    expect(scene.crowdInstancedMesh.count).toBe(360);
+    expect(scene.crowdInstancedMesh.geometry.parameters.radius).toBeLessThanOrEqual(0.25);
+    expect(scene.crowdSectors).toHaveLength(12);
+    expect(scene.fireworksGroup).toBeInstanceOf(THREE.Group);
+    expect(scene.fireworkRockets).toHaveLength(6);
+    expect(scene.fireworkPool).toHaveLength(96);
+    expect(scene.pitchTurnArrowGroup).toBeInstanceOf(THREE.Group);
+    expect(scene.flightTrailRibbon).toBeInstanceOf(THREE.Line);
 
     // Jersey UV orientation: back #10 (u≈0.25) faces -X (actual back toward leg-side); front chest crest (u≈0.69) faces +X (off-side)!
     const tPos = scene.batterTorsoGeo.attributes.position;
@@ -667,28 +748,41 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(backSumX / backCount).toBeLessThan(-0.14);
     expect(frontSumX / frontCount).toBeGreaterThan(0.14);
 
-    // Side-on stance biomechanics: wide ~0.58m athletic stance, grounded shoes, Z-axis knee bend & forward crouch!
+    // Sachin Tendulkar / Virat Kohli textbook guard biomechanics:
+    // ~0.46m shoulder-width stance, tall balanced pelvis (~0.875m), knees slightly flexed (~15-18 deg),
+    // poised athletic torso (~11-13 deg), bat angled backward behind back foot (NEVER vertical broom)!
     for (let i = 0; i < 20; i += 1) scene._update(0.03);
     scene.batterGroup.updateMatrixWorld(true);
+    scene.batRoot.updateMatrixWorld(true);
     const frontFootW = new THREE.Vector3();
     const backFootW = new THREE.Vector3();
     const frontHipW = new THREE.Vector3();
     const frontKneeW = new THREE.Vector3();
     const pelvisW = new THREE.Vector3();
     const headW = new THREE.Vector3();
+    const batToeW = new THREE.Vector3(0, -1.07, 0);
     scene.batterFrontFoot.getWorldPosition(frontFootW);
     scene.batterBackFoot.getWorldPosition(backFootW);
     scene.batterFrontHip.getWorldPosition(frontHipW);
     scene.batterFrontKnee.getWorldPosition(frontKneeW);
     scene.batterPelvisGroup.getWorldPosition(pelvisW);
     scene.batterHead.getWorldPosition(headW);
-    expect(Math.abs(backFootW.z - frontFootW.z)).toBeGreaterThan(0.52); // ~0.58m wide stance straddling crease!
-    expect(frontFootW.y).toBeGreaterThan(0.05);
-    expect(frontFootW.y).toBeLessThan(0.12); // sole bottom flush on pitch surface!
-    expect(backFootW.y).toBeGreaterThan(0.05);
-    expect(backFootW.y).toBeLessThan(0.12);
-    expect(frontKneeW.x).toBeGreaterThan(frontHipW.x + 0.12); // knees push forward toward +X off-side!
-    expect(headW.x).toBeGreaterThan(pelvisW.x + 0.14); // torso hinges forward athletically over the ball!
+    scene.batPivot.localToWorld(batToeW);
+    const stanceWidth = Math.abs(backFootW.z - frontFootW.z);
+    expect(stanceWidth).toBeGreaterThan(0.42);
+    expect(stanceWidth).toBeLessThan(0.52); // ~0.46m shoulder-width stance!
+    expect(pelvisW.y).toBeGreaterThan(0.84);
+    expect(pelvisW.y).toBeLessThan(0.91); // tall poised posture, zero deep squat!
+    expect(frontFootW.y).toBeGreaterThan(0.06);
+    expect(frontFootW.y).toBeLessThan(0.11); // sole bottom flush on pitch surface (~0.02m)!
+    expect(backFootW.y).toBeGreaterThan(0.06);
+    expect(backFootW.y).toBeLessThan(0.11);
+    expect(frontKneeW.x).toBeGreaterThan(frontHipW.x + 0.03); // gentle ~15-18 deg knee flex!
+    expect(frontKneeW.x).toBeLessThan(frontHipW.x + 0.12);
+    expect(headW.x).toBeGreaterThan(pelvisW.x + 0.08); // poised ~11-13 deg athletic torso tilt!
+    expect(headW.x).toBeLessThan(pelvisW.x + 0.22);
+    expect(batToeW.z).toBeGreaterThan(backFootW.z + 0.3); // bat angled backward behind back foot toward WK/1st slip!
+    expect(scene.batterFrontElbow.position.z).toBeLessThan(scene.batterGroup.position.z); // lead elbow points toward bowler (-Z)!
     expect(scene.batterFrontElbow.position.y).toBeGreaterThan(scene.batterBackElbow.position.y); // high cocked lead elbow!
     expect(Math.abs(scene.batTopGlove.position.y - scene.batBottomGlove.position.y)).toBeLessThanOrEqual(0.11);
 
@@ -1109,8 +1203,7 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.stadiumFlash.active).toBe(true);
     expect(scene.stadiumFlash.hex).toBe(0x10b981);
 
-    // 5. Six result updates ribbon to gold, spawns high-altitude stadium fireworks, triggers gold LED flash, and Umpire raises BOTH arms!
-    const particlesBeforeSix = scene.particles.length;
+    // 5. Six result updates ribbon to gold, launches pooled zero-allocation stadium fireworks & Mexican wave, triggers gold LED flash, and Umpire raises BOTH arms!
     scene.syncState({
       phase: 'ball_result',
       ballsBowled: 6,
@@ -1128,10 +1221,14 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
       ],
     });
     expect(scene.hawkEyeMesh.material.color.getHex()).toBe(0xf5b841);
-    expect(scene.particles.length).toBeGreaterThanOrEqual(particlesBeforeSix + 48);
+    const activeFireworkSparks = scene.fireworkPool.filter((p) => p.active).length;
+    const activeFireworkRockets = scene.fireworkRockets.filter((r) => r.active).length;
+    expect(activeFireworkSparks).toBeGreaterThanOrEqual(48);
+    expect(activeFireworkRockets).toBe(3);
     expect(scene.stadiumFlash.hex).toBe(0xf5b841);
+    expect(scene._crowdWaveTimer).toBeGreaterThan(0);
 
-    // Advance so Umpire raises both arms & stadium flash decays cleanly back to base theme
+    // Advance so rockets detonate into secondary starbursts, Umpire raises both arms, and stadium flash decays cleanly back to base theme
     for (let i = 0; i < 65; i += 1) {
       scene._update(0.03);
     }
@@ -1139,6 +1236,7 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.umpireRightArm.rotation.z).toBeLessThan(-2.0);
     expect(scene.stadiumFlash.active).toBe(false);
     expect(scene.boundaryMat.emissiveIntensity).toBe(0);
+    expect(scene.fireworkRockets.every((r) => !r.active)).toBe(true);
 
     // Single duplicate-point ribbon clears cleanly without throwing
     scene._updateHawkEyeRibbon([{ x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: 0 }]);
@@ -1180,12 +1278,12 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     const collinearX = solveTwoBoneArmIK(new THREE.Vector3(0, 0, 0), xTarget, 0.3, 0.28, new THREE.Vector3(1, 0, 0));
     expect(Number.isFinite(collinearX.y)).toBe(true);
 
-    // 2. Batter check-swing & explicit isFrontFoot override + side-on articulated Z-axis knee/ankle joints
+    // 2. Batter check-swing & explicit isFrontFoot override + poised side-on articulated Z-axis knee/ankle joints
     const frontDrive = computeBatterSwingPose(0.36, { shotStyle: 'drive', isFrontFoot: true, directionDeg: 15 });
     const backPull = computeBatterSwingPose(0.36, { shotStyle: 'pull', isFrontFoot: false, directionDeg: -40 });
     expect(frontDrive.frontHipRot[0]).toBeGreaterThan(0.3); // front leg strides forward toward -Z bowler
-    expect(frontDrive.frontHipRot[2]).toBeGreaterThan(0.5); // knee drives forward toward +X off-side
-    expect(frontDrive.frontKneeRot[2]).toBeLessThan(-0.8); // shin bends back cleanly around Z-axis
+    expect(frontDrive.frontHipRot[2]).toBeGreaterThan(0.38); // knee drives forward toward +X off-side
+    expect(frontDrive.frontKneeRot[2]).toBeLessThan(-0.65); // shin bends back cleanly around Z-axis
     expect(frontDrive.backFootRot[0]).toBeGreaterThan(0.35); // trailing back heel lifts on front-foot drive
     expect(backPull.backHipRot[1]).toBeLessThan(-0.2); // back hip pivots open
     const checkMid = computeBatterSwingPose(0.45, { shotStyle: 'drive', isCheckSwing: true });
@@ -1471,11 +1569,23 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
       lastSwingOpts: { shotStyle: 'pull', directionDeg: -45, loft: true },
     });
 
-    expect(guardRest.torsoRot[2]).toBeLessThanOrEqual(-0.44); // ~26° side-on forward crouch over ball
-    expect(guardRest.frontHipRot[2]).toBeGreaterThan(0.42); // Z-axis hip flexion pushing knee toward +X
-    expect(guardRest.frontKneeRot[2]).toBeLessThan(-0.8); // Z-axis knee bend
-    expect(guardRest.headRot[2]).toBeGreaterThan(0.35); // head counter-rolls level watching bowler
-    expect(triggerPose.batPos[1]).toBeGreaterThan(guardRest.batPos[1]); // coiled high backlift
+    const batRaise = computeBatterReflexPose('bat_raise', { elapsedTime: 0.6 });
+
+    // Sachin Tendulkar / Virat Kohli poised guard & high angled backlift invariants
+    expect(guardRest.groupPos[0]).toBeCloseTo(BASE_BATTER_X, 3);
+    expect(guardRest.pelvisY).toBeGreaterThan(0.85);
+    expect(guardRest.pelvisY).toBeLessThan(0.9);
+    expect(guardRest.torsoRot[2]).toBeGreaterThan(-0.25); // ~11-13 deg poised athletic lean (NOT -0.45 hunch!)
+    expect(guardRest.torsoRot[2]).toBeLessThan(-0.15);
+    expect(guardRest.frontHipRot[2]).toBeGreaterThan(0.12);
+    expect(guardRest.frontHipRot[2]).toBeLessThan(0.22);
+    expect(guardRest.frontKneeRot[2]).toBeGreaterThan(-0.34); // slight ~15-18 deg knee flex (NOT -0.88 squat!)
+    expect(guardRest.frontKneeRot[2]).toBeLessThan(-0.22);
+    expect(guardRest.batRot[0]).toBeGreaterThan(0.7); // angled backlift toward stumps/1st slip (NOT vertical broom!)
+    expect(guardRest.batRot[0]).toBeLessThan(0.88);
+    expect(guardRest.headRot[2]).toBeGreaterThan(0.14); // head counter-rolls level watching bowler
+    expect(triggerPose.batPos[1]).toBeGreaterThan(guardRest.batPos[1] + 0.2); // lifts into classic high backlift (~1.16m)
+    expect(triggerPose.batRot[0]).toBeGreaterThan(1.0); // classic high backlift pointing between WK & 1st slip!
     expect(fwdPress.groupPos[2]).toBeLessThan(POPPING_CREASE_Z); // front stride forward
     expect(backSet.groupPos[2]).toBeGreaterThan(POPPING_CREASE_Z + 0.1); // back-foot depth
     expect(yorkerDig.pelvisY).toBeLessThan(0.76); // deep toe-crusher crouch
@@ -1485,6 +1595,9 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(edgeCheck.batPos[1]).toBeLessThan(triggerPose.batPos[1]);
     expect(followHold.pelvisY).toBeGreaterThan(0.75);
     expect(followHoldCustom.batRot[2]).toBeGreaterThan(1.0);
+    expect(batRaise.pelvisY).toBeGreaterThanOrEqual(0.89); // stands tall for milestone celebration!
+    expect(batRaise.batPos[1]).toBeGreaterThan(1.4); // raises willow high toward pavilion!
+    expect(batRaise.batRot[0]).toBeGreaterThan(2.5);
 
     // 3. All 6 wicketkeeper biomechanical poses (including live crouch breathing/sway)
     const wkCrouch = computeWicketkeeperPose('crouch', { elapsedTime: 0.4 });
@@ -1785,8 +1898,8 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     });
     expect(middledReach.batPos[0]).toBeGreaterThan(noTargetPose.batPos[0]);
     expect(edgedReach.batPos[0]).toBeGreaterThan(-0.2);
-    // Out-of-reach wide ball clamps cleanly inside physical human arm limit so willow visibly whiffs short!
-    expect(outOfReachWhiff.batPos[0]).toBeLessThan(0.15);
+    // Out-of-reach wide ball clamps cleanly inside physical human arm limit around BASE_BATTER_X = -0.46 so willow visibly whiffs short!
+    expect(outOfReachWhiff.batPos[0]).toBeLessThan(0.26);
 
     // 4. Live WorldCricketLeague3DScene syncs creaseOffsetX, shuffleTimerSec, exactShotId, contactPoint & 2-bone arm IK!
     const { factory } = createFakeRendererFactory();
@@ -1856,5 +1969,117 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     });
     expect(fallbackScene._textures.contactShadow).toBeNull();
     fallbackScene.dispose();
+  });
+
+  it('animates pitch turn chevron, flight tracking ribbon, crowd Mexican wave, pooled drama fireworks, milestone bat_raise, LED drama glow, and camera shake/zoom juice', () => {
+    const { factory } = createFakeRendererFactory();
+    const container = createSizedContainer(1280, 720);
+    const scene = new WorldCricketLeague3DScene(container, {
+      isDark: true,
+      playerTeam: WCL_TEAMS[0],
+      opponentTeam: WCL_TEAMS[1],
+      rendererFactory: factory,
+    });
+
+    // 1. Pitch turn chevron indicator + luminous flight trail ribbon during swinging/spinning flight
+    scene.syncState({
+      phase: 'flight',
+      ballsBowled: 1,
+      delivery: {
+        ballNumber: 1,
+        showTrajectoryHint: true,
+        flightProgress: 0.45,
+        pitchSpot: { x: 0.12, z: 3.4, length: 'good', turnDir: 1, turnMagnitudeM: 0.24 },
+      },
+      ball: { x: 0.1, y: 1.2, z: 1.2, visible: true },
+      drama: { onFire: true, boundaryStreak: 3, crowdExcitement: 0.65 },
+    });
+    scene._update(0.02);
+    scene.syncState({
+      phase: 'flight',
+      ballsBowled: 1,
+      delivery: {
+        ballNumber: 1,
+        showTrajectoryHint: true,
+        flightProgress: 0.62,
+        pitchSpot: { x: 0.12, z: 3.4, length: 'good', turnDir: -1, turnMagnitudeM: 0.2 },
+      },
+      ball: { x: 0.14, y: 0.75, z: 4.5, visible: true },
+      drama: { hatTrickBall: true, crowdExcitement: 0.72 },
+    });
+    scene._update(0.02);
+    expect(scene.pitchTurnArrowGroup.visible).toBe(true);
+    expect(scene.pitchTurnArrowGroup.scale.x).toBeLessThan(-0.8);
+    expect(scene.flightTrailRibbon.visible).toBe(true);
+    expect(scene.boundaryMat.emissiveIntensity).toBeGreaterThan(0);
+
+    // Close chase drama LED rim glow + hidden chevron when showTrajectoryHint is false (Hard mode)
+    scene.syncState({
+      phase: 'flight',
+      ballsBowled: 1,
+      delivery: {
+        ballNumber: 1,
+        showTrajectoryHint: false,
+        flightProgress: 0.72,
+        pitchSpot: { x: 0.12, z: 3.4, length: 'good', turnDir: 1, turnMagnitudeM: 0.2 },
+      },
+      ball: { x: 0.16, y: 0.82, z: 6.1, visible: true },
+      drama: { closeChase: true, runsNeeded: 6, ballsRemaining: 3, crowdExcitement: 0.8 },
+    });
+    scene._update(0.02);
+    expect(scene.pitchTurnArrowGroup.visible).toBe(false);
+    expect(scene.boundaryMat.emissive.getHex()).toBe(scene.playerColors.primary);
+
+    // 2. Middled lofted six contact triggers brief camera zoom punch + micro-camera shake
+    scene.syncState(
+      {
+        phase: 'ball_in_play',
+        ballsBowled: 2,
+        delivery: { ballNumber: 2, pitchSpot: { x: 0.1, z: 4.8, length: 'full' } },
+        ball: { x: 0.1, y: 0.9, z: POPPING_CREASE_Z - 0.2, vx: 8, visible: true },
+        bat: { isSwinging: true, swingProgress: 0.36, swingLoft: true, exactShotId: 'lofted_straight_drive' },
+        activeShotContext: { timingGrade: 'perfect', launchAngleDeg: 32, exitSpeedKmh: 126, shotStyle: 'loft' },
+        hawkEyeShot: [{ x: 0.1, y: 0.9, z: POPPING_CREASE_Z - 0.2 }, { x: 8, y: 12, z: -26 }],
+      },
+      [{ type: 'bat_sweet' }]
+    );
+    expect(scene.impactZoomTimer).toBeGreaterThan(0);
+    expect(scene.cameraShakeTimer).toBeGreaterThan(0);
+    scene._update(0.04);
+
+    // 3. Milestone 50 / 100 triggers bat_raise celebration pose, pooled drama fireworksId (6 rockets!), crowdWaveId Mexican wave & team-accent flash!
+    scene.syncState({
+      phase: 'ball_result',
+      ballsBowled: 3,
+      runs: 50,
+      wickets: 1,
+      oversText: '2.3',
+      delivery: { ballNumber: 3 },
+      ball: { x: 16, y: BALL_RADIUS_VISUAL, z: -72, visible: true },
+      bat: { isSwinging: false, celebrationPose: 'bat_raise' },
+      lastShot: { isSix: true, runs: 6, distanceM: 108, shotName: 'Lofted Straight Drive' },
+      drama: {
+        milestoneActive: 50,
+        fireworksId: 1,
+        crowdWaveId: 1,
+        crowdExcitement: 1.0,
+      },
+    });
+    expect(scene.fireworkRockets.filter((r) => r.active).length).toBe(6);
+    expect(scene.fireworkPool.filter((p) => p.active).length).toBe(96);
+    expect(scene.stadiumFlash.hex).toBe(scene.playerColors.accent);
+
+    // Advance milestone bat_raise, Mexican wave ripple across sectors & pooled rocket detonations
+    for (let i = 0; i < 30; i += 1) {
+      scene._update(0.04);
+    }
+    expect(scene.batRoot.position.y).toBeGreaterThan(1.38); // raised high toward pavilion!
+    expect(scene.batterPelvisGroup.position.y).toBeGreaterThan(0.86);
+    expect(scene.crowdSectors.some((s) => s.liftY > 0.2)).toBe(true); // Mexican wave actively rippling around stands!
+
+    // Dispose cleanly deactivates pooled fireworks & removes canvas
+    scene.dispose();
+    expect(scene.fireworkPool.every((p) => !p.active && !p.mesh.visible)).toBe(true);
+    expect(scene.fireworkRockets.every((r) => !r.active && !r.mesh.visible)).toBe(true);
   });
 });

@@ -30,7 +30,7 @@ export const STUMP_HALF_WIDTH_VISUAL = 0.1143;
 export const BALL_RADIUS_VISUAL = 0.068; // Scaled for crisp readability across clay pitch & sightscreens
 export const CONTACT_HITSTOP_SEC = 0.055;
 export const IMPACT_SWING_SNAP_PROGRESS = 0.36;
-export const BASE_BATTER_X = -0.66;
+export const BASE_BATTER_X = -0.46;
 export const BATTER_CREASE_MIN_X = -0.55;
 export const BATTER_CREASE_MAX_X = 0.55;
 
@@ -254,6 +254,27 @@ export function computeTimingRingState(delivery) {
   return { flightProgress: clampedFp, outerScale, inSweetSpot };
 }
 
+export function computePitchTurnIndicatorState(delivery) {
+  if (!delivery || !delivery.showTrajectoryHint) {
+    return { visible: false, turnDir: 0, turnMagnitudeM: 0, scaleX: 1 };
+  }
+  const spot = delivery.pitchSpot || null;
+  const rawMag = Number(spot?.turnMagnitudeM) || 0;
+  const absMag = Math.abs(rawMag);
+  const rawDir = Number(spot?.turnDir) || 0;
+  const turnDir = rawDir > 0 ? 1 : rawDir < 0 ? -1 : 0;
+  if (absMag < 0.06 || turnDir === 0) {
+    return { visible: false, turnDir: 0, turnMagnitudeM: absMag, scaleX: 1 };
+  }
+  const stretch = 0.82 + Math.min(0.65, absMag * 1.9);
+  return {
+    visible: true,
+    turnDir,
+    turnMagnitudeM: absMag,
+    scaleX: turnDir * stretch,
+  };
+}
+
 export function buildJumbotronState(simState) {
   if (!simState) {
     return { hasLiveScore: false, bannerType: null, key: 'preview' };
@@ -268,11 +289,15 @@ export function buildJumbotronState(simState) {
   const rawMode = String(simState.mode || '').toLowerCase();
   const modeLabel = rawMode === 'blitz' ? 'BLITZ' : rawMode === 'league' ? 'LEAGUE' : rawMode === 'endless' ? 'ENDLESS' : '';
   const lastShot = simState.lastShot || null;
+  const drama = simState.drama || null;
 
   let bannerType = null;
+  let bannerHeadline = '';
+  let bannerSubline = '';
   let distanceM = 0;
   let shotName = '';
   let dismissalLabel = '';
+  const milestoneActive = Number(drama?.milestoneActive) || 0;
 
   const isWicketPhase = phase === 'bowled' || phase === 'lbw' || phase === 'caught';
   if (isWicketPhase || (phase === 'ball_result' && lastShot?.isWicket)) {
@@ -280,6 +305,14 @@ export function buildJumbotronState(simState) {
     dismissalLabel = String(
       lastShot?.dismissalType || (phase === 'bowled' ? 'BOWLED' : phase === 'lbw' ? 'LBW' : 'CAUGHT')
     ).toUpperCase();
+  } else if (milestoneActive >= 100) {
+    bannerType = 'century';
+    bannerHeadline = milestoneActive > 100 ? `MILESTONE · ${milestoneActive}` : 'CENTURY · 100';
+    bannerSubline = 'STANDING OVATION';
+  } else if (milestoneActive >= 50) {
+    bannerType = 'fifty';
+    bannerHeadline = 'FIFTY · 50 RUNS';
+    bannerSubline = 'RAISE THE BAT';
   } else if (phase === 'ball_result' && (lastShot?.isSix || lastShot?.runs === 6)) {
     bannerType = 'six';
     distanceM = Math.round(Number(lastShot?.distanceM) || 0);
@@ -288,9 +321,23 @@ export function buildJumbotronState(simState) {
     bannerType = 'four';
     distanceM = Math.round(Number(lastShot?.distanceM) || 0);
     shotName = String(lastShot?.shotName || 'BOUNDARY FOUR');
+  } else if (drama?.hatTrickBall) {
+    bannerType = 'hat_trick';
+    bannerHeadline = 'HAT-TRICK BALL';
+    bannerSubline = 'HIGH VOLTAGE';
+  } else if (drama?.onFire) {
+    bannerType = 'on_fire';
+    bannerHeadline = 'ON FIRE';
+    bannerSubline = `${Math.max(3, Number(drama.boundaryStreak) || 3)} BOUNDARIES IN A ROW`;
+  } else if (drama?.closeChase) {
+    bannerType = 'close_chase';
+    bannerHeadline = 'CLOSE CHASE';
+    const needR = Number(drama.runsNeeded) || 0;
+    const remB = Number(drama.ballsRemaining) || 0;
+    bannerSubline = needR > 0 && remB > 0 ? `NEED ${needR} OFF ${remB}` : 'FINAL OVER THRILLER';
   }
 
-  const key = `${teamCode}|${oppCode}|${runs}|${wickets}|${oversText}|${targetRuns ?? ''}|${modeLabel}|${bannerType ?? 'live'}|${distanceM}|${dismissalLabel}`;
+  const key = `${teamCode}|${oppCode}|${runs}|${wickets}|${oversText}|${targetRuns ?? ''}|${modeLabel}|${bannerType ?? 'live'}|${distanceM}|${dismissalLabel}|${bannerHeadline}|${bannerSubline}`;
   return {
     hasLiveScore: true,
     teamCode,
@@ -301,6 +348,9 @@ export function buildJumbotronState(simState) {
     targetRuns,
     modeLabel,
     bannerType,
+    bannerHeadline,
+    bannerSubline,
+    milestoneActive: milestoneActive || null,
     distanceM,
     shotName,
     dismissalLabel,
@@ -443,11 +493,13 @@ function resolveExactShotIdFromOptions({ exactShotId = null, shotStyle = 'drive'
 }
 
 /**
- * Pure biomechanics specification for all 14 signature cricket shots (side-on batsman frame):
+ * Pure biomechanics specification for all 14 signature cricket shots (side-on batsman frame around BASE_BATTER_X = -0.46):
  * - Chest faces +X (off-side), back faces -X (leg-side), front/left side at -Z (bowler), back/right at +Z (keeper).
  * - Hip/knee flexion rotates around +Z (`hipRot[2] > 0` pushes knee forward toward +X, `kneeRot[2] < 0` bends shin back).
  * - Stance width/stride splays along Z via `hipRot[0]` (`+` strides toward -Z bowler, `-` braces toward +Z keeper).
- * - Athletic forward batting crouch hinges torso forward toward +X via `torsoRot[2] < 0` (-0.44 to -0.52 rad).
+ * - Poised Sachin/Kohli athletic torso hinges cleanly forward toward +X via `torsoRot[2] < 0` (-0.20 to -0.34 rad).
+ * - Bat X-angle convention (negated when applied to batPivot): positive = classic backlift toward WK/slips (+Z),
+ *   near-zero/slightly negative = full-face vertical impact, strongly negative (-1.9..-2.25) = high over-the-shoulder finish!
  */
 export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { directionDeg = 0, loft = false } = {}) {
   const id = EXACT_SHOT_ID_SET.has(exactShotId) ? exactShotId : 'straight_drive';
@@ -461,25 +513,25 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: false,
         strideZ: -0.3,
         strideX: 0.14,
-        pelvisDipTarget: -0.105,
+        pelvisDipTarget: -0.075,
         pelvisYawImpact: 0.12 - sRad * 0.14,
         pelvisYawFinish: 0.22 - sRad * 0.18,
-        impactFrontHip: [0.38, -0.12, 0.6],
-        impactFrontKnee: [0, 0, -0.96],
-        impactFrontFoot: [-0.38, 0, 0.36],
-        impactBackHip: [-0.34, 0.14, 0.28],
-        impactBackKnee: [0, 0, -0.46],
-        impactBackFoot: [0.46, 0, 0.18],
-        impactTorso: [-0.14, 0.24, -0.5],
-        finishTorso: [-0.04, 0.36, -0.24],
-        downSlotBatPos: [-0.26, 0.94, POPPING_CREASE_Z - 0.04],
-        impactBatPos: [-0.08, 0.91, POPPING_CREASE_Z - 0.32],
-        extArcBatPos: [0.0, 1.18, POPPING_CREASE_Z - 0.36],
-        finishBatPos: [-0.06, 1.38, POPPING_CREASE_Z - 0.14],
-        downSlotBatRot: [-0.16, -0.26, -0.14],
-        impactBatRot: [-0.88, -0.44, -0.24],
-        extArcBatRot: [-1.26, -0.52, -0.3],
-        finishBatRot: [-1.44, -0.56, -0.36],
+        impactFrontHip: [0.34, -0.1, 0.44],
+        impactFrontKnee: [0, 0, -0.72],
+        impactFrontFoot: [-0.34, 0, 0.28],
+        impactBackHip: [-0.32, 0.14, 0.22],
+        impactBackKnee: [0, 0, -0.36],
+        impactBackFoot: [0.44, 0, 0.14],
+        impactTorso: [-0.1, 0.24, -0.34],
+        finishTorso: [-0.02, 0.36, -0.14],
+        downSlotBatPos: [-0.08, 1.04, POPPING_CREASE_Z - 0.04],
+        impactBatPos: [0.08, 1.06, POPPING_CREASE_Z - 0.3],
+        extArcBatPos: [0.14, 1.24, POPPING_CREASE_Z - 0.32],
+        finishBatPos: [0.04, 1.42, POPPING_CREASE_Z - 0.16],
+        downSlotBatRot: [0.24, -0.26, 0.04],
+        impactBatRot: [-0.24, -0.4, -0.12],
+        extArcBatRot: [-1.18, -0.38, -0.22],
+        finishBatRot: [-2.04, -0.28, -0.32],
         headYawExtra: 0,
         helicopterTwirl: false,
       };
@@ -488,26 +540,26 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         exactShotId: 'on_drive',
         isBackFoot: false,
         strideZ: -0.27,
-        strideX: -0.09,
-        pelvisDipTarget: -0.096,
+        strideX: -0.08,
+        pelvisDipTarget: -0.07,
         pelvisYawImpact: 0.38,
         pelvisYawFinish: 0.54,
-        impactFrontHip: [0.36, 0.16, 0.56],
-        impactFrontKnee: [0, 0, -0.92],
-        impactFrontFoot: [-0.36, 0, 0.36],
-        impactBackHip: [-0.32, 0.16, 0.28],
-        impactBackKnee: [0, 0, -0.48],
-        impactBackFoot: [0.44, 0, 0.2],
-        impactTorso: [-0.12, 0.56, -0.44],
-        finishTorso: [-0.02, 0.74, -0.22],
-        downSlotBatPos: [-0.32, 0.95, POPPING_CREASE_Z - 0.02],
-        impactBatPos: [-0.24, 0.92, POPPING_CREASE_Z - 0.26],
-        extArcBatPos: [-0.32, 1.16, POPPING_CREASE_Z - 0.24],
-        finishBatPos: [-0.4, 1.32, POPPING_CREASE_Z - 0.04],
-        downSlotBatRot: [-0.14, 0.14, 0.1],
-        impactBatRot: [-0.82, 0.34, 0.22],
-        extArcBatRot: [-1.18, 0.44, 0.3],
-        finishBatRot: [-1.34, 0.52, 0.36],
+        impactFrontHip: [0.32, 0.16, 0.42],
+        impactFrontKnee: [0, 0, -0.68],
+        impactFrontFoot: [-0.32, 0, 0.26],
+        impactBackHip: [-0.3, 0.16, 0.22],
+        impactBackKnee: [0, 0, -0.38],
+        impactBackFoot: [0.42, 0, 0.16],
+        impactTorso: [-0.08, 0.54, -0.3],
+        finishTorso: [0.0, 0.72, -0.14],
+        downSlotBatPos: [-0.14, 1.04, POPPING_CREASE_Z - 0.02],
+        impactBatPos: [-0.06, 1.06, POPPING_CREASE_Z - 0.26],
+        extArcBatPos: [-0.12, 1.24, POPPING_CREASE_Z - 0.24],
+        finishBatPos: [-0.22, 1.38, POPPING_CREASE_Z - 0.08],
+        downSlotBatRot: [0.24, 0.12, 0.1],
+        impactBatRot: [-0.22, 0.32, 0.14],
+        extArcBatRot: [-1.14, 0.42, 0.18],
+        finishBatRot: [-1.96, 0.48, -0.16],
         headYawExtra: 0,
         helicopterTwirl: false,
       };
@@ -516,26 +568,26 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         exactShotId: 'flick',
         isBackFoot: false,
         strideZ: -0.18,
-        strideX: 0.05,
-        pelvisDipTarget: -0.088,
+        strideX: 0.04,
+        pelvisDipTarget: -0.064,
         pelvisYawImpact: 0.48,
         pelvisYawFinish: 0.72,
-        impactFrontHip: [0.32, 0.2, 0.52],
-        impactFrontKnee: [0, 0, -0.88],
-        impactFrontFoot: [-0.32, 0, 0.36],
-        impactBackHip: [-0.28, 0.18, 0.34],
-        impactBackKnee: [0, 0, -0.58],
-        impactBackFoot: [0.38, 0, 0.24],
-        impactTorso: [-0.08, 0.66, -0.4],
-        finishTorso: [0.02, 0.98, -0.2],
-        downSlotBatPos: [-0.3, 0.96, POPPING_CREASE_Z],
-        impactBatPos: [-0.28, 0.94, POPPING_CREASE_Z - 0.18],
-        extArcBatPos: [-0.4, 1.12, POPPING_CREASE_Z - 0.12],
-        finishBatPos: [-0.46, 1.26, POPPING_CREASE_Z + 0.06],
-        downSlotBatRot: [-0.18, 0.28, 0.22],
-        impactBatRot: [-0.78, 0.68, 0.56],
-        extArcBatRot: [-1.0, 0.96, 0.78],
-        finishBatRot: [-1.16, 1.14, 0.92],
+        impactFrontHip: [0.28, 0.2, 0.38],
+        impactFrontKnee: [0, 0, -0.64],
+        impactFrontFoot: [-0.28, 0, 0.26],
+        impactBackHip: [-0.26, 0.18, 0.24],
+        impactBackKnee: [0, 0, -0.44],
+        impactBackFoot: [0.36, 0, 0.2],
+        impactTorso: [-0.06, 0.64, -0.28],
+        finishTorso: [0.02, 0.96, -0.14],
+        downSlotBatPos: [-0.12, 1.04, POPPING_CREASE_Z],
+        impactBatPos: [-0.08, 1.04, POPPING_CREASE_Z - 0.18],
+        extArcBatPos: [-0.2, 1.2, POPPING_CREASE_Z - 0.12],
+        finishBatPos: [-0.28, 1.34, POPPING_CREASE_Z + 0.04],
+        downSlotBatRot: [0.2, 0.28, 0.22],
+        impactBatRot: [-0.36, 0.68, 0.56],
+        extArcBatRot: [-0.94, 0.96, 0.78],
+        finishBatRot: [-1.36, 1.14, 0.92],
         headYawExtra: 0,
         helicopterTwirl: false,
       };
@@ -545,22 +597,22 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: true,
         strideZ: 0.16,
         strideX: -0.04,
-        pelvisDipTarget: -0.082,
+        pelvisDipTarget: -0.056,
         pelvisYawImpact: 0.52,
         pelvisYawFinish: 0.76,
-        impactFrontHip: [0.2, 0.36, 0.32],
-        impactFrontKnee: [0, 0, -0.56],
-        impactFrontFoot: [-0.2, 0, 0.24],
-        impactBackHip: [-0.24, -0.28, 0.56],
-        impactBackKnee: [0, 0, -0.96],
-        impactBackFoot: [0.24, 0, 0.4],
-        impactTorso: [0.08, 0.86, -0.32],
-        finishTorso: [0.12, 1.24, -0.16],
-        downSlotBatPos: [-0.3, 1.16, POPPING_CREASE_Z + 0.08],
-        impactBatPos: [-0.32, 1.12, POPPING_CREASE_Z - 0.04],
-        extArcBatPos: [-0.44, 1.18, POPPING_CREASE_Z + 0.04],
-        finishBatPos: [-0.52, 1.26, POPPING_CREASE_Z + 0.18],
-        downSlotBatRot: [0.18, 0.24, 0.78],
+        impactFrontHip: [0.18, 0.36, 0.24],
+        impactFrontKnee: [0, 0, -0.42],
+        impactFrontFoot: [-0.18, 0, 0.18],
+        impactBackHip: [-0.22, -0.28, 0.42],
+        impactBackKnee: [0, 0, -0.72],
+        impactBackFoot: [0.22, 0, 0.3],
+        impactTorso: [0.06, 0.86, -0.22],
+        finishTorso: [0.1, 1.24, -0.12],
+        downSlotBatPos: [-0.12, 1.16, POPPING_CREASE_Z + 0.08],
+        impactBatPos: [-0.14, 1.14, POPPING_CREASE_Z - 0.04],
+        extArcBatPos: [-0.26, 1.2, POPPING_CREASE_Z + 0.04],
+        finishBatPos: [-0.34, 1.28, POPPING_CREASE_Z + 0.18],
+        downSlotBatRot: [0.24, 0.24, 0.82],
         impactBatRot: [-0.32, 0.76, 1.28],
         extArcBatRot: [-0.42, 1.22, 1.42],
         finishBatRot: [-0.48, 1.52, 1.48],
@@ -573,22 +625,22 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: true,
         strideZ: 0.22,
         strideX: -0.12,
-        pelvisDipTarget: -0.076,
+        pelvisDipTarget: -0.05,
         pelvisYawImpact: 0.58,
         pelvisYawFinish: 0.84,
-        impactFrontHip: [0.18, 0.42, 0.28],
-        impactFrontKnee: [0, 0, -0.48],
-        impactFrontFoot: [-0.18, 0, 0.2],
-        impactBackHip: [-0.26, -0.32, 0.6],
-        impactBackKnee: [0, 0, -1.02],
-        impactBackFoot: [0.26, 0, 0.42],
-        impactTorso: [0.18, 0.92, -0.24],
-        finishTorso: [0.22, 1.32, -0.12],
-        downSlotBatPos: [-0.34, 1.34, POPPING_CREASE_Z + 0.12],
-        impactBatPos: [-0.36, 1.38, POPPING_CREASE_Z + 0.02],
-        extArcBatPos: [-0.48, 1.44, POPPING_CREASE_Z + 0.1],
-        finishBatPos: [-0.56, 1.48, POPPING_CREASE_Z + 0.24],
-        downSlotBatRot: [0.24, 0.32, 0.96],
+        impactFrontHip: [0.16, 0.42, 0.2],
+        impactFrontKnee: [0, 0, -0.36],
+        impactFrontFoot: [-0.16, 0, 0.16],
+        impactBackHip: [-0.24, -0.32, 0.46],
+        impactBackKnee: [0, 0, -0.78],
+        impactBackFoot: [0.24, 0, 0.32],
+        impactTorso: [0.16, 0.92, -0.18],
+        finishTorso: [0.2, 1.32, -0.08],
+        downSlotBatPos: [-0.16, 1.34, POPPING_CREASE_Z + 0.12],
+        impactBatPos: [-0.18, 1.38, POPPING_CREASE_Z + 0.02],
+        extArcBatPos: [-0.3, 1.44, POPPING_CREASE_Z + 0.1],
+        finishBatPos: [-0.38, 1.48, POPPING_CREASE_Z + 0.24],
+        downSlotBatRot: [0.26, 0.32, 0.96],
         impactBatRot: [-0.18, 0.84, 1.42],
         extArcBatRot: [-0.24, 1.32, 1.52],
         finishBatRot: [-0.3, 1.62, 1.56],
@@ -600,26 +652,26 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         exactShotId: 'square_cut',
         isBackFoot: true,
         strideZ: 0.15,
-        strideX: -0.09,
-        pelvisDipTarget: -0.086,
+        strideX: -0.08,
+        pelvisDipTarget: -0.06,
         pelvisYawImpact: -0.28,
         pelvisYawFinish: -0.44,
-        impactFrontHip: [0.22, 0.28, 0.34],
-        impactFrontKnee: [0, 0, -0.58],
-        impactFrontFoot: [-0.22, 0, 0.24],
-        impactBackHip: [-0.24, -0.28, 0.56],
-        impactBackKnee: [0, 0, -0.96],
-        impactBackFoot: [0.24, 0, 0.4],
-        impactTorso: [0.08, -0.42, -0.42],
-        finishTorso: [0.06, -0.64, -0.28],
-        downSlotBatPos: [-0.22, 1.12, POPPING_CREASE_Z + 0.08],
-        impactBatPos: [0.04, 1.06, POPPING_CREASE_Z - 0.02],
-        extArcBatPos: [0.12, 1.04, POPPING_CREASE_Z + 0.05],
-        finishBatPos: [0.16, 1.02, POPPING_CREASE_Z + 0.14],
-        downSlotBatRot: [0.14, -0.52, -0.55],
-        impactBatRot: [-0.46, -0.98, -1.08],
-        extArcBatRot: [-0.62, -1.2, -1.16],
-        finishBatRot: [-0.74, -1.36, -1.22],
+        impactFrontHip: [0.2, 0.28, 0.26],
+        impactFrontKnee: [0, 0, -0.44],
+        impactFrontFoot: [-0.2, 0, 0.18],
+        impactBackHip: [-0.22, -0.28, 0.44],
+        impactBackKnee: [0, 0, -0.74],
+        impactBackFoot: [0.22, 0, 0.3],
+        impactTorso: [0.06, -0.42, -0.28],
+        finishTorso: [0.04, -0.64, -0.18],
+        downSlotBatPos: [-0.04, 1.14, POPPING_CREASE_Z + 0.08],
+        impactBatPos: [0.12, 1.08, POPPING_CREASE_Z - 0.02],
+        extArcBatPos: [0.18, 1.06, POPPING_CREASE_Z + 0.06],
+        finishBatPos: [0.2, 1.04, POPPING_CREASE_Z + 0.14],
+        downSlotBatRot: [0.22, -0.44, 0.68],
+        impactBatRot: [-0.36, -0.68, 1.16],
+        extArcBatRot: [-0.46, -0.84, 1.24],
+        finishBatRot: [-0.54, -0.96, 1.28],
         headYawExtra: 0,
         helicopterTwirl: false,
       };
@@ -629,25 +681,25 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: true,
         strideZ: 0.18,
         strideX: -0.06,
-        pelvisDipTarget: -0.092,
+        pelvisDipTarget: -0.066,
         pelvisYawImpact: -0.34,
         pelvisYawFinish: -0.52,
-        impactFrontHip: [0.22, 0.24, 0.38],
-        impactFrontKnee: [0, 0, -0.64],
-        impactFrontFoot: [-0.22, 0, 0.26],
-        impactBackHip: [-0.24, -0.26, 0.6],
-        impactBackKnee: [0, 0, -1.02],
-        impactBackFoot: [0.24, 0, 0.42],
-        impactTorso: [0.1, -0.5, -0.48],
-        finishTorso: [0.1, -0.7, -0.36],
-        downSlotBatPos: [-0.24, 1.04, POPPING_CREASE_Z + 0.14],
-        impactBatPos: [-0.04, 0.98, POPPING_CREASE_Z + 0.16],
-        extArcBatPos: [0.02, 0.97, POPPING_CREASE_Z + 0.22],
-        finishBatPos: [0.06, 0.96, POPPING_CREASE_Z + 0.26],
-        downSlotBatRot: [0.08, -0.72, -0.48],
-        impactBatRot: [-0.32, -1.12, -0.78],
-        extArcBatRot: [-0.38, -1.24, -0.84],
-        finishBatRot: [-0.44, -1.34, -0.88],
+        impactFrontHip: [0.2, 0.24, 0.28],
+        impactFrontKnee: [0, 0, -0.48],
+        impactFrontFoot: [-0.2, 0, 0.2],
+        impactBackHip: [-0.22, -0.26, 0.46],
+        impactBackKnee: [0, 0, -0.78],
+        impactBackFoot: [0.22, 0, 0.32],
+        impactTorso: [0.08, -0.5, -0.32],
+        finishTorso: [0.08, -0.7, -0.24],
+        downSlotBatPos: [-0.06, 1.06, POPPING_CREASE_Z + 0.14],
+        impactBatPos: [0.06, 1.02, POPPING_CREASE_Z + 0.16],
+        extArcBatPos: [0.1, 1.0, POPPING_CREASE_Z + 0.22],
+        finishBatPos: [0.14, 0.98, POPPING_CREASE_Z + 0.26],
+        downSlotBatRot: [0.18, -0.64, 0.54],
+        impactBatRot: [-0.28, -0.84, 0.92],
+        extArcBatRot: [-0.34, -0.94, 0.98],
+        finishBatRot: [-0.38, -1.02, 1.02],
         headYawExtra: 0,
         helicopterTwirl: false,
       };
@@ -657,25 +709,25 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: false,
         strideZ: -0.28,
         strideX: 0.02,
-        pelvisDipTarget: -0.118,
+        pelvisDipTarget: -0.088,
         pelvisYawImpact: 0.26 - sRad * 0.18,
         pelvisYawFinish: 0.42 - sRad * 0.24,
-        impactFrontHip: [0.38, -0.04, 0.64],
-        impactFrontKnee: [0, 0, -1.04],
-        impactFrontFoot: [-0.38, 0, 0.4],
-        impactBackHip: [-0.34, 0.12, 0.3],
-        impactBackKnee: [0, 0, -0.5],
-        impactBackFoot: [0.46, 0, 0.2],
-        impactTorso: [-0.08, 0.42 - sRad * 0.25, -0.46],
-        finishTorso: [0.1, 0.6 - sRad * 0.3, -0.14],
-        downSlotBatPos: [-0.3, 0.86, POPPING_CREASE_Z - 0.04],
-        impactBatPos: [-0.18, 0.88, POPPING_CREASE_Z - 0.26],
-        extArcBatPos: [-0.16, 1.22, POPPING_CREASE_Z - 0.28],
-        finishBatPos: [-0.2, 1.44, POPPING_CREASE_Z - 0.1],
-        downSlotBatRot: [-0.24, -0.08, -0.1],
-        impactBatRot: [-1.08, -0.12, -0.14],
-        extArcBatRot: [-1.48, -0.16, -0.18],
-        finishBatRot: [-1.72, -0.18, -0.22],
+        impactFrontHip: [0.34, -0.04, 0.48],
+        impactFrontKnee: [0, 0, -0.78],
+        impactFrontFoot: [-0.34, 0, 0.3],
+        impactBackHip: [-0.32, 0.12, 0.24],
+        impactBackKnee: [0, 0, -0.4],
+        impactBackFoot: [0.44, 0, 0.16],
+        impactTorso: [-0.06, 0.42 - sRad * 0.25, -0.32],
+        finishTorso: [0.1, 0.6 - sRad * 0.3, -0.1],
+        downSlotBatPos: [-0.12, 0.98, POPPING_CREASE_Z - 0.04],
+        impactBatPos: [0.0, 1.02, POPPING_CREASE_Z - 0.26],
+        extArcBatPos: [-0.04, 1.28, POPPING_CREASE_Z - 0.28],
+        finishBatPos: [-0.1, 1.46, POPPING_CREASE_Z - 0.12],
+        downSlotBatRot: [0.16, -0.08, -0.06],
+        impactBatRot: [-0.46, -0.1, -0.1],
+        extArcBatRot: [-1.36, 0.04, -0.18],
+        finishBatRot: [-2.22, 0.12, -0.24],
         headYawExtra: 0,
         helicopterTwirl: false,
       };
@@ -685,25 +737,25 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: false,
         strideZ: -0.24,
         strideX: -0.14,
-        pelvisDipTarget: -0.106,
+        pelvisDipTarget: -0.078,
         pelvisYawImpact: -0.06,
         pelvisYawFinish: -0.18,
-        impactFrontHip: [0.36, -0.16, 0.58],
-        impactFrontKnee: [0, 0, -0.96],
-        impactFrontFoot: [-0.36, 0, 0.38],
-        impactBackHip: [-0.32, 0.1, 0.34],
-        impactBackKnee: [0, 0, -0.56],
-        impactBackFoot: [0.44, 0, 0.22],
-        impactTorso: [-0.08, 0.12, -0.44],
-        finishTorso: [0.08, -0.14, -0.18],
-        downSlotBatPos: [-0.26, 0.9, POPPING_CREASE_Z - 0.04],
-        impactBatPos: [-0.06, 0.94, POPPING_CREASE_Z - 0.26],
-        extArcBatPos: [0.06, 1.24, POPPING_CREASE_Z - 0.26],
-        finishBatPos: [0.1, 1.44, POPPING_CREASE_Z - 0.08],
-        downSlotBatRot: [-0.2, -0.36, -0.24],
-        impactBatRot: [-1.02, -0.64, -0.44],
-        extArcBatRot: [-1.4, -0.84, -0.52],
-        finishBatRot: [-1.62, -0.96, -0.58],
+        impactFrontHip: [0.32, -0.16, 0.44],
+        impactFrontKnee: [0, 0, -0.72],
+        impactFrontFoot: [-0.32, 0, 0.28],
+        impactBackHip: [-0.3, 0.1, 0.26],
+        impactBackKnee: [0, 0, -0.44],
+        impactBackFoot: [0.42, 0, 0.18],
+        impactTorso: [-0.06, 0.12, -0.3],
+        finishTorso: [0.08, -0.14, -0.12],
+        downSlotBatPos: [-0.08, 1.0, POPPING_CREASE_Z - 0.04],
+        impactBatPos: [0.1, 1.04, POPPING_CREASE_Z - 0.26],
+        extArcBatPos: [0.18, 1.3, POPPING_CREASE_Z - 0.24],
+        finishBatPos: [0.16, 1.46, POPPING_CREASE_Z - 0.08],
+        downSlotBatRot: [0.18, -0.34, -0.16],
+        impactBatRot: [-0.44, -0.58, -0.34],
+        extArcBatRot: [-1.32, -0.68, -0.42],
+        finishBatRot: [-2.12, -0.72, -0.48],
         headYawExtra: 0,
         helicopterTwirl: false,
       };
@@ -723,12 +775,12 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         impactBackHip: [-0.14, 0.18, 0.18],
         impactBackKnee: [0, 0, -1.56],
         impactBackFoot: [0.22, 0, 0.72],
-        impactTorso: [-0.08, 0.72, -0.56],
-        finishTorso: [0.06, 1.18, -0.28],
-        downSlotBatPos: [-0.16, 0.66, POPPING_CREASE_Z - 0.18],
-        impactBatPos: [-0.24, 0.74, POPPING_CREASE_Z - 0.24],
-        extArcBatPos: [-0.42, 1.06, POPPING_CREASE_Z - 0.1],
-        finishBatPos: [-0.5, 1.28, POPPING_CREASE_Z + 0.14],
+        impactTorso: [-0.08, 0.72, -0.46],
+        finishTorso: [0.06, 1.18, -0.24],
+        downSlotBatPos: [0.02, 0.68, POPPING_CREASE_Z - 0.18],
+        impactBatPos: [-0.06, 0.76, POPPING_CREASE_Z - 0.24],
+        extArcBatPos: [-0.24, 1.08, POPPING_CREASE_Z - 0.1],
+        finishBatPos: [-0.32, 1.3, POPPING_CREASE_Z + 0.14],
         downSlotBatRot: [-0.14, 0.34, 0.72],
         impactBatRot: [-0.62, 0.86, 1.18],
         extArcBatRot: [-0.94, 1.24, 1.32],
@@ -752,16 +804,16 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         impactBackHip: [-0.26, 0.18, 0.56],
         impactBackKnee: [0, 0, -1.04],
         impactBackFoot: [0.38, 0, 0.48],
-        impactTorso: [-0.08, 0.72, -0.52],
-        finishTorso: [0.12, 1.16, -0.18],
-        downSlotBatPos: [-0.3, 0.82, POPPING_CREASE_Z - 0.08],
-        impactBatPos: [-0.24, 0.86, POPPING_CREASE_Z - 0.22],
-        extArcBatPos: [-0.32, 1.28, POPPING_CREASE_Z - 0.16],
-        finishBatPos: [-0.42, 1.44, POPPING_CREASE_Z + 0.04],
-        downSlotBatRot: [-0.3, 0.14, 0.24],
-        impactBatRot: [-1.12, 0.42, 0.58],
-        extArcBatRot: [-1.58, 0.88, 1.18],
-        finishBatRot: [-1.84, 1.24, 1.54],
+        impactTorso: [-0.08, 0.72, -0.44],
+        finishTorso: [0.12, 1.16, -0.16],
+        downSlotBatPos: [-0.1, 0.9, POPPING_CREASE_Z - 0.08],
+        impactBatPos: [-0.06, 0.94, POPPING_CREASE_Z - 0.22],
+        extArcBatPos: [-0.14, 1.32, POPPING_CREASE_Z - 0.16],
+        finishBatPos: [-0.24, 1.46, POPPING_CREASE_Z + 0.04],
+        downSlotBatRot: [0.12, 0.14, 0.24],
+        impactBatRot: [-0.56, 0.42, 0.58],
+        extArcBatRot: [-1.42, 0.88, 1.18],
+        finishBatRot: [-1.96, 1.24, 1.54],
         headYawExtra: 0,
         helicopterTwirl: true,
       };
@@ -771,25 +823,25 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: false,
         strideZ: -0.15,
         strideX: 0.02,
-        pelvisDipTarget: -0.088,
+        pelvisDipTarget: -0.054,
         pelvisYawImpact: 0.14,
         pelvisYawFinish: 0.18,
-        impactFrontHip: [0.32, -0.04, 0.54],
-        impactFrontKnee: [0, 0, -0.92],
-        impactFrontFoot: [-0.32, 0, 0.38],
-        impactBackHip: [-0.28, 0.08, 0.42],
-        impactBackKnee: [0, 0, -0.74],
-        impactBackFoot: [0.34, 0, 0.32],
-        impactTorso: [-0.14, 0.14, -0.52],
-        finishTorso: [-0.12, 0.18, -0.48],
-        downSlotBatPos: [-0.32, 0.96, POPPING_CREASE_Z - 0.04],
-        impactBatPos: [-0.28, 0.92, POPPING_CREASE_Z - 0.16],
-        extArcBatPos: [-0.28, 0.93, POPPING_CREASE_Z - 0.16],
-        finishBatPos: [-0.28, 0.94, POPPING_CREASE_Z - 0.14],
-        downSlotBatRot: [0.08, -sRad * 0.15, 0.04],
-        impactBatRot: [-0.22, -0.18 - sRad * 0.14, 0.04],
-        extArcBatRot: [-0.26, -0.2 - sRad * 0.14, 0.04],
-        finishBatRot: [-0.28, -0.22 - sRad * 0.14, 0.04],
+        impactFrontHip: [0.28, -0.04, 0.36],
+        impactFrontKnee: [0, 0, -0.62],
+        impactFrontFoot: [-0.28, 0, 0.26],
+        impactBackHip: [-0.24, 0.08, 0.26],
+        impactBackKnee: [0, 0, -0.46],
+        impactBackFoot: [0.3, 0, 0.2],
+        impactTorso: [-0.1, 0.14, -0.34],
+        finishTorso: [-0.08, 0.18, -0.3],
+        downSlotBatPos: [-0.14, 1.06, POPPING_CREASE_Z - 0.04],
+        impactBatPos: [-0.1, 1.08, POPPING_CREASE_Z - 0.16],
+        extArcBatPos: [-0.1, 1.09, POPPING_CREASE_Z - 0.16],
+        finishBatPos: [-0.1, 1.1, POPPING_CREASE_Z - 0.14],
+        downSlotBatRot: [0.22, -sRad * 0.15, 0.04],
+        impactBatRot: [-0.12, -0.16 - sRad * 0.14, 0.04],
+        extArcBatRot: [-0.14, -0.18 - sRad * 0.14, 0.04],
+        finishBatRot: [-0.16, -0.2 - sRad * 0.14, 0.04],
         headYawExtra: 0,
         helicopterTwirl: false,
       };
@@ -799,25 +851,25 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: false,
         strideZ: -0.12,
         strideX: 0.05,
-        pelvisDipTarget: -0.082,
+        pelvisDipTarget: -0.052,
         pelvisYawImpact: -0.08,
         pelvisYawFinish: -0.18,
-        impactFrontHip: [0.3, -0.08, 0.5],
-        impactFrontKnee: [0, 0, -0.86],
-        impactFrontFoot: [-0.3, 0, 0.36],
-        impactBackHip: [-0.26, 0.04, 0.44],
-        impactBackKnee: [0, 0, -0.78],
-        impactBackFoot: [0.28, 0, 0.34],
-        impactTorso: [-0.08, -0.22, -0.46],
-        finishTorso: [-0.04, -0.38, -0.38],
-        downSlotBatPos: [-0.26, 0.98, POPPING_CREASE_Z - 0.04],
-        impactBatPos: [-0.14, 0.96, POPPING_CREASE_Z - 0.16],
-        extArcBatPos: [-0.18, 0.98, POPPING_CREASE_Z - 0.08],
-        finishBatPos: [-0.22, 1.0, POPPING_CREASE_Z - 0.02],
-        downSlotBatRot: [0.04, -0.34, -0.14],
-        impactBatRot: [-0.42, -0.58, -0.28],
-        extArcBatRot: [-0.34, -0.52, -0.22],
-        finishBatRot: [-0.28, -0.48, -0.18],
+        impactFrontHip: [0.26, -0.08, 0.34],
+        impactFrontKnee: [0, 0, -0.58],
+        impactFrontFoot: [-0.26, 0, 0.24],
+        impactBackHip: [-0.24, 0.04, 0.28],
+        impactBackKnee: [0, 0, -0.5],
+        impactBackFoot: [0.26, 0, 0.22],
+        impactTorso: [-0.06, -0.22, -0.3],
+        finishTorso: [-0.04, -0.38, -0.24],
+        downSlotBatPos: [-0.08, 1.06, POPPING_CREASE_Z - 0.04],
+        impactBatPos: [0.04, 1.06, POPPING_CREASE_Z - 0.16],
+        extArcBatPos: [0.0, 1.08, POPPING_CREASE_Z - 0.08],
+        finishBatPos: [-0.04, 1.08, POPPING_CREASE_Z - 0.02],
+        downSlotBatRot: [0.16, -0.34, -0.1],
+        impactBatRot: [-0.26, -0.58, -0.22],
+        extArcBatRot: [-0.22, -0.52, -0.18],
+        finishBatRot: [-0.18, -0.48, -0.14],
         headYawExtra: 0.54,
         helicopterTwirl: false,
       };
@@ -828,25 +880,25 @@ export function computeExactShotSwingSpec(exactShotId = 'straight_drive', { dire
         isBackFoot: false,
         strideZ: -0.28,
         strideX: 0.02 + sRad * 0.08,
-        pelvisDipTarget: -0.098 - loftBoost * 0.016,
+        pelvisDipTarget: -0.072 - loftBoost * 0.016,
         pelvisYawImpact: 0.24 - sRad * 0.22,
         pelvisYawFinish: 0.34 - sRad * 0.26,
-        impactFrontHip: [0.36, -sRad * 0.14, 0.58],
-        impactFrontKnee: [0, 0, -0.94],
-        impactFrontFoot: [-0.36, 0, 0.36],
-        impactBackHip: [-0.32, 0.14, 0.3],
-        impactBackKnee: [0, 0, -0.5],
-        impactBackFoot: [0.44, 0, 0.2],
-        impactTorso: [-0.14 + loftBoost * 0.08, 0.36 - sRad * 0.35, -0.48],
-        finishTorso: [-0.04 + loftBoost * 0.1, 0.46 - sRad * 0.42, -0.24 + loftBoost * 0.08],
-        downSlotBatPos: [-0.3 + sRad * 0.08, 0.94, POPPING_CREASE_Z - 0.02],
-        impactBatPos: [-0.18 + sRad * 0.18, 0.93 - loftBoost * 0.04, POPPING_CREASE_Z - 0.28],
-        extArcBatPos: [-0.16 + sRad * 0.24, 1.14 + loftBoost * 0.1, POPPING_CREASE_Z - 0.32],
-        finishBatPos: [-0.2 + sRad * 0.24, 1.3 + loftBoost * 0.12, POPPING_CREASE_Z - 0.1],
-        downSlotBatRot: [-0.14, -sRad * 0.28, -0.04 - sRad * 0.12],
-        impactBatRot: [-0.88 - loftBoost * 0.22, -0.04 - sRad * 0.55, -0.04 - sRad * 0.28],
-        extArcBatRot: [-1.22 - loftBoost * 0.26, -0.06 - sRad * 0.62, -0.05 - sRad * 0.32],
-        finishBatRot: [-1.36 - loftBoost * 0.26, -0.08 - sRad * 0.68, -0.06 - sRad * 0.34],
+        impactFrontHip: [0.34, -sRad * 0.14, 0.44],
+        impactFrontKnee: [0, 0, -0.72],
+        impactFrontFoot: [-0.34, 0, 0.28],
+        impactBackHip: [-0.3, 0.14, 0.22],
+        impactBackKnee: [0, 0, -0.38],
+        impactBackFoot: [0.42, 0, 0.16],
+        impactTorso: [-0.1 + loftBoost * 0.06, 0.36 - sRad * 0.35, -0.32],
+        finishTorso: [-0.02 + loftBoost * 0.08, 0.46 - sRad * 0.42, -0.14 + loftBoost * 0.06],
+        downSlotBatPos: [-0.12 + sRad * 0.08, 1.04, POPPING_CREASE_Z - 0.02],
+        impactBatPos: [-0.02 + sRad * 0.16, 1.06 - loftBoost * 0.04, POPPING_CREASE_Z - 0.28],
+        extArcBatPos: [-0.04 + sRad * 0.2, 1.24 + loftBoost * 0.08, POPPING_CREASE_Z - 0.3],
+        finishBatPos: [-0.12 + sRad * 0.2, 1.4 + loftBoost * 0.08, POPPING_CREASE_Z - 0.14],
+        downSlotBatRot: [0.22, -sRad * 0.28, 0.02 - sRad * 0.1],
+        impactBatRot: [-0.22 - loftBoost * 0.22, -0.04 - sRad * 0.55, -0.04 - sRad * 0.22],
+        extArcBatRot: [-1.14 - loftBoost * 0.22, 0.04 - sRad * 0.58, -0.14 - sRad * 0.26],
+        finishBatRot: [-2.02 - loftBoost * 0.2, 0.14 - sRad * 0.58, -0.26 - sRad * 0.28],
         headYawExtra: 0,
         helicopterTwirl: false,
       };
@@ -896,35 +948,35 @@ export function computeBatterSwingPose(
   const batDownEase = isDownswing ? 1 - Math.pow(1 - downT, 3) : 1;
   const batFollowEase = isDownswing ? 0 : 1 - Math.pow(1 - followT, 2);
 
-  // Footwork & articulated multi-joint leg angles (side-on: Z-axis knee flexion, X-axis wide stance/stride!)
+  // Footwork & articulated multi-joint leg angles transitioning smoothly from Sachin/Kohli poised trigger!
   const strideZ = spec.strideZ;
   const strideX = spec.strideX;
 
-  const guardFrontHip = [0.26, 0.04, 0.54];
-  const guardFrontKnee = [0, 0, -0.98];
-  const guardFrontFoot = [-0.26, 0, 0.44];
-  const guardBackHip = [-0.26, -0.04, 0.5];
-  const guardBackKnee = [0, 0, -0.94];
-  const guardBackFoot = [0.26, 0, 0.44];
+  const guardFrontHip = [0.18, 0.04, 0.2];
+  const guardFrontKnee = [0, 0, -0.34];
+  const guardFrontFoot = [-0.18, 0, 0.14];
+  const guardBackHip = [-0.18, -0.04, 0.18];
+  const guardBackKnee = [0, 0, -0.32];
+  const guardBackFoot = [0.18, 0, 0.14];
 
   // Legacy-compatible leg position/rotation summaries alongside true hierarchical joint angles
   const frontLegImpactPos = isBackFoot
-    ? [0.07, 0.02, -0.25]
-    : [0.08 + sRad * 0.05, 0, -0.44];
+    ? [0.06, 0.02, -0.22]
+    : [0.07 + sRad * 0.05, 0, -0.42];
   const frontLegImpactRot = isBackFoot
-    ? [0.14, 0.36, 0.32]
-    : [0.36, -sRad * 0.18, 0.58];
+    ? [0.14, 0.36, 0.24]
+    : [0.34, -sRad * 0.18, 0.44];
   const backLegImpactPos = isBackFoot
-    ? [-0.06, -0.02, 0.32]
-    : [-0.06, 0, 0.3];
+    ? [-0.05, -0.02, 0.28]
+    : [-0.05, 0, 0.26];
   const backLegImpactRot = isBackFoot
-    ? [-0.24, -0.28, 0.56]
-    : [-0.32, 0.14, 0.3];
+    ? [-0.22, -0.28, 0.42]
+    : [-0.3, 0.14, 0.22];
 
-  const frontLegPos = lerp3([0.05, 0, -0.29], frontLegImpactPos, legBlend);
-  const frontLegRot = lerp3([0.24, 0.06, 0.48], frontLegImpactRot, legBlend);
-  const backLegPos = lerp3([-0.03, 0, 0.29], backLegImpactPos, legBlend);
-  const backLegRot = lerp3([-0.24, -0.04, 0.44], backLegImpactRot, legBlend);
+  const frontLegPos = lerp3([0.04, 0, -0.23], frontLegImpactPos, legBlend);
+  const frontLegRot = lerp3([0.18, 0.04, 0.2], frontLegImpactRot, legBlend);
+  const backLegPos = lerp3([-0.03, 0, 0.23], backLegImpactPos, legBlend);
+  const backLegRot = lerp3([-0.18, -0.04, 0.18], backLegImpactRot, legBlend);
 
   const frontHipRot = lerp3(guardFrontHip, spec.impactFrontHip, legBlend);
   const frontKneeRot = lerp3(guardFrontKnee, spec.impactFrontKnee, legBlend);
@@ -933,14 +985,14 @@ export function computeBatterSwingPose(
   const backKneeRot = lerp3(guardBackKnee, spec.impactBackKnee, legBlend);
   const backFootRot = lerp3(guardBackFoot, spec.impactBackFoot, legBlend);
 
-  const followRise = !isDownswing && spec.exactShotId !== 'slog_sweep' ? batFollowEase * 0.024 : 0;
-  const pelvisDipY = THREE.MathUtils.lerp(-0.084, spec.pelvisDipTarget, legBlend) + followRise;
+  const followRise = !isDownswing && spec.exactShotId !== 'slog_sweep' ? batFollowEase * 0.026 : 0;
+  const pelvisDipY = THREE.MathUtils.lerp(-0.02, spec.pelvisDipTarget, legBlend) + followRise;
   const pelvisRot = [
     0,
     isDownswing
-      ? THREE.MathUtils.lerp(-0.08, spec.pelvisYawImpact, hipWhip)
+      ? THREE.MathUtils.lerp(-0.06, spec.pelvisYawImpact, hipWhip)
       : THREE.MathUtils.lerp(spec.pelvisYawImpact, spec.pelvisYawFinish, batFollowEase),
-    THREE.MathUtils.lerp(-0.06, -0.04, batFollowEase),
+    THREE.MathUtils.lerp(-0.03, -0.02, batFollowEase),
   ];
 
   const impactBodyX = BASE_BATTER_X + creaseX + 0.08 + strideX;
@@ -950,9 +1002,9 @@ export function computeBatterSwingPose(
     THREE.MathUtils.lerp(POPPING_CREASE_Z + 0.04, POPPING_CREASE_Z + 0.04 + strideZ, legBlend),
   ];
 
-  const startTorso = [-0.04, -0.14, -0.48];
-  const startBatPos = [-0.36 + creaseX, 1.22, POPPING_CREASE_Z + 0.16];
-  const startBatRot = [0.74, -0.26, 0.22];
+  const startTorso = [-0.03, -0.14, -0.24];
+  const startBatPos = [BASE_BATTER_X + 0.16 + creaseX, 1.16, POPPING_CREASE_Z + 0.14];
+  const startBatRot = [1.08, -0.26, 0.3];
 
   let downSlotBatPos = [spec.downSlotBatPos[0] + creaseX, spec.downSlotBatPos[1], spec.downSlotBatPos[2]];
   let impactBatPos = [spec.impactBatPos[0] + creaseX, spec.impactBatPos[1], spec.impactBatPos[2]];
@@ -961,16 +1013,18 @@ export function computeBatterSwingPose(
 
   // Dynamic physical bat-to-ball reach IK aiming toward contactPoint (clamped to human arm+bat reach around batterGroup.x!)
   if (contactPoint && Number.isFinite(Number(contactPoint.x))) {
-    const sweetOffset = new THREE.Vector3(0, -0.68, 0).applyEuler(new THREE.Euler(...spec.impactBatRot));
+    const sweetOffset = new THREE.Vector3(0, -0.68, 0).applyEuler(
+      new THREE.Euler(-spec.impactBatRot[0], spec.impactBatRot[1], spec.impactBatRot[2])
+    );
     const targetHandX = Number(contactPoint.x) - sweetOffset.x;
     const targetHandY = (Number.isFinite(Number(contactPoint.y)) ? Number(contactPoint.y) : 0.72) - sweetOffset.y;
     const targetHandZ = (Number.isFinite(Number(contactPoint.z)) ? Number(contactPoint.z) : POPPING_CREASE_Z - 0.18) - sweetOffset.z;
 
     const isOutOfReach = contactQuality === 'out_of_reach';
-    const minHandX = impactBodyX + (isOutOfReach ? 0.14 : 0.08);
-    const maxHandX = impactBodyX + (isOutOfReach ? 0.54 : 0.66);
+    const minHandX = impactBodyX + (isOutOfReach ? 0.12 : 0.06);
+    const maxHandX = impactBodyX + (isOutOfReach ? 0.5 : 0.64);
     const clampedX = Math.max(minHandX, Math.min(maxHandX, targetHandX));
-    const clampedY = Math.max(0.68, Math.min(1.48, targetHandY));
+    const clampedY = Math.max(0.76, Math.min(1.48, targetHandY));
     const clampedZ = Math.max(POPPING_CREASE_Z - 0.56, Math.min(POPPING_CREASE_Z + 0.3, targetHandZ));
 
     const reachBlend = isOutOfReach ? 0.58 : contactQuality === 'edged' ? 0.78 : 0.86;
@@ -1384,8 +1438,8 @@ export function computeBatterHeadLookRotation(
   if (!target || !Number.isFinite(Number(target.x)) || !Number.isFinite(Number(target.z))) {
     return [-parentPitch * 0.55, -parentYaw * 0.72, -parentRoll * 0.5];
   }
-  const hx = Number(headWorldPos?.x) || -0.66;
-  const hy = Number(headWorldPos?.y) || 1.56;
+  const hx = Number(headWorldPos?.x) || BASE_BATTER_X;
+  const hy = Number(headWorldPos?.y) || 1.62;
   const hz = Number(headWorldPos?.z) || POPPING_CREASE_Z;
   const dx = Number(target.x) - hx;
   const dy = (Number(target.y) || 1.0) - hy;
@@ -1435,7 +1489,28 @@ export function computeBatterReflexPose(
     );
     return {
       ...swingFinish,
-      pelvisY: 0.86 + swingFinish.pelvisDipY,
+      pelvisY: 0.875 + swingFinish.pelvisDipY,
+    };
+  }
+
+  if (reflexPose === 'bat_raise') {
+    // Milestone 50/100 celebration: stand tall & proud, raising willow high toward the pavilion!
+    const sway = Math.sin(elapsedTime * 2.8) * 0.04;
+    const hoist = Math.sin(elapsedTime * 4.5) * 0.03;
+    return {
+      groupPos: [BASE_BATTER_X + creaseX, 0, POPPING_CREASE_Z + 0.04],
+      pelvisY: 0.9,
+      pelvisRot: [0, 0.18 + sway * 0.5, 0],
+      torsoRot: [-0.04, 0.22 + sway, -0.05],
+      headRot: [-0.14, -0.18 - sway * 0.5, 0.04],
+      batPos: [BASE_BATTER_X + creaseX + 0.22, 1.48 + hoist, POPPING_CREASE_Z - 0.04],
+      batRot: [2.92, -0.22, 0.16 + sway * 0.6],
+      frontHipRot: [0.12, 0.04, 0.08],
+      frontKneeRot: [0, 0, -0.14],
+      frontFootRot: [-0.12, 0, 0.06],
+      backHipRot: [-0.12, -0.04, 0.08],
+      backKneeRot: [0, 0, -0.14],
+      backFootRot: [0.12, 0, 0.06],
     };
   }
 
@@ -1444,7 +1519,7 @@ export function computeBatterReflexPose(
   const wt = Math.max(-1, Math.min(1, Number(weightTransfer) || 0));
   const strideM = Math.max(-0.3, Math.min(0.72, Number(footworkStrideM) || 0));
   const loftLift = loft ? 0.05 : 0;
-  const breath = Math.sin(elapsedTime * 3.0) * 0.014;
+  const breath = Math.sin(elapsedTime * 3.0) * 0.012;
 
   // Lateral crease shuffle footwork cadence (subtle knee dip + side-step weight shift driven by shuffleTimerSec/lastMoveDir)
   const shuffleNorm = Math.max(0, Math.min(1, (Number(shuffleTimerSec) || 0) / 0.22));
@@ -1464,12 +1539,12 @@ export function computeBatterReflexPose(
   if (reflexPose === 'bouncer_duck') {
     // Deep athletic duck & sway inside line with bat tucked safely down out of harms way
     return {
-      groupPos: [-0.74 + creaseX, 0, POPPING_CREASE_Z + 0.14],
+      groupPos: [BASE_BATTER_X - 0.08 + creaseX, 0, POPPING_CREASE_Z + 0.14],
       pelvisY: 0.58,
       pelvisRot: [0, 0.06, -0.14],
       torsoRot: [0.16, 0.12, -0.74],
       headRot: [-0.22, -0.18, 0.52],
-      batPos: [-0.52 + creaseX, 0.78, POPPING_CREASE_Z + 0.14],
+      batPos: [BASE_BATTER_X + 0.14 + creaseX, 0.78, POPPING_CREASE_Z + 0.14],
       batRot: [0.42, -0.24, 0.54],
       frontHipRot: [0.28, 0.08, 1.02],
       frontKneeRot: [0, 0, -1.76],
@@ -1483,122 +1558,123 @@ export function computeBatterReflexPose(
   if (reflexPose === 'yorker_dig') {
     // Deep toe-crusher crouch & sharp vertical bat jam directly at base of popping crease
     return {
-      groupPos: [-0.62 + creaseX, 0, POPPING_CREASE_Z - 0.12],
-      pelvisY: 0.71,
-      pelvisRot: [0, 0.12, -0.08],
-      torsoRot: [-0.14, 0.14 - aimRad * 0.12, -0.62],
-      headRot: [0.12, -0.14, 0.52],
-      batPos: [-0.3 + creaseX + aimRad * 0.06, 0.9, POPPING_CREASE_Z - 0.14],
+      groupPos: [BASE_BATTER_X + 0.04 + creaseX, 0, POPPING_CREASE_Z - 0.12],
+      pelvisY: 0.72,
+      pelvisRot: [0, 0.12, -0.06],
+      torsoRot: [-0.12, 0.14 - aimRad * 0.12, -0.46],
+      headRot: [0.12, -0.14, 0.42],
+      batPos: [BASE_BATTER_X + 0.3 + creaseX + aimRad * 0.06, 0.98, POPPING_CREASE_Z - 0.14],
       batRot: [-0.12, -0.18 - aimRad * 0.16, 0.04],
-      frontHipRot: [0.32, 0.04, 0.7],
-      frontKneeRot: [0, 0, -1.24],
-      frontFootRot: [-0.32, 0, 0.54],
-      backHipRot: [-0.28, -0.04, 0.62],
-      backKneeRot: [0, 0, -1.14],
-      backFootRot: [0.28, 0, 0.52],
+      frontHipRot: [0.3, 0.04, 0.56],
+      frontKneeRot: [0, 0, -1.04],
+      frontFootRot: [-0.3, 0, 0.48],
+      backHipRot: [-0.26, -0.04, 0.5],
+      backKneeRot: [0, 0, -0.94],
+      backFootRot: [0.26, 0, 0.44],
     };
   }
 
   if (reflexPose === 'back_foot_set') {
     // Crisp back-and-across weight rock onto back leg, hands coiled high for pull/cut
     const backShift = Math.max(0.12, -strideM * 0.5 + 0.14);
-    const torsoCrouch = -0.44 + shuffleLeanZ;
+    const torsoCrouch = -0.26 + shuffleLeanZ;
     return {
-      groupPos: [-0.68 + creaseX, 0, POPPING_CREASE_Z + backShift],
-      pelvisY: 0.78 - shuffleDip,
-      pelvisRot: [0, -0.12, -0.05],
-      torsoRot: [0.08, -0.22 - aimRad * 0.16, torsoCrouch],
-      headRot: [-0.08, 0.24, -(torsoCrouch - 0.05) * 0.9],
-      batPos: [-0.38 + creaseX + aimRad * 0.05, 1.28 + loftLift - shuffleDip, POPPING_CREASE_Z + backShift + 0.12],
-      batRot: [0.84 + (loft ? 0.12 : 0), -0.34 - aimRad * 0.18, 0.26],
-      frontHipRot: [0.2 + shuffleHipSplay, 0.14, 0.4 + shuffleKneeBend * 0.5],
-      frontKneeRot: [0, 0, -0.74 - shuffleKneeBend],
-      frontFootRot: [-0.2, 0, 0.34 + shuffleKneeBend * 0.5],
-      backHipRot: [-0.28 - shuffleHipSplay, -0.16, 0.6 + shuffleKneeBend * 0.5],
-      backKneeRot: [0, 0, -1.04 - shuffleKneeBend],
-      backFootRot: [0.28, 0, 0.44 + shuffleKneeBend * 0.5],
+      groupPos: [BASE_BATTER_X - 0.02 + creaseX, 0, POPPING_CREASE_Z + backShift],
+      pelvisY: 0.84 - shuffleDip,
+      pelvisRot: [0, -0.12, -0.03],
+      torsoRot: [0.06, -0.22 - aimRad * 0.16, torsoCrouch],
+      headRot: [-0.08, 0.24, -(torsoCrouch - 0.03) * 0.9],
+      batPos: [BASE_BATTER_X + 0.16 + creaseX + aimRad * 0.05, 1.24 + loftLift - shuffleDip, POPPING_CREASE_Z + backShift + 0.12],
+      batRot: [1.04 + (loft ? 0.12 : 0), -0.32 - aimRad * 0.18, 0.28],
+      frontHipRot: [0.16 + shuffleHipSplay, 0.12, 0.26 + shuffleKneeBend * 0.5],
+      frontKneeRot: [0, 0, -0.46 - shuffleKneeBend],
+      frontFootRot: [-0.16, 0, 0.2 + shuffleKneeBend * 0.5],
+      backHipRot: [-0.24 - shuffleHipSplay, -0.14, 0.38 + shuffleKneeBend * 0.5],
+      backKneeRot: [0, 0, -0.66 - shuffleKneeBend],
+      backFootRot: [0.24, 0, 0.28 + shuffleKneeBend * 0.5],
     };
   }
 
   if (reflexPose === 'forward_press') {
     // Athletic front-foot stride into pitch, front shoulder dips, head moves smoothly over front knee
     const fwd = Math.max(0.12, Math.max(strideM, wt * 0.35) * 0.45);
-    const torsoCrouch = -0.5 + shuffleLeanZ;
+    const torsoCrouch = -0.3 + shuffleLeanZ;
     return {
-      groupPos: [-0.62 + creaseX + aimRad * 0.05, 0, POPPING_CREASE_Z - fwd],
-      pelvisY: 0.76 - shuffleDip,
-      pelvisRot: [0, 0.1 - aimRad * 0.08, -0.06],
-      torsoRot: [-0.14, 0.06 - aimRad * 0.15, torsoCrouch],
-      headRot: [0.1, -0.08, -(torsoCrouch - 0.06) * 0.88],
-      batPos: [-0.34 + creaseX + aimRad * 0.07, 1.18 + loftLift - shuffleDip, POPPING_CREASE_Z - fwd + 0.1],
-      batRot: [0.64 + (loft ? 0.12 : 0), -0.28 - aimRad * 0.18, 0.18 - aimRad * 0.08],
-      frontHipRot: [0.34 + shuffleHipSplay, -aimRad * 0.08, 0.58 + shuffleKneeBend * 0.5],
-      frontKneeRot: [0, 0, -1.0 - shuffleKneeBend],
-      frontFootRot: [-0.34, 0, 0.42 + shuffleKneeBend * 0.5],
-      backHipRot: [-0.3 - shuffleHipSplay, 0.06, 0.38 + shuffleKneeBend * 0.5],
-      backKneeRot: [0, 0, -0.7 - shuffleKneeBend],
-      backFootRot: [0.34, 0, 0.32 + shuffleKneeBend * 0.5],
+      groupPos: [BASE_BATTER_X + 0.04 + creaseX + aimRad * 0.05, 0, POPPING_CREASE_Z - fwd],
+      pelvisY: 0.82 - shuffleDip,
+      pelvisRot: [0, 0.1 - aimRad * 0.08, -0.04],
+      torsoRot: [-0.1, 0.06 - aimRad * 0.15, torsoCrouch],
+      headRot: [0.08, -0.08, -(torsoCrouch - 0.04) * 0.88],
+      batPos: [BASE_BATTER_X + 0.18 + creaseX + aimRad * 0.07, 1.14 + loftLift - shuffleDip, POPPING_CREASE_Z - fwd + 0.12],
+      batRot: [0.96 + (loft ? 0.1 : 0), -0.26 - aimRad * 0.18, 0.24 - aimRad * 0.08],
+      frontHipRot: [0.28 + shuffleHipSplay, -aimRad * 0.08, 0.36 + shuffleKneeBend * 0.5],
+      frontKneeRot: [0, 0, -0.62 - shuffleKneeBend],
+      frontFootRot: [-0.28, 0, 0.26 + shuffleKneeBend * 0.5],
+      backHipRot: [-0.26 - shuffleHipSplay, 0.06, 0.22 + shuffleKneeBend * 0.5],
+      backKneeRot: [0, 0, -0.42 - shuffleKneeBend],
+      backFootRot: [0.28, 0, 0.2 + shuffleKneeBend * 0.5],
     };
   }
 
   if (reflexPose === 'beaten_flinch') {
     // Beaten outside edge: torso & helmet twist to watch ball zip into wicketkeeper's gloves
     return {
-      groupPos: [-0.64 + creaseX, 0, POPPING_CREASE_Z - 0.04],
-      pelvisY: 0.78,
-      pelvisRot: [0, -0.18, -0.04],
-      torsoRot: [-0.06, -0.34, -0.44],
-      headRot: [0.06, 0.56, 0.42],
-      batPos: [-0.22 + creaseX, 0.94, POPPING_CREASE_Z - 0.12],
-      batRot: [-0.34, -0.56, -0.16],
-      frontHipRot: [0.3, -0.08, 0.52],
-      frontKneeRot: [0, 0, -0.9],
-      frontFootRot: [-0.3, 0, 0.38],
-      backHipRot: [-0.26, 0.04, 0.44],
-      backKneeRot: [0, 0, -0.8],
-      backFootRot: [0.26, 0, 0.36],
+      groupPos: [BASE_BATTER_X + 0.02 + creaseX, 0, POPPING_CREASE_Z - 0.04],
+      pelvisY: 0.84,
+      pelvisRot: [0, -0.18, -0.03],
+      torsoRot: [-0.06, -0.34, -0.28],
+      headRot: [0.06, 0.56, 0.28],
+      batPos: [BASE_BATTER_X + 0.34 + creaseX, 1.02, POPPING_CREASE_Z - 0.1],
+      batRot: [-0.24, -0.54, -0.12],
+      frontHipRot: [0.24, -0.08, 0.3],
+      frontKneeRot: [0, 0, -0.52],
+      frontFootRot: [-0.24, 0, 0.22],
+      backHipRot: [-0.22, 0.04, 0.26],
+      backKneeRot: [0, 0, -0.46],
+      backFootRot: [0.22, 0, 0.2],
     };
   }
 
   if (reflexPose === 'edge_check') {
     // Compact defensive soft-hand check recoil
     return {
-      groupPos: [-0.65 + creaseX, 0, POPPING_CREASE_Z + 0.02],
-      pelvisY: 0.79,
-      pelvisRot: [0, 0.06, -0.05],
-      torsoRot: [-0.1, 0.08, -0.48],
-      headRot: [0.08, -0.08, 0.45],
-      batPos: [-0.32 + creaseX, 0.98, POPPING_CREASE_Z - 0.04],
-      batRot: [0.06, -0.22, 0.14],
-      frontHipRot: [0.28, 0.04, 0.5],
-      frontKneeRot: [0, 0, -0.9],
-      frontFootRot: [-0.28, 0, 0.4],
-      backHipRot: [-0.26, -0.04, 0.46],
-      backKneeRot: [0, 0, -0.84],
-      backFootRot: [0.26, 0, 0.38],
+      groupPos: [BASE_BATTER_X + 0.01 + creaseX, 0, POPPING_CREASE_Z + 0.02],
+      pelvisY: 0.85,
+      pelvisRot: [0, 0.06, -0.03],
+      torsoRot: [-0.08, 0.08, -0.28],
+      headRot: [0.08, -0.08, 0.28],
+      batPos: [BASE_BATTER_X + 0.24 + creaseX, 1.04, POPPING_CREASE_Z - 0.04],
+      batRot: [0.16, -0.22, 0.14],
+      frontHipRot: [0.22, 0.04, 0.28],
+      frontKneeRot: [0, 0, -0.48],
+      frontFootRot: [-0.22, 0, 0.2],
+      backHipRot: [-0.2, -0.04, 0.24],
+      backKneeRot: [0, 0, -0.44],
+      backFootRot: [0.2, 0, 0.2],
     };
   }
 
-  // 'guard' & 'trigger': Authentic athletic side-on batting crouch (~0.58m wide stance straddling crease,
-  // knees bent forward toward +X around Z, torso hinged ~26° over the ball, head level over front shoulder!)
-  const pressZ = POPPING_CREASE_Z + 0.04 + trigger * 0.04 - strideM * 0.32;
+  // 'guard' & 'trigger': Iconic Sachin Tendulkar / Virat Kohli textbook middle-leg guard!
+  // Tall poised balance (pelvisY ~0.875), feet ~0.46m shoulder-width apart, knees only slightly flexed (~15-18 deg),
+  // athletic torso tilt (~11-13 deg, -0.20 rad), hands at back hip crease with classic angled bat backlift!
+  const pressZ = POPPING_CREASE_Z + 0.04 + trigger * 0.02 - strideM * 0.32;
   const pressX = BASE_BATTER_X + creaseX + trigger * 0.02;
-  const pelvisYaw = THREE.MathUtils.lerp(0.06, -0.08, trigger);
-  const pelvisTiltZ = THREE.MathUtils.lerp(-0.04, -0.06, trigger);
-  const torsoLeanX = THREE.MathUtils.lerp(-0.03, -0.04, trigger);
+  const pelvisYaw = THREE.MathUtils.lerp(0.05, -0.06, trigger);
+  const pelvisTiltZ = THREE.MathUtils.lerp(-0.02, -0.03, trigger);
+  const torsoLeanX = THREE.MathUtils.lerp(0.03, -0.02, trigger);
   const torsoYaw = THREE.MathUtils.lerp(0.04, -0.14, trigger) - aimRad * 0.14;
-  const torsoCrouchZ = THREE.MathUtils.lerp(-0.45 - breath * 0.4, -0.48, trigger) + shuffleLeanZ;
+  const torsoCrouchZ = THREE.MathUtils.lerp(-0.2 - breath * 0.22, -0.24, trigger) + shuffleLeanZ;
 
-  const frontHipRx = THREE.MathUtils.lerp(0.24, 0.26, trigger) + shuffleHipSplay;
-  const frontHipRz = THREE.MathUtils.lerp(0.48, 0.54, trigger) + shuffleKneeBend * 0.5;
-  const frontKneeRz = THREE.MathUtils.lerp(-0.88, -0.98, trigger) - shuffleKneeBend;
-  const backHipRx = THREE.MathUtils.lerp(-0.24, -0.26, trigger) - shuffleHipSplay;
-  const backHipRz = THREE.MathUtils.lerp(0.44, 0.5, trigger) + shuffleKneeBend * 0.5;
-  const backKneeRz = THREE.MathUtils.lerp(-0.84, -0.94, trigger) - shuffleKneeBend;
+  const frontHipRx = THREE.MathUtils.lerp(0.16, 0.18, trigger) + shuffleHipSplay;
+  const frontHipRz = THREE.MathUtils.lerp(0.16, 0.2, trigger) + shuffleKneeBend * 0.5;
+  const frontKneeRz = THREE.MathUtils.lerp(-0.28, -0.34, trigger) - shuffleKneeBend;
+  const backHipRx = THREE.MathUtils.lerp(-0.16, -0.18, trigger) - shuffleHipSplay;
+  const backHipRz = THREE.MathUtils.lerp(0.14, 0.18, trigger) + shuffleKneeBend * 0.5;
+  const backKneeRz = THREE.MathUtils.lerp(-0.26, -0.32, trigger) - shuffleKneeBend;
 
   return {
     groupPos: [pressX, 0, pressZ],
-    pelvisY: THREE.MathUtils.lerp(0.8 + breath * 0.25, 0.774, trigger) - shuffleDip,
+    pelvisY: THREE.MathUtils.lerp(0.875 + breath * 0.15, 0.855, trigger) - shuffleDip,
     pelvisRot: [0, pelvisYaw, pelvisTiltZ],
     torsoRot: [torsoLeanX, torsoYaw, torsoCrouchZ],
     headRot: [
@@ -1607,16 +1683,16 @@ export function computeBatterReflexPose(
       -(torsoCrouchZ + pelvisTiltZ) * 0.9,
     ],
     batPos: [
-      THREE.MathUtils.lerp(-0.3, -0.36, trigger) + creaseX + aimRad * 0.06,
-      THREE.MathUtils.lerp(1.05 + breath * 0.2 - tapPulse * 0.036, 1.22 + loftLift, trigger) - shuffleDip,
-      THREE.MathUtils.lerp(POPPING_CREASE_Z + 0.08, POPPING_CREASE_Z + 0.16, trigger),
+      pressX + THREE.MathUtils.lerp(0.14, 0.16, trigger) + aimRad * 0.05,
+      THREE.MathUtils.lerp(0.96 + breath * 0.15 - tapPulse * 0.045, 1.18 + loftLift, trigger) - shuffleDip,
+      THREE.MathUtils.lerp(POPPING_CREASE_Z + 0.06, POPPING_CREASE_Z + 0.14, trigger),
     ],
     batRot: [
-      THREE.MathUtils.lerp(0.16 + breath - tapPulse * 0.08, 0.74 + (loft ? 0.12 : 0), trigger),
-      THREE.MathUtils.lerp(-0.18, -0.26, trigger) - aimRad * 0.18,
-      THREE.MathUtils.lerp(0.12, 0.22, trigger) - aimRad * 0.1,
+      THREE.MathUtils.lerp(0.76 + breath - tapPulse * 0.08, 1.08 + (loft ? 0.1 : 0), trigger),
+      THREE.MathUtils.lerp(-0.22, -0.26, trigger) - aimRad * 0.18,
+      THREE.MathUtils.lerp(0.2, 0.3, trigger) - aimRad * 0.1,
     ],
-    frontHipRot: [frontHipRx, 0.06, frontHipRz],
+    frontHipRot: [frontHipRx, 0.04, frontHipRz],
     frontKneeRot: [0, 0, frontKneeRz],
     frontFootRot: [-frontHipRx, 0, -(frontHipRz + frontKneeRz)],
     backHipRot: [backHipRx, -0.04, backHipRz],
@@ -1871,11 +1947,18 @@ export class WorldCricketLeague3DScene {
     this._lastSwingKey = '';
     this._lastBowledKey = '';
     this._lastFireworksKey = '';
+    this._lastDramaFireworksId = 0;
+    this._lastCrowdWaveId = 0;
+    this._lastCrowdWaveKey = '';
     this._lastFlashKey = '';
     this._lastJumboKey = '';
     this._lastKeeperTakeKey = '';
     this._followDollySign = 1;
     this._flightTrailPoints = [];
+    this._crowdExcitement = 0.12;
+    this._crowdWaveTimer = 0;
+    this._crowdWaveDuration = 2.6;
+    this._crowdDummy = new THREE.Object3D();
     this._prevEngineSwinging = false;
     this._prevSwingProgress = 0;
     this._inContactShowcase = false;
@@ -1904,6 +1987,10 @@ export class WorldCricketLeague3DScene {
       visualProgress: 0,
     };
     this.impactPunchTimer = 0;
+    this.impactZoomTimer = 0;
+    this.cameraShakeTimer = 0;
+    this.cameraShakeDuration = 0.22;
+    this.cameraShakeIntensity = 0;
     this.wicketFlashTimer = 0;
     this.ballInPlayTime = 0;
     this.stadiumFlash = {
@@ -2303,6 +2390,102 @@ export class WorldCricketLeague3DScene {
 
     // 4 Towering lattice steel stadium floodlight pylons OUTSIDE the stadium rim (radius ~99m > 96m canopy)
     this._buildFloodlightTowers();
+
+    // Living animated stadium crowd stands (12 radial sectors, 144 cheering spectator clusters for bounce + Mexican Wave!)
+    this._buildAnimatedCrowd();
+  }
+
+  _buildAnimatedCrowd() {
+    this.crowdGroup = new THREE.Group();
+    const sectorCount = 12;
+    const spectatorsPerSector = 30; // 18 lower bowl + 12 upper bowl = 360 crisp individual spectators!
+    const totalInstances = sectorCount * spectatorsPerSector;
+
+    // Individual human spectator torso/head silhouette (~0.44m wide x ~0.78m tall) matching painted seat scale
+    const fanGeo = new THREE.CapsuleGeometry(0.21, 0.36, 4, 8);
+    this.crowdInstancedMat = new THREE.MeshStandardMaterial({
+      color: this.isDark ? 0x8c9bb0 : 0xf2f0ea,
+      roughness: 0.88,
+      metalness: 0.02,
+    });
+    this.crowdInstancedMesh = new THREE.InstancedMesh(fanGeo, this.crowdInstancedMat, totalInstances);
+    this.crowdSectors = [];
+    this._crowdBaseData = [];
+    const rand = createSeededNoise(772026);
+    const paletteHex = [
+      this.playerColors.primary,
+      this.playerColors.accent,
+      0xebe6dc,
+      0x2860a8,
+      0x227246,
+      0xcf9832,
+      0xb03c3c,
+      0x63768c,
+      0xdfd0b4,
+      0x263a54,
+    ];
+    const tmpColor = new THREE.Color();
+
+    let idx = 0;
+    for (let s = 0; s < sectorCount; s += 1) {
+      const sectorAngle = (s / sectorCount) * Math.PI * 2;
+      this.crowdSectors.push({ index: s, angle: sectorAngle, liftY: 0 });
+      for (let k = 0; k < spectatorsPerSector; k += 1) {
+        const tier = k < 18 ? 0 : 1;
+        const sub = tier === 0 ? k : k - 18;
+        const rowCount = tier === 0 ? 6 : 4;
+        const colsPerRow = tier === 0 ? 3 : 3;
+        const rowIdx = Math.floor(sub / colsPerRow);
+        const colIdx = sub % colsPerRow;
+        const rowFrac = (rowIdx + 0.5 + (rand() - 0.5) * 0.25) / rowCount;
+        const colFrac = (colIdx + 0.5 + (rand() - 0.5) * 0.45) / colsPerRow - 0.5;
+        const theta = sectorAngle + colFrac * ((Math.PI * 2) / sectorCount) * 0.92;
+
+        // Skip open-sky southern pavilion notch on upper tier (near theta = 0 / +Z)
+        const normTheta = ((theta % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        const inSouthernNotch = tier === 1 && (normTheta < 0.46 || normTheta > Math.PI * 2 - 0.46);
+
+        // Nestle spectators cleanly onto exact sloped lowerBowl (r: 72->83, y: 0->9.8) & upperBowl (r: 84->94, y: 10->19.8)
+        const radius = tier === 0 ? 72.0 + rowFrac * 10.6 - 0.28 : 84.0 + rowFrac * 9.6 - 0.28;
+        const baseY = inSouthernNotch ? -20 : tier === 0 ? 0.95 + rowFrac * 8.1 : 10.95 + rowFrac * 8.0;
+        const x = Math.sin(theta) * radius;
+        const z = Math.cos(theta) * radius;
+        const scaleX = inSouthernNotch ? 0.001 : 0.9 + rand() * 0.22;
+        const scaleY = inSouthernNotch ? 0.001 : 0.9 + rand() * 0.24;
+        const scaleZ = inSouthernNotch ? 0.001 : 0.85;
+        const phaseOffset = rand() * Math.PI * 2;
+
+        this._crowdBaseData.push({
+          sectorIndex: s,
+          sectorAngle,
+          x,
+          baseY,
+          z,
+          rotY: theta,
+          scaleX,
+          scaleY,
+          scaleZ,
+          phaseOffset,
+          hidden: inSouthernNotch,
+        });
+
+        this._crowdDummy.position.set(x, baseY, z);
+        this._crowdDummy.rotation.set(0, theta, 0);
+        this._crowdDummy.scale.set(scaleX, scaleY, scaleZ);
+        this._crowdDummy.updateMatrix();
+        this.crowdInstancedMesh.setMatrixAt(idx, this._crowdDummy.matrix);
+        tmpColor.setHex(paletteHex[(idx + Math.floor(rand() * 4)) % paletteHex.length]);
+        this.crowdInstancedMesh.setColorAt(idx, tmpColor);
+        idx += 1;
+      }
+    }
+    this.crowdInstancedMesh.instanceMatrix.needsUpdate = true;
+    if (this.crowdInstancedMesh.instanceColor) {
+      this.crowdInstancedMesh.instanceColor.needsUpdate = true;
+    }
+    this.crowdGroup.add(this.crowdInstancedMesh);
+    this.crowdMeshes = [this.crowdInstancedMesh];
+    this.scene.add(this.crowdGroup);
   }
 
   _buildFloodlightTowers() {
@@ -2582,17 +2765,17 @@ export class WorldCricketLeague3DScene {
       metalness: 0.62,
     });
 
-    // Grounded pro batter standing side-on in leg-side batting guard (x = -0.66, completely clear of all 3 stumps!)
+    // Grounded pro batter standing side-on in classic Sachin/Kohli middle-leg guard (x = BASE_BATTER_X = -0.46!)
     // Full hierarchical articulated human skeleton:
     // batterGroup -> batterPelvisGroup -> [batterSpinePivot -> batterTorsoPivot -> (batterNeck -> batterHead, shoulders),
     //                                      batterFrontHip -> thigh -> batterFrontKnee -> contoured pad -> batterFrontFoot,
     //                                      batterBackHip  -> thigh -> batterBackKnee  -> contoured pad -> batterBackFoot]
     this.batterGroup = new THREE.Group();
-    this.batterGroup.position.set(-0.66, 0, POPPING_CREASE_Z + 0.04);
+    this.batterGroup.position.set(BASE_BATTER_X, 0, POPPING_CREASE_Z + 0.04);
     this.scene.add(this.batterGroup);
 
     this.batterPelvisGroup = new THREE.Group();
-    this.batterPelvisGroup.position.set(0, 0.8, 0);
+    this.batterPelvisGroup.position.set(0, 0.875, 0);
     this.batterGroup.add(this.batterPelvisGroup);
 
     // Sculpted athletic hips & tailored waist belt bridging both thighs tightly into the torso (zero gap!)
@@ -2717,9 +2900,9 @@ export class WorldCricketLeague3DScene {
       return { hip, knee, foot };
     };
 
-    // Anatomical hip sockets tucked inside pelvis; wide ~0.58m athletic batting stance achieved via X-axis leg splay
-    const frontLegRig = buildArticulatedBatterLeg(0.025, -0.125, true);
-    const backLegRig = buildArticulatedBatterLeg(-0.025, 0.125, false);
+    // Anatomical hip sockets tucked inside pelvis (±0.11m Z -> ~0.46m shoulder-width Sachin/Kohli stance!)
+    const frontLegRig = buildArticulatedBatterLeg(0.02, -0.11, true);
+    const backLegRig = buildArticulatedBatterLeg(-0.02, 0.11, false);
     this.batterFrontHip = frontLegRig.hip;
     this.batterFrontKnee = frontLegRig.knee;
     this.batterFrontFoot = frontLegRig.foot;
@@ -2905,10 +3088,15 @@ export class WorldCricketLeague3DScene {
     const bicepSegGeo = new THREE.CylinderGeometry(0.048, 0.054, 0.5, 14);
     const elbowGeo = new THREE.SphereGeometry(0.05, 14, 12);
     const forearmGeo = new THREE.CylinderGeometry(0.039, 0.05, 1.08, 14);
-    const forearmGuardGeo = new THREE.CylinderGeometry(0.049, 0.053, 0.6, 14, 1, false, -Math.PI * 0.45, Math.PI * 1.1);
-    const forearmStrapGeo = new THREE.CylinderGeometry(0.053, 0.053, 0.065, 14);
+    const forearmGuardGeo = new THREE.CylinderGeometry(0.054, 0.058, 0.66, 14, 1, false, -Math.PI * 0.55, Math.PI * 1.35);
+    const forearmStrapGeo = new THREE.CylinderGeometry(0.057, 0.057, 0.068, 14);
     const sweatbandGeo = new THREE.CylinderGeometry(0.044, 0.044, 0.15, 14);
     const wristCapGeo = new THREE.SphereGeometry(0.042, 12, 10);
+    this.forearmGuardMat = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      roughness: 0.36,
+      metalness: 0.04,
+    });
 
     const buildOrganicUpperArm = () => {
       const grp = new THREE.Group();
@@ -2938,12 +3126,12 @@ export class WorldCricketLeague3DScene {
     this.batterFrontElbow = new THREE.Mesh(elbowGeo, this.batterSkinMat);
     this.scene.add(this.batterFrontElbow);
 
-    // Leading (left) forearm carries contoured white & team-accent protective forearm guard + wrist sweatband
+    // Leading (left) forearm carries crisp white padded cricket forearm guard + team-accent straps & wrist sweatband
     this.batterFrontForearm = new THREE.Group();
     const frontForearmCore = new THREE.Mesh(forearmGeo, this.batterSkinMat);
     frontForearmCore.castShadow = true;
     this.batterFrontForearm.add(frontForearmCore);
-    this.batterForearmGuard = new THREE.Mesh(forearmGuardGeo, this.padMat);
+    this.batterForearmGuard = new THREE.Mesh(forearmGuardGeo, this.forearmGuardMat);
     this.batterForearmGuard.position.set(0.008, -0.02, 0);
     this.batterForearmGuard.castShadow = true;
     this.batterFrontForearm.add(this.batterForearmGuard);
@@ -2978,9 +3166,9 @@ export class WorldCricketLeague3DScene {
     this.batterBackWrist = new THREE.Mesh(wristCapGeo, this.playerAccentMat);
     this.scene.add(this.batterBackWrist);
 
-    // Bat Root & Pivot (gripped cleanly together by chunky split-finger sausage-roll pro batting gloves!)
+    // Bat Root & Pivot (gripped cleanly together in V-grip near back hip/thigh crease!)
     this.batRoot = new THREE.Group();
-    this.batRoot.position.set(-0.3, 1.05, POPPING_CREASE_Z + 0.08);
+    this.batRoot.position.set(BASE_BATTER_X + 0.14, 0.94, POPPING_CREASE_Z + 0.08);
     this.scene.add(this.batRoot);
 
     this.batPivot = new THREE.Group();
@@ -3106,33 +3294,33 @@ export class WorldCricketLeague3DScene {
     toeMesh.position.set(0, -1.075, 0.008);
     this.batPivot.add(toeMesh);
 
-    // Subtle, feather-edged grounded contact shadow under batter's wide planted stance (zero harsh oval smudges!)
+    // Subtle, feather-edged grounded contact shadow under batter's poised planted stance (zero harsh smudges!)
     const softShadowTex = this._textures.contactShadow || null;
-    const batterShadowGeo = new THREE.PlaneGeometry(0.62, 0.96);
+    const batterShadowGeo = new THREE.PlaneGeometry(0.56, 0.86);
     this.batterShadowMat = new THREE.MeshBasicMaterial({
       color: softShadowTex ? 0xffffff : 0x060908,
       map: softShadowTex,
       transparent: true,
-      opacity: softShadowTex ? 0.34 : 0.16,
+      opacity: softShadowTex ? 0.28 : 0.14,
       depthWrite: false,
     });
     this.batterShadowMesh = new THREE.Mesh(batterShadowGeo, this.batterShadowMat);
     this.batterShadowMesh.rotation.x = -Math.PI / 2;
-    this.batterShadowMesh.position.set(-0.62, 0.022, POPPING_CREASE_Z + 0.04);
+    this.batterShadowMesh.position.set(BASE_BATTER_X + 0.04, 0.022, POPPING_CREASE_Z + 0.04);
     this.scene.add(this.batterShadowMesh);
 
     // Subtle grounded bat-toe contact shadow (visible near turf, fades smoothly to 0 as bat lifts!)
-    const batShadowGeo = new THREE.PlaneGeometry(0.28, 0.24);
+    const batShadowGeo = new THREE.PlaneGeometry(0.24, 0.22);
     this.batShadowMat = new THREE.MeshBasicMaterial({
       color: softShadowTex ? 0xffffff : 0x060908,
       map: softShadowTex,
       transparent: true,
-      opacity: softShadowTex ? 0.22 : 0.1,
+      opacity: softShadowTex ? 0.16 : 0.08,
       depthWrite: false,
     });
     this.batShadowMesh = new THREE.Mesh(batShadowGeo, this.batShadowMat);
     this.batShadowMesh.rotation.x = -Math.PI / 2;
-    this.batShadowMesh.position.set(-0.3, 0.023, POPPING_CREASE_Z + 0.08);
+    this.batShadowMesh.position.set(BASE_BATTER_X + 0.14, 0.023, POPPING_CREASE_Z + 0.14);
     this.scene.add(this.batShadowMesh);
 
     // Reusable vectors for 2-bone analytical arm IK, hand-to-ball tracking & world bat shadow
@@ -3169,36 +3357,53 @@ export class WorldCricketLeague3DScene {
     this.ballMesh.position.set(-0.35, 1.9, -9.2);
     this.scene.add(this.ballMesh);
 
-    // Glossy rim sheen / halo sprite parented to ball for crisp contrast against pitch & sightscreens
+    // High-contrast luminous seam-tracking halo sprite so the ball NEVER disappears against dark crowd or white sightscreen
     this.ballHaloMat = new THREE.SpriteMaterial({
       map: this._textures.glow || null,
-      color: this.isDark ? 0xfff5dc : 0xffd5cc,
+      color: this.isDark ? 0xfffbeb : 0xffe4e0,
       transparent: true,
-      opacity: this.isDark ? 0.5 : 0.34,
+      opacity: this.isDark ? 0.68 : 0.48,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     this.ballHaloSprite = new THREE.Sprite(this.ballHaloMat);
-    this.ballHaloSprite.scale.set(0.28, 0.28, 1);
+    this.ballHaloSprite.scale.set(this.isDark ? 0.36 : 0.34, this.isDark ? 0.36 : 0.34, 1);
     this.ballMesh.add(this.ballHaloSprite);
 
     // Pooled fading comet trail beads trailing incoming ball during delivery flight
-    const trailGeo = new THREE.SphereGeometry(BALL_RADIUS_VISUAL * 0.85, 8, 8);
+    const trailGeo = new THREE.SphereGeometry(BALL_RADIUS_VISUAL * 0.88, 8, 8);
     this.deliveryTrailNodes = [];
     for (let i = 0; i < 8; i += 1) {
       const frac = 1 - i / 8;
       const mat = new THREE.MeshBasicMaterial({
-        color: this.isDark ? 0xf8fafc : 0xfca5a5,
+        color: this.isDark ? 0xfef9c3 : 0xf87171,
         transparent: true,
-        opacity: 0.38 * frac * frac,
+        opacity: 0.52 * frac * frac,
         depthWrite: false,
       });
       const mesh = new THREE.Mesh(trailGeo, mat);
-      mesh.scale.setScalar(0.32 + 0.64 * frac);
+      mesh.scale.setScalar(0.36 + 0.64 * frac);
       mesh.visible = false;
       this.scene.add(mesh);
-      this.deliveryTrailNodes.push({ mesh, mat, baseOpacity: 0.38 * frac * frac });
+      this.deliveryTrailNodes.push({ mesh, mat, baseOpacity: 0.52 * frac * frac });
     }
+
+    // Zero-allocation luminous flight-tracking trail ribbon connecting live ball flight points cleanly
+    const maxRibbonPts = 12;
+    this._flightRibbonPositions = new Float32Array(maxRibbonPts * 3);
+    const flightRibbonGeo = new THREE.BufferGeometry();
+    flightRibbonGeo.setAttribute('position', new THREE.BufferAttribute(this._flightRibbonPositions, 3));
+    flightRibbonGeo.setDrawRange(0, 0);
+    this.flightTrailRibbonMat = new THREE.LineBasicMaterial({
+      color: this.isDark ? 0xfef08a : 0xfca5a5,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    });
+    this.flightTrailRibbon = new THREE.Line(flightRibbonGeo, this.flightTrailRibbonMat);
+    this.flightTrailRibbon.frustumCulled = false;
+    this.flightTrailRibbon.visible = false;
+    this.scene.add(this.flightTrailRibbon);
 
     // Ground contact shadow directly beneath the ball (soft radial feather, scales smoothly with height)
     const softShadowTex = this._textures.contactShadow || null;
@@ -3783,12 +3988,100 @@ export class WorldCricketLeague3DScene {
     this.timingOuterRing.visible = false;
     this.bounceMarkerGroup.add(this.timingOuterRing);
 
+    // Directional swing/turn curve chevron indicator attached to pitch bounce ring (curves left/right by turnDir)
+    this.pitchTurnArrowGroup = new THREE.Group();
+    this.pitchTurnArrowGroup.position.set(0, 0.008, 0.14);
+    this.pitchTurnArrowGroup.visible = false;
+    this.pitchTurnArrowMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const curveShape = new THREE.Shape();
+    curveShape.moveTo(-0.025, 0);
+    curveShape.quadraticCurveTo(0.03, 0.24, 0.2, 0.44);
+    curveShape.lineTo(0.26, 0.41);
+    curveShape.quadraticCurveTo(0.09, 0.2, 0.025, 0);
+    curveShape.closePath();
+    const curveGeo = new THREE.ShapeGeometry(curveShape);
+    curveGeo.rotateX(Math.PI / 2);
+    const curveShaft = new THREE.Mesh(curveGeo, this.pitchTurnArrowMat);
+    this.pitchTurnArrowGroup.add(curveShaft);
+
+    const headShape = new THREE.Shape();
+    headShape.moveTo(0.14, 0.46);
+    headShape.lineTo(0.34, 0.52);
+    headShape.lineTo(0.26, 0.32);
+    headShape.closePath();
+    const headGeo = new THREE.ShapeGeometry(headShape);
+    headGeo.rotateX(Math.PI / 2);
+    const headMesh = new THREE.Mesh(headGeo, this.pitchTurnArrowMat);
+    this.pitchTurnArrowGroup.add(headMesh);
+
+    this.bounceMarkerGroup.add(this.pitchTurnArrowGroup);
+
     this.scene.add(this.bounceMarkerGroup);
 
     // Shared particle geometries
     this.dustGeo = new THREE.SphereGeometry(0.036, 6, 6);
     this.sparkGeo = new THREE.BoxGeometry(0.032, 0.032, 0.08);
-    this.fireworkGeo = new THREE.SphereGeometry(0.22, 6, 6);
+    this.fireworkGeo = new THREE.SphereGeometry(0.24, 6, 6);
+    this.fireworkRocketGeo = new THREE.CylinderGeometry(0.08, 0.14, 0.85, 6);
+
+    // Zero-allocation pooled 3D stadium fireworks system (6 rising rockets + 96 multi-color starburst sparks!)
+    this.fireworksGroup = new THREE.Group();
+    this.fireworkRockets = [];
+    for (let r = 0; r < 6; r += 1) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xfef08a,
+        transparent: true,
+        opacity: 0.96,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.fireworkRocketGeo, mat);
+      mesh.visible = false;
+      this.fireworksGroup.add(mesh);
+      this.fireworkRockets.push({
+        mesh,
+        mat,
+        active: false,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        burstY: 32,
+        age: 0,
+        maxAge: 0.72,
+        hex: 0xf6d365,
+      });
+    }
+    this.fireworkPool = [];
+    for (let i = 0; i < 96; i += 1) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xf6d365,
+        transparent: true,
+        opacity: 0.96,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.fireworkGeo, mat);
+      mesh.visible = false;
+      this.fireworksGroup.add(mesh);
+      this.fireworkPool.push({
+        mesh,
+        mat,
+        active: false,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        gravity: 2.6,
+        age: 0,
+        maxAge: 1.55,
+        growRate: -0.32,
+      });
+    }
+    this._fireworkPoolCursor = 0;
+    this.scene.add(this.fireworksGroup);
   }
 
   _spawnTurfDust(x, z) {
@@ -3847,47 +4140,84 @@ export class WorldCricketLeague3DScene {
     }
   }
 
-  _spawnStadiumFireworks() {
+  _emitFireworkBurst(x, y, z, primaryHex, count = 16, phaseSeed = 0) {
+    if (!Array.isArray(this.fireworkPool) || this.fireworkPool.length === 0) return;
+    const poolLen = this.fireworkPool.length;
+    for (let i = 0; i < count; i += 1) {
+      const slot = this.fireworkPool[this._fireworkPoolCursor % poolLen];
+      this._fireworkPoolCursor = (this._fireworkPoolCursor + 1) % poolLen;
+      const theta = (Math.PI * 2 * i) / count + phaseSeed * 0.35;
+      const elev = ((i % 4) - 1.5) * 0.42;
+      const speed = 7.8 + (i % 3) * 3.4;
+      slot.active = true;
+      slot.age = 0;
+      slot.maxAge = 1.55;
+      slot.gravity = 2.6;
+      slot.growRate = -0.3;
+      slot.vx = Math.cos(theta) * Math.cos(elev) * speed;
+      slot.vy = Math.sin(elev) * speed + 3.2;
+      slot.vz = Math.sin(theta) * Math.cos(elev) * speed * 0.45;
+      slot.mat.color.setHex(i % 3 === 0 ? 0xfef08a : primaryHex);
+      slot.mat.opacity = 0.96;
+      slot.mesh.position.set(x, y, z);
+      slot.mesh.scale.setScalar(1);
+      slot.mesh.visible = true;
+    }
+  }
+
+  _spawnStadiumFireworks(intensity = 1) {
     const burstOrigins = [
       { x: -26, y: 28.5, z: -88, hex: 0xf6d365 },
       { x: 0, y: 33.5, z: -91, hex: this.playerColors.accent },
       { x: 26, y: 28.5, z: -88, hex: this.playerColors.primary },
+      { x: -16, y: 22.5, z: 88, hex: 0xf6d365 },
+      { x: 0, y: 25.5, z: 91, hex: this.playerColors.accent },
+      { x: 16, y: 22.5, z: 88, hex: this.playerColors.primary },
     ];
-    for (let b = 0; b < burstOrigins.length; b += 1) {
+    // Immediate opening bursts (3 behind northern scoreboard; +3 behind southern scoreboard on milestones/high intensity)
+    const immediateCount = intensity >= 2 ? 6 : 3;
+    for (let b = 0; b < immediateCount; b += 1) {
       const origin = burstOrigins[b];
-      const count = 16;
-      for (let i = 0; i < count; i += 1) {
-        const theta = (Math.PI * 2 * i) / count + b * 0.35;
-        const elev = ((i % 4) - 1.5) * 0.42;
-        const speed = 7.5 + (i % 3) * 3.2;
-        const mat = new THREE.MeshBasicMaterial({
-          color: i % 3 === 0 ? 0xfef08a : origin.hex,
-          transparent: true,
-          opacity: 0.96,
-          depthWrite: false,
-        });
-        const mesh = new THREE.Mesh(this.fireworkGeo, mat);
-        mesh.position.set(origin.x, origin.y, origin.z);
-        this.scene.add(mesh);
-        this.particles.push({
-          mesh,
-          mat,
-          vx: Math.cos(theta) * Math.cos(elev) * speed,
-          vy: Math.sin(elev) * speed + 3.2,
-          vz: Math.sin(theta) * Math.cos(elev) * speed * 0.45,
-          gravity: 2.6,
-          age: 0,
-          maxAge: 1.55,
-          growRate: -0.32,
-        });
+      this._emitFireworkBurst(origin.x, origin.y, origin.z, origin.hex, 16, b);
+    }
+    // Launch pooled rising rockets behind scoreboards & floodlights for staggered secondary starbursts
+    if (Array.isArray(this.fireworkRockets)) {
+      const rocketCount = Math.min(this.fireworkRockets.length, intensity >= 2 ? 6 : 3);
+      for (let r = 0; r < rocketCount; r += 1) {
+        const rocket = this.fireworkRockets[r];
+        const origin = burstOrigins[r % burstOrigins.length];
+        rocket.active = true;
+        rocket.age = 0;
+        rocket.maxAge = 0.55 + (r % 3) * 0.14;
+        rocket.burstY = origin.y + 3.5;
+        rocket.hex = origin.hex;
+        rocket.vx = (r % 2 === 0 ? 1 : -1) * 1.4;
+        rocket.vy = 24 + (r % 3) * 3.5;
+        rocket.vz = 0;
+        rocket.mat.color.setHex(origin.hex);
+        rocket.mat.opacity = 0.96;
+        rocket.mesh.position.set(origin.x, 16.5, origin.z);
+        rocket.mesh.visible = true;
       }
     }
   }
 
+  _triggerCrowdWave() {
+    this._crowdWaveTimer = this._crowdWaveDuration;
+    this._crowdExcitement = Math.max(this._crowdExcitement, 0.85);
+  }
+
   _triggerStadiumFlash(type) {
-    const hex = type === 'six' ? 0xf5b841 : type === 'four' ? 0x10b981 : 0xff1e42;
+    const hex =
+      type === 'six'
+        ? 0xf5b841
+        : type === 'milestone'
+          ? this.playerColors.accent
+          : type === 'four'
+            ? 0x10b981
+            : 0xff1e42;
     this.stadiumFlash.active = true;
-    this.stadiumFlash.timer = this.stadiumFlash.duration;
+    this.stadiumFlash.timer = type === 'milestone' ? 2.2 : this.stadiumFlash.duration;
     this.stadiumFlash.hex = hex;
   }
 
@@ -4014,8 +4344,10 @@ export class WorldCricketLeague3DScene {
   }
 
   _triggerBowledShatter(stumpDebris = null) {
-    // Brief vivid red point-light burst on timber shatter
+    // Brief vivid red point-light burst + impactful camera shake on timber shatter
     this.wicketFlashTimer = 0.65;
+    this.cameraShakeTimer = this.cameraShakeDuration;
+    this.cameraShakeIntensity = 0.085;
     if (this.wicketFlashLight) {
       this.wicketFlashLight.intensity = 6.0;
     }
@@ -4149,6 +4481,9 @@ export class WorldCricketLeague3DScene {
     this.crowdMat.map = crowdTex || null;
     this.crowdMat.color.setHex(crowdTex ? 0xffffff : (isDark ? 0x18202c : 0x3b4858));
     this.crowdMat.needsUpdate = true;
+    if (this.crowdInstancedMat) {
+      this.crowdInstancedMat.color.setHex(isDark ? 0x8c9bb0 : 0xf2f0ea);
+    }
 
     const ballSet = isDark ? this._textures.ballDark : this._textures.ballLight;
     this.ballMat.map = ballSet.map || null;
@@ -4162,14 +4497,18 @@ export class WorldCricketLeague3DScene {
     this.ballMat.needsUpdate = true;
 
     if (this.ballHaloMat) {
-      this.ballHaloMat.color.setHex(isDark ? 0xfff5dc : 0xffd5cc);
-      this.ballHaloMat.opacity = isDark ? 0.5 : 0.34;
+      this.ballHaloMat.color.setHex(isDark ? 0xfffbeb : 0xffe4e0);
+      this.ballHaloMat.opacity = isDark ? 0.68 : 0.48;
+      this.ballHaloSprite?.scale.set(isDark ? 0.36 : 0.34, isDark ? 0.36 : 0.34, 1);
     }
     if (Array.isArray(this.deliveryTrailNodes)) {
-      const trailHex = isDark ? 0xf8fafc : 0xfca5a5;
+      const trailHex = isDark ? 0xfef9c3 : 0xf87171;
       for (const node of this.deliveryTrailNodes) {
         node.mat.color.setHex(trailHex);
       }
+    }
+    if (this.flightTrailRibbonMat) {
+      this.flightTrailRibbonMat.color.setHex(isDark ? 0xfef08a : 0xfca5a5);
     }
 
     this.pitchMat.color.setHex(this._textures.pitch.map ? pal.pitchTint : (isDark ? 0x9c8b6f : 0xcab289));
@@ -4468,6 +4807,17 @@ export class WorldCricketLeague3DScene {
       this._spawnWillowSparks(bx, by, bz, sweetHit);
       if (sweetHit) {
         this.impactPunchTimer = 0.14;
+        const isBigSixHit = Boolean(
+          this.swingAnim.loft ||
+            (simState.activeShotContext &&
+              (Number(simState.activeShotContext.launchAngleDeg) >= 22 ||
+                Number(simState.activeShotContext.exitSpeedKmh) >= 112))
+        );
+        if (isBigSixHit) {
+          this.impactZoomTimer = 0.18;
+          this.cameraShakeTimer = this.cameraShakeDuration;
+          this.cameraShakeIntensity = 0.065;
+        }
       }
       // Arm fallback Front-3/4 contact showcase timer when engine doesn't supply contactShowcaseTimerSec
       if (!Number.isFinite(Number(bat?.contactShowcaseTimerSec))) {
@@ -4482,10 +4832,12 @@ export class WorldCricketLeague3DScene {
       this._triggerBowledShatter(simState.stumpDebris);
     }
 
-    // Detect boundary 4/6 & wicket celebration pulses (boundary LED boards, mid-tier fascia, fireworks on 6)
+    // Detect boundary 4/6, milestones & cricket drama pulses (LED boards, mid-tier fascia, crowd waves, pooled fireworks)
     const lastShot = simState.lastShot || null;
+    const drama = simState.drama || null;
     const isSixResult = (phase === 'ball_result' && (lastShot?.isSix || lastShot?.runs === 6)) || hasEvent('boundary_6');
     const isFourResult = (phase === 'ball_result' && (lastShot?.isBoundary4 || lastShot?.runs === 4)) || hasEvent('boundary_4');
+    const isMilestoneResult = Boolean(drama?.milestoneActive);
     const isWicketFlash =
       isBowled ||
       phase === 'lbw' ||
@@ -4494,11 +4846,36 @@ export class WorldCricketLeague3DScene {
       hasEvent('wicket_lbw') ||
       hasEvent('wicket_caught');
 
-    if (isSixResult && this._lastFireworksKey !== ballKey) {
+    const dramaFireworksId = Number(drama?.fireworksId) || 0;
+    if (dramaFireworksId > this._lastDramaFireworksId) {
+      this._lastDramaFireworksId = dramaFireworksId;
       this._lastFireworksKey = ballKey;
-      this._spawnStadiumFireworks();
+      this._spawnStadiumFireworks(isMilestoneResult ? 2 : 1);
+    } else if (isSixResult && this._lastFireworksKey !== ballKey) {
+      this._lastFireworksKey = ballKey;
+      this._spawnStadiumFireworks(1);
     }
-    const flashType = isSixResult ? 'six' : isFourResult ? 'four' : isWicketFlash ? 'wicket' : null;
+
+    const dramaCrowdWaveId = Number(drama?.crowdWaveId) || 0;
+    const fallbackWaveKey = isSixResult || isFourResult || isWicketFlash || isMilestoneResult ? `${ballKey}:wave` : '';
+    if (dramaCrowdWaveId > this._lastCrowdWaveId) {
+      this._lastCrowdWaveId = dramaCrowdWaveId;
+      this._lastCrowdWaveKey = fallbackWaveKey || this._lastCrowdWaveKey;
+      this._triggerCrowdWave();
+    } else if (fallbackWaveKey && fallbackWaveKey !== this._lastCrowdWaveKey) {
+      this._lastCrowdWaveKey = fallbackWaveKey;
+      this._triggerCrowdWave();
+    }
+
+    const flashType = isMilestoneResult
+      ? 'milestone'
+      : isSixResult
+        ? 'six'
+        : isFourResult
+          ? 'four'
+          : isWicketFlash
+            ? 'wicket'
+            : null;
     const flashKey = flashType ? `${ballKey}:${flashType}` : '';
     if (flashKey && flashKey !== this._lastFlashKey) {
       this._lastFlashKey = flashKey;
@@ -4639,7 +5016,9 @@ export class WorldCricketLeague3DScene {
     this._updateHeroBat(state, phase, dt);
     this._updateWicketDebris(state, dt);
     this._updateParticles(dt);
-    this._updateStadiumFlash(dt);
+    this._updateFireworks(dt);
+    this._updateCrowd(state, dt);
+    this._updateStadiumFlash(state, dt);
     this._updateBounceMarker(state, phase);
     this._updateCamera(state, phase, dt);
   }
@@ -4763,6 +5142,10 @@ export class WorldCricketLeague3DScene {
         node.mesh.visible = false;
       }
     }
+    if (this.flightTrailRibbon) {
+      this.flightTrailRibbon.visible = false;
+      this.flightTrailRibbon.geometry.setDrawRange(0, 0);
+    }
   }
 
   _findFielderNodeById(id) {
@@ -4859,11 +5242,11 @@ export class WorldCricketLeague3DScene {
     this.ballMesh.position.set(x, y, z);
     this.ballMesh.visible = ball.visible !== false;
 
-    // Incoming delivery comet trail (flight) OR crisp white/silver return-throw trail (throw_flight)
+    // Incoming delivery comet trail + luminous seam-tracking ribbon (flight) OR crisp white/silver return-throw trail (throw_flight)
     const isThrowFlight = phase === 'ball_in_play' && fPhase === 'throw_flight';
     const showCometTrail = (phase === 'flight' || isThrowFlight) && this.ballMesh.visible;
     if (showCometTrail) {
-      const trailHex = isThrowFlight ? 0xe2e8f0 : this.isDark ? 0xf8fafc : 0xfca5a5;
+      const trailHex = isThrowFlight ? 0xe2e8f0 : this.isDark ? 0xfef9c3 : 0xf87171;
       const last = this._flightTrailPoints[0];
       if (!last || Math.hypot(x - last.x, y - last.y, z - last.z) > 0.08) {
         this._flightTrailPoints.unshift({ x, y, z });
@@ -4881,6 +5264,26 @@ export class WorldCricketLeague3DScene {
         } else {
           node.mesh.visible = false;
         }
+      }
+      if (this.flightTrailRibbon && this._flightRibbonPositions) {
+        const ribbonCount = Math.min(12, this._flightTrailPoints.length + 1);
+        this._flightRibbonPositions[0] = x;
+        this._flightRibbonPositions[1] = y;
+        this._flightRibbonPositions[2] = z;
+        for (let i = 0; i < ribbonCount - 1; i += 1) {
+          const pt = this._flightTrailPoints[i];
+          this._flightRibbonPositions[(i + 1) * 3] = pt.x;
+          this._flightRibbonPositions[(i + 1) * 3 + 1] = pt.y;
+          this._flightRibbonPositions[(i + 1) * 3 + 2] = pt.z;
+        }
+        this.flightTrailRibbonMat.color.setHex(trailHex);
+        this.flightTrailRibbon.geometry.attributes.position.needsUpdate = true;
+        this.flightTrailRibbon.geometry.setDrawRange(0, ribbonCount);
+        this.flightTrailRibbon.visible = ribbonCount >= 2;
+      }
+      if (this.ballHaloSprite) {
+        const approachBoost = phase === 'flight' ? 0.36 + (Number(state?.delivery?.flightProgress) || 0) * 0.07 : 0.34;
+        this.ballHaloSprite.scale.set(approachBoost, approachBoost, 1);
       }
     } else if (this._flightTrailPoints.length > 0) {
       this._clearDeliveryTrail();
@@ -4959,14 +5362,14 @@ export class WorldCricketLeague3DScene {
       });
 
       this.batterGroup.position.set(...pose.groupPos);
-      this.batterPelvisGroup.position.y = 0.86 + pose.pelvisDipY;
+      this.batterPelvisGroup.position.y = 0.875 + pose.pelvisDipY;
       this.batterPelvisGroup.rotation.set(...pose.pelvisRot);
       this.batterSpinePivot.rotation.set(pose.torsoRot[0] * 0.35, pose.torsoRot[1] * 0.35, pose.torsoRot[2] * 0.35);
       this.batterTorsoPivot.rotation.set(pose.torsoRot[0] * 0.65, pose.torsoRot[1] * 0.65, pose.torsoRot[2] * 0.65);
 
       if (headTrackTarget) {
         const trackedHead = computeBatterHeadLookRotation(
-          { x: pose.groupPos[0] + 0.22, y: 1.48 + pose.pelvisDipY, z: pose.groupPos[2] },
+          { x: pose.groupPos[0] + 0.16, y: 1.56 + pose.pelvisDipY, z: pose.groupPos[2] },
           headTrackTarget,
           pose.pelvisRot[1] + pose.torsoRot[1],
           pose.torsoRot[0],
@@ -4982,7 +5385,8 @@ export class WorldCricketLeague3DScene {
       }
 
       this.batRoot.position.set(...pose.batPos);
-      this.batPivot.rotation.set(...pose.batRot);
+      // Negate X-angle so positive batRot[0] angles bat backlift cleanly toward WK/1st slip (+Z) and negative sweeps forward over shoulder (-Z)!
+      this.batPivot.rotation.set(-pose.batRot[0], pose.batRot[1], pose.batRot[2]);
 
       this.batterFrontHip.rotation.set(...pose.frontHipRot);
       this.batterFrontKnee.rotation.set(...pose.frontKneeRot);
@@ -5013,11 +5417,16 @@ export class WorldCricketLeague3DScene {
     const triggerProgress = Number.isFinite(Number(state?.bat?.triggerProgress))
       ? Math.max(0, Math.min(1, Number(state.bat.triggerProgress)))
       : backlift;
-    const reflexPose = typeof state?.bat?.reflexPose === 'string' && state.bat.reflexPose.length > 0
-      ? state.bat.reflexPose
-      : triggerProgress > 0.15
-        ? 'trigger'
-        : 'guard';
+    const isMilestoneCelebration =
+      state?.bat?.celebrationPose === 'bat_raise' ||
+      (phase === 'ball_result' && Boolean(state?.drama?.milestoneActive));
+    const reflexPose = isMilestoneCelebration
+      ? 'bat_raise'
+      : typeof state?.bat?.reflexPose === 'string' && state.bat.reflexPose.length > 0
+        ? state.bat.reflexPose
+        : triggerProgress > 0.15
+          ? 'trigger'
+          : 'guard';
 
     const creaseOffsetX = Number(state?.bat?.creaseOffsetX) || 0;
     const pose = computeBatterReflexPose(reflexPose, {
@@ -5071,21 +5480,23 @@ export class WorldCricketLeague3DScene {
     lerpRot(this.batterTorsoPivot, pose.torsoRot[0] * 0.65, pose.torsoRot[1] * 0.65, pose.torsoRot[2] * 0.65);
 
     // Eyes & helmet smoothly track headTrackTarget (bowler hand -> incoming ball -> keeper/stumps!)
-    const targetHeadRot = headTrackTarget
-      ? computeBatterHeadLookRotation(
-          { x: pose.groupPos[0] + 0.22, y: pose.pelvisY + 0.66, z: pose.groupPos[2] },
-          headTrackTarget,
-          pose.pelvisRot[1] + pose.torsoRot[1],
-          pose.torsoRot[0],
-          pose.pelvisRot[2] + pose.torsoRot[2]
-        )
-      : pose.headRot;
+    const targetHeadRot =
+      headTrackTarget && reflexPose !== 'bat_raise'
+        ? computeBatterHeadLookRotation(
+            { x: pose.groupPos[0] + 0.16, y: pose.pelvisY + 0.68, z: pose.groupPos[2] },
+            headTrackTarget,
+            pose.pelvisRot[1] + pose.torsoRot[1],
+            pose.torsoRot[0],
+            pose.pelvisRot[2] + pose.torsoRot[2]
+          )
+        : pose.headRot;
     lerpRot(this.batterHead, targetHeadRot[0], targetHeadRot[1], targetHeadRot[2]);
 
     this.batRoot.position.x += (pose.batPos[0] - this.batRoot.position.x) * lerpK;
     this.batRoot.position.y += (pose.batPos[1] - this.batRoot.position.y) * lerpK;
     this.batRoot.position.z += (pose.batPos[2] - this.batRoot.position.z) * lerpK;
-    lerpRot(this.batPivot, ...pose.batRot);
+    // Negate X-angle so positive batRot[0] angles bat backlift cleanly toward WK/1st slip (+Z) and negative sweeps forward (-Z)!
+    lerpRot(this.batPivot, -pose.batRot[0], pose.batRot[1], pose.batRot[2]);
 
     this._syncBatterArmsAndShadows();
   }
@@ -5107,35 +5518,35 @@ export class WorldCricketLeague3DScene {
     const cosY = Math.cos(totalYaw * 0.45);
     const sinY = Math.sin(totalYaw * 0.45);
 
-    // Front (left) arm forms classic high cocked lead batting elbow pointing toward mid-off / bowler
-    this._tmpPoleA.set(0.75 * cosY + 0.35 * sinY, 0.42, -0.78 * cosY + 0.3 * sinY);
+    // Front (left) arm forms classic high cocked Sachin/Kohli lead elbow pointing straight toward the bowler (-Z)
+    this._tmpPoleA.set(0.72 * cosY + 0.32 * sinY, 0.4, -0.82 * cosY + 0.25 * sinY);
     this._solveTwoBoneArm(
       this.batterFrontArm,
       this.batterFrontElbow,
       this.batterFrontForearm,
       this._tmpShoulderA,
       this._tmpGloveA,
+      0.33,
       0.3,
-      0.28,
       this._tmpPoleA
     );
     this.batterFrontWrist.position.copy(this._tmpGloveA);
 
-    // Back (right) arm wraps comfortably outside the right ribcage/hip
-    this._tmpPoleB.set(0.62 * cosY - 0.25 * sinY, -0.28, 0.82 * cosY + 0.22 * sinY);
+    // Back (right) arm stays tucked comfortably low outside the right ribcage/hip
+    this._tmpPoleB.set(0.55 * cosY - 0.25 * sinY, -0.6, 0.85 * cosY + 0.22 * sinY);
     this._solveTwoBoneArm(
       this.batterBackArm,
       this.batterBackElbow,
       this.batterBackForearm,
       this._tmpShoulderB,
       this._tmpGloveB,
+      0.33,
       0.3,
-      0.28,
       this._tmpPoleB
     );
     this.batterBackWrist.position.copy(this._tmpGloveB);
 
-    // Keep subtle grounded contact shadow centered neatly under batter's wide planted stance
+    // Keep subtle grounded contact shadow centered neatly under batter's poised planted stance
     this.batterShadowMesh.position.set(this.batterGroup.position.x + 0.04, 0.022, this.batterGroup.position.z);
 
     // Anchor subtle bat-toe shadow directly beneath blade when near turf; fade cleanly to 0 when elevated (zero pitch smudges!)
@@ -5144,7 +5555,7 @@ export class WorldCricketLeague3DScene {
     this.batShadowMesh.position.set(this._tmpBladePos.x, 0.023, this._tmpBladePos.z);
     const elevScale = Math.max(0.55, 1 / (1 + bladeElevation * 0.9));
     this.batShadowMesh.scale.set(elevScale, elevScale, 1);
-    const baseBatOpacity = this._textures.contactShadow ? 0.2 : 0.1;
+    const baseBatOpacity = this._textures.contactShadow ? 0.16 : 0.08;
     this.batShadowMat.opacity = bladeElevation > 0.55 ? 0 : Math.max(0, baseBatOpacity * (1 - bladeElevation / 0.55));
   }
 
@@ -5287,29 +5698,159 @@ export class WorldCricketLeague3DScene {
     }
   }
 
-  _updateStadiumFlash(dt) {
-    if (!this.stadiumFlash.active) return;
-    this.stadiumFlash.timer = Math.max(0, this.stadiumFlash.timer - dt);
+  _updateFireworks(dt) {
+    if (Array.isArray(this.fireworkRockets)) {
+      for (let r = 0; r < this.fireworkRockets.length; r += 1) {
+        const rocket = this.fireworkRockets[r];
+        if (!rocket.active) continue;
+        rocket.age += dt;
+        rocket.vy -= 4.5 * dt;
+        rocket.mesh.position.x += rocket.vx * dt;
+        rocket.mesh.position.y += rocket.vy * dt;
+        rocket.mesh.position.z += rocket.vz * dt;
+        if (rocket.age >= rocket.maxAge || rocket.mesh.position.y >= rocket.burstY) {
+          rocket.active = false;
+          rocket.mesh.visible = false;
+          this._emitFireworkBurst(
+            rocket.mesh.position.x,
+            rocket.mesh.position.y,
+            rocket.mesh.position.z,
+            rocket.hex,
+            16,
+            r + 2
+          );
+        }
+      }
+    }
+    if (Array.isArray(this.fireworkPool)) {
+      for (let i = 0; i < this.fireworkPool.length; i += 1) {
+        const p = this.fireworkPool[i];
+        if (!p.active) continue;
+        p.age += dt;
+        p.vy -= p.gravity * dt;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y = Math.max(0.2, p.mesh.position.y + p.vy * dt);
+        p.mesh.position.z += p.vz * dt;
+        const life = Math.max(0, 1 - p.age / p.maxAge);
+        p.mat.opacity = life * 0.94;
+        const scale = Math.max(0.22, 1 + p.age * p.growRate);
+        p.mesh.scale.setScalar(scale);
+        if (p.age >= p.maxAge) {
+          p.active = false;
+          p.mesh.visible = false;
+        }
+      }
+    }
+  }
+
+  _updateCrowd(state, dt) {
+    if (!this.crowdInstancedMesh || !Array.isArray(this._crowdBaseData)) return;
+    const rawExcitement = Number(state?.drama?.crowdExcitement);
+    const targetExcitement = Number.isFinite(rawExcitement)
+      ? Math.max(0.08, Math.min(1, rawExcitement))
+      : this._crowdWaveTimer > 0
+        ? 0.85
+        : 0.12;
+    this._crowdExcitement += (targetExcitement - this._crowdExcitement) * Math.min(1, dt * 4.5);
+
+    let waveProgress = -1;
+    if (this._crowdWaveTimer > 0) {
+      this._crowdWaveTimer = Math.max(0, this._crowdWaveTimer - dt);
+      waveProgress = 1 - this._crowdWaveTimer / this._crowdWaveDuration;
+    }
+
+    const excite = this._crowdExcitement;
+    const bounceAmp = 0.025 + excite * 0.42;
+    const bounceFreq = 3.2 + excite * 7.8;
+
+    for (let s = 0; s < this.crowdSectors.length; s += 1) {
+      const sector = this.crowdSectors[s];
+      let waveLift = 0;
+      if (waveProgress >= 0) {
+        const waveHeadAngle = waveProgress * Math.PI * 2;
+        let angleDiff = Math.abs(sector.angle - waveHeadAngle);
+        if (angleDiff > Math.PI) angleDiff = Math.PI * 2 - angleDiff;
+        waveLift = Math.exp(-Math.pow(angleDiff / 0.52, 2)) * 0.85;
+      }
+      sector.liftY = waveLift;
+    }
+
+    for (let i = 0; i < this._crowdBaseData.length; i += 1) {
+      const item = this._crowdBaseData[i];
+      if (item.hidden) continue;
+      const sectorLift = this.crowdSectors[item.sectorIndex]?.liftY || 0;
+      const hop = Math.abs(Math.sin(this.elapsedTime * bounceFreq + item.phaseOffset)) * bounceAmp;
+      const totalLift = hop + sectorLift;
+      this._crowdDummy.position.set(item.x, item.baseY + totalLift, item.z);
+      this._crowdDummy.rotation.set(0, item.rotY, 0);
+      this._crowdDummy.scale.set(item.scaleX, item.scaleY * (1 + totalLift * 0.14), item.scaleZ);
+      this._crowdDummy.updateMatrix();
+      this.crowdInstancedMesh.setMatrixAt(i, this._crowdDummy.matrix);
+    }
+    this.crowdInstancedMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  _updateStadiumFlash(state, dt) {
     const pal = getCricketThemePalette(this.isDark);
-    if (this.stadiumFlash.timer <= 0) {
-      this.stadiumFlash.active = false;
-      this.boundaryMat.emissive.setHex(0x000000);
-      this.boundaryMat.emissiveIntensity = 0;
-      const fasciaTex = this.isDark ? this._textures.fasciaDark : this._textures.fasciaLight;
-      this.fasciaMat.emissive.setHex(fasciaTex ? 0xffffff : (this.isDark ? 0x10b981 : 0x000000));
-      this.fasciaMat.emissiveIntensity = pal.fasciaEmissiveIntensity;
+    const drama = state?.drama || null;
+    if (this.stadiumFlash.active) {
+      this.stadiumFlash.timer = Math.max(0, this.stadiumFlash.timer - dt);
+      if (this.stadiumFlash.timer <= 0) {
+        this.stadiumFlash.active = false;
+        this.boundaryMat.emissive.setHex(0x000000);
+        this.boundaryMat.emissiveIntensity = 0;
+        const fasciaTex = this.isDark ? this._textures.fasciaDark : this._textures.fasciaLight;
+        this.fasciaMat.emissive.setHex(fasciaTex ? 0xffffff : (this.isDark ? 0x10b981 : 0x000000));
+        this.fasciaMat.emissiveIntensity = pal.fasciaEmissiveIntensity;
+        if (this.lampBankMat) {
+          this.lampBankMat.emissiveIntensity = pal.lampEmissiveIntensity;
+        }
+        return;
+      }
+      const env = Math.min(1, this.stadiumFlash.timer / this.stadiumFlash.duration);
+      const pulse = 0.55 + 0.45 * Math.sin(this.elapsedTime * 16);
+      this.boundaryMat.emissive.setHex(this.stadiumFlash.hex);
+      this.boundaryMat.emissiveIntensity = (0.65 + 1.15 * pulse) * env;
+      this.fasciaMat.emissive.setHex(this.stadiumFlash.hex);
+      this.fasciaMat.emissiveIntensity = pal.fasciaEmissiveIntensity + 1.35 * pulse * env;
+      if (this.lampBankMat) {
+        this.lampBankMat.emissiveIntensity = pal.lampEmissiveIntensity + (this.isDark ? 0.9 : 0.25) * pulse * env;
+      }
       return;
     }
-    const env = this.stadiumFlash.timer / this.stadiumFlash.duration;
-    const pulse = 0.55 + 0.45 * Math.sin(this.elapsedTime * 16);
-    this.boundaryMat.emissive.setHex(this.stadiumFlash.hex);
-    this.boundaryMat.emissiveIntensity = (0.65 + 1.15 * pulse) * env;
-    this.fasciaMat.emissive.setHex(this.stadiumFlash.hex);
-    this.fasciaMat.emissiveIntensity = pal.fasciaEmissiveIntensity + (1.35 * pulse) * env;
+
+    // Subtle team-color / drama pulsing rim glow during high-drama moments (On Fire, Hat-Trick Ball, Close Chase)
+    if (drama && (drama.hatTrickBall || drama.onFire || drama.closeChase)) {
+      const dramaHex = drama.hatTrickBall
+        ? 0xf43f5e
+        : drama.onFire
+          ? this.playerColors.accent
+          : this.playerColors.primary;
+      const pulse = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(this.elapsedTime * 6.5));
+      this.boundaryMat.emissive.setHex(dramaHex);
+      this.boundaryMat.emissiveIntensity = 0.34 * pulse;
+      this.fasciaMat.emissive.setHex(dramaHex);
+      this.fasciaMat.emissiveIntensity = pal.fasciaEmissiveIntensity + 0.55 * pulse;
+      if (this.lampBankMat && this.isDark) {
+        this.lampBankMat.emissiveIntensity = pal.lampEmissiveIntensity + 0.35 * pulse;
+      }
+    }
   }
 
   _updateBounceMarker(state, phase) {
     if (!this.bounceMarkerGroup.visible) return;
+    // Update directional swing/turn curve chevron indicator
+    if (this.pitchTurnArrowGroup) {
+      const turnInfo = computePitchTurnIndicatorState(state?.delivery);
+      this.pitchTurnArrowGroup.visible = turnInfo.visible;
+      if (turnInfo.visible) {
+        this.pitchTurnArrowGroup.scale.set(turnInfo.scaleX, 1, 1);
+        const turnPulse = 0.72 + 0.24 * Math.sin(this.elapsedTime * 8.5);
+        this.pitchTurnArrowMat.opacity = turnPulse;
+        this.pitchTurnArrowMat.color.setHex(turnInfo.turnDir > 0 ? 0x38bdf8 : 0xf59e0b);
+      }
+    }
+
     if (phase === 'flight' && state?.delivery) {
       const { flightProgress, outerScale, inSweetSpot } = computeTimingRingState(state.delivery);
       this.timingOuterRing.visible = true;
@@ -5359,6 +5900,11 @@ export class WorldCricketLeague3DScene {
       const punch = (this.impactPunchTimer / 0.14) * 0.22;
       targetPos.z += isFrontCam ? punch : -punch;
       targetPos.y -= punch * 0.25;
+    }
+
+    if (this.impactZoomTimer > 0) {
+      this.impactZoomTimer = Math.max(0, this.impactZoomTimer - dt);
+      targetFov = Math.max(15, targetFov - (this.impactZoomTimer / 0.18) * 2.2);
     }
 
     if (phase === 'flight' && state?.ball) {
@@ -5483,6 +6029,13 @@ export class WorldCricketLeague3DScene {
       }
     }
     this.camera.position.copy(this.currentCamPos);
+    if (this.cameraShakeTimer > 0) {
+      this.cameraShakeTimer = Math.max(0, this.cameraShakeTimer - dt);
+      const decay = this.cameraShakeTimer / this.cameraShakeDuration;
+      const amp = this.cameraShakeIntensity * decay;
+      this.camera.position.x += Math.sin(this.elapsedTime * 72) * amp;
+      this.camera.position.y += Math.cos(this.elapsedTime * 88) * amp * 0.75;
+    }
     this.camera.lookAt(this.currentCamLook);
   }
 
@@ -5504,6 +6057,18 @@ export class WorldCricketLeague3DScene {
       p.mat.dispose();
     }
     this.particles = [];
+    if (Array.isArray(this.fireworkRockets)) {
+      for (const r of this.fireworkRockets) {
+        r.active = false;
+        r.mesh.visible = false;
+      }
+    }
+    if (Array.isArray(this.fireworkPool)) {
+      for (const p of this.fireworkPool) {
+        p.active = false;
+        p.mesh.visible = false;
+      }
+    }
 
     const geometries = new Set();
     const materials = new Set();

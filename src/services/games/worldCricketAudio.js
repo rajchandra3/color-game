@@ -898,6 +898,550 @@ export function playWicketDullSound(win = typeof window !== 'undefined' ? window
   }
 }
 
+const STADIUM_HORN_TIERS = Object.freeze({
+  four: {
+    hornNotes: [293.66, 440, 587.33],
+    buzzFreq: 296.5,
+    hornDuration: 0.26,
+    hornGain: 0.048,
+    secondBlastDelay: null,
+    sparkleFreq: null,
+    dholDelays: [0, 0.11],
+    roarStart: 560,
+    roarEnd: 1080,
+    roarDuration: 0.78,
+    roarGain: 0.095,
+    extraShimmer: false,
+    haptic: 'confirm',
+  },
+  six: {
+    hornNotes: [261.63, 392.0, 523.25],
+    buzzFreq: 264.4,
+    hornDuration: 0.36,
+    hornGain: 0.056,
+    secondBlastDelay: null,
+    sparkleFreq: 659.25,
+    dholDelays: [0, 0.11, 0.21],
+    roarStart: 500,
+    roarEnd: 1360,
+    roarDuration: 1.2,
+    roarGain: 0.13,
+    extraShimmer: false,
+    haptic: 'perfect',
+  },
+  onFire: {
+    hornNotes: [329.63, 493.88, 659.25],
+    buzzFreq: 333.0,
+    hornDuration: 0.3,
+    hornGain: 0.058,
+    secondBlastDelay: 0.22,
+    sparkleFreq: 987.77,
+    dholDelays: [0, 0.095, 0.19],
+    roarStart: 580,
+    roarEnd: 1480,
+    roarDuration: 1.28,
+    roarGain: 0.135,
+    extraShimmer: false,
+    haptic: 'perfect',
+  },
+  victory: {
+    hornNotes: [261.63, 329.63, 392.0, 523.25],
+    buzzFreq: 264.5,
+    hornDuration: 0.34,
+    hornGain: 0.06,
+    secondBlastDelay: 0.28,
+    sparkleFreq: 1046.5,
+    dholDelays: [0, 0.11, 0.22, 0.33],
+    roarStart: 480,
+    roarEnd: 1420,
+    roarDuration: 1.48,
+    roarGain: 0.15,
+    extraShimmer: true,
+    haptic: 'perfect',
+  },
+});
+
+const PRACTICE_SUCCESS_NOTES = Object.freeze([523.25, 587.33, 659.25, 783.99, 880, 1046.5]);
+
+/**
+ * Layered stadium brass/vuvuzela celebratory horn chord + rhythmic dhol/drum double-tap
+ * + swelling crowd roar for 6s, 4s, onFire streaks, and victories.
+ */
+export function playStadiumHornFanfareSound(
+  tier = 'six',
+  win = typeof window !== 'undefined' ? window : null
+) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+
+  const cfg = STADIUM_HORN_TIERS[tier] || STADIUM_HORN_TIERS.six;
+
+  try {
+    wakeContext(ctx);
+    // Layered brass / vuvuzela celebratory horn chord
+    for (const freq of cfg.hornNotes) {
+      scheduleTone(ctx, {
+        freq,
+        endFreq: freq * 1.006,
+        duration: cfg.hornDuration,
+        type: 'sawtooth',
+        gain: cfg.hornGain * 0.62,
+        delay: 0.03,
+        attack: 0.022,
+      });
+      scheduleTone(ctx, {
+        freq,
+        duration: cfg.hornDuration + 0.04,
+        type: 'triangle',
+        gain: cfg.hornGain * 0.72,
+        delay: 0.035,
+        attack: 0.02,
+      });
+    }
+    // Detuned vuvuzela chorus buzz voice
+    scheduleTone(ctx, {
+      freq: cfg.buzzFreq,
+      endFreq: cfg.buzzFreq * 1.01,
+      duration: cfg.hornDuration,
+      type: 'sawtooth',
+      gain: cfg.hornGain * 0.45,
+      delay: 0.03,
+      attack: 0.025,
+    });
+
+    // Optional second stadium horn blast for onFire streaks and victories
+    if (cfg.secondBlastDelay !== null) {
+      for (const freq of cfg.hornNotes) {
+        scheduleTone(ctx, {
+          freq,
+          endFreq: freq * 1.008,
+          duration: cfg.hornDuration + 0.06,
+          type: 'triangle',
+          gain: cfg.hornGain * 0.75,
+          delay: cfg.secondBlastDelay,
+          attack: 0.018,
+        });
+      }
+    }
+
+    // Bright upper brass lift accent
+    if (cfg.sparkleFreq !== null) {
+      scheduleTone(ctx, {
+        freq: cfg.sparkleFreq,
+        duration: 0.32,
+        type: 'sine',
+        gain: 0.062,
+        delay: (cfg.secondBlastDelay ?? 0.14) + 0.04,
+        attack: 0.014,
+      });
+    }
+
+    // Rhythmic stadium dhol / drum double-tap hits
+    for (let i = 0; i < cfg.dholDelays.length; i += 1) {
+      const d = cfg.dholDelays[i];
+      const isAccent = i === 0 || i === cfg.dholDelays.length - 1;
+      scheduleTone(ctx, {
+        freq: isAccent ? 122 : 108,
+        endFreq: 52,
+        duration: isAccent ? 0.11 : 0.085,
+        type: 'sine',
+        gain: isAccent ? 0.105 : 0.075,
+        delay: d,
+        attack: 0.004,
+      });
+      scheduleTone(ctx, {
+        freq: isAccent ? 345 : 310,
+        endFreq: 185,
+        duration: 0.05,
+        type: 'triangle',
+        gain: isAccent ? 0.055 : 0.04,
+        delay: d,
+        attack: 0.003,
+      });
+      scheduleFilteredNoise(ctx, {
+        kind: 'white',
+        filterType: 'bandpass',
+        freq: 1480,
+        endFreq: 720,
+        q: 1.8,
+        duration: 0.035,
+        attack: 0.002,
+        peakGain: isAccent ? 0.06 : 0.042,
+        delay: d,
+      });
+    }
+
+    // Swelling stadium crowd roar
+    scheduleFilteredNoise(ctx, {
+      kind: 'pink',
+      filterType: 'bandpass',
+      freq: cfg.roarStart,
+      endFreq: cfg.roarEnd,
+      q: 0.85,
+      duration: cfg.roarDuration,
+      attack: 0.15,
+      peakGain: cfg.roarGain,
+      delay: 0.02,
+    });
+    if (cfg.extraShimmer) {
+      scheduleFilteredNoise(ctx, {
+        kind: 'pink',
+        filterType: 'bandpass',
+        freq: 1050,
+        endFreq: 1520,
+        q: 1.0,
+        duration: 1.25,
+        attack: 0.2,
+        peakGain: 0.075,
+        delay: 0.14,
+      });
+    }
+
+    triggerHaptic(cfg.haptic, win);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Extended triumphant standing-ovation roar + ascending 4-note broadcast fanfare
+ * for 50 / 100 / 150 milestones.
+ */
+export function playMilestoneRoarSound(
+  milestone = 50,
+  win = typeof window !== 'undefined' ? window : null
+) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+
+  const score = Number(milestone) || 50;
+  const isDoubleTier = score >= 150;
+  const isCentury = score >= 100;
+  const notes = isDoubleTier
+    ? [659.25, 830.61, 987.77, 1318.51]
+    : isCentury
+      ? [587.33, 739.99, 880.0, 1174.66]
+      : [523.25, 659.25, 783.99, 1046.5];
+
+  try {
+    wakeContext(ctx);
+    // Extended standing-ovation stadium roar (warm body + upper cheer + applause shimmer)
+    scheduleFilteredNoise(ctx, {
+      kind: 'pink',
+      filterType: 'bandpass',
+      freq: 520,
+      endFreq: isDoubleTier ? 1480 : isCentury ? 1380 : 1220,
+      q: 0.85,
+      duration: isDoubleTier ? 1.5 : isCentury ? 1.45 : 1.35,
+      attack: 0.2,
+      peakGain: isDoubleTier ? 0.15 : isCentury ? 0.14 : 0.125,
+    });
+    scheduleFilteredNoise(ctx, {
+      kind: 'white',
+      filterType: 'bandpass',
+      freq: 1950,
+      endFreq: 1350,
+      q: 1.1,
+      duration: isCentury ? 1.25 : 1.05,
+      attack: 0.18,
+      peakGain: isCentury ? 0.055 : 0.045,
+      delay: 0.1,
+    });
+    scheduleFilteredNoise(ctx, {
+      kind: 'pink',
+      filterType: 'bandpass',
+      freq: 980,
+      endFreq: 1460,
+      q: 1.0,
+      duration: 1.15,
+      attack: 0.22,
+      peakGain: 0.07,
+      delay: 0.16,
+    });
+
+    // Ascending 4-note broadcast fanfare
+    const delays = [0.02, 0.12, 0.22, 0.33];
+    for (let i = 0; i < notes.length; i += 1) {
+      const isFinal = i === notes.length - 1;
+      scheduleTone(ctx, {
+        freq: notes[i],
+        duration: isFinal ? 0.42 : 0.14,
+        type: isFinal ? 'sine' : 'triangle',
+        gain: isFinal ? 0.092 : 0.072,
+        delay: delays[i],
+        attack: 0.01,
+      });
+    }
+
+    // Grand harmonic brass underlay & shimmer for 100 / 150 milestones
+    if (isCentury) {
+      scheduleTone(ctx, {
+        freq: notes[0] * 0.5,
+        duration: 0.44,
+        type: 'sawtooth',
+        gain: 0.036,
+        delay: 0.33,
+        attack: 0.022,
+      });
+      scheduleTone(ctx, {
+        freq: notes[3] * 1.5,
+        duration: 0.36,
+        type: 'sine',
+        gain: 0.032,
+        delay: 0.36,
+        attack: 0.015,
+      });
+    }
+
+    triggerHaptic('perfect', win);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Subtle low cinematic heartbeat/timpani double-thump + tense crowd murmur
+ * for hat-trick balls and final-over close chases.
+ */
+export function playTensionPulseSound(
+  intensity = 0.7,
+  win = typeof window !== 'undefined' ? window : null
+) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+
+  const level = clamp(Number(intensity) || 0.7, 0.2, 1.0);
+
+  try {
+    wakeContext(ctx);
+    // Heartbeat / timpani double-thump ("lub-DUB")
+    scheduleTone(ctx, {
+      freq: 76 + level * 14,
+      endFreq: 38,
+      duration: 0.16,
+      type: 'sine',
+      gain: 0.055 + level * 0.05,
+      delay: 0,
+      attack: 0.012,
+    });
+    scheduleTone(ctx, {
+      freq: 138 + level * 18,
+      endFreq: 68,
+      duration: 0.09,
+      type: 'triangle',
+      gain: 0.022 + level * 0.02,
+      delay: 0,
+      attack: 0.006,
+    });
+    scheduleTone(ctx, {
+      freq: 88 + level * 16,
+      endFreq: 40,
+      duration: 0.24,
+      type: 'sine',
+      gain: 0.072 + level * 0.058,
+      delay: 0.21,
+      attack: 0.01,
+    });
+    scheduleTone(ctx, {
+      freq: 156 + level * 22,
+      endFreq: 74,
+      duration: 0.12,
+      type: 'triangle',
+      gain: 0.028 + level * 0.024,
+      delay: 0.21,
+      attack: 0.006,
+    });
+
+    // Tense hushed stadium crowd murmur
+    scheduleFilteredNoise(ctx, {
+      kind: 'pink',
+      filterType: 'bandpass',
+      freq: 270,
+      endFreq: 360 + level * 130,
+      q: 1.55,
+      duration: 0.68,
+      attack: 0.15,
+      peakGain: 0.03 + level * 0.032,
+      delay: 0.04,
+    });
+
+    if (level >= 0.5) {
+      triggerHaptic('tap', win);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Collective stadium "Oooooh!" bandpass-swept crowd gasp + sharp leather-past-edge zip
+ * on beaten edges & close calls.
+ */
+export function playNearMissGaspSound(win = typeof window !== 'undefined' ? window : null) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+
+  try {
+    wakeContext(ctx);
+    // Sharp leather-past-edge zip transient
+    scheduleFilteredNoise(ctx, {
+      kind: 'white',
+      filterType: 'bandpass',
+      freq: 2650,
+      endFreq: 1120,
+      q: 3.1,
+      duration: 0.072,
+      attack: 0.004,
+      peakGain: 0.068,
+      delay: 0,
+    });
+    scheduleTone(ctx, {
+      freq: 1520,
+      endFreq: 740,
+      duration: 0.058,
+      type: 'sine',
+      gain: 0.022,
+      delay: 0,
+      attack: 0.003,
+    });
+
+    // Collective stadium "Oooooh!" two-formant bandpass-swept crowd gasp
+    scheduleFilteredNoise(ctx, {
+      kind: 'pink',
+      filterType: 'bandpass',
+      freq: 780,
+      endFreq: 330,
+      q: 2.8,
+      duration: 0.56,
+      attack: 0.055,
+      peakGain: 0.095,
+      delay: 0.032,
+    });
+    scheduleFilteredNoise(ctx, {
+      kind: 'pink',
+      filterType: 'bandpass',
+      freq: 1220,
+      endFreq: 560,
+      q: 2.9,
+      duration: 0.44,
+      attack: 0.065,
+      peakGain: 0.045,
+      delay: 0.048,
+    });
+    scheduleTone(ctx, {
+      freq: 375,
+      endFreq: 220,
+      duration: 0.38,
+      type: 'sine',
+      gain: 0.026,
+      delay: 0.04,
+      attack: 0.035,
+    });
+
+    triggerHaptic('miss', win);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Crisp soft chime ping when the guided practice slow-mo sweet-spot cue opens.
+ */
+export function playPracticeCueSound(win = typeof window !== 'undefined' ? window : null) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+
+  try {
+    wakeContext(ctx);
+    scheduleTone(ctx, {
+      freq: 880,
+      endFreq: 886,
+      duration: 0.24,
+      type: 'sine',
+      gain: 0.058,
+      delay: 0,
+      attack: 0.004,
+    });
+    scheduleTone(ctx, {
+      freq: 587.33,
+      duration: 0.16,
+      type: 'triangle',
+      gain: 0.022,
+      delay: 0,
+      attack: 0.006,
+    });
+    scheduleTone(ctx, {
+      freq: 1760,
+      duration: 0.17,
+      type: 'sine',
+      gain: 0.024,
+      delay: 0.01,
+      attack: 0.004,
+    });
+    triggerHaptic('tap', win);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Bright ascending positive 2-note confirmation chime when a player nails a coached practice shot.
+ */
+export function playPracticeSuccessSound(
+  ballIndex = 0,
+  win = typeof window !== 'undefined' ? window : null
+) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+
+  const idx = clamp(Math.floor(Number(ballIndex) || 0), 0, PRACTICE_SUCCESS_NOTES.length - 1);
+  const firstFreq = PRACTICE_SUCCESS_NOTES[idx];
+  const secondFreq = firstFreq * 1.25;
+
+  try {
+    wakeContext(ctx);
+    scheduleTone(ctx, {
+      freq: firstFreq,
+      duration: 0.13,
+      type: 'sine',
+      gain: 0.068,
+      delay: 0,
+      attack: 0.004,
+    });
+    scheduleTone(ctx, {
+      freq: secondFreq,
+      duration: 0.24,
+      type: 'sine',
+      gain: 0.082,
+      delay: 0.095,
+      attack: 0.005,
+    });
+    scheduleTone(ctx, {
+      freq: secondFreq * 1.5,
+      duration: 0.2,
+      type: 'triangle',
+      gain: 0.032,
+      delay: 0.105,
+      attack: 0.006,
+    });
+    triggerHaptic('confirm', win);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Dispatches any simulation event (or array of events) from stepCricketSimulation to physical foley audio.
  */
@@ -939,9 +1483,11 @@ export function playCricketEventAudio(event, win = typeof window !== 'undefined'
       playBoundaryFanfareSound({ isSix: false, shotName: event.shotName || '' }, win);
       return cheer;
     }
-    case 'boundary_6': {
+    case 'boundary_6':
+    case 'six': {
       const cheer = playCrowdCheerSound({ kind: 'six', shotName: event.shotName || '' }, win);
       playBoundaryFanfareSound({ isSix: true, shotName: event.shotName || '' }, win);
+      playStadiumHornFanfareSound('six', win);
       return cheer;
     }
     case 'wicket_bowled': {
@@ -973,6 +1519,20 @@ export function playCricketEventAudio(event, win = typeof window !== 'undefined'
       return playKeeperGatherSound(win);
     case 'bouncer_duck':
       return playBouncerWhooshSound(win);
+    case 'near_miss_gasp':
+      return playNearMissGaspSound(win);
+    case 'hat_trick_tension':
+      return playTensionPulseSound(0.85, win);
+    case 'close_chase_tension':
+      return playTensionPulseSound(0.7, win);
+    case 'milestone_50':
+      return playMilestoneRoarSound(50, win);
+    case 'milestone_100':
+      return playMilestoneRoarSound(100, win);
+    case 'practice_cue':
+      return playPracticeCueSound(win);
+    case 'practice_success':
+      return playPracticeSuccessSound(event.ballIndex, win);
     case 'milestone':
     case 'stage_won':
       return playCrowdCheerSound({ kind: 'milestone' }, win);

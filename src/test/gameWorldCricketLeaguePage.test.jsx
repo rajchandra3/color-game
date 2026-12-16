@@ -15,7 +15,9 @@ import {
   computeSwipeDirectionDeg,
   draw2DCricketBroadcast,
   formatBallOutcomeCard,
+  formatCompactBowlerStyle,
   formatCreaseGuardLabel,
+  formatDramaBanner,
   formatPitchLengthBadge,
   formatShotCallout,
   getCricketModeLeaderboard,
@@ -24,9 +26,11 @@ import {
   getScreenDirectionDeg,
   groupOverHistory,
   hasCompletedCricketTutorial,
+  isCoarsePointerDevice,
   normalizeCricketCameraMode,
   projectCricket2D,
   projectFieldRadarPoint,
+  resolveCoachingCueSpec,
 } from '../pages/GameWorldCricketLeaguePage.jsx';
 import * as engineModule from '../services/games/worldCricketLeagueEngine.js';
 import * as audioModule from '../services/games/worldCricketAudio.js';
@@ -2026,18 +2030,23 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     // Go Back to Step 1 then forward to Step 3
     fireEvent.click(screen.getByTestId('cricket-tutorial-back'));
     expect(screen.getByTestId('cricket-tutorial-overlay')).toHaveAttribute('data-step', '1');
+    expect(screen.getByTestId('cricket-tutorial-practice-quick')).toHaveTextContent('Practice 3 Balls');
     fireEvent.click(screen.getByTestId('cricket-tutorial-next'));
     fireEvent.click(screen.getByTestId('cricket-tutorial-next'));
     expect(screen.getByTestId('cricket-tutorial-overlay')).toHaveAttribute('data-step', '3');
     expect(screen.getByTestId('cricket-tutorial-mobile-copy')).toHaveTextContent(/Drag left or right.*Field Radar/);
     expect(screen.getByTestId('cricket-tutorial-desktop-copy')).toHaveTextContent(/Q \/ E.*Field Radar/);
-    expect(screen.getByTestId('cricket-tutorial-next')).toHaveTextContent('Start Batting');
+    expect(screen.getByTestId('cricket-tutorial-next')).toHaveTextContent('Practice 3 Balls');
+    expect(screen.getByTestId('cricket-tutorial-skip-to-match')).toHaveTextContent('Skip to Match');
 
-    // Complete tutorial -> persists to localStorage and resumes simulation
+    // Clicking "Practice 3 Balls" on Step 3 persists tutorial completion and launches live 3-ball coaching net
     fireEvent.click(screen.getByTestId('cricket-tutorial-next'));
     expect(screen.queryByTestId('cricket-tutorial-overlay')).not.toBeInTheDocument();
     expect(window.localStorage.getItem(WCL_TUTORIAL_STORAGE_KEY)).toBe('1');
     expect(hasCompletedCricketTutorial()).toBe(true);
+    expect(screen.getByTestId('world-cricket-stage')).toHaveAttribute('data-practice', 'active');
+    expect(screen.getByTestId('cricket-coaching-cue')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-practice-progress')).toHaveTextContent('Practice 1/3 · Straight Drive');
 
     await act(async () => {
       vi.advanceTimersByTime(32);
@@ -2057,14 +2066,403 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(screen.queryByTestId('cricket-tutorial-overlay')).not.toBeInTheDocument();
     unmountReturn();
 
-    // Fresh player clicking Skip on Step 1 immediately persists completion
+    // Fresh player clicking Skip to Match on Step 3 persists completion and stays in real match (not practice)
     window.localStorage.removeItem(WCL_TUTORIAL_STORAGE_KEY);
     render(<GameWorldCricketLeaguePage />);
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('cricket-tutorial-overlay')).toHaveAttribute('data-step', '1');
-    fireEvent.click(screen.getByTestId('cricket-tutorial-skip'));
+    fireEvent.click(screen.getByTestId('cricket-tutorial-next'));
+    fireEvent.click(screen.getByTestId('cricket-tutorial-next'));
+    fireEvent.click(screen.getByTestId('cricket-tutorial-skip-to-match'));
     expect(screen.queryByTestId('cricket-tutorial-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('world-cricket-stage')).toHaveAttribute('data-practice', 'off');
     expect(window.localStorage.getItem(WCL_TUTORIAL_STORAGE_KEY)).toBe('1');
+  });
+
+  it('verifies mobile overlap-safe HUD markup, compact bowler styles, difficulty selector, and broadcast drama banner', async () => {
+    mock2DCanvasContext();
+    vi.useFakeTimers();
+
+    // Helper coverage: formatCompactBowlerStyle, formatDramaBanner, resolveCoachingCueSpec, isCoarsePointerDevice
+    expect(formatCompactBowlerStyle('Express Pace')).toBe('Pace');
+    expect(formatCompactBowlerStyle('Fast Seam')).toBe('Pace');
+    expect(formatCompactBowlerStyle('Swing')).toBe('Swing');
+    expect(formatCompactBowlerStyle('Off Spin')).toBe('Off');
+    expect(formatCompactBowlerStyle('Leg Spin')).toBe('Leg');
+    expect(formatCompactBowlerStyle('Mystery Spin')).toBe('Spin');
+    expect(formatCompactBowlerStyle('Medium')).toBe('Medium');
+    expect(formatCompactBowlerStyle('')).toBe('Swing');
+
+    expect(formatDramaBanner(null)).toBeNull();
+    expect(formatDramaBanner({ bannerLabel: '' })).toBeNull();
+    expect(formatDramaBanner({ bannerLabel: 'Fifty — 50 Runs!', milestoneActive: 50 })).toMatchObject({
+      tone: 'milestone',
+      label: 'Fifty — 50 Runs',
+    });
+    expect(formatDramaBanner({ bannerLabel: 'Hat-Trick Ball!', hatTrickBall: true })).toMatchObject({
+      tone: 'hat_trick',
+      label: 'Hat-Trick Ball',
+    });
+    expect(formatDramaBanner({ bannerLabel: 'On Fire · 3 Boundaries', onFire: true })).toMatchObject({
+      tone: 'on_fire',
+      label: 'On Fire · 3 Boundaries',
+    });
+    expect(formatDramaBanner({ bannerLabel: 'Need 10 off 4', closeChase: true })).toMatchObject({
+      tone: 'close_chase',
+      label: 'Need 10 off 4',
+    });
+    expect(formatDramaBanner({ bannerLabel: 'Final Over' })).toMatchObject({
+      tone: 'drama',
+      label: 'Final Over',
+    });
+
+    // resolveCoachingCueSpec across behind/front cameras and loft on/off
+    expect(resolveCoachingCueSpec(null, 'behind', false)).toMatchObject({
+      screenDirection: 'up',
+      mobilePrompt: 'Swipe UP now',
+      desktopPrompt: 'Press W or ↑ now',
+    });
+    expect(
+      resolveCoachingCueSpec(engineModule.WCL_GUIDED_PRACTICE_BALLS[1], 'behind', false)
+    ).toMatchObject({
+      screenDirection: 'right',
+      mobilePrompt: 'Swipe RIGHT now',
+      desktopKeys: ['D', '→'],
+    });
+    expect(
+      resolveCoachingCueSpec(engineModule.WCL_GUIDED_PRACTICE_BALLS[1], 'front', false)
+    ).toMatchObject({
+      screenDirection: 'left',
+      mobilePrompt: 'Swipe LEFT now',
+      desktopKeys: ['A', '←'],
+    });
+    expect(
+      resolveCoachingCueSpec(engineModule.WCL_GUIDED_PRACTICE_BALLS[2], 'behind', false)
+    ).toMatchObject({
+      screenDirection: 'left',
+      needsLoft: true,
+      mobilePrompt: 'Tap Loft, then Swipe LEFT',
+      desktopKeys: ['Space', 'A', '←'],
+      desktopPrompt: 'Press Space then A or ←',
+    });
+    expect(
+      resolveCoachingCueSpec(engineModule.WCL_GUIDED_PRACTICE_BALLS[2], 'front', false)
+    ).toMatchObject({
+      screenDirection: 'right',
+      needsLoft: true,
+      mobilePrompt: 'Tap Loft, then Swipe RIGHT',
+      desktopKeys: ['Space', 'D', '→'],
+    });
+    expect(
+      resolveCoachingCueSpec(engineModule.WCL_GUIDED_PRACTICE_BALLS[2], 'behind', true)
+    ).toMatchObject({
+      screenDirection: 'left',
+      needsLoft: false,
+      mobilePrompt: 'Swipe LEFT now',
+      desktopKeys: ['A', '←'],
+    });
+
+    // isCoarsePointerDevice handles fine, coarse, and throwing matchMedia
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn(() => ({ matches: true }));
+    expect(isCoarsePointerDevice()).toBe(true);
+    window.matchMedia = vi.fn(() => {
+      throw new Error('unsupported');
+    });
+    expect(isCoarsePointerDevice()).toBe(false);
+    window.matchMedia = origMatchMedia;
+
+    // Render with active drama banner + idle runup (compact mobile style shown)
+    const createSpy = vi.spyOn(engineModule, 'createCricketMatchState');
+    const base = engineModule.createCricketMatchState({
+      mode: 'league',
+      teamId: 'ind',
+      difficulty: 'medium',
+      seed: 808,
+    });
+    const dramaRunupState = {
+      ...base,
+      phase: 'runup',
+      delivery: {
+        ...base.delivery,
+        speedKmh: 144,
+        bowlerLabel: 'Express Pace',
+        pitchSpot: { x: 0.12, z: 5.2, length: 'full', line: 'off' },
+      },
+      drama: {
+        ...base.drama,
+        closeChase: true,
+        runsNeeded: 10,
+        ballsRemaining: 4,
+        bannerLabel: 'Need 10 off 4',
+      },
+    };
+
+    let frame = 0;
+    vi.spyOn(engineModule, 'stepCricketSimulation').mockImplementation((curr) => {
+      frame += 1;
+      if (frame === 1) {
+        return {
+          state: {
+            ...curr,
+            phase: 'flight',
+            drama: {
+              ...curr.drama,
+              hatTrickBall: true,
+              closeChase: false,
+              bannerLabel: 'Hat-Trick Ball',
+            },
+          },
+          events: [{ type: 'milestone_50', runs: 50 }],
+        };
+      }
+      if (frame === 2) {
+        return {
+          state: {
+            ...curr,
+            phase: 'flight',
+            drama: {
+              ...curr.drama,
+              hatTrickBall: false,
+              milestoneActive: 100,
+              bannerLabel: 'Century — 100 Runs',
+            },
+          },
+          events: [{ type: 'milestone_100', runs: 100 }],
+        };
+      }
+      return { state: curr, events: [] };
+    });
+
+    const { container } = render(<GameWorldCricketLeaguePage initialState={dramaRunupState} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+
+    // Top overlap fix: callout wrap uses safe-area offset below floating mobile header (NOT top-14)
+    const calloutWrap = screen.getByTestId('cricket-shot-callout-wrap');
+    expect(calloutWrap.className).toContain('top-[calc(max(0.5rem,env(safe-area-inset-top))+56px)]');
+    expect(calloutWrap.className).not.toContain('top-14');
+
+    // Broadcast drama banner renders cleanly inside upper sky stack
+    const dramaEl = screen.getByTestId('cricket-drama-banner');
+    expect(dramaEl).toHaveTextContent('Need 10 off 4');
+    expect(dramaEl).toHaveAttribute('data-tone', 'close_chase');
+
+    // Bottom overlap fix (idle): flex-1 min-w-0 overflow-hidden + compact 1-word mobile style ('Pace')
+    const bowlerPill = screen.getByTestId('cricket-bowler-pill');
+    expect(bowlerPill).toHaveClass('flex', 'min-w-0', 'flex-1', 'overflow-hidden', 'pr-1');
+    expect(screen.getByTestId('cricket-bowler-style-mobile')).toHaveTextContent('Pace');
+    expect(screen.getByTestId('cricket-bowler-style-desktop')).toHaveTextContent('Express Pace');
+    expect(screen.queryByTestId('cricket-pitch-length-badge')).not.toBeInTheDocument();
+
+    // Frame 1: flight -> pitchLengthBadge shown & mobile bowler style hidden to prevent mobile collision; milestone_50 handled
+    await act(async () => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(screen.getByTestId('cricket-pitch-length-badge')).toHaveTextContent('Full');
+    expect(screen.queryByTestId('cricket-bowler-style-mobile')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-bowler-style-desktop')).toHaveTextContent('Express Pace');
+    expect(screen.getByTestId('cricket-drama-banner')).toHaveTextContent('Hat-Trick Ball');
+    expect(screen.getByTestId('cricket-drama-banner')).toHaveAttribute('data-tone', 'hat_trick');
+    expect(screen.getByTestId('cricket-shot-callout')).toHaveTextContent('Half-Century · 50 Runs');
+
+    // Frame 2: milestone_100 updates banner & callout
+    await act(async () => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(screen.getByTestId('cricket-drama-banner')).toHaveTextContent('Century — 100 Runs');
+    expect(screen.getByTestId('cricket-drama-banner')).toHaveAttribute('data-tone', 'milestone');
+    expect(screen.getByTestId('cricket-shot-callout')).toHaveTextContent('Century · 100 Runs');
+
+    // Difficulty selector inside Match Setup (Easy / Medium / Hard)
+    const stage = screen.getByTestId('world-cricket-stage');
+    expect(stage).toHaveAttribute('data-difficulty', 'medium');
+    fireEvent.click(screen.getByTestId('cricket-setup-btn'));
+    expect(screen.getByTestId('cricket-setup-summary')).toHaveTextContent('Medium (International)');
+    expect(screen.getByTestId('cricket-difficulty-easy')).toHaveTextContent('Easy · Club');
+    expect(screen.getByTestId('cricket-difficulty-medium')).toHaveTextContent('Medium · Intl');
+    expect(screen.getByTestId('cricket-difficulty-hard')).toHaveTextContent('Hard · Legend');
+    expect(screen.getByTestId('cricket-difficulty-medium')).toHaveAttribute('aria-checked', 'true');
+
+    fireEvent.click(screen.getByTestId('cricket-difficulty-hard'));
+    expect(stage).toHaveAttribute('data-difficulty', 'hard');
+    expect(createSpy).toHaveBeenLastCalledWith(expect.objectContaining({ difficulty: 'hard' }));
+
+    fireEvent.click(screen.getByTestId('cricket-setup-btn'));
+    expect(screen.getByTestId('cricket-setup-summary')).toHaveTextContent('Hard (Legend)');
+    fireEvent.click(screen.getByTestId('cricket-difficulty-easy'));
+    expect(stage).toHaveAttribute('data-difficulty', 'easy');
+    expect(createSpy).toHaveBeenLastCalledWith(expect.objectContaining({ difficulty: 'easy' }));
+
+    // Style & copy invariants
+    expect(container.textContent).not.toContain('!');
+    expect(container.querySelector('.font-bold')).toBeNull();
+    expect(container.querySelector('.uppercase')).toBeNull();
+    expect(container.querySelector('.tracking-wider')).toBeNull();
+  });
+
+  it('runs the 3-ball live interactive coaching net with camera mirroring, coarse-pointer finger mode, skip, and completion', async () => {
+    mock2DCanvasContext();
+    vi.useFakeTimers();
+
+    const practiceSpy = vi.spyOn(engineModule, 'createGuidedPracticeState');
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn(() => ({ matches: false }));
+
+    const practiceBase = engineModule.createGuidedPracticeState({
+      playerTeamId: 'ind',
+      difficulty: 'easy',
+      seed: 909,
+    });
+    const ball2State = {
+      ...practiceBase,
+      phase: 'flight',
+      guidedPractice: {
+        ...practiceBase.guidedPractice,
+        ballIndex: 1,
+        completedBalls: 1,
+        currentSpec: engineModule.WCL_GUIDED_PRACTICE_BALLS[1],
+        inCueWindow: true,
+        feedbackText: 'Swing right as the ring turns gold',
+        lastAttemptResult: 'retry',
+      },
+    };
+    const ball3State = {
+      ...practiceBase,
+      phase: 'flight',
+      shotLoft: false,
+      guidedPractice: {
+        ...practiceBase.guidedPractice,
+        ballIndex: 2,
+        completedBalls: 2,
+        currentSpec: engineModule.WCL_GUIDED_PRACTICE_BALLS[2],
+        inCueWindow: true,
+        feedbackText: 'Great Cover Drive',
+        lastAttemptResult: 'success',
+      },
+    };
+    const completedPracticeState = {
+      ...practiceBase,
+      phase: 'ball_result',
+      guidedPractice: {
+        ...practiceBase.guidedPractice,
+        active: false,
+        completed: true,
+        ballIndex: 2,
+        completedBalls: 3,
+        inCueWindow: false,
+      },
+    };
+
+    let stepCall = 0;
+    vi.spyOn(engineModule, 'stepCricketSimulation').mockImplementation((curr) => {
+      stepCall += 1;
+      if (stepCall === 1) {
+        return { state: ball2State, events: [{ type: 'practice_cue', ballIndex: 1 }] };
+      }
+      if (stepCall === 2) {
+        return { state: ball3State, events: [{ type: 'practice_success', ballIndex: 1 }] };
+      }
+      if (stepCall === 3) {
+        return { state: completedPracticeState, events: [{ type: 'practice_success', ballIndex: 2 }] };
+      }
+      return { state: curr, events: [] };
+    });
+
+    const { container, unmount } = render(
+      <GameWorldCricketLeaguePage initialMode="blitz" initialDifficulty="easy" />
+    );
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+
+    // Open ? Help anytime -> click "Practice 3 Balls" quick button
+    fireEvent.click(screen.getByTestId('cricket-tutorial-replay-btn'));
+    fireEvent.click(screen.getByTestId('cricket-tutorial-practice-quick'));
+    expect(practiceSpy).toHaveBeenCalledWith(expect.objectContaining({ difficulty: 'easy' }));
+    expect(screen.getByTestId('world-cricket-stage')).toHaveAttribute('data-practice', 'active');
+    expect(screen.getByTestId('cricket-practice-progress')).toHaveTextContent('Practice 1/3 · Straight Drive');
+
+    // Frame 1: Ball 2 Cover Drive in slow-mo cue window (Behind = RIGHT; Front mirrors to LEFT)
+    await act(async () => {
+      vi.advanceTimersByTime(16);
+    });
+    const cueEl = screen.getByTestId('cricket-coaching-cue');
+    expect(cueEl).toHaveAttribute('data-ball-index', '1');
+    expect(cueEl).toHaveAttribute('data-direction', 'right');
+    expect(cueEl).toHaveAttribute('data-in-cue', 'true');
+    expect(cueEl).toHaveClass('pointer-events-none');
+    expect(screen.getByTestId('cricket-practice-feedback')).toHaveTextContent(
+      'Swing right as the ring turns gold'
+    );
+    expect(screen.getByTestId('cricket-coaching-mobile-prompt')).toHaveTextContent('Swipe RIGHT now');
+    expect(screen.getByTestId('cricket-coaching-desktop-prompt')).toHaveTextContent('Press D or → now');
+    expect(screen.getByTestId('cricket-coaching-finger')).toHaveClass('flex', 'lg:hidden');
+    expect(screen.getByTestId('cricket-coaching-keycaps')).toHaveClass('hidden', 'lg:flex');
+    const practicePill = screen.getByTestId('cricket-practice-pill');
+    fireEvent.pointerDown(practicePill, { clientX: 120, clientY: 60 });
+    fireEvent.pointerMove(practicePill, { clientX: 140, clientY: 60 });
+    fireEvent.pointerUp(practicePill, { clientX: 140, clientY: 60 });
+
+    // Toggle camera to Front -> Ball 2 Cover Drive auto-mirrors to LEFT
+    fireEvent.click(screen.getByTestId('cricket-camera-toggle'));
+    expect(screen.getByTestId('cricket-coaching-cue')).toHaveAttribute('data-direction', 'left');
+    expect(screen.getByTestId('cricket-coaching-mobile-prompt')).toHaveTextContent('Swipe LEFT now');
+    expect(screen.getByTestId('cricket-coaching-desktop-prompt')).toHaveTextContent('Press A or ← now');
+    fireEvent.click(screen.getByTestId('cricket-camera-toggle'));
+
+    // Frame 2: Ball 3 Lofted Six -> needs Loft badge + Loft pulse ring + Space + A/←
+    await act(async () => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(screen.getByTestId('cricket-practice-progress')).toHaveTextContent('Practice 3/3 · Lofted Six');
+    expect(screen.getByTestId('cricket-coaching-loft-hint')).toHaveTextContent('Tap Loft first');
+    expect(screen.getByTestId('cricket-coaching-mobile-prompt')).toHaveTextContent(
+      'Tap Loft, then Swipe LEFT'
+    );
+    expect(screen.getByTestId('cricket-coaching-desktop-prompt')).toHaveTextContent(
+      'Press Space then A or ←'
+    );
+    expect(screen.getByTestId('cricket-mobile-loft-toggle').className).toContain('animate-pulse');
+
+    // Toggle Loft ON -> Loft hint disappears and prompt switches to immediate swipe
+    fireEvent.click(screen.getByTestId('cricket-mobile-loft-toggle'));
+    expect(screen.queryByTestId('cricket-coaching-loft-hint')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-coaching-mobile-prompt')).toHaveTextContent('Swipe LEFT now');
+
+    // Frame 3: Practice completed celebration card
+    await act(async () => {
+      vi.advanceTimersByTime(16);
+    });
+    const completeCard = screen.getByTestId('cricket-practice-complete');
+    expect(completeCard).toHaveTextContent('Practice Complete — Match Ready');
+    expect(screen.getByTestId('world-cricket-stage')).toHaveAttribute('data-practice', 'completed');
+    fireEvent.pointerDown(completeCard, { clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(completeCard, { clientX: 110, clientY: 100 });
+    fireEvent.pointerUp(completeCard, { clientX: 110, clientY: 100 });
+
+    // Design invariants hold during coaching net & completion
+    expect(container.textContent).not.toContain('!');
+    expect(container.querySelector('.font-bold')).toBeNull();
+    expect(container.querySelector('.uppercase')).toBeNull();
+    expect(container.querySelector('.tracking-wider')).toBeNull();
+
+    // Practice Again restarts 3-ball net, and Start Match launches real match
+    fireEvent.click(screen.getByTestId('cricket-practice-again-btn'));
+    expect(screen.getByTestId('world-cricket-stage')).toHaveAttribute('data-practice', 'active');
+    fireEvent.click(screen.getByTestId('cricket-practice-skip-btn'));
+    expect(screen.getByTestId('world-cricket-stage')).toHaveAttribute('data-practice', 'off');
+    expect(screen.queryByTestId('cricket-coaching-cue')).not.toBeInTheDocument();
+    unmount();
+
+    // Coarse-pointer tablet/mobile detection shows finger guide unconditionally and hides keycaps
+    window.matchMedia = vi.fn(() => ({ matches: true }));
+    render(<GameWorldCricketLeaguePage initialState={ball2State} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.getByTestId('cricket-coaching-cue')).toHaveAttribute('data-input-mode', 'finger');
+    expect(screen.getByTestId('cricket-coaching-finger')).toHaveClass('flex');
+    expect(screen.getByTestId('cricket-coaching-finger')).not.toHaveClass('lg:hidden');
+    expect(screen.getByTestId('cricket-coaching-keycaps')).toHaveClass('hidden');
+    expect(screen.getByTestId('cricket-coaching-keycaps')).not.toHaveClass('lg:flex');
+
+    window.matchMedia = origMatchMedia;
   });
 });
 

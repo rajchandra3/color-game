@@ -16,9 +16,15 @@ import {
   playFielderPickupSound,
   playFielderThrowSound,
   playKeeperGatherSound,
+  playMilestoneRoarSound,
+  playNearMissGaspSound,
   playOverCompleteSound,
   playPitchBounceSound,
+  playPracticeCueSound,
+  playPracticeSuccessSound,
+  playStadiumHornFanfareSound,
   playStumpShatterSound,
+  playTensionPulseSound,
   playWicketDullSound,
   playWillowHitSound,
   resetCricketAudioForTest,
@@ -144,6 +150,25 @@ describe('worldCricketAudio', () => {
     expect(playBoundaryFanfareSound({ isSix: true }, null)).toBe(false);
     expect(playDotBallSound(null)).toBe(false);
     expect(playWicketDullSound(null)).toBe(false);
+    expect(playStadiumHornFanfareSound('six', null)).toBe(false);
+    expect(playStadiumHornFanfareSound('victory', {})).toBe(false);
+    expect(playMilestoneRoarSound(100, null)).toBe(false);
+    expect(playMilestoneRoarSound(50, {})).toBe(false);
+    expect(playTensionPulseSound(0.8, null)).toBe(false);
+    expect(playTensionPulseSound(0.7, {})).toBe(false);
+    expect(playNearMissGaspSound(null)).toBe(false);
+    expect(playNearMissGaspSound({})).toBe(false);
+    expect(playPracticeCueSound(null)).toBe(false);
+    expect(playPracticeCueSound({})).toBe(false);
+    expect(playPracticeSuccessSound(0, null)).toBe(false);
+    expect(playPracticeSuccessSound(1, {})).toBe(false);
+    // Default win (jsdom window without AudioContext) cleanly returns false with zero errors
+    expect(playStadiumHornFanfareSound()).toBe(false);
+    expect(playMilestoneRoarSound()).toBe(false);
+    expect(playTensionPulseSound()).toBe(false);
+    expect(playNearMissGaspSound()).toBe(false);
+    expect(playPracticeCueSound()).toBe(false);
+    expect(playPracticeSuccessSound()).toBe(false);
     expect(playCricketEventAudio(null, null)).toBe(false);
     expect(playCricketEventAudio({ type: 'unknown' }, null)).toBe(false);
 
@@ -164,6 +189,12 @@ describe('worldCricketAudio', () => {
     expect(playBoundaryFanfareSound({ isSix: false }, win)).toBe(false);
     expect(playDotBallSound(win)).toBe(false);
     expect(playWicketDullSound(win)).toBe(false);
+    expect(playStadiumHornFanfareSound('six', win)).toBe(false);
+    expect(playMilestoneRoarSound(50, win)).toBe(false);
+    expect(playTensionPulseSound(0.85, win)).toBe(false);
+    expect(playNearMissGaspSound(win)).toBe(false);
+    expect(playPracticeCueSound(win)).toBe(false);
+    expect(playPracticeSuccessSound(2, win)).toBe(false);
     expect(playCricketEventAudio({ type: 'runs_scored', runs: 1 }, win)).toBe(false);
     expect(playCricketEventAudio({ type: 'dot_ball', runs: 0 }, win)).toBe(false);
     expect(playCricketEventAudio({ type: 'bowler_release' }, win)).toBe(false);
@@ -173,6 +204,14 @@ describe('worldCricketAudio', () => {
     expect(playCricketEventAudio({ type: 'throw_caught' }, win)).toBe(false);
     expect(playCricketEventAudio({ type: 'keeper_take' }, win)).toBe(false);
     expect(playCricketEventAudio({ type: 'bouncer_duck' }, win)).toBe(false);
+    expect(playCricketEventAudio({ type: 'near_miss_gasp' }, win)).toBe(false);
+    expect(playCricketEventAudio({ type: 'hat_trick_tension' }, win)).toBe(false);
+    expect(playCricketEventAudio({ type: 'close_chase_tension' }, win)).toBe(false);
+    expect(playCricketEventAudio({ type: 'milestone_50' }, win)).toBe(false);
+    expect(playCricketEventAudio({ type: 'milestone_100' }, win)).toBe(false);
+    expect(playCricketEventAudio({ type: 'practice_cue' }, win)).toBe(false);
+    expect(playCricketEventAudio({ type: 'practice_success', ballIndex: 1 }, win)).toBe(false);
+    expect(playCricketEventAudio({ type: 'six' }, win)).toBe(false);
     expect(vibrate).not.toHaveBeenCalled();
   });
 
@@ -251,8 +290,91 @@ describe('worldCricketAudio', () => {
     expect(noiseCalls.length).toBeGreaterThan(10);
   });
 
+  it('synthesizes stadium horn fanfare, milestone roar, tension pulse, near-miss gasp, and practice cues', () => {
+    const { win, oscCalls, noiseCalls, vibrate } = createMockCricketAudioWin({ state: 'running' });
+
+    // Stadium horn fanfare across all tiers + fallback
+    resetHapticsForTest();
+    expect(playStadiumHornFanfareSound('four', win)).toBe(true);
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.confirm);
+
+    resetHapticsForTest();
+    expect(playStadiumHornFanfareSound('six', win)).toBe(true);
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.perfect);
+
+    resetHapticsForTest();
+    expect(playStadiumHornFanfareSound('onFire', win)).toBe(true);
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.perfect);
+
+    resetHapticsForTest();
+    expect(playStadiumHornFanfareSound('victory', win)).toBe(true);
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.perfect);
+
+    // Unknown / omitted tier safely defaults to 'six'
+    expect(playStadiumHornFanfareSound(undefined, win)).toBe(true);
+    expect(playStadiumHornFanfareSound('unknown_tier', win)).toBe(true);
+
+    // Milestone standing-ovation roar + 4-note broadcast fanfare for 50 / 100 / 150 + default
+    resetHapticsForTest();
+    expect(playMilestoneRoarSound(50, win)).toBe(true);
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.perfect);
+
+    resetHapticsForTest();
+    expect(playMilestoneRoarSound(100, win)).toBe(true);
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.perfect);
+
+    resetHapticsForTest();
+    expect(playMilestoneRoarSound(150, win)).toBe(true);
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.perfect);
+
+    expect(playMilestoneRoarSound(undefined, win)).toBe(true);
+    expect(playMilestoneRoarSound(0, win)).toBe(true);
+
+    // Tension pulse: low intensity skips haptic; high intensity fires 'tap'
+    vibrate.mockClear();
+    resetHapticsForTest();
+    expect(playTensionPulseSound(0.3, win)).toBe(true);
+    expect(vibrate).not.toHaveBeenCalled();
+
+    resetHapticsForTest();
+    expect(playTensionPulseSound(0.85, win)).toBe(true);
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.tap);
+
+    expect(playTensionPulseSound(undefined, win)).toBe(true);
+    expect(playTensionPulseSound(0, win)).toBe(true);
+
+    // Near-miss gasp: leather zip + collective crowd "Oooooh!" + 'miss' haptic
+    resetHapticsForTest();
+    expect(playNearMissGaspSound(win)).toBe(true);
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.miss);
+
+    // Guided practice cue chime -> 'tap' haptic
+    resetHapticsForTest();
+    expect(playPracticeCueSound(win)).toBe(true);
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.tap);
+
+    // Guided practice success ascending 2-note chime -> 'confirm' haptic + ascending pitch by ballIndex
+    resetHapticsForTest();
+    const oscStartIdx0 = oscCalls.length;
+    expect(playPracticeSuccessSound(0, win)).toBe(true);
+    const freqBall0 = oscCalls[oscStartIdx0].frequency.setValueAtTime.mock.calls[0][0];
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.confirm);
+
+    const oscStartIdx3 = oscCalls.length;
+    expect(playPracticeSuccessSound(3, win)).toBe(true);
+    const freqBall3 = oscCalls[oscStartIdx3].frequency.setValueAtTime.mock.calls[0][0];
+    expect(freqBall3).toBeGreaterThan(freqBall0);
+
+    // Default / out-of-range ballIndex clamping
+    expect(playPracticeSuccessSound(undefined, win)).toBe(true);
+    expect(playPracticeSuccessSound(99, win)).toBe(true);
+
+    expect(oscCalls.length).toBeGreaterThan(80);
+    expect(noiseCalls.length).toBeGreaterThan(25);
+  });
+
   it('dispatches all simulation events and event arrays via playCricketEventAudio', () => {
-    const { win, vibrate } = createMockCricketAudioWin({ state: 'running' });
+    const { win, oscCalls, noiseCalls, vibrate } = createMockCricketAudioWin({ state: 'running' });
 
     const eventList = [
       { type: 'bowler_release' },
@@ -263,7 +385,9 @@ describe('worldCricketAudio', () => {
       { type: 'runs_scored', runs: 1 },
       { type: 'dot_ball', runs: 0, shotName: 'Left Alone' },
       { type: 'boundary_4', shotName: 'Cover Drive' },
+      { type: 'boundary_4' },
       { type: 'boundary_6', shotName: 'Helicopter Shot' },
+      { type: 'six' },
       { type: 'wicket_bowled' },
       { type: 'wicket_caught' },
       { type: 'wicket_lbw' },
@@ -273,6 +397,13 @@ describe('worldCricketAudio', () => {
       { type: 'throw_caught', fielderId: 'f3', targetEnd: 'bowler' },
       { type: 'keeper_take', action: 'gather', standingUp: false },
       { type: 'bouncer_duck', speedKmh: 146, ballY: 1.32, length: 'short' },
+      { type: 'near_miss_gasp' },
+      { type: 'hat_trick_tension' },
+      { type: 'close_chase_tension' },
+      { type: 'milestone_50' },
+      { type: 'milestone_100' },
+      { type: 'practice_cue' },
+      { type: 'practice_success', ballIndex: 2 },
       { type: 'milestone', milestone: 50 },
       { type: 'stage_won' },
       { type: 'unhandled_event' },
@@ -280,6 +411,13 @@ describe('worldCricketAudio', () => {
 
     expect(playCricketEventAudio(eventList, win)).toBe(true);
     expect(playCricketEventAudio([{ type: 'unhandled_event' }], win)).toBe(false);
+
+    // Verify boundary_6 / six layers stadium horn fanfare (cheer + boundary fanfare + horn/dhol chord)
+    const oscBeforeSix = oscCalls.length;
+    const noiseBeforeSix = noiseCalls.length;
+    expect(playCricketEventAudio({ type: 'six', shotName: 'Slog Sweep' }, win)).toBe(true);
+    expect(oscCalls.length - oscBeforeSix).toBeGreaterThanOrEqual(20);
+    expect(noiseCalls.length - noiseBeforeSix).toBeGreaterThanOrEqual(5);
 
     // Singles trigger 'tap' haptic
     resetHapticsForTest();
@@ -330,6 +468,12 @@ describe('worldCricketAudio', () => {
     };
     expect(playPitchBounceSound(0.7, minimalWin)).toBe(true);
     expect(playCrowdCheerSound({ kind: 'four' }, minimalWin)).toBe(true);
+    expect(playStadiumHornFanfareSound('six', minimalWin)).toBe(true);
+    expect(playMilestoneRoarSound(100, minimalWin)).toBe(true);
+    expect(playTensionPulseSound(0.7, minimalWin)).toBe(true);
+    expect(playNearMissGaspSound(minimalWin)).toBe(true);
+    expect(playPracticeCueSound(minimalWin)).toBe(true);
+    expect(playPracticeSuccessSound(1, minimalWin)).toBe(true);
     expect(playCricketEventAudio({ type: 'bowler_release' }, minimalWin)).toBe(true);
 
     // 3. createBuffer returning null / missing createBuffer
@@ -354,6 +498,12 @@ describe('worldCricketAudio', () => {
     expect(playBoundaryFanfareSound({ isSix: true }, throwWin)).toBe(false);
     expect(playDotBallSound(throwWin)).toBe(false);
     expect(playWicketDullSound(throwWin)).toBe(false);
+    expect(playStadiumHornFanfareSound('six', throwWin)).toBe(false);
+    expect(playMilestoneRoarSound(100, throwWin)).toBe(false);
+    expect(playTensionPulseSound(0.7, throwWin)).toBe(false);
+    expect(playNearMissGaspSound(throwWin)).toBe(false);
+    expect(playPracticeCueSound(throwWin)).toBe(false);
+    expect(playPracticeSuccessSound(0, throwWin)).toBe(false);
     expect(playCricketEventAudio({ type: 'runs_scored', runs: 1 }, throwWin)).toBe(false);
 
     // 5. Missing ctx for runs_scored & bowler_release + throw in bowler_release noise path

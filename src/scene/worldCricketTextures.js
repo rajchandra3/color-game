@@ -104,21 +104,22 @@ export function createPitchTextures() {
     }
   }
 
-  // Realistic darker worn bowler landing footmarks & crease scuff rough patches
-  const drawFootmarks = (centerY, dir) => {
-    for (let i = 0; i < 42; i += 1) {
-      const fx = W * (0.28 + rand() * 0.44);
-      const fy = centerY + dir * (rand() * H * 0.085);
-      const rx = 6 + rand() * 13;
-      const ry = 9 + rand() * 18;
-      aCtx.fillStyle = `rgba(92, 66, 38, ${(0.1 + rand() * 0.13).toFixed(3)})`;
+  // Subtle realistic bowler landing scuffs strictly near the bowler popping crease & ultra-faint batter crease wear
+  // (zero messy dark smudge clusters behind the batter's stumps or off-side!)
+  const drawSubtleCreaseWear = (centerY, dir, count, spanFrac, maxOpacity, sizeScale) => {
+    for (let i = 0; i < count; i += 1) {
+      const fx = W * (0.36 + rand() * 0.28);
+      const fy = centerY + dir * (rand() * H * spanFrac);
+      const rx = (2.0 + rand() * 3.2) * sizeScale;
+      const ry = (3.2 + rand() * 4.8) * sizeScale;
+      aCtx.fillStyle = `rgba(118, 92, 58, ${(maxOpacity * (0.55 + rand() * 0.45)).toFixed(3)})`;
       aCtx.beginPath();
-      aCtx.ellipse(fx, fy, rx, ry, (rand() - 0.5) * 0.45, 0, Math.PI * 2);
+      aCtx.ellipse(fx, fy, rx, ry, (rand() - 0.5) * 0.3, 0, Math.PI * 2);
       aCtx.fill();
     }
   };
-  drawFootmarks(H * 0.115, 1);
-  drawFootmarks(H * 0.885, -1);
+  drawSubtleCreaseWear(H * 0.122, 1, 12, 0.042, 0.068, 1.0);
+  drawSubtleCreaseWear(H * 0.878, -1, 6, 0.018, 0.052, 0.82);
 
   // Delicate sun-baked hairline cracks on the good-length corridor
   const crackSeeds = [];
@@ -1096,15 +1097,21 @@ export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null
 
   // Deep stadium LED screen backing
   const bg = ctx.createLinearGradient(0, 0, 0, H);
-  if (bannerType === 'six') {
-    bg.addColorStop(0, '#3a2204');
+  if (bannerType === 'six' || bannerType === 'fifty' || bannerType === 'century') {
+    bg.addColorStop(0, bannerType === 'century' ? '#4c2604' : '#3a2204');
     bg.addColorStop(1, '#121a2d');
   } else if (bannerType === 'four') {
     bg.addColorStop(0, '#073524');
     bg.addColorStop(1, '#0e1d30');
-  } else if (bannerType === 'wicket') {
+  } else if (bannerType === 'wicket' || bannerType === 'hat_trick') {
     bg.addColorStop(0, '#4a0918');
     bg.addColorStop(1, '#140c1e');
+  } else if (bannerType === 'on_fire') {
+    bg.addColorStop(0, '#4d1b06');
+    bg.addColorStop(1, '#191326');
+  } else if (bannerType === 'close_chase') {
+    bg.addColorStop(0, '#13274a');
+    bg.addColorStop(1, '#0c1528');
   } else {
     bg.addColorStop(0, isDark ? '#091526' : '#0f2036');
     bg.addColorStop(1, isDark ? '#0e2238' : '#16314f');
@@ -1113,16 +1120,21 @@ export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null
   ctx.fillRect(0, 0, W, H);
 
   // Top header bar
-  const headerColor = bannerType === 'six'
-    ? '#b45309'
-    : bannerType === 'four'
-      ? '#047857'
-      : bannerType === 'wicket'
-        ? '#be123c'
-        : '#156038';
+  const headerColor =
+    bannerType === 'six' || bannerType === 'fifty' || bannerType === 'century'
+      ? '#b45309'
+      : bannerType === 'four'
+        ? '#047857'
+        : bannerType === 'wicket' || bannerType === 'hat_trick'
+          ? '#be123c'
+          : bannerType === 'on_fire'
+            ? '#c2410c'
+            : bannerType === 'close_chase'
+              ? '#1d4ed8'
+              : '#156038';
   ctx.fillStyle = headerColor;
   ctx.fillRect(0, 0, W, 44);
-  ctx.fillStyle = bannerType === 'wicket' ? '#fb7185' : '#d9b14e';
+  ctx.fillStyle = bannerType === 'wicket' || bannerType === 'hat_trick' ? '#fb7185' : '#d9b14e';
   ctx.fillRect(0, 44, W, 4);
 
   ctx.textAlign = 'left';
@@ -1132,7 +1144,7 @@ export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null
   ctx.fillText('WORLD CRICKET LEAGUE', 22, 23);
 
   // Live indicator dot + label
-  ctx.fillStyle = bannerType === 'wicket' ? '#fda4af' : '#22c55e';
+  ctx.fillStyle = bannerType === 'wicket' || bannerType === 'hat_trick' ? '#fda4af' : '#22c55e';
   ctx.beginPath();
   ctx.arc(W - 86, 23, 6, 0, Math.PI * 2);
   ctx.fill();
@@ -1140,26 +1152,69 @@ export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null
   ctx.font = '600 17px "IBM Plex Mono", monospace';
   ctx.fillText('LIVE', W - 72, 23);
 
-  if (bannerType === 'six' || bannerType === 'four' || bannerType === 'wicket') {
+  const isDramaBanner =
+    bannerType === 'six' ||
+    bannerType === 'four' ||
+    bannerType === 'wicket' ||
+    bannerType === 'fifty' ||
+    bannerType === 'century' ||
+    bannerType === 'on_fire' ||
+    bannerType === 'hat_trick' ||
+    bannerType === 'close_chase';
+
+  if (isDramaBanner) {
     const dist = Math.round(Number(jumboState?.distanceM) || 0);
     const dismissal = String(jumboState?.dismissalLabel || 'BOWLED').toUpperCase();
-    const headline = bannerType === 'six'
-      ? (dist > 0 ? `SIX · ${dist}M` : 'MAXIMUM SIX')
-      : bannerType === 'four'
-        ? (dist > 0 ? `FOUR · ${dist}M` : 'FOUR')
-        : `OUT · ${dismissal}`;
-    const subline = bannerType === 'six'
-      ? String(jumboState?.shotName || 'MAXIMUM').toUpperCase()
-      : bannerType === 'four'
-        ? String(jumboState?.shotName || 'BOUNDARY').toUpperCase()
-        : 'WICKET FALLS';
+    const headline =
+      jumboState?.bannerHeadline ||
+      (bannerType === 'six'
+        ? dist > 0
+          ? `SIX · ${dist}M`
+          : 'MAXIMUM SIX'
+        : bannerType === 'four'
+          ? dist > 0
+            ? `FOUR · ${dist}M`
+            : 'BOUNDARY FOUR'
+          : bannerType === 'wicket'
+            ? `OUT · ${dismissal}`
+            : bannerType === 'century'
+              ? 'CENTURY'
+              : bannerType === 'fifty'
+                ? 'FIFTY'
+                : bannerType === 'hat_trick'
+                  ? 'HAT-TRICK BALL'
+                  : bannerType === 'on_fire'
+                    ? 'ON FIRE'
+                    : 'CLOSE CHASE');
+    const subline =
+      jumboState?.bannerSubline ||
+      (bannerType === 'six'
+        ? String(jumboState?.shotName || 'MAXIMUM').toUpperCase()
+        : bannerType === 'four'
+          ? String(jumboState?.shotName || 'BOUNDARY').toUpperCase()
+          : bannerType === 'wicket'
+            ? 'WICKET FALLS'
+            : bannerType === 'century'
+              ? 'STANDING OVATION'
+              : bannerType === 'fifty'
+                ? 'RAISE THE BAT'
+                : bannerType === 'hat_trick'
+                  ? 'HIGH VOLTAGE'
+                  : bannerType === 'on_fire'
+                    ? 'BOUNDARY STREAK'
+                    : 'FINAL OVER THRILLER');
 
     ctx.textAlign = 'center';
-    ctx.fillStyle = bannerType === 'six'
-      ? '#fde68a'
-      : bannerType === 'four'
-        ? '#6ee7b7'
-        : '#fecdd3';
+    ctx.fillStyle =
+      bannerType === 'six' || bannerType === 'fifty' || bannerType === 'century'
+        ? '#fde68a'
+        : bannerType === 'four'
+          ? '#6ee7b7'
+          : bannerType === 'on_fire'
+            ? '#fed7aa'
+            : bannerType === 'close_chase'
+              ? '#bae6fd'
+              : '#fecdd3';
     ctx.font = '600 44px "IBM Plex Mono", monospace';
     ctx.fillText(headline, W * 0.5, 96, W - 40);
 

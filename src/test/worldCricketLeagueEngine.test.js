@@ -41,8 +41,10 @@ import {
   STUMP_HEIGHT_M,
   THROW_FLIGHT_DURATION_SEC,
   THROW_WINDUP_DURATION_SEC,
+  WCL_DIFFICULTIES,
   WCL_EXACT_SHOT_IDS,
   WCL_FIELD_PRESETS,
+  WCL_GUIDED_PRACTICE_BALLS,
   WCL_LEAGUE_STAGES,
   WCL_MILESTONES,
   WCL_MODES,
@@ -52,9 +54,12 @@ import {
   classifyCricketShot,
   computeStrikeRate,
   createCricketMatchState,
+  createGuidedPracticeState,
   createIntactStumpDebris,
   evaluateBatBallReach,
+  evaluateShotSelectionMatchup,
   formatOvers,
+  getCricketDifficulty,
   getCricketMode,
   getCricketTeam,
   getExactShotId,
@@ -2282,5 +2287,785 @@ describe('worldCricketLeagueEngine', () => {
       expect(getExactShotId(name)).toBe(expectedId);
       expect(getShotStyle(name)).toBe(expectedStyle);
     }
+  });
+
+  it('exports WCL_DIFFICULTIES, scales timing/reach/pace/fielders, populates pitch turn metadata, and dynamically escalates deliveries', () => {
+    expect(WCL_DIFFICULTIES).toEqual({
+      easy: {
+        id: 'easy',
+        label: 'Easy',
+        subtitle: 'Club',
+        timingScale: 1.32,
+        paceOffsetKmh: -14,
+        showTrajectoryHint: true,
+        autoFootworkMaxM: 0.30,
+        fielderSpeedScale: 0.86,
+      },
+      medium: {
+        id: 'medium',
+        label: 'Medium',
+        subtitle: 'International',
+        timingScale: 1.0,
+        paceOffsetKmh: 0,
+        showTrajectoryHint: true,
+        autoFootworkMaxM: 0.24,
+        fielderSpeedScale: 1.0,
+      },
+      hard: {
+        id: 'hard',
+        label: 'Hard',
+        subtitle: 'Legend',
+        timingScale: 0.72,
+        paceOffsetKmh: 10,
+        showTrajectoryHint: false,
+        autoFootworkMaxM: 0.16,
+        fielderSpeedScale: 1.15,
+      },
+    });
+    expect(getCricketDifficulty('easy')).toBe(WCL_DIFFICULTIES.easy);
+    expect(getCricketDifficulty('hard')).toBe(WCL_DIFFICULTIES.hard);
+    expect(getCricketDifficulty('unknown')).toBe(WCL_DIFFICULTIES.medium);
+    expect(getCricketDifficulty()).toBe(WCL_DIFFICULTIES.medium);
+
+    // Contract params in createCricketMatchState + fallback when opponentTeamId === playerTeamId
+    const easyState = createCricketMatchState({
+      mode: 'league',
+      playerTeamId: 'ind',
+      opponentTeamId: 'eng',
+      difficulty: 'easy',
+      leagueStageIndex: 1,
+      rng: makeSequenceRng([0.2, 0.3, 0.5, 0.4, 0.6, 0.7]),
+    });
+    expect(easyState.difficulty).toBe('easy');
+    expect(easyState.difficultyConfig).toBe(WCL_DIFFICULTIES.easy);
+    expect(easyState.playerTeam.id).toBe('ind');
+    expect(easyState.opponentTeam.id).toBe('eng');
+    expect(easyState.stageIndex).toBe(1);
+    expect(easyState.delivery.showTrajectoryHint).toBe(true);
+
+    const sameOppFallback = createCricketMatchState({
+      mode: 'blitz',
+      playerTeamId: 'aus',
+      opponentTeamId: 'aus',
+      difficulty: 'hard',
+      seed: 123,
+    });
+    expect(sameOppFallback.opponentTeam.id).not.toBe('aus');
+    expect(sameOppFallback.difficulty).toBe('hard');
+    expect(sameOppFallback.delivery.showTrajectoryHint).toBe(false);
+
+    // advanceLeagueStage preserves difficulty
+    const nextLeagueStage = advanceLeagueStage(easyState);
+    expect(nextLeagueStage.difficulty).toBe('easy');
+    expect(nextLeagueStage.stageIndex).toBe(2);
+
+    // Scaled timing windows across Easy / Medium / Hard + invalid timingScale fallback
+    expect(getTimingEvaluation(80, WCL_DIFFICULTIES.easy.timingScale).grade).toBe('perfect');
+    expect(getTimingEvaluation(175, WCL_DIFFICULTIES.easy.timingScale).grade).toBe('good');
+    expect(getTimingEvaluation(300, WCL_DIFFICULTIES.easy.timingScale).grade).toBe('late');
+    expect(getTimingEvaluation(350, WCL_DIFFICULTIES.easy.timingScale).grade).toBe('miss');
+
+    expect(getTimingEvaluation(50, WCL_DIFFICULTIES.hard.timingScale).grade).toBe('good');
+    expect(getTimingEvaluation(110, WCL_DIFFICULTIES.hard.timingScale).grade).toBe('late');
+    expect(getTimingEvaluation(185, WCL_DIFFICULTIES.hard.timingScale).grade).toBe('miss');
+    expect(getTimingEvaluation(50, 0).grade).toBe('perfect');
+    expect(getTimingEvaluation(50, -2).grade).toBe('perfect');
+
+    // Scaled auto-footwork reach across Easy / Medium / Hard + invalid fallback
+    const wideBallX = 0.72;
+    const easyReach = evaluateBatBallReach(wideBallX, 0, 0, WCL_DIFFICULTIES.easy.autoFootworkMaxM);
+    const hardReach = evaluateBatBallReach(wideBallX, 0, 0, WCL_DIFFICULTIES.hard.autoFootworkMaxM);
+    expect(easyReach.autoFootworkX).toBe(0.30);
+    expect(easyReach.contactQuality).toBe('middled');
+    expect(hardReach.autoFootworkX).toBe(0.16);
+    expect(hardReach.contactQuality).toBe('edged');
+    expect(evaluateBatBallReach(wideBallX, 0, 0, -1).autoFootworkX).toBe(BAT_AUTO_FOOTWORK_MAX_M);
+
+    // Pace offset: Hard is noticeably faster than Easy for identical seeds
+    let easySpeedSum = 0;
+    let hardSpeedSum = 0;
+    let sawTurnLeft = false;
+    let sawTurnRight = false;
+    let sawStraight = false;
+    for (let i = 0; i < 40; i += 1) {
+      const e = createCricketMatchState({ mode: 'endless', teamId: 'ind', difficulty: 'easy', seed: 3000 + i });
+      const h = createCricketMatchState({ mode: 'endless', teamId: 'ind', difficulty: 'hard', seed: 3000 + i });
+      easySpeedSum += e.delivery.speedKmh;
+      hardSpeedSum += h.delivery.speedKmh;
+      const { turnDir, turnMagnitudeM } = h.delivery.pitchSpot;
+      expect([-1, 0, 1]).toContain(turnDir);
+      expect(turnMagnitudeM).toBeGreaterThanOrEqual(0);
+      expect(turnMagnitudeM).toBeLessThanOrEqual(0.38);
+      if (turnDir === -1 && turnMagnitudeM > 0) sawTurnLeft = true;
+      if (turnDir === 1 && turnMagnitudeM > 0) sawTurnRight = true;
+      if (turnDir === 0 && turnMagnitudeM === 0) sawStraight = true;
+    }
+    expect(hardSpeedSum / 40 - easySpeedSum / 40).toBeGreaterThanOrEqual(18);
+    expect(sawTurnLeft).toBe(true);
+    expect(sawTurnRight).toBe(true);
+    expect(sawStraight).toBe(true);
+
+    // Dynamic match escalation: late overs + high runs ramp speed, escalationLevel, movement & attacking variety
+    let earlySpeed = 0;
+    let lateSpeed = 0;
+    let lateAttackingLengths = 0;
+    let sawSpinEscalation = false;
+    for (let i = 0; i < 40; i += 1) {
+      const early = createCricketMatchState({ mode: 'endless', teamId: 'ind', seed: 4100 + i });
+      const late = prepareNextDelivery({
+        ...early,
+        ballsBowled: 18,
+        runs: 54,
+        streakBoundaries: 0,
+      });
+      expect(early.delivery.escalationLevel).toBe(0);
+      expect(late.delivery.escalationLevel).toBeGreaterThanOrEqual(0.7);
+      earlySpeed += early.delivery.speedKmh;
+      lateSpeed += late.delivery.speedKmh;
+      if (late.delivery.pitchSpot.length === 'yorker' || late.delivery.pitchSpot.length === 'short') {
+        lateAttackingLengths += 1;
+      }
+      if (BOWLER_STYLES[late.delivery.bowlerStyle].isSpin) {
+        sawSpinEscalation = true;
+      }
+      // High-run escalation shifts field to spread
+      expect(late.fieldPreset.id).toBe('spread');
+    }
+    expect(lateSpeed / 40).toBeGreaterThan(earlySpeed / 40);
+    expect(lateAttackingLengths).toBeGreaterThan(8);
+    expect(sawSpinEscalation).toBe(true);
+
+    // Fielder chase speed scales by difficultyConfig.fielderSpeedScale (Hard sprints faster than Easy)
+    const makeChaseBase = (difficulty) => {
+      const base = createCricketMatchState({ mode: 'blitz', teamId: 'ind', difficulty, seed: 707 });
+      const fCover = base.fielders[2];
+      return {
+        ...base,
+        phase: 'ball_in_play',
+        ballInPlayElapsedSec: 0.2,
+        fielding: { ...base.fielding, phase: 'chase' },
+        ball: {
+          ...base.ball,
+          x: fCover.x - 5,
+          y: BALL_RADIUS_M,
+          z: fCover.z - 5,
+          vx: 0,
+          vy: 0,
+          vz: -3,
+          visible: true,
+          hasBouncedInPlay: true,
+          bounceCountInPlay: 2,
+          carryDistanceM: 18,
+          radialDistM: 25,
+          shotDistanceM: 30,
+        },
+        activeShotContext: {
+          shotName: 'Cover Drive',
+          isEdge: false,
+          timingGrade: 'good',
+          timingDeltaMs: 80,
+          exitSpeedKmh: 72,
+          launchAngleDeg: 5,
+        },
+      };
+    };
+    const easyChase = stepCricketSimulation(makeChaseBase('easy'), 0.04).state;
+    const hardChase = stepCricketSimulation(makeChaseBase('hard'), 0.04).state;
+    const easySprinter = easyChase.fielders.find((f) => f.action === 'sprint');
+    const hardSprinter = hardChase.fielders.find((f) => f.action === 'sprint');
+    expect(hardSprinter.speedMps).toBeGreaterThan(easySprinter.speedMps);
+  });
+
+  it('evaluates full line & length shot-selection matchup matrix and applies it in contact resolution', () => {
+    // 1. Full outside off (lineX > 0.12)
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'full', lineX: 0.28, directionDeg: 30, loft: false })).toEqual({
+      multiplier: 1.12,
+      edgeRiskDelta: -0.08,
+      shotQualityTag: 'textbook',
+    });
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'full', lineX: 0.28, directionDeg: -35, loft: false })).toEqual({
+      multiplier: 0.86,
+      edgeRiskDelta: 0.14,
+      shotQualityTag: 'risky',
+    });
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'full', lineX: 0.28, directionDeg: 0, loft: false })).toEqual({
+      multiplier: 1.0,
+      edgeRiskDelta: 0,
+      shotQualityTag: 'neutral',
+    });
+
+    // 2. Full leg-middle (lineX <= 0.12)
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'full', lineX: 0.0, directionDeg: 10, loft: false })).toEqual({
+      multiplier: 1.10,
+      edgeRiskDelta: -0.06,
+      shotQualityTag: 'textbook',
+    });
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'full', lineX: -0.15, directionDeg: -36, loft: true })).toEqual({
+      multiplier: 1.10,
+      edgeRiskDelta: -0.06,
+      shotQualityTag: 'textbook',
+    });
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'full', lineX: -0.1, directionDeg: 40, loft: false })).toEqual({
+      multiplier: 0.88,
+      edgeRiskDelta: 0.12,
+      shotQualityTag: 'risky',
+    });
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'full', lineX: 0.0, directionDeg: 24, loft: false })).toEqual({
+      multiplier: 1.0,
+      edgeRiskDelta: 0,
+      shotQualityTag: 'neutral',
+    });
+
+    // 3. Short / bouncer
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'short', lineX: 0.0, directionDeg: -28, loft: false })).toEqual({
+      multiplier: 1.12,
+      edgeRiskDelta: -0.08,
+      shotQualityTag: 'textbook',
+    });
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'short', lineX: 0.2, directionDeg: 32, loft: false })).toEqual({
+      multiplier: 1.12,
+      edgeRiskDelta: -0.08,
+      shotQualityTag: 'textbook',
+    });
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'short', lineX: 0.0, directionDeg: 5, loft: false })).toEqual({
+      multiplier: 0.85,
+      edgeRiskDelta: 0.12,
+      shotQualityTag: 'risky',
+    });
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'short', lineX: 0.0, directionDeg: 5, loft: true })).toEqual({
+      multiplier: 1.0,
+      edgeRiskDelta: 0,
+      shotQualityTag: 'neutral',
+    });
+
+    // 4. Yorker
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'yorker', lineX: 0.0, directionDeg: -10, loft: true })).toEqual({
+      multiplier: 1.08,
+      edgeRiskDelta: -0.05,
+      shotQualityTag: 'textbook',
+    });
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'yorker', lineX: 0.1, directionDeg: 42, loft: true })).toEqual({
+      multiplier: 0.84,
+      edgeRiskDelta: 0.16,
+      shotQualityTag: 'risky',
+    });
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'yorker', lineX: 0.1, directionDeg: 42, loft: false })).toEqual({
+      multiplier: 1.0,
+      edgeRiskDelta: 0,
+      shotQualityTag: 'neutral',
+    });
+
+    // 5. Good length + spin/pace & default/NaN guards
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'good', lineX: 0.2, directionDeg: 25, bowlerType: 'swing' }).shotQualityTag).toBe('textbook');
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'good', lineX: 0.2, directionDeg: -32, bowlerType: 'off_spin' })).toEqual({
+      multiplier: 0.88,
+      edgeRiskDelta: 0.14,
+      shotQualityTag: 'risky',
+    });
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'good', lineX: 0.2, directionDeg: -32, bowlerType: 'express_pace' }).edgeRiskDelta).toBe(0.12);
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'good', lineX: 0.2, directionDeg: 0 }).shotQualityTag).toBe('neutral');
+
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'good', lineX: -0.2, directionDeg: -20 }).shotQualityTag).toBe('textbook');
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'good', lineX: -0.2, directionDeg: 35, bowlerType: 'leg_spin' }).edgeRiskDelta).toBe(0.14);
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'good', lineX: -0.2, directionDeg: 35, bowlerType: 'swing' }).edgeRiskDelta).toBe(0.12);
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'good', lineX: -0.2, directionDeg: 20 }).shotQualityTag).toBe('neutral');
+
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'good', lineX: 0, directionDeg: 10 }).shotQualityTag).toBe('textbook');
+    expect(evaluateShotSelectionMatchup({ pitchLength: 'good', lineX: 0, directionDeg: 50 }).shotQualityTag).toBe('neutral');
+    expect(evaluateShotSelectionMatchup().shotQualityTag).toBe('textbook');
+    expect(evaluateShotSelectionMatchup({ lineX: Number.NaN, directionDeg: 0 }).shotQualityTag).toBe('textbook');
+
+    // 6. Live contact applies matchup multiplier & edgeRiskDelta
+    const base = advanceToFlight(createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 901 })).state;
+    const fullOffState = {
+      ...base,
+      delivery: {
+        ...base.delivery,
+        pitchSpot: { x: 0.28, z: 5.4, length: 'full', line: 'off', turnDir: 0, turnMagnitudeM: 0 },
+        hasBounced: true,
+        flightElapsedSec: base.delivery.optimalContactTimeSec,
+      },
+      ball: { ...base.ball, x: 0.28, y: 0.55, z: BAT_CONTACT_Z, vx: 0, vy: 0, vz: 14 },
+    };
+    const textbookCover = stepCricketSimulation(
+      triggerBatSwing(fullOffState, { directionDeg: 32, loft: false }),
+      0.01,
+      () => 0.5
+    );
+    const riskyPull = stepCricketSimulation(
+      triggerBatSwing(fullOffState, { directionDeg: -36, loft: false }),
+      0.01,
+      () => 0.5
+    );
+    expect(textbookCover.state.activeShotContext.shotQualityTag).toBe('textbook');
+    expect(riskyPull.state.activeShotContext.shotQualityTag).toBe('risky');
+    expect(textbookCover.state.activeShotContext.exitSpeedKmh).toBeGreaterThan(
+      riskyPull.state.activeShotContext.exitSpeedKmh
+    );
+
+    // Neutral matchup + lineMatched on good length (dir 0 on off line) and risky early swing
+    const neutralGood = {
+      ...fullOffState,
+      delivery: {
+        ...fullOffState.delivery,
+        pitchSpot: { x: 0.18, z: 3.5, length: 'good', line: 'off', turnDir: 0, turnMagnitudeM: 0 },
+      },
+      ball: { ...fullOffState.ball, x: 0.18 },
+    };
+    const neutralHit = stepCricketSimulation(
+      triggerBatSwing(neutralGood, { directionDeg: 0, loft: false }),
+      0.01,
+      () => 0.5
+    );
+    expect(neutralHit.state.activeShotContext.shotQualityTag).toBe('neutral');
+
+    // Neutral matchup + hard cross line (short + dir -25? no, yorker + dir -35 ground on off line)
+    const neutralCrossYorker = {
+      ...fullOffState,
+      delivery: {
+        ...fullOffState.delivery,
+        pitchSpot: { x: 0.22, z: 7.2, length: 'yorker', line: 'off', turnDir: 0, turnMagnitudeM: 0 },
+      },
+      ball: { ...fullOffState.ball, x: 0.22 },
+    };
+    const neutralCrossHit = stepCricketSimulation(
+      triggerBatSwing(neutralCrossYorker, { directionDeg: -35, loft: false }),
+      0.01,
+      () => 0.5
+    );
+    expect(neutralCrossHit.state.activeShotContext.shotQualityTag).toBe('neutral');
+    expect(neutralCrossHit.state.activeShotContext.crossLine).toBe(true);
+
+    // Risky matchup on early timing (short ball + straight front-foot drive)
+    const riskyEarlyShort = {
+      ...fullOffState,
+      delivery: {
+        ...fullOffState.delivery,
+        pitchSpot: { x: 0.0, z: 0.5, length: 'short', line: 'middle', turnDir: 0, turnMagnitudeM: 0 },
+        flightElapsedSec: fullOffState.delivery.optimalContactTimeSec - 0.18,
+      },
+      ball: { ...fullOffState.ball, x: 0.0, y: 1.0 },
+    };
+    const riskyEarlyRes = stepCricketSimulation(
+      triggerBatSwing(riskyEarlyShort, { directionDeg: 0, loft: false }),
+      0.01,
+      () => 0.5
+    );
+    expect(riskyEarlyRes.state.activeShotContext.shotQualityTag).toBe('risky');
+  });
+
+  it('runs the 3-ball interactive guided practice coaching flow (slow-mo cue, retry on miss/wicket, advance on hit, completion)', () => {
+    expect(WCL_GUIDED_PRACTICE_BALLS).toHaveLength(3);
+    expect(WCL_GUIDED_PRACTICE_BALLS[0]).toMatchObject({
+      index: 0,
+      id: 'straight_drive',
+      label: 'Straight Drive',
+      targetDirectionDeg: 0,
+      loft: false,
+      swipeHint: 'up',
+      desktopKey: 'W / ↑',
+      lineX: 0.0,
+      pitchLength: 'full',
+    });
+    expect(WCL_GUIDED_PRACTICE_BALLS[1]).toMatchObject({
+      index: 1,
+      id: 'cover_drive',
+      label: 'Cover Drive',
+      targetDirectionDeg: 42,
+      loft: false,
+      swipeHint: 'right',
+      desktopKey: 'D / →',
+      lineX: 0.34,
+      pitchLength: 'full',
+    });
+    expect(WCL_GUIDED_PRACTICE_BALLS[2]).toMatchObject({
+      index: 2,
+      id: 'lofted_six',
+      label: 'Lofted Six',
+      targetDirectionDeg: -36,
+      loft: true,
+      swipeHint: 'left',
+      desktopKey: 'Space + A / ←',
+      lineX: -0.14,
+      pitchLength: 'full',
+    });
+
+    // 1. Initial state & Ball 1 curated delivery (112 km/h, lineX 0.0, full)
+    const pStart = createGuidedPracticeState({ playerTeamId: 'ind', opponentTeamId: 'aus', difficulty: 'medium' });
+    expect(pStart.guidedPractice).toMatchObject({
+      active: true,
+      completed: false,
+      ballIndex: 0,
+      totalBalls: 3,
+      completedBalls: 0,
+      attemptsOnBall: 0,
+      currentSpec: WCL_GUIDED_PRACTICE_BALLS[0],
+      lastAttemptResult: null,
+      feedbackText: null,
+      slowMoFactor: 1,
+      inCueWindow: false,
+    });
+    expect(pStart.delivery.speedKmh).toBe(112);
+    expect(pStart.delivery.pitchSpot.x).toBe(0);
+    expect(pStart.delivery.pitchSpot.length).toBe('full');
+    expect(pStart.delivery.showTrajectoryHint).toBe(true);
+    expect(pStart.delivery.pitchSpot.turnDir).toBe(0);
+    expect(pStart.delivery.pitchSpot.turnMagnitudeM).toBe(0);
+
+    // 2. Slow-mo cue window during flight: [0.56, 1.05] -> slowMoFactor 0.52 & practice_cue emitted ONCE
+    let { state: pFlight } = advanceToFlight(pStart);
+    expect(pFlight.guidedPractice.inCueWindow).toBe(false);
+    expect(pFlight.guidedPractice.slowMoFactor).toBe(1);
+
+    const cueEnter = stepUntil(pFlight, (s) => s.guidedPractice.inCueWindow, { dt: 0.02, maxSteps: 100 });
+    expect(cueEnter.state.guidedPractice.inCueWindow).toBe(true);
+    expect(cueEnter.state.guidedPractice.slowMoFactor).toBe(0.52);
+    const cueEvts1 = cueEnter.events.filter((e) => e.type === 'practice_cue');
+    expect(cueEvts1).toEqual([{ type: 'practice_cue', ballIndex: 0 }]);
+
+    // Next step inside cue window advances flightElapsedSec by dt * 0.52 and does NOT re-emit practice_cue
+    const elapsedBefore = cueEnter.state.delivery.flightElapsedSec;
+    const slowStep = stepCricketSimulation(cueEnter.state, 0.04);
+    expect(slowStep.state.delivery.flightElapsedSec - elapsedBefore).toBeCloseTo(0.04 * 0.52, 4);
+    expect(slowStep.events.some((e) => e.type === 'practice_cue')).toBe(false);
+
+    // 3. Leave Ball 1 alone -> gets bowled or keeper dot, NEVER costs a wicket or ends innings -> retries Ball 1!
+    const missedRes = stepUntil(slowStep.state, (s) => s.phase === 'ready' && s.guidedPractice.attemptsOnBall === 1, {
+      dt: 0.04,
+      maxSteps: 200,
+    });
+    expect(missedRes.state.wickets).toBe(0);
+    expect(missedRes.state.phase).toBe('ready');
+    expect(missedRes.state.guidedPractice).toMatchObject({
+      active: true,
+      completed: false,
+      ballIndex: 0,
+      completedBalls: 0,
+      attemptsOnBall: 1,
+      lastAttemptResult: 'retry',
+      inCueWindow: false,
+      slowMoFactor: 1,
+    });
+    expect(missedRes.state.guidedPractice.feedbackText).toBeTruthy();
+
+    // Also verify out_of_reach miss & plain play-and-miss retry feedback branches
+    const outOfReachRetry = skipBallResult({
+      ...missedRes.state,
+      phase: 'ball_result',
+      phaseTimerSec: 0.5,
+      lastShot: {
+        shotName: 'Play and Miss',
+        isWicket: false,
+        runs: 0,
+        timingGrade: 'miss',
+        contactQuality: 'out_of_reach',
+        missReason: 'out_of_reach',
+      },
+    });
+    expect(outOfReachRetry.state.guidedPractice.lastAttemptResult).toBe('retry');
+    expect(outOfReachRetry.state.guidedPractice.feedbackText).toContain('Aim toward');
+
+    const timingMissRetry = skipBallResult({
+      ...outOfReachRetry.state,
+      phase: 'ball_result',
+      phaseTimerSec: 0.5,
+      lastShot: {
+        shotName: 'Play and Miss',
+        isWicket: false,
+        runs: 0,
+        timingGrade: 'miss',
+        contactQuality: null,
+        missReason: 'timing_miss',
+      },
+    });
+    expect(timingMissRetry.state.guidedPractice.lastAttemptResult).toBe('retry');
+    expect(timingMissRetry.state.guidedPractice.feedbackText).toContain('ring turns gold');
+
+    // 4. Nail Ball 1 (Straight Drive) -> practice_success -> advances to Ball 2 (lineX = 0.34)
+    let ball1Flight = advanceToFlight(timingMissRetry.state).state;
+    ball1Flight = stepUntil(
+      ball1Flight,
+      (s) => s.delivery.flightElapsedSec >= s.delivery.optimalContactTimeSec - 0.01,
+      { dt: 0.01 }
+    ).state;
+    const ball1Swung = triggerBatSwing(ball1Flight, { directionDeg: 0, loft: false });
+    expect(ball1Swung.guidedPractice.inCueWindow).toBe(false);
+    expect(ball1Swung.guidedPractice.slowMoFactor).toBe(1);
+
+    const ball1Done = stepUntil(ball1Swung, (s) => s.guidedPractice.ballIndex === 1, {
+      dt: 0.03,
+      maxSteps: 300,
+      rng: () => 0.9,
+    });
+    expect(ball1Done.events).toContainEqual({
+      type: 'practice_success',
+      ballIndex: 0,
+      label: 'Straight Drive',
+    });
+    expect(ball1Done.state.guidedPractice).toMatchObject({
+      active: true,
+      completed: false,
+      ballIndex: 1,
+      completedBalls: 1,
+      attemptsOnBall: 0,
+      currentSpec: WCL_GUIDED_PRACTICE_BALLS[1],
+      lastAttemptResult: 'success',
+    });
+    expect(ball1Done.state.delivery.pitchSpot.x).toBe(0.34);
+    expect(ball1Done.state.delivery.speedKmh).toBe(112);
+
+    // 5. Nail Ball 2 (Cover Drive) and advance via skipBallResult -> Ball 3 (lineX = -0.14)
+    let ball2Flight = advanceToFlight(ball1Done.state).state;
+    ball2Flight = stepUntil(
+      ball2Flight,
+      (s) => s.delivery.flightElapsedSec >= s.delivery.optimalContactTimeSec - 0.01,
+      { dt: 0.01 }
+    ).state;
+    const ball2Swung = triggerBatSwing(ball2Flight, { directionDeg: 42, loft: false });
+    const ball2Result = stepUntil(ball2Swung, (s) => s.phase === 'ball_result', {
+      dt: 0.02,
+      maxSteps: 300,
+      rng: () => 0.92,
+    }).state;
+    const ball2Skip = skipBallResult({ ...ball2Result, phaseTimerSec: 0.5 });
+    expect(ball2Skip.events).toContainEqual({
+      type: 'practice_success',
+      ballIndex: 1,
+      label: 'Cover Drive',
+    });
+    expect(ball2Skip.state.guidedPractice.ballIndex).toBe(2);
+    expect(ball2Skip.state.guidedPractice.completedBalls).toBe(2);
+    expect(ball2Skip.state.delivery.pitchSpot.x).toBe(-0.14);
+
+    // 6. Nail Ball 3 (Lofted Six) -> completes guided practice cleanly!
+    let ball3Flight = advanceToFlight(ball2Skip.state).state;
+    ball3Flight = stepUntil(
+      ball3Flight,
+      (s) => s.delivery.flightElapsedSec >= s.delivery.optimalContactTimeSec - 0.01,
+      { dt: 0.01 }
+    ).state;
+    const ball3Swung = triggerBatSwing(ball3Flight, { directionDeg: -36, loft: true });
+    const ball3Done = stepUntil(ball3Swung, (s) => s.guidedPractice.completed, {
+      dt: 0.03,
+      maxSteps: 300,
+      rng: () => 0.92,
+    });
+    expect(ball3Done.events).toContainEqual({
+      type: 'practice_success',
+      ballIndex: 2,
+      label: 'Lofted Six',
+    });
+    expect(ball3Done.state.guidedPractice).toMatchObject({
+      active: false,
+      completed: true,
+      completedBalls: 3,
+      lastAttemptResult: 'success',
+    });
+    expect(ball3Done.state.status).toBe('practice_complete');
+    // Completed practice is a clean no-op on further step / prepareNextDelivery
+    expect(stepCricketSimulation(ball3Done.state, 0.02)).toEqual({ state: ball3Done.state, events: [] });
+    expect(prepareNextDelivery(ball3Done.state)).toBe(ball3Done.state);
+  });
+
+  it('maintains state.drama (streaks, onFire, hatTrickBall, closeChase, tension, crowdExcitement, fireworks, milestones) and emits drama audio events', () => {
+    // 1. Initial drama state shape
+    const start = createCricketMatchState({ mode: 'league', teamId: 'ind', stageIndex: 0, seed: 101 });
+    expect(start.drama).toMatchObject({
+      boundaryStreak: 0,
+      onFire: false,
+      wicketStreak: 0,
+      hatTrickBall: false,
+      closeChase: false,
+      runsNeeded: 18,
+      ballsRemaining: 12,
+      tensionLevel: expect.any(Number),
+      crowdExcitement: 0.22,
+      milestoneActive: null,
+      fireworksId: 0,
+      crowdWaveId: 0,
+      bannerLabel: null,
+    });
+
+    // 2. Boundary streak -> 4 (excitement 0.82, wave+1, fireworks+0) -> 6 (excitement 1.0, wave+1, fireworks+1) -> 3rd boundary (onFire=true)
+    const makeBoundaryBallInPlay = (baseState, { isSix }) => ({
+      ...baseState,
+      phase: 'ball_in_play',
+      ballInPlayElapsedSec: 0.9,
+      ball: {
+        ...baseState.ball,
+        x: 0,
+        y: isSix ? 4.5 : BALL_RADIUS_M,
+        z: -(BOUNDARY_RADIUS_M - 0.1),
+        vx: 0,
+        vy: isSix ? 2 : 0,
+        vz: -24,
+        visible: true,
+        hasBouncedInPlay: !isSix,
+        bounceCountInPlay: isSix ? 0 : 2,
+        carryDistanceM: isSix ? 0 : 40,
+        radialDistM: BOUNDARY_RADIUS_M - 0.1,
+        shotDistanceM: 76,
+      },
+      activeShotContext: {
+        shotName: isSix ? 'Lofted Straight Drive' : 'Straight Drive',
+        isEdge: false,
+        timingGrade: 'perfect',
+        timingDeltaMs: 0,
+        exitSpeedKmh: 128,
+        launchAngleDeg: isSix ? 30 : 6,
+      },
+    });
+
+    const hit4 = stepCricketSimulation(makeBoundaryBallInPlay(start, { isSix: false }), 0.02);
+    expect(hit4.state.drama.boundaryStreak).toBe(1);
+    expect(hit4.state.drama.onFire).toBe(false);
+    expect(hit4.state.drama.crowdExcitement).toBe(0.82);
+    expect(hit4.state.drama.crowdWaveId).toBe(1);
+    expect(hit4.state.drama.fireworksId).toBe(0);
+
+    const hit6 = stepCricketSimulation(makeBoundaryBallInPlay(hit4.state, { isSix: true }), 0.02);
+    expect(hit6.state.drama.boundaryStreak).toBe(2);
+    expect(hit6.state.drama.crowdExcitement).toBe(1.0);
+    expect(hit6.state.drama.crowdWaveId).toBe(2);
+    expect(hit6.state.drama.fireworksId).toBe(1);
+
+    const hitFire = stepCricketSimulation(makeBoundaryBallInPlay(hit6.state, { isSix: false }), 0.02);
+    expect(hitFire.state.drama.boundaryStreak).toBe(3);
+    expect(hitFire.state.drama.onFire).toBe(true);
+    expect(hitFire.state.drama.crowdExcitement).toBe(1.0);
+    expect(hitFire.state.drama.bannerLabel).toBe('On Fire · 3 Boundaries');
+
+    // Crowd excitement smoothly decays during ready/runup and across prepareNextDelivery
+    const nextAfterFire = prepareNextDelivery(hitFire.state);
+    expect(nextAfterFire.drama.crowdExcitement).toBeLessThan(1.0);
+    const decayedStep = stepCricketSimulation(nextAfterFire, 0.05).state;
+    expect(decayedStep.drama.crowdExcitement).toBeLessThan(nextAfterFire.drama.crowdExcitement);
+
+    // 3. Close chase (runsNeeded <= 18 && ballsRemaining <= 6) + close_chase_tension event
+    const closeChaseReady = prepareNextDelivery({
+      ...start,
+      runs: 8,
+      ballsBowled: 8,
+      ballsRemaining: 4,
+      targetRuns: 18,
+      runsNeeded: 10,
+      streakBoundaries: 0,
+    });
+    expect(closeChaseReady.drama.closeChase).toBe(true);
+    expect(closeChaseReady.drama.tensionLevel).toBeGreaterThanOrEqual(0.65);
+    expect(closeChaseReady.drama.bannerLabel).toBe('Need 10 off 4');
+
+    const closeChaseRunup = stepUntil(closeChaseReady, (s) => s.phase === 'runup', { dt: 0.05 });
+    expect(closeChaseRunup.events).toContainEqual({
+      type: 'close_chase_tension',
+      runsNeeded: 10,
+      ballsRemaining: 4,
+    });
+
+    // 4. Consecutive wickets -> wicketStreak = 2 -> hatTrickBall = true + hat_trick_tension event
+    const endless = createCricketMatchState({ mode: 'endless', teamId: 'ind', seed: 55 });
+    const bowlOnce = (s) => {
+      const fl = advanceToFlight(s).state;
+      return stepCricketSimulation(
+        {
+          ...fl,
+          delivery: { ...fl.delivery, hasBounced: true, flightElapsedSec: fl.delivery.optimalContactTimeSec + 0.16 },
+          ball: { ...fl.ball, x: 0.02, y: 0.4, z: BATTER_STUMPS_Z - 0.1, vx: 0, vy: 0, vz: 16 },
+        },
+        0.02
+      ).state;
+    };
+    const w1 = bowlOnce(endless);
+    expect(w1.drama.wicketStreak).toBe(1);
+    expect(w1.drama.hatTrickBall).toBe(false);
+    expect(w1.drama.crowdExcitement).toBe(0.75);
+
+    const w2 = bowlOnce(prepareNextDelivery(w1));
+    expect(w2.drama.wicketStreak).toBe(2);
+    expect(w2.drama.hatTrickBall).toBe(true);
+    expect(w2.drama.tensionLevel).toBeGreaterThanOrEqual(0.88);
+    expect(w2.drama.bannerLabel).toBe('Hat-Trick Ball');
+
+    const hatTrickReady = prepareNextDelivery(w2);
+    expect(hatTrickReady.drama.hatTrickBall).toBe(true);
+    const hatTrickRunup = stepUntil(hatTrickReady, (s) => s.phase === 'runup', { dt: 0.05 });
+    expect(hatTrickRunup.events.some((e) => e.type === 'hat_trick_tension' && e.wicketStreak === 2)).toBe(true);
+
+    // 5. Milestones 50, 100, 150 -> milestone_50 / milestone_100 events + bat.celebrationPose = 'bat_raise' + fireworks
+    const cross50 = stepCricketSimulation(
+      makeBoundaryBallInPlay({ ...endless, runs: 48, score: 48, milestonesReached: [25] }, { isSix: false }),
+      0.02
+    );
+    expect(cross50.events.some((e) => e.type === 'milestone_50' && e.milestone === 50)).toBe(true);
+    expect(cross50.state.drama.milestoneActive).toBe(50);
+    expect(cross50.state.drama.bannerLabel).toBe('Fifty — 50 Runs');
+    expect(cross50.state.drama.crowdExcitement).toBe(1.0);
+    expect(cross50.state.drama.fireworksId).toBe(1);
+    expect(cross50.state.bat.celebrationPose).toBe('bat_raise');
+    // Cleared on next delivery
+    const after50Next = prepareNextDelivery(cross50.state);
+    expect(after50Next.drama.milestoneActive).toBeNull();
+    expect(after50Next.bat.celebrationPose).toBeNull();
+
+    const cross100 = stepCricketSimulation(
+      makeBoundaryBallInPlay({ ...endless, runs: 96, score: 96, milestonesReached: [25, 50] }, { isSix: true }),
+      0.02
+    );
+    expect(cross100.events.some((e) => e.type === 'milestone_100' && e.milestone === 100)).toBe(true);
+    expect(cross100.state.drama.milestoneActive).toBe(100);
+    expect(cross100.state.drama.bannerLabel).toBe('Century — 100 Runs');
+    expect(cross100.state.bat.celebrationPose).toBe('bat_raise');
+
+    const cross150 = stepCricketSimulation(
+      makeBoundaryBallInPlay({ ...endless, runs: 148, score: 148, milestonesReached: [25, 50, 100] }, { isSix: false }),
+      0.02
+    );
+    expect(cross150.events.some((e) => e.type === 'milestone_100' && e.milestone === 150)).toBe(true);
+    expect(cross150.state.drama.milestoneActive).toBe(150);
+    expect(cross150.state.drama.bannerLabel).toBe('One Fifty — 150 Runs');
+
+    // 6. Victory (stage_won) increments fireworksId & crowdWaveId and sets excitement to 1.0
+    const almostWon = {
+      ...start,
+      phase: 'ball_result',
+      phaseTimerSec: BALL_RESULT_DURATION_SEC,
+      runs: 18,
+      score: 18,
+      ballsBowled: 4,
+    };
+    const wonRes = stepCricketSimulation(almostWon, 0.02);
+    expect(wonRes.state.phase).toBe('stage_won');
+    expect(wonRes.state.drama.fireworksId).toBe(start.drama.fireworksId + 1);
+    expect(wonRes.state.drama.crowdWaveId).toBe(start.drama.crowdWaveId + 1);
+    expect(wonRes.state.drama.crowdExcitement).toBe(1.0);
+
+    // 7. near_miss_gasp on BOTH shaved-stumps near miss AND beaten outside-edge swing-and-miss
+    const shavedBase = advanceToFlight(createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 88 })).state;
+    const shavedRes = stepCricketSimulation(
+      {
+        ...shavedBase,
+        delivery: { ...shavedBase.delivery, hasBounced: true, flightElapsedSec: shavedBase.delivery.optimalContactTimeSec + 0.16 },
+        ball: { ...shavedBase.ball, x: 0.24, y: 0.55, z: BATTER_STUMPS_Z - 0.1, vx: 0, vy: 0, vz: 16 },
+      },
+      0.02
+    );
+    expect(shavedRes.events.some((e) => e.type === 'near_miss_gasp' && e.reason === 'shaved_stumps')).toBe(true);
+    expect(shavedRes.state.delivery.nearMissEmitted).toBe(true);
+
+    const beatenBase = advanceToFlight(createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 20 })).state;
+    const beatenRes = stepCricketSimulation(
+      {
+        ...beatenBase,
+        bat: { ...beatenBase.bat, hasSwungThisBall: true, timingGrade: 'miss' },
+        delivery: { ...beatenBase.delivery, hasBounced: true, flightElapsedSec: beatenBase.delivery.optimalContactTimeSec + 0.25 },
+        ball: { ...beatenBase.ball, x: 0.45, y: 0.85, z: 12.5, vx: 0, vy: 0, vz: 16 },
+      },
+      0.02
+    );
+    expect(beatenRes.events.some((e) => e.type === 'near_miss_gasp' && e.reason === 'beaten_outside_edge')).toBe(true);
+
+    // Legacy state without drama field initializes drama cleanly
+    const restoredDrama = prepareNextDelivery({ ...start, drama: null });
+    expect(restoredDrama.drama).toMatchObject({ boundaryStreak: 0, wicketStreak: 0, fireworksId: 0 });
   });
 });

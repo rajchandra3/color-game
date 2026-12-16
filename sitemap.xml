@@ -160,4 +160,24 @@
       <image:title>How to Play All 12 Games &amp; RGB Color Guide — Gaming Hub</image:title>
     </image:image>
   </url>
+  <url>
+    <loc>https://games.rajchandra.me/leaderboard/</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image>
+      <image:loc>https://games.rajchandra.me/images/og/gaming-hub.png</image:loc>
+      <image:title>Global Leaderboard — Top Players &amp; Rankings | Gaming Hub</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://games.rajchandra.me/profile/</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://games.rajchandra.me/images/og/gaming-hub.png</image:loc>
+      <image:title>Player Profile — Break XP, Streaks &amp; Bests | Gaming Hub</image:title>
+    </image:image>
+  </url>
 </urlset>

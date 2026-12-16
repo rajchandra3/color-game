@@ -1,10 +1,12 @@
-const CACHE_NAME = 'gaming-hub-v5.21.0';
+const CACHE_NAME = 'gaming-hub-v5.22.0';
 
 const PRECACHE_URLS = [
   '/',
   '/color-tile/',
   '/daily/',
   '/blitz/',
+  '/leaderboard/',
+  '/profile/',
   '/how-to-play/',
   '/games/2048/',
   '/games/stack-tower-3d/',

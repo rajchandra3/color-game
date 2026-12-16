@@ -43,10 +43,23 @@ export function getShareGame(gameId) {
 }
 
 export function sanitizePlayerName(raw) {
-  const first = String(raw ?? '')
+  let candidate = raw;
+  if (candidate && typeof candidate === 'object') {
+    candidate =
+      candidate.firstName ||
+      candidate.givenName ||
+      candidate.fullName ||
+      candidate.displayName ||
+      (typeof candidate.name === 'string'
+        ? candidate.name
+        : candidate.name?.firstName || candidate.name?.fullName || '');
+  }
+  if (typeof candidate !== 'string') return '';
+  const first = candidate
     .trim()
     .split(/\s+/)[0]
     .replace(/[^\p{L}\p{N}'-]/gu, '');
+  if (!first || first.toLowerCase() === 'object') return '';
   return first.slice(0, MAX_PLAYER_NAME_LEN);
 }
 

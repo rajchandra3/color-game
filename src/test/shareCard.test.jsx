@@ -81,6 +81,11 @@ describe('shareCard service', () => {
 
   it('sanitizes names, formats numbers, and compares challenge targets', () => {
     expect(sanitizePlayerName('  Raj Chandra ')).toBe('Raj');
+    expect(sanitizePlayerName({ firstName: 'Raj', lastName: 'Chandra', fullName: 'Raj Chandra' })).toBe('Raj');
+    expect(sanitizePlayerName({ fullName: 'Anjali Gupta' })).toBe('Anjali');
+    expect(sanitizePlayerName({ name: { fullName: 'Priya Nair' } })).toBe('Priya');
+    expect(sanitizePlayerName({})).toBe('');
+    expect(sanitizePlayerName('object')).toBe('');
     expect(sanitizePlayerName('<script>alert(1)</script>')).toBe('scriptalert1script'.slice(0, 18));
     expect(sanitizePlayerName(null)).toBe('');
     expect(formatShareNumber(12345.6)).toBe('12,346');

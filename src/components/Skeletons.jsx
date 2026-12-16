@@ -256,3 +256,135 @@ export function MiniGameStageSkeleton({ cells = 16 }) {
     </div>
   );
 }
+
+export function ProfilePageSkeleton() {
+  return (
+    <div
+      data-testid="profile-page-skeleton"
+      aria-busy="true"
+      aria-label="Loading player profile"
+      className="space-y-6"
+    >
+      {/* Hero identity + XP progress bar */}
+      <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="ct-skeleton-block h-14 w-14 rounded-full shrink-0" />
+            <div className="space-y-2 min-w-0">
+              <div className="ct-skeleton-block h-6 w-44 max-w-full rounded-lg" />
+              <div className="flex items-center gap-2">
+                <div className="ct-skeleton-block h-5 w-16 rounded-full" />
+                <div className="ct-skeleton-block h-5 w-24 rounded-full" />
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="ct-skeleton-block h-9 w-28 rounded-xl" />
+            <div className="ct-skeleton-block h-9 w-32 rounded-xl" />
+          </div>
+        </div>
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <div className="ct-skeleton-block h-3.5 w-28 rounded" />
+            <div className="ct-skeleton-block h-3.5 w-20 rounded" />
+          </div>
+          <div className="ct-skeleton-block h-2 w-full rounded-full" />
+        </div>
+      </div>
+
+      {/* 4-stat summary grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {Array.from({ length: 4 }).map((_, idx) => (
+          <div
+            key={idx}
+            className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 space-y-2"
+          >
+            <div className="ct-skeleton-block h-3.5 w-20 rounded" />
+            <div className="ct-skeleton-block h-6 w-16 rounded" />
+            <div className="ct-skeleton-block h-3 w-24 rounded" />
+          </div>
+        ))}
+      </div>
+
+      {/* What they've been cooking section */}
+      <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5 space-y-4">
+        <div className="ct-skeleton-block h-5 w-48 rounded" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-3.5 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="ct-skeleton-block h-4 w-28 rounded" />
+                <div className="ct-skeleton-block h-5 w-14 rounded-full" />
+              </div>
+              <div className="ct-skeleton-block h-3 w-36 rounded" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function GlobalLeaderboardSkeleton({ rows = 8 }) {
+  return (
+    <div
+      data-testid="global-leaderboard-skeleton"
+      aria-busy="true"
+      aria-label="Loading global leaderboard"
+      className="space-y-6"
+    >
+      {/* Header row */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-2">
+          <div className="ct-skeleton-block h-7 w-52 rounded-lg" />
+          <div className="ct-skeleton-block h-4 w-64 max-w-full rounded" />
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="ct-skeleton-block h-9 w-24 rounded-xl" />
+          <div className="ct-skeleton-block h-9 w-24 rounded-xl" />
+        </div>
+      </div>
+
+      {/* Standing spotlight */}
+      <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {Array.from({ length: 4 }).map((_, idx) => (
+          <div
+            key={idx}
+            className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-3 space-y-2"
+          >
+            <div className="ct-skeleton-block h-3 w-16 rounded" />
+            <div className="ct-skeleton-block h-5 w-20 rounded" />
+          </div>
+        ))}
+      </div>
+
+      {/* Top 50 rankings table */}
+      <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card overflow-hidden">
+        <div className="grid grid-cols-4 sm:grid-cols-5 gap-3 px-4 py-3 border-b border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface">
+          <div className="ct-skeleton-block h-3 w-10 rounded" />
+          <div className="ct-skeleton-block h-3 w-24 rounded" />
+          <div className="hidden sm:block ct-skeleton-block h-3 w-16 rounded ml-auto" />
+          <div className="ct-skeleton-block h-3 w-12 rounded ml-auto" />
+          <div className="ct-skeleton-block h-3 w-14 rounded ml-auto" />
+        </div>
+        <div className="divide-y divide-paper-border dark:divide-graphite-border">
+          {Array.from({ length: rows }).map((_, idx) => (
+            <div key={idx} className="grid grid-cols-4 sm:grid-cols-5 gap-3 px-4 py-3 items-center">
+              <div className="ct-skeleton-block h-4 w-8 rounded" />
+              <div className="flex items-center gap-2">
+                <div className="ct-skeleton-block h-7 w-7 rounded-full shrink-0" />
+                <div className="ct-skeleton-block h-4 w-24 rounded" />
+              </div>
+              <div className="hidden sm:block ct-skeleton-block h-4 w-14 rounded ml-auto" />
+              <div className="ct-skeleton-block h-4 w-10 rounded ml-auto" />
+              <div className="ct-skeleton-block h-4 w-16 rounded ml-auto" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

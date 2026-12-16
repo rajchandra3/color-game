@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Award, Flame, LogIn, LogOut, Trophy, Zap } from 'lucide-react';
+import { Award, Flame, LogIn, LogOut, Trophy, User, Zap } from 'lucide-react';
 import { getMyStats } from '../services/api.js';
 import {
   STUDY_BREAK_PROFILE_EVENT,
@@ -92,6 +92,25 @@ export function ProfileDrawer({
               style={{ width: `${levelInfo.pct}%` }}
             />
           </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <a
+            href="/profile/"
+            data-testid="drawer-open-profile-page"
+            className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
+          >
+            <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>View Full Profile</span>
+          </a>
+          <a
+            href="/leaderboard/"
+            data-testid="drawer-open-leaderboard-page"
+            className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
+          >
+            <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-hidden="true" />
+            <span>Global Leaderboard</span>
+          </a>
         </div>
 
         {!isAuthenticated ? (

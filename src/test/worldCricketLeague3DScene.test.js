@@ -28,7 +28,11 @@ import {
   EXACT_SHOT_IDS,
   IMPACT_SWING_SNAP_PROGRESS,
   PITCH_STUMP_Z,
+  PITCH_VISUAL_PRESETS,
   POPPING_CREASE_Z,
+  TEST_RED_BALL_HEX,
+  TEST_WHITES_CSS,
+  TEST_WHITES_HEX,
   WorldCricketLeague3DScene,
   buildJumbotronState,
   computeBatterHeadLookRotation,
@@ -44,10 +48,13 @@ import {
   computeWicketkeeperPose,
   getBounceMarkerHex,
   getCricketThemePalette,
+  getPitchSurfaceVisuals,
   isWebGLAvailable,
   normalizeCameraMode,
   normalizeTeamColors,
   resolveBatterShotStyle,
+  resolveStrikerAppearance,
+  resolveTeamKitPalette,
   solveTwoBoneArmIK,
 } from '../scene/WorldCricketLeague3DScene.js';
 import {
@@ -606,6 +613,8 @@ describe('WorldCricketLeague3DScene pure helpers', () => {
     // Dynamic Jumbotron state builder (including active game mode label & cricket drama banners)
     expect(buildJumbotronState(null).hasLiveScore).toBe(false);
     expect(buildJumbotronState({ mode: 'blitz', phase: 'flight', runs: 12, wickets: 0, oversText: '0.3', playerTeam: { code: 'IND' }, opponentTeam: { code: 'AUS' } }).modeLabel).toBe('BLITZ');
+    expect(buildJumbotronState({ mode: 'world_cup', phase: 'flight', runs: 12, wickets: 0, oversText: '0.3' }).modeLabel).toBe('WORLD CUP');
+    expect(buildJumbotronState({ mode: 'test_series', phase: 'flight', runs: 12, wickets: 0, oversText: '0.3' }).modeLabel).toBe('TEST SERIES');
     expect(buildJumbotronState({ mode: 'league', phase: 'flight', runs: 12, wickets: 0, oversText: '0.3' }).modeLabel).toBe('LEAGUE');
     expect(buildJumbotronState({ mode: 'endless', phase: 'flight', runs: 12, wickets: 0, oversText: '0.3' }).modeLabel).toBe('ENDLESS');
     expect(buildJumbotronState({ phase: 'flight', runs: 12, wickets: 0, oversText: '0.3', playerTeam: { code: 'IND' }, opponentTeam: { code: 'AUS' } }).bannerType).toBeNull();
@@ -2286,5 +2295,203 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     // Clean disposal frees cached Lathe geometries & human texture cache
     scene.dispose();
     expect(scene._humanRigGeos).toBeNull();
+  });
+
+  it('dynamically tints all 5 global pitch types (light & dark), toggles Test Series classic whites + red ball, and syncs live striker appearance & jersey number with zero cache churn', () => {
+    const mockCtx = createMock2DContext();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((type) =>
+      type === '2d' ? mockCtx : null
+    );
+
+    // 1. Pure helper checks: all 5 pitch visual presets (light & night floodlit dark mode)
+    expect(Object.keys(PITCH_VISUAL_PRESETS)).toEqual(['flat', 'green', 'dusty', 'bouncy', 'balanced']);
+    expect(getPitchSurfaceVisuals('flat', false)).toEqual({ id: 'flat', colorHex: 0xead8b5, roughness: 0.66 });
+    expect(getPitchSurfaceVisuals('green', false)).toEqual({ id: 'green', colorHex: 0xb8cc94, roughness: 0.8 });
+    expect(getPitchSurfaceVisuals('dusty', false)).toEqual({ id: 'dusty', colorHex: 0xd6b078, roughness: 0.96 });
+    expect(getPitchSurfaceVisuals('bouncy', false)).toEqual({ id: 'bouncy', colorHex: 0xd49f7a, roughness: 0.74 });
+    expect(getPitchSurfaceVisuals('balanced', false)).toEqual({ id: 'balanced', colorHex: 0xe2cca4, roughness: 0.84 });
+    expect(getPitchSurfaceVisuals('flat', true).roughness).toBeLessThan(getPitchSurfaceVisuals('dusty', true).roughness);
+    expect(getPitchSurfaceVisuals(null, false, { id: 'green' }).id).toBe('green');
+    expect(getPitchSurfaceVisuals('unknown', false).id).toBe('balanced');
+
+    // Pure kit & striker appearance resolvers
+    const testKit = resolveTeamKitPalette({ primary: 0x1b5fd1, accent: 0xf58220 }, true);
+    expect(testKit.isTestWhites).toBe(true);
+    expect(testKit.jerseyPrimary).toBe(TEST_WHITES_HEX);
+    expect(testKit.trouserColor).toBe(TEST_WHITES_HEX);
+    expect(testKit.jerseyPrimaryCss).toBe(TEST_WHITES_CSS);
+    expect(testKit.jerseyAccent).toBe(0x1b5fd1);
+    const loKit = resolveTeamKitPalette({ primary: 0x1b5fd1, accent: 0xf58220 }, false);
+    expect(loKit.isTestWhites).toBe(false);
+    expect(loKit.jerseyPrimary).toBe(0x1b5fd1);
+    expect(resolveTeamKitPalette(null, false).jerseyPrimary).toBe(0x1b5fd1);
+
+    const strikerA = resolveStrikerAppearance({
+      jerseyNumber: 18,
+      appearance: { skinHex: '#C68642', hairHex: '#181412', beardStyle: 'full', hairStyle: 'fade', eyeColor: '#2B1E16' },
+    });
+    expect(strikerA.jerseyNumberStr).toBe('18');
+    expect(strikerA.beardStyle).toBe('full');
+    const strikerFlat = resolveStrikerAppearance({ skinHex: '#D49A6A', hairHex: '#221C18', beardStyle: 'stubble' });
+    expect(strikerFlat.skinHex).toBe('#D49A6A');
+    expect(strikerFlat.jerseyNumberStr).toBe('10');
+
+    // 2. Live 3D Scene: verify all 5 pitch tints smoothly update pitchMat color & roughness in light & dark mode
+    const { factory } = createFakeRendererFactory();
+    const container = createSizedContainer(1280, 720);
+    const scene = new WorldCricketLeague3DScene(container, {
+      isDark: false,
+      playerTeam: WCL_TEAMS[0], // IND
+      opponentTeam: WCL_TEAMS[1], // AUS
+      rendererFactory: factory,
+    });
+
+    const expectedLightPitches = [
+      ['flat', 0xead8b5, 0.66],
+      ['green', 0xb8cc94, 0.8],
+      ['dusty', 0xd6b078, 0.96],
+      ['bouncy', 0xd49f7a, 0.74],
+      ['balanced', 0xe2cca4, 0.84],
+    ];
+    for (const [pitchId, hex, rough] of expectedLightPitches) {
+      scene.syncState({
+        phase: 'ready',
+        mode: 'blitz',
+        pitchId,
+        pitchConfig: { id: pitchId },
+        playerTeam: WCL_TEAMS[0],
+        opponentTeam: WCL_TEAMS[1],
+      });
+      // Advance frames so smooth lerp converges cleanly
+      for (let i = 0; i < 40; i += 1) scene._update(0.04);
+      expect(scene.pitchMat.color.getHex()).toBe(hex);
+      expect(scene.pitchMat.roughness).toBeCloseTo(rough, 2);
+    }
+
+    // Immediate snap when paused & dark mode floodlight pitch adjustment
+    scene.setPaused(true);
+    scene.syncState({ phase: 'ready', pitchConfig: { id: 'green' } });
+    expect(scene.pitchMat.color.getHex()).toBe(0xb8cc94);
+    scene.setTheme(true);
+    expect(scene.pitchMat.color.getHex()).toBe(PITCH_VISUAL_PRESETS.green.darkColor);
+    expect(scene.pitchMat.roughness).toBeCloseTo(PITCH_VISUAL_PRESETS.green.darkRoughness, 2);
+    // In dark mode blitz, limited-overs uses white T20 ball
+    expect(scene.ballMat.map).toBe(scene._textures.ballDark.map);
+    expect(scene.isTestWhitesMode).toBe(false);
+    scene.setPaused(false);
+
+    // 3. Test Series Classic Whites (mode === 'test_series') in dark mode:
+    // Both teams switch to #F5F3EC cream whites with team primary trim, AND ball switches to classic red Test ball!
+    scene.syncState({
+      phase: 'ready',
+      mode: 'test_series',
+      pitchId: 'green',
+      playerTeam: WCL_TEAMS[0],
+      opponentTeam: WCL_TEAMS[1],
+    });
+    expect(scene.isTestWhitesMode).toBe(true);
+    expect(scene.playerJerseyMat.color.getHex()).toBe(TEST_WHITES_HEX);
+    expect(scene.playerTrouserMat.color.getHex()).toBe(TEST_WHITES_HEX);
+    expect(scene.playerAccentMat.color.getHex()).toBe(0x1b5fd1); // IND team primary trim
+    expect(scene.opponentJerseyMat.color.getHex()).toBe(TEST_WHITES_HEX);
+    expect(scene.opponentTrouserMat.color.getHex()).toBe(TEST_WHITES_HEX);
+    expect(scene.opponentAccentMat.color.getHex()).toBe(0xd4a017); // AUS team primary trim
+    expect(scene.ballMat.map).toBe(scene._textures.ballLight.map); // Classic red Test ball even under night floodlights!
+    expect(scene.deliveryTrailNodes[0].mat.color.getHex()).toBe(0xf87171);
+
+    // Switching back to world_cup / blitz cleanly restores full colored limited-overs kits + dark-mode white T20 ball
+    scene.syncState({
+      phase: 'ready',
+      mode: 'world_cup',
+      playerTeam: WCL_TEAMS[0],
+      opponentTeam: WCL_TEAMS[1],
+    });
+    expect(scene.isTestWhitesMode).toBe(false);
+    expect(scene.playerJerseyMat.color.getHex()).toBe(0x1b5fd1);
+    expect(scene.playerAccentMat.color.getHex()).toBe(0xf58220);
+    expect(scene.opponentJerseyMat.color.getHex()).toBe(0xd4a017);
+    expect(scene.opponentAccentMat.color.getHex()).toBe(0x146b3a);
+    expect(scene.ballMat.map).toBe(scene._textures.ballDark.map);
+
+    // Direct setMatchMode toggle also works cleanly
+    scene.setMatchMode('test_series');
+    expect(scene.isTestWhitesMode).toBe(true);
+    scene.setMatchMode('blitz');
+    expect(scene.isTestWhitesMode).toBe(false);
+
+    // 4. Live Striker Appearance & Jersey Sync across strike rotation & new batter after wicket (cached!)
+    const kohli = {
+      id: 'ind_kohli',
+      shortName: 'Kohli',
+      jerseyNumber: 18,
+      appearance: { skinHex: '#C68642', hairHex: '#181412', beardStyle: 'full', hairStyle: 'fade' },
+    };
+    const rohit = {
+      id: 'ind_rohit',
+      shortName: 'Rohit',
+      jerseyNumber: 45,
+      appearance: { skinHex: '#D49A6A', hairHex: '#261E19', beardStyle: 'stubble', hairStyle: 'short' },
+    };
+    const surya = {
+      id: 'ind_sky',
+      shortName: 'Surya',
+      jerseyNumber: 63,
+      appearance: { skinHex: '#9E6234', hairHex: '#141110', beardStyle: 'goatee', hairStyle: 'fade' },
+    };
+
+    scene.syncState({ phase: 'ready', mode: 'world_cup', activeBatter: kohli });
+    expect(scene.activeBatterJerseyNumber).toBe('18');
+    expect(scene.batterAppearance.beardStyle).toBe('full');
+    expect(scene.batterSkinMat.color.getHexString()).toBe('c68642');
+    expect(scene.batterBeardMat.color.getHexString()).toBe('181412');
+    const kohliFaceTex = scene.batterFaceMat.map;
+    const kohliJerseyTex = scene.playerTorsoMat.map;
+    expect(kohliFaceTex).toBeInstanceOf(THREE.CanvasTexture);
+    expect(kohliJerseyTex).toBeInstanceOf(THREE.CanvasTexture);
+
+    // Strike rotation to Rohit (#45) updates face, skin, beard & jersey number
+    scene.syncState({ phase: 'ready', mode: 'world_cup', activeBatter: rohit });
+    expect(scene.activeBatterJerseyNumber).toBe('45');
+    expect(scene.batterAppearance.beardStyle).toBe('stubble');
+    expect(scene.batterSkinMat.color.getHexString()).toBe('d49a6a');
+    expect(scene.batterFaceMat.map).not.toBe(kohliFaceTex);
+    expect(scene.playerTorsoMat.map).not.toBe(kohliJerseyTex);
+
+    // Rotate strike BACK to Kohli (#18): hits both face & jersey caches with ZERO new texture allocations!
+    const cacheSizeBeforeReturn = scene._batterJerseyCache.size;
+    scene.syncState({ phase: 'ready', mode: 'world_cup', activeBatter: kohli });
+    expect(scene.activeBatterJerseyNumber).toBe('18');
+    expect(scene.batterFaceMat.map).toBe(kohliFaceTex);
+    expect(scene.playerTorsoMat.map).toBe(kohliJerseyTex);
+    expect(scene._batterJerseyCache.size).toBe(cacheSizeBeforeReturn);
+
+    // New batter after wicket (Surya #63) updates cleanly
+    scene.syncState({ phase: 'ready', mode: 'world_cup', activeBatter: surya });
+    expect(scene.activeBatterJerseyNumber).toBe('63');
+    expect(scene.batterAppearance.beardStyle).toBe('goatee');
+    expect(scene.batterSkinMat.color.getHexString()).toBe('9e6234');
+
+    // Resetting activeBatter to null falls back cleanly to default team batter
+    scene.setActiveBatter(null);
+    expect(scene.activeBatterJerseyNumber).toBe('10');
+
+    scene.dispose();
+    expect(scene._batterJerseyCache.size).toBe(0);
+
+    // 5. Fallback mode without 2D canvas verifies TEST_RED_BALL_HEX fallback in test_series
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const headlessTestScene = new WorldCricketLeague3DScene(createSizedContainer(800, 600), {
+      isDark: false,
+      mode: 'test_series',
+      pitchId: 'dusty',
+      rendererFactory: factory,
+    });
+    expect(headlessTestScene.isTestWhitesMode).toBe(true);
+    expect(headlessTestScene.ballMat.color.getHex()).toBe(TEST_RED_BALL_HEX);
+    expect(headlessTestScene.pitchMat.color.getHex()).toBe(0xd6b078);
+    expect(headlessTestScene.playerTorsoMat.color.getHex()).toBe(TEST_WHITES_HEX);
+    headlessTestScene.setTheme(true);
+    expect(headlessTestScene.ballMat.color.getHex()).toBe(TEST_RED_BALL_HEX);
+    headlessTestScene.dispose();
   });
 });

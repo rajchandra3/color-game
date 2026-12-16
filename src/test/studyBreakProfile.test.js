@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   GAMING_HUB_RUN_COMPLETED_EVENT,
+  LEVEL_TIERS,
   STUDY_BREAK_PROFILE_EVENT,
   STUDY_BREAK_PROFILE_KEY,
   getIstDateKey,
   getLevelProgress,
+  getLevelTierTitle,
   readStudyBreakProfile,
   recordGameResult,
   resetStudyBreakProfileForTest,
@@ -41,6 +43,8 @@ describe('studyBreakProfile service', () => {
       lastPlayedDate: '',
       gamesPlayedToday: 0,
       totalSessions: 0,
+      totalWins: 0,
+      totalLosses: 0,
       bestScores: {},
     });
 
@@ -77,6 +81,8 @@ describe('studyBreakProfile service', () => {
       lastPlayedDate: '2026-12-12',
       gamesPlayedToday: 2,
       totalSessions: 9,
+      totalWins: 0,
+      totalLosses: 0,
       bestScores: {
         'color-tile': { score: 200, label: '200', lowerIsBetter: false, updatedAt: '' },
         '2048': { score: 1024, label: '1024 pts', lowerIsBetter: false, updatedAt: '' },
@@ -134,7 +140,7 @@ describe('studyBreakProfile service', () => {
     expect(dispatched[0].type).toBe(STUDY_BREAK_PROFILE_EVENT);
     expect(dispatched[0].detail.xp).toBe(15);
     expect(dispatched[1].type).toBe(GAMING_HUB_RUN_COMPLETED_EVENT);
-    expect(dispatched[1].detail).toMatchObject({ gameId: 'color-tile', score: 120, label: '120 pts' });
+    expect(dispatched[1].detail).toMatchObject({ gameId: 'color-tile', score: 120, label: '120 pts', won: true });
 
     // Session 2 (Same IST Day, lower score -> not new best)
     const r2 = recordGameResult(
@@ -270,5 +276,46 @@ describe('studyBreakProfile service', () => {
       daily_streak: 1,
       transport_type: 'beacon',
     });
+  });
+
+  it('maps LEVEL_TIERS and getLevelTierTitle across all 6 tiers and tracks totalWins / totalLosses with won overrides', () => {
+    expect(LEVEL_TIERS).toHaveLength(6);
+    expect(getLevelTierTitle(1)).toBe('Novice');
+    expect(getLevelTierTitle(2)).toBe('Novice');
+    expect(getLevelTierTitle(3)).toBe('Regular');
+    expect(getLevelTierTitle(5)).toBe('Regular');
+    expect(getLevelTierTitle(6)).toBe('Contender');
+    expect(getLevelTierTitle(9)).toBe('Contender');
+    expect(getLevelTierTitle(10)).toBe('Tactician');
+    expect(getLevelTierTitle(14)).toBe('Tactician');
+    expect(getLevelTierTitle(15)).toBe('Virtuoso');
+    expect(getLevelTierTitle(24)).toBe('Virtuoso');
+    expect(getLevelTierTitle(25)).toBe('Grandmaster');
+    expect(getLevelTierTitle(99)).toBe('Grandmaster');
+
+    const { win, dispatched } = createMockWin();
+    // Explicit loss even with positive score
+    const lossRun = recordGameResult(
+      { gameId: 'word-sprint', score: 50, label: 'Missed', won: false },
+      win
+    );
+    expect(lossRun.profile.totalWins).toBe(0);
+    expect(lossRun.profile.totalLosses).toBe(1);
+    expect(dispatched[dispatched.length - 1].detail.won).toBe(false);
+
+    // Zero score defaults to loss when won is omitted
+    const zeroRun = recordGameResult({ gameId: 'snake-zen', score: 0, label: '0 pts' }, win);
+    expect(zeroRun.profile.totalWins).toBe(0);
+    expect(zeroRun.profile.totalLosses).toBe(2);
+    expect(dispatched[dispatched.length - 1].detail.won).toBe(false);
+
+    // Explicit win even with zero score
+    const explicitWin = recordGameResult(
+      { gameId: 'world-cricket-league', score: 0, label: 'Won', won: true },
+      win
+    );
+    expect(explicitWin.profile.totalWins).toBe(1);
+    expect(explicitWin.profile.totalLosses).toBe(2);
+    expect(dispatched[dispatched.length - 1].detail.won).toBe(true);
   });
 });

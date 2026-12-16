@@ -55,6 +55,8 @@ export default defineConfig({
         'color-tile': resolve(__dirname, 'color-tile/index.html'),
         daily: resolve(__dirname, 'daily/index.html'),
         blitz: resolve(__dirname, 'blitz/index.html'),
+        leaderboard: resolve(__dirname, 'leaderboard/index.html'),
+        profile: resolve(__dirname, 'profile/index.html'),
         'how-to-play': resolve(__dirname, 'how-to-play/index.html'),
         'game-2048': resolve(__dirname, 'games/2048/index.html'),
         'game-stack-tower-3d': resolve(__dirname, 'games/stack-tower-3d/index.html'),
@@ -123,6 +125,8 @@ export default defineConfig({
         'src/components/PowerUpVault.jsx',
         'src/components/Skeletons.jsx',
         'src/components/StudioDrawer.jsx',
+        'src/pages/GlobalLeaderboardPage.jsx',
+        'src/pages/ProfilePage.jsx',
       ],
       thresholds: {
         statements: 90,

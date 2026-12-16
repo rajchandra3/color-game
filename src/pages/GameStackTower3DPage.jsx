@@ -698,7 +698,7 @@ export function GameStackTower3DPage({
               <div
                 data-testid="stack-gameover-overlay"
                 onClick={(e) => e.stopPropagation()}
-                className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-paper-card/90 dark:bg-graphite-card/92 backdrop-blur-sm p-5 text-center cursor-default"
+                className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-paper-card/90 dark:bg-graphite-card/95 backdrop-blur-sm p-5 text-center cursor-default"
               >
                 {isNewBest && (
                   <span

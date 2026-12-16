@@ -1,4 +1,6 @@
 import React from 'react';
+import { readdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LivePresencePill } from '../components/LivePresencePill.jsx';
@@ -95,14 +97,36 @@ describe('presence service & LivePresencePill', () => {
     await waitFor(() => {
       expect(screen.getByTestId('live-presence-pill')).toBeInTheDocument();
     });
-    expect(screen.getByTestId('live-presence-pill')).toHaveTextContent('6 playing with you');
+    expect(screen.getByTestId('live-presence-pill')).toHaveTextContent('5 playing with you');
     expect(screen.getAllByTestId('live-presence-avatar')).toHaveLength(4);
     expect(screen.getByTestId('live-presence-overflow')).toHaveTextContent('+2');
 
     unmount();
   });
 
-  it('renders singular "1 playing now" when solo and nothing when gameId is empty', async () => {
+  it('renders "1 playing with you" when activeCount is 2', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        error: false,
+        data: {
+          gameId: '2048',
+          activeCount: 2,
+          players: [
+            { id: '1', initials: 'RC', color: '#2D6A4F' },
+            { id: '2', initials: 'AG', color: '#B55D3D' },
+          ],
+        },
+      }),
+    });
+
+    render(<LivePresencePill gameId="2048" auth={{ user: { name: 'Raj Chandra' } }} />);
+    await waitFor(() => {
+      expect(screen.getByTestId('live-presence-pill')).toHaveTextContent('1 playing with you');
+    });
+  });
+
+  it('renders singular "1 player active" when solo and nothing when gameId is empty', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -117,10 +141,27 @@ describe('presence service & LivePresencePill', () => {
 
     const { rerender } = render(<LivePresencePill gameId="snake-zen" auth={null} />);
     await waitFor(() => {
-      expect(screen.getByTestId('live-presence-pill')).toHaveTextContent('1 playing now');
+      expect(screen.getByTestId('live-presence-pill')).toHaveTextContent('1 player active');
     });
 
     rerender(<LivePresencePill gameId="" auth={null} />);
     expect(screen.queryByTestId('live-presence-pill')).not.toBeInTheDocument();
+  });
+
+  it('has zero invalid /92 or /88 Tailwind opacity classes in src/pages/*.jsx', () => {
+    const pagesDir = resolve(__dirname, '../pages');
+    const pageFiles = readdirSync(pagesDir).filter((file) => file.endsWith('.jsx'));
+    expect(pageFiles.length).toBeGreaterThan(0);
+
+    const invalidOpacityMatches = [];
+    for (const file of pageFiles) {
+      const content = readFileSync(resolve(pagesDir, file), 'utf8');
+      const matches = content.match(/\/(?:92|88)\b/g);
+      if (matches) {
+        invalidOpacityMatches.push({ file, matches });
+      }
+    }
+
+    expect(invalidOpacityMatches).toEqual([]);
   });
 });

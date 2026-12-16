@@ -6,6 +6,7 @@ export default {
     './daily/index.html',
     './blitz/index.html',
     './leaderboard/index.html',
+    './profile/index.html',
     './how-to-play/index.html',
     './games/2048/index.html',
     './games/stack-tower-3d/index.html',

@@ -2,7 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  BEST_SCORE_STORAGE_KEY,
+  CAREER_RECORD_STORAGE_KEY,
   CRICKET_MODE_LEADERBOARDS,
   GameWorldCricketLeaguePage,
   RADAR_BATTER_Y,
@@ -11,13 +11,16 @@ import {
   buildCricketShareMoment,
   buildSwipeTrailGeometry,
   canSkipCricketPhase,
+  computeOverallCareerStats,
   computeRadarAimDeg,
   computeSwipeDirectionDeg,
+  computeWinLossStats,
   draw2DCricketBroadcast,
   formatBallOutcomeCard,
   formatCompactBowlerStyle,
   formatCreaseGuardLabel,
   formatDramaBanner,
+  formatEconomyRate,
   formatPitchLengthBadge,
   formatShotCallout,
   getCricketModeLeaderboard,
@@ -30,6 +33,7 @@ import {
   normalizeCricketCameraMode,
   projectCricket2D,
   projectFieldRadarPoint,
+  readCricketCareerRecord,
   resolveCoachingCueSpec,
 } from '../pages/GameWorldCricketLeaguePage.jsx';
 import * as engineModule from '../services/games/worldCricketLeagueEngine.js';
@@ -160,9 +164,50 @@ describe('World Cricket League UI helpers & 2D broadcast fallback', () => {
     expect(formatCreaseGuardLabel(-0.36)).toBe('Leg');
 
     expect(getCricketModeLeaderboard('blitz').gameId).toBe('world-cricket-league');
-    expect(getCricketModeLeaderboard('league').gameId).toBe('world-cricket-league-league');
-    expect(getCricketModeLeaderboard('endless').gameId).toBe('world-cricket-league-endless');
+    expect(getCricketModeLeaderboard('world_cup').gameId).toBe('world-cricket-league-world-cup');
+    expect(getCricketModeLeaderboard('league').gameId).toBe('world-cricket-league-world-cup');
+    expect(getCricketModeLeaderboard('test_series').gameId).toBe('world-cricket-league-test-series');
+    expect(getCricketModeLeaderboard('endless').gameId).toBe('world-cricket-league');
     expect(getCricketModeLeaderboard('unknown').gameId).toBe('world-cricket-league');
+
+    // Career W/L & Economy helpers
+    expect(computeWinLossStats({ wins: 3, losses: 1 })).toEqual({
+      wins: 3,
+      losses: 1,
+      played: 4,
+      winPct: 75,
+      lossPct: 25,
+      label: '75% (3W-1L)',
+    });
+    expect(computeWinLossStats({})).toEqual({
+      wins: 0,
+      losses: 0,
+      played: 0,
+      winPct: 0,
+      lossPct: 0,
+      label: '0W-0L',
+    });
+    expect(
+      computeOverallCareerStats({
+        blitz: { wins: 2, losses: 1 },
+        world_cup: { wins: 1, losses: 1 },
+        test_series: { wins: 0, losses: 0 },
+      })
+    ).toMatchObject({ wins: 3, losses: 2, played: 5, winPct: 60, lossPct: 40 });
+    expect(computeOverallCareerStats(null).played).toBe(0);
+    expect(formatEconomyRate(14, 12)).toBe('7.0');
+    expect(formatEconomyRate(0, 0)).toBe('0.0');
+
+    window.localStorage.setItem(CAREER_RECORD_STORAGE_KEY, 'not-json');
+    expect(readCricketCareerRecord().blitz).toEqual({ wins: 0, losses: 0 });
+    window.localStorage.setItem(CAREER_RECORD_STORAGE_KEY, JSON.stringify('bad-shape'));
+    expect(readCricketCareerRecord().world_cup).toEqual({ wins: 0, losses: 0 });
+    window.localStorage.setItem(
+      CAREER_RECORD_STORAGE_KEY,
+      JSON.stringify({ blitz: { wins: 4, losses: 1 } })
+    );
+    expect(readCricketCareerRecord().blitz).toEqual({ wins: 4, losses: 1 });
+    window.localStorage.removeItem(CAREER_RECORD_STORAGE_KEY);
 
     // Behind-stumps orientation: Left = Leg (-), Right = Off (+), upward +-18 deg cone = 0 (Straight)
     expect(computeSwipeDirectionDeg(0, -80, 'behind')).toBe(0);
@@ -556,40 +601,54 @@ describe('World Cricket League UI helpers & 2D broadcast fallback', () => {
 });
 
 describe('GameWorldCricketLeaguePage interactive flows', () => {
-  it('enforces fullscreen-only gate, zero outside buttons, leaderboard, HowToPlayCard, pause/resume/end, and clean copy', () => {
+  it('enforces 100% edgeToEdge fullscreen gate, Career W/L record, Win % Standings, Star-Sports broadcast strip, HowToPlayCard, pause/resume/end, and clean copy', () => {
     const ctx = mock2DCanvasContext();
-    window.localStorage.setItem(BEST_SCORE_STORAGE_KEY, '48');
+    window.localStorage.setItem(
+      CAREER_RECORD_STORAGE_KEY,
+      JSON.stringify({
+        blitz: { wins: 3, losses: 1 },
+        world_cup: { wins: 2, losses: 0 },
+        test_series: { wins: 1, losses: 2 },
+      })
+    );
 
     const { container } = render(<GameWorldCricketLeaguePage />);
 
-    // 2D fallback rendered & best score hydrated; outdated 4-tile strip is GONE from inline landing page
+    // 2D fallback rendered & Career Win/Loss record hydrated
     expect(screen.getByTestId('world-cricket-2d-canvas')).toBeInTheDocument();
     expect(ctx.fillRect).toHaveBeenCalled();
-    expect(screen.getByTestId('cricket-best-hud')).toHaveTextContent('Best 48 runs');
-    expect(screen.queryByTestId('cricket-runs-hud')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('cricket-overs-hud')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('cricket-sr-hud')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('cricket-boundaries-hud')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('cricket-crease-controls')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-best-hud')).toHaveTextContent('Win 75% (3W-1L)');
+    expect(screen.getByTestId('cricket-career-record')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-career-overall')).toHaveTextContent('6W');
+    expect(screen.getByTestId('cricket-career-overall')).toHaveTextContent('3L');
+    expect(screen.getByTestId('cricket-career-overall')).toHaveTextContent('67% Win');
+    expect(screen.getByTestId('cricket-career-overall')).toHaveTextContent('33% Loss');
+    expect(screen.getByTestId('cricket-career-blitz')).toHaveTextContent('75%');
+    expect(screen.getByTestId('cricket-career-world_cup')).toHaveTextContent('100%');
+    expect(screen.getByTestId('cricket-career-test_series')).toHaveTextContent('33%');
 
-    // Per-mode leaderboard tabs render cleanly above GameLeaderboard
+    // Clicking a career format card switches the Win % Standings tab cleanly
+    fireEvent.click(screen.getByTestId('cricket-career-world_cup'));
+    expect(screen.getByTestId('cricket-lb-tab-world_cup')).toHaveAttribute('aria-selected', 'true');
+
+    // Per-mode Win % Standings tabs render cleanly above GameLeaderboard
     const lbTabs = screen.getByTestId('cricket-leaderboard-tabs');
     expect(within(lbTabs).getAllByRole('tab')).toHaveLength(3);
-    expect(screen.getByTestId('cricket-lb-tab-blitz')).toHaveAttribute('aria-selected', 'true');
-    fireEvent.click(screen.getByTestId('cricket-lb-tab-league'));
-    expect(screen.getByTestId('cricket-lb-tab-league')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText('World Cricket League (World League) Leaderboard')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('cricket-lb-tab-endless'));
-    expect(screen.getByTestId('cricket-lb-tab-endless')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText('World Cricket League (Endless) Leaderboard')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('cricket-lb-tab-blitz'));
-    expect(screen.getByText('World Cricket League (2-Over Blitz) Leaderboard')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-lb-tab-blitz')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Win % Standings')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('cricket-lb-tab-world_cup'));
+    expect(screen.getByTestId('cricket-lb-tab-world_cup')).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByTestId('cricket-lb-tab-test_series'));
+    expect(screen.getByTestId('cricket-lb-tab-test_series')).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByTestId('cricket-lb-tab-blitz'));
 
-    // Fullscreen-only gate active inline; zero outside mode/team/restart buttons
+    // Fullscreen-only gate active inline with edgeToEdge={true}; no live broadcast strip inline
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-edge-to-edge', 'true');
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
     expect(screen.queryByTestId('cricket-mode-blitz')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('cricket-team-ind')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cricket-broadcast-strip')).not.toBeInTheDocument();
     expect(screen.queryByTestId('cricket-bottom-scorecard')).not.toBeInTheDocument();
     expect(screen.queryByTestId('cricket-field-radar')).not.toBeInTheDocument();
 
@@ -605,33 +664,48 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(stage).toHaveAttribute('data-loft', 'false');
     expect(trackGameStarted).not.toHaveBeenCalled();
 
-    // Enter fullscreen via unified Play CTA
+    // Enter fullscreen via unified Play CTA -> 100% edge-to-edge stadium (zero md:max-w-[1440px])
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(stage).toHaveClass('w-full', 'h-full', 'rounded-none', 'border-0');
+    expect(stage).not.toHaveClass('md:max-w-[1440px]');
     expect(trackGameStarted).toHaveBeenCalledWith({
       gameId: 'world-cricket-league',
       mode: 'blitz',
       restart: false,
     });
-    // Top header is uncluttered (zero stacked Runs/Overs metrics, zero top broadcast strip)
+    // Top header is uncluttered (zero stacked Runs/Overs metrics)
     expect(screen.queryByTestId('arena-metrics')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('cricket-broadcast-strip')).not.toBeInTheDocument();
     expect(screen.getByTestId('arena-fullscreen-header')).not.toHaveTextContent('Runs');
     expect(screen.getByTestId('arena-fullscreen-header')).not.toHaveTextContent('Overs');
 
-    // Bottom TV-broadcast scorecard, TV Cam toggle & interactive live Field Radar render cleanly
-    const bottomScorecard = screen.getByTestId('cricket-bottom-scorecard');
-    expect(bottomScorecard).toBeInTheDocument();
-    expect(bottomScorecard).toHaveClass('bg-paper-card/95');
-    expect(screen.getByTestId('cricket-live-score')).toHaveTextContent('0/0');
-    expect(screen.getByTestId('cricket-live-overs')).toHaveTextContent('0.0/2');
-    expect(screen.getByTestId('cricket-bowler-pill')).toHaveTextContent(/km\/h/);
+    // Authentic Star-Sports Single Bottom Broadcast Strip renders cleanly
+    const broadcastStrip = screen.getByTestId('cricket-broadcast-strip');
+    expect(broadcastStrip).toBeInTheDocument();
+    expect(broadcastStrip).toHaveClass('w-full', 'bg-[#0F172A]/90', 'border-t', 'border-white/15', 'text-white');
+    expect(screen.getByTestId('cricket-bottom-scorecard')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-live-score')).toHaveTextContent('0-0');
+    expect(screen.getByTestId('cricket-live-overs')).toHaveTextContent('0.0 / 2 ov');
+    expect(screen.getByTestId('cricket-striker-hud')).toHaveTextContent(/\*Rohit 0 \(0\)/);
+    expect(screen.getByTestId('cricket-nonstriker-hud')).toHaveTextContent(/KL Rahul 0 \(0\)/);
+    expect(screen.getByTestId('cricket-striker-mobile')).toHaveTextContent(/\*Rohit 0\(0\)/);
+    expect(screen.getByTestId('cricket-partnership-mobile')).toHaveTextContent("P'ship 0(0)");
+    expect(screen.getByTestId('cricket-target-badge')).toHaveTextContent(/Target \d+.*Need \d+ off 12/);
+    expect(screen.getByTestId('cricket-bowler-figures')).toHaveTextContent(/\d+-\d+ \(0\.0\)/);
     expect(screen.getByTestId('cricket-over-strip')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-scorecard-btn')).toHaveTextContent('Card');
     expect(screen.getByTestId('cricket-field-preset')).toBeInTheDocument();
     expect(screen.getByTestId('cricket-field-radar')).toBeInTheDocument();
     expect(screen.getByTestId('cricket-radar-preset-label')).toBeInTheDocument();
 
-    // Default camera is behind-stumps ('behind') with L left / O right radar and ← Leg | ↑ Straight | Off → pads
+    // 1st-Innings Target Brief banner displays & dismisses cleanly
+    const firstInningsBrief = screen.getByTestId('cricket-first-innings-brief');
+    expect(firstInningsBrief).toHaveTextContent(/1st Inns:/);
+    fireEvent.pointerDown(firstInningsBrief, { clientX: 100, clientY: 80 });
+    fireEvent.click(screen.getByTestId('cricket-first-innings-brief-dismiss'));
+    expect(screen.queryByTestId('cricket-first-innings-brief')).not.toBeInTheDocument();
+
+    // Default camera is behind-stumps ('behind') with L left / O right radar and Leg | Straight | Off pads
     expect(stage).toHaveAttribute('data-camera', 'behind');
     const cameraToggle = screen.getByTestId('cricket-camera-toggle');
     expect(cameraToggle).toHaveTextContent('Behind');
@@ -656,10 +730,10 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     for (const op of opacityMatches) {
       expect(op % 5).toBe(0);
     }
-    expect(screen.getByTestId('cricket-setup-btn')).toHaveClass('shrink-0', 'px-2');
-    expect(screen.getByTestId('cricket-opponent-dot')).toHaveClass('ring-1', 'ring-white/40', 'dark:ring-white/50');
+    expect(screen.getByTestId('cricket-setup-btn')).toHaveClass('shrink-0', 'px-2.5');
+    expect(screen.getByTestId('cricket-opponent-dot')).toHaveClass('ring-1', 'ring-white/50');
     expect(screen.queryByTestId('cricket-pitch-length-badge')).not.toBeInTheDocument();
-    expect(screen.getByTestId('cricket-over-ball-0')).toHaveClass('border-paper-ink/30');
+    expect(screen.getByTestId('cricket-over-ball-0')).toHaveClass('border-white/30');
 
     // Toggle field radar OFF then back ON
     const radarToggle = screen.getByTestId('cricket-radar-toggle');
@@ -697,8 +771,7 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
 
-    // GameLeaderboard & HowToPlayCard below arena
-    expect(screen.getByText('World Cricket League (2-Over Blitz) Leaderboard')).toBeInTheDocument();
+    // HowToPlayCard below arena
     const htpToggle = screen.getByTestId('how-to-play-toggle-world-cricket-league');
     expect(htpToggle).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(htpToggle);
@@ -706,10 +779,10 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(window.localStorage.getItem('sb_htp_world-cricket-league')).toBe('0');
   }, 15000);
 
-  it('supports in-stage mode switcher, 8-team selector, quick-tap pads, keyboard controls, and directional canvas swipe', () => {
+  it('supports configurable Match Setup (3 chase formats, custom overs/wickets, 5 global pitches, 8 teams, 2021 WC XI customizer), quick-tap pads, keyboard controls, and directional canvas swipe', () => {
     mock2DCanvasContext();
     const baseFlightState = {
-      ...engineModule.createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 2026 }),
+      ...engineModule.createCricketMatchState({ mode: 'blitz', playerTeamId: 'ind', seed: 2026 }),
       phase: 'flight',
       ball: {
         x: 0.05,
@@ -729,39 +802,106 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
       },
     };
 
-    render(<GameWorldCricketLeaguePage initialState={baseFlightState} />);
+    const { container } = render(<GameWorldCricketLeaguePage initialState={baseFlightState} />);
+
+    // Open Match Setup right from pre-match landing page button -> close cleanly
+    fireEvent.click(screen.getByTestId('cricket-landing-setup-btn'));
+    expect(screen.getByTestId('cricket-setup-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('cricket-setup-close-btn'));
+    expect(screen.queryByTestId('cricket-setup-overlay')).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     const stage = screen.getByTestId('world-cricket-stage');
 
-    // Open in-stage Match Setup -> switch to World League & select Australia
+    // Open in-stage Match Setup -> verify 3 chase formats (Endless removed!), custom overs/wickets, 5 global pitches & 2021 WC XI customizer
     fireEvent.click(screen.getByTestId('cricket-setup-btn'));
-    expect(screen.getByTestId('cricket-setup-overlay')).toBeInTheDocument();
-    // Clicking inside setup overlay should not propagate to stage swipe
     const setupOverlay = screen.getByTestId('cricket-setup-overlay');
+    expect(setupOverlay).toBeInTheDocument();
     fireEvent.pointerDown(setupOverlay, { clientX: 100, clientY: 100 });
     expect(within(setupOverlay).getAllByRole('tab')).toHaveLength(3);
+    expect(screen.queryByTestId('cricket-mode-endless')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-setup-first-innings')).toHaveTextContent(/1st Inns:/);
 
-    fireEvent.click(screen.getByTestId('cricket-mode-league'));
-    expect(screen.queryByTestId('cricket-setup-overlay')).not.toBeInTheDocument();
-    expect(stage).toHaveAttribute('data-mode', 'league');
-    expect(screen.getByTestId('cricket-lb-tab-league')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('cricket-target-badge')).toHaveTextContent('Need 18 (12b)');
-    expect(screen.getByTestId('cricket-stage-chip')).toHaveTextContent('Qualifier');
-    expect(screen.getByTestId('cricket-bottom-scorecard')).toHaveTextContent('Need 18 (12b)');
+    // Blitz overs selector: 2 / 3 / 5 / 10 with dynamic wickets 3W / 5W / 5W / 8W
+    expect(screen.getByTestId('cricket-overs-2')).toHaveTextContent('2 ov · 3W');
+    expect(screen.getByTestId('cricket-overs-3')).toHaveTextContent('3 ov · 5W');
+    expect(screen.getByTestId('cricket-overs-5')).toHaveTextContent('5 ov · 5W');
+    expect(screen.getByTestId('cricket-overs-10')).toHaveTextContent('10 ov · 8W');
 
-    // Open setup -> select Australia team
-    fireEvent.click(screen.getByTestId('cricket-setup-btn'));
+    // Switch to 2021 World Cup -> overs update to 2 / 5 / 10 / 20 (10W)
+    fireEvent.click(screen.getByTestId('cricket-mode-world_cup'));
+    expect(screen.getByTestId('cricket-overs-20')).toHaveTextContent('20 ov · 10W');
+    fireEvent.click(screen.getByTestId('cricket-overs-10'));
+    expect(screen.getByTestId('cricket-overs-10')).toHaveAttribute('aria-checked', 'true');
+
+    // Select Green Seamer pitch from 5 global pitches
+    expect(within(screen.getByTestId('cricket-pitch-selector')).getAllByRole('radio')).toHaveLength(5);
+    fireEvent.click(screen.getByTestId('cricket-pitch-green'));
+    expect(screen.getByTestId('cricket-pitch-green')).toHaveAttribute('aria-checked', 'true');
+
+    // Select Australia team & verify 2021 World Cup Playing XI Customizer (15 squad players, 11/11 required)
     fireEvent.click(screen.getByTestId('cricket-team-aus'));
+    const ausSquad = engineModule.getTeamSquad('aus');
+    const squadCustomizer = screen.getByTestId('cricket-squad-customizer');
+    expect(squadCustomizer).toHaveTextContent('AUS Playing XI (11/11)');
+    expect(screen.getByTestId('cricket-team-bat-rating')).toHaveTextContent(/BAT \d+/);
+    expect(screen.getByTestId('cricket-team-bwl-rating')).toHaveTextContent(/BWL \d+/);
+
+    // Toggle off first player -> 10/11 validation shown & Start Match disabled
+    fireEvent.click(screen.getByTestId(`cricket-squad-player-${ausSquad[0].id}`));
+    expect(squadCustomizer).toHaveTextContent('AUS Playing XI (10/11)');
+    expect(screen.getByTestId('cricket-xi-validation')).toHaveTextContent('Select 1 more player');
+    expect(screen.getByTestId('cricket-setup-apply-btn')).toBeDisabled();
+
+    // Toggle on 2 bench players -> 12/11 validation shown & Start Match still disabled
+    fireEvent.click(screen.getByTestId(`cricket-squad-player-${ausSquad[11].id}`));
+    fireEvent.click(screen.getByTestId(`cricket-squad-player-${ausSquad[12].id}`));
+    expect(squadCustomizer).toHaveTextContent('AUS Playing XI (12/11)');
+    expect(screen.getByTestId('cricket-xi-validation')).toHaveTextContent('Remove 1 player');
+    expect(screen.getByTestId('cricket-setup-apply-btn')).toBeDisabled();
+
+    // Click Reset XI -> restores default 11/11 and enables Start Match
+    fireEvent.click(screen.getByTestId('cricket-reset-xi-btn'));
+    expect(squadCustomizer).toHaveTextContent('AUS Playing XI (11/11)');
+    expect(screen.queryByTestId('cricket-xi-validation')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-setup-apply-btn')).toBeEnabled();
+
+    // Swap one starter with one bench player (11/11) and apply match setup
+    fireEvent.click(screen.getByTestId(`cricket-squad-player-${ausSquad[10].id}`));
+    fireEvent.click(screen.getByTestId(`cricket-squad-player-${ausSquad[11].id}`));
+    expect(container.textContent).not.toContain('!');
+    expect(container.querySelector('.font-bold')).toBeNull();
+    expect(container.querySelector('.uppercase')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('cricket-setup-apply-btn'));
+    expect(screen.queryByTestId('cricket-setup-overlay')).not.toBeInTheDocument();
+    expect(stage).toHaveAttribute('data-mode', 'world_cup');
+    expect(stage).toHaveAttribute('data-overs', '10');
+    expect(stage).toHaveAttribute('data-pitch', 'green');
     expect(stage).toHaveAttribute('data-team', 'aus');
-    expect(screen.getByTestId('cricket-matchup-subtitle')).toHaveTextContent(/AUS vs/);
+    expect(screen.getByTestId('cricket-lb-tab-world_cup')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('cricket-stage-chip')).toHaveTextContent('Qualifier');
+    expect(screen.getByTestId('cricket-matchup-subtitle')).toHaveTextContent(/2021 World Cup · 10 ov \(8W\) · Green Seamer · AUS vs/);
 
-    // Open setup -> switch to Endless, open again -> restart & close buttons
+    // Switch to Test Series (5 / 10 / 15 / 20 overs) and apply
     fireEvent.click(screen.getByTestId('cricket-setup-btn'));
-    fireEvent.click(screen.getByTestId('cricket-mode-endless'));
-    expect(stage).toHaveAttribute('data-mode', 'endless');
+    fireEvent.click(screen.getByTestId('cricket-mode-test_series'));
+    expect(screen.getByTestId('cricket-overs-15')).toHaveTextContent('15 ov · 10W');
+    fireEvent.click(screen.getByTestId('cricket-overs-15'));
+    fireEvent.click(screen.getByTestId('cricket-pitch-dusty'));
+    fireEvent.click(screen.getByTestId('cricket-setup-apply-btn'));
+    expect(stage).toHaveAttribute('data-mode', 'test_series');
+    expect(stage).toHaveAttribute('data-overs', '15');
+    expect(stage).toHaveAttribute('data-pitch', 'dusty');
+    expect(screen.getByTestId('cricket-stage-chip')).toHaveTextContent('1st Test');
+
+    // Open setup -> test toggle close, resume, Escape, and restart buttons
+    fireEvent.click(screen.getByTestId('cricket-setup-btn'));
+    fireEvent.click(screen.getByTestId('cricket-setup-btn'));
+    expect(screen.queryByTestId('cricket-setup-overlay')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('cricket-setup-btn'));
-    fireEvent.click(screen.getByTestId('cricket-setup-close-btn'));
+    fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByTestId('cricket-setup-overlay')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('cricket-setup-btn'));
@@ -847,8 +987,8 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     // Keyboard restart (r)
     fireEvent.keyDown(window, { key: 'r' });
     expect(trackGameStarted).toHaveBeenLastCalledWith({
-      gameId: 'world-cricket-league',
-      mode: 'endless',
+      gameId: 'world-cricket-league-test-series',
+      mode: 'test_series',
       restart: true,
     });
 
@@ -998,20 +1138,22 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
         return {
           state: {
             ...curr,
-            phase: 'stage_won',
-            status: 'stage_won',
+            phase: 'victory',
+            status: 'victory',
+            matchOutcome: 'won',
+            resultSummary: 'Won by 5 wickets',
             runs: 26,
             score: 26,
             targetRuns: 18,
             runsNeeded: 0,
           },
-          events: [{ type: 'stage_won', stageIndex: 0 }],
+          events: [{ type: 'victory', stageIndex: 0 }],
         };
       }
       return { state: curr, events: [] };
     });
 
-    render(<GameWorldCricketLeaguePage initialMode="league" initialTeamId="ind" />);
+    render(<GameWorldCricketLeaguePage initialMode="world_cup" initialOvers={2} initialTeamId="ind" />);
 
     // Stays paused inline until fullscreen
     await act(async () => {
@@ -1040,8 +1182,8 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(calloutBanner).toHaveClass('sb-tile-pop');
     expect(calloutBanner).not.toHaveClass('-translate-x-1/2');
     expect(calloutBanner).toHaveTextContent('SIX · 104m · Cover Drive · Perfect');
-    expect(screen.getByTestId('cricket-live-score')).toHaveTextContent('26/0');
-    expect(screen.getByTestId('cricket-live-overs')).toHaveTextContent('0.3/2');
+    expect(screen.getByTestId('cricket-live-score')).toHaveTextContent('26-0');
+    expect(screen.getByTestId('cricket-live-overs')).toHaveTextContent('0.3 / 2 ov');
     expect(screen.getByTestId('celebration-burst')).toBeInTheDocument();
     expect(screen.getByTestId('cricket-over-ball-0')).toHaveTextContent('4');
     expect(screen.getByTestId('cricket-over-ball-1')).toHaveTextContent('W');
@@ -1067,22 +1209,27 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     });
     expect(screen.getByTestId('cricket-shot-callout')).toHaveTextContent('Edged · 68 km/h · Edge');
 
-    // Frame 6: stage_won -> summary overlay, personal best, recordGameResult, trackLevelUp, trackGameCompleted, ads
+    // Frame 6: victory -> summary overlay with Win banner, Full Batting Scorecard, career W/L & Win% standings submission
     await act(async () => {
       vi.advanceTimersByTime(16);
     });
     expect(screen.getByTestId('cricket-summary-overlay')).toBeInTheDocument();
-    expect(screen.getByTestId('cricket-summary-overlay')).toHaveClass('max-w-[500px]');
+    expect(screen.getByTestId('cricket-result-banner')).toHaveTextContent('Won by 5 wickets');
     expect(screen.getByTestId('cricket-summary-heading')).toHaveTextContent('Qualifier Won');
-    expect(screen.getByTestId('cricket-new-best')).toBeInTheDocument();
     expect(screen.getByTestId('cricket-summary-longest-label')).toHaveTextContent('Longest Six');
     expect(screen.getByTestId('cricket-summary-longest')).toHaveTextContent('104m');
     expect(screen.getByTestId('cricket-wagon-wheel')).toBeInTheDocument();
     expect(screen.getAllByTestId('cricket-wagon-ray')).toHaveLength(3);
     expect(screen.getByTestId('cricket-summary-over-1')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-scorecard-table')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-bowling-card')).toBeInTheDocument();
     expect(runCompletedListener).toHaveBeenCalledTimes(1);
-    expect(readStudyBreakProfile().bestScores['world-cricket-league-league'].score).toBe(26);
-    expect(window.localStorage.getItem(CRICKET_MODE_LEADERBOARDS.league.storageKey)).toBe('26');
+    expect(runCompletedListener.mock.calls[0][0].detail).toMatchObject({
+      gameId: 'world-cricket-league-world-cup',
+      score: 1,
+      label: 'Win',
+    });
+    expect(readCricketCareerRecord().world_cup).toEqual({ wins: 1, losses: 0 });
     expect(trackLevelUp).toHaveBeenCalledWith(
       expect.objectContaining({
         level: 2,
@@ -1091,14 +1238,13 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     );
     expect(trackGameCompleted).toHaveBeenCalledWith(
       expect.objectContaining({
-        gameId: 'world-cricket-league',
-        mode: 'league',
-        score: 26,
+        gameId: 'world-cricket-league-world-cup',
+        mode: 'world_cup',
+        score: 1,
         won: true,
-        isNewBest: true,
       })
     );
-    expect(unlockActionAds).toHaveBeenCalledWith({ trigger: 'world_cricket_stage_won' });
+    expect(unlockActionAds).toHaveBeenCalledWith({ trigger: 'world_cricket_match_won' });
     expect(requestInterRunBreak).toHaveBeenCalledTimes(1);
 
     // Click Next Match -> advances to Quarter-Final carrying score
@@ -1109,13 +1255,39 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     window.removeEventListener(GAMING_HUB_RUN_COMPLETED_EVENT, runCompletedListener);
   });
 
-  it('handles innings_over summary, Play Again, Team & Mode shortcut, and final Champions Cup banner', async () => {
+  it('handles innings_over loss recording (score=0), live Card scorecard modal, Test Series progression, Play Again, Match Setup shortcut, and final World Cup Champions banner', async () => {
     mock2DCanvasContext();
     vi.useFakeTimers();
 
-    // Case 1: innings_over (all_out) in Blitz
+    const runCompletedListener = vi.fn();
+    window.addEventListener(GAMING_HUB_RUN_COMPLETED_EVENT, runCompletedListener);
+
+    // Case 1: Live Card scorecard modal (pauses sim, shows batters/FoW/bowling) then innings_over (loss -> score=0) in Blitz
     let called = false;
-    vi.spyOn(engineModule, 'stepCricketSimulation').mockImplementation((curr) => {
+    const baseBlitz = engineModule.createCricketMatchState({ mode: 'blitz', playerTeamId: 'ind', seed: 12 });
+    const richScorecard = baseBlitz.scorecard.map((row, idx) =>
+      idx === 0
+        ? { ...row, status: 'out', runs: 14, balls: 6, fours: 2, sixes: 0, dismissalText: 'b Starc' }
+        : idx === 1
+          ? { ...row, status: 'striker', runs: 18, balls: 5, fours: 1, sixes: 2 }
+          : idx === 2
+            ? { ...row, status: 'non_striker', runs: 2, balls: 1, fours: 0, sixes: 0 }
+            : row
+    );
+    const liveWithWicket = {
+      ...baseBlitz,
+      runs: 34,
+      wickets: 1,
+      ballsBowled: 8,
+      oversText: '1.2',
+      strikerIndex: 1,
+      nonStrikerIndex: 2,
+      scorecard: richScorecard,
+      partnership: { runs: 20, balls: 4 },
+      fallOfWickets: [{ wicket: 1, runs: 14, oversText: '0.4', batterName: 'Rohit' }],
+    };
+
+    const stepSpy = vi.spyOn(engineModule, 'stepCricketSimulation').mockImplementation((curr) => {
       if (!called) {
         called = true;
         return {
@@ -1123,10 +1295,12 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
             ...curr,
             phase: 'innings_over',
             status: 'innings_over',
+            matchOutcome: 'lost',
+            resultSummary: 'Lost by 4 runs',
             inningsOverReason: 'all_out',
             runs: 34,
             score: 34,
-            wickets: 2,
+            wickets: 3,
             ballsBowled: 8,
             oversText: '1.2',
             strikeRate: 425,
@@ -1138,19 +1312,56 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
       return { state: curr, events: [] };
     });
 
-    const { unmount } = render(<GameWorldCricketLeaguePage initialMode="blitz" />);
+    const { container, unmount } = render(<GameWorldCricketLeaguePage initialState={liveWithWicket} />);
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+
+    // Open Live Full Batting Scorecard via broadcast strip Card button -> pauses simulation
+    fireEvent.click(screen.getByTestId('cricket-scorecard-btn'));
+    const scorecardModal = screen.getByTestId('cricket-scorecard-modal');
+    expect(scorecardModal).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-scorecard-table')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-scorecard-batter-0')).toHaveTextContent('b Starc');
+    expect(screen.getByTestId('cricket-scorecard-batter-1')).toHaveTextContent('*KL Rahul');
+    expect(screen.getByTestId('cricket-scorecard-fow')).toHaveTextContent('1-14 (Rohit, 0.4)');
+    expect(screen.getByTestId('cricket-bowling-card')).toBeInTheDocument();
+    expect(container.textContent).not.toContain('!');
+    expect(container.querySelector('.font-bold')).toBeNull();
+    expect(container.querySelector('.uppercase')).toBeNull();
+
+    // Simulation & pointer inputs blocked while scorecard modal is open
+    fireEvent.pointerDown(scorecardModal, { clientX: 50, clientY: 50 });
+    await act(async () => {
+      vi.advanceTimersByTime(32);
+    });
+    expect(stepSpy).not.toHaveBeenCalled();
+
+    // Close via Escape, reopen, close via Resume button
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('cricket-scorecard-modal')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('cricket-scorecard-btn'));
+    fireEvent.click(screen.getByTestId('cricket-scorecard-resume-btn'));
+    expect(screen.queryByTestId('cricket-scorecard-modal')).not.toBeInTheDocument();
+
+    // Advance frame -> innings_over loss recorded to career W/L AND Win % Standings (score=0, label='Loss')
     await act(async () => {
       vi.advanceTimersByTime(20);
     });
 
     expect(screen.getByTestId('cricket-summary-overlay')).toBeInTheDocument();
-    expect(screen.getByTestId('cricket-summary-heading')).toHaveTextContent('Innings Complete');
-    expect(screen.getByTestId('cricket-summary-runs')).toHaveTextContent('34/2');
+    expect(screen.getByTestId('cricket-result-banner')).toHaveTextContent('Lost by 4 runs');
+    expect(screen.getByTestId('cricket-summary-heading')).toHaveTextContent('Chased Short');
+    expect(screen.getByTestId('cricket-summary-runs')).toHaveTextContent('34/3');
     expect(screen.getByTestId('cricket-summary-longest-label')).toHaveTextContent('Longest Shot');
     expect(screen.getByTestId('cricket-summary-longest')).toHaveTextContent('88m');
     expect(screen.queryByTestId('cricket-next-stage-btn')).not.toBeInTheDocument();
     expect(unlockActionAds).toHaveBeenCalledWith({ trigger: 'world_cricket_innings_over' });
+    expect(readCricketCareerRecord().blitz).toEqual({ wins: 0, losses: 1 });
+    expect(runCompletedListener).toHaveBeenCalledTimes(1);
+    expect(runCompletedListener.mock.calls[0][0].detail).toMatchObject({
+      gameId: 'world-cricket-league',
+      score: 0,
+      label: 'Loss',
+    });
 
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     const shareBtn = screen.getByTestId('cricket-share-btn');
@@ -1164,7 +1375,7 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     fireEvent.click(screen.getByTestId('share-score-close-btn'));
     expect(screen.queryByTestId('share-score-sheet')).not.toBeInTheDocument();
 
-    // Open Team & Mode from summary overlay & verify summary pointerDown stops propagation
+    // Open Match Setup from summary overlay & verify summary pointerDown stops propagation
     fireEvent.pointerDown(screen.getByTestId('cricket-summary-backdrop'), { clientX: 100, clientY: 100 });
     fireEvent.click(screen.getByTestId('cricket-summary-setup-btn'));
     expect(screen.getByTestId('cricket-setup-overlay')).toBeInTheDocument();
@@ -1175,16 +1386,23 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(screen.queryByTestId('cricket-summary-overlay')).not.toBeInTheDocument();
     unmount();
 
-    // Case 2: World League Champions Cup final victory
+    // Case 2: 2021 World Cup Champions final victory
     const champState = {
-      ...engineModule.createCricketMatchState({ mode: 'league', teamId: 'ind', stageIndex: 4 }),
-      phase: 'stage_won',
-      status: 'stage_won',
+      ...engineModule.createCricketMatchState({
+        mode: 'world_cup',
+        playerTeamId: 'ind',
+        leagueStageIndex: 4,
+      }),
+      phase: 'victory',
+      status: 'victory',
+      matchOutcome: 'won',
+      resultSummary: 'Won by 4 wickets',
       runs: 44,
       score: 160,
     };
     const { unmount: unmountChamp } = render(<GameWorldCricketLeaguePage initialState={champState} />);
-    expect(screen.getByTestId('cricket-summary-heading')).toHaveTextContent('World League Champions');
+    expect(screen.getByTestId('cricket-summary-heading')).toHaveTextContent('World Cup Champions');
+    expect(screen.getByTestId('cricket-result-banner')).toHaveTextContent('Won by 4 wickets');
     expect(screen.queryByTestId('cricket-next-stage-btn')).not.toBeInTheDocument();
 
     // End Game from summary overlay resets the match and returns to the inline Play gate (exits fullscreen)
@@ -1194,19 +1412,80 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
     unmountChamp();
 
-    // Case 3: World League Chased Short (overs_complete) & zero highestShotM dash
-    const shortState = {
-      ...engineModule.createCricketMatchState({ mode: 'league', teamId: 'ind', stageIndex: 0 }),
+    // Case 3: Test Series 1st Test loss still offers Next Match to advance to 2nd Test
+    const testLossState = {
+      ...engineModule.createCricketMatchState({
+        mode: 'test_series',
+        playerTeamId: 'ind',
+        leagueStageIndex: 0,
+      }),
       phase: 'innings_over',
       status: 'innings_over',
+      matchOutcome: 'lost',
       inningsOverReason: 'overs_complete',
       runs: 10,
       score: 10,
       highestShotM: 0,
     };
-    render(<GameWorldCricketLeaguePage initialState={shortState} />);
-    expect(screen.getByTestId('cricket-summary-heading')).toHaveTextContent('Chased Short · Qualifier');
+    const { unmount: unmountTestLoss } = render(<GameWorldCricketLeaguePage initialState={testLossState} />);
+    expect(screen.getByTestId('cricket-summary-heading')).toHaveTextContent('Chased Short · 1st Test');
     expect(screen.getByTestId('cricket-summary-longest')).toHaveTextContent('—');
+    expect(screen.getByTestId('cricket-next-stage-btn')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('cricket-next-stage-btn'));
+    expect(screen.getByTestId('cricket-stage-chip')).toHaveTextContent('2nd Test');
+    unmountTestLoss();
+
+    // Case 4: Test Series 1st Test win, World Cup loss, Blitz win & fallback broadcast strip without scorecard/activeBowler
+    const testWinState = {
+      ...engineModule.createCricketMatchState({
+        mode: 'test_series',
+        playerTeamId: 'ind',
+        leagueStageIndex: 0,
+      }),
+      phase: 'victory',
+      status: 'victory',
+      matchOutcome: 'won',
+      resultSummary: '',
+      runs: 30,
+      wickets: 2,
+    };
+    const { unmount: unmountTestWin } = render(<GameWorldCricketLeaguePage initialState={testWinState} />);
+    expect(screen.getByTestId('cricket-summary-heading')).toHaveTextContent('1st Test Won');
+    expect(screen.getByTestId('cricket-result-banner')).toHaveTextContent('Won by 3 wickets');
+    unmountTestWin();
+
+    const wcLossState = {
+      ...engineModule.createCricketMatchState({
+        mode: 'world_cup',
+        playerTeamId: 'ind',
+        leagueStageIndex: 0,
+      }),
+      phase: 'innings_over',
+      status: 'innings_over',
+      matchOutcome: 'lost',
+      runs: 5,
+    };
+    const { unmount: unmountWcLoss } = render(<GameWorldCricketLeaguePage initialState={wcLossState} />);
+    expect(screen.getByTestId('cricket-summary-heading')).toHaveTextContent('Chased Short · Qualifier');
+    unmountWcLoss();
+
+    const minimalFallbackState = {
+      ...engineModule.createCricketMatchState({ mode: 'blitz', playerTeamId: 'ind', seed: 19 }),
+      scorecard: null,
+      activeBowler: null,
+      activeBatter: { shortName: 'Kohli', name: 'Virat Kohli' },
+      nonStriker: { shortName: 'Rohit', name: 'Rohit Sharma' },
+    };
+    render(<GameWorldCricketLeaguePage initialState={minimalFallbackState} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.getByTestId('cricket-striker-hud')).toHaveTextContent('*Kohli 0 (0)');
+    expect(screen.getByTestId('cricket-nonstriker-hud')).toHaveTextContent('Rohit 0 (0)');
+    expect(screen.getByTestId('cricket-bowler-figures')).toHaveTextContent(/km\/h/);
+    fireEvent.click(screen.getByTestId('cricket-scorecard-btn'));
+    fireEvent.click(screen.getByTestId('cricket-scorecard-close-btn'));
+    expect(screen.queryByTestId('cricket-scorecard-modal')).not.toBeInTheDocument();
+
+    window.removeEventListener(GAMING_HUB_RUN_COMPLETED_EVENT, runCompletedListener);
   });
 
   it('handles storage errors, dialog keyboard guard, milestone-only/four/wicket callouts, and missing pointer coords gracefully', async () => {
@@ -1309,7 +1588,7 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     });
 
     render(<GameWorldCricketLeaguePage initialMode="blitz" />);
-    expect(screen.getByTestId('cricket-best-hud')).toHaveTextContent('Best —');
+    expect(screen.getByTestId('cricket-best-hud')).toHaveTextContent('Win Rate —');
     expect(hasCompletedCricketTutorial()).toBe(false);
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     // Storage failure treats tutorial as unseen -> auto-opens, and Skip handles persist failure safely
@@ -1950,11 +2229,13 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
 
     const stage = screen.getByTestId('world-cricket-stage');
-    expect(stage).toHaveClass('md:max-w-[1440px]');
+    expect(stage).toHaveClass('w-full', 'h-full', 'rounded-none', 'border-0');
+    expect(stage).not.toHaveClass('md:max-w-[1440px]');
 
-    // Shot buttons & crease stepper row are hidden on mobile (< md) and shown on desktop (md+)
-    expect(screen.getByTestId('cricket-shot-controls')).toHaveClass('hidden', 'md:flex');
-    expect(screen.getByTestId('cricket-crease-controls')).toHaveClass('hidden', 'md:flex');
+    // Desktop quick-shot & crease bar is hidden on mobile (< md) and sleek floating inline-flex on desktop (md+)
+    expect(screen.getByTestId('cricket-desktop-controls-bar')).toHaveClass('hidden', 'md:inline-flex');
+    expect(screen.getByTestId('cricket-shot-controls')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-crease-controls')).toBeInTheDocument();
 
     // Mobile Loft & Guard pills live inside the single compact bottom scorecard bar
     const scorecard = screen.getByTestId('cricket-bottom-scorecard');
@@ -2265,11 +2546,11 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(dramaEl).toHaveTextContent('Need 10 off 4');
     expect(dramaEl).toHaveAttribute('data-tone', 'close_chase');
 
-    // Bottom overlap fix (idle): flex-1 min-w-0 overflow-hidden + compact 1-word mobile style ('Pace')
+    // Bottom overlap fix (idle): flex-1 min-w-0 overflow-hidden + active bowler figures + compact style
     const bowlerPill = screen.getByTestId('cricket-bowler-pill');
     expect(bowlerPill).toHaveClass('flex', 'min-w-0', 'flex-1', 'overflow-hidden', 'pr-1');
+    expect(screen.getByTestId('cricket-bowler-figures')).toHaveTextContent(/\d+-\d+ \(0\.0\)/);
     expect(screen.getByTestId('cricket-bowler-style-mobile')).toHaveTextContent('Pace');
-    expect(screen.getByTestId('cricket-bowler-style-desktop')).toHaveTextContent('Express Pace');
     expect(screen.queryByTestId('cricket-pitch-length-badge')).not.toBeInTheDocument();
 
     // Frame 1: flight -> pitchLengthBadge shown & mobile bowler style hidden to prevent mobile collision; milestone_50 handled
@@ -2278,7 +2559,6 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     });
     expect(screen.getByTestId('cricket-pitch-length-badge')).toHaveTextContent('Full');
     expect(screen.queryByTestId('cricket-bowler-style-mobile')).not.toBeInTheDocument();
-    expect(screen.getByTestId('cricket-bowler-style-desktop')).toHaveTextContent('Express Pace');
     expect(screen.getByTestId('cricket-drama-banner')).toHaveTextContent('Hat-Trick Ball');
     expect(screen.getByTestId('cricket-drama-banner')).toHaveAttribute('data-tone', 'hat_trick');
     expect(screen.getByTestId('cricket-shot-callout')).toHaveTextContent('Half-Century · 50 Runs');
@@ -2302,12 +2582,14 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(screen.getByTestId('cricket-difficulty-medium')).toHaveAttribute('aria-checked', 'true');
 
     fireEvent.click(screen.getByTestId('cricket-difficulty-hard'));
+    fireEvent.click(screen.getByTestId('cricket-setup-apply-btn'));
     expect(stage).toHaveAttribute('data-difficulty', 'hard');
     expect(createSpy).toHaveBeenLastCalledWith(expect.objectContaining({ difficulty: 'hard' }));
 
     fireEvent.click(screen.getByTestId('cricket-setup-btn'));
     expect(screen.getByTestId('cricket-setup-summary')).toHaveTextContent('Hard (Legend)');
     fireEvent.click(screen.getByTestId('cricket-difficulty-easy'));
+    fireEvent.click(screen.getByTestId('cricket-setup-apply-btn'));
     expect(stage).toHaveAttribute('data-difficulty', 'easy');
     expect(createSpy).toHaveBeenLastCalledWith(expect.objectContaining({ difficulty: 'easy' }));
 
@@ -2524,7 +2806,7 @@ describe('buildCricketShareMoment', () => {
       },
       { isFinalLeagueStage: true }
     );
-    expect(finalNoTarget.headline).toBe('World League Champions');
+    expect(finalNoTarget.headline).toBe('World Cup Champions');
     expect(finalNoTarget.highlight).toBe('30/1 in 3.2 overs at strike rate 150.0');
 
     expect(
@@ -2571,8 +2853,8 @@ describe('buildCricketShareMoment', () => {
     expect(buildCricketShareMoment({ status: 'stage_won', targetRuns: 20, runs: 22, wickets: 0 }).highlight).toBe(
       'Chased 20 vs rivals at SR 0.0 (22/0)'
     );
-    expect(buildCricketShareMoment({ status: 'stage_won', runs: 10 }).headline).toBe('Stage chased down');
-    expect(buildCricketShareMoment({ runs: 18 }, { isNewBest: true }).headline).toBe('New personal best');
+    expect(buildCricketShareMoment({ status: 'victory', runs: 10 }).headline).toBe('Target chased down');
+    expect(buildCricketShareMoment({ runs: 18 }, { isNewBest: true }).headline).toBe('Match victory');
     expect(buildCricketShareMoment({ runs: 18, playerTeam: { name: 'India' } }).headline).toBe('India innings');
     expect(buildCricketShareMoment({}).stats[2]).toEqual({ label: '4s / 6s', value: '0 / 0' });
   });

@@ -274,7 +274,8 @@ describe('GameLeaderboard component', () => {
       await vi.advanceTimersByTimeAsync(400);
     });
     const dailyCalls = calls.slice(callsBeforeDaily);
-    expect(dailyCalls.some((c) => c.method === 'POST')).toBe(false);
+    expect(dailyCalls.some((c) => c.url.includes('/leaderboards/') && c.method === 'POST')).toBe(false);
+    expect(dailyCalls.some((c) => c.url.endsWith('/profiles/me/sync') && c.method === 'POST')).toBe(true);
     expect(dailyCalls.filter((c) => c.url.endsWith('/leaderboards/color-tile-daily')).length).toBeGreaterThanOrEqual(2);
   });
 
@@ -460,52 +461,141 @@ describe('GameLeaderboard component', () => {
     expect(container.innerHTML).not.toContain('font-bold');
   });
 
-  it('formats world-cricket-league local best in runs and validates scores in 1..5000 on run completion', async () => {
+  it('renders win-percentage standings with custom title override, 0% entries, label fallbacks, and win/loss submission without auto-backfill', async () => {
     const calls = [];
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation(async (url, init) => {
-        calls.push({ url: String(url), method: init?.method || 'GET', body: init?.body ? JSON.parse(init.body) : null });
+        const parsed = init?.body ? JSON.parse(init.body) : null;
+        calls.push({ url: String(url), method: init?.method || 'GET', body: parsed });
         return jsonResponse(200, {
           error: false,
           data: {
             gameId: 'world-cricket-league',
-            gameName: 'World Cricket League',
-            unit: 'runs',
+            gameName: 'World Cricket League (Target Blitz)',
+            unit: '%',
+            mode: 'win_rate',
             lowerIsBetter: false,
-            totalPlayers: 0,
-            currentUserRank: null,
-            currentUserEntry: null,
-            entries: [],
+            totalPlayers: 3,
+            currentUserRank: 3,
+            currentUserEntry: {
+              rank: 3,
+              displayName: 'Raj',
+              score: 0,
+              wins: 0,
+              losses: 1,
+              label: '0% (0W-1L)',
+              gamesPlayed: 1,
+              isCurrentUser: true,
+            },
+            entries: [
+              {
+                rank: 1,
+                displayName: 'Virat',
+                score: 75,
+                wins: 3,
+                losses: 1,
+                label: '75% (3W-1L)',
+                gamesPlayed: 4,
+                isCurrentUser: false,
+              },
+              {
+                rank: 2,
+                displayName: 'Rohit',
+                score: 50,
+                wins: 1,
+                losses: 1,
+                label: '',
+                gamesPlayed: 2,
+                isCurrentUser: false,
+              },
+              {
+                rank: 3,
+                displayName: 'Raj',
+                score: 0,
+                wins: 0,
+                losses: 1,
+                label: '0% (0W-1L)',
+                gamesPlayed: 1,
+                isCurrentUser: true,
+              },
+            ],
           },
         });
       })
     );
 
-    render(
+    const { container, unmount } = render(
       <GameLeaderboard
         gameId="world-cricket-league"
-        gameName="World Cricket League"
+        gameName="World Cricket League (Target Blitz)"
+        title="Win % Standings"
         auth={{ isAuthenticated: true }}
-        localBest={84}
+        localBest={0}
       />
     );
+
+    // Loading skeleton uses the overridden title cleanly
+    expect(screen.getByRole('heading', { name: 'Win % Standings' })).toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getByTestId('game-leaderboard')).toBeInTheDocument();
     });
 
-    expect(calls.some((c) => c.url.endsWith('/leaderboards/world-cricket-league/score') && c.method === 'POST' && c.body?.label === '84 runs')).toBe(true);
+    expect(screen.getByRole('heading', { name: 'Win % Standings' })).toBeInTheDocument();
+    expect(screen.getByTestId('game-leaderboard-refresh-btn')).toHaveAttribute(
+      'aria-label',
+      'Refresh Win % Standings'
+    );
+    expect(screen.getByText('Highest match win rate · Top 25 players')).toBeInTheDocument();
+    expect(screen.getByText('Matches')).toBeInTheDocument();
+    expect(screen.getByText('Win %')).toBeInTheDocument();
+    expect(screen.getByText('75% (3W-1L)')).toBeInTheDocument();
+    expect(screen.getByText('50% (1W-1L)')).toBeInTheDocument();
+    expect(screen.getByTestId('game-leaderboard-user-position')).toHaveTextContent('Your win %');
+    expect(screen.getByTestId('game-leaderboard-user-position')).toHaveTextContent('0% (0W-1L)');
+    expect(screen.getByTestId('game-leaderboard-current-row')).toHaveTextContent('0% (0W-1L)');
+    expect(container.innerHTML).not.toContain('font-bold');
+    expect(container.textContent).not.toContain('!');
 
-    const postsBeforeInvalid = calls.filter((c) => c.method === 'POST').length;
+    // Win-rate boards must NOT auto-backfill on mount
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+
+    // Submitting both a Win (1) and a Loss (0) POSTs cleanly; invalid scores (-1, 101) are ignored
     await act(async () => {
       window.dispatchEvent(
         new CustomEvent(GAMING_HUB_RUN_COMPLETED_EVENT, {
-          detail: { gameId: 'world-cricket-league', score: 9999 },
+          detail: { gameId: 'world-cricket-league', score: 1, label: 'Win' },
+        })
+      );
+      window.dispatchEvent(
+        new CustomEvent(GAMING_HUB_RUN_COMPLETED_EVENT, {
+          detail: { gameId: 'world-cricket-league', score: 0, label: 'Loss' },
+        })
+      );
+      window.dispatchEvent(
+        new CustomEvent(GAMING_HUB_RUN_COMPLETED_EVENT, {
+          detail: { gameId: 'world-cricket-league', score: 0 },
+        })
+      );
+      window.dispatchEvent(
+        new CustomEvent(GAMING_HUB_RUN_COMPLETED_EVENT, {
+          detail: { gameId: 'world-cricket-league', score: -1 },
+        })
+      );
+      window.dispatchEvent(
+        new CustomEvent(GAMING_HUB_RUN_COMPLETED_EVENT, {
+          detail: { gameId: 'world-cricket-league', score: 101 },
         })
       );
     });
-    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(postsBeforeInvalid);
+
+    const postCalls = calls.filter((c) => c.method === 'POST');
+    expect(postCalls).toHaveLength(3);
+    expect(postCalls[0].body).toEqual({ score: 1, label: 'Win' });
+    expect(postCalls[1].body).toEqual({ score: 0, label: 'Loss' });
+    expect(postCalls[2].body).toEqual({ score: 0, label: '0%' });
+    unmount();
   });
 
   it('accepts sub-100ms reaction-tap scores like 21 ms and auto-syncs strictly faster local best over slower server entry', async () => {
@@ -574,47 +664,69 @@ describe('GameLeaderboard component', () => {
       expect(screen.getByTestId('game-leaderboard-user-position')).toHaveTextContent('21 ms');
     });
 
-    // Live completion event with sub-100ms score (18 ms) also submits cleanly; 0 ms is ignored
-    const postCountBefore = calls.filter((c) => c.method === 'POST').length;
+    // Live completion event with sub-100ms score (18 ms) also submits cleanly; 0 ms syncs profile without leaderboard POST
+    const lbPostCountBefore = calls.filter((c) => c.url.includes('/leaderboards/') && c.method === 'POST').length;
     await act(async () => {
       window.dispatchEvent(
         new CustomEvent(GAMING_HUB_RUN_COMPLETED_EVENT, {
-          detail: { gameId: 'reaction-tap', score: 0, label: '0 ms' },
+          detail: { gameId: 'reaction-tap', score: 0, label: '0 ms', won: false },
         })
       );
       window.dispatchEvent(
         new CustomEvent(GAMING_HUB_RUN_COMPLETED_EVENT, {
-          detail: { gameId: 'reaction-tap', score: 18, label: '18 ms' },
+          detail: { gameId: 'reaction-tap', score: 18, label: '18 ms', won: true },
         })
       );
     });
-    const postCalls = calls.filter((c) => c.method === 'POST');
-    expect(postCalls).toHaveLength(postCountBefore + 1);
-    expect(postCalls[postCalls.length - 1].body).toEqual({ score: 18, label: '18 ms' });
+    const lbPostCalls = calls.filter((c) => c.url.includes('/leaderboards/') && c.method === 'POST');
+    expect(lbPostCalls).toHaveLength(lbPostCountBefore + 1);
+    expect(lbPostCalls[lbPostCalls.length - 1].body).toEqual({ score: 18, label: '18 ms', won: true });
+    expect(
+      calls.some(
+        (c) =>
+          c.url.endsWith('/profiles/me/sync') &&
+          c.method === 'POST' &&
+          c.body?.run?.gameId === 'reaction-tap' &&
+          c.body?.run?.score === 0 &&
+          c.body?.run?.won === false
+      )
+    ).toBe(true);
   });
 
-  it('validates and formats per-mode world cricket league leaderboards (league and endless)', async () => {
+  it('supports World Cup and Test Series win-rate standings across guest, unranked, empty, and 0% fallback states', async () => {
     const calls = [];
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation(async (url, init) => {
         const parsed = init?.body ? JSON.parse(init.body) : null;
         calls.push({ url: String(url), method: init?.method || 'GET', body: parsed });
-        const gameId = String(url).includes('endless')
-          ? 'world-cricket-league-endless'
-          : 'world-cricket-league-league';
+        const isTestSeries = String(url).includes('test-series');
+        const gameId = isTestSeries
+          ? 'world-cricket-league-test-series'
+          : 'world-cricket-league-world-cup';
         return jsonResponse(200, {
           error: false,
           data: {
             gameId,
-            gameName:
-              gameId === 'world-cricket-league-endless'
-                ? 'World Cricket League (Endless)'
-                : 'World Cricket League (World League)',
-            unit: 'runs',
+            gameName: isTestSeries
+              ? 'World Cricket League (Test Series)'
+              : 'World Cricket League (2021 World Cup)',
+            unit: '%',
+            mode: 'win_rate',
             lowerIsBetter: false,
-            totalPlayers: 0,
-            entries: [],
+            totalPlayers: isTestSeries ? 1 : 0,
+            entries: isTestSeries
+              ? [
+                  {
+                    rank: 1,
+                    displayName: 'Bumrah',
+                    score: 0,
+                    label: '',
+                    gamesPlayed: 1,
+                    isCurrentUser: false,
+                  },
+                ]
+              : [],
             currentUserRank: null,
             currentUserEntry: null,
           },
@@ -622,56 +734,80 @@ describe('GameLeaderboard component', () => {
       })
     );
 
+    // 1) Guest with 0% local win rate & empty World Cup standings
     const { rerender } = render(
       <GameLeaderboard
-        gameId="world-cricket-league-league"
-        gameName="World Cricket League (World League)"
-        auth={{ isAuthenticated: true }}
-        localBest={84}
+        gameId="world-cricket-league-world-cup"
+        gameName="World Cricket League (2021 World Cup)"
+        title="Win % Standings"
+        auth={{ isAuthenticated: false, signIn: vi.fn() }}
+        localBest={0}
       />
     );
 
     await waitFor(() => {
-      expect(
-        calls.some(
-          (c) =>
-            c.url.endsWith('/leaderboards/world-cricket-league-league/score') &&
-            c.method === 'POST' &&
-            c.body?.score === 84 &&
-            c.body?.label === '84 runs'
-        )
-      ).toBe(true);
+      expect(screen.getByTestId('game-leaderboard-empty')).toBeInTheDocument();
     });
+    expect(screen.getByTestId('game-leaderboard-user-position')).toHaveTextContent(
+      'Local win rate 0% — sign in to see your rank'
+    );
+    expect(screen.getByTestId('game-leaderboard-empty')).toHaveTextContent(
+      'No matches recorded yet on World Cricket League (2021 World Cup). Finish a match to claim #1.'
+    );
 
+    // 2) Guest with no local win rate yet (null)
     rerender(
       <GameLeaderboard
-        gameId="world-cricket-league-endless"
-        gameName="World Cricket League (Endless)"
+        gameId="world-cricket-league-world-cup"
+        gameName="World Cricket League (2021 World Cup)"
+        title="Win % Standings"
+        auth={{ isAuthenticated: false, signIn: vi.fn() }}
+        localBest={null}
+      />
+    );
+    expect(screen.getByTestId('game-leaderboard-user-position')).toHaveTextContent(
+      'Sign in to record your match results and see your rank'
+    );
+
+    // 3) Authenticated unranked on Test Series with 67% local win rate + 0% score fallback row
+    rerender(
+      <GameLeaderboard
+        gameId="world-cricket-league-test-series"
+        gameName="World Cricket League (Test Series)"
         auth={{ isAuthenticated: true }}
-        localBest={142}
+        localBest={67}
       />
     );
 
     await waitFor(() => {
-      expect(
-        calls.some(
-          (c) =>
-            c.url.endsWith('/leaderboards/world-cricket-league-endless/score') &&
-            c.method === 'POST' &&
-            c.body?.score === 142 &&
-            c.body?.label === '142 runs'
-        )
-      ).toBe(true);
+      expect(screen.getByText('Bumrah')).toBeInTheDocument();
     });
+    expect(
+      screen.getByRole('heading', { name: 'World Cricket League (Test Series) Leaderboard' })
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('game-leaderboard-user-position')).toHaveTextContent(
+      'Unranked — finish a match to place in these standings'
+    );
+    expect(screen.getByTestId('game-leaderboard-user-position')).toHaveTextContent('Local win %');
+    expect(screen.getByTestId('game-leaderboard-user-position')).toHaveTextContent('67%');
+    expect(screen.getByText('0%')).toBeInTheDocument();
 
-    const postsBeforeInvalid = calls.filter((c) => c.method === 'POST').length;
+    // Live match loss on Test Series submits score: 0 cleanly
     await act(async () => {
       window.dispatchEvent(
         new CustomEvent(GAMING_HUB_RUN_COMPLETED_EVENT, {
-          detail: { gameId: 'world-cricket-league-endless', score: 6000 },
+          detail: { gameId: 'world-cricket-league-test-series', score: 0, label: 'Loss' },
         })
       );
     });
-    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(postsBeforeInvalid);
+    expect(
+      calls.some(
+        (c) =>
+          c.url.endsWith('/leaderboards/world-cricket-league-test-series/score') &&
+          c.method === 'POST' &&
+          c.body?.score === 0 &&
+          c.body?.label === 'Loss'
+      )
+    ).toBe(true);
   });
 });

@@ -172,6 +172,109 @@ export function getCricketThemePalette(isDark = false) {
   };
 }
 
+export const TEST_WHITES_HEX = 0xf5f3ec;
+export const TEST_WHITES_CSS = '#F5F3EC';
+export const TEST_RED_BALL_HEX = 0x7e1116;
+
+export const PITCH_VISUAL_PRESETS = Object.freeze({
+  flat: Object.freeze({
+    id: 'flat',
+    lightColor: 0xead8b5,
+    darkColor: 0xc8b89a,
+    lightRoughness: 0.66,
+    darkRoughness: 0.54,
+  }),
+  green: Object.freeze({
+    id: 'green',
+    lightColor: 0xb8cc94,
+    darkColor: 0x94a878,
+    lightRoughness: 0.8,
+    darkRoughness: 0.66,
+  }),
+  dusty: Object.freeze({
+    id: 'dusty',
+    lightColor: 0xd6b078,
+    darkColor: 0xb29264,
+    lightRoughness: 0.96,
+    darkRoughness: 0.82,
+  }),
+  bouncy: Object.freeze({
+    id: 'bouncy',
+    lightColor: 0xd49f7a,
+    darkColor: 0xb08466,
+    lightRoughness: 0.74,
+    darkRoughness: 0.6,
+  }),
+  balanced: Object.freeze({
+    id: 'balanced',
+    lightColor: 0xe2cca4,
+    darkColor: 0xbca888,
+    lightRoughness: 0.84,
+    darkRoughness: 0.68,
+  }),
+});
+
+export function getPitchSurfaceVisuals(pitchId = 'balanced', isDark = false, pitchConfig = null) {
+  const key = String(pitchId || pitchConfig?.id || 'balanced').trim().toLowerCase();
+  const preset = PITCH_VISUAL_PRESETS[key] || PITCH_VISUAL_PRESETS.balanced;
+  return {
+    id: preset.id,
+    colorHex: isDark ? preset.darkColor : preset.lightColor,
+    roughness: isDark ? preset.darkRoughness : preset.lightRoughness,
+  };
+}
+
+export function resolveTeamKitPalette(teamColors, isTestWhites = false, trouserShade = 0.6) {
+  const primary = Number.isFinite(Number(teamColors?.primary)) ? Number(teamColors.primary) : 0x1b5fd1;
+  const accent = Number.isFinite(Number(teamColors?.accent)) ? Number(teamColors.accent) : 0xf58220;
+  if (isTestWhites) {
+    return {
+      isTestWhites: true,
+      jerseyPrimary: TEST_WHITES_HEX,
+      jerseyAccent: primary,
+      trouserColor: TEST_WHITES_HEX,
+      helmetColor: primary,
+      padAccent: primary,
+      batCollarColor: accent,
+      jerseyPrimaryCss: TEST_WHITES_CSS,
+      jerseyAccentCss: hexNumberToCss(primary, '#1b5fd1'),
+    };
+  }
+  return {
+    isTestWhites: false,
+    jerseyPrimary: primary,
+    jerseyAccent: accent,
+    trouserColor: new THREE.Color(primary).multiplyScalar(trouserShade).getHex(),
+    helmetColor: primary,
+    padAccent: accent,
+    batCollarColor: accent,
+    jerseyPrimaryCss: hexNumberToCss(primary, '#1b5fd1'),
+    jerseyAccentCss: hexNumberToCss(accent, '#f58220'),
+  };
+}
+
+export function resolveStrikerAppearance(activeBatter, fallbackAppearance = null) {
+  const base = fallbackAppearance || getTeamPlayerAppearance('ind', 'batter', 0);
+  const src = activeBatter?.appearance || null;
+  const skinHex = src?.skinHex || activeBatter?.skinHex || base.skinHex;
+  const hairHex = src?.hairHex || activeBatter?.hairHex || base.hairHex;
+  const beardStyle = src?.beardStyle || activeBatter?.beardStyle || base.beardStyle;
+  const hairStyle = src?.hairStyle || activeBatter?.hairStyle || base.hairStyle;
+  const eyeColor = src?.eyeColor || activeBatter?.eyeColor || base.eyeColor;
+  const rawJersey = activeBatter?.jerseyNumber;
+  const hasExplicitJersey = rawJersey !== undefined && rawJersey !== null && rawJersey !== '' && Number.isFinite(Number(rawJersey));
+  const jerseyNumber = hasExplicitJersey ? Math.max(0, Math.floor(Number(rawJersey))) : null;
+  return {
+    skinHex,
+    hairHex,
+    beardStyle,
+    hairStyle,
+    eyeColor,
+    jerseyNumber: jerseyNumber ?? base.jerseyNumber ?? 10,
+    jerseyNumberStr: jerseyNumber !== null ? String(jerseyNumber) : '10',
+  };
+}
+
 export function normalizeCameraMode(mode = 'behind') {
   return mode === 'front' || mode === 'tv_front' ? 'front' : 'behind';
 }
@@ -298,7 +401,18 @@ export function buildJumbotronState(simState) {
   const oversText = String(simState.oversText || '0.0');
   const targetRuns = Number.isFinite(Number(simState.targetRuns)) ? Number(simState.targetRuns) : null;
   const rawMode = String(simState.mode || '').toLowerCase();
-  const modeLabel = rawMode === 'blitz' ? 'BLITZ' : rawMode === 'league' ? 'LEAGUE' : rawMode === 'endless' ? 'ENDLESS' : '';
+  const modeLabel =
+    rawMode === 'blitz'
+      ? 'BLITZ'
+      : rawMode === 'world_cup'
+        ? 'WORLD CUP'
+        : rawMode === 'test_series'
+          ? 'TEST SERIES'
+          : rawMode === 'league'
+            ? 'LEAGUE'
+            : rawMode === 'endless'
+              ? 'ENDLESS'
+              : '';
   const lastShot = simState.lastShot || null;
   const drama = simState.drama || null;
 
@@ -2039,6 +2153,8 @@ export class WorldCricketLeague3DScene {
       playerTeam = null,
       opponentTeam = null,
       cameraMode = 'behind',
+      pitchId = 'balanced',
+      mode = 'blitz',
       rendererFactory = null,
     } = {}
   ) {
@@ -2059,6 +2175,17 @@ export class WorldCricketLeague3DScene {
     this._playerTeamName = playerTeam?.name || 'India';
     this._playerTeamCode = playerTeam?.code || 'IND';
     this._opponentTeamCode = opponentTeam?.code || 'AUS';
+    this._pitchId = getPitchSurfaceVisuals(pitchId, this.isDark).id;
+    this._pitchConfig = null;
+    this._matchMode = String(mode || 'blitz').trim().toLowerCase();
+    this.isTestWhitesMode = this._matchMode === 'test_series';
+    this._activeBatter = null;
+    this._activeBatterSig = '';
+    this.activeBatterJerseyNumber = '10';
+    this._batterJerseyCache = new Map();
+    const initPitchVisuals = getPitchSurfaceVisuals(this._pitchId, this.isDark);
+    this._pitchTargetColor = new THREE.Color(initPitchVisuals.colorHex);
+    this._pitchTargetRoughness = initPitchVisuals.roughness;
     this._bowlerInitialized = false;
 
     this.simState = null;
@@ -2242,7 +2369,7 @@ export class WorldCricketLeague3DScene {
       glow: createFloodlightGlowTexture(),
       hawkEyeFade: createHawkEyeFadeTexture(),
       jumboLive: createJumbotronTexture(this.isDark, null),
-      batterJersey: createBatterJerseyTexture(
+      batterJersey: this._getCachedBatterJerseyTexture(
         this.playerColors.primary,
         this.playerColors.accent,
         '10',
@@ -4965,34 +5092,13 @@ export class WorldCricketLeague3DScene {
       this.crowdInstancedMat.color.setHex(isDark ? 0x8c9bb0 : 0xf2f0ea);
     }
 
-    const ballSet = isDark ? this._textures.ballDark : this._textures.ballLight;
-    this.ballMat.map = ballSet.map || null;
-    this.ballMat.bumpMap = ballSet.bumpMap || null;
-    this.ballMat.roughnessMap = ballSet.roughnessMap || null;
-    this.ballMat.color.setHex(ballSet.map ? 0xffffff : pal.ballColor);
-    this.ballMat.emissive.setHex(pal.ballEmissive);
-    this.ballMat.emissiveIntensity = pal.ballEmissiveIntensity;
-    this.ballMat.clearcoat = pal.ballClearcoat;
-    this.ballMat.clearcoatRoughness = pal.ballClearcoatRoughness;
-    this.ballMat.needsUpdate = true;
+    this._applyBallVisuals();
 
-    if (this.ballHaloMat) {
-      this.ballHaloMat.color.setHex(isDark ? 0xfffbeb : 0xffe4e0);
-      this.ballHaloMat.opacity = isDark ? 0.68 : 0.48;
-      this.ballHaloSprite?.scale.set(isDark ? 0.36 : 0.34, isDark ? 0.36 : 0.34, 1);
-    }
-    if (Array.isArray(this.deliveryTrailNodes)) {
-      const trailHex = isDark ? 0xfef9c3 : 0xf87171;
-      for (const node of this.deliveryTrailNodes) {
-        node.mat.color.setHex(trailHex);
-      }
-    }
-    if (this.flightTrailRibbonMat) {
-      this.flightTrailRibbonMat.color.setHex(isDark ? 0xfef08a : 0xfca5a5);
-    }
-
-    this.pitchMat.color.setHex(this._textures.pitch.map ? pal.pitchTint : (isDark ? 0x9c8b6f : 0xcab289));
-    this.pitchMat.roughness = pal.pitchRoughness;
+    const pitchVisuals = getPitchSurfaceVisuals(this._pitchId, isDark, this._pitchConfig);
+    this._pitchTargetColor.setHex(pitchVisuals.colorHex);
+    this._pitchTargetRoughness = pitchVisuals.roughness;
+    this.pitchMat.color.copy(this._pitchTargetColor);
+    this.pitchMat.roughness = this._pitchTargetRoughness;
 
     const jumboTex = this._textures.jumboLive;
     this.jumboScreenMat.map = jumboTex || null;
@@ -5051,7 +5157,170 @@ export class WorldCricketLeague3DScene {
     }
   }
 
+  _applyBallVisuals() {
+    const isDark = this.isDark;
+    const pal = getCricketThemePalette(isDark);
+    const useRedTestBall = this.isTestWhitesMode;
+    const ballSet = useRedTestBall
+      ? this._textures.ballLight
+      : isDark
+        ? this._textures.ballDark
+        : this._textures.ballLight;
+    const fallbackBallHex = useRedTestBall ? TEST_RED_BALL_HEX : pal.ballColor;
+    const ballEmissive = useRedTestBall ? (isDark ? 0x260608 : 0x120203) : pal.ballEmissive;
+    const ballEmissiveIntensity = useRedTestBall ? (isDark ? 0.22 : 0.05) : pal.ballEmissiveIntensity;
+
+    this.ballMat.map = ballSet.map || null;
+    this.ballMat.bumpMap = ballSet.bumpMap || null;
+    this.ballMat.roughnessMap = ballSet.roughnessMap || null;
+    this.ballMat.color.setHex(ballSet.map ? 0xffffff : fallbackBallHex);
+    this.ballMat.emissive.setHex(ballEmissive);
+    this.ballMat.emissiveIntensity = ballEmissiveIntensity;
+    this.ballMat.clearcoat = pal.ballClearcoat;
+    this.ballMat.clearcoatRoughness = pal.ballClearcoatRoughness;
+    this.ballMat.needsUpdate = true;
+
+    const useLightTrail = isDark && !useRedTestBall;
+    if (this.ballHaloMat) {
+      this.ballHaloMat.color.setHex(useLightTrail ? 0xfffbeb : 0xffe4e0);
+      this.ballHaloMat.opacity = isDark ? 0.68 : 0.48;
+      this.ballHaloSprite?.scale.set(isDark ? 0.36 : 0.34, isDark ? 0.36 : 0.34, 1);
+    }
+    if (Array.isArray(this.deliveryTrailNodes)) {
+      const trailHex = useLightTrail ? 0xfef9c3 : 0xf87171;
+      for (const node of this.deliveryTrailNodes) {
+        node.mat.color.setHex(trailHex);
+      }
+    }
+    if (this.flightTrailRibbonMat) {
+      this.flightTrailRibbonMat.color.setHex(useLightTrail ? 0xfef08a : 0xfca5a5);
+    }
+  }
+
+  setPitch(pitchId = 'balanced', pitchConfig = null, { immediate = false } = {}) {
+    const visuals = getPitchSurfaceVisuals(pitchId, this.isDark, pitchConfig);
+    this._pitchId = visuals.id;
+    this._pitchConfig = pitchConfig || null;
+    this._pitchTargetColor.setHex(visuals.colorHex);
+    this._pitchTargetRoughness = visuals.roughness;
+    if (immediate || this._isPaused || this._isOffscreen || this.rafId === null) {
+      this.pitchMat.color.copy(this._pitchTargetColor);
+      this.pitchMat.roughness = this._pitchTargetRoughness;
+    }
+  }
+
+  _updatePitchVisuals(dt) {
+    const alpha = Math.min(1, dt * 6.5);
+    const dr = Math.abs(this.pitchMat.color.r - this._pitchTargetColor.r);
+    const dg = Math.abs(this.pitchMat.color.g - this._pitchTargetColor.g);
+    const db = Math.abs(this.pitchMat.color.b - this._pitchTargetColor.b);
+    if (dr + dg + db > 0.002) {
+      this.pitchMat.color.lerp(this._pitchTargetColor, alpha);
+    } else {
+      this.pitchMat.color.copy(this._pitchTargetColor);
+    }
+    if (Math.abs(this.pitchMat.roughness - this._pitchTargetRoughness) > 0.002) {
+      this.pitchMat.roughness = THREE.MathUtils.lerp(
+        this.pitchMat.roughness,
+        this._pitchTargetRoughness,
+        alpha
+      );
+    } else {
+      this.pitchMat.roughness = this._pitchTargetRoughness;
+    }
+  }
+
+  setMatchMode(mode = 'blitz') {
+    const nextMode = String(mode || 'blitz').trim().toLowerCase();
+    this._matchMode = nextMode;
+    this.isTestWhitesMode = nextMode === 'test_series';
+    this._applyTeamColors();
+    this._applyBallVisuals();
+    this._renderFrame();
+  }
+
+  _getCachedBatterJerseyTexture(primaryHex, accentHex, numberStr, teamName, teamCode) {
+    const cacheKey = `${primaryHex}|${accentHex}|${numberStr}|${teamName}|${teamCode}`;
+    if (this._batterJerseyCache.has(cacheKey)) {
+      return this._batterJerseyCache.get(cacheKey);
+    }
+    const nextTex = createBatterJerseyTexture(
+      primaryHex,
+      accentHex,
+      numberStr,
+      teamName,
+      teamCode
+    );
+    if (nextTex) {
+      this._batterJerseyCache.set(cacheKey, nextTex);
+    }
+    return nextTex;
+  }
+
+  _applyBatterAppearanceAndKit() {
+    const playerKit = resolveTeamKitPalette(this.playerColors, this.isTestWhitesMode, 0.62);
+    const baseAppearance = getTeamPlayerAppearance(this._playerTeamKey || 'ind', 'batter', 0);
+    const resolved = resolveStrikerAppearance(this._activeBatter, baseAppearance);
+    this.batterAppearance = {
+      ...baseAppearance,
+      skinHex: resolved.skinHex,
+      hairHex: resolved.hairHex,
+      beardStyle: resolved.beardStyle,
+      hairStyle: resolved.hairStyle,
+      eyeColor: resolved.eyeColor,
+      jerseyNumber: resolved.jerseyNumber,
+    };
+    this.activeBatterJerseyNumber = resolved.jerseyNumberStr;
+
+    if (this.playerTorsoMat && this._textures) {
+      const nextTex = this._getCachedBatterJerseyTexture(
+        playerKit.jerseyPrimary,
+        playerKit.jerseyAccent,
+        resolved.jerseyNumberStr,
+        this._playerTeamName,
+        this._playerTeamCode
+      );
+      this._textures.batterJersey = nextTex;
+      this.playerTorsoMat.map = nextTex || null;
+      this.playerTorsoMat.color.setHex(nextTex ? 0xffffff : playerKit.jerseyPrimary);
+      this.playerTorsoMat.needsUpdate = true;
+    }
+
+    if (this.batterSkinMat) {
+      this.batterSkinMat.color.set(resolved.skinHex || '#dca67e');
+      this.batterSkinMat.needsUpdate = true;
+    }
+    if (this.batterBeardMat) {
+      this.batterBeardMat.color.set(resolved.hairHex || '#362820');
+      this.batterBeardMat.needsUpdate = true;
+    }
+    if (this.batterFaceMat) {
+      const nextFaceTex = createHumanFaceTexture({
+        skinHex: resolved.skinHex,
+        hairHex: resolved.hairHex,
+        beardStyle: resolved.beardStyle,
+        eyeColor: resolved.eyeColor,
+        hasSunglasses: false,
+        expression: 'focused',
+      });
+      this.batterFaceMat.map = nextFaceTex || null;
+      this.batterFaceMat.color.set(nextFaceTex ? '#ffffff' : resolved.skinHex || '#dca67e');
+      this.batterFaceMat.needsUpdate = true;
+    }
+  }
+
+  setActiveBatter(activeBatter = null) {
+    this._activeBatter = activeBatter || null;
+    const ab = this._activeBatter;
+    const app = ab?.appearance || null;
+    this._activeBatterSig = ab
+      ? `${ab.id || ab.shortName || ab.name || ''}|${ab.jerseyNumber ?? ''}|${app?.skinHex || ab.skinHex || ''}|${app?.hairHex || ab.hairHex || ''}|${app?.beardStyle || ab.beardStyle || ''}|${this._playerTeamKey}|${this.isTestWhitesMode ? 'test' : 'lo'}`
+      : '';
+    this._applyBatterAppearanceAndKit();
+  }
+
   setTeams({ playerTeam = null, opponentTeam = null } = {}) {
+    const prevPlayerKey = this._playerTeamKey;
     if (playerTeam) {
       this.playerColors = normalizeTeamColors(
         playerTeam,
@@ -5061,6 +5330,10 @@ export class WorldCricketLeague3DScene {
       if (playerTeam.id) this._playerTeamKey = playerTeam.id;
       if (playerTeam.name) this._playerTeamName = playerTeam.name;
       if (playerTeam.code) this._playerTeamCode = playerTeam.code;
+      if (this._playerTeamKey !== prevPlayerKey) {
+        this._activeBatter = null;
+        this._activeBatterSig = '';
+      }
     }
     if (opponentTeam) {
       this.opponentColors = normalizeTeamColors(
@@ -5076,41 +5349,23 @@ export class WorldCricketLeague3DScene {
   }
 
   _applyTeamColors() {
-    this.opponentJerseyMat?.color.setHex(this.opponentColors.primary);
-    this.opponentAccentMat?.color.setHex(this.opponentColors.accent);
-    // Clear contrast trouser shade derived from primary kit color (avoids monochrome peg-man look)
-    const oppTrouser = new THREE.Color(this.opponentColors.primary).multiplyScalar(0.56);
-    this.opponentTrouserMat?.color.copy(oppTrouser);
+    const oppKit = resolveTeamKitPalette(this.opponentColors, this.isTestWhitesMode, 0.56);
+    const playerKit = resolveTeamKitPalette(this.playerColors, this.isTestWhitesMode, 0.62);
 
-    // Sync grounded pro batter kit (front+back international jersey, helmet, pads, trousers, accent & bat collar) to playerTeam
-    this.playerJerseyMat?.color.setHex(this.playerColors.primary);
-    this.playerAccentMat?.color.setHex(this.playerColors.accent);
-    this.playerHelmetMat?.color.setHex(this.playerColors.primary);
-    const playerTrouser = new THREE.Color(this.playerColors.primary).multiplyScalar(0.62);
-    this.playerTrouserMat?.color.copy(playerTrouser);
-    this.batCollarMat?.color.setHex(this.playerColors.accent);
+    this.opponentJerseyMat?.color.setHex(oppKit.jerseyPrimary);
+    this.opponentAccentMat?.color.setHex(oppKit.jerseyAccent);
+    this.opponentTrouserMat?.color.setHex(oppKit.trouserColor);
 
-    if (this.playerTorsoMat && this._textures) {
-      const prevTex = this._textures.batterJersey;
-      const nextTex = createBatterJerseyTexture(
-        this.playerColors.primary,
-        this.playerColors.accent,
-        '10',
-        this._playerTeamName,
-        this._playerTeamCode
-      );
-      this._textures.batterJersey = nextTex;
-      this.playerTorsoMat.map = nextTex || null;
-      this.playerTorsoMat.color.setHex(nextTex ? 0xffffff : this.playerColors.primary);
-      this.playerTorsoMat.needsUpdate = true;
-      if (prevTex && prevTex !== nextTex && typeof prevTex.dispose === 'function') {
-        prevTex.dispose();
-      }
-    }
+    // Sync grounded pro batter kit (Test Match Cream Whites in test_series, or full colored limited-overs kit)
+    this.playerJerseyMat?.color.setHex(playerKit.jerseyPrimary);
+    this.playerAccentMat?.color.setHex(playerKit.jerseyAccent);
+    this.playerHelmetMat?.color.setHex(playerKit.helmetColor);
+    this.playerTrouserMat?.color.setHex(playerKit.trouserColor);
+    this.batCollarMat?.color.setHex(playerKit.batCollarColor);
 
     if (this.batterPadMat && this._textures) {
       const prevPad = this._textures.batterPad;
-      const nextPad = createBattingPadTexture(this.playerColors.accent);
+      const nextPad = createBattingPadTexture(playerKit.padAccent);
       this._textures.batterPad = nextPad;
       this.batterPadMat.map = nextPad?.map || null;
       this.batterPadMat.bumpMap = nextPad?.bumpMap || null;
@@ -5124,32 +5379,11 @@ export class WorldCricketLeague3DScene {
       }
     }
 
-    // Refresh human face & jersey appearance for batter, bowler, keeper & all 9 fielders whenever teams change!
-    this.batterAppearance = getTeamPlayerAppearance(this._playerTeamKey || 'ind', 'batter', 0);
-    if (this.batterSkinMat) {
-      this.batterSkinMat.color.set(this.batterAppearance.skinHex || '#dca67e');
-      this.batterSkinMat.needsUpdate = true;
-    }
-    if (this.batterBeardMat) {
-      this.batterBeardMat.color.set(this.batterAppearance.hairHex || '#362820');
-      this.batterBeardMat.needsUpdate = true;
-    }
-    if (this.batterFaceMat) {
-      const nextFaceTex = createHumanFaceTexture({
-        skinHex: this.batterAppearance.skinHex,
-        hairHex: this.batterAppearance.hairHex,
-        beardStyle: this.batterAppearance.beardStyle,
-        eyeColor: this.batterAppearance.eyeColor,
-        hasSunglasses: false,
-        expression: 'focused',
-      });
-      this.batterFaceMat.map = nextFaceTex || null;
-      this.batterFaceMat.color.set(nextFaceTex ? '#ffffff' : this.batterAppearance.skinHex || '#dca67e');
-      this.batterFaceMat.needsUpdate = true;
-    }
+    // Refresh hero striker appearance & cached jersey texture (respects activeBatter + Test Whites)
+    this._applyBatterAppearanceAndKit();
 
-    const oppPrimaryCss = hexNumberToCss(this.opponentColors.primary, '#d4a017');
-    const oppAccentCss = hexNumberToCss(this.opponentColors.accent, '#146b3a');
+    const oppPrimaryCss = oppKit.jerseyPrimaryCss;
+    const oppAccentCss = oppKit.jerseyAccentCss;
     const oppTeamId = this._opponentTeamKey || 'aus';
     const oppTeamCode = this._opponentTeamCode || 'AUS';
 
@@ -5195,19 +5429,51 @@ export class WorldCricketLeague3DScene {
     const prevPhase = this.simState?.phase;
     this.simState = simState;
 
-    // Auto-sync team jersey kits whenever playerTeam or opponentTeam changes (e.g. Endless over rotation / League stages)
+    // Auto-sync match mode (Test Series Classic Whites + red ball vs limited-overs colored kits)
+    const rawMode = typeof simState.mode === 'string' && simState.mode.trim().length > 0
+      ? simState.mode.trim().toLowerCase()
+      : null;
+    const modeChanged = Boolean(rawMode && rawMode !== this._matchMode);
+    if (modeChanged) {
+      this._matchMode = rawMode;
+      this.isTestWhitesMode = rawMode === 'test_series';
+    }
+
+    // Auto-sync team jersey kits whenever playerTeam, opponentTeam, or Test Series kit mode changes
     const nextPlayerKey = simState.playerTeam?.id || '';
     const nextOppKey = simState.opponentTeam?.id || '';
-    if (
-      (nextPlayerKey && nextPlayerKey !== this._playerTeamKey) ||
-      (nextOppKey && nextOppKey !== this._opponentTeamKey)
-    ) {
-      this._playerTeamKey = nextPlayerKey || this._playerTeamKey;
-      this._opponentTeamKey = nextOppKey || this._opponentTeamKey;
+    const teamsChanged =
+      Boolean(nextPlayerKey && nextPlayerKey !== this._playerTeamKey) ||
+      Boolean(nextOppKey && nextOppKey !== this._opponentTeamKey);
+    if (teamsChanged || modeChanged) {
+      if (modeChanged) {
+        this._applyBallVisuals();
+      }
       this.setTeams({
-        playerTeam: simState.playerTeam,
-        opponentTeam: simState.opponentTeam,
+        playerTeam: simState.playerTeam || null,
+        opponentTeam: simState.opponentTeam || null,
       });
+    }
+
+    // Auto-sync 3D pitch strip surface tint & roughness whenever pitchId / pitchConfig changes
+    const incomingPitchId = simState.pitchId || simState.pitchConfig?.id || null;
+    if (incomingPitchId) {
+      const normalizedPitch = getPitchSurfaceVisuals(incomingPitchId, this.isDark, simState.pitchConfig).id;
+      if (normalizedPitch !== this._pitchId) {
+        this.setPitch(normalizedPitch, simState.pitchConfig || null, {
+          immediate: this._isPaused || this._isOffscreen || this.rafId === null,
+        });
+      }
+    }
+
+    // Auto-sync live hero batsman face appearance & jersey back number on strike rotation / new batter
+    if (simState.activeBatter) {
+      const ab = simState.activeBatter;
+      const app = ab.appearance || null;
+      const nextSig = `${ab.id || ab.shortName || ab.name || ''}|${ab.jerseyNumber ?? ''}|${app?.skinHex || ab.skinHex || ''}|${app?.hairHex || ab.hairHex || ''}|${app?.beardStyle || ab.beardStyle || ''}|${this._playerTeamKey}|${this.isTestWhitesMode ? 'test' : 'lo'}`;
+      if (nextSig !== this._activeBatterSig) {
+        this.setActiveBatter(ab);
+      }
     }
 
     const phase = simState.phase || 'ready';
@@ -5562,6 +5828,7 @@ export class WorldCricketLeague3DScene {
     this._updateFireworks(dt);
     this._updateCrowd(state, dt);
     this._updateStadiumFlash(state, dt);
+    this._updatePitchVisuals(dt);
     this._updateBounceMarker(state, phase);
     this._updateCamera(state, phase, dt);
   }
@@ -6714,7 +6981,12 @@ export class WorldCricketLeague3DScene {
       disposeTex(tex.glow);
       disposeTex(tex.hawkEyeFade);
       disposeTex(tex.jumboLive);
-      disposeTex(tex.batterJersey);
+      if (this._batterJerseyCache) {
+        for (const cachedJersey of this._batterJerseyCache.values()) {
+          disposeTex(cachedJersey);
+        }
+        this._batterJerseyCache.clear();
+      }
       disposeTex(tex.batterPad?.map);
       disposeTex(tex.batterPad?.bumpMap);
       disposeTex(tex.contactShadow);

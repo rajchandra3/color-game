@@ -42,6 +42,8 @@ import { StudioDrawer } from './StudioDrawer.jsx';
 const PRIMARY_NAV_ITEMS = [
   { href: '/', key: 'hub', label: 'Games' },
   { href: '/?category=3d', key: 'hub-3d', label: '3D' },
+  { href: '/leaderboard/', key: 'leaderboard', label: 'Leaderboard' },
+  { href: '/profile/', key: 'profile', label: 'Profile' },
   { href: '/how-to-play/', key: 'how-to-play', label: 'How to Play' },
 ];
 
@@ -393,18 +395,16 @@ export function AppShell({
           {/* Center Stage */}
           <div className="min-w-0 space-y-6">
             {getShareGameIdForRoute(routeKey) && (
-              <div className="space-y-3">
-                <ChallengeBanner gameId={getShareGameIdForRoute(routeKey)} />
-                <div className="flex flex-wrap items-center justify-end">
-                  <LivePresencePill gameId={getShareGameIdForRoute(routeKey)} auth={auth} />
-                </div>
-              </div>
+              <ChallengeBanner gameId={getShareGameIdForRoute(routeKey)} />
             )}
             {children}
 
-            {routeKey !== 'hub' && routeKey !== 'how-to-play' && (
-              <GameSwitcherPS5 activeRouteKey={routeKey} />
-            )}
+            {routeKey !== 'hub' &&
+              routeKey !== 'how-to-play' &&
+              routeKey !== 'leaderboard' &&
+              routeKey !== 'profile' && (
+                <GameSwitcherPS5 activeRouteKey={routeKey} />
+              )}
 
             {/* Mobile (<1280px) Padded Action-Unlocked Post-Run Slot (>=24px below controls, zero overlap) */}
             <div className="ad-section-wrap xl:hidden mt-6 pt-6 border-t border-paper-border dark:border-graphite-border">
@@ -757,6 +757,12 @@ export function AppShell({
               </div>
         </div>
       </StudioDrawer>
+
+      {getShareGameIdForRoute(routeKey) && (
+        <div data-testid="floating-presence-anchor" className="gh-floating-presence">
+          <LivePresencePill gameId={getShareGameIdForRoute(routeKey)} auth={auth} />
+        </div>
+      )}
 
       <ProfileDrawer
         open={profileOpen}

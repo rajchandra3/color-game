@@ -1,3 +1,31 @@
+import {
+  WCL_PITCH_TYPES,
+  WCL_PITCH_LIST,
+  getCricketPitch,
+  WCL_2021_SQUADS,
+  getTeamSquad,
+  getDefaultPlayingXI,
+  resolvePlayingXI,
+  computeTeamRatings,
+  getWicketsForOvers,
+  getAllowedOversForMode,
+  simulateFirstInningsTarget,
+} from './worldCricketSquads.js';
+
+export {
+  WCL_PITCH_TYPES,
+  WCL_PITCH_LIST,
+  getCricketPitch,
+  WCL_2021_SQUADS,
+  getTeamSquad,
+  getDefaultPlayingXI,
+  resolvePlayingXI,
+  computeTeamRatings,
+  getWicketsForOvers,
+  getAllowedOversForMode,
+  simulateFirstInningsTarget,
+};
+
 export const PITCH_LENGTH_M = 20.12;
 export const BATTER_STUMPS_Z = 10.06;
 export const BOWLER_STUMPS_Z = -10.06;
@@ -140,36 +168,35 @@ export const WCL_MODES = Object.freeze({
   blitz: Object.freeze({
     id: 'blitz',
     key: 'blitz',
-    label: '2-Over Blitz',
+    label: 'Target Blitz',
     shortLabel: 'Blitz',
-    description: '12 balls, 2 wickets — chase maximum runs for the leaderboard',
-    maxBalls: 12,
-    maxWickets: 2,
-    overs: 2,
-    hasTarget: false,
+    description: 'Quick target chase — configure overs, pitch & Playing XI',
+    defaultOvers: 2,
+    allowedOvers: Object.freeze([2, 3, 5, 10]),
+    hasTarget: true,
+    stageCount: 1,
   }),
-  league: Object.freeze({
-    id: 'league',
-    key: 'league',
-    label: 'World League',
-    shortLabel: 'League',
-    description: '5 escalating knockout stages against distinct national attacks',
-    maxBalls: 12,
-    maxWickets: 3,
-    overs: 2,
+  world_cup: Object.freeze({
+    id: 'world_cup',
+    key: 'world_cup',
+    label: '2021 World Cup',
+    shortLabel: 'World Cup',
+    description: '5-match knockout World Cup chase with 2021 squads',
+    defaultOvers: 5,
+    allowedOvers: Object.freeze([2, 5, 10, 20]),
     hasTarget: true,
     stageCount: 5,
   }),
-  endless: Object.freeze({
-    id: 'endless',
-    key: 'endless',
-    label: 'Endless Innings',
-    shortLabel: 'Endless',
-    description: '3 wickets, escalating bowling tiers and milestones at 25, 50, 100',
-    maxBalls: null,
-    maxWickets: 3,
-    overs: null,
-    hasTarget: false,
+  test_series: Object.freeze({
+    id: 'test_series',
+    key: 'test_series',
+    label: 'Test Series',
+    shortLabel: 'Test',
+    description: '3-match Test Series chase — patient red-ball swing & spin',
+    defaultOvers: 5,
+    allowedOvers: Object.freeze([5, 10, 15, 20]),
+    hasTarget: true,
+    stageCount: 3,
   }),
 });
 
@@ -300,6 +327,36 @@ export const WCL_LEAGUE_STAGES = Object.freeze([
     difficulty: 5,
     opponentOffset: 5,
     attackMix: Object.freeze(['express_pace', 'leg_spin', 'swing', 'off_spin']),
+  }),
+]);
+
+export const WCL_TEST_STAGES = Object.freeze([
+  Object.freeze({
+    index: 0,
+    id: 'test_1',
+    name: '1st Test',
+    shortName: '1st Test',
+    difficulty: 2,
+    opponentOffset: 1,
+    attackMix: Object.freeze(['swing', 'express_pace', 'off_spin']),
+  }),
+  Object.freeze({
+    index: 1,
+    id: 'test_2',
+    name: '2nd Test',
+    shortName: '2nd Test',
+    difficulty: 3,
+    opponentOffset: 1,
+    attackMix: Object.freeze(['swing', 'off_spin', 'express_pace', 'leg_spin']),
+  }),
+  Object.freeze({
+    index: 2,
+    id: 'test_3',
+    name: '3rd Test',
+    shortName: '3rd Test',
+    difficulty: 4,
+    opponentOffset: 1,
+    attackMix: Object.freeze(['express_pace', 'swing', 'leg_spin', 'off_spin']),
   }),
 ]);
 
@@ -519,6 +576,7 @@ function pickFrom(list, rngCtx, customRng) {
 }
 
 export function getCricketMode(mode = 'blitz') {
+  if (mode === 'league') return WCL_MODES.world_cup;
   return WCL_MODES[mode] || WCL_MODES.blitz;
 }
 
@@ -618,7 +676,7 @@ export function createIntactStumpDebris() {
 function computeMatchEscalation(state) {
   const oversFactor = clamp((state?.ballsBowled || 0) / 18, 0, 1);
   const runsFactor = clamp((state?.runs || 0) / 48, 0, 1);
-  const stageFactor = state?.mode === 'league'
+  const stageFactor = (state?.mode === 'world_cup' || state?.mode === 'test_series')
     ? clamp(((state?.leagueStage?.difficulty || 1) - 1) / 4, 0, 1)
     : 0;
   const escalationFactor = round2(clamp(oversFactor * 0.45 + runsFactor * 0.35 + stageFactor * 0.45, 0, 1));
@@ -1143,8 +1201,121 @@ export function getShotStyle(shotName = '') {
   }
 }
 
+function mapSquadStyleToEngineStyle(style) {
+  if (style === 'express' || style === 'express_pace') return 'express_pace';
+  if (style === 'swing' || style === 'off_spin' || style === 'leg_spin') return style;
+  return 'swing';
+}
+
+function createInitialScorecard(userXI = []) {
+  return userXI.map((player, index) => ({
+    playerId: player.id,
+    name: player.name,
+    shortName: player.shortName,
+    role: player.role,
+    jerseyNumber: player.jerseyNumber,
+    runs: 0,
+    balls: 0,
+    fours: 0,
+    sixes: 0,
+    strikeRate: 0,
+    status: index === 0 ? 'striker' : index === 1 ? 'non_striker' : 'dnb',
+    dismissalText: '',
+  }));
+}
+
+function createOpponentBowlingCard(opponentXI = []) {
+  const top5 = [...opponentXI]
+    .sort((a, b) => (b.bowling?.overall || 0) - (a.bowling?.overall || 0))
+    .slice(0, 5);
+
+  const pacers = [];
+  const spinners = [];
+  for (const player of top5) {
+    const engineStyle = mapSquadStyleToEngineStyle(player.bowling?.style);
+    if (BOWLER_STYLES[engineStyle]?.isSpin) {
+      spinners.push(player);
+    } else {
+      pacers.push(player);
+    }
+  }
+  // Spearhead express pacers with elite pace (>= 90) take the new ball in Over 1
+  pacers.sort((a, b) => {
+    const aScore = (a.bowling?.overall || 0) + ((a.bowling?.style === 'express' && (a.bowling?.pace || 0) >= 90) ? 2.5 : 0);
+    const bScore = (b.bowling?.overall || 0) + ((b.bowling?.style === 'express' && (b.bowling?.pace || 0) >= 90) ? 2.5 : 0);
+    return bScore - aScore;
+  });
+
+  // Interleave pace/swing & spin starting with spearhead pacer so even 2-over matches offer pace + spin
+  const ordered = [];
+  const maxLen = Math.max(pacers.length, spinners.length);
+  for (let i = 0; i < maxLen; i += 1) {
+    if (pacers[i]) ordered.push(pacers[i]);
+    if (spinners[i]) ordered.push(spinners[i]);
+  }
+
+  return ordered.map((player) => {
+    const engineStyle = mapSquadStyleToEngineStyle(player.bowling?.style);
+    return {
+      playerId: player.id,
+      name: player.name,
+      shortName: player.shortName,
+      style: engineStyle,
+      balls: 0,
+      runs: 0,
+      wickets: 0,
+      oversText: '0.0',
+      rating: player.bowling?.overall || 75,
+      bowling: player.bowling,
+    };
+  });
+}
+
+function pickCatcherShortName(state, outcome) {
+  if (outcome?.catcherShortName) return outcome.catcherShortName;
+  const oppXI = Array.isArray(state?.opponentXI) ? state.opponentXI : [];
+  if (oppXI.length === 0) return outcome?.caughtBy || 'Fielder';
+  const bowlerId = state?.activeBowler?.playerId;
+  const eligible = oppXI.filter((p) => p.id !== bowlerId);
+  const pool = eligible.length > 0 ? eligible : oppXI;
+  const fielderNumMatch = String(state?.fielding?.activeFielderId || '').match(/(\d+)/);
+  const idx = fielderNumMatch
+    ? (Number(fielderNumMatch[1]) + (state?.ballsBowled || 0)) % pool.length
+    : (state?.ballsBowled || 0) % pool.length;
+  return pool[idx]?.shortName || outcome?.caughtBy || 'Fielder';
+}
+
+function computeBatterPhysicsModifiers(activeBatter, isSpin = false) {
+  const b = activeBatter?.batting;
+  if (!b) {
+    return { timingMult: 1, powerMult: 1, edgeRiskDelta: 0 };
+  }
+  const overall = clamp(Number(b.overall) || 75, 15, 99);
+  const timingStat = clamp(Number(b.timing) || overall, 15, 99);
+  const powerStat = clamp(Number(b.power) || overall, 15, 99);
+  const vsSkill = clamp(Number(isSpin ? b.spinSkill : b.paceSkill) || overall, 15, 99);
+  const effTiming = timingStat * 0.65 + vsSkill * 0.35;
+  const effPower = powerStat * 0.7 + overall * 0.3;
+  // Specialist batters (~90-95) sit cleanly at ~0.98-1.01x; tail-enders (~30) drop to ~0.76x timing & ~0.77x power
+  const timingMult = round3(clamp(0.76 + ((effTiming - 30) / 60) * 0.24, 0.72, 1.04));
+  const powerMult = round3(clamp(0.76 + ((effPower - 30) / 65) * 0.24, 0.74, 1.01));
+  const edgeRiskDelta = round3(clamp(((78 - effTiming) / 48) * 0.16, -0.05, 0.2));
+  return { timingMult, powerMult, edgeRiskDelta };
+}
+
+function getEffectiveTimingScale(state) {
+  const diffScale = state?.difficultyConfig?.timingScale || 1;
+  if (state?.guidedPractice?.active) return diffScale;
+  const isSpin = Boolean(BOWLER_STYLES[state?.delivery?.bowlerStyle]?.isSpin);
+  const { timingMult } = computeBatterPhysicsModifiers(state?.activeBatter, isSpin);
+  return round3(diffScale * timingMult);
+}
+
 function chooseBowlerStyle(state, rngCtx, customRng) {
-  if (state.mode === 'league' && state.leagueStage) {
+  if (state.activeBowler) {
+    return mapSquadStyleToEngineStyle(state.activeBowler.bowling?.style || state.activeBowler.style);
+  }
+  if ((state.mode === 'world_cup' || state.mode === 'test_series') && state.leagueStage) {
     const overIdx = Math.floor(state.ballsBowled / 6);
     const mix = state.leagueStage.attackMix;
     const baseStyle = mix[overIdx % mix.length];
@@ -1153,19 +1324,8 @@ function chooseBowlerStyle(state, rngCtx, customRng) {
     }
     return pickFrom(mix, rngCtx, customRng);
   }
-  if (state.mode === 'endless') {
-    const tier = 1 + Math.floor(state.ballsBowled / 6);
-    if (tier === 1) {
-      return pickFrom(['swing', 'off_spin'], rngCtx, customRng);
-    }
-    if (tier === 2) {
-      return pickFrom(['express_pace', 'swing', 'off_spin'], rngCtx, customRng);
-    }
-    return pickFrom(BOWLER_STYLE_KEYS, rngCtx, customRng);
-  }
-  // 2-Over Blitz: Over 1 pace/swing, Over 2 spin/pace mix
   const overIdx = Math.floor(state.ballsBowled / 6);
-  const pool = overIdx === 0
+  const pool = overIdx % 2 === 0
     ? ['express_pace', 'swing', 'swing']
     : ['off_spin', 'leg_spin', 'express_pace'];
   return pickFrom(pool, rngCtx, customRng);
@@ -1251,10 +1411,27 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
   }
 
   const diffCfg = state.difficultyConfig || getCricketDifficulty(state.difficulty);
+  const pitchCfg = state.pitchConfig || getCricketPitch(state.pitchId);
   const { escalationFactor, speedBoostKmh, movementScale } = computeMatchEscalation(state);
 
   const styleId = chooseBowlerStyle(state, rngCtx, customRng);
   const style = BOWLER_STYLES[styleId] || BOWLER_STYLES.swing;
+  const bowlerAttrs = state.activeBowler?.bowling || null;
+
+  const testSeamBoost = state.mode === 'test_series' ? 1.12 : 1.0;
+  const testSpinBoost = state.mode === 'test_series' ? 1.1 : 1.0;
+  const variationMult = bowlerAttrs
+    ? round3(0.88 + (clamp(Number(bowlerAttrs.variation) || 70, 20, 99) / 100) * 0.24)
+    : 1.0;
+  const bowlerPaceAdj = bowlerAttrs
+    ? style.isSpin
+      ? ((clamp(Number(bowlerAttrs.pace) || 55, 20, 99) - 55) / 35) * 3.5
+      : ((clamp(Number(bowlerAttrs.pace) || 80, 40, 99) - 78) / 22) * 5.5
+    : 0;
+  const pitchPaceMult = pitchCfg.paceMult || 1;
+  const pitchSeamMult = (pitchCfg.seamMult || 1) * testSeamBoost;
+  const pitchSpinMult = (pitchCfg.spinMult || 1) * testSpinBoost;
+  const pitchBounceMult = pitchCfg.bounceMult || 1;
 
   let length = pickFrom(style.lengths, rngCtx, customRng);
   if (escalationFactor >= 0.35) {
@@ -1282,9 +1459,14 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
   const pitchX = round2(randRange(minX, maxX, rngCtx, customRng));
 
   const paceOffset = diffCfg.paceOffsetKmh || 0;
-  const rawSpeed = randRange(style.minKmh, style.maxKmh, rngCtx, customRng) + paceOffset + speedBoostKmh;
-  const minAllowedSpeed = Math.max(66, style.minKmh + paceOffset);
-  const maxAllowedSpeed = style.maxKmh + paceOffset + 9;
+  const rawSpeed = (
+    randRange(style.minKmh, style.maxKmh, rngCtx, customRng)
+    + bowlerPaceAdj
+    + paceOffset
+    + speedBoostKmh
+  ) * pitchPaceMult;
+  const minAllowedSpeed = Math.max(64, Math.round((style.minKmh + paceOffset) * pitchPaceMult));
+  const maxAllowedSpeed = Math.round((style.maxKmh + paceOffset + 10) * pitchPaceMult);
   const speedKmh = Math.round(clamp(rawSpeed, minAllowedSpeed, maxAllowedSpeed));
 
   let swingDir = 0;
@@ -1303,7 +1485,8 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
     spinDir = drawRand(rngCtx, customRng) < 0.82 ? -1 : 0; // inward off-break or arm ball
   } else {
     // leg_spin: outward leg-break (+1) or surprise googly (-1)
-    isGoogly = drawRand(rngCtx, customRng) < (0.3 + escalationFactor * 0.15);
+    const googlyChance = clamp(0.28 + escalationFactor * 0.14 + (variationMult - 1) * 0.35, 0.2, 0.55);
+    isGoogly = drawRand(rngCtx, customRng) < googlyChance;
     spinDir = isGoogly ? -1 : 1;
     swingDir = isGoogly ? -1 : 1;
   }
@@ -1317,7 +1500,7 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
 
   const vz1 = (speedKmh / 3.6) * FLIGHT_PLAYABILITY_SCALE;
   const bounceTimeSec = Math.max(0.18, (pitchZ - releasePos.z) / vz1);
-  const axSwing = swingDir * style.swingStrength * 1.4 * movementScale;
+  const axSwing = swingDir * style.swingStrength * 1.4 * movementScale * pitchSeamMult * variationMult;
   const vx1 = (pitchX - releasePos.x - 0.5 * axSwing * bounceTimeSec * bounceTimeSec) / bounceTimeSec;
   const vy1 = (BALL_RADIUS_M - releasePos.y + 0.5 * GRAVITY_MPS2 * bounceTimeSec * bounceTimeSec) / bounceTimeSec;
 
@@ -1329,16 +1512,17 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
     : rawVz2;
   const lengthBounceFactor = length === 'yorker' ? 0.55 : length === 'short' ? 1.18 : 1.0;
   const vy2 = clamp(
-    Math.abs(vyAtBounce) * style.restitution * style.bounceLift * lengthBounceFactor,
-    1.15,
-    6.4
+    Math.abs(vyAtBounce) * style.restitution * style.bounceLift * lengthBounceFactor * pitchBounceMult,
+    1.05,
+    7.2
   );
-  const spinBreakVel = spinDir * style.spinStrength * (style.isSpin ? 1.35 : 0.38) * movementScale;
+  const postBouncePitchMult = style.isSpin ? pitchSpinMult : pitchSeamMult;
+  const spinBreakVel = spinDir * style.spinStrength * (style.isSpin ? 1.35 : 0.38) * movementScale * postBouncePitchMult * variationMult;
   const rawVx2 = vxAtBounce * 0.65 + spinBreakVel;
 
   const postToBatSec = Math.max(0.03, (BAT_CONTACT_Z - pitchZ) / vz2);
   const rawBatX = pitchX + rawVx2 * postToBatSec;
-  const maxContactX = isWideTesting ? 0.48 : 0.2;
+  const maxContactX = isWideTesting ? 0.48 : (postBouncePitchMult > 1.2 ? 0.26 : 0.2);
   const clampedBatX = clamp(rawBatX, -maxContactX, maxContactX);
   const vx2 = Math.abs(rawBatX) > maxContactX
     ? (clampedBatX - pitchX) / postToBatSec
@@ -1354,7 +1538,7 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
     ? 0
     : round2(clamp(
       style.isSpin
-        ? Math.max(postBounceTurnM, Math.abs(spinBreakVel * postToBatSec))
+        ? Math.max(postBounceTurnM * 0.55, Math.abs(spinBreakVel * postToBatSec) * 0.2)
         : Math.max(postBounceTurnM, airSwingM),
       0,
       0.38
@@ -1372,6 +1556,10 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
     ballNumber: state.ballsBowled + 1,
     bowlerStyle: style.id,
     bowlerLabel: isGoogly ? 'Leg Spin (Googly)' : style.label,
+    bowlerId: state.activeBowler?.playerId || null,
+    bowlerName: state.activeBowler?.name || null,
+    bowlerShortName: state.activeBowler?.shortName || null,
+    pitchId: pitchCfg.id,
     bowlerX,
     speedKmh,
     swingDir,
@@ -1525,11 +1713,16 @@ function createFreshBatState(
 
 export function createCricketMatchState({
   mode = 'blitz',
+  overs = null,
+  pitchId = 'balanced',
+  userXIIds = null,
   teamId,
   playerTeamId,
-  opponentTeamId,
+  opponentTeamId = null,
   stageIndex,
   leagueStageIndex,
+  seriesWins = 0,
+  seriesLosses = 0,
   difficulty = 'medium',
   seed = 2026,
   carryScore = 0,
@@ -1539,8 +1732,16 @@ export function createCricketMatchState({
   const difficultyConfig = getCricketDifficulty(difficulty);
   const playerTeam = getCricketTeam(playerTeamId || teamId || 'ind');
   const rawStageIdx = leagueStageIndex !== undefined ? leagueStageIndex : stageIndex;
-  const safeStageIdx = clamp(Math.floor(Number(rawStageIdx) || 0), 0, WCL_LEAGUE_STAGES.length - 1);
-  const leagueStage = modeCfg.id === 'league' ? WCL_LEAGUE_STAGES[safeStageIdx] : null;
+
+  let leagueStage = null;
+  if (modeCfg.id === 'world_cup') {
+    const safeStageIdx = clamp(Math.floor(Number(rawStageIdx) || 0), 0, WCL_LEAGUE_STAGES.length - 1);
+    leagueStage = WCL_LEAGUE_STAGES[safeStageIdx];
+  } else if (modeCfg.id === 'test_series') {
+    const safeStageIdx = clamp(Math.floor(Number(rawStageIdx) || 0), 0, WCL_TEST_STAGES.length - 1);
+    leagueStage = WCL_TEST_STAGES[safeStageIdx];
+  }
+
   const opponentTeam = opponentTeamId && opponentTeamId !== playerTeam.id
     ? getCricketTeam(opponentTeamId)
     : getOpponentTeam(
@@ -1548,23 +1749,55 @@ export function createCricketMatchState({
       leagueStage ? leagueStage.opponentOffset : 1
     );
 
+  const allowedOvers = getAllowedOversForMode(modeCfg.id);
+  const requestedOvers = Number(overs);
+  const selectedOvers = allowedOvers.includes(requestedOvers) ? requestedOvers : modeCfg.defaultOvers;
+  const maxBalls = selectedOvers * 6;
+  const maxWickets = getWicketsForOvers(selectedOvers);
+
+  const userXI = resolvePlayingXI(playerTeam.id, userXIIds);
+  const opponentXI = getDefaultPlayingXI(opponentTeam.id);
+  const pitchConfig = getCricketPitch(pitchId);
+
   const initSeed = (Math.imul((Math.floor(Number(seed) || 2026) ^ 0x9e3779b9), 0x85ebca6b) >>> 0);
   const rngCtx = { seed: initSeed };
+  const firstInningsRngCtx = { seed: (initSeed ^ 0x27d4eb2d) >>> 0 };
+  const firstInningsSummary = simulateFirstInningsTarget({
+    userXI,
+    opponentXI,
+    overs: selectedOvers,
+    pitchId: pitchConfig.id,
+    mode: modeCfg.id,
+    difficulty: difficultyConfig.id,
+    rng: () => drawRand(firstInningsRngCtx, rng),
+  });
+  const targetRuns = firstInningsSummary.targetRuns;
   const safeCarry = Math.max(0, Math.floor(Number(carryScore) || 0));
-  const maxWickets = leagueStage ? leagueStage.maxWickets : modeCfg.maxWickets;
-  const maxBalls = leagueStage ? leagueStage.maxBalls : modeCfg.maxBalls;
-  const targetRuns = leagueStage ? leagueStage.targetRuns : null;
+  const scorecard = createInitialScorecard(userXI);
+  const bowlingCard = createOpponentBowlingCard(opponentXI);
+  const opponentBowlingOrder = bowlingCard.map((b) => b.playerId);
 
   const baseState = {
     mode: modeCfg.id,
     difficulty: difficultyConfig.id,
     difficultyConfig,
+    oversLimit: selectedOvers,
+    pitchId: pitchConfig.id,
+    pitchConfig,
+    userXI,
+    userXIIds: userXI.map((p) => p.id),
+    opponentXI,
+    firstInningsSummary,
     phase: 'ready',
     status: 'playing',
+    matchOutcome: null,
+    resultSummary: null,
     playerTeam,
     opponentTeam,
     stageIndex: leagueStage ? leagueStage.index : 0,
     leagueStage,
+    seriesWins: Math.max(0, Math.floor(Number(seriesWins) || 0)),
+    seriesLosses: Math.max(0, Math.floor(Number(seriesLosses) || 0)),
     runs: 0,
     carryScore: safeCarry,
     score: safeCarry,
@@ -1578,6 +1811,18 @@ export function createCricketMatchState({
     runsNeeded: targetRuns,
     overHistory: [],
     currentOver: [],
+    scorecard,
+    strikerIndex: 0,
+    nonStrikerIndex: 1,
+    nextBatterIndex: 2,
+    activeBatter: userXI[0] || null,
+    nonStriker: userXI[1] || null,
+    partnership: { runs: 0, balls: 0 },
+    fallOfWickets: [],
+    bowlingCard,
+    opponentBowlingOrder,
+    activeBowlerIndex: 0,
+    activeBowler: bowlingCard[0] || null,
     streakBoundaries: 0,
     bestBoundaryStreak: 0,
     sixes: 0,
@@ -1638,7 +1883,9 @@ export function createGuidedPracticeState({
   rng,
 } = {}) {
   const base = createCricketMatchState({
-    mode: 'endless',
+    mode: 'blitz',
+    overs: 2,
+    pitchId: 'balanced',
     playerTeamId,
     opponentTeamId,
     difficulty,
@@ -1669,19 +1916,39 @@ export function createGuidedPracticeState({
 
 export function prepareNextDelivery(state, rng) {
   if (!state) return state;
-  if (state.phase === 'innings_over' || state.phase === 'stage_won' || state.guidedPractice?.completed) {
+  if (
+    state.phase === 'innings_over'
+    || state.phase === 'stage_won'
+    || state.phase === 'victory'
+    || state.guidedPractice?.completed
+  ) {
     return state;
   }
 
   const rngCtx = { seed: state.rngState >>> 0 };
   const nextDrama = refreshDramaForNextDelivery(state);
-  const delivery = buildDeliveryPlan({ ...state, drama: nextDrama }, rngCtx, rng);
-  const presetKey = selectFieldPresetId({ ...state, drama: nextDrama }, delivery);
-  const preset = WCL_FIELD_PRESETS[presetKey] || WCL_FIELD_PRESETS.attacking;
 
-  const nextOpponent = state.mode === 'endless' && !state.guidedPractice?.active
-    ? getOpponentTeam(state.playerTeam.id, 1 + Math.floor(state.ballsBowled / 6))
-    : state.opponentTeam;
+  let nextBowlerIndex = state.activeBowlerIndex || 0;
+  let nextActiveBowler = state.activeBowler || null;
+  if (
+    !state.guidedPractice?.active
+    && Array.isArray(state.bowlingCard)
+    && state.bowlingCard.length > 0
+  ) {
+    const overIdx = Math.floor((state.ballsBowled || 0) / 6);
+    nextBowlerIndex = overIdx % state.bowlingCard.length;
+    nextActiveBowler = state.bowlingCard[nextBowlerIndex];
+  }
+
+  const prepCtx = {
+    ...state,
+    activeBowlerIndex: nextBowlerIndex,
+    activeBowler: nextActiveBowler,
+    drama: nextDrama,
+  };
+  const delivery = buildDeliveryPlan(prepCtx, rngCtx, rng);
+  const presetKey = selectFieldPresetId(prepCtx, delivery);
+  const preset = WCL_FIELD_PRESETS[presetKey] || WCL_FIELD_PRESETS.attacking;
 
   const bowler = {
     x: delivery.bowlerX,
@@ -1707,7 +1974,8 @@ export function prepareNextDelivery(state, rng) {
     ...state,
     phase: 'ready',
     status: 'playing',
-    opponentTeam: nextOpponent,
+    activeBowlerIndex: nextBowlerIndex,
+    activeBowler: nextActiveBowler,
     endlessTier: 1 + Math.floor(state.ballsBowled / 6),
     phaseTimerSec: 0,
     ballInPlayElapsedSec: 0,
@@ -1737,20 +2005,29 @@ export function prepareNextDelivery(state, rng) {
 }
 
 export function advanceLeagueStage(state, rng) {
-  if (!state || state.mode !== 'league') return state;
-  const nextStageIdx = state.stageIndex + 1;
-  if (nextStageIdx >= WCL_LEAGUE_STAGES.length) {
+  if (!state || (state.mode !== 'world_cup' && state.mode !== 'test_series')) {
     return state;
   }
-  const next = createCricketMatchState({
-    mode: 'league',
-    teamId: state.playerTeam.id,
-    stageIndex: nextStageIdx,
+  const stages = state.mode === 'test_series' ? WCL_TEST_STAGES : WCL_LEAGUE_STAGES;
+  const nextStageIdx = state.stageIndex + 1;
+  if (nextStageIdx >= stages.length) {
+    return state;
+  }
+  return createCricketMatchState({
+    mode: state.mode,
+    overs: state.oversLimit,
+    pitchId: state.pitchId,
+    userXIIds: state.userXIIds,
+    playerTeamId: state.playerTeam.id,
+    opponentTeamId: state.mode === 'test_series' ? state.opponentTeam.id : null,
+    leagueStageIndex: nextStageIdx,
+    seriesWins: state.seriesWins || 0,
+    seriesLosses: state.seriesLosses || 0,
     difficulty: state.difficulty,
-    seed: state.rngState ^ 0x51f15e,
+    seed: (state.rngState ^ 0x51f15e) >>> 0,
     carryScore: state.score,
+    rng,
   });
-  return typeof rng === 'function' ? prepareNextDelivery(next, rng) : next;
 }
 
 export function setShotMode(state, loft) {
@@ -1871,7 +2148,7 @@ export function triggerBatSwing(state, { directionDeg, loft, timestamp } = {}) {
     };
   }
 
-  const timingScale = state.difficultyConfig?.timingScale || 1;
+  const timingScale = getEffectiveTimingScale(state);
   const contactWindowSec = CONTACT_WINDOW_SEC * timingScale;
   const earlyCheckThresholdSec = Math.max(EARLY_CHECK_SWING_THRESHOLD_SEC, contactWindowSec + 0.06);
   const deltaSec = state.delivery.flightElapsedSec - state.delivery.optimalContactTimeSec;
@@ -2491,7 +2768,16 @@ function stepKeeperInPlay(keeper, ball, fielding, dt) {
   };
 }
 
-function computeShotLaunch(delivery, bat, fielders, rngCtx, customRng, reach = null, timingScale = 1) {
+function computeShotLaunch(
+  delivery,
+  bat,
+  fielders,
+  rngCtx,
+  customRng,
+  reach = null,
+  timingScale = 1,
+  batterMods = { timingMult: 1, powerMult: 1, edgeRiskDelta: 0 }
+) {
   const alignmentBonus = reach?.contactQuality === 'middled' ? (reach.alignmentBonus || 0) : 0;
   let effectiveTimingDeltaMs = bat.timingDeltaMs;
   if (alignmentBonus > 0 && Number.isFinite(Number(bat.timingDeltaMs))) {
@@ -2537,8 +2823,17 @@ function computeShotLaunch(delivery, bat, fielders, rngCtx, customRng, reach = n
   // Cross-line or risky matchup ground swings on 'good' timing carry real outside/leading-edge risk
   if (!isEdge && !loft && evalObj.grade === 'good' && (isHardCrossLine || matchup.shotQualityTag === 'risky')) {
     const baseEdgeThreshold = (length === 'yorker' || length === 'short') ? 0.34 : 0.22;
-    const edgeThreshold = clamp(baseEdgeThreshold + matchup.edgeRiskDelta, 0.06, 0.65);
+    const edgeThreshold = clamp(
+      baseEdgeThreshold + matchup.edgeRiskDelta + (batterMods?.edgeRiskDelta || 0),
+      0.04,
+      0.72
+    );
     if (drawRand(rngCtx, customRng) < edgeThreshold) {
+      isEdge = true;
+    }
+  } else if (!isEdge && evalObj.grade === 'good' && (batterMods?.edgeRiskDelta || 0) >= 0.08) {
+    // Low-batting tail-enders carry tangible edge risk even on routine good-timed swings
+    if (drawRand(rngCtx, customRng) < batterMods.edgeRiskDelta) {
       isEdge = true;
     }
   }
@@ -2628,6 +2923,11 @@ function computeShotLaunch(delivery, bat, fielders, rngCtx, customRng, reach = n
     launchAngleDeg = randRange(7, 16, rngCtx, customRng);
   }
 
+  const powerMult = Number.isFinite(Number(batterMods?.powerMult)) ? Number(batterMods.powerMult) : 1;
+  if (shotName !== 'Defensive Push' && shotName !== 'Edged') {
+    exitSpeedKmh *= powerMult;
+  }
+
   const exitSpeedMps = exitSpeedKmh / 3.6;
   const launchRad = degToRad(launchAngleDeg);
   const dirRad = degToRad(dirDeg);
@@ -2647,6 +2947,8 @@ function computeShotLaunch(delivery, bat, fielders, rngCtx, customRng, reach = n
     contactQuality: reach?.contactQuality || 'middled',
     reachErrorM: reach ? reach.reachErrorM : 0,
     alignmentBonus,
+    batterPowerMult: powerMult,
+    batterTimingMult: Number.isFinite(Number(batterMods?.timingMult)) ? Number(batterMods.timingMult) : 1,
     timingGrade: evalObj.grade,
     timingDeltaMs: bat.timingDeltaMs ?? evalObj.deltaMs,
     exitSpeedKmh: Math.round(exitSpeedKmh),
@@ -2877,6 +3179,121 @@ function finalizeBallOutcome(state, outcome, events) {
   const nextBallsRemaining = state.maxBalls !== null ? Math.max(0, state.maxBalls - nextBallsBowled) : null;
   const nextRunsNeeded = state.targetRuns !== null ? Math.max(0, state.targetRuns - nextRuns) : null;
 
+  // Update full 11-player batting scorecard, strike rotation, partnership, FOW & opponent bowling spell
+  let nextScorecard = Array.isArray(state.scorecard) ? state.scorecard.map((row) => ({ ...row })) : [];
+  let strikerIdx = state.strikerIndex ?? 0;
+  let nonStrikerIdx = state.nonStrikerIndex ?? 1;
+  let nextBatterIdx = state.nextBatterIndex ?? 2;
+  let nextPartnership = {
+    runs: (state.partnership?.runs || 0) + runsScored,
+    balls: (state.partnership?.balls || 0) + 1,
+  };
+  const nextFallOfWickets = Array.isArray(state.fallOfWickets) ? [...state.fallOfWickets] : [];
+  let nextBowlingCard = Array.isArray(state.bowlingCard) ? state.bowlingCard.map((row) => ({ ...row })) : [];
+  let nextBowlerIdx = state.activeBowlerIndex ?? 0;
+  const currentBowlerRow = nextBowlingCard[nextBowlerIdx] || null;
+
+  if (currentBowlerRow) {
+    const bowlerBalls = currentBowlerRow.balls + 1;
+    const bowlerRuns = currentBowlerRow.runs + runsScored;
+    const bowlerWickets = currentBowlerRow.wickets + (outcome.isWicket && !isPractice ? 1 : 0);
+    nextBowlingCard[nextBowlerIdx] = {
+      ...currentBowlerRow,
+      balls: bowlerBalls,
+      runs: bowlerRuns,
+      wickets: bowlerWickets,
+      oversText: formatOvers(bowlerBalls),
+    };
+  }
+
+  if (nextScorecard.length > 0 && nextScorecard[strikerIdx]) {
+    const strikerRow = nextScorecard[strikerIdx];
+    const batterBalls = strikerRow.balls + 1;
+    const batterRuns = strikerRow.runs + runsScored;
+    const batterFours = strikerRow.fours + (runsScored === 4 ? 1 : 0);
+    const batterSixes = strikerRow.sixes + (runsScored === 6 ? 1 : 0);
+    nextScorecard[strikerIdx] = {
+      ...strikerRow,
+      runs: batterRuns,
+      balls: batterBalls,
+      fours: batterFours,
+      sixes: batterSixes,
+      strikeRate: computeStrikeRate(batterRuns, batterBalls),
+    };
+
+    if (outcome.isWicket && !isPractice) {
+      const bowlerShort = nextBowlingCard[nextBowlerIdx]?.shortName
+        || state.activeBowler?.shortName
+        || 'Bowler';
+      let dismissalText;
+      if (outcome.dismissalType === 'bowled') {
+        dismissalText = `b ${bowlerShort}`;
+      } else if (outcome.dismissalType === 'lbw') {
+        dismissalText = `lbw b ${bowlerShort}`;
+      } else if (outcome.dismissalType === 'caught') {
+        const catcherShort = pickCatcherShortName(state, outcome);
+        dismissalText = `c ${catcherShort} b ${bowlerShort}`;
+      } else {
+        dismissalText = `out b ${bowlerShort}`;
+      }
+      nextScorecard[strikerIdx] = {
+        ...nextScorecard[strikerIdx],
+        status: 'out',
+        dismissalText,
+      };
+      nextFallOfWickets.push({
+        wicket: nextWickets,
+        runs: nextRuns,
+        oversText: formatOvers(nextBallsBowled),
+        batterName: nextScorecard[strikerIdx].shortName || nextScorecard[strikerIdx].name,
+      });
+      nextPartnership = { runs: 0, balls: 0 };
+      if (nextWickets < state.maxWickets && nextBatterIdx < nextScorecard.length) {
+        strikerIdx = nextBatterIdx;
+        nextBatterIdx += 1;
+        nextScorecard[strikerIdx] = {
+          ...nextScorecard[strikerIdx],
+          status: 'striker',
+        };
+      }
+    } else if (!outcome.isWicket && (runsScored === 1 || runsScored === 3)) {
+      const prevStriker = strikerIdx;
+      strikerIdx = nonStrikerIdx;
+      nonStrikerIdx = prevStriker;
+    }
+
+    if (!isPractice && nextBallsBowled > 0 && nextBallsBowled % 6 === 0) {
+      if (
+        nextScorecard[strikerIdx]?.status !== 'out'
+        && nextScorecard[nonStrikerIdx]?.status !== 'out'
+      ) {
+        const prevStriker = strikerIdx;
+        strikerIdx = nonStrikerIdx;
+        nonStrikerIdx = prevStriker;
+      }
+      if (nextBowlingCard.length > 0) {
+        nextBowlerIdx = (nextBowlerIdx + 1) % nextBowlingCard.length;
+      }
+    }
+
+    if (nextScorecard[strikerIdx] && nextScorecard[strikerIdx].status !== 'out') {
+      nextScorecard[strikerIdx] = { ...nextScorecard[strikerIdx], status: 'striker' };
+    }
+    if (nextScorecard[nonStrikerIdx] && nextScorecard[nonStrikerIdx].status !== 'out') {
+      nextScorecard[nonStrikerIdx] = { ...nextScorecard[nonStrikerIdx], status: 'non_striker' };
+    }
+  } else if (!isPractice && nextBallsBowled > 0 && nextBallsBowled % 6 === 0 && nextBowlingCard.length > 0) {
+    nextBowlerIdx = (nextBowlerIdx + 1) % nextBowlingCard.length;
+  }
+
+  const nextActiveBatter = Array.isArray(state.userXI) && state.userXI[strikerIdx]
+    ? state.userXI[strikerIdx]
+    : state.activeBatter;
+  const nextNonStriker = Array.isArray(state.userXI) && state.userXI[nonStrikerIdx]
+    ? state.userXI[nonStrikerIdx]
+    : state.nonStriker;
+  const nextActiveBowler = nextBowlingCard[nextBowlerIdx] || state.activeBowler || null;
+
   const prevDrama = ensureDramaState(state);
   const onFire = nextStreak >= 3;
   const wicketStreak = outcome.isWicket ? (prevDrama.wicketStreak || 0) + 1 : 0;
@@ -2967,6 +3384,17 @@ function finalizeBallOutcome(state, outcome, events) {
     runsNeeded: nextRunsNeeded,
     overHistory: nextOverHistory,
     currentOver: nextCurrentOver,
+    scorecard: nextScorecard,
+    strikerIndex: strikerIdx,
+    nonStrikerIndex: nonStrikerIdx,
+    nextBatterIndex: nextBatterIdx,
+    activeBatter: nextActiveBatter,
+    nonStriker: nextNonStriker,
+    partnership: nextPartnership,
+    fallOfWickets: nextFallOfWickets,
+    bowlingCard: nextBowlingCard,
+    activeBowlerIndex: nextBowlerIdx,
+    activeBowler: nextActiveBowler,
     streakBoundaries: nextStreak,
     bestBoundaryStreak: nextBestStreak,
     sixes: nextSixes,
@@ -3081,20 +3509,35 @@ function resolveGuidedPracticeBall(state, events, rng) {
 
 function checkPostBallMatchResolution(state, events) {
   if (state.targetRuns !== null && state.runs >= state.targetRuns) {
-    const isChampionshipWon = state.stageIndex >= WCL_LEAGUE_STAGES.length - 1;
+    const wicketsLeft = Math.max(1, state.maxWickets - state.wickets);
+    const resultSummary = `Won by ${wicketsLeft} ${wicketsLeft === 1 ? 'wicket' : 'wickets'}`;
+    const stageCount = state.mode === 'world_cup'
+      ? WCL_LEAGUE_STAGES.length
+      : state.mode === 'test_series'
+        ? WCL_TEST_STAGES.length
+        : 1;
+    const isChampionshipWon = state.stageIndex >= stageCount - 1;
+    const nextSeriesWins = state.mode === 'test_series'
+      ? (state.seriesWins || 0) + 1
+      : (state.seriesWins || 0);
     events.push({
       type: 'stage_won',
       stageIndex: state.stageIndex,
-      stageName: state.leagueStage?.name || 'Stage',
+      stageName: state.leagueStage?.name || 'Target Chase',
       runs: state.runs,
       targetRuns: state.targetRuns,
       isChampionshipWon,
+      matchOutcome: 'won',
+      resultSummary,
     });
     const prevDrama = state.drama || createInitialDramaState();
     return {
       ...state,
       phase: 'stage_won',
-      status: 'stage_won',
+      status: 'victory',
+      matchOutcome: 'won',
+      resultSummary,
+      seriesWins: nextSeriesWins,
       phaseTimerSec: 0,
       drama: {
         ...prevDrama,
@@ -3109,6 +3552,13 @@ function checkPostBallMatchResolution(state, events) {
   const ballsDone = state.maxBalls !== null && state.ballsBowled >= state.maxBalls;
   if (allOut || ballsDone) {
     const reason = allOut ? 'all_out' : 'overs_complete';
+    const runsShort = state.targetRuns !== null ? Math.max(1, state.targetRuns - state.runs) : 0;
+    const resultSummary = state.targetRuns !== null
+      ? `Lost by ${runsShort} ${runsShort === 1 ? 'run' : 'runs'}`
+      : 'Innings Complete';
+    const nextSeriesLosses = state.mode === 'test_series'
+      ? (state.seriesLosses || 0) + 1
+      : (state.seriesLosses || 0);
     events.push({
       type: 'innings_over',
       reason,
@@ -3117,11 +3567,16 @@ function checkPostBallMatchResolution(state, events) {
       ballsBowled: state.ballsBowled,
       score: state.score,
       targetRuns: state.targetRuns,
+      matchOutcome: 'lost',
+      resultSummary,
     });
     return {
       ...state,
       phase: 'innings_over',
       status: 'innings_over',
+      matchOutcome: 'lost',
+      resultSummary,
+      seriesLosses: nextSeriesLosses,
       inningsOverReason: reason,
       phaseTimerSec: 0,
     };
@@ -3832,6 +4287,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
     !state
     || state.phase === 'innings_over'
     || state.phase === 'stage_won'
+    || state.phase === 'victory'
     || state.guidedPractice?.completed
   ) {
     return { state, events: [] };
@@ -3845,7 +4301,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
   const events = [];
   const rngCtx = { seed: state.rngState >>> 0 };
   const prevBat = state.bat;
-  const timingScale = state.difficultyConfig?.timingScale || 1;
+  const timingScale = getEffectiveTimingScale(state);
 
   // Guided practice slow-mo cue window during flight when approaching sweet spot
   const guidedPractice = state.guidedPractice || null;
@@ -4236,7 +4692,22 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
           y: round3(contactY),
           z: round3(contactZ),
         };
-        const launch = computeShotLaunch(nextDelivery, cur.bat, cur.fielders, rngCtx, rng, reach, timingScale);
+        const batterMods = cur.guidedPractice?.active
+          ? { timingMult: 1, powerMult: 1, edgeRiskDelta: 0 }
+          : computeBatterPhysicsModifiers(
+            cur.activeBatter,
+            Boolean(BOWLER_STYLES[nextDelivery.bowlerStyle]?.isSpin)
+          );
+        const launch = computeShotLaunch(
+          nextDelivery,
+          cur.bat,
+          cur.fielders,
+          rngCtx,
+          rng,
+          reach,
+          timingScale,
+          batterMods
+        );
         ball = {
           ...ball,
           x: contactX,

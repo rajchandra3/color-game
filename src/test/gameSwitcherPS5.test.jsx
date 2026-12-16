@@ -280,7 +280,8 @@ describe('GameSwitcherPS5', () => {
     expect(screen.getByTestId('ps5-spotlight-title')).toHaveTextContent('Snake Zen');
     // Only the desktop right-rail QuickSwitchGamesCard remains (no duplicate mobile card)
     expect(screen.getAllByTestId('quick-switch-games-card')).toHaveLength(1);
-    expect(screen.getByText('v5.21.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.22.0')).toBeInTheDocument();
+    expect(screen.getByTestId('floating-presence-anchor')).toBeInTheDocument();
 
     // Color Tile classic route shows PS5 switcher, Vault, and mobile drawer without obsolete Focus Mode button
     rerender(
@@ -321,5 +322,27 @@ describe('GameSwitcherPS5', () => {
       await Promise.resolve();
     });
     expect(screen.queryByTestId('ps5-game-switcher')).not.toBeInTheDocument();
+
+    rerender(
+      <AppShell routeKey="leaderboard" contentGroup="gaming_hub_leaderboard" showVaultRail={false}>
+        <div data-testid="stage-child">Leaderboard</div>
+      </AppShell>
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.queryByTestId('ps5-game-switcher')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('floating-presence-anchor')).not.toBeInTheDocument();
+
+    rerender(
+      <AppShell routeKey="profile" contentGroup="gaming_hub_profile" showVaultRail={false}>
+        <div data-testid="stage-child">Profile</div>
+      </AppShell>
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.queryByTestId('ps5-game-switcher')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('floating-presence-anchor')).not.toBeInTheDocument();
   });
 });

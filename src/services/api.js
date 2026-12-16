@@ -176,14 +176,38 @@ export function getMyStats(opts = {}) {
   return apiRequest('/color-tile/stats/me', opts);
 }
 
+export function getGlobalLeaderboard(opts = {}) {
+  return apiRequest('/color-tile/leaderboards/global', opts);
+}
+
+export function getMyProfile(opts = {}) {
+  return apiRequest('/color-tile/profiles/me', opts);
+}
+
+export function syncMyProfile(payload = {}, opts = {}) {
+  return apiRequest('/color-tile/profiles/me/sync', {
+    method: 'POST',
+    body: payload,
+    ...opts,
+  });
+}
+
+export function getPublicProfile(userId, opts = {}) {
+  return apiRequest(`/color-tile/profiles/${encodeURIComponent(userId)}`, opts);
+}
+
 export function getGameLeaderboard(gameId, opts = {}) {
   return apiRequest(`/color-tile/leaderboards/${encodeURIComponent(gameId)}`, opts);
 }
 
-export function submitGameScore(gameId, { score, label = null }, opts = {}) {
+export function submitGameScore(gameId, { score, label = null, won, xpEarned } = {}, opts = {}) {
+  const body = { score };
+  if (label) body.label = label;
+  if (typeof won === 'boolean') body.won = won;
+  if (typeof xpEarned === 'number' && Number.isFinite(xpEarned)) body.xpEarned = xpEarned;
   return apiRequest(`/color-tile/leaderboards/${encodeURIComponent(gameId)}/score`, {
     method: 'POST',
-    body: { score, ...(label ? { label } : {}) },
+    body,
     ...opts,
   });
 }

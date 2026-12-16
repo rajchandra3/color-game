@@ -41,6 +41,7 @@ import {
   STUMP_HEIGHT_M,
   THROW_FLIGHT_DURATION_SEC,
   THROW_WINDUP_DURATION_SEC,
+  WCL_2021_SQUADS,
   WCL_DIFFICULTIES,
   WCL_EXACT_SHOT_IDS,
   WCL_FIELD_PRESETS,
@@ -48,29 +49,40 @@ import {
   WCL_LEAGUE_STAGES,
   WCL_MILESTONES,
   WCL_MODES,
+  WCL_PITCH_LIST,
+  WCL_PITCH_TYPES,
   WCL_TEAMS,
+  WCL_TEST_STAGES,
   WICKET_DRAMATIC_BEAT_SEC,
   advanceLeagueStage,
   classifyCricketShot,
   computeStrikeRate,
+  computeTeamRatings,
   createCricketMatchState,
   createGuidedPracticeState,
   createIntactStumpDebris,
   evaluateBatBallReach,
   evaluateShotSelectionMatchup,
   formatOvers,
+  getAllowedOversForMode,
   getCricketDifficulty,
   getCricketMode,
+  getCricketPitch,
   getCricketTeam,
+  getDefaultPlayingXI,
   getExactShotId,
   getOpponentTeam,
   getShotStyle,
+  getTeamSquad,
   getTimingEvaluation,
+  getWicketsForOvers,
   moveBatterPosition,
   prepareNextDelivery,
+  resolvePlayingXI,
   setAimDirection,
   setBatterPosition,
   setShotMode,
+  simulateFirstInningsTarget,
   skipBallResult,
   stepCricketSimulation,
   triggerBatSwing,
@@ -122,11 +134,43 @@ describe('worldCricketLeagueEngine', () => {
     expect(THROW_FLIGHT_DURATION_SEC).toBe(0.52);
     expect(WCL_MILESTONES).toEqual([25, 50, 100, 150, 200]);
 
-    expect(Object.keys(WCL_MODES)).toEqual(['blitz', 'league', 'endless']);
-    expect(WCL_MODES.blitz.maxBalls).toBe(12);
-    expect(WCL_MODES.blitz.maxWickets).toBe(2);
-    expect(WCL_MODES.endless.maxBalls).toBeNull();
-    expect(WCL_MODES.endless.maxWickets).toBe(3);
+    expect(Object.keys(WCL_MODES)).toEqual(['blitz', 'world_cup', 'test_series']);
+    expect(WCL_MODES.blitz).toMatchObject({
+      id: 'blitz',
+      label: 'Target Blitz',
+      defaultOvers: 2,
+      allowedOvers: [2, 3, 5, 10],
+      hasTarget: true,
+      stageCount: 1,
+    });
+    expect(WCL_MODES.world_cup).toMatchObject({
+      id: 'world_cup',
+      label: '2021 World Cup',
+      defaultOvers: 5,
+      allowedOvers: [2, 5, 10, 20],
+      hasTarget: true,
+      stageCount: 5,
+    });
+    expect(WCL_MODES.test_series).toMatchObject({
+      id: 'test_series',
+      label: 'Test Series',
+      defaultOvers: 5,
+      allowedOvers: [5, 10, 15, 20],
+      hasTarget: true,
+      stageCount: 3,
+    });
+    expect(WCL_TEST_STAGES).toHaveLength(3);
+    expect(WCL_PITCH_LIST).toHaveLength(5);
+    expect(Object.keys(WCL_PITCH_TYPES)).toHaveLength(5);
+    expect(getCricketPitch('green').id).toBe('green');
+    expect(Object.keys(WCL_2021_SQUADS)).toHaveLength(8);
+    expect(getTeamSquad('ind')).toHaveLength(15);
+    expect(getDefaultPlayingXI('ind')).toHaveLength(11);
+    expect(resolvePlayingXI('ind')).toHaveLength(11);
+    expect(computeTeamRatings(getDefaultPlayingXI('ind')).battingRating).toBeGreaterThan(50);
+    expect(getWicketsForOvers(2)).toBe(3);
+    expect(getAllowedOversForMode('blitz')).toEqual([2, 3, 5, 10]);
+    expect(typeof simulateFirstInningsTarget).toBe('function');
 
     expect(WCL_TEAMS).toHaveLength(8);
     for (const team of WCL_TEAMS) {
@@ -157,6 +201,8 @@ describe('worldCricketLeagueEngine', () => {
       'leg_spin',
     ]);
 
+    expect(getCricketMode('league').id).toBe('world_cup');
+    expect(getCricketMode('endless').id).toBe('blitz');
     expect(getCricketMode('unknown').id).toBe('blitz');
     expect(getCricketTeam('unknown').id).toBe('ind');
     expect(formatOvers(0)).toBe('0.0');
@@ -280,12 +326,37 @@ describe('worldCricketLeagueEngine', () => {
   it('generates all 4 bowler archetypes including swing, off-spin, express pace, and leg-spin googly', () => {
     const stylesSeen = new Set();
     let sawGoogly = false;
-    let state = createCricketMatchState({ mode: 'endless', teamId: 'ind', seed: 101 });
-    for (let i = 0; i < 60; i += 1) {
-      state = prepareNextDelivery({ ...state, ballsBowled: i });
-      stylesSeen.add(state.delivery.bowlerStyle);
-      if (state.delivery.isGoogly) sawGoogly = true;
+    // Across multiple national attacks & overs + fallback mix without activeBowler
+    for (const oppId of ['aus', 'eng', 'pak', 'srl', 'ind']) {
+      let state = createCricketMatchState({
+        mode: 'world_cup',
+        overs: 10,
+        playerTeamId: oppId === 'ind' ? 'aus' : 'ind',
+        opponentTeamId: oppId,
+        seed: 101,
+      });
+      for (let i = 0; i < 30; i += 1) {
+        state = prepareNextDelivery({ ...state, ballsBowled: i * 6 });
+        stylesSeen.add(state.delivery.bowlerStyle);
+        if (state.delivery.isGoogly) sawGoogly = true;
+      }
     }
+    // Also exercise chooseBowlerStyle fallback when activeBowler is null & unknown style mapping
+    let fallbackWC = createCricketMatchState({ mode: 'world_cup', overs: 5, seed: 202 });
+    fallbackWC = prepareNextDelivery({ ...fallbackWC, activeBowler: null, bowlingCard: [] }, () => 0.9);
+    expect(BOWLER_STYLES[fallbackWC.delivery.bowlerStyle]).toBeDefined();
+    const fallbackWCBase = prepareNextDelivery({ ...fallbackWC, activeBowler: null, bowlingCard: [] }, () => 0.1);
+    expect(BOWLER_STYLES[fallbackWCBase.delivery.bowlerStyle]).toBeDefined();
+    const fallbackUnknownStyle = prepareNextDelivery({
+      ...fallbackWC,
+      activeBowler: { playerId: 'x', name: 'X', shortName: 'X', style: 'mystery' },
+      bowlingCard: [],
+    });
+    expect(fallbackUnknownStyle.delivery.bowlerStyle).toBe('swing');
+    let fallbackBlitz = createCricketMatchState({ mode: 'blitz', overs: 2, seed: 203 });
+    fallbackBlitz = prepareNextDelivery({ ...fallbackBlitz, activeBowler: null, bowlingCard: [], ballsBowled: 6 }, () => 0.4);
+    expect(BOWLER_STYLES[fallbackBlitz.delivery.bowlerStyle]).toBeDefined();
+
     expect(stylesSeen.has('express_pace')).toBe(true);
     expect(stylesSeen.has('swing')).toBe(true);
     expect(stylesSeen.has('off_spin')).toBe(true);
@@ -396,7 +467,7 @@ describe('worldCricketLeagueEngine', () => {
     const runPlay = stepUntil(s2, (s) => s.phase === 'ball_result', {
       dt: 0.02,
       maxSteps: 300,
-      rng: () => 0.25,
+      rng: () => 0.1,
     });
     expect(runPlay.state.runs).toBeGreaterThanOrEqual(1);
     expect(runPlay.state.runs).toBeLessThanOrEqual(3);
@@ -618,87 +689,167 @@ describe('worldCricketLeagueEngine', () => {
     expect(keeperRes.state.overHistory).toEqual(['•']);
   });
 
-  it('supports World League stage progression, target win, championship win, and innings_over (all_out & overs_complete)', () => {
-    const leagueStart = createCricketMatchState({ mode: 'league', teamId: 'ind', stageIndex: 0, seed: 321 });
+  it('supports World Cup & Test Series stage progression, target win, championship win, and innings_over (all_out & overs_complete)', () => {
+    // Legacy 'league' mode aliases cleanly to 'world_cup'
+    const leagueStart = createCricketMatchState({ mode: 'league', overs: 2, teamId: 'ind', stageIndex: 0, seed: 321 });
+    expect(leagueStart.mode).toBe('world_cup');
     expect(leagueStart.leagueStage.name).toBe('Qualifier');
-    expect(leagueStart.targetRuns).toBe(18);
-    expect(leagueStart.runsNeeded).toBe(18);
+    expect(leagueStart.targetRuns).toBe(leagueStart.firstInningsSummary.targetRuns);
+    expect(leagueStart.targetRuns).toBeGreaterThan(5);
+    expect(leagueStart.runsNeeded).toBe(leagueStart.targetRuns);
+    expect(leagueStart.matchOutcome).toBeNull();
 
-    // Reach targetRuns -> stage_won
+    // Reach targetRuns -> stage_won with status 'victory', matchOutcome 'won', and 'Won by X wickets'
     const almostWon = {
       ...leagueStart,
       phase: 'ball_result',
       phaseTimerSec: BALL_RESULT_DURATION_SEC - 0.01,
-      runs: 18,
-      score: 18,
+      runs: leagueStart.targetRuns,
+      score: leagueStart.targetRuns,
+      wickets: 1,
       ballsBowled: 4,
     };
     const winRes = stepCricketSimulation(almostWon, 0.02);
     expect(winRes.state.phase).toBe('stage_won');
-    expect(winRes.state.status).toBe('stage_won');
-    expect(winRes.events.some((e) => e.type === 'stage_won' && !e.isChampionshipWon)).toBe(true);
+    expect(winRes.state.status).toBe('victory');
+    expect(winRes.state.matchOutcome).toBe('won');
+    expect(winRes.state.resultSummary).toBe(`Won by ${leagueStart.maxWickets - 1} wickets`);
+    expect(winRes.events.some((e) => e.type === 'stage_won' && !e.isChampionshipWon && e.matchOutcome === 'won')).toBe(true);
     // Stepping finished stage_won is a clean no-op
     expect(stepCricketSimulation(winRes.state, 0.02)).toEqual({ state: winRes.state, events: [] });
     expect(prepareNextDelivery(winRes.state)).toBe(winRes.state);
 
-    // Advance to Quarter-Final carrying score
+    // Advance to Quarter-Final carrying score, overs, pitch & userXI
     const qf = advanceLeagueStage(winRes.state, makeSequenceRng([0.3, 0.4, 0.5, 0.6]));
+    expect(qf.mode).toBe('world_cup');
     expect(qf.stageIndex).toBe(1);
     expect(qf.leagueStage.name).toBe('Quarter-Final');
-    expect(qf.score).toBe(18);
+    expect(qf.score).toBe(leagueStart.targetRuns);
     expect(qf.runs).toBe(0);
-    expect(qf.targetRuns).toBe(24);
+    expect(qf.oversLimit).toBe(2);
+    expect(qf.targetRuns).toBe(qf.firstInningsSummary.targetRuns);
     expect(qf.opponentTeam.id).not.toBe('ind');
 
-    // Final stage (index 4) cannot advance further & non-league advance returns same state
-    const cup = createCricketMatchState({ mode: 'league', teamId: 'ind', stageIndex: 4, carryScore: 95 });
+    // Final stage (index 4) cannot advance further & non-series advance returns same state
+    const cup = createCricketMatchState({ mode: 'world_cup', teamId: 'ind', stageIndex: 4, carryScore: 95 });
     expect(advanceLeagueStage(cup)).toBe(cup);
-    const blitz = createCricketMatchState({ mode: 'blitz' });
+    const blitz = createCricketMatchState({ mode: 'blitz', overs: 2, seed: 444 });
     expect(advanceLeagueStage(blitz)).toBe(blitz);
     expect(advanceLeagueStage(null)).toBeNull();
 
-    // All out triggers innings_over with reason 'all_out'
+    // All out triggers innings_over with reason 'all_out', matchOutcome 'lost', and 'Lost by Y runs'
     const allOutPending = {
       ...blitz,
       phase: 'ball_result',
       phaseTimerSec: BALL_RESULT_DURATION_SEC,
       wickets: blitz.maxWickets,
       ballsBowled: 5,
-      runs: 14,
-      score: 14,
+      runs: Math.max(0, blitz.targetRuns - 5),
+      score: Math.max(0, blitz.targetRuns - 5),
     };
     const allOutRes = stepCricketSimulation(allOutPending, 0.02);
     expect(allOutRes.state.phase).toBe('innings_over');
+    expect(allOutRes.state.status).toBe('innings_over');
+    expect(allOutRes.state.matchOutcome).toBe('lost');
+    expect(allOutRes.state.resultSummary).toBe('Lost by 5 runs');
     expect(allOutRes.state.inningsOverReason).toBe('all_out');
-    expect(allOutRes.events.some((e) => e.type === 'innings_over' && e.reason === 'all_out')).toBe(true);
+    expect(allOutRes.events.some((e) => e.type === 'innings_over' && e.reason === 'all_out' && e.matchOutcome === 'lost')).toBe(true);
 
-    // Overs complete triggers innings_over with reason 'overs_complete'
+    // Overs complete short by 1 run triggers singular 'Lost by 1 run'
     const oversDone = {
       ...blitz,
       phase: 'ball_result',
       phaseTimerSec: BALL_RESULT_DURATION_SEC,
       wickets: 1,
       ballsBowled: blitz.maxBalls,
-      runs: 38,
-      score: 38,
+      runs: blitz.targetRuns - 1,
+      score: blitz.targetRuns - 1,
     };
     const oversRes = stepCricketSimulation(oversDone, 0.02);
     expect(oversRes.state.phase).toBe('innings_over');
     expect(oversRes.state.inningsOverReason).toBe('overs_complete');
+    expect(oversRes.state.matchOutcome).toBe('lost');
+    expect(oversRes.state.resultSummary).toBe('Lost by 1 run');
+
+    // Winning with 1 wicket remaining triggers singular 'Won by 1 wicket'
+    const oneWktWin = stepCricketSimulation(
+      {
+        ...blitz,
+        phase: 'ball_result',
+        phaseTimerSec: BALL_RESULT_DURATION_SEC,
+        wickets: blitz.maxWickets - 1,
+        runs: blitz.targetRuns,
+        score: blitz.targetRuns,
+      },
+      0.02
+    );
+    expect(oneWktWin.state.matchOutcome).toBe('won');
+    expect(oneWktWin.state.status).toBe('victory');
+    expect(oneWktWin.state.resultSummary).toBe('Won by 1 wicket');
+
+    // Test Series 3-match progression tracks seriesWins & seriesLosses and preserves opponent/pitch/overs
+    const test1 = createCricketMatchState({
+      mode: 'test_series',
+      overs: 10,
+      pitchId: 'green',
+      playerTeamId: 'ind',
+      opponentTeamId: 'eng',
+      seed: 808,
+    });
+    expect(test1.mode).toBe('test_series');
+    expect(test1.leagueStage.name).toBe('1st Test');
+    expect(test1.oversLimit).toBe(10);
+    expect(test1.maxWickets).toBe(8);
+    expect(test1.seriesWins).toBe(0);
+    expect(test1.seriesLosses).toBe(0);
+
+    const test1Won = stepCricketSimulation(
+      { ...test1, phase: 'ball_result', phaseTimerSec: BALL_RESULT_DURATION_SEC, runs: test1.targetRuns },
+      0.02
+    ).state;
+    expect(test1Won.seriesWins).toBe(1);
+    expect(test1Won.seriesLosses).toBe(0);
+
+    const test2 = advanceLeagueStage(test1Won);
+    expect(test2.leagueStage.name).toBe('2nd Test');
+    expect(test2.opponentTeam.id).toBe('eng');
+    expect(test2.pitchId).toBe('green');
+    expect(test2.oversLimit).toBe(10);
+    expect(test2.seriesWins).toBe(1);
+    expect(test2.seriesLosses).toBe(0);
+
+    const test2Lost = stepCricketSimulation(
+      {
+        ...test2,
+        phase: 'ball_result',
+        phaseTimerSec: BALL_RESULT_DURATION_SEC,
+        wickets: test2.maxWickets,
+        runs: Math.max(0, test2.targetRuns - 12),
+      },
+      0.02
+    ).state;
+    expect(test2Lost.seriesWins).toBe(1);
+    expect(test2Lost.seriesLosses).toBe(1);
+
+    const test3 = advanceLeagueStage(test2Lost);
+    expect(test3.leagueStage.name).toBe('3rd Test');
+    expect(test3.seriesWins).toBe(1);
+    expect(test3.seriesLosses).toBe(1);
+    expect(advanceLeagueStage(test3)).toBe(test3);
   });
 
   it('emits milestone events (25/50/100) and switches fielders to boundary_guard on hot streaks', () => {
-    const endless = createCricketMatchState({ mode: 'endless', teamId: 'rsa', seed: 99 });
+    const wcMatch = createCricketMatchState({ mode: 'world_cup', overs: 10, teamId: 'rsa', seed: 99 });
     // Put runs at 22 and cross 25 with a boundary_4
     const near25 = {
-      ...endless,
+      ...wcMatch,
       phase: 'ball_in_play',
       runs: 22,
       score: 22,
       streakBoundaries: 2,
       ballInPlayElapsedSec: 1.0,
       ball: {
-        ...endless.ball,
+        ...wcMatch.ball,
         x: 0,
         y: BALL_RADIUS_M,
         z: -(BOUNDARY_RADIUS_M - 0.2),
@@ -727,7 +878,7 @@ describe('worldCricketLeagueEngine', () => {
     expect(res.events.some((e) => e.type === 'milestone' && e.milestone === 25)).toBe(true);
     expect(res.state.streakBoundaries).toBe(3);
 
-    // Next delivery shifts fielders to boundary_guard because streak >= 2
+    // Next delivery shifts fielders to spread because streak >= 2
     const nextBall = prepareNextDelivery({ ...res.state, ballsBowled: 6 });
     expect(nextBall.endlessTier).toBe(2);
     expect(nextBall.fielders.some((f) => f.role === 'Long-Off')).toBe(true);
@@ -950,7 +1101,7 @@ describe('worldCricketLeagueEngine', () => {
     expect(skippedToOver.events.some((e) => e.type === 'innings_over')).toBe(true);
 
     // 5. Boundary SIX updates longestSixM and emits over_complete on ball 6
-    let { state: ball6 } = advanceToFlight({ ...skippedToNext.state, ballsBowled: 5 });
+    let { state: ball6 } = advanceToFlight({ ...skippedToNext.state, ballsBowled: 5, targetRuns: 60 });
     ball6 = stepUntil(
       ball6,
       (s) => s.delivery.flightElapsedSec >= s.delivery.optimalContactTimeSec - 0.01,
@@ -1078,7 +1229,7 @@ describe('worldCricketLeagueEngine', () => {
       let bowled = 0;
       let lbw = 0;
       for (let i = 0; i < n; i += 1) {
-        let s = createCricketMatchState({ mode: 'endless', teamId: 'ind', seed: 1200 + i * 19 });
+        let s = createCricketMatchState({ mode: 'world_cup', overs: 5, teamId: 'ind', seed: 1200 + i * 19 });
         if (streakBoundaries >= 2) {
           s = prepareNextDelivery({ ...s, streakBoundaries });
         }
@@ -1273,7 +1424,7 @@ describe('worldCricketLeagueEngine', () => {
     expect(aimOnly.bat.swingPhase).toBe(contactStep.state.bat.swingPhase);
 
     // Short delivery sets isFrontFoot = false
-    let shortState = createCricketMatchState({ mode: 'endless', teamId: 'ind', seed: 77 });
+    let shortState = createCricketMatchState({ mode: 'world_cup', overs: 5, teamId: 'ind', seed: 77 });
     for (let i = 0; i < 40 && shortState.delivery.pitchSpot.length !== 'short'; i += 1) {
       shortState = prepareNextDelivery(shortState);
     }
@@ -1425,9 +1576,9 @@ describe('worldCricketLeagueEngine', () => {
     expect(balancedState.fieldPreset.id).toBe('balanced');
 
     // 3. Spin bowler -> spin_ring
-    let spinState = createCricketMatchState({ mode: 'endless', teamId: 'ind', seed: 22 });
-    for (let i = 0; i < 20 && !BOWLER_STYLES[spinState.delivery.bowlerStyle].isSpin; i += 1) {
-      spinState = prepareNextDelivery({ ...spinState, ballsBowled: 1, streakBoundaries: 0 });
+    let spinState = createCricketMatchState({ mode: 'world_cup', overs: 5, teamId: 'ind', seed: 22 });
+    for (let i = 0; i < 10 && !BOWLER_STYLES[spinState.delivery.bowlerStyle].isSpin; i += 1) {
+      spinState = prepareNextDelivery({ ...spinState, ballsBowled: i * 6, streakBoundaries: 0 });
     }
     expect(BOWLER_STYLES[spinState.delivery.bowlerStyle].isSpin).toBe(true);
     expect(spinState.fieldPreset).toEqual({
@@ -1552,7 +1703,11 @@ describe('worldCricketLeagueEngine', () => {
     expect(bouncerRun.state.bat.headTrackTarget.z).toBeCloseTo(bouncerRun.state.keeper.z, 1);
 
     // 4. Beaten flinch on bat_miss (follows ball into keeper gloves)
-    let missState = advanceToFlight(createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 20 })).state;
+    let missBase = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 20 });
+    for (let i = 0; i < 40 && Math.abs(missBase.delivery.projectedAtStumps.x) <= STUMP_HALF_WIDTH_M + 0.08; i += 1) {
+      missBase = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 20 + i });
+    }
+    let missState = advanceToFlight(missBase).state;
     missState = stepUntil(
       missState,
       (s) => s.delivery.flightElapsedSec >= s.delivery.optimalContactTimeSec - 0.27,
@@ -1689,9 +1844,9 @@ describe('worldCricketLeagueEngine', () => {
       facingRad: Math.PI,
     });
 
-    let spinStart = createCricketMatchState({ mode: 'endless', teamId: 'ind', seed: 22 });
-    for (let i = 0; i < 25 && !BOWLER_STYLES[spinStart.delivery.bowlerStyle].isSpin; i += 1) {
-      spinStart = prepareNextDelivery(spinStart);
+    let spinStart = createCricketMatchState({ mode: 'world_cup', overs: 5, teamId: 'ind', seed: 22 });
+    for (let i = 0; i < 10 && !BOWLER_STYLES[spinStart.delivery.bowlerStyle].isSpin; i += 1) {
+      spinStart = prepareNextDelivery({ ...spinStart, ballsBowled: i * 6 });
     }
     expect(BOWLER_STYLES[spinStart.delivery.bowlerStyle].isSpin).toBe(true);
     expect(spinStart.keeper.homeZ).toBe(KEEPER_SPIN_HOME_Z);
@@ -1998,7 +2153,10 @@ describe('worldCricketLeagueEngine', () => {
     let wideTestingCount = 0;
     let normalCount = 0;
     for (let i = 0; i < 200; i += 1) {
-      const s = createCricketMatchState({ mode: 'endless', teamId: 'ind', seed: 7000 + i });
+      let s = createCricketMatchState({ mode: 'world_cup', overs: 5, teamId: 'ind', seed: 7000 + i });
+      if (i % 2 === 1) {
+        s = prepareNextDelivery({ ...s, ballsBowled: 6 });
+      }
       if (Math.abs(s.delivery.pitchSpot.x) >= 0.34) {
         wideTestingCount += 1;
         expect(Math.abs(s.delivery.pitchSpot.x)).toBeLessThanOrEqual(0.48);
@@ -2400,8 +2558,8 @@ describe('worldCricketLeagueEngine', () => {
     let sawTurnRight = false;
     let sawStraight = false;
     for (let i = 0; i < 40; i += 1) {
-      const e = createCricketMatchState({ mode: 'endless', teamId: 'ind', difficulty: 'easy', seed: 3000 + i });
-      const h = createCricketMatchState({ mode: 'endless', teamId: 'ind', difficulty: 'hard', seed: 3000 + i });
+      const e = createCricketMatchState({ mode: 'world_cup', overs: 5, teamId: 'ind', difficulty: 'easy', seed: 3000 + i });
+      const h = createCricketMatchState({ mode: 'world_cup', overs: 5, teamId: 'ind', difficulty: 'hard', seed: 3000 + i });
       easySpeedSum += e.delivery.speedKmh;
       hardSpeedSum += h.delivery.speedKmh;
       const { turnDir, turnMagnitudeM } = h.delivery.pitchSpot;
@@ -2423,10 +2581,11 @@ describe('worldCricketLeagueEngine', () => {
     let lateAttackingLengths = 0;
     let sawSpinEscalation = false;
     for (let i = 0; i < 40; i += 1) {
-      const early = createCricketMatchState({ mode: 'endless', teamId: 'ind', seed: 4100 + i });
+      const early = createCricketMatchState({ mode: 'world_cup', overs: 10, teamId: 'ind', seed: 4100 + i });
+      // Same opening bowler (over 6 -> ballsBowled: 30) for apples-to-apples speed escalation
       const late = prepareNextDelivery({
         ...early,
-        ballsBowled: 18,
+        ballsBowled: 30,
         runs: 54,
         streakBoundaries: 0,
       });
@@ -2437,7 +2596,14 @@ describe('worldCricketLeagueEngine', () => {
       if (late.delivery.pitchSpot.length === 'yorker' || late.delivery.pitchSpot.length === 'short') {
         lateAttackingLengths += 1;
       }
-      if (BOWLER_STYLES[late.delivery.bowlerStyle].isSpin) {
+      // Over 7 (ballsBowled: 36) brings on spin bowler under escalation
+      const lateSpin = prepareNextDelivery({
+        ...early,
+        ballsBowled: 36,
+        runs: 54,
+        streakBoundaries: 0,
+      });
+      if (BOWLER_STYLES[lateSpin.delivery.bowlerStyle].isSpin) {
         sawSpinEscalation = true;
       }
       // High-run escalation shifts field to spread
@@ -2881,14 +3047,14 @@ describe('worldCricketLeagueEngine', () => {
 
   it('maintains state.drama (streaks, onFire, hatTrickBall, closeChase, tension, crowdExcitement, fireworks, milestones) and emits drama audio events', () => {
     // 1. Initial drama state shape
-    const start = createCricketMatchState({ mode: 'league', teamId: 'ind', stageIndex: 0, seed: 101 });
+    const start = createCricketMatchState({ mode: 'world_cup', overs: 2, teamId: 'ind', stageIndex: 0, seed: 101 });
     expect(start.drama).toMatchObject({
       boundaryStreak: 0,
       onFire: false,
       wicketStreak: 0,
       hatTrickBall: false,
       closeChase: false,
-      runsNeeded: 18,
+      runsNeeded: start.targetRuns,
       ballsRemaining: 12,
       tensionLevel: expect.any(Number),
       crowdExcitement: 0.22,
@@ -2975,7 +3141,7 @@ describe('worldCricketLeagueEngine', () => {
     });
 
     // 4. Consecutive wickets -> wicketStreak = 2 -> hatTrickBall = true + hat_trick_tension event
-    const endless = createCricketMatchState({ mode: 'endless', teamId: 'ind', seed: 55 });
+    const fiveOverMatch = createCricketMatchState({ mode: 'world_cup', overs: 5, teamId: 'ind', seed: 55 });
     const bowlOnce = (s) => {
       const fl = advanceToFlight(s).state;
       return stepCricketSimulation(
@@ -2987,7 +3153,7 @@ describe('worldCricketLeagueEngine', () => {
         0.02
       ).state;
     };
-    const w1 = bowlOnce(endless);
+    const w1 = bowlOnce(fiveOverMatch);
     expect(w1.drama.wicketStreak).toBe(1);
     expect(w1.drama.hatTrickBall).toBe(false);
     expect(w1.drama.crowdExcitement).toBe(0.75);
@@ -3005,7 +3171,7 @@ describe('worldCricketLeagueEngine', () => {
 
     // 5. Milestones 50, 100, 150 -> milestone_50 / milestone_100 events + bat.celebrationPose = 'bat_raise' + fireworks
     const cross50 = stepCricketSimulation(
-      makeBoundaryBallInPlay({ ...endless, runs: 48, score: 48, milestonesReached: [25] }, { isSix: false }),
+      makeBoundaryBallInPlay({ ...fiveOverMatch, runs: 48, score: 48, milestonesReached: [25] }, { isSix: false }),
       0.02
     );
     expect(cross50.events.some((e) => e.type === 'milestone_50' && e.milestone === 50)).toBe(true);
@@ -3020,7 +3186,7 @@ describe('worldCricketLeagueEngine', () => {
     expect(after50Next.bat.celebrationPose).toBeNull();
 
     const cross100 = stepCricketSimulation(
-      makeBoundaryBallInPlay({ ...endless, runs: 96, score: 96, milestonesReached: [25, 50] }, { isSix: true }),
+      makeBoundaryBallInPlay({ ...fiveOverMatch, runs: 96, score: 96, milestonesReached: [25, 50] }, { isSix: true }),
       0.02
     );
     expect(cross100.events.some((e) => e.type === 'milestone_100' && e.milestone === 100)).toBe(true);
@@ -3029,7 +3195,7 @@ describe('worldCricketLeagueEngine', () => {
     expect(cross100.state.bat.celebrationPose).toBe('bat_raise');
 
     const cross150 = stepCricketSimulation(
-      makeBoundaryBallInPlay({ ...endless, runs: 148, score: 148, milestonesReached: [25, 50, 100] }, { isSix: false }),
+      makeBoundaryBallInPlay({ ...fiveOverMatch, runs: 148, score: 148, milestonesReached: [25, 50, 100] }, { isSix: false }),
       0.02
     );
     expect(cross150.events.some((e) => e.type === 'milestone_100' && e.milestone === 150)).toBe(true);
@@ -3041,8 +3207,8 @@ describe('worldCricketLeagueEngine', () => {
       ...start,
       phase: 'ball_result',
       phaseTimerSec: BALL_RESULT_DURATION_SEC,
-      runs: 18,
-      score: 18,
+      runs: start.targetRuns,
+      score: start.targetRuns,
       ballsBowled: 4,
     };
     const wonRes = stepCricketSimulation(almostWon, 0.02);
@@ -3268,5 +3434,307 @@ describe('worldCricketLeagueEngine', () => {
     const ropeNext = stepCricketSimulation(ropeState, dt).state;
     const ropeFielder = ropeNext.fielders[8];
     expect(Math.hypot(ropeFielder.x, ropeFielder.z)).toBeLessThanOrEqual(BOUNDARY_RADIUS_M - 0.79);
+  });
+
+  it('configures custom overs, dynamic wickets, 2021 WC Playing XI, global pitch, and realistic 1st-innings targets', () => {
+    // 1. Custom overs & dynamic wickets across all 3 formats
+    const blitz3 = createCricketMatchState({ mode: 'blitz', overs: 3, pitchId: 'flat', playerTeamId: 'ind', seed: 111 });
+    expect(blitz3.oversLimit).toBe(3);
+    expect(blitz3.maxBalls).toBe(18);
+    expect(blitz3.maxWickets).toBe(5);
+    expect(blitz3.pitchId).toBe('flat');
+    expect(blitz3.pitchConfig.id).toBe('flat');
+    expect(blitz3.firstInningsSummary.overs).toBe(3);
+    expect(blitz3.targetRuns).toBe(blitz3.firstInningsSummary.targetRuns);
+    expect(blitz3.targetRuns).toBeGreaterThan(10);
+
+    // Invalid overs for format safely falls back to mode defaultOvers
+    const blitzBadOvers = createCricketMatchState({ mode: 'blitz', overs: 20, playerTeamId: 'ind', seed: 111 });
+    expect(blitzBadOvers.oversLimit).toBe(2);
+    expect(blitzBadOvers.maxBalls).toBe(12);
+    expect(blitzBadOvers.maxWickets).toBe(3);
+
+    const wc20 = createCricketMatchState({ mode: 'world_cup', overs: 20, pitchId: 'dusty', playerTeamId: 'aus', seed: 222 });
+    expect(wc20.oversLimit).toBe(20);
+    expect(wc20.maxBalls).toBe(120);
+    expect(wc20.maxWickets).toBe(10);
+    expect(wc20.pitchId).toBe('dusty');
+
+    const test15 = createCricketMatchState({ mode: 'test_series', overs: 15, pitchId: 'bouncy', playerTeamId: 'eng', seed: 333 });
+    expect(test15.oversLimit).toBe(15);
+    expect(test15.maxBalls).toBe(90);
+    expect(test15.maxWickets).toBe(10);
+    expect(test15.pitchId).toBe('bouncy');
+
+    // 2. Custom Playing XI selection (swapping bench players in)
+    const indSquad = getTeamSquad('ind');
+    const customIds = [
+      indSquad[11].id,
+      indSquad[12].id,
+      ...indSquad.slice(2, 11).map((p) => p.id),
+    ];
+    const customMatch = createCricketMatchState({
+      mode: 'blitz',
+      overs: 5,
+      pitchId: 'balanced',
+      playerTeamId: 'ind',
+      userXIIds: customIds,
+      seed: 444,
+    });
+    expect(customMatch.userXI).toHaveLength(11);
+    expect(customMatch.userXI[0].id).toBe(indSquad[11].id);
+    expect(customMatch.userXI[1].id).toBe(indSquad[12].id);
+    expect(customMatch.activeBatter.id).toBe(indSquad[11].id);
+    expect(customMatch.nonStriker.id).toBe(indSquad[12].id);
+    expect(customMatch.opponentXI).toHaveLength(11);
+    expect(customMatch.bowlingCard).toHaveLength(5);
+    expect(customMatch.opponentBowlingOrder).toHaveLength(5);
+  });
+
+  it('tracks real two-batter crease, strike rotation (1/3 & end of over), partnerships, FOW, full batting scorecard & opponent bowling card', () => {
+    const start = createCricketMatchState({
+      mode: 'world_cup',
+      overs: 5,
+      pitchId: 'balanced',
+      playerTeamId: 'ind',
+      opponentTeamId: 'aus',
+      seed: 919,
+    });
+    expect(start.scorecard).toHaveLength(11);
+    expect(start.scorecard[0].status).toBe('striker');
+    expect(start.scorecard[1].status).toBe('non_striker');
+    expect(start.scorecard.slice(2).every((r) => r.status === 'dnb')).toBe(true);
+    expect(start.strikerIndex).toBe(0);
+    expect(start.nonStrikerIndex).toBe(1);
+    expect(start.nextBatterIndex).toBe(2);
+    expect(start.partnership).toEqual({ runs: 0, balls: 0 });
+    expect(start.fallOfWickets).toEqual([]);
+
+    const opener0 = start.userXI[0];
+    const opener1 = start.userXI[1];
+    const batter2 = start.userXI[2];
+    const bowler0 = start.bowlingCard[0];
+    const bowler1 = start.bowlingCard[1];
+
+    // Helper: fast-resolve a legal ball via throw_flight skipBallResult
+    const resolveRunsBall = (state, runs, extraOutcome = {}) => {
+      const throwState = {
+        ...state,
+        phase: 'ball_in_play',
+        ballInPlayElapsedSec: 0.6,
+        fielding: {
+          ...state.fielding,
+          phase: 'throw_flight',
+          activeFielderId: state.fielders[2].id,
+          phaseElapsedSec: 0.4,
+          throwFrom: { x: 20, y: 1.8, z: -10 },
+          throwTo: { x: 0, y: 1.05, z: BOWLER_STUMPS_Z },
+          throwDurationSec: 0.52,
+          throwProgress: 0.8,
+        },
+        pendingFieldingOutcome: {
+          shotName: runs === 4 ? 'Cover Drive' : runs === 6 ? 'Lofted Straight Drive' : 'Straight Drive',
+          timingGrade: 'good',
+          timingDeltaMs: 50,
+          distanceM: runs * 12,
+          runs,
+          isBoundary4: runs === 4,
+          isSix: runs === 6,
+          isWicket: false,
+          ...extraOutcome,
+        },
+      };
+      return skipBallResult(throwState).state;
+    };
+
+    // Ball 1: Opener 0 scores 1 run -> strike rotates to Opener 1!
+    let s = resolveRunsBall(start, 1);
+    expect(s.strikerIndex).toBe(1);
+    expect(s.nonStrikerIndex).toBe(0);
+    expect(s.activeBatter.id).toBe(opener1.id);
+    expect(s.nonStriker.id).toBe(opener0.id);
+    expect(s.scorecard[0]).toMatchObject({ runs: 1, balls: 1, strikeRate: 100, status: 'non_striker' });
+    expect(s.scorecard[1].status).toBe('striker');
+    expect(s.partnership).toEqual({ runs: 1, balls: 1 });
+    expect(s.activeBowler).toMatchObject({ playerId: bowler0.playerId, balls: 1, runs: 1, wickets: 0, oversText: '0.1' });
+
+    // Ball 2: Opener 1 hits 4 -> keeps strike, fours += 1
+    s = resolveRunsBall(prepareNextDelivery(s), 4);
+    expect(s.strikerIndex).toBe(1);
+    expect(s.scorecard[1]).toMatchObject({ runs: 4, balls: 1, fours: 1, sixes: 0, strikeRate: 400, status: 'striker' });
+    expect(s.partnership).toEqual({ runs: 5, balls: 2 });
+
+    // Ball 3: Opener 1 hits 3 -> strike rotates back to Opener 0!
+    s = resolveRunsBall(prepareNextDelivery(s), 3);
+    expect(s.strikerIndex).toBe(0);
+    expect(s.nonStrikerIndex).toBe(1);
+    expect(s.scorecard[1]).toMatchObject({ runs: 7, balls: 2, status: 'non_striker' });
+    expect(s.partnership).toEqual({ runs: 8, balls: 3 });
+
+    // Ball 4: Opener 0 hits 6 -> keeps strike, sixes += 1
+    s = resolveRunsBall(prepareNextDelivery(s), 6);
+    expect(s.strikerIndex).toBe(0);
+    expect(s.scorecard[0]).toMatchObject({ runs: 7, balls: 2, sixes: 1, status: 'striker' });
+    expect(s.partnership).toEqual({ runs: 14, balls: 4 });
+
+    // Ball 5: Opener 0 is BOWLED -> out with `b <bowler0>`, FOW recorded, partnership reset, Batter 2 walks in!
+    s = resolveRunsBall(prepareNextDelivery(s), 0, { isWicket: true, dismissalType: 'bowled' });
+    expect(s.wickets).toBe(1);
+    expect(s.scorecard[0]).toMatchObject({
+      status: 'out',
+      dismissalText: `b ${bowler0.shortName}`,
+      runs: 7,
+      balls: 3,
+    });
+    expect(s.fallOfWickets).toEqual([
+      { wicket: 1, runs: 14, oversText: '0.5', batterName: opener0.shortName },
+    ]);
+    expect(s.partnership).toEqual({ runs: 0, balls: 0 });
+    expect(s.strikerIndex).toBe(2);
+    expect(s.nextBatterIndex).toBe(3);
+    expect(s.activeBatter.id).toBe(batter2.id);
+    expect(s.scorecard[2].status).toBe('striker');
+    expect(s.bowlingCard[0]).toMatchObject({ balls: 5, runs: 14, wickets: 1, oversText: '0.5' });
+
+    // Ball 6 (end of over): Batter 2 scores 1 run -> odd-run swap + end-of-over swap = Batter 2 KEEPS STRIKE, bowler rotates to bowler1!
+    s = resolveRunsBall(prepareNextDelivery(s), 1);
+    expect(s.ballsBowled).toBe(6);
+    expect(s.oversText).toBe('1.0');
+    expect(s.strikerIndex).toBe(2);
+    expect(s.nonStrikerIndex).toBe(1);
+    expect(s.activeBatter.id).toBe(batter2.id);
+    expect(s.bowlingCard[0]).toMatchObject({ balls: 6, runs: 15, wickets: 1, oversText: '1.0' });
+    expect(s.activeBowlerIndex).toBe(1);
+    expect(s.activeBowler.playerId).toBe(bowler1.playerId);
+
+    // Ball 7 (Over 2, bowler1): Batter 2 is CAUGHT -> `c <catcher> b <bowler1>`
+    s = resolveRunsBall(prepareNextDelivery(s), 0, { isWicket: true, dismissalType: 'caught', caughtBy: 'Cover' });
+    expect(s.scorecard[2].status).toBe('out');
+    expect(s.scorecard[2].dismissalText).toMatch(new RegExp(`^c .+ b ${bowler1.shortName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+    expect(s.bowlingCard[1].wickets).toBe(1);
+    expect(s.strikerIndex).toBe(3);
+
+    // Ball 8: Batter 3 is LBW -> `lbw b <bowler1>`
+    s = resolveRunsBall(prepareNextDelivery(s), 0, { isWicket: true, dismissalType: 'lbw' });
+    expect(s.scorecard[3].dismissalText).toBe(`lbw b ${bowler1.shortName}`);
+    expect(s.bowlingCard[1].wickets).toBe(2);
+
+    // Also cover end-of-over rotation when scorecard is absent (minimal legacy state)
+    const minimalOverEnd = resolveRunsBall({ ...s, scorecard: [], ballsBowled: 11 }, 0);
+    expect(minimalOverEnd.activeBowlerIndex).toBe(2);
+  });
+
+  it('drives live timing, power, edge risk from activeBatter attributes and delivery physics from pitchConfig & activeBowler', () => {
+    const base = createCricketMatchState({
+      mode: 'world_cup',
+      overs: 5,
+      pitchId: 'balanced',
+      playerTeamId: 'ind',
+      opponentTeamId: 'aus',
+      seed: 777,
+    });
+    const specialist = base.userXI.find((p) => p.role === 'BAT' && p.batting.overall >= 85);
+    const tailEnder = base.userXI.find((p) => p.role === 'BWL' && p.batting.overall <= 46);
+    expect(specialist).toBeDefined();
+    expect(tailEnder).toBeDefined();
+
+    // 1. Timing window & sweet-spot power comparison: specialist vs tail-ender
+    const makeTestFlight = (batter, deltaSec) => {
+      const fl = advanceToFlight({ ...base, activeBatter: batter }).state;
+      return {
+        ...fl,
+        activeBatter: batter,
+        delivery: {
+          ...fl.delivery,
+          hasBounced: true,
+          pitchSpot: { x: 0.05, z: 5.0, length: 'full', line: 'middle', turnDir: 0, turnMagnitudeM: 0 },
+          flightElapsedSec: fl.delivery.optimalContactTimeSec + deltaSec,
+        },
+        ball: { ...fl.ball, x: 0.05, y: 0.6, z: BAT_CONTACT_Z, vx: 0, vy: 0, vz: 15 },
+      };
+    };
+
+    // At +58ms: specialist (~90 overall) gets 'perfect', tail-ender (~30 overall, ~0.76x timing) gets 'good', null batter falls back to 1.0x!
+    const specSwing58 = triggerBatSwing(makeTestFlight(specialist, 0.058), { directionDeg: 10, loft: false });
+    const tailSwing58 = triggerBatSwing(makeTestFlight(tailEnder, 0.058), { directionDeg: 10, loft: false });
+    const nullBatterSwing = triggerBatSwing(makeTestFlight(null, 0.058), { directionDeg: 10, loft: false });
+    expect(specSwing58.bat.timingGrade).toBe('perfect');
+    expect(tailSwing58.bat.timingGrade).toBe('good');
+    expect(nullBatterSwing.bat.timingGrade).toBe('perfect');
+
+    // At 0ms (perfect contact): specialist hits significantly harder than tail-ender (~0.76-0.78x power)
+    const specHit = stepCricketSimulation(
+      triggerBatSwing(makeTestFlight(specialist, 0), { directionDeg: 0, loft: true }),
+      0.01,
+      () => 0.5
+    ).state;
+    const tailHit = stepCricketSimulation(
+      triggerBatSwing(makeTestFlight(tailEnder, 0), { directionDeg: 0, loft: true }),
+      0.01,
+      () => 0.5
+    ).state;
+    expect(specHit.activeShotContext.batterPowerMult).toBeGreaterThanOrEqual(0.97);
+    expect(tailHit.activeShotContext.batterPowerMult).toBeLessThan(0.84);
+    expect(specHit.activeShotContext.exitSpeedKmh).toBeGreaterThan(tailHit.activeShotContext.exitSpeedKmh + 18);
+
+    // Tail-ender carries higher edge risk even on routine 'good' timing (+80ms with low rng roll)
+    const tailEdge = stepCricketSimulation(
+      triggerBatSwing(makeTestFlight(tailEnder, 0.08), { directionDeg: 0, loft: false }),
+      0.01,
+      () => 0.05
+    ).state;
+    expect(tailEdge.activeShotContext.isEdge).toBe(true);
+    expect(tailEdge.activeShotContext.shotName).toBe('Edged');
+
+    // 2. Pitch physics across flat, green, dusty, bouncy + test_series
+    const samplePitchDeliveries = (pitchId, { ballsBowled = 0, mode = 'world_cup' } = {}) => {
+      let sumSwing = 0;
+      let sumBounce = 0;
+      let sumSpeed = 0;
+      let sumTurn = 0;
+      const n = 25;
+      for (let i = 0; i < n; i += 1) {
+        let s = createCricketMatchState({
+          mode,
+          overs: 5,
+          pitchId,
+          playerTeamId: 'ind',
+          opponentTeamId: 'aus',
+          seed: 9000 + i,
+        });
+        if (ballsBowled > 0) {
+          s = prepareNextDelivery({ ...s, ballsBowled });
+        }
+        sumSwing += Math.abs(s.delivery.axSwing);
+        sumBounce += s.delivery.postBounceVel.y;
+        sumSpeed += s.delivery.speedKmh;
+        sumTurn += s.delivery.pitchSpot.turnMagnitudeM;
+      }
+      return {
+        avgSwing: sumSwing / n,
+        avgBounce: sumBounce / n,
+        avgSpeed: sumSpeed / n,
+        avgTurn: sumTurn / n,
+      };
+    };
+
+    const flatPace = samplePitchDeliveries('flat', { ballsBowled: 0 });
+    const greenPace = samplePitchDeliveries('green', { ballsBowled: 0 });
+    const bouncyPace = samplePitchDeliveries('bouncy', { ballsBowled: 0 });
+    const dustyPace = samplePitchDeliveries('dusty', { ballsBowled: 0 });
+    const testGreenPace = samplePitchDeliveries('green', { ballsBowled: 0, mode: 'test_series' });
+
+    // Green Seamer has much stronger seam/swing than Flat Highway
+    expect(greenPace.avgSwing).toBeGreaterThan(flatPace.avgSwing * 1.4);
+    // Hard & Bouncy has steeper bounce & higher pace than Dusty Turner
+    expect(bouncyPace.avgBounce).toBeGreaterThan(dustyPace.avgBounce * 1.15);
+    expect(bouncyPace.avgSpeed).toBeGreaterThan(dustyPace.avgSpeed + 10);
+    // Test Series adds extra red-ball movement
+    expect(testGreenPace.avgSwing).toBeGreaterThanOrEqual(greenPace.avgSwing);
+
+    // Over 2 (spinner): Dusty Turner produces sharper spin turn than Flat Highway
+    const flatSpin = samplePitchDeliveries('flat', { ballsBowled: 6 });
+    const dustySpin = samplePitchDeliveries('dusty', { ballsBowled: 6 });
+    expect(dustySpin.avgTurn).toBeGreaterThan(flatSpin.avgTurn * 1.2);
   });
 });

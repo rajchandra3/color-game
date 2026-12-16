@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Award, LogIn, RefreshCw, Trophy } from 'lucide-react';
-import { getGameLeaderboard, submitGameScore } from '../services/api.js';
+import { getGameLeaderboard, submitGameScore, syncMyProfile } from '../services/api.js';
 import { trackUsageAction } from '../services/analytics.js';
 import {
   GAMING_HUB_RUN_COMPLETED_EVENT,
@@ -9,42 +9,62 @@ import {
 import { GameLeaderboardSkeleton } from './Skeletons.jsx';
 
 const SERVER_AUTHORITATIVE_GAMES = new Set(['color-tile', 'color-tile-daily']);
+const WIN_RATE_GAMES = new Set([
+  'world-cricket-league',
+  'world-cricket-league-world-cup',
+  'world-cricket-league-test-series',
+]);
 
-function isScoreValidForGame(gameId, score) {
+function isWinRateBoard(gameId, board) {
+  if (board?.mode === 'win_rate' || board?.unit === '%') return true;
+  if (board?.unit && board.unit !== '%') return false;
+  return WIN_RATE_GAMES.has(gameId);
+}
+
+function isScoreValidForGame(gameId, score, winRate = false) {
+  if (score === null || score === undefined || score === '') return false;
   const num = Number(score);
   if (!Number.isFinite(num)) return false;
+  if (winRate || WIN_RATE_GAMES.has(gameId)) return num >= 0 && num <= 100;
   if (gameId === 'reaction-tap') return num >= 1 && num <= 10000;
   if (gameId === '2048') return num >= 2 && num <= 1000000;
   if (gameId === 'memory-pulse') return num >= 1 && num <= 500;
   if (gameId === 'color-tile-blitz') return num >= 1 && num <= 100000;
-  if (
-    gameId === 'world-cricket-league' ||
-    gameId === 'world-cricket-league-league' ||
-    gameId === 'world-cricket-league-endless'
-  ) {
-    return num >= 1 && num <= 5000;
-  }
   return num >= 1 && num <= 500000;
 }
 
-function formatLocalBest(gameId, score) {
+function formatLocalBest(gameId, score, winRate = false) {
+  if (score === null || score === undefined || score === '') return null;
   const num = Number(score);
-  if (!Number.isFinite(num) || num <= 0) return null;
+  if (!Number.isFinite(num)) return null;
+  if (winRate || WIN_RATE_GAMES.has(gameId)) {
+    return num >= 0 && num <= 100 ? `${Math.round(num)}%` : null;
+  }
+  if (num <= 0) return null;
   if (gameId === 'reaction-tap') return `${Math.round(num)} ms`;
   if (gameId === 'memory-pulse') return `Lvl ${Math.round(num)}`;
-  if (
-    gameId === 'world-cricket-league' ||
-    gameId === 'world-cricket-league-league' ||
-    gameId === 'world-cricket-league-endless'
-  ) {
-    return `${Math.round(num)} runs`;
-  }
   return `${Math.round(num)} pts`;
+}
+
+function formatEntryLabel(entry, winRate = false) {
+  if (typeof entry?.label === 'string' && entry.label.trim()) {
+    return entry.label;
+  }
+  const num = Number(entry?.score);
+  if (winRate && Number.isFinite(num)) {
+    const pct = Math.round(num);
+    if (typeof entry?.wins === 'number' && typeof entry?.losses === 'number') {
+      return `${pct}% (${entry.wins}W-${entry.losses}L)`;
+    }
+    return `${pct}%`;
+  }
+  return Number.isFinite(num) ? String(Math.round(num)) : '';
 }
 
 export function GameLeaderboard({
   gameId,
   gameName,
+  title = '',
   auth = null,
   localBest = null,
   refreshKey = 0,
@@ -104,10 +124,12 @@ export function GameLeaderboard({
       const data = await loadLeaderboard({ silent: false });
       if (!active || !data) return;
 
-      // Auto-sync an existing valid local personal best when signed in and unranked or strictly better than server best
+      // Auto-sync an existing valid local personal best when signed in and unranked or strictly better than server best.
+      // Win-rate standings accumulate per-match outcomes, so never backfill an aggregate percentage on mount.
       if (
         isAuthenticated &&
         !isServerAuthGame &&
+        !isWinRateBoard(gameId, data) &&
         !syncedLocalForRef.current.has(gameId)
       ) {
         const localRecord = readStudyBreakProfile()?.bestScores?.[gameId];
@@ -143,6 +165,8 @@ export function GameLeaderboard({
     };
   }, [gameId, refreshKey, isAuthenticated, isServerAuthGame, localBest, loadLeaderboard]);
 
+  const isWinRate = isWinRateBoard(gameId, board);
+
   // Listen for completed runs to submit score & refresh live rank
   useEffect(() => {
     if (typeof window === 'undefined' || !gameId) return undefined;
@@ -152,20 +176,40 @@ export function GameLeaderboard({
       const detail = event?.detail;
       if (!detail || detail.gameId !== gameId) return;
 
+      const resolvedLabel =
+        detail.label || formatLocalBest(gameId, detail.score, isWinRate) || '';
+      const runPayload = {
+        gameId,
+        score: Number.isFinite(Number(detail.score)) ? Math.round(Number(detail.score)) : 0,
+        label: resolvedLabel,
+        ...(typeof detail.won === 'boolean' ? { won: detail.won } : {}),
+      };
+
       if (isServerAuthGame) {
         if (!isAuthenticated) return;
+        syncMyProfile({ run: runPayload }).catch(() => {});
         timerId = window.setTimeout(() => {
           loadLeaderboard({ silent: true });
         }, 350);
         return;
       }
 
-      if (!isAuthenticated || !isScoreValidForGame(gameId, detail.score)) return;
+      if (!isAuthenticated) return;
+      if (!isScoreValidForGame(gameId, detail.score, isWinRate)) {
+        if (Number.isFinite(Number(detail.score)) && Number(detail.score) === 0) {
+          syncMyProfile({ run: runPayload }).catch(() => {});
+        }
+        return;
+      }
       try {
-        await submitGameScore(gameId, {
+        const submitRes = await submitGameScore(gameId, {
           score: Math.round(Number(detail.score)),
-          label: detail.label || formatLocalBest(gameId, detail.score),
+          label: detail.label || formatLocalBest(gameId, detail.score, isWinRate),
+          ...(typeof detail.won === 'boolean' ? { won: detail.won } : {}),
         });
+        if (submitRes && submitRes.updated === false && submitRes.isNewBest === false) {
+          syncMyProfile({ run: runPayload }).catch(() => {});
+        }
         await loadLeaderboard({ silent: true });
       } catch {
         // Offline / rate-limit failure does not interrupt gameplay
@@ -177,9 +221,11 @@ export function GameLeaderboard({
       window.removeEventListener(GAMING_HUB_RUN_COMPLETED_EVENT, onRunCompleted);
       if (timerId !== null) window.clearTimeout(timerId);
     };
-  }, [gameId, isAuthenticated, isServerAuthGame, loadLeaderboard]);
+  }, [gameId, isAuthenticated, isServerAuthGame, isWinRate, loadLeaderboard]);
 
   const displayGameName = board?.gameName || gameName || 'Game';
+  const trimmedTitle = typeof title === 'string' ? title.trim() : '';
+  const headingText = trimmedTitle || `${displayGameName} Leaderboard`;
   const entries = Array.isArray(board?.entries) ? board.entries : [];
   const totalPlayers = Number(board?.totalPlayers) || entries.length;
   const currentUserRank =
@@ -190,13 +236,13 @@ export function GameLeaderboard({
       currentUserEntry &&
       !entries.some((entry) => entry.isCurrentUser)
   );
-  const localBestFormatted = formatLocalBest(gameId, localBest);
+  const localBestFormatted = formatLocalBest(gameId, localBest, isWinRate);
 
   if (loading && !board) {
     return (
       <section aria-labelledby={headingId} className={className}>
         <h2 id={headingId} className="sr-only">
-          {displayGameName} Leaderboard
+          {headingText}
         </h2>
         <GameLeaderboardSkeleton rows={5} />
       </section>
@@ -210,7 +256,7 @@ export function GameLeaderboard({
       aria-labelledby={headingId}
       className={`rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-5 space-y-4 shadow-sm ${className}`.trim()}
     >
-      <div className="flex items-start sm:items-center justify-between gap-2">
+      <div className="flex flex-wrap items-start sm:items-center justify-between gap-2">
         <div className="space-y-0.5 min-w-0">
           <div className="flex items-center gap-2">
             <Trophy className="h-4 w-4 text-amber-500 shrink-0" aria-hidden="true" />
@@ -218,7 +264,7 @@ export function GameLeaderboard({
               id={headingId}
               className="font-display text-base sm:text-lg font-medium text-paper-ink dark:text-graphite-ink"
             >
-              {displayGameName} Leaderboard
+              {headingText}
             </h2>
           </div>
           <p className="text-xs text-paper-muted dark:text-graphite-muted">
@@ -226,24 +272,36 @@ export function GameLeaderboard({
               ? 'Fastest reaction time wins · Top 25 players'
               : board?.date
                 ? `Today (${board.date}) · Top 25 players`
-                : 'Highest verified best score · Top 25 players'}
+                : isWinRate
+                  ? 'Highest match win rate · Top 25 players'
+                  : 'Highest verified best score · Top 25 players'}
           </p>
         </div>
 
-        <button
-          type="button"
-          data-testid="game-leaderboard-refresh-btn"
-          onClick={() => loadLeaderboard({ silent: true })}
-          disabled={refreshing}
-          aria-label={`Refresh ${displayGameName} leaderboard`}
-          className="inline-flex shrink-0 min-h-[36px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors disabled:opacity-60"
-        >
-          <RefreshCw
-            className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}
-            aria-hidden="true"
-          />
-          <span>Refresh</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <a
+            href="/leaderboard/"
+            data-testid="game-leaderboard-global-link"
+            className="inline-flex shrink-0 min-h-[36px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
+          >
+            <span>Global Leaderboard</span>
+          </a>
+
+          <button
+            type="button"
+            data-testid="game-leaderboard-refresh-btn"
+            onClick={() => loadLeaderboard({ silent: true })}
+            disabled={refreshing}
+            aria-label={trimmedTitle ? `Refresh ${trimmedTitle}` : `Refresh ${displayGameName} leaderboard`}
+            className="inline-flex shrink-0 min-h-[36px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       {/* Player Position Spotlight */}
@@ -275,10 +333,10 @@ export function GameLeaderboard({
             </div>
             <div className="rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card dark:bg-graphite-card px-3 py-2.5 min-w-0 text-left">
               <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                Your best
+                {isWinRate ? 'Your win %' : 'Your best'}
               </div>
               <div className="mt-1 font-mono text-base sm:text-lg font-medium tabular-nums text-[var(--accent-primary)] truncate">
-                {currentUserEntry?.label || localBestFormatted || 'Ranked'}
+                {formatEntryLabel(currentUserEntry, isWinRate) || localBestFormatted || 'Ranked'}
               </div>
             </div>
           </>
@@ -289,13 +347,15 @@ export function GameLeaderboard({
                 Your position on {displayGameName}
               </div>
               <div className="text-xs sm:text-sm font-medium text-paper-ink dark:text-graphite-ink">
-                Unranked — finish a round to place on this leaderboard
+                {isWinRate
+                  ? 'Unranked — finish a match to place in these standings'
+                  : 'Unranked — finish a round to place on this leaderboard'}
               </div>
             </div>
             {localBestFormatted && (
               <div className="inline-flex sm:block items-center gap-2 self-start sm:self-auto rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card dark:bg-graphite-card px-2.5 py-1.5 text-left sm:text-right shrink-0">
                 <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                  Local best
+                  {isWinRate ? 'Local win %' : 'Local best'}
                 </div>
                 <div className="font-mono text-xs sm:text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink">
                   {localBestFormatted}
@@ -311,8 +371,12 @@ export function GameLeaderboard({
               </div>
               <div className="text-xs sm:text-sm font-medium text-paper-ink dark:text-graphite-ink">
                 {localBestFormatted
-                  ? `Local best ${localBestFormatted} — sign in to see your rank`
-                  : 'Sign in to post your score and see your rank'}
+                  ? isWinRate
+                    ? `Local win rate ${localBestFormatted} — sign in to see your rank`
+                    : `Local best ${localBestFormatted} — sign in to see your rank`
+                  : isWinRate
+                    ? 'Sign in to record your match results and see your rank'
+                    : 'Sign in to post your score and see your rank'}
               </div>
             </div>
             {typeof auth?.signIn === 'function' && (
@@ -354,7 +418,9 @@ export function GameLeaderboard({
           data-testid="game-leaderboard-empty"
           className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-5 text-center text-xs sm:text-sm text-paper-muted dark:text-graphite-muted"
         >
-          No scores posted yet on {displayGameName}. Finish a run to claim #1.
+          {isWinRate
+            ? `No matches recorded yet on ${displayGameName}. Finish a match to claim #1.`
+            : `No scores posted yet on ${displayGameName}. Finish a run to claim #1.`}
         </div>
       ) : (
         <div
@@ -376,10 +442,13 @@ export function GameLeaderboard({
                   Player
                 </th>
                 <th scope="col" className="gh-lb-col-runs px-2.5 sm:px-3.5 py-2.5 text-right w-20">
-                  Runs
+                  {isWinRate ? 'Matches' : 'Runs'}
                 </th>
-                <th scope="col" className="px-2.5 sm:px-3.5 py-2.5 text-right w-24 sm:w-28">
-                  Best
+                <th
+                  scope="col"
+                  className={`px-2.5 sm:px-3.5 py-2.5 text-right ${isWinRate ? 'w-28 sm:w-36' : 'w-24 sm:w-28'}`}
+                >
+                  {isWinRate ? 'Win %' : 'Best'}
                 </th>
               </tr>
             </thead>
@@ -402,7 +471,20 @@ export function GameLeaderboard({
                   </th>
                   <td className="px-2.5 sm:px-3.5 py-2.5 max-w-[136px] sm:max-w-[220px] font-medium">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="truncate">{entry.displayName}</span>
+                      {entry.userId ? (
+                        <a
+                          href={`/profile/?u=${encodeURIComponent(entry.userId)}`}
+                          data-testid="leaderboard-player-link"
+                          className="truncate hover:underline hover:text-[var(--accent-primary)] transition-colors"
+                        >
+                          {entry.displayName}
+                        </a>
+                      ) : (
+                        <span className="truncate">{entry.displayName}</span>
+                      )}
+                      <span className="rounded bg-paper-surface dark:bg-graphite-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-paper-muted dark:text-graphite-muted shrink-0">
+                        Lv {entry.level || 1}
+                      </span>
                       {entry.isCurrentUser && (
                         <span className="shrink-0 inline-flex items-center rounded-md bg-[var(--accent-primary)]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-primary)]">
                           You
@@ -414,7 +496,7 @@ export function GameLeaderboard({
                     {entry.gamesPlayed}
                   </td>
                   <td className="px-2.5 sm:px-3.5 py-2.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
-                    {entry.label}
+                    {formatEntryLabel(entry, isWinRate)}
                   </td>
                 </tr>
               ))}
@@ -431,7 +513,20 @@ export function GameLeaderboard({
                   </th>
                   <td className="px-2.5 sm:px-3.5 py-2.5 max-w-[136px] sm:max-w-[220px] font-medium">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="truncate">{currentUserEntry.displayName}</span>
+                      {currentUserEntry.userId ? (
+                        <a
+                          href={`/profile/?u=${encodeURIComponent(currentUserEntry.userId)}`}
+                          data-testid="leaderboard-player-link"
+                          className="truncate hover:underline hover:text-[var(--accent-primary)] transition-colors"
+                        >
+                          {currentUserEntry.displayName}
+                        </a>
+                      ) : (
+                        <span className="truncate">{currentUserEntry.displayName}</span>
+                      )}
+                      <span className="rounded bg-paper-surface dark:bg-graphite-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-paper-muted dark:text-graphite-muted shrink-0">
+                        Lv {currentUserEntry.level || 1}
+                      </span>
                       <span className="shrink-0 inline-flex items-center rounded-md bg-[var(--accent-primary)]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-primary)]">
                         You
                       </span>
@@ -441,7 +536,7 @@ export function GameLeaderboard({
                     {currentUserEntry.gamesPlayed}
                   </td>
                   <td className="px-2.5 sm:px-3.5 py-2.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
-                    {currentUserEntry.label}
+                    {formatEntryLabel(currentUserEntry, isWinRate)}
                   </td>
                 </tr>
               )}

@@ -116,6 +116,7 @@ describe('GamePlayArena', () => {
     expect(onMount).toHaveBeenCalledTimes(1);
     expect(onUnmount).not.toHaveBeenCalled();
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-edge-to-edge', 'false');
     expect(screen.queryByTestId('arena-fullscreen-header')).not.toBeInTheDocument();
 
     rerender(
@@ -719,5 +720,155 @@ describe('GamePlayArena', () => {
     fireEvent.click(screen.getByTestId('focus-inline-end-btn'));
     expect(onEndGame).toHaveBeenCalledTimes(2);
     rerender(<FocusInlineGate paused={false} ended={true} onStart={onStartFocus} onResume={onResumeFocus} onEndGame={onEndGame} />);
+  });
+
+  it('supports edgeToEdge={true} 100% fullscreen floating header, p-0 stage, and floating controls on both desktop (1440px) and mobile (390px) while preserving edgeToEdge={false} layout', () => {
+    const origInnerWidth = window.innerWidth;
+    const onEndGame = vi.fn();
+    const onExit = vi.fn();
+
+    try {
+      for (const viewportWidth of [1440, 390]) {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: viewportWidth });
+
+        const { rerender, unmount } = render(
+          <GamePlayArena
+            active={false}
+            edgeToEdge={true}
+            overlayControls={true}
+            title="World Cricket League"
+            metrics={[
+              { label: 'Score', value: '49-1' },
+              { label: 'Target', value: '55', accent: true },
+            ]}
+            headerActions={
+              <button type="button" data-testid="custom-header-action">
+                Setup
+              </button>
+            }
+            controls={<div data-testid="broadcast-strip">Broadcast Strip</div>}
+            onEndGame={onEndGame}
+            onExit={onExit}
+          >
+            <div data-testid="stadium-canvas">3D Stadium</div>
+          </GamePlayArena>
+        );
+
+        expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-edge-to-edge', 'true');
+        expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+
+        rerender(
+          <GamePlayArena
+            active={true}
+            edgeToEdge={true}
+            overlayControls={true}
+            title="World Cricket League"
+            metrics={[
+              { label: 'Score', value: '49-1' },
+              { label: 'Target', value: '55', accent: true },
+            ]}
+            headerActions={
+              <button type="button" data-testid="custom-header-action">
+                Setup
+              </button>
+            }
+            controls={<div data-testid="broadcast-strip">Broadcast Strip</div>}
+            onEndGame={onEndGame}
+            onExit={onExit}
+          >
+            <div data-testid="stadium-canvas">3D Stadium</div>
+          </GamePlayArena>
+        );
+
+        const arena = screen.getByTestId('game-play-arena');
+        expect(arena).toHaveAttribute('data-fullscreen', 'true');
+        expect(arena).toHaveAttribute('data-edge-to-edge', 'true');
+
+        // Header stays floating absolute + pointer-events-none on ALL viewports (no opaque md: bar)
+        const header = screen.getByTestId('arena-fullscreen-header');
+        expect(header).toHaveClass('absolute', 'inset-x-0', 'top-0', 'z-30', 'pointer-events-none');
+        expect(header).not.toHaveClass(
+          'md:relative',
+          'md:h-11',
+          'md:border-b',
+          'md:bg-paper-surface',
+          'md:dark:bg-graphite-surface',
+          'md:pointer-events-auto'
+        );
+
+        // Title pill, metrics, and buttons stay floating, translucent, and pointer-events-auto
+        expect(screen.getByText('World Cricket League')).toHaveClass('backdrop-blur-md', 'shadow-sm');
+        expect(screen.getByText('Score').parentElement).toHaveClass('backdrop-blur-md', 'shadow-sm');
+        expect(screen.getByText('Score').parentElement).not.toHaveClass('md:backdrop-blur-none', 'md:shadow-none');
+        expect(screen.getByText('Target').parentElement).toHaveClass('backdrop-blur-md', 'shadow-sm');
+        expect(screen.getByText('Target').parentElement).not.toHaveClass('md:backdrop-blur-none', 'md:shadow-none');
+
+        const musicBtn = screen.getByTestId('arena-music-btn');
+        const endBtn = screen.getByTestId('arena-hud-end-btn');
+        const exitBtn = screen.getByTestId('arena-exit-btn');
+        expect(screen.getByTestId('custom-header-action').parentElement).toHaveClass('pointer-events-auto');
+        expect(musicBtn).toHaveClass('backdrop-blur-md', 'shadow-sm');
+        expect(musicBtn).not.toHaveClass('md:backdrop-blur-none', 'md:shadow-none');
+        expect(endBtn).toHaveClass('backdrop-blur-md', 'shadow-sm');
+        expect(endBtn).not.toHaveClass('md:backdrop-blur-none', 'md:shadow-none', 'md:bg-paper-card');
+        expect(exitBtn).toHaveClass('backdrop-blur-md', 'shadow-sm');
+        expect(exitBtn).not.toHaveClass('md:backdrop-blur-none', 'md:shadow-none', 'md:bg-paper-ink');
+
+        // Toggle music muted state to exercise muted edgeToEdge classes too
+        fireEvent.click(musicBtn);
+        expect(musicBtn).toHaveAttribute('aria-pressed', 'false');
+        expect(musicBtn).toHaveClass('bg-paper-card/75');
+        expect(musicBtn).not.toHaveClass('md:bg-paper-card');
+        fireEvent.click(musicBtn);
+        expect(musicBtn).toHaveAttribute('aria-pressed', 'true');
+
+        // Stage fills 100% with ZERO md:p-4 padding
+        const stage = screen.getByTestId('arena-stage');
+        expect(stage).toHaveClass(
+          'flex-1',
+          'min-h-0',
+          'w-full',
+          'h-full',
+          'flex',
+          'items-center',
+          'justify-center',
+          'p-0',
+          'touch-none',
+          'overscroll-none',
+          'overflow-hidden'
+        );
+        expect(stage).not.toHaveClass('md:p-4');
+
+        // Controls stay floating absolute bottom-0 p-0 with NO md:static box
+        const controls = screen.getByTestId('arena-controls');
+        expect(controls).toHaveClass('absolute', 'inset-x-0', 'bottom-0', 'z-20', 'pointer-events-none', 'p-0');
+        expect(controls).not.toHaveClass('md:static', 'md:pointer-events-auto', 'md:px-3');
+
+        // Switching edgeToEdge={false} restores existing desktop bar, md:p-4 stage, and md:static overlay controls
+        rerender(
+          <GamePlayArena
+            active={true}
+            edgeToEdge={false}
+            overlayControls={true}
+            title="World Cricket League"
+            metrics={[{ label: 'Score', value: '49-1' }]}
+            controls={<div data-testid="broadcast-strip">Broadcast Strip</div>}
+            onEndGame={onEndGame}
+            onExit={onExit}
+          >
+            <div data-testid="stadium-canvas">3D Stadium</div>
+          </GamePlayArena>
+        );
+
+        expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-edge-to-edge', 'false');
+        expect(screen.getByTestId('arena-fullscreen-header')).toHaveClass('md:relative', 'md:h-11', 'md:border-b', 'md:bg-paper-surface');
+        expect(screen.getByTestId('arena-stage')).toHaveClass('p-0', 'md:p-4');
+        expect(screen.getByTestId('arena-controls')).toHaveClass('md:static', 'md:pointer-events-auto');
+
+        unmount();
+      }
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth });
+    }
   });
 });

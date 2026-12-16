@@ -711,7 +711,7 @@ export function Game2048Page() {
             return (
             <div
               data-testid="win-2048-overlay"
-              className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl bg-paper-card/90 dark:bg-graphite-card/92 backdrop-blur-sm p-5 text-center"
+              className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl bg-paper-card/90 dark:bg-graphite-card/95 backdrop-blur-sm p-5 text-center"
             >
               <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-medium text-amber-800 dark:text-amber-300">
                 <Trophy className="h-4 w-4" aria-hidden="true" />
@@ -768,7 +768,7 @@ export function Game2048Page() {
             return (
             <div
               data-testid="game-2048-over"
-              className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl bg-paper-card/92 dark:bg-graphite-card/92 backdrop-blur-sm p-5 text-center"
+              className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl bg-paper-card/90 dark:bg-graphite-card/95 backdrop-blur-sm p-5 text-center"
             >
               {isNewBest && (
                 <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-800 dark:text-emerald-300">

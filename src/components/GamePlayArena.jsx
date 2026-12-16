@@ -14,6 +14,7 @@ export function GamePlayArena({
   paused = false,
   ended = false,
   overlayControls = false,
+  edgeToEdge = false,
   title = '',
   metrics = [],
   headerActions = null,
@@ -138,6 +139,7 @@ export function GamePlayArena({
       ref={containerRef}
       data-testid="game-play-arena"
       data-fullscreen={active ? 'true' : 'false'}
+      data-edge-to-edge={edgeToEdge ? 'true' : 'false'}
       role={active ? 'region' : undefined}
       aria-label={active ? (title ? `${title} Full-Screen Arena` : 'Full-Screen Game Arena') : undefined}
       className={
@@ -149,11 +151,21 @@ export function GamePlayArena({
       {active ? (
         <header
           data-testid="arena-fullscreen-header"
-          className="absolute inset-x-0 top-0 z-30 pointer-events-none flex items-center justify-between gap-2 flex-nowrap pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))] pb-1.5 md:relative md:pointer-events-auto md:shrink-0 md:h-11 md:px-5 md:py-0 md:border-b md:border-paper-border md:dark:border-graphite-border md:bg-paper-surface md:dark:bg-graphite-surface"
+          className={
+            edgeToEdge
+              ? 'absolute inset-x-0 top-0 z-30 pointer-events-none flex items-center justify-between gap-2 flex-nowrap pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))] pb-1.5'
+              : 'absolute inset-x-0 top-0 z-30 pointer-events-none flex items-center justify-between gap-2 flex-nowrap pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))] pb-1.5 md:relative md:pointer-events-auto md:shrink-0 md:h-11 md:px-5 md:py-0 md:border-b md:border-paper-border md:dark:border-graphite-border md:bg-paper-surface md:dark:bg-graphite-surface'
+          }
         >
           <div className="pointer-events-auto flex items-center gap-2 min-w-0 flex-nowrap">
             {title && (
-              <h2 className="hidden md:inline font-display text-sm font-medium text-paper-ink dark:text-graphite-ink truncate">
+              <h2
+                className={
+                  edgeToEdge
+                    ? 'hidden md:inline-flex items-center rounded-full border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/75 backdrop-blur-md shadow-sm px-3 py-1 font-display text-xs font-medium text-paper-ink dark:text-graphite-ink truncate'
+                    : 'hidden md:inline font-display text-sm font-medium text-paper-ink dark:text-graphite-ink truncate'
+                }
+              >
                 {title}
               </h2>
             )}
@@ -167,8 +179,12 @@ export function GamePlayArena({
                     key={`${m.label}-${idx}`}
                     className={`inline-flex flex-col items-start leading-none gap-0.5 px-2 py-1 rounded-xl shrink-0 md:flex-row md:items-center md:gap-1.5 md:rounded-lg md:py-0.5 whitespace-nowrap border font-mono tabular-nums ${
                       m.accent
-                        ? 'border-emerald-600/40 bg-emerald-600/15 md:bg-emerald-600/10 text-emerald-800 dark:border-emerald-400/40 dark:text-emerald-300 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none'
-                        : 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/75 backdrop-blur-md shadow-sm md:bg-paper-card md:dark:bg-graphite-card md:backdrop-blur-none md:shadow-none text-paper-ink dark:text-graphite-ink'
+                        ? edgeToEdge
+                          ? 'border-emerald-600/40 bg-emerald-600/15 text-emerald-800 dark:border-emerald-400/40 dark:text-emerald-300 backdrop-blur-md shadow-sm'
+                          : 'border-emerald-600/40 bg-emerald-600/15 md:bg-emerald-600/10 text-emerald-800 dark:border-emerald-400/40 dark:text-emerald-300 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none'
+                        : edgeToEdge
+                          ? 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/75 backdrop-blur-md shadow-sm text-paper-ink dark:text-graphite-ink'
+                          : 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/75 backdrop-blur-md shadow-sm md:bg-paper-card md:dark:bg-graphite-card md:backdrop-blur-none md:shadow-none text-paper-ink dark:text-graphite-ink'
                     }`}
                   >
                     <span className="text-[9px] md:text-xs leading-none text-paper-muted dark:text-graphite-muted">
@@ -189,10 +205,18 @@ export function GamePlayArena({
               data-testid="arena-music-btn"
               aria-pressed={!musicMuted}
               aria-label={musicMuted ? 'Unmute background music' : 'Mute background music'}
-              className={`sb-touch-hit inline-flex h-8 w-8 items-center justify-center rounded-full md:rounded-lg border transition-colors backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none ${
+              className={`sb-touch-hit inline-flex h-8 w-8 items-center justify-center ${
+                edgeToEdge
+                  ? 'rounded-full border transition-colors backdrop-blur-md shadow-sm'
+                  : 'rounded-full md:rounded-lg border transition-colors backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none'
+              } ${
                 musicMuted
-                  ? 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/75 md:bg-paper-card md:dark:bg-graphite-card text-paper-muted dark:text-graphite-muted'
-                  : 'border-emerald-600/40 bg-emerald-600/15 md:bg-emerald-600/10 text-emerald-800 dark:border-emerald-400/40 dark:text-emerald-300'
+                  ? edgeToEdge
+                    ? 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/75 text-paper-muted dark:text-graphite-muted'
+                    : 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/75 md:bg-paper-card md:dark:bg-graphite-card text-paper-muted dark:text-graphite-muted'
+                  : edgeToEdge
+                    ? 'border-emerald-600/40 bg-emerald-600/15 text-emerald-800 dark:border-emerald-400/40 dark:text-emerald-300'
+                    : 'border-emerald-600/40 bg-emerald-600/15 md:bg-emerald-600/10 text-emerald-800 dark:border-emerald-400/40 dark:text-emerald-300'
               }`}
             >
               {musicMuted ? (
@@ -207,7 +231,11 @@ export function GamePlayArena({
                 onClick={() => onEndGame()}
                 data-testid="arena-hud-end-btn"
                 aria-label="End game"
-                className="sb-touch-hit inline-flex h-8 w-8 md:w-auto items-center justify-center gap-1 whitespace-nowrap rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/75 md:bg-paper-card md:dark:bg-graphite-card backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none px-0 md:px-2.5 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:opacity-90"
+                className={
+                  edgeToEdge
+                    ? 'sb-touch-hit inline-flex h-8 w-8 md:w-auto items-center justify-center gap-1 whitespace-nowrap rounded-full border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/75 backdrop-blur-md shadow-sm px-0 md:px-2.5 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:opacity-90'
+                    : 'sb-touch-hit inline-flex h-8 w-8 md:w-auto items-center justify-center gap-1 whitespace-nowrap rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/75 md:bg-paper-card md:dark:bg-graphite-card backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none px-0 md:px-2.5 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:opacity-90'
+                }
               >
                 <Square className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span className="hidden md:inline">End</span>
@@ -218,7 +246,11 @@ export function GamePlayArena({
               onClick={() => onExit?.()}
               data-testid="arena-exit-btn"
               aria-label="Exit full screen"
-              className="sb-touch-hit inline-flex h-8 w-8 md:w-auto items-center justify-center gap-1 whitespace-nowrap rounded-full md:rounded-lg bg-paper-ink/85 dark:bg-graphite-ink/85 backdrop-blur-md shadow-sm md:bg-paper-ink md:dark:bg-graphite-ink md:backdrop-blur-none md:shadow-none px-0 md:px-3 text-xs font-medium text-paper-card dark:text-graphite-bg hover:opacity-90"
+              className={
+                edgeToEdge
+                  ? 'sb-touch-hit inline-flex h-8 w-8 md:w-auto items-center justify-center gap-1 whitespace-nowrap rounded-full bg-paper-ink/85 dark:bg-graphite-ink/85 backdrop-blur-md shadow-sm px-0 md:px-3 text-xs font-medium text-paper-card dark:text-graphite-bg hover:opacity-90'
+                  : 'sb-touch-hit inline-flex h-8 w-8 md:w-auto items-center justify-center gap-1 whitespace-nowrap rounded-full md:rounded-lg bg-paper-ink/85 dark:bg-graphite-ink/85 backdrop-blur-md shadow-sm md:bg-paper-ink md:dark:bg-graphite-ink md:backdrop-blur-none md:shadow-none px-0 md:px-3 text-xs font-medium text-paper-card dark:text-graphite-bg hover:opacity-90'
+              }
             >
               <Minimize2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden md:inline">Exit</span>
@@ -245,7 +277,7 @@ export function GamePlayArena({
             aria-hidden={lockedInline ? 'true' : undefined}
             className={
               active
-                ? `flex-1 min-h-0 w-full h-full flex items-center justify-center p-0 md:p-4 touch-none overscroll-none overflow-hidden ${stageClassName}`.trim()
+                ? `flex-1 min-h-0 w-full h-full flex items-center justify-center p-0 ${edgeToEdge ? '' : 'md:p-4 '}touch-none overscroll-none overflow-hidden ${stageClassName}`.trim()
                 : `${stageClassName} ${lockedInline ? 'pointer-events-none select-none opacity-45' : ''}`.trim() || undefined
             }
           >
@@ -258,9 +290,11 @@ export function GamePlayArena({
               aria-hidden={lockedInline ? 'true' : undefined}
               className={
                 active
-                  ? overlayControls
-                    ? 'absolute inset-x-0 bottom-0 z-20 pointer-events-none pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 md:static md:pointer-events-auto md:shrink-0 md:px-3 md:pt-1'
-                    : 'shrink-0 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:px-3'
+                  ? edgeToEdge
+                    ? 'absolute inset-x-0 bottom-0 z-20 pointer-events-none p-0'
+                    : overlayControls
+                      ? 'absolute inset-x-0 bottom-0 z-20 pointer-events-none pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 md:static md:pointer-events-auto md:shrink-0 md:px-3 md:pt-1'
+                      : 'shrink-0 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:px-3'
                   : lockedInline
                     ? 'pointer-events-none select-none opacity-45'
                     : undefined

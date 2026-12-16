@@ -60,14 +60,16 @@ export function LivePresencePill({ gameId, auth, className = '' }) {
   const overflowCount = Math.max(0, presence.activeCount - visiblePlayers.length);
   const statusText =
     presence.activeCount === 1
-      ? '1 playing now'
-      : `${presence.activeCount} playing with you`;
+      ? '1 player active'
+      : presence.activeCount === 2
+        ? '1 playing with you'
+        : `${presence.activeCount - 1} playing with you`;
 
   return (
     <div
       data-testid="live-presence-pill"
       aria-live="polite"
-      className={`inline-flex items-center gap-2.5 rounded-full border border-paper-border dark:border-graphite-border bg-paper-card/90 dark:bg-graphite-card/90 px-3 py-1.5 text-xs font-medium text-paper-muted dark:text-graphite-muted shadow-xs ${className}`.trim()}
+      className={`inline-flex items-center gap-2.5 rounded-full border border-paper-border dark:border-graphite-border bg-paper-card/95 dark:bg-graphite-card/95 px-3 py-1.5 text-xs font-medium text-paper-muted dark:text-graphite-muted shadow-sm backdrop-blur-md ${className}`.trim()}
     >
       <div className="flex items-center -space-x-2" aria-hidden="true">
         {visiblePlayers.map((player, idx) => (

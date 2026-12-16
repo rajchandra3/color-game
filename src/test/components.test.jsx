@@ -4,10 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import {
+  GlobalLeaderboardSkeleton,
   HubPageSkeleton,
   GameLeaderboardSkeleton,
   MiniGameStageSkeleton,
   ProfileDrawerSkeleton,
+  ProfilePageSkeleton,
   StudioStageSkeleton,
 } from '../components/Skeletons.jsx';
 import { ClassicPage } from '../pages/ClassicPage.jsx';
@@ -153,6 +155,8 @@ describe('UI components', () => {
         <ProfileDrawerSkeleton />
         <HubPageSkeleton />
         <MiniGameStageSkeleton cells={9} />
+        <ProfilePageSkeleton />
+        <GlobalLeaderboardSkeleton rows={3} />
       </div>
     );
 
@@ -163,6 +167,8 @@ describe('UI components', () => {
     expect(hubSkeleton).toBeInTheDocument();
     expect(hubSkeleton.querySelector('.grid.grid-cols-1.sm\\:grid-cols-2.lg\\:grid-cols-3').children).toHaveLength(12);
     expect(screen.getByTestId('mini-game-stage-skeleton')).toBeInTheDocument();
+    expect(screen.getByTestId('profile-page-skeleton')).toBeInTheDocument();
+    expect(screen.getByTestId('global-leaderboard-skeleton')).toBeInTheDocument();
   });
 
   it('plays ClassicPage in 2D fallback with zero-reload difficulty switch and Next Round', async () => {

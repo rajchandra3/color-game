@@ -110,7 +110,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(formatGameBestBadge(cricket, { score: 64 })).toBe('64 runs');
   });
 
-  it('renders HubPage subtle Gaming Hub header, 3-link nav, equal-weight 12-game grid with 3D badges, AdSense slot, and zero personal promos', async () => {
+  it('renders HubPage subtle Gaming Hub header, 5-link nav, equal-weight 12-game grid with 3D badges, AdSense slot, and zero personal promos', async () => {
     recordGameResult({ gameId: 'color-tile', score: 340, label: '340 pts', xpEarned: 45 });
     recordGameResult({
       gameId: 'reaction-tap',
@@ -195,7 +195,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('game-best-reaction-tap')).toHaveTextContent('212 ms');
 
     // Standard non-repetitive footer & zero ad-dummy toggle
-    expect(screen.getByText('v5.21.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.22.0')).toBeInTheDocument();
     expect(screen.getByText('Free browser games')).toBeInTheDocument();
     expect(screen.getByText('games.rajchandra.me')).toBeInTheDocument();
     expect(screen.queryByTestId('ad-dummy-toggle-btn')).not.toBeInTheDocument();
@@ -216,13 +216,15 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.queryByTestId('shell-footer-ad')).not.toBeInTheDocument();
     expect(screen.queryByTestId('shell-below-stage-ad')).not.toBeInTheDocument();
 
-    // Standard 3-link primary desktop nav (no global Rankings page)
+    // Standard 5-link primary desktop nav (includes Leaderboard & Profile)
     expect(screen.queryByTestId('nav-more-btn')).not.toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Primary navigation' });
     const navLinks = within(nav).getAllByRole('link');
     expect(navLinks.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
       ['Games', '/'],
       ['3D', '/?category=3d'],
+      ['Leaderboard', '/leaderboard/'],
+      ['Profile', '/profile/'],
       ['How to Play', '/how-to-play/'],
     ]);
 

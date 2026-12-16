@@ -6,6 +6,8 @@ export const LASTMOD_DATE = '2026-12-15';
 
 const ROUTE_OG_SLUGS = Object.freeze({
   'index.html': 'gaming-hub',
+  'leaderboard/index.html': 'gaming-hub',
+  'profile/index.html': 'gaming-hub',
   'how-to-play/index.html': 'gaming-hub',
   'color-tile/index.html': 'color-tile',
   'daily/index.html': 'daily',
@@ -662,6 +664,40 @@ export const ROUTE_SEO = Object.freeze({
       { name: 'How to Play', url: `${SITE_ORIGIN}/how-to-play/` },
     ],
     kind: 'guide',
+  }),
+  'leaderboard/index.html': Object.freeze({
+    path: '/leaderboard/',
+    title: 'Global Leaderboard — Top Players & Rankings | Gaming Hub',
+    description:
+      'Explore the Gaming Hub Global Leaderboard featuring top players ranked by Break XP, daily streaks, wins, and personal bests across twelve free browser games.',
+    ogAlt: 'Gaming Hub Global Leaderboard — Top 50 players ranked by Break XP',
+    h1: 'Gaming Hub Global Leaderboard — Top 50 Players',
+    leadAnswer:
+      'Compare Break XP, level tiers, daily streaks, and total wins across the Top 50 Gaming Hub players worldwide.',
+    changefreq: 'daily',
+    priority: '0.8',
+    breadcrumbs: [
+      { name: 'Gaming Hub', url: `${SITE_ORIGIN}/` },
+      { name: 'Global Leaderboard', url: `${SITE_ORIGIN}/leaderboard/` },
+    ],
+    kind: 'leaderboard',
+  }),
+  'profile/index.html': Object.freeze({
+    path: '/profile/',
+    title: 'Player Profile — Break XP, Streaks & Bests | Gaming Hub',
+    description:
+      'View Gaming Hub player profiles, Break XP level tiers, daily streaks, win-loss records, and personal bests across all twelve free browser games.',
+    ogAlt: 'Gaming Hub Player Profile — Break XP, level tiers, streaks, and game bests',
+    h1: 'Gaming Hub Player Profile — Stats & Personal Bests',
+    leadAnswer:
+      'Inspect Break XP progress, level tier badges, daily streaks, win-loss records, and personal best scores across all twelve Gaming Hub titles.',
+    changefreq: 'weekly',
+    priority: '0.7',
+    breadcrumbs: [
+      { name: 'Gaming Hub', url: `${SITE_ORIGIN}/` },
+      { name: 'Player Profile', url: `${SITE_ORIGIN}/profile/` },
+    ],
+    kind: 'profile',
   }),
 });
 

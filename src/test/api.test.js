@@ -8,8 +8,11 @@ import {
   equipRewardSkin,
   getDailyToday,
   getGameLeaderboard,
+  getGlobalLeaderboard,
   getIdentityMe,
+  getMyProfile,
   getMyStats,
+  getPublicProfile,
   getRewardsVault,
   logoutIdentity,
   requestColorTileHint,
@@ -17,6 +20,7 @@ import {
   startColorTileRound,
   submitColorTileGuess,
   submitGameScore,
+  syncMyProfile,
 } from '../services/api.js';
 
 function jsonResponse(status, body) {
@@ -91,7 +95,11 @@ describe('api client', () => {
     await getDailyToday(opts);
     await getMyStats(opts);
     await getGameLeaderboard('snake-zen', opts);
-    await submitGameScore('snake-zen', { score: 120, label: '120 pts' }, opts);
+    await getGlobalLeaderboard(opts);
+    await getMyProfile(opts);
+    await syncMyProfile({ xp: 150 }, opts);
+    await getPublicProfile('user/1', opts);
+    await submitGameScore('snake-zen', { score: 120, label: '120 pts', won: true, xpEarned: 25 }, opts);
     await getRewardsVault(opts);
     await claimVideoReward({ rewardType: 'mystery_crate', provider: 'direct_video' }, opts);
     await equipRewardSkin({ skinId: 'brass' }, opts);
@@ -105,11 +113,22 @@ describe('api client', () => {
       'https://api.rajchandra.me/color-tile/daily/today',
       'https://api.rajchandra.me/color-tile/stats/me',
       'https://api.rajchandra.me/color-tile/leaderboards/snake-zen',
+      'https://api.rajchandra.me/color-tile/leaderboards/global',
+      'https://api.rajchandra.me/color-tile/profiles/me',
+      'https://api.rajchandra.me/color-tile/profiles/me/sync',
+      'https://api.rajchandra.me/color-tile/profiles/user%2F1',
       'https://api.rajchandra.me/color-tile/leaderboards/snake-zen/score',
       'https://api.rajchandra.me/color-tile/rewards/vault',
       'https://api.rajchandra.me/color-tile/rewards/claim',
       'https://api.rajchandra.me/color-tile/rewards/equip-skin',
       'https://api.rajchandra.me/identity/auth/logout',
     ]);
+    const scoreCall = fetchMock.mock.calls[11][1];
+    expect(JSON.parse(scoreCall.body)).toEqual({
+      score: 120,
+      label: '120 pts',
+      won: true,
+      xpEarned: 25,
+    });
   });
 });

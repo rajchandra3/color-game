@@ -5,6 +5,21 @@ export const STUDY_BREAK_PROFILE_EVENT = 'sb-profile-change';
 export const GAMING_HUB_RUN_COMPLETED_EVENT = 'gaming-hub:run-completed';
 export const XP_PER_LEVEL = 150;
 
+export const LEVEL_TIERS = Object.freeze([
+  Object.freeze({ minLevel: 25, title: 'Grandmaster' }),
+  Object.freeze({ minLevel: 15, title: 'Virtuoso' }),
+  Object.freeze({ minLevel: 10, title: 'Tactician' }),
+  Object.freeze({ minLevel: 6, title: 'Contender' }),
+  Object.freeze({ minLevel: 3, title: 'Regular' }),
+  Object.freeze({ minLevel: 1, title: 'Novice' }),
+]);
+
+export function getLevelTierTitle(level = 1) {
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  const tier = LEVEL_TIERS.find((t) => lv >= t.minLevel);
+  return tier ? tier.title : 'Novice';
+}
+
 const DEFAULT_PROFILE = Object.freeze({
   xp: 0,
   level: 1,
@@ -12,6 +27,8 @@ const DEFAULT_PROFILE = Object.freeze({
   lastPlayedDate: '',
   gamesPlayedToday: 0,
   totalSessions: 0,
+  totalWins: 0,
+  totalLosses: 0,
   bestScores: {},
 });
 
@@ -79,6 +96,8 @@ export function readStudyBreakProfile(win = typeof window !== 'undefined' ? wind
       lastPlayedDate: typeof parsed.lastPlayedDate === 'string' ? parsed.lastPlayedDate : '',
       gamesPlayedToday: Math.max(0, Math.floor(Number(parsed.gamesPlayedToday) || 0)),
       totalSessions: Math.max(0, Math.floor(Number(parsed.totalSessions) || 0)),
+      totalWins: Math.max(0, Math.floor(Number(parsed.totalWins) || 0)),
+      totalLosses: Math.max(0, Math.floor(Number(parsed.totalLosses) || 0)),
       bestScores: normalizeBestScores(parsed.bestScores),
     };
   } catch {
@@ -92,6 +111,7 @@ export function recordGameResult(
     leaderboardGameId,
     score,
     label,
+    won,
     xpEarned = 15,
     lowerIsBetter = false,
     incrementSession = true,
@@ -113,6 +133,8 @@ export function recordGameResult(
   let nextGamesPlayedToday = prev.gamesPlayedToday || 0;
   let nextLastPlayedDate = prev.lastPlayedDate || '';
   let nextTotalSessions = prev.totalSessions || 0;
+  let nextTotalWins = prev.totalWins || 0;
+  let nextTotalLosses = prev.totalLosses || 0;
 
   if (shouldIncrement) {
     if (prev.lastPlayedDate === todayIst) {
@@ -164,6 +186,19 @@ export function recordGameResult(
     }
   }
 
+  const resolvedWon =
+    typeof won === 'boolean'
+      ? won
+      : Boolean(isNewBest || (Number.isFinite(numericScore) && numericScore > 0));
+
+  if (shouldIncrement) {
+    if (resolvedWon) {
+      nextTotalWins += 1;
+    } else {
+      nextTotalLosses += 1;
+    }
+  }
+
   const profile = {
     xp: nextXp,
     level: nextLevel,
@@ -171,6 +206,8 @@ export function recordGameResult(
     lastPlayedDate: nextLastPlayedDate,
     gamesPlayedToday: nextGamesPlayedToday,
     totalSessions: nextTotalSessions,
+    totalWins: nextTotalWins,
+    totalLosses: nextTotalLosses,
     bestScores: nextBestScores,
   };
 
@@ -200,6 +237,7 @@ export function recordGameResult(
                   ? String(numericScore)
                   : '',
             lowerIsBetter: Boolean(lowerIsBetter),
+            won: resolvedWon,
           },
         })
       );

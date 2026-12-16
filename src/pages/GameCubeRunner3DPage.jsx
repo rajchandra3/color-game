@@ -912,7 +912,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
               {gameState.status === 'paused' && (
                 <div
                   data-testid="cube-paused-overlay"
-                  className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-paper-card/85 dark:bg-graphite-card/88 backdrop-blur-sm p-5 text-center"
+                  className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-paper-card/85 dark:bg-graphite-card/90 backdrop-blur-sm p-5 text-center"
                 >
                   <h2 className="font-display text-xl font-medium">Paused</h2>
                   <p className="text-xs text-paper-muted dark:text-graphite-muted">
@@ -934,7 +934,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
               {gameState.status === 'gameover' && (
                 <div
                   data-testid="cube-gameover-overlay"
-                  className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-paper-card/92 dark:bg-graphite-card/92 backdrop-blur-sm p-5 text-center"
+                  className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-paper-card/90 dark:bg-graphite-card/95 backdrop-blur-sm p-5 text-center"
                 >
                   {isNewBest && (
                     <span

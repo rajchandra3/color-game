@@ -556,7 +556,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
     render(<HowToPlayPage />);
 
     expect(screen.getByLabelText('Gaming Hub Home')).toHaveAttribute('href', '/');
-    expect(screen.getByText('v5.21.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.22.0')).toBeInTheDocument();
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(document.querySelectorAll('a[href*="day20.rajchandra.me"]')).toHaveLength(0);
     expect(document.querySelectorAll('a[href*="forkfolio.rajchandra.me"]')).toHaveLength(0);
@@ -566,6 +566,8 @@ describe('Multi-page routes smoke & interactive flows', () => {
     expect(screen.getByTestId('profile-local-progress')).toHaveTextContent('Lv 1');
     expect(screen.getByTestId('profile-local-progress')).toHaveTextContent('Break XP');
     expect(screen.getByTestId('profile-local-progress')).toHaveTextContent('Daily Streak');
+    expect(screen.getByTestId('drawer-open-profile-page')).toHaveAttribute('href', '/profile/');
+    expect(screen.getByTestId('drawer-open-leaderboard-page')).toHaveAttribute('href', '/leaderboard/');
     expect(screen.getByTestId('profile-drawer')).toHaveTextContent('Gaming Hub account');
 
     vi.unstubAllGlobals();

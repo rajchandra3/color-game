@@ -8,7 +8,6 @@ export const GRAVITY = 30.0;
 export const SPAWN_Z = -62;
 export const DESPAWN_Z = 7;
 export const PRISM_POINTS = 25;
-export const NEAR_MISS_POINTS = 25;
 
 export const RUNNER_MODES = Object.freeze({
   zen: Object.freeze({
@@ -96,7 +95,6 @@ export function generateObstacleWave(waveIndex = 0, spawnZ = SPAWN_Z, rng = Math
         kind,
         height: kind === 'hurdle' ? LOW_HURDLE_HEIGHT : PILLAR_HEIGHT,
         z: spawnZ,
-        scored: false,
       });
     }
 
@@ -138,7 +136,6 @@ export function createRunnerState(mode = 'zen', rng = Math.random) {
     score: 0,
     prisms: 0,
     streak: 0,
-    nearMisses: 0,
     waveCounter: 1,
     nextWaveIn: 17,
     obstacles: initialWave.obstacles,
@@ -214,7 +211,6 @@ export function stepRunnerSimulation(state, dtSec, rng = Math.random) {
   let nextBonusScore = state.bonusScore;
   let nextPrisms = state.prisms;
   let nextStreak = state.streak;
-  let nextNearMisses = state.nearMisses;
   let collisionReason = '';
 
   const nextObstacles = [];
@@ -230,21 +226,7 @@ export function stepRunnerSimulation(state, dtSec, rng = Math.random) {
       collisionReason = obs.kind === 'hurdle' ? 'hurdle' : 'pillar';
     }
 
-    let scored = obs.scored;
-    if (!collisionReason && !scored && nz > 0.78) {
-      scored = true;
-      const jumpedOver = obs.lane === state.lane && nextPlayerY >= obs.height - 0.1;
-      const closePass = Math.abs(obsX - nextPlayerX) <= LANE_WIDTH * 1.1;
-      if (jumpedOver || closePass) {
-        const pts = Math.round(NEAR_MISS_POINTS * cfg.scoreMultiplier);
-        nextBonusScore += pts;
-        nextNearMisses += 1;
-        nextStreak += 1;
-        events.push({ type: 'near_miss', points: pts, lane: obs.lane });
-      }
-    }
-
-    nextObstacles.push({ ...obs, z: nz, scored });
+    nextObstacles.push({ ...obs, z: nz });
   }
 
   const nextCollectibles = [];
@@ -303,7 +285,6 @@ export function stepRunnerSimulation(state, dtSec, rng = Math.random) {
       score: nextScore,
       prisms: nextPrisms,
       streak: nextStreak,
-      nearMisses: nextNearMisses,
       waveCounter: nextWaveCounter,
       nextWaveIn,
       obstacles: nextObstacles,

@@ -87,7 +87,14 @@ export function StudioDrawer({
         drawerStack.splice(idx, 1);
       }
       if (drawerStack.length === 0) {
-        document.body.style.overflow = savedBodyOverflow;
+        const hasActiveFullscreenArena = Boolean(
+          document.querySelector('[data-testid="game-play-arena"][data-fullscreen="true"]')
+        );
+        document.body.style.overflow = hasActiveFullscreenArena
+          ? 'hidden'
+          : savedBodyOverflow === 'hidden'
+            ? ''
+            : savedBodyOverflow;
       }
     };
   }, [open, drawerId]);

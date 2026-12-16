@@ -324,4 +324,62 @@ describe('StudioDrawer portal, nested stack, scroll-gesture lock, and responsive
     expect(getDrawerPortalTarget({ webkitFullscreenElement: video, body: document.body })).toBe(document.body);
     expect(getDrawerPortalTarget(null)).toBeNull();
   });
+
+  it('never restores a stale hidden body scroll lock when GamePlayArena exited fullscreen before drawer closes, while preserving hidden if an arena is still fullscreen', () => {
+    // Case 1: Drawer opens while GamePlayArena is fullscreen (body.overflow === 'hidden'),
+    // arena exits fullscreen (data-fullscreen="false"), then drawer closes -> body.overflow must unlock to ''
+    const arenaEl = document.createElement('div');
+    arenaEl.setAttribute('data-testid', 'game-play-arena');
+    arenaEl.setAttribute('data-fullscreen', 'true');
+    document.body.appendChild(arenaEl);
+    document.body.style.overflow = 'hidden';
+
+    const { rerender, unmount } = render(
+      <StudioDrawer open={true} onClose={vi.fn()} title="Race Drawer" testId="race-drawer">
+        <div>Drawer Content</div>
+      </StudioDrawer>
+    );
+
+    expect(document.body.style.overflow).toBe('hidden');
+
+    // Arena exits fullscreen while drawer is still open
+    arenaEl.setAttribute('data-fullscreen', 'false');
+    document.body.style.overflow = '';
+
+    // Drawer closes -> MUST NOT restore stale 'hidden'
+    rerender(
+      <StudioDrawer open={false} onClose={vi.fn()} title="Race Drawer" testId="race-drawer">
+        <div>Drawer Content</div>
+      </StudioDrawer>
+    );
+    expect(document.body.style.overflow).toBe('');
+
+    // Case 2: Drawer opens & closes while GamePlayArena is STILL fullscreen -> MUST preserve 'hidden'
+    arenaEl.setAttribute('data-fullscreen', 'true');
+    document.body.style.overflow = 'hidden';
+
+    rerender(
+      <StudioDrawer open={true} onClose={vi.fn()} title="Race Drawer" testId="race-drawer">
+        <div>Drawer Content</div>
+      </StudioDrawer>
+    );
+    expect(document.body.style.overflow).toBe('hidden');
+
+    rerender(
+      <StudioDrawer open={false} onClose={vi.fn()} title="Race Drawer" testId="race-drawer">
+        <div>Drawer Content</div>
+      </StudioDrawer>
+    );
+    expect(document.body.style.overflow).toBe('hidden');
+
+    // Case 3: Unmounting drawer after arena is completely removed unlocks stale 'hidden' to ''
+    rerender(
+      <StudioDrawer open={true} onClose={vi.fn()} title="Race Drawer" testId="race-drawer">
+        <div>Drawer Content</div>
+      </StudioDrawer>
+    );
+    arenaEl.remove();
+    unmount();
+    expect(document.body.style.overflow).toBe('');
+  });
 });

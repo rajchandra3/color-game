@@ -494,11 +494,11 @@ export const ROUTE_SEO = Object.freeze({
       name: 'Cube Runner 3D',
       genre: '3D Endless Runner',
       modes: ['Zen Cruise', 'Sprint Mode'],
-      controls: 'ArrowLeft/ArrowRight or A/D to switch lanes; Space, ArrowUp, or W to jump; swipe or touch buttons.',
+      controls: 'Swipe left/right/up on touch, or press ArrowLeft/ArrowRight, A/D, Space, and W.',
       sessionLength: 'PT2M',
       howToSteps: [
         { name: 'Switch lanes smoothly', text: 'Move left or right across the three runway lanes to avoid tall sandstone pillars.' },
-        { name: 'Jump low hurdles', text: 'Press Space, Up, or W to leap over low barriers while banking near-miss combos.' },
+        { name: 'Jump low hurdles', text: 'Swipe up or press Space, Up, or W to leap over low barriers and collect overhead amber prisms.' },
         { name: 'Collect amber prisms', text: 'Pick up floating amber prisms along safe lanes to boost your run score.' },
       ],
     },

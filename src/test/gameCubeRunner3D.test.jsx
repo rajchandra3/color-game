@@ -90,38 +90,39 @@ describe('cubeRunner3DEngine', () => {
     expect(switchRunnerLane({ ...state, status: 'gameover' }, -1).lane).toBe(1);
   });
 
-  it('steps physics, clears hurdles by jumping, collects prisms, awards near-miss, and detects collisions', () => {
+  it('steps physics, clears hurdles by jumping, collects prisms without near-miss bonus, and detects collisions', () => {
     const readyState = createRunnerState('zen');
     expect(stepRunnerSimulation(readyState, 0.016).state).toBe(readyState);
     expect(stepRunnerSimulation({ ...readyState, status: 'playing' }, 0).state.distance).toBe(0);
 
-    // Jump arc clears low hurdle + collects overhead prism
+    // Jump arc clears low hurdle + collects overhead prism (no near-miss points or events)
     let airState = {
       ...createRunnerState('sprint'),
       status: 'playing',
       lane: 1,
       playerX: 0,
-      obstacles: [{ id: 'h-1', lane: 1, kind: 'hurdle', height: LOW_HURDLE_HEIGHT, z: -3.5, scored: false }],
+      obstacles: [{ id: 'h-1', lane: 1, kind: 'hurdle', height: LOW_HURDLE_HEIGHT, z: -3.5 }],
       collectibles: [{ id: 'p-1', lane: 1, y: 1.55, z: -3.5, collected: false }],
     };
     airState = triggerRunnerJump(airState);
 
     let collectedPrism = false;
-    let clearedHurdle = false;
+    let sawNearMiss = false;
     for (let i = 0; i < 45; i += 1) {
       const res = stepRunnerSimulation(airState, 0.02, () => 0.1);
       airState = res.state;
       if (res.events.some((e) => e.type === 'prism')) collectedPrism = true;
-      if (res.events.some((e) => e.type === 'near_miss')) clearedHurdle = true;
+      if (res.events.some((e) => e.type === 'near_miss')) sawNearMiss = true;
     }
     expect(airState.status).toBe('playing');
     expect(airState.isGrounded).toBe(true);
     expect(airState.playerY).toBe(0);
     expect(Math.abs(airState.playerX - LANE_WIDTH)).toBeLessThan(0.1);
     expect(collectedPrism).toBe(true);
-    expect(clearedHurdle).toBe(true);
+    expect(sawNearMiss).toBe(false);
     expect(airState.prisms).toBe(1);
-    expect(airState.nearMisses).toBeGreaterThanOrEqual(1);
+    // Bonus score comes strictly from prisms (25 * 1.5 = 38 rounded), zero near-miss points
+    expect(airState.bonusScore).toBe(38);
 
     // Grounded collision with pillar triggers gameover
     const pillarHit = stepRunnerSimulation(
@@ -270,7 +271,7 @@ describe('GameCubeRunner3DPage interactive flows', () => {
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     expect(screen.getByTestId('cube-runner-stage')).toHaveClass('sb-play-surface', 'touch-none', 'overscroll-none');
 
-    // v5.2.0 Minimal Active Controls & Music Mood assertions in fullscreen
+    // v5.23.0 Bottom Pause pill + zero nav buttons + Music Mood assertions in fullscreen
     const fsHeader = screen.getByTestId('arena-fullscreen-header');
     expect(fsHeader).toHaveTextContent('Dist');
     expect(fsHeader).toHaveTextContent('Score');
@@ -279,12 +280,16 @@ describe('GameCubeRunner3DPage interactive flows', () => {
     expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('cube-arena-restart-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('cube-controls-pause-btn')).not.toBeInTheDocument();
-    expect(screen.getByTestId('cube-arena-pause-btn')).toBeInTheDocument();
+    expect(screen.queryByTestId('cube-arena-pause-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cube-btn-left')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cube-btn-jump')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cube-btn-right')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cube-near-miss-callout')).not.toBeInTheDocument();
     const arenaControls = screen.getByTestId('arena-controls');
-    expect(arenaControls.firstElementChild).toHaveClass('md:hidden');
-    expect(screen.getByTestId('cube-btn-left')).toHaveClass('h-12', 'flex-1');
-    expect(screen.getByTestId('cube-btn-jump')).toHaveClass('h-12', 'flex-1');
-    expect(screen.getByTestId('cube-btn-right')).toHaveClass('h-12', 'flex-1');
+    const bottomPauseBtn = screen.getByTestId('cube-bottom-pause-btn');
+    expect(arenaControls).toContainElement(bottomPauseBtn);
+    expect(bottomPauseBtn).toHaveClass('min-h-[44px]', 'pointer-events-auto');
+    expect(bottomPauseBtn).toHaveTextContent('Pause');
     const musicBtn = screen.getByTestId('arena-music-btn');
     const initialPressed = musicBtn.getAttribute('aria-pressed');
     fireEvent.click(musicBtn);
@@ -319,16 +324,19 @@ describe('GameCubeRunner3DPage interactive flows', () => {
     fireEvent.click(screen.getByTestId('cube-play-again-btn'));
     expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'playing');
 
-    // Keyboard & button controls: Left, Right, Jump, Pause/Resume, Restart
+    // Keyboard controls: Left, Right, Jump, Pause/Resume, Restart
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
     expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-lane', '-1');
     fireEvent.keyDown(window, { key: 'd' });
     expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-lane', '0');
-    fireEvent.click(screen.getByTestId('cube-btn-right'));
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
     expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-lane', '1');
-    fireEvent.click(screen.getByTestId('cube-btn-left'));
+    fireEvent.keyDown(window, { key: 'a' });
     expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-lane', '0');
-    fireEvent.click(screen.getByTestId('cube-btn-jump'));
+    fireEvent.keyDown(window, { key: 'w' });
+
+    // Swipe left/right/up should NEVER emit near_miss callout
+    expect(screen.queryByTestId('cube-near-miss-callout')).not.toBeInTheDocument();
 
     // Touch swipe steering + jump
     const stage = screen.getByTestId('cube-runner-stage');
@@ -399,11 +407,15 @@ describe('GameCubeRunner3DPage interactive flows', () => {
     expect(screen.getByTestId('cube-prisms-badge')).toHaveTextContent('5');
     expect(screen.getByTestId('celebration-burst')).toHaveAttribute('data-variant', 'combo');
 
-    // In-arena Pause button & R shortcut restart
-    fireEvent.click(screen.getByTestId('cube-arena-pause-btn'));
+    // In-arena bottom Pause/Resume button & R shortcut restart
+    const bottomPause = screen.getByTestId('cube-bottom-pause-btn');
+    expect(bottomPause).toHaveTextContent('Pause');
+    fireEvent.click(bottomPause);
     expect(screen.getByTestId('cube-paused-overlay')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('cube-arena-pause-btn'));
+    expect(bottomPause).toHaveTextContent('Resume');
+    fireEvent.click(bottomPause);
     expect(screen.queryByTestId('cube-paused-overlay')).not.toBeInTheDocument();
+    expect(bottomPause).toHaveTextContent('Pause');
 
     // Ignore keydown on input element
     const input = document.createElement('input');
@@ -475,10 +487,10 @@ describe('GameCubeRunner3DPage interactive flows', () => {
       highlight: 'Grabbed 6 amber prisms across 120m (Sprint)',
     });
     expect(
-      buildCubeRunnerShareMoment({ score: 210, distance: 180, prisms: 10, nearMisses: 6, mode: 'zen' })
+      buildCubeRunnerShareMoment({ score: 210, distance: 180, prisms: 10, mode: 'zen' })
     ).toMatchObject({
       headline: 'Prism hunter',
-      highlight: '180m in Zen mode with 6 close dodges',
+      highlight: 'Grabbed 10 amber prisms across 180m (Zen)',
     });
     expect(
       buildCubeRunnerShareMoment({ score: 320, distance: 240, prisms: 4, nearMisses: 1, mode: 'sprint' }).headline

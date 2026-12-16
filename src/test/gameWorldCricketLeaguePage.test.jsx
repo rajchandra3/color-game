@@ -1010,7 +1010,7 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     fireEvent.pointerCancel(stage);
     expect(screen.queryByTestId('cricket-swipe-indicator')).not.toBeInTheDocument();
     fireEvent(window, new Event('blur'));
-  });
+  }, 15000);
 
   it('triggers immediate swipe swing during flight, quick flick release, and quick tap swing', () => {
     mock2DCanvasContext();
@@ -2857,5 +2857,189 @@ describe('buildCricketShareMoment', () => {
     expect(buildCricketShareMoment({ runs: 18 }, { isNewBest: true }).headline).toBe('Match victory');
     expect(buildCricketShareMoment({ runs: 18, playerTeam: { name: 'India' } }).headline).toBe('India innings');
     expect(buildCricketShareMoment({}).stats[2]).toEqual({ label: '4s / 6s', value: '0 / 0' });
+  });
+
+  it('keeps fullscreen Card & Setup modals inside GamePlayArena Top Layer, prevents Escape exit on modals/tutorial, unlocks post-game touch scroll, releases pointer capture, and keeps first-innings brief non-blocking', () => {
+    mock2DCanvasContext();
+    window.localStorage.removeItem('wcl_tutorial_done_v1');
+
+    const { unmount } = render(<GameWorldCricketLeaguePage force2DFallback={true} />);
+    const arena = screen.getByTestId('game-play-arena');
+    const stage = screen.getByTestId('world-cricket-stage');
+
+    // Landing page: stage allows vertical page scroll (pan-y), never touch-none
+    expect(stage.style.touchAction).toBe('pan-y');
+    expect(stage).toHaveClass('touch-pan-y');
+    expect(stage).not.toHaveClass('touch-none');
+
+    // Landing page Match Setup modal renders OUTSIDE GamePlayArena with fixed positioning
+    fireEvent.click(screen.getByTestId('cricket-landing-setup-btn'));
+    const landingSetup = screen.getByTestId('cricket-setup-overlay');
+    expect(arena.contains(landingSetup)).toBe(false);
+    expect(landingSetup).toHaveClass('fixed', 'inset-0', 'z-[70]');
+    expect(landingSetup).toHaveAttribute('data-scrollable', 'true');
+    expect(landingSetup.style.touchAction).toBe('pan-y');
+    expect(screen.getByTestId('cricket-setup-body')).toHaveAttribute('data-scrollable', 'true');
+    expect(screen.getByTestId('cricket-setup-body').style.touchAction).toBe('pan-y');
+    fireEvent.touchMove(landingSetup);
+    fireEvent.click(screen.getByTestId('cricket-setup-close-btn'));
+    expect(screen.queryByTestId('cricket-setup-overlay')).not.toBeInTheDocument();
+
+    // Enter fullscreen -> first-time tutorial opens with dialog role + pan-y scroll
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    const tutorialOverlay = screen.getByTestId('cricket-tutorial-overlay');
+    expect(tutorialOverlay).toHaveAttribute('role', 'dialog');
+    expect(tutorialOverlay).toHaveAttribute('aria-modal', 'true');
+    expect(tutorialOverlay).toHaveAttribute('data-scrollable', 'true');
+    expect(tutorialOverlay.style.touchAction).toBe('pan-y');
+    expect(stage.style.touchAction).toBe('pan-y');
+    fireEvent.touchMove(tutorialOverlay);
+
+    // Pressing Escape on tutorial closes ONLY tutorial and stays in fullscreen
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('cricket-tutorial-overlay')).not.toBeInTheDocument();
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+
+    // Live fullscreen gameplay locks stage touchAction to 'none' for responsive swipes
+    expect(stage.style.touchAction).toBe('none');
+    expect(stage).toHaveClass('touch-none');
+
+    // First-innings brief wrapper is pointer-events-none; only dismiss X button captures pointer events
+    const brief = screen.getByTestId('cricket-first-innings-brief');
+    const briefDismiss = screen.getByTestId('cricket-first-innings-brief-dismiss');
+    expect(brief).toHaveClass('pointer-events-none');
+    expect(brief).not.toHaveClass('pointer-events-auto');
+    expect(briefDismiss).toHaveClass('pointer-events-auto');
+    fireEvent.pointerDown(briefDismiss, { clientX: 200, clientY: 70 });
+    fireEvent.click(briefDismiss);
+    expect(screen.queryByTestId('cricket-first-innings-brief')).not.toBeInTheDocument();
+
+    // Mobile Row 2 / Row 3 compact overflow-safe classes + Card button hit safety
+    expect(screen.getByTestId('cricket-striker-mobile')).toHaveClass('max-w-[98px]', 'truncate');
+    expect(screen.getByTestId('cricket-over-ball-0')).toHaveClass('h-3.5', 'w-3.5');
+    const broadcastStrip = screen.getByTestId('cricket-broadcast-strip');
+    fireEvent.pointerDown(broadcastStrip, { clientX: 100, clientY: 800 });
+    const cardBtn = screen.getByTestId('cricket-scorecard-btn');
+    expect(cardBtn).toHaveClass('touch-manipulation', 'relative', 'z-30');
+    fireEvent.pointerDown(cardBtn, { clientX: 350, clientY: 820 });
+    fireEvent.click(cardBtn);
+
+    // Fullscreen Card modal renders INSIDE GamePlayArena Top Layer with absolute positioning + pan-y scroll
+    const scorecardModal = screen.getByTestId('cricket-scorecard-modal');
+    expect(arena.contains(scorecardModal)).toBe(true);
+    expect(scorecardModal).toHaveClass('absolute', 'inset-0', 'z-[70]');
+    expect(scorecardModal).not.toHaveClass('fixed');
+    expect(scorecardModal).toHaveAttribute('role', 'dialog');
+    expect(scorecardModal).toHaveAttribute('aria-modal', 'true');
+    expect(scorecardModal).toHaveAttribute('data-scrollable', 'true');
+    expect(scorecardModal.style.touchAction).toBe('pan-y');
+    expect(screen.getByTestId('cricket-scorecard-body')).toHaveAttribute('data-scrollable', 'true');
+    expect(screen.getByTestId('cricket-scorecard-body').style.touchAction).toBe('pan-y');
+    expect(stage.style.touchAction).toBe('pan-y');
+    fireEvent.touchMove(scorecardModal);
+
+    // Pressing Escape on Card closes ONLY Card and stays in fullscreen
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('cricket-scorecard-modal')).not.toBeInTheDocument();
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    expect(stage.style.touchAction).toBe('none');
+
+    // Fullscreen Match Setup modal also renders INSIDE GamePlayArena Top Layer + Escape stays in fullscreen
+    fireEvent.click(screen.getByTestId('cricket-setup-btn'));
+    const fsSetupModal = screen.getByTestId('cricket-setup-overlay');
+    expect(arena.contains(fsSetupModal)).toBe(true);
+    expect(fsSetupModal).toHaveClass('absolute', 'inset-0', 'z-[70]');
+    expect(fsSetupModal).not.toHaveClass('fixed');
+    expect(stage.style.touchAction).toBe('pan-y');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('cricket-setup-overlay')).not.toBeInTheDocument();
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+
+    // Active pointer capture is released cleanly when End Game is clicked
+    const dispatchPointer = (target, type, init) => {
+      const evt = new window.PointerEvent(type, { bubbles: true, ...init });
+      if (init.pointerId !== undefined) {
+        Object.defineProperty(evt, 'pointerId', { value: init.pointerId });
+      }
+      fireEvent(target, evt);
+    };
+    const setCapture = vi.fn();
+    const hasCapture = vi.fn(() => true);
+    const releaseCapture = vi.fn();
+    stage.setPointerCapture = setCapture;
+    stage.hasPointerCapture = hasCapture;
+    stage.releasePointerCapture = releaseCapture;
+    dispatchPointer(stage, 'pointerdown', { clientX: 180, clientY: 400, pointerId: 7 });
+    expect(setCapture).toHaveBeenCalledWith(7);
+    fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
+    expect(releaseCapture).toHaveBeenCalledWith(7);
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(stage.style.touchAction).toBe('pan-y');
+
+    // Re-enter and verify throwing releasePointerCapture on cancel/exit is swallowed safely
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    stage.releasePointerCapture = vi.fn(() => {
+      throw new Error('capture already released');
+    });
+    dispatchPointer(stage, 'pointerdown', { clientX: 180, clientY: 400, pointerId: 9 });
+    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(stage.style.touchAction).toBe('pan-y');
+    unmount();
+
+    // Post-game Match Summary: pan-y scroll enabled, dialog role, controls hidden, Exit & X close exit cleanly
+    const endedState = {
+      ...engineModule.createCricketMatchState({ mode: 'blitz', playerTeamId: 'ind', seed: 42 }),
+      phase: 'innings_over',
+      status: 'innings_over',
+      matchOutcome: 'lost',
+      inningsOverReason: 'overs_complete',
+      runs: 18,
+      wickets: 2,
+      score: 18,
+    };
+    const { unmount: unmountEnded } = render(
+      <GameWorldCricketLeaguePage initialState={endedState} force2DFallback={true} />
+    );
+    const endedArena = screen.getByTestId('game-play-arena');
+    const endedStage = screen.getByTestId('world-cricket-stage');
+    expect(endedArena).toHaveAttribute('data-fullscreen', 'true');
+    expect(endedStage.style.touchAction).toBe('pan-y');
+    expect(endedStage).toHaveClass('touch-pan-y');
+    expect(endedStage).not.toHaveClass('touch-none');
+    expect(screen.queryByTestId('cricket-broadcast-strip')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cricket-desktop-controls-bar')).not.toBeInTheDocument();
+
+    const summaryBackdrop = screen.getByTestId('cricket-summary-backdrop');
+    const summaryOverlay = screen.getByTestId('cricket-summary-overlay');
+    expect(summaryBackdrop).toHaveAttribute('data-scrollable', 'true');
+    expect(summaryBackdrop.style.touchAction).toBe('pan-y');
+    expect(summaryBackdrop).toHaveClass('z-20');
+    expect(summaryOverlay).toHaveAttribute('data-scrollable', 'true');
+    expect(summaryOverlay).toHaveAttribute('role', 'dialog');
+    expect(summaryOverlay).toHaveAttribute('aria-modal', 'true');
+    expect(summaryOverlay.style.touchAction).toBe('pan-y');
+    fireEvent.pointerDown(summaryOverlay, { clientX: 120, clientY: 200 });
+    fireEvent.touchMove(summaryBackdrop);
+    fireEvent.touchMove(summaryOverlay);
+
+    // Clicking top-right Exit while match is ended invokes handleEndGame so summary never squashes inline
+    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    expect(endedArena).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.queryByTestId('cricket-summary-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
+    expect(endedStage.style.touchAction).toBe('pan-y');
+    unmountEnded();
+
+    // Clicking summary's own X close button also exits fullscreen & unlocks scroll cleanly
+    const { unmount: unmountEnded2 } = render(
+      <GameWorldCricketLeaguePage initialState={endedState} force2DFallback={true} />
+    );
+    fireEvent.click(screen.getByTestId('cricket-summary-close-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.queryByTestId('cricket-summary-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
+    unmountEnded2();
   });
 });

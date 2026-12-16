@@ -1058,4 +1058,68 @@ describe('GamePlayArena', () => {
       unmount();
     }
   });
+
+  it('ignores Escape when already defaultPrevented by an open modal handler', () => {
+    const onExit = vi.fn();
+    const modalEscapeHandler = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('keydown', modalEscapeHandler);
+
+    const { unmount } = render(
+      <GamePlayArena active={true} title="World Cricket League" onExit={onExit}>
+        <div>Stage</div>
+      </GamePlayArena>
+    );
+
+    try {
+      // Even without a [role="dialog"] element in DOM, a defaultPrevented Escape must NOT exit fullscreen
+      const handledEscape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      window.dispatchEvent(handledEscape);
+      expect(handledEscape.defaultPrevented).toBe(true);
+      expect(onExit).not.toHaveBeenCalled();
+
+      // Once modal handler is removed, Escape exits fullscreen normally
+      window.removeEventListener('keydown', modalEscapeHandler);
+      const unhandledEscape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      window.dispatchEvent(unhandledEscape);
+      expect(onExit).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('keydown', modalEscapeHandler);
+      unmount();
+    }
+  });
+
+  it('switches arena-stage from touch-none to touch-pan-y and allows stage touchmove when ended={true}', () => {
+    const { rerender, unmount } = render(
+      <GamePlayArena active={true} ended={false} title="World Cricket League" onExit={vi.fn()}>
+        <div data-testid="post-game-summary">Summary</div>
+      </GamePlayArena>
+    );
+
+    const stage = screen.getByTestId('arena-stage');
+    expect(stage).toHaveClass('touch-none');
+    expect(stage).not.toHaveClass('touch-pan-y');
+
+    const activeTouch = new Event('touchmove', { bubbles: true, cancelable: true });
+    screen.getByTestId('post-game-summary').dispatchEvent(activeTouch);
+    expect(activeTouch.defaultPrevented).toBe(true);
+
+    rerender(
+      <GamePlayArena active={true} ended={true} title="World Cricket League" onExit={vi.fn()}>
+        <div data-testid="post-game-summary">Summary</div>
+      </GamePlayArena>
+    );
+
+    expect(stage).toHaveClass('touch-pan-y');
+    expect(stage).not.toHaveClass('touch-none');
+
+    const endedTouch = new Event('touchmove', { bubbles: true, cancelable: true });
+    screen.getByTestId('post-game-summary').dispatchEvent(endedTouch);
+    expect(endedTouch.defaultPrevented).toBe(false);
+
+    unmount();
+  });
 });

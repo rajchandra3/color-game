@@ -32,6 +32,8 @@ export function GamePlayArena({
   const containerRef = useRef(null);
   const stageRef = useRef(null);
   const enteredNativeFsRef = useRef(false);
+  const endedRef = useRef(ended);
+  endedRef.current = ended;
   const onExitRef = useRef(onExit);
   onExitRef.current = onExit;
 
@@ -110,6 +112,9 @@ export function GamePlayArena({
 
     const stageEl = stageRef.current;
     const preventStageScroll = (e) => {
+      if (endedRef.current) {
+        return;
+      }
       if (
         e.target &&
         typeof e.target.closest === 'function' &&
@@ -126,6 +131,7 @@ export function GamePlayArena({
     }
 
     const onKeyDown = (e) => {
+      if (e.defaultPrevented) return;
       if (e.key === 'Escape' && !document.querySelector('[role="dialog"], dialog[open]')) {
         e.preventDefault();
         onExitRef.current?.();
@@ -310,7 +316,7 @@ export function GamePlayArena({
             aria-hidden={lockedInline ? 'true' : undefined}
             className={
               active
-                ? `flex-1 min-h-0 w-full h-full flex items-center justify-center p-0 ${edgeToEdge ? '' : 'md:p-4 '}touch-none overscroll-none overflow-hidden ${stageClassName}`.trim()
+                ? `flex-1 min-h-0 w-full h-full flex items-center justify-center p-0 ${edgeToEdge ? '' : 'md:p-4 '}${ended ? 'touch-pan-y' : 'touch-none'} overscroll-none overflow-hidden ${stageClassName}`.trim()
                 : `${stageClassName} ${lockedInline ? 'pointer-events-none select-none opacity-45' : ''}`.trim() || undefined
             }
           >

@@ -41,6 +41,7 @@ import {
   startColorTileRound,
   submitColorTileGuess,
 } from '../services/api.js';
+import { isSoftBlockApiError } from '../services/softBlock.js';
 import {
   DIFFICULTIES,
   claimLocalReward,
@@ -289,7 +290,11 @@ export function ClassicPage() {
       let nextRound;
       try {
         nextRound = await startColorTileRound({ mode: 'classic', difficulty: effectiveDiff });
-      } catch {
+      } catch (err) {
+        if (isSoftBlockApiError(err)) {
+          setLoading(false);
+          return;
+        }
         nextRound = generateLocalRound({ mode: 'classic', difficulty: effectiveDiff });
       }
       resetRoundBoardState();
@@ -659,7 +664,9 @@ export function ClassicPage() {
         }
         unlockActionAds({ trigger: 'round_completed' });
       } catch (err) {
-        if (isForbiddenRoundError(err)) {
+        if (isSoftBlockApiError(err)) {
+          setStatusNotice(err.message);
+        } else if (isForbiddenRoundError(err)) {
           prefetchedRef.current = null;
           await startRound(difficultyRef.current, streakRef.current);
           setStatusNotice('Session refreshed — starting a fresh round.');
@@ -721,7 +728,9 @@ export function ClassicPage() {
         }
         trackEvent('hint_used', { mode: 'classic', difficulty: round.difficulty, source });
       } catch (err) {
-        if (isForbiddenRoundError(err)) {
+        if (isSoftBlockApiError(err)) {
+          setStatusNotice(err.message);
+        } else if (isForbiddenRoundError(err)) {
           prefetchedRef.current = null;
           await startRound(difficultyRef.current);
           setStatusNotice('Session refreshed — starting a fresh round.');

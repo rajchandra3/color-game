@@ -21,6 +21,7 @@ import {
   trackGameStarted,
 } from '../services/analytics.js';
 import { isForbiddenRoundError, startColorTileRound, submitColorTileGuess, claimColorTileReward } from '../services/api.js';
+import { isSoftBlockApiError } from '../services/softBlock.js';
 import { claimLocalReward, generateLocalRound, submitLocalGuess } from '../services/colorEngine.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import { readLocalVault, recordLocalBestStreak, spendVaultPowerUp } from '../services/rewardsVault.js';
@@ -172,7 +173,10 @@ export function BlitzPage() {
           setRound(apiRound);
           queueNextBlitzPrefetch(currentStreak);
         }
-      } catch {
+      } catch (err) {
+        if (isSoftBlockApiError(err)) {
+          return;
+        }
         const local = generateLocalRound({ mode: 'blitz', difficulty });
         if (phaseRef.current === 'playing') {
           setRound(local);
@@ -448,7 +452,10 @@ export function BlitzPage() {
         await dealNextRound(nextStreak);
       }
     } catch (err) {
-      if (isForbiddenRoundError(err)) {
+      if (isSoftBlockApiError(err)) {
+        setBonusFlashVariant('loss');
+        setBonusFlash(err.message);
+      } else if (isForbiddenRoundError(err)) {
         prefetchedRef.current = null;
         setBonusFlashVariant('loss');
         setBonusFlash('Session refreshed — starting a fresh round.');

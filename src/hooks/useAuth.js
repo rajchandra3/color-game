@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { applyAnalyticsUser } from '../services/analytics.js';
 import { buildLoginUrl, getIdentityMe, logoutIdentity } from '../services/api.js';
+import { clearSoftBlockState } from '../services/softBlock.js';
 
 export function useAuth() {
   const [user, setUser] = useState(null);
@@ -38,6 +39,7 @@ export function useAuth() {
     } catch {
       // Ignore logout transport errors
     } finally {
+      clearSoftBlockState();
       setUser(null);
       await applyAnalyticsUser(null);
     }

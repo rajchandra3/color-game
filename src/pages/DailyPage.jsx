@@ -32,6 +32,7 @@ import {
   startColorTileRound,
   submitColorTileGuess,
 } from '../services/api.js';
+import { isSoftBlockApiError } from '../services/softBlock.js';
 import {
   buildDailyShareText,
   generateLocalRound,
@@ -204,7 +205,9 @@ export function DailyPage() {
       const serverRound = await startColorTileRound({ mode: 'daily', dailyIndex: index });
       setRound(serverRound);
     } catch (err) {
-      if (err?.code === 'DAILY_PUZZLE_ALREADY_PLAYED' || err?.status === 409) {
+      if (isSoftBlockApiError(err)) {
+        setNotice(err.message);
+      } else if (err?.code === 'DAILY_PUZZLE_ALREADY_PLAYED' || err?.status === 409) {
         const existing = metaSnapshot?.results?.[index];
         setRound(null);
         setRoundResult(

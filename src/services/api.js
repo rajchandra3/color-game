@@ -1,3 +1,9 @@
+import {
+  SOFT_BLOCK_ERROR_CODE,
+  readSoftBlockState,
+  setSoftBlockState,
+} from './softBlock.js';
+
 export const DEFAULT_API_URL = 'https://api.rajchandra.me';
 export const AUTH_LOGIN_URL = 'https://auth.rajchandra.me/login';
 
@@ -71,7 +77,20 @@ export async function apiRequest(
     baseUrl = getApiBaseUrl(),
   } = {}
 ) {
-  const url = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const upperMethod = String(method || 'GET').toUpperCase();
+  if (upperMethod !== 'GET' && normalizedPath.startsWith('/color-tile/')) {
+    const activeBlock = readSoftBlockState();
+    if (activeBlock) {
+      throw new ApiError(activeBlock.message, {
+        status: 429,
+        code: SOFT_BLOCK_ERROR_CODE,
+        data: activeBlock,
+      });
+    }
+  }
+
+  const url = `${baseUrl}${normalizedPath}`;
   const headers = {};
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -112,11 +131,18 @@ export async function apiRequest(
   }
 
   if (!res.ok || parsed?.error === true) {
+    const errCode = parsed?.code || parsed?.errorCode || `HTTP_${res.status}`;
+    if (
+      res.status === 429 &&
+      (errCode === SOFT_BLOCK_ERROR_CODE || parsed?.data?.blocked)
+    ) {
+      setSoftBlockState(parsed?.data || parsed);
+    }
     throw new ApiError(
       parsed?.message || `Request failed with status ${res.status}`,
       {
         status: res.status,
-        code: parsed?.code || parsed?.errorCode || `HTTP_${res.status}`,
+        code: errCode,
         data: parsed,
       }
     );
@@ -230,6 +256,10 @@ export function equipRewardSkin({ skinId }, opts = {}) {
     body: { skinId },
     ...opts,
   });
+}
+
+export function getAccessStatus(opts = {}) {
+  return apiRequest('/color-tile/access/status', opts);
 }
 
 export function resetApiRefreshStateForTest() {

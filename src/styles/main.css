@@ -1303,3 +1303,24 @@ body:has(.sb-sticky-anchor .ad-slot.is-filled) footer {
     bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 5.25rem);
   }
 }
+
+@keyframes gh-glass-shatter {
+  from {
+    opacity: 0;
+    transform: scale(1.03);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.gh-glass-shatter-in {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gh-glass-shatter-in {
+    animation: gh-glass-shatter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}

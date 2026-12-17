@@ -1,4 +1,9 @@
 import { getApiBaseUrl } from './api.js';
+import {
+  SOFT_BLOCK_ERROR_CODE,
+  readSoftBlockState,
+  setSoftBlockState,
+} from './softBlock.js';
 
 export const PRESENCE_STORAGE_KEY = 'gh_presence_sid';
 export const PRESENCE_HEARTBEAT_INTERVAL_MS = 25_000;
@@ -64,7 +69,7 @@ export async function heartbeatGamePresence({
   fetchImpl = typeof fetch === 'function' ? fetch : null,
 } = {}) {
   const safeGameId = String(gameId || '').trim().toLowerCase();
-  if (!safeGameId || !fetchImpl) return null;
+  if (!safeGameId || !fetchImpl || readSoftBlockState()) return null;
 
   const sessionId = getPresenceSessionId();
   const url = `${getApiBaseUrl()}/color-tile/presence/${encodeURIComponent(safeGameId)}`;
@@ -83,7 +88,15 @@ export async function heartbeatGamePresence({
         leave: Boolean(leave),
       }),
     });
-    if (!res?.ok) return null;
+    if (!res?.ok) {
+      if (res?.status === 429) {
+        const errPayload = await res.json().catch(() => null);
+        if (errPayload?.code === SOFT_BLOCK_ERROR_CODE || errPayload?.data?.blocked) {
+          setSoftBlockState(errPayload?.data || errPayload);
+        }
+      }
+      return null;
+    }
     const payload = await res.json();
     const data = payload?.data;
     if (!data || typeof data.activeCount !== 'number') return null;
@@ -99,7 +112,7 @@ export async function heartbeatGamePresence({
 
 export function sendPresenceLeaveBeacon(gameId) {
   const safeGameId = String(gameId || '').trim().toLowerCase();
-  if (!safeGameId) return false;
+  if (!safeGameId || readSoftBlockState()) return false;
 
   const sessionId = getPresenceSessionId();
   const url = `${getApiBaseUrl()}/color-tile/presence/${encodeURIComponent(safeGameId)}`;

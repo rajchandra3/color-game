@@ -31,6 +31,7 @@ import { OnboardingGuide } from './OnboardingGuide.jsx';
 import { PowerUpVaultModal } from './PowerUpVault.jsx';
 import { ProfileDrawer } from './ProfileDrawer.jsx';
 import { PromoCard } from './PromoCard.jsx';
+import { SoftBlockOverlay } from './SoftBlockOverlay.jsx';
 import { StudyBreakLogo } from './StudyBreakLogo.jsx';
 import { StudioDrawer } from './StudioDrawer.jsx';
 
@@ -618,6 +619,8 @@ export function AppShell({
         source={onboardingSource}
         onClose={() => setOnboardingOpen(false)}
       />
+
+      <SoftBlockOverlay routeKey={routeKey} auth={auth} />
     </div>
   );
 }

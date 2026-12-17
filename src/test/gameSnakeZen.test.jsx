@@ -283,8 +283,10 @@ describe('GameSnakeZenPage interactive flows', () => {
       vi.advanceTimersByTime(170);
     });
     expect(eatSpy).toHaveBeenCalledWith(false, 1);
-    expect(screen.getByTestId('snake-score-badge')).toHaveTextContent('10');
-    expect(screen.getByTestId('snake-apples-badge')).toHaveTextContent('1');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score10');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Apples1');
+    expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-score', '10');
+    expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-apples', '1');
 
     // Pause and Resume via Space / P and Pause button
     fireEvent.keyDown(window, { key: 'p' });
@@ -324,7 +326,8 @@ describe('GameSnakeZenPage interactive flows', () => {
 
     // End Game from HUD resets cleanly
     fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
-    expect(screen.getByTestId('snake-score-badge')).toHaveTextContent('0');
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-score', '0');
 
     // HowToPlayCard renders goal/controls/tips and toggles persistence
     const htpToggle = screen.getByTestId('how-to-play-toggle-snake');
@@ -349,8 +352,8 @@ describe('GameSnakeZenPage interactive flows', () => {
       render(<GameSnakeZenPage initialMode="zen" initialState={bonusReadyState} />);
     });
 
-    // Inline D-pad is blocked outside full screen; Play Full Screen starts and allows D-pad steering
-    fireEvent.click(screen.getByTestId('snake-dpad-right'));
+    // D-pad is hidden outside full screen; Play Full Screen starts and unlocks D-pad steering
+    expect(screen.queryByTestId('snake-dpad-right')).not.toBeInTheDocument();
     expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-status', 'ready');
 
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
@@ -361,7 +364,8 @@ describe('GameSnakeZenPage interactive flows', () => {
       vi.advanceTimersByTime(170);
     });
     expect(eatSpy).toHaveBeenCalledWith(true, 0);
-    expect(screen.getByTestId('snake-score-badge')).toHaveTextContent('35');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score35');
+    expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-score', '35');
     expect(screen.getByTestId('celebration-burst')).toHaveAttribute('data-variant', 'combo');
   });
 
@@ -453,10 +457,11 @@ describe('GameSnakeZenPage interactive flows', () => {
       render(<GameSnakeZenPage initialMode="zen" initialState={endedState} />);
     });
 
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('snake-gameover-overlay')).toHaveTextContent('Tangled tail');
     fireEvent.click(screen.getByTestId('snake-play-again-btn'));
     expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-status', 'playing');
-    expect(screen.getByTestId('snake-score-badge')).toHaveTextContent('0');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score0');
     delete document.documentElement.dataset.theme;
   });
 
@@ -486,6 +491,7 @@ describe('GameSnakeZenPage interactive flows', () => {
     await act(async () => {
       render(<GameSnakeZenPage initialMode="zen" initialState={wonState} />);
     });
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('snake-gameover-overlay')).toHaveTextContent('Board cleared');
     const shareBtn = screen.getByTestId('snake-share-btn');
     expect(shareBtn).toBeInTheDocument();
@@ -574,21 +580,21 @@ describe('GameSnakeZenPage interactive flows', () => {
 
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
     expect(stage).toHaveClass('sb-play-surface', 'touch-none', 'overscroll-none');
-    expect(screen.getByTestId('snake-dpad-controls')).not.toHaveClass('md:hidden');
-    expect(screen.getByTestId('snake-dpad-up')).toHaveClass('h-12');
+    expect(screen.queryByTestId('snake-dpad-controls')).not.toBeInTheDocument();
 
-    // Inline D-pad does NOT start or enter fullscreen until explicit Start/Full Screen
-    fireEvent.click(screen.getByTestId('snake-dpad-up'));
+    // Outside fullscreen, D-pad & keyboard do NOT start play
+    fireEvent.keyDown(window, { key: 'ArrowUp' });
     expect(stage).toHaveAttribute('data-status', 'ready');
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
 
-    // Launch via Play on inline gate enters fullscreen and preserves canvas node
+    // Launch via Play on inline gate enters fullscreen, preserves canvas node, and renders responsive D-pad
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(stage).toHaveAttribute('data-status', 'playing');
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
     expect(screen.getByTestId('snake-canvas')).toBe(canvasBefore);
     expect(screen.getByTestId('snake-dpad-controls')).toHaveClass('md:hidden');
+    expect(screen.getByTestId('snake-dpad-up')).toHaveClass('h-12');
 
     // Pause/Resume + End HUD button + Music toggle render cleanly
     expect(screen.queryByTestId('snake-arena-restart-btn')).not.toBeInTheDocument();

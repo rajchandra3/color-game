@@ -182,40 +182,37 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
 
     render(<ClassicPage />);
     await waitFor(() => {
-      expect(screen.getByTestId('mobile-stage-difficulty-btn')).toBeInTheDocument();
+      expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
     });
-
-    const diffBtn = screen.getByTestId('mobile-stage-difficulty-btn');
-    expect(diffBtn).toHaveTextContent('Easy (2)');
-
-    fireEvent.click(diffBtn);
-    expect(screen.queryByTestId('studio-stage-skeleton')).not.toBeInTheDocument();
-    await waitFor(() => {
-      expect(screen.getByTestId('mobile-stage-difficulty-btn')).toHaveTextContent('Medium (4)');
-    });
-
-    fireEvent.click(screen.getByTestId('mobile-stage-difficulty-btn'));
-    await waitFor(() => {
-      expect(screen.getByTestId('mobile-stage-difficulty-btn')).toHaveTextContent('Hard (6)');
-    });
-
-    fireEvent.click(screen.getByTestId('mobile-stage-difficulty-btn'));
-    await waitFor(() => {
-      expect(screen.getByTestId('mobile-stage-difficulty-btn')).toHaveTextContent('Flow (2)');
-    });
-
-    fireEvent.click(screen.getByTestId('mobile-stage-difficulty-btn'));
-    await waitFor(() => {
-      expect(screen.getByTestId('mobile-stage-difficulty-btn')).toHaveTextContent('Easy (2)');
-    });
-
+    expect(screen.queryByTestId('mobile-stage-difficulty-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('hint-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('cross-game-chill-bar')).not.toBeInTheDocument();
 
-    expect(screen.getByTestId('hint-btn')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
       expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
     });
+    expect(screen.getByTestId('hint-btn')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('focus-more-btn'));
+    fireEvent.click(screen.getByRole('button', { name: 'Medium' }));
+    expect(screen.queryByTestId('studio-stage-skeleton')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId('tile-card-4')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('focus-more-btn'));
+    fireEvent.click(screen.getByRole('button', { name: 'Hard' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('tile-card-6')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('focus-more-btn'));
+    fireEvent.click(screen.getByRole('button', { name: 'Flow' }));
+    await waitFor(() => {
+      expect(screen.queryByTestId('tile-card-4')).not.toBeInTheDocument();
+    });
+
     fireEvent.click(screen.getByTestId('tile-card-1'));
     await waitFor(() => {
       expect(screen.getByTestId('next-round-btn')).toBeInTheDocument();
@@ -265,9 +262,9 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     render(<ClassicPage />);
     await waitFor(() => {
       expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
-      expect(screen.getByTestId('desktop-auto-next-toggle')).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
     });
+    expect(screen.queryByTestId('desktop-auto-next-toggle')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
       expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
@@ -328,11 +325,11 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     expect(screen.getByTestId('round-result-banner')).toHaveTextContent(/% close —/);
     expect(breakSpy).toHaveBeenCalledTimes(1);
 
-    // Toggle auto-next off on Mobile Menu button inside AppShell
-    fireEvent.click(screen.getByTestId('mobile-menu-btn'));
-    expect(screen.getByTestId('auto-next-toggle')).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByTestId('auto-next-toggle'));
-    expect(screen.getByTestId('auto-next-toggle')).toHaveAttribute('aria-pressed', 'false');
+    // Toggle auto-next off via Focus More menu inside FocusArenaOverlay
+    fireEvent.click(screen.getByTestId('focus-more-btn'));
+    expect(screen.getByTestId('focus-auto-next-toggle')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('focus-auto-next-toggle'));
+    expect(screen.getByTestId('focus-auto-next-toggle')).toHaveAttribute('aria-pressed', 'false');
     expect(readAutoNextPreference()).toBe(false);
   });
 
@@ -372,16 +369,18 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
 
     render(<ClassicPage />);
     await waitFor(() => {
-      expect(screen.getByTestId('difficulty-flow')).toBeInTheDocument();
+      expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
     });
+    expect(screen.queryByTestId('difficulty-flow')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('difficulty-flow'));
-    await waitFor(() => {
-      expect(screen.getByTestId('difficulty-flow')).toHaveAttribute('aria-pressed', 'true');
-    });
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
       expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('focus-more-btn'));
+    fireEvent.click(screen.getByRole('button', { name: 'Flow' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
     });
 
     vi.useFakeTimers();
@@ -442,7 +441,7 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     });
 
     render(<BlitzPage />);
-    expect(screen.getByTestId('blitz-best-score')).toHaveTextContent('0');
+    expect(screen.queryByTestId('blitz-best-score')).not.toBeInTheDocument();
 
     vi.useFakeTimers();
     await act(async () => {
@@ -544,7 +543,7 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     render(<BlitzPage />);
     const blitzBtn = await screen.findByRole('button', { name: /how to play/i });
     expect(blitzBtn).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText(/Match as many colors as you can in 60 seconds/i)).toBeInTheDocument();
+    expect(screen.getByTestId('how-to-play-body-blitz')).toHaveTextContent(/Match as many colors as you can in 60 seconds/i);
   });
 
   it('enforces Focus Mode fullscreen gate across Blitz/Classic/Daily, pauses on Exit, resumes, and supports End Game', async () => {

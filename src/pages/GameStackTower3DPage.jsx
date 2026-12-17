@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Layers, Leaf, Play, RotateCcw, Target, Trophy } from 'lucide-react';
+import { Layers, Leaf, Play, RotateCcw, Target } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
@@ -326,23 +327,6 @@ export function GameStackTower3DPage({
     [enterFullscreen]
   );
 
-  const handleExitFullscreen = useCallback(() => {
-    if (stateRef.current.status === 'playing') {
-      setIsPaused(true);
-    }
-    exitFullscreen();
-  }, [exitFullscreen]);
-
-  const handleResumeFullscreen = useCallback(() => {
-    playClickSound();
-    if (stateRef.current.status === 'ready' || stateRef.current.gameOver) {
-      startRun(stateRef.current.mode, stateRef.current.gameOver);
-      return;
-    }
-    setIsPaused(false);
-    enterFullscreen();
-  }, [enterFullscreen, startRun]);
-
   const handleEndGame = useCallback(() => {
     playClickSound();
     const fresh = createInitialStackState(stateRef.current.mode, bestScoreRef.current);
@@ -354,6 +338,27 @@ export function GameStackTower3DPage({
     gameOverRecordedRef.current = false;
     exitFullscreen();
   }, [exitFullscreen]);
+
+  const handleExitFullscreen = useCallback(() => {
+    if (stateRef.current.gameOver) {
+      handleEndGame();
+      return;
+    }
+    if (stateRef.current.status === 'playing') {
+      setIsPaused(true);
+    }
+    exitFullscreen();
+  }, [exitFullscreen, handleEndGame]);
+
+  const handleResumeFullscreen = useCallback(() => {
+    playClickSound();
+    if (stateRef.current.status === 'ready' || stateRef.current.gameOver) {
+      startRun(stateRef.current.mode, stateRef.current.gameOver);
+      return;
+    }
+    setIsPaused(false);
+    enterFullscreen();
+  }, [enterFullscreen, startRun]);
 
   const handleModeSwitch = useCallback((nextMode) => {
     if (nextMode === stateRef.current.mode && stateRef.current.status === 'ready') return;
@@ -499,105 +504,15 @@ export function GameStackTower3DPage({
       localSessionStats={{ score: gameState.score || bestScore, streak: gameState.maxPerfectStreak }}
     >
       <div className="space-y-4">
-        <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
+        <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
           <CelebrationBurst trigger={burstTick} variant={burstVariant} />
 
-          {/* Header & HUD */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-paper-border dark:border-graphite-border">
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-800 dark:text-amber-300">
-                <Layers className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div>
-                <h1 className="font-display text-lg sm:text-xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
-                  Stack Tower 3D
-                </h1>
-                <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                  {modeCfg.description} · Every 5 perfect drops widens the block.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div
-                data-testid="stack-floor-badge"
-                className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
-              >
-                <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                  Floor
-                </div>
-                <div className="font-mono text-sm font-medium tabular-nums">{gameState.floor}</div>
-              </div>
-
-              <div
-                data-testid="stack-score-badge"
-                className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
-              >
-                <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                  Score
-                </div>
-                <div className="font-mono text-sm font-medium tabular-nums">{gameState.score}</div>
-              </div>
-
-              <div
-                data-testid="stack-streak-badge"
-                className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
-              >
-                <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                  Streak
-                </div>
-                <div className="font-mono text-sm font-medium tabular-nums">{gameState.perfectStreak}</div>
-              </div>
-
-              <div
-                data-testid="stack-best-badge"
-                className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-center"
-              >
-                <div className="flex items-center justify-center gap-1 text-[11px] font-medium text-emerald-800 dark:text-emerald-300">
-                  <Trophy className="h-3 w-3" aria-hidden="true" />
-                  <span>Best</span>
-                </div>
-                <div className="font-mono text-sm font-medium tabular-nums text-emerald-800 dark:text-emerald-300">
-                  {bestScore}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Mode Toggle */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div
-              className="inline-flex items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-1"
-              role="tablist"
-              aria-label="Stack Tower 3D modes"
-            >
-              {Object.values(STACK_MODES).map((m) => {
-                const active = gameState.mode === m.key;
-                return (
-                  <button
-                    key={m.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    data-testid={`stack-mode-${m.key}`}
-                    onClick={() => handleModeSwitch(m.key)}
-                    className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
-                      active
-                        ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                        : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
-                    }`}
-                  >
-                    {m.key === 'precision' ? (
-                      <Target className="h-3 w-3" aria-hidden="true" />
-                    ) : (
-                      <Leaf className="h-3 w-3" aria-hidden="true" />
-                    )}
-                    <span>{m.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <GamePageHeader
+            icon={Layers}
+            iconClassName="bg-amber-500/15 text-amber-800 dark:text-amber-300"
+            title="Stack Tower 3D"
+            description="Drop sliding slabs squarely above the block below to build a towering stack."
+          />
 
           {/* Interactive 3D / 2D Stage wrapped in non-remounting GamePlayArena */}
           <GamePlayArena
@@ -612,8 +527,50 @@ export function GameStackTower3DPage({
               { label: 'Floor', value: gameState.floor },
               { label: 'Score', value: gameState.score },
             ]}
-            headerActions={null}
-            controls={null}
+            headerActions={
+              isFullscreen ? (
+                <div
+                  className="inline-flex items-center gap-0.5 rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none p-0.5"
+                  role="tablist"
+                  aria-label="Stack Tower 3D modes"
+                >
+                  {Object.values(STACK_MODES).map((m) => {
+                    const active = gameState.mode === m.key;
+                    return (
+                      <button
+                        key={m.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        data-testid={`stack-mode-${m.key}`}
+                        onClick={() => handleModeSwitch(m.key)}
+                        className={`inline-flex h-7 items-center gap-1 rounded-full md:rounded-md px-2 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
+                            : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
+                        }`}
+                      >
+                        {m.key === 'precision' ? (
+                          <Target className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <Leaf className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        )}
+                        <span>{m.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null
+            }
+            controls={
+              isFullscreen && statusNotice ? (
+                <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-paper-muted dark:text-graphite-muted">
+                  <span data-testid="stack-status-text" role="status" className="font-medium text-paper-ink dark:text-graphite-ink">
+                    {statusNotice}
+                  </span>
+                </div>
+              ) : null
+            }
             onStartFullscreen={handleResumeFullscreen}
             onResume={handleResumeFullscreen}
             onEndGame={handleEndGame}
@@ -744,15 +701,6 @@ export function GameStackTower3DPage({
             )}
             </div>
           </GamePlayArena>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-paper-muted dark:text-graphite-muted">
-            <span data-testid="stack-status-text" role="status" className="font-medium text-paper-ink dark:text-graphite-ink">
-              {statusNotice}
-            </span>
-            <span>
-              Press <kbd className="font-mono">Space</kbd> / <kbd className="font-mono">Enter</kbd> to drop · <kbd className="font-mono">R</kbd> to restart
-            </span>
-          </div>
         </section>
 
         <GameLeaderboard gameId="stack-tower-3d" gameName="Stack Tower 3D" auth={auth} localBest={bestScore} />

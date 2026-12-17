@@ -51,6 +51,10 @@ export function FocusArenaOverlay({
   onEndGame,
   onExit,
   bottomBar = null,
+  topBar = null,
+  autoNext = false,
+  onToggleAutoNext,
+  isNewBest = false,
   children,
 }) {
   const containerRef = useRef(null);
@@ -238,6 +242,22 @@ export function FocusArenaOverlay({
             <span className="whitespace-nowrap shrink-0 rounded-full sm:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-white/80 dark:bg-[#222222]/85 backdrop-blur-md shadow-sm sm:bg-paper-card sm:dark:bg-graphite-card sm:backdrop-blur-none sm:shadow-none px-2 py-1 font-mono text-[11px] sm:text-xs font-medium tabular-nums">
               {streak} · {multiplier}x
             </span>
+            {isNewBest && (
+              <span
+                data-testid="new-best-pill"
+                className="whitespace-nowrap shrink-0 rounded-full bg-amber-500/15 border border-amber-500/40 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300"
+              >
+                New best
+              </span>
+            )}
+            {activeMode === 'classic' && streak >= 3 && (
+              <span
+                data-testid="fever-meter"
+                className="hidden sm:inline-flex whitespace-nowrap shrink-0 rounded-full border border-amber-500/50 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300"
+              >
+                Fever x{multiplier}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1 shrink-0 relative" ref={moreRef}>
@@ -343,6 +363,23 @@ export function FocusArenaOverlay({
                   </div>
                 )}
 
+                {activeMode === 'classic' && typeof onToggleAutoNext === 'function' && (
+                  <button
+                    type="button"
+                    data-testid="focus-auto-next-toggle"
+                    aria-pressed={autoNext}
+                    onClick={() => onToggleAutoNext()}
+                    className={`w-full inline-flex h-8 items-center justify-between rounded-lg border px-2 text-xs font-medium ${
+                      autoNext
+                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-muted dark:text-graphite-muted'
+                    }`}
+                  >
+                    <span>Auto-Next (0.95s)</span>
+                    <span className="font-mono text-[11px]">{autoNext ? 'On' : 'Off'}</span>
+                  </button>
+                )}
+
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
@@ -425,6 +462,7 @@ export function FocusArenaOverlay({
             data-testid="focus-stage-container"
             className="mx-auto flex w-full max-w-[1100px] min-h-full flex-1 flex-col justify-between gap-0 sm:gap-3 touch-pan-y"
           >
+            {topBar}
             <div className="w-full flex-1 flex flex-col">{children}</div>
             {bottomBar && (
               <div

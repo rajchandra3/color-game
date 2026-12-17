@@ -6,6 +6,7 @@ import {
   ArrowUp,
   Compass,
   Film,
+  Grid2x2,
   RotateCcw,
   Trophy,
   Undo2,
@@ -14,6 +15,7 @@ import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
@@ -197,20 +199,6 @@ export function Game2048Page() {
     enterFullscreen();
   }, [enterFullscreen]);
 
-  const handleExitFullscreen = useCallback(() => {
-    if (hasStartedRef.current && !gameOver) {
-      setIsPaused(true);
-    }
-    exitFullscreen();
-  }, [exitFullscreen, gameOver]);
-
-  const handleResumeFullscreen = useCallback(() => {
-    playClickSound();
-    setHasStarted(true);
-    setIsPaused(false);
-    enterFullscreen();
-  }, [enterFullscreen]);
-
   const handleEndGame = useCallback(() => {
     playClickSound();
     setTileState(createTileState());
@@ -232,6 +220,24 @@ export function Game2048Page() {
     celebratedMilestonesRef.current = new Set();
     exitFullscreen();
   }, [exitFullscreen]);
+
+  const handleExitFullscreen = useCallback(() => {
+    if (gameOver) {
+      handleEndGame();
+      return;
+    }
+    if (hasStartedRef.current) {
+      setIsPaused(true);
+    }
+    exitFullscreen();
+  }, [exitFullscreen, gameOver, handleEndGame]);
+
+  const handleResumeFullscreen = useCallback(() => {
+    playClickSound();
+    setHasStarted(true);
+    setIsPaused(false);
+    enterFullscreen();
+  }, [enterFullscreen]);
 
   const applyMove = useCallback(
     (dir) => {
@@ -437,68 +443,15 @@ export function Game2048Page() {
       localSessionStats={{ score, streak: maxTile }}
     >
       <div className="space-y-4">
-        <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
+        <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
           <CelebrationBurst trigger={burstTick} variant={burstVariant} />
 
-          {/* Compact Header */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-paper-border dark:border-graphite-border">
-            <div>
-              <h1 className="font-display text-lg sm:text-xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
-                2048 Chill
-              </h1>
-              <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                Slide ceramic tiles to merge matching numbers toward 2048.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <div
-                  key={`score-bump-${deltaBurst.tick}`}
-                  data-testid="score-2048-badge"
-                  className={`rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center ${
-                    deltaBurst.tick > 0 ? 'sb-score-bump' : ''
-                  }`}
-                >
-                  <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                    Score
-                  </div>
-                  <div className="font-mono text-sm font-medium tabular-nums">{score}</div>
-                </div>
-                {deltaBurst.tick > 0 && (
-                  <span
-                    key={`delta-${deltaBurst.tick}`}
-                    data-testid="score-delta-2048"
-                    className="pointer-events-none absolute -top-3 right-0 rounded-full bg-emerald-700 px-1.5 py-0.5 font-mono text-[10px] font-medium text-white sb-float-delta"
-                  >
-                    +{deltaBurst.value}
-                  </span>
-                )}
-              </div>
-
-              <div
-                data-testid="best-2048-badge"
-                className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
-              >
-                <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                  Best
-                </div>
-                <div className="font-mono text-sm font-medium tabular-nums">{bestScore}</div>
-              </div>
-
-              <div
-                data-testid="max-tile-2048-badge"
-                className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 text-center"
-              >
-                <div className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
-                  High tile
-                </div>
-                <div className="font-mono text-sm font-medium tabular-nums text-amber-800 dark:text-amber-300">
-                  {maxTile}
-                </div>
-              </div>
-            </div>
-          </div>
+          <GamePageHeader
+            icon={Grid2x2}
+            iconClassName="bg-amber-500/15 text-amber-700 dark:text-amber-300"
+            title="2048 Chill"
+            description="Slide ceramic tiles to merge matching numbers toward 2048 and beyond."
+          />
 
         <GamePlayArena
           active={isFullscreen}
@@ -629,6 +582,15 @@ export function Game2048Page() {
             }
           >
             <div className={isFullscreen ? 'relative w-[min(95vw,60dvh)] md:w-[min(92vw,58dvh)] max-w-[520px]' : 'relative w-full'}>
+              {isFullscreen && deltaBurst.tick > 0 && (
+                <span
+                  key={`delta-${deltaBurst.tick}`}
+                  data-testid="score-delta-2048"
+                  className="pointer-events-none absolute -top-3 right-2 z-20 rounded-full bg-emerald-700 px-2 py-0.5 font-mono text-[11px] font-medium text-white sb-float-delta"
+                >
+                  +{deltaBurst.value}
+                </span>
+              )}
               <div
                 data-testid="board-2048-grid"
                 onTouchStart={!isFullscreen ? handleTouchStart : undefined}

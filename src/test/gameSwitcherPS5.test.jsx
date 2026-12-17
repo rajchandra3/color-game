@@ -280,7 +280,7 @@ describe('GameSwitcherPS5', () => {
     expect(screen.getByTestId('ps5-spotlight-title')).toHaveTextContent('Snake Zen');
     // Only the desktop right-rail QuickSwitchGamesCard remains (no duplicate mobile card)
     expect(screen.getAllByTestId('quick-switch-games-card')).toHaveLength(1);
-    expect(screen.getByText('v5.24.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.25.0')).toBeInTheDocument();
     expect(screen.getByTestId('floating-presence-anchor')).toBeInTheDocument();
 
     // Color Tile classic route shows PS5 switcher, Vault, and mobile drawer without obsolete Focus Mode button
@@ -298,7 +298,7 @@ describe('GameSwitcherPS5', () => {
     fireEvent.click(screen.getByTestId('mobile-menu-btn'));
     const drawer = screen.getByTestId('mobile-menu-drawer');
     expect(within(drawer).queryByText('Focus Mode')).not.toBeInTheDocument();
-    expect(within(drawer).getByText('3D / 2D Lite')).toBeInTheDocument();
+    expect(within(drawer).queryByText('3D / 2D Lite')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('mobile-menu-close-btn'));
 
     // Hidden on hub and how-to-play

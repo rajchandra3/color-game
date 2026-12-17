@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Flame, RotateCcw, Timer, Trophy } from 'lucide-react';
+import { RotateCcw, Timer } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOverlay.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { StudioStageSkeleton } from '../components/Skeletons.jsx';
@@ -337,6 +338,10 @@ export function BlitzPage() {
 
   const handleExitFocus = () => {
     userExitedFocusRef.current = true;
+    if (phaseRef.current === 'summary') {
+      handleEndGame();
+      return;
+    }
     if (phaseRef.current === 'playing') {
       setIsPaused(true);
     }
@@ -473,131 +478,105 @@ export function BlitzPage() {
       suppressShellRailAds={focusMode}
       localSessionStats={{ score, streak: bestStreak }}
     >
-      <section className="relative space-y-3 sm:space-y-4">
-        <CelebrationBurst trigger={burstTick} variant={burstVariant} />
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="hidden sm:block">
-            <h1 className="font-display text-xl sm:text-2xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
-              60s Blitz Time Attack
-            </h1>
-            <p className="text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
-              Instant transitions. Build a streak of 2+ for <strong className="font-semibold text-paper-ink dark:text-graphite-ink">+2s</strong> time bonuses.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-center">
-              <div className="flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                <Timer className="h-3 w-3" aria-hidden="true" /> Clock
-              </div>
-              <div
-                data-testid="blitz-timer"
-                className={`font-mono text-base font-semibold tabular-nums ${
-                  timeLeft <= 10 && phase === 'playing' ? 'text-pigment-red' : ''
-                }`}
-              >
-                {timeLeft}s
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-center">
-              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                Score
-              </div>
-              <div className="font-mono text-base font-semibold tabular-nums" data-testid="blitz-score">
-                {score}
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-center">
-              <div className="flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                <Flame className="h-3 w-3 text-pigment-red" aria-hidden="true" /> Streak
-              </div>
-              <div className="font-mono text-base font-semibold tabular-nums">{streak}</div>
-            </div>
-
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-center">
-              <div className="flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                <Trophy className="h-3 w-3 text-amber-500" aria-hidden="true" /> Best
-              </div>
-              <div className="font-mono text-base font-semibold tabular-nums" data-testid="blitz-best-score">
-                {bestScore}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {phase === 'idle' && (
-          <div className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-2 border-b border-paper-border dark:border-graphite-border">
-              <span className="font-semibold text-paper-muted dark:text-graphite-muted">
-                Difficulty scales from 2 to 6 tiles · +2s per streak
-              </span>
-            </div>
-            <div aria-hidden="true" className="pointer-events-none select-none opacity-45 sb-play-surface touch-none overscroll-none">
-              <Board2DLite
-                round={BLITZ_PREVIEW_ROUND}
-                outcome="idle"
-                disabled={true}
-              />
-            </div>
-            <FocusInlineGate
-              paused={false}
-              title="60s Blitz"
-              onStart={startBlitz}
-              onResume={startBlitz}
-            />
-          </div>
-        )}
-
-        {phase === 'playing' && !round && (
+      <div className="space-y-4">
+        {phase === 'playing' && !round ? (
           <StudioStageSkeleton tileCount={2} />
-        )}
+        ) : !focusMode ? (
+          <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
+            <CelebrationBurst trigger={burstTick} variant={burstVariant} />
+            <GamePageHeader
+              icon={Timer}
+              iconClassName="bg-amber-500/15 text-amber-700 dark:text-amber-300"
+              title="60s Blitz Time Attack"
+              description="Match as many colors as you can in 60 seconds with +2s streak bonuses."
+            />
 
-        {phase === 'playing' && round && !focusMode && (
-          <div className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-2 border-b border-paper-border dark:border-graphite-border">
-              <div className="flex items-center gap-2">
-                <span className="font-semibold capitalize">{round.difficulty} · {round.tiles.length} tiles</span>
+            <div className="relative">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none select-none opacity-45 sb-play-surface touch-none overscroll-none"
+              >
+                <Board2DLite
+                  round={round || BLITZ_PREVIEW_ROUND}
+                  outcome={phase === 'playing' ? outcome : 'idle'}
+                  selectedTileId={selectedTileId}
+                  pressedTileId={pressedTileId}
+                  streak={streak}
+                  disabled={true}
+                />
               </div>
-              {bonusFlash && (
-                <span
-                  data-testid="blitz-bonus-flash"
-                  className={`font-mono font-semibold ${
-                    bonusFlashVariant === 'loss' ? 'ct-drop-down text-pigment-red' : 'text-pigment-green'
-                  }`}
-                  role="status"
-                >
-                  {bonusFlash}
-                </span>
-              )}
-            </div>
-            <div aria-hidden="true" className="pointer-events-none select-none opacity-45 sb-play-surface touch-none overscroll-none">
-              <Board2DLite
-                round={round}
-                outcome={outcome}
-                selectedTileId={selectedTileId}
-                pressedTileId={pressedTileId}
-                streak={streak}
-                disabled={true}
-                onSelectTile={handleSelectTile}
+              <FocusInlineGate
+                paused={phase === 'playing' && isPaused}
+                title="60s Blitz Time Attack"
+                onStart={phase === 'playing' ? handleResumeFocus : startBlitz}
+                onResume={handleResumeFocus}
+                onEndGame={phase === 'playing' ? handleEndGame : undefined}
               />
             </div>
-            <FocusInlineGate
-              paused={isPaused}
-              title="60s Blitz"
-              onStart={handleResumeFocus}
-              onResume={handleResumeFocus}
-              onEndGame={handleEndGame}
-            />
-          </div>
-        )}
+          </section>
+        ) : null}
 
-        {phase === 'summary' && (
+        {!focusMode && (
+          <GameLeaderboard
+            gameId="color-tile-blitz"
+            gameName="Color Tile Blitz 60s"
+            auth={auth}
+            localBest={bestScore}
+          />
+        )}
+        {!focusMode && (
+          <HowToPlayCard
+            storageKey="blitz"
+            goal="Match as many colors as you can in 60 seconds; streaks of 2 or more add +2 seconds to the clock."
+            controls={[
+              { label: 'Pick a tile', value: 'Click, tap, or press keys 1–6' },
+              { label: 'Start or restart', value: 'Tap Play, or press N, Space, or Enter on the summary card' },
+            ]}
+            tips={[
+              'Accuracy builds your streak multiplier and adds +2s per consecutive match.',
+              'Difficulty scales from 2 tiles up to 6 tiles as your streak grows.',
+            ]}
+          />
+        )}
+      </div>
+
+      <FocusArenaOverlay
+        open={focusMode && ((phase === 'playing' && Boolean(round)) || phase === 'summary')}
+        activeMode="blitz"
+        score={score}
+        streak={streak}
+        multiplier={multiplier}
+        isNewBest={isNewBest}
+        timeLeft={timeLeft}
+        muted={muted}
+        onToggleMute={() => {
+          const next = !muted;
+          setSoundMuted(next);
+          setMuted(next);
+        }}
+        canHint={false}
+        onEndGame={handleEndGame}
+        onExit={handleExitFocus}
+        bottomBar={
+          bonusFlash && phase === 'playing' ? (
+            <div
+              data-testid="blitz-bonus-flash"
+              className={`text-center font-mono text-xs font-semibold ${
+                bonusFlashVariant === 'loss' ? 'ct-drop-down text-pigment-red' : 'text-pigment-green'
+              }`}
+              role="status"
+            >
+              {bonusFlash}
+            </div>
+          ) : null
+        }
+      >
+        <CelebrationBurst trigger={burstTick} variant={burstVariant} />
+        {phase === 'summary' ? (
           <div
             {...swipeNextHandlers}
             data-testid="blitz-summary-card"
-            className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-6 space-y-5"
+            className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-6 space-y-5 my-auto"
           >
             <div className="text-center space-y-1.5">
               <div className="flex flex-wrap items-center justify-center gap-2">
@@ -682,63 +661,7 @@ export function BlitzPage() {
               </span>
             </div>
           </div>
-        )}
-        {!focusMode && (
-          <GameLeaderboard
-            gameId="color-tile-blitz"
-            gameName="Color Tile Blitz 60s"
-            auth={auth}
-            localBest={bestScore}
-          />
-        )}
-        {!focusMode && (
-          <HowToPlayCard
-            storageKey="blitz"
-            goal="Match as many colors as you can in 60 seconds; streaks of 2 or more add +2 seconds to the clock."
-            controls={[
-              { label: 'Pick a tile', value: 'Click, tap, or press keys 1–6' },
-              { label: 'Start or restart', value: 'Tap Play or press N, Space, or Enter' },
-              { label: 'Focus view', value: 'Press F to toggle Focus view' },
-            ]}
-            tips={[
-              'Accuracy builds your streak multiplier and adds +2s per consecutive match.',
-              'Difficulty scales from 2 tiles up to 6 tiles as your streak grows.',
-            ]}
-          />
-        )}
-      </section>
-
-      <FocusArenaOverlay
-        open={focusMode && phase === 'playing' && Boolean(round)}
-        activeMode="blitz"
-        score={score}
-        streak={streak}
-        multiplier={multiplier}
-        timeLeft={timeLeft}
-        muted={muted}
-        onToggleMute={() => {
-          const next = !muted;
-          setSoundMuted(next);
-          setMuted(next);
-        }}
-        canHint={false}
-        onEndGame={handleEndGame}
-        onExit={handleExitFocus}
-        bottomBar={
-          bonusFlash ? (
-            <div
-              data-testid="blitz-bonus-flash"
-              className={`text-center font-mono text-xs font-semibold ${
-                bonusFlashVariant === 'loss' ? 'ct-drop-down text-pigment-red' : 'text-pigment-green'
-              }`}
-              role="status"
-            >
-              {bonusFlash}
-            </div>
-          ) : null
-        }
-      >
-        {round && (
+        ) : round ? (
           <div className="sb-play-surface touch-none overscroll-none w-full flex-1 flex flex-col">
             <Board2DLite
               round={round}
@@ -751,7 +674,7 @@ export function BlitzPage() {
               onSelectTile={handleSelectTile}
             />
           </div>
-        )}
+        ) : null}
       </FocusArenaOverlay>
     </AppShell>
   );

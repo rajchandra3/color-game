@@ -401,67 +401,66 @@ describe('GameMarbleTilt3DPage', () => {
 
     expect(screen.getByTestId('marble-2d-canvas')).toBeInTheDocument();
     expect(ctx.fillRect).toHaveBeenCalled();
-    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('1 / 50');
-    expect(screen.getByTestId('marble-stars-hud')).toHaveTextContent('0 / 3');
-    expect(screen.getByTestId('marble-score-hud')).toHaveTextContent('0');
+    expect(screen.queryByTestId('marble-level-hud')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('marble-stars-hud')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('marble-score-hud')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('marble-prev-level-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('marble-level-select')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('marble-next-level-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('marble-tilt-right')).not.toBeInTheDocument();
     expect(screen.queryByTestId('marble-fullscreen-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('marble-restart-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('cross-game-bar')).not.toBeInTheDocument();
     expect(screen.queryByTestId('marble-endless-badge')).not.toBeInTheDocument();
     expect(trackGameStarted).not.toHaveBeenCalled();
 
-    // Stage stepper & selector: prev disabled at Stage 1, select Stage 3, step to 50 -> 51 Endless
-    expect(screen.getByTestId('marble-prev-level-btn')).toBeDisabled();
-    const levelSelect = screen.getByTestId('marble-level-select');
-    expect(levelSelect.querySelectorAll('option')).toHaveLength(50);
-
-    fireEvent.change(levelSelect, { target: { value: '2' } });
-    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('3 / 50');
-
-    fireEvent.change(levelSelect, { target: { value: '49' } });
-    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('50 / 50');
-    expect(screen.queryByTestId('marble-endless-badge')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('marble-next-level-btn'));
-    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('51 Endless');
-    expect(screen.getByTestId('marble-endless-badge')).toHaveTextContent('Endless');
-    expect(levelSelect.querySelectorAll('option')).toHaveLength(51);
-
-    fireEvent.click(screen.getByTestId('marble-prev-level-btn'));
-    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('50 / 50');
-    expect(trackGameStarted).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('marble-endless-badge')).not.toBeInTheDocument();
-
-    fireEvent.change(levelSelect, { target: { value: '2' } });
-    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('3 / 50');
-    expect(trackGameStarted).not.toHaveBeenCalled();
-
-    // Inline mode locks gameplay: tapping/keys outside fullscreen do not start or enter fullscreen
+    // Inline mode locks gameplay: outside fullscreen no controls render and taps/keys stay gated
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
     expect(screen.getByTestId('marble-3d-stage')).toHaveClass('sb-play-surface', 'touch-none', 'overscroll-none');
-    fireEvent.pointerDown(screen.getByTestId('marble-tilt-right'));
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
 
-    // Start Full Screen unlocks directional pad, keyboard controls & concise arena HUD (Stage, Stars)
+    // Start Full Screen unlocks stage stepper/selector, directional pad, keyboard controls & concise arena HUD (Stage, Stars)
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     expect(trackGameStarted).toHaveBeenCalledWith({
       gameId: 'marble-tilt-3d',
-      mode: 'level_3',
+      mode: 'level_1',
       restart: false,
     });
     expect(document.documentElement.style.overflow).toBe('hidden');
     expect(document.body.style.overflow).toBe('hidden');
     expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Stage');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('3/50');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('1/50');
     expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Stars');
     expect(screen.getByTestId('arena-music-btn')).toBeInTheDocument();
     expect(screen.getByTestId('arena-hud-end-btn')).toBeInTheDocument();
     expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
     expect(screen.getByTestId('marble-arena-restart-btn')).toBeInTheDocument();
+
+    // Stage stepper & selector inside fullscreen: prev disabled at Stage 1, select Stage 3, step to 50 -> 51 Endless
+    expect(screen.getByTestId('marble-prev-level-btn')).toBeDisabled();
+    const levelSelect = screen.getByTestId('marble-level-select');
+    expect(levelSelect.querySelectorAll('option')).toHaveLength(50);
+
+    fireEvent.change(levelSelect, { target: { value: '2' } });
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('3/50');
+
+    fireEvent.change(levelSelect, { target: { value: '49' } });
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('50/50');
+
+    fireEvent.click(screen.getByTestId('marble-next-level-btn'));
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('51');
+    expect(levelSelect.querySelectorAll('option')).toHaveLength(51);
+
+    fireEvent.click(screen.getByTestId('marble-prev-level-btn'));
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('50/50');
+
+    fireEvent.change(levelSelect, { target: { value: '2' } });
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('3/50');
     fireEvent.click(screen.getByTestId('marble-arena-restart-btn'));
-    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('3 / 50');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('3/50');
     fireEvent.click(screen.getByTestId('arena-music-btn'));
 
     // Interactive tilt, keyboard & drag while active in fullscreen
@@ -573,7 +572,7 @@ describe('GameMarbleTilt3DPage', () => {
     await act(async () => {
       vi.advanceTimersByTime(20);
     });
-    expect(screen.getByTestId('marble-stars-hud')).toHaveTextContent('1 / 3');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('1/3');
 
     // Frame 3: goal capture -> clear card, CelebrationBurst, ads, GA4, profile
     await act(async () => {
@@ -595,9 +594,10 @@ describe('GameMarbleTilt3DPage', () => {
     expect(readStudyBreakProfile().bestScores['marble-tilt-3d'].score).toBe(500);
 
     // Advance to Stage 2 carrying score
+    expect(screen.getByTestId('marble-clear-card')).toHaveTextContent('500 pts');
     fireEvent.click(screen.getByTestId('marble-clear-next-btn'));
-    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('2 / 50');
-    expect(screen.getByTestId('marble-score-hud')).toHaveTextContent('500');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('2/50');
+    expect(screen.getByTestId('marble-level-select')).toHaveValue('1');
   });
 
   it('advances infinitely past Stage 50 into Endless mode (50 -> 51 -> 52)', async () => {
@@ -619,8 +619,8 @@ describe('GameMarbleTilt3DPage', () => {
     });
 
     render(<GameMarbleTilt3DPage initialLevelIndex={49} />);
-    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('50 / 50');
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('50/50');
 
     await act(async () => {
       vi.advanceTimersByTime(20);
@@ -628,16 +628,16 @@ describe('GameMarbleTilt3DPage', () => {
     expect(screen.getByTestId('marble-clear-next-btn')).toHaveTextContent(/Next stage/i);
     fireEvent.click(screen.getByTestId('marble-clear-next-btn'));
 
-    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('51 Endless');
-    expect(screen.getByTestId('marble-endless-badge')).toHaveTextContent('Endless');
     expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Stage51');
+    expect(screen.getByTestId('marble-level-select')).toHaveValue('50');
 
     await act(async () => {
       vi.advanceTimersByTime(20);
     });
+    expect(screen.getByTestId('marble-clear-card')).toHaveTextContent('600 pts');
     fireEvent.click(screen.getByTestId('marble-clear-next-btn'));
-    expect(screen.getByTestId('marble-level-hud')).toHaveTextContent('52 Endless');
-    expect(screen.getByTestId('marble-score-hud')).toHaveTextContent('600');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Stage52');
+    expect(screen.getByTestId('marble-level-select')).toHaveValue('51');
   });
 
   it('builds tiered share moments and opens share-score-sheet from the stage-cleared overlay', async () => {

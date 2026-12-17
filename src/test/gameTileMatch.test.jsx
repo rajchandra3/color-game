@@ -150,34 +150,37 @@ describe('GameTileMatchPage', () => {
     expect(cards[0].querySelector('.sb-3d-card')).toBeTruthy();
     expect(cards[0].querySelector('.sb-3d-face')).toBeTruthy();
     expect(cards[0].querySelector('.sb-3d-face-back')).toBeTruthy();
-    expect(screen.getByTestId('tile-match-pairs')).toHaveTextContent('0 / 8');
+    expect(screen.queryByTestId('tile-match-pairs')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tile-match-mode-relaxed')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('tile-match-mode-relaxed'));
-    expect(screen.getAllByTestId(/^tile-match-card-/)).toHaveLength(12);
-    expect(screen.getByTestId('tile-match-card-0').className).toContain('aspect-[5/4]');
-    expect(screen.getByTestId('tile-match-pairs')).toHaveTextContent('0 / 6');
-
-    fireEvent.click(screen.getByTestId('tile-match-mode-flow'));
-    expect(screen.getAllByTestId(/^tile-match-card-/)).toHaveLength(24);
-    expect(screen.getByTestId('tile-match-pairs')).toHaveTextContent('0 / 12');
-
-    // Clicking inline card does not enter fullscreen while locked; Play Full Screen unlocks play
+    // Clicking inline card does not enter fullscreen while locked; Play Full Screen unlocks play & mode tabs
     fireEvent.click(screen.getByTestId('tile-match-card-0'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('0/8');
+
+    fireEvent.click(screen.getByTestId('tile-match-mode-relaxed'));
+    expect(screen.getAllByTestId(/^tile-match-card-/)).toHaveLength(12);
+    expect(screen.getByTestId('tile-match-card-0').className).toContain('aspect-[5/4]');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('0/6');
+
+    fireEvent.click(screen.getByTestId('tile-match-mode-flow'));
+    expect(screen.getAllByTestId(/^tile-match-card-/)).toHaveLength(24);
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('0/12');
+
     fireEvent.click(screen.getByTestId('tile-match-card-0'));
     expect(screen.getByTestId('tile-match-card-0')).toHaveAttribute('data-revealed', 'true');
     fireEvent.click(screen.getByTestId('arena-exit-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
 
-    // End Game exits cleanly; switching mode stays inline until clicking Play Full Screen
-    fireEvent.click(screen.getByTestId('arena-end-game-btn'));
-    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
+    // Switching mode inside fullscreen resets cleanly; End Game exits to inline gate
+    fireEvent.click(screen.getByTestId('arena-resume-btn'));
     fireEvent.click(screen.getByTestId('tile-match-mode-standard'));
-    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
-    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getAllByTestId(/^tile-match-card-/)).toHaveLength(16);
+    fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
+    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
   });
 
   it('handles 3D flip, mismatch ct-loss-shake, combo popup, CelebrationBurst, ads, and GA4', async () => {
@@ -216,7 +219,7 @@ describe('GameTileMatchPage', () => {
     fireEvent.click(screen.getByTestId('arena-resume-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
 
-    expect(screen.getByTestId('tile-match-moves')).toHaveTextContent('1');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Moves1');
     expect(screen.getByTestId('tile-match-card-0')).toHaveAttribute('data-revealed', 'true');
     expect(screen.getByTestId('tile-match-card-0').querySelector('.sb-3d-card')).toHaveClass('is-flipped');
     expect(screen.getByTestId('tile-match-card-0')).toHaveClass('ct-loss-shake');
@@ -232,12 +235,10 @@ describe('GameTileMatchPage', () => {
     });
     expect(screen.getByTestId('tile-match-card-0')).toHaveAttribute('data-revealed', 'false');
     expect(screen.getByTestId('tile-match-card-0').querySelector('.sb-3d-card')).not.toHaveClass('is-flipped');
-    expect(screen.getByTestId('tile-match-timer')).toHaveTextContent('1s');
 
     // Match pair 1: sun-a + sun-b
     fireEvent.click(screen.getByTestId('tile-match-card-0'));
     fireEvent.click(screen.getByTestId('tile-match-card-2'));
-    expect(screen.getByTestId('tile-match-combo')).toHaveTextContent('1x');
     expect(screen.getByTestId('tile-match-card-0')).toHaveClass('sb-merge-spring');
 
     // Match pair 2: moon-a + moon-b (2x combo popup + CelebrationBurst + win)
@@ -269,8 +270,8 @@ describe('GameTileMatchPage', () => {
     });
     fireEvent.click(screen.getByTestId('tile-match-next-board-btn'));
     expect(screen.queryByTestId('tile-match-win-card')).not.toBeInTheDocument();
-    expect(screen.getByTestId('tile-match-round')).toHaveTextContent('Round 2');
-    expect(screen.getByTestId('tile-match-moves')).toHaveTextContent('0');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Round 2');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Moves0');
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     expect(screen.getAllByTestId(/^tile-match-card-/)).toHaveLength(12);
 
@@ -292,8 +293,8 @@ describe('GameTileMatchPage', () => {
 
     fireEvent.click(screen.getByTestId('tile-match-play-again-btn'));
     expect(screen.queryByTestId('tile-match-win-card')).not.toBeInTheDocument();
-    expect(screen.getByTestId('tile-match-round')).toHaveTextContent('Round 1');
-    expect(screen.getByTestId('tile-match-moves')).toHaveTextContent('0');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Tile Match');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Moves0');
     expect(trackGameStarted).toHaveBeenCalledWith({ gameId: 'tile-match', mode: 'relaxed', restart: true });
   });
 
@@ -369,7 +370,7 @@ describe('GameTileMatchPage', () => {
     fireEvent.click(screen.getByTestId('arena-exit-btn'));
     fireEvent.click(screen.getByTestId('arena-resume-btn'));
     fireEvent.click(screen.getByTestId('tile-match-restart-btn'));
-    expect(screen.getByTestId('tile-match-moves')).toHaveTextContent('0');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Moves0');
   });
 
   it('displays 1-star rating when solved with many moves', async () => {

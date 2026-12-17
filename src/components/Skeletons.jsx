@@ -10,11 +10,12 @@ export function StudioStageSkeleton({ tileCount = 4 }) {
       aria-label="Loading color studio stage"
       className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4"
     >
-      {/* Stage header bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-paper-border dark:border-graphite-border">
-        <div className="flex items-center gap-2">
-          <div className="ct-skeleton-block h-6 w-24 rounded-lg" />
-          <div className="ct-skeleton-block h-4 w-32 rounded" />
+      {/* Clean GamePageHeader placeholder [icon + title/subtitle] */}
+      <div className="flex items-center gap-2.5 pb-3 border-b border-paper-border dark:border-graphite-border">
+        <div className="ct-skeleton-block h-9 w-9 shrink-0 rounded-xl" />
+        <div className="space-y-1.5 flex-1">
+          <div className="ct-skeleton-block h-5 w-36 rounded-lg" />
+          <div className="ct-skeleton-block h-3.5 w-64 max-w-full rounded" />
         </div>
       </div>
 
@@ -53,12 +54,6 @@ export function StudioStageSkeleton({ tileCount = 4 }) {
         {Array.from({ length: safeCount }).map((_, idx) => (
           <div key={idx} className="ct-skeleton-block min-h-[48px] rounded-xl" />
         ))}
-      </div>
-
-      {/* Bottom controls placeholder */}
-      <div className="pt-2 border-t border-paper-border dark:border-graphite-border flex flex-wrap items-center justify-between gap-3">
-        <div className="ct-skeleton-block h-10 w-28 rounded-xl" />
-        <div className="hidden sm:block ct-skeleton-block h-4 w-48 rounded" />
       </div>
     </div>
   );
@@ -227,15 +222,12 @@ export function MiniGameStageSkeleton({ cells = 16 }) {
       aria-label="Loading mini-game stage"
       className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-6 space-y-5"
     >
-      {/* Compact HUD header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-paper-border dark:border-graphite-border">
-        <div className="flex items-center gap-2">
-          <div className="ct-skeleton-block h-6 w-32 rounded-lg" />
-          <div className="ct-skeleton-block h-7 w-20 rounded-full" />
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="ct-skeleton-block h-8 w-20 rounded-xl" />
-          <div className="ct-skeleton-block h-8 w-20 rounded-xl" />
+      {/* Clean GamePageHeader placeholder [icon + title/subtitle] */}
+      <div className="flex items-center gap-2.5 pb-3 border-b border-paper-border dark:border-graphite-border">
+        <div className="ct-skeleton-block h-9 w-9 shrink-0 rounded-xl" />
+        <div className="space-y-1.5 flex-1">
+          <div className="ct-skeleton-block h-5 w-36 rounded-lg" />
+          <div className="ct-skeleton-block h-3.5 w-60 max-w-full rounded" />
         </div>
       </div>
 
@@ -246,12 +238,6 @@ export function MiniGameStageSkeleton({ cells = 16 }) {
             <div key={idx} className="ct-skeleton-block aspect-square rounded-xl" />
           ))}
         </div>
-      </div>
-
-      {/* Bottom action bar */}
-      <div className="pt-2 border-t border-paper-border dark:border-graphite-border flex flex-wrap items-center justify-between gap-2">
-        <div className="ct-skeleton-block h-10 w-28 rounded-xl" />
-        <div className="ct-skeleton-block h-10 w-32 rounded-xl" />
       </div>
     </div>
   );

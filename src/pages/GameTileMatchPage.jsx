@@ -16,14 +16,13 @@ import {
   Sparkles,
   Star,
   Sun,
-  Timer,
-  Trophy,
   Zap,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
@@ -267,8 +266,21 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
     }
   };
 
+  const handleEndGame = () => {
+    playClickSound();
+    resetExitPreference();
+    setRoundNumber(1);
+    setCumulativeScore(0);
+    startNewBoard(mode);
+    exitFullscreen();
+  };
+
   const handleExitFullscreen = () => {
-    if (hasStarted && !won) {
+    if (won) {
+      handleEndGame();
+      return;
+    }
+    if (hasStarted) {
       setIsPaused(true);
     }
     exitFullscreen();
@@ -279,15 +291,6 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
     setHasStarted(true);
     setIsPaused(false);
     enterFullscreen();
-  };
-
-  const handleEndGame = () => {
-    playClickSound();
-    resetExitPreference();
-    setRoundNumber(1);
-    setCumulativeScore(0);
-    startNewBoard(mode);
-    exitFullscreen();
   };
 
   const handleCardClick = (cardId) => {
@@ -434,103 +437,12 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
         <section className="relative overflow-hidden rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
           <CelebrationBurst trigger={burstTick} variant="win" />
 
-          {/* Compact Header + Mode Pills */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-paper-border dark:border-graphite-border">
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-blue-500/15 text-blue-600 dark:text-blue-400">
-                <Grid2x2 className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div>
-                <h1 className="font-display text-lg sm:text-xl font-medium tracking-tight">Tile Match</h1>
-                <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                  Flip matching geometric pairs and chain combos
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Board size modes">
-              {Object.values(TILE_MATCH_MODES).map((m) => {
-                const active = m.key === mode;
-                return (
-                  <button
-                    key={m.key}
-                    type="button"
-                    data-testid={`tile-match-mode-${m.key}`}
-                    onClick={() => handleModeChange(m.key)}
-                    aria-pressed={active}
-                    className={`min-h-[34px] rounded-xl px-2.5 py-1 text-xs font-semibold transition-colors ${
-                      active
-                        ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                        : 'border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                );
-              })}
-
-              <div
-                data-testid="tile-match-round"
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-paper-ink dark:text-graphite-ink"
-              >
-                <span>Round {roundNumber}</span>
-              </div>
-
-              <div
-                data-testid="tile-match-best"
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-paper-ink dark:text-graphite-ink"
-              >
-                <Trophy className="h-3 w-3 text-amber-500" aria-hidden="true" />
-                <span>Best {bestScore > 0 ? `${bestScore} pts` : '—'}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* HUD Strip (4 balanced tiles) */}
-          <div className="relative grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {comboPopup && (
-              <div
-                key={comboPopup.id}
-                data-testid="tile-match-combo-popup"
-                className="sb-float-delta pointer-events-none absolute left-1/2 -top-2 z-20 -translate-x-1/2 rounded-full bg-amber-600 px-3 py-0.5 font-mono text-xs font-medium text-white shadow-sm"
-              >
-                {comboPopup.text}
-              </div>
-            )}
-
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
-              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">Pairs</div>
-              <div data-testid="tile-match-pairs" className="font-mono text-sm font-medium tabular-nums">
-                {matchedPairs} / {modeConfig.pairs}
-              </div>
-            </div>
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
-              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">Moves</div>
-              <div data-testid="tile-match-moves" className="font-mono text-sm font-medium tabular-nums">
-                {moves}
-              </div>
-            </div>
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
-              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">Combo</div>
-              <div
-                data-testid="tile-match-combo"
-                className={`font-mono text-sm font-medium tabular-nums ${
-                  combo >= 2 ? 'text-amber-600 dark:text-amber-400' : ''
-                }`}
-              >
-                {combo > 1 ? `${combo}x streak` : `${combo}x`}
-              </div>
-            </div>
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
-              <div className="flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                <Timer className="h-3 w-3" aria-hidden="true" />
-                <span>Time</span>
-              </div>
-              <div data-testid="tile-match-timer" className="font-mono text-sm font-medium tabular-nums">
-                {formatDuration(elapsedSec)}
-              </div>
-            </div>
-          </div>
+          <GamePageHeader
+            icon={Grid2x2}
+            iconClassName="bg-blue-500/15 text-blue-600 dark:text-blue-400"
+            title="Tile Match"
+            description="Flip matching geometric symbol pairs and chain consecutive streaks."
+          />
 
           {/* 3D Perspective Card Grid + Win Celebration inside GamePlayArena */}
           <GamePlayArena
@@ -546,7 +458,37 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
               { label: 'Moves', value: moves },
               { label: 'Pairs', value: `${matchedPairs}/${modeConfig.pairs}` },
             ]}
-            headerActions={null}
+            headerActions={
+              isFullscreen ? (
+                <div
+                  className="inline-flex items-center gap-0.5 rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none p-0.5"
+                  role="group"
+                  aria-label="Board size modes"
+                >
+                  {Object.values(TILE_MATCH_MODES).map((m) => {
+                    const active = m.key === mode;
+                    return (
+                      <button
+                        key={m.key}
+                        type="button"
+                        data-testid={`tile-match-mode-${m.key}`}
+                        onClick={() => handleModeChange(m.key)}
+                        aria-pressed={active}
+                        aria-label={m.label}
+                        className={`h-7 rounded-full md:rounded-md px-2 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
+                            : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
+                        }`}
+                      >
+                        <span className="hidden sm:inline">{m.label}</span>
+                        <span className="sm:hidden">{m.label.split(' ')[0]}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null
+            }
             onStartFullscreen={handleStartFullscreen}
             onResume={handleResumeFullscreen}
             onEndGame={handleEndGame}
@@ -581,10 +523,19 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
             <div
               className={
                 isFullscreen
-                  ? 'w-full h-full md:h-auto md:max-w-[680px] mx-auto flex flex-col justify-center px-2.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-16 md:p-0 space-y-3'
-                  : 'w-full space-y-4'
+                  ? 'relative w-full h-full md:h-auto md:max-w-[680px] mx-auto flex flex-col justify-center px-2.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-16 md:p-0 space-y-3'
+                  : 'relative w-full space-y-4'
               }
             >
+              {isFullscreen && comboPopup && (
+                <div
+                  key={comboPopup.id}
+                  data-testid="tile-match-combo-popup"
+                  className="sb-float-delta pointer-events-none absolute left-1/2 top-12 md:top-0 z-20 -translate-x-1/2 rounded-full bg-amber-600 px-3 py-0.5 font-mono text-xs font-medium text-white shadow-sm"
+                >
+                  {comboPopup.text}
+                </div>
+              )}
               <div
                 data-testid="tile-match-grid"
                 className={`sb-play-surface touch-none overscroll-none grid ${modeConfig.gridClass} gap-2 sm:gap-3`}
@@ -786,7 +737,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
           goal="Flip cards two at a time to clear all matching symbol pairs from the board in as few moves as possible."
           controls={[
             { label: 'Flip a tile', value: 'Click or tap any face-down card to reveal its symbol' },
-            { label: 'Board size', value: 'Switch between 4×3 Chill, 4×4 Classic, and 6×4 Flow at the top' },
+            { label: 'Board size', value: 'Switch between 4×3 Chill, 4×4 Classic, and 6×4 Flow inside the game' },
             { label: '2s Peek', value: 'Reveal all unmatched cards for two seconds once per board' },
           ]}
           tips={[

@@ -8,14 +8,12 @@ import {
   ChevronRight,
   Compass,
   RotateCcw,
-  Star,
-  Timer,
-  Trophy,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
@@ -352,16 +350,28 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
     enterFullscreen();
   }, [enterFullscreen, levelIndex]);
 
+  const handleEndGame = useCallback(() => {
+    playClickSound();
+    loadLevel(levelIndex, { carryScore: 0, restart: false });
+    setHasStarted(false);
+    setIsPaused(false);
+    exitFullscreen();
+  }, [exitFullscreen, levelIndex, loadLevel]);
+
   const handleExitFullscreen = useCallback(() => {
-    if (hasStartedRef.current && simRef.current.status === 'playing') {
-      setIsPaused(true);
-    }
     keysHeldRef.current.clear();
     padTiltRef.current = { x: 0, z: 0 };
     dragTiltRef.current = { x: 0, z: 0 };
     dragAnchorRef.current = null;
+    if (simRef.current.status === 'cleared') {
+      handleEndGame();
+      return;
+    }
+    if (hasStartedRef.current && simRef.current.status === 'playing') {
+      setIsPaused(true);
+    }
     exitFullscreen();
-  }, [exitFullscreen]);
+  }, [exitFullscreen, handleEndGame]);
 
   const handleResumeFullscreen = useCallback(() => {
     playClickSound();
@@ -370,14 +380,6 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
     lastTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
     enterFullscreen();
   }, [enterFullscreen]);
-
-  const handleEndGame = useCallback(() => {
-    playClickSound();
-    loadLevel(levelIndex, { carryScore: 0, restart: false });
-    setHasStarted(false);
-    setIsPaused(false);
-    exitFullscreen();
-  }, [exitFullscreen, levelIndex, loadLevel]);
 
   const handleNextLevel = () => {
     playClickSound();
@@ -594,126 +596,12 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
         <section className="relative overflow-hidden rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
           <CelebrationBurst trigger={burstTick} variant="win" />
 
-          {/* Header & Stage Stepper / Selector */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-paper-border dark:border-graphite-border">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                <Compass className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h1 className="font-display text-lg sm:text-xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
-                    Marble Tilt 3D
-                  </h1>
-                  {isEndlessStage && (
-                    <span
-                      data-testid="marble-endless-badge"
-                      className="rounded-full border border-emerald-600/35 bg-emerald-600/15 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-800 dark:border-emerald-400/35 dark:text-emerald-300"
-                    >
-                      Endless
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-paper-muted dark:text-graphite-muted truncate">
-                  Stage {level.id}: {level.name} — guide the brass marble into the moss goal
-                </p>
-              </div>
-            </div>
-
-            <div
-              className="flex items-center gap-1.5 w-full sm:w-auto"
-              role="group"
-              aria-label="Labyrinth stages"
-            >
-              <button
-                type="button"
-                data-testid="marble-prev-level-btn"
-                aria-label="Previous stage"
-                disabled={levelIndex <= 0}
-                onClick={() => handleSelectLevel(Math.max(0, levelIndex - 1))}
-                className="inline-flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-              >
-                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <select
-                data-testid="marble-level-select"
-                aria-label="Select stage"
-                value={levelIndex}
-                onChange={(e) => handleSelectLevel(Number(e.target.value))}
-                className="min-h-[38px] min-w-0 flex-1 sm:flex-initial sm:w-[210px] rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 font-mono text-xs font-medium text-paper-ink dark:text-graphite-ink focus:outline-none focus:ring-2 focus:ring-emerald-600/40"
-              >
-                {MARBLE_LEVELS.map((lvl, idx) => (
-                  <option key={lvl.id} value={idx}>
-                    Stage {lvl.id} — {lvl.name}
-                  </option>
-                ))}
-                {isEndlessStage && (
-                  <option key={level.id} value={levelIndex}>
-                    Stage {level.id} — {level.name} (Endless)
-                  </option>
-                )}
-              </select>
-              <button
-                type="button"
-                data-testid="marble-next-level-btn"
-                aria-label="Next stage"
-                onClick={() => handleSelectLevel(levelIndex + 1)}
-                className="inline-flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
-              >
-                <ChevronRight className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-
-          {/* HUD Strip (4 balanced tiles) */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
-              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">Stage</div>
-              <div data-testid="marble-level-hud" className="font-mono text-sm font-medium tabular-nums">
-                {isEndlessStage ? `${level.id} Endless` : `${level.id} / ${MARBLE_FEATURED_LEVEL_COUNT}`}
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
-              <div className="flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                <Star className="h-3 w-3 text-amber-500" aria-hidden="true" />
-                <span>Stars</span>
-              </div>
-              <div data-testid="marble-stars-hud" className="font-mono text-sm font-medium tabular-nums">
-                {starsCollected} / {totalStars}
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
-              <div className="flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                <Timer className="h-3 w-3" aria-hidden="true" />
-                <span>Time</span>
-              </div>
-              <div data-testid="marble-time-hud" className="font-mono text-sm font-medium tabular-nums">
-                {simSnapshot.elapsedSec.toFixed(1)}s
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 sm:py-2">
-              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">Score</div>
-              <div data-testid="marble-score-hud" className="font-mono text-sm font-medium tabular-nums">
-                {simSnapshot.score}
-              </div>
-            </div>
-          </div>
-
-          {/* Best Score Pill Above Stage */}
-          {!isFullscreen && (
-            <div className="flex items-center justify-end">
-              <div
-                data-testid="marble-best-hud"
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-paper-ink dark:text-graphite-ink"
-              >
-                <Trophy className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-                <span>Best {bestScore > 0 ? `${bestScore} pts` : '—'}</span>
-              </div>
-            </div>
-          )}
+          <GamePageHeader
+            icon={Compass}
+            iconClassName="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+            title="Marble Tilt 3D"
+            description="Tilt the wooden labyrinth to guide the brass marble into the moss goal and collect stars."
+          />
 
           {/* 3D Tabletop Stage + Directional Tilt Pad inside GamePlayArena */}
           <GamePlayArena
@@ -741,7 +629,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
             controls={
               <div
                 className={`flex flex-col items-center gap-2 ${
-                  isFullscreen ? 'mx-auto w-full max-w-[440px] md:hidden' : 'pt-1'
+                  isFullscreen ? 'mx-auto w-full max-w-[440px]' : 'pt-1'
                 }`}
               >
                 <div
@@ -813,12 +701,53 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                 </div>
 
                 {isFullscreen && (
-                  <div className="pointer-events-auto flex items-center justify-center pt-0.5">
+                  <div
+                    className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 w-full px-1 pt-0.5"
+                    role="group"
+                    aria-label="Labyrinth stages"
+                  >
+                    <button
+                      type="button"
+                      data-testid="marble-prev-level-btn"
+                      aria-label="Previous stage"
+                      disabled={levelIndex <= 0}
+                      onClick={() => handleSelectLevel(Math.max(0, levelIndex - 1))}
+                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full md:rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none text-paper-ink dark:text-graphite-ink disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <select
+                      data-testid="marble-level-select"
+                      aria-label="Select stage"
+                      value={levelIndex}
+                      onChange={(e) => handleSelectLevel(Number(e.target.value))}
+                      className="h-9 min-w-0 max-w-[170px] sm:max-w-[210px] rounded-full md:rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none px-2.5 py-1 font-mono text-xs font-medium text-paper-ink dark:text-graphite-ink focus:outline-none focus:ring-2 focus:ring-emerald-600/40"
+                    >
+                      {MARBLE_LEVELS.map((lvl, idx) => (
+                        <option key={lvl.id} value={idx}>
+                          Stage {lvl.id} — {lvl.name}
+                        </option>
+                      ))}
+                      {isEndlessStage && (
+                        <option key={level.id} value={levelIndex}>
+                          Stage {level.id} — {level.name} (Endless)
+                        </option>
+                      )}
+                    </select>
+                    <button
+                      type="button"
+                      data-testid="marble-next-level-btn"
+                      aria-label="Next stage"
+                      onClick={() => handleSelectLevel(levelIndex + 1)}
+                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full md:rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none text-paper-ink dark:text-graphite-ink"
+                    >
+                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                    </button>
                     <button
                       type="button"
                       data-testid="marble-arena-restart-btn"
                       onClick={handleRestartLevel}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/60 dark:bg-graphite-card/65 backdrop-blur-md shadow-sm px-3 py-1 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+                      className="inline-flex h-9 items-center gap-1 rounded-full md:rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none px-3 py-1 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
                     >
                       <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Restart</span>
@@ -949,7 +878,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
           controls={[
             { label: 'Keyboard tilt', value: 'Arrow keys or W A S D' },
             { label: 'Pointer or touch', value: 'Drag on the board or hold the tilt pad' },
-            { label: 'Switch stage', value: 'Use the stage selector (1 to 50 plus Endless) or press R to restart' },
+            { label: 'Switch stage', value: 'Select stages 1 to 50 plus Endless inside the game or press R to restart' },
           ]}
           tips={[
             'Use gentle counter-tilts to slow momentum before steering around recessed holes.',

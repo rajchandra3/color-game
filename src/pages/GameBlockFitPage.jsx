@@ -4,6 +4,7 @@ import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
@@ -252,23 +253,6 @@ export function GameBlockFitPage() {
     enterFullscreen();
   }, [enterFullscreen]);
 
-  const handleExitFullscreen = useCallback(() => {
-    if (hasStartedRef.current && !gameOver) {
-      setIsPaused(true);
-    }
-    dragSessionRef.current = null;
-    setDragGhost(null);
-    setPreviewAnchor(null);
-    exitFullscreen();
-  }, [exitFullscreen, gameOver]);
-
-  const handleResumeFullscreen = useCallback(() => {
-    playClickSound();
-    setHasStarted(true);
-    setIsPaused(false);
-    enterFullscreen();
-  }, [enterFullscreen]);
-
   const handleEndGame = useCallback(() => {
     playClickSound();
     dragSessionRef.current = null;
@@ -298,6 +282,27 @@ export function GameBlockFitPage() {
     gameOverRecordedRef.current = false;
     exitFullscreen();
   }, [exitFullscreen]);
+
+  const handleExitFullscreen = useCallback(() => {
+    dragSessionRef.current = null;
+    setDragGhost(null);
+    setPreviewAnchor(null);
+    if (gameOver) {
+      handleEndGame();
+      return;
+    }
+    if (hasStartedRef.current) {
+      setIsPaused(true);
+    }
+    exitFullscreen();
+  }, [exitFullscreen, gameOver, handleEndGame]);
+
+  const handleResumeFullscreen = useCallback(() => {
+    playClickSound();
+    setHasStarted(true);
+    setIsPaused(false);
+    enterFullscreen();
+  }, [enterFullscreen]);
 
   const selectedPiece = selectedTrayIndex !== null ? tray[selectedTrayIndex] || null : null;
 
@@ -619,72 +624,18 @@ export function GameBlockFitPage() {
       showVaultRail={false}
       localSessionStats={{ score, streak: combo }}
     >
-      <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-2.5 sm:p-6 space-y-3 sm:space-y-4">
-        <CelebrationBurst trigger={burstTick} variant={burstVariant} />
+      <div className="space-y-4">
+        <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
+          <CelebrationBurst trigger={burstTick} variant={burstVariant} />
 
-        {/* Compact Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 sm:pb-3 border-b border-paper-border dark:border-graphite-border">
-          <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 dark:text-teal-300">
-              <Grid3x3 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>8×8 spatial puzzle</span>
-            </div>
-            <h1 className="font-display text-lg sm:text-xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
-              Block Fit
-            </h1>
-            <p className="text-xs text-paper-muted dark:text-graphite-muted">
-              Select a piece, preview its placement, and complete full rows or columns.
-            </p>
-          </div>
+          <GamePageHeader
+            icon={Grid3x3}
+            iconClassName="bg-teal-500/15 text-teal-700 dark:text-teal-300"
+            title="Block Fit"
+            description="Place polyomino pieces onto the 8×8 grid to clear full rows and columns."
+          />
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              data-testid="score-block-fit-badge"
-              className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
-            >
-              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                Score
-              </div>
-              <div className="font-mono text-sm font-medium tabular-nums">{score}</div>
-            </div>
-
-            <div
-              data-testid="best-block-fit-badge"
-              className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
-            >
-              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                Best
-              </div>
-              <div className="font-mono text-sm font-medium tabular-nums">{bestScore}</div>
-            </div>
-
-            <div
-              data-testid="lines-block-fit-badge"
-              className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
-            >
-              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                Lines
-              </div>
-              <div className="font-mono text-sm font-medium tabular-nums">{linesCleared}</div>
-            </div>
-
-            {combo >= 1 && (
-              <div
-                data-testid="combo-block-fit-badge"
-                className="rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-center"
-              >
-                <div className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                  Combo
-                </div>
-                <div className="font-mono text-sm font-medium tabular-nums text-amber-700 dark:text-amber-300">
-                  x{combo}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* 8x8 Interactive Board + 3-Piece Tray inside GamePlayArena */}
+          {/* 8x8 Interactive Board + 3-Piece Tray inside GamePlayArena */}
         <GamePlayArena
           active={isFullscreen}
           requireFullscreen={true}
@@ -996,6 +947,7 @@ export function GameBlockFitPage() {
             })()}
           </div>
         </GamePlayArena>
+        </section>
 
         <GameLeaderboard gameId="block-fit" gameName="Block Fit" auth={auth} localBest={bestScore} />
 
@@ -1013,7 +965,7 @@ export function GameBlockFitPage() {
             'Clearing lines on consecutive placements increases your combo multiplier.',
           ]}
         />
-      </section>
+      </div>
 
       <RewardedVideoModal
         open={rewarded.modalState.open}

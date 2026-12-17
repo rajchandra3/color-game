@@ -224,25 +224,31 @@ describe('GameReactionTapPage', () => {
 
     render(<GameReactionTapPage />);
 
-    // Switch to Pulse Ring tab (even after previously exiting Reflex fullscreen)
+    // Mode switcher tabs are inside fullscreen only; landing shows leaderboard tabs instead
+    expect(screen.queryByTestId('mode-tab-pulse')).not.toBeInTheDocument();
+    expect(screen.getByTestId('reaction-leaderboard-tabs')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('reaction-lb-tab-pulse'));
+    expect(screen.getByTestId('reaction-lb-tab-pulse')).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByTestId('reaction-lb-tab-reflex'));
+
+    // Play CTA enters fullscreen where mode tabs live -> switch to Pulse Ring tab
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(trackGameStarted).toHaveBeenCalledWith({
+      gameId: 'reaction-tap',
+      mode: 'reflex',
+      restart: false,
+    });
     expect(screen.getByRole('tab', { name: /Green Light Reflex/i })).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('mode-tab-pulse'));
     expect(screen.getByTestId('pulse-ring-svg')).toBeInTheDocument();
-
-    // Play Full Screen starts Pulse Ring immediately with larger target ring SVG
-    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
-    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     expect(screen.getByTestId('pulse-ring-svg')).toHaveClass('w-[min(84vw,50dvh)]', 'h-[min(84vw,50dvh)]');
+    fireEvent.click(screen.getByTestId('pulse-tap-pad'));
     expect(screen.getByTestId('pulse-tap-pad')).toHaveAttribute('data-phase', 'playing');
     const pulseHeader = screen.getByTestId('arena-fullscreen-header');
     expect(pulseHeader).toHaveTextContent('Score');
     expect(pulseHeader).toHaveTextContent('Streak');
     expect(screen.queryByTestId('arena-controls')).not.toBeInTheDocument();
-    expect(trackGameStarted).toHaveBeenCalledWith({
-      gameId: 'reaction-tap',
-      mode: 'pulse',
-      restart: false,
-    });
 
     // Hit #1 (streak 1 -> +100): ~70 ticks -> r ~0.50 (perfect)
     for (let i = 0; i < 70; i += 1) {
@@ -251,7 +257,7 @@ describe('GameReactionTapPage', () => {
       });
     }
     fireEvent.keyDown(window, { code: 'Space', key: ' ' });
-    expect(screen.getByTestId('pulse-streak-hud')).toHaveTextContent('1x');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('1x');
     expect(screen.getByTestId('pulse-feedback')).toHaveTextContent('Perfect +100');
     expect(screen.getByTestId('pulse-float-delta')).toHaveTextContent('+100');
     expect(screen.getByTestId('pulse-shockwave-ring')).toBeInTheDocument();
@@ -263,10 +269,10 @@ describe('GameReactionTapPage', () => {
       });
     }
     fireEvent.keyDown(window, { code: 'Space', key: ' ' });
-    expect(screen.getByTestId('pulse-streak-hud')).toHaveTextContent('2x');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('2x');
     expect(screen.getByTestId('pulse-feedback')).toHaveTextContent('Perfect +110');
     expect(screen.getByTestId('pulse-float-delta')).toHaveTextContent('+110');
-    expect(screen.getByTestId('pulse-score-hud')).toHaveTextContent('210');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('210');
 
     // Let hitPopup timer expire cleanly
     await act(async () => {

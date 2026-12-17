@@ -4,7 +4,6 @@ import {
   ArrowRight,
   ArrowUp,
   ArrowUpRight,
-  Award,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -27,6 +26,7 @@ import {
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
@@ -3078,77 +3078,6 @@ function CricketScorecardModal({ simState, inFullscreen = false, onClose }) {
   );
 }
 
-function CricketCareerRecordCard({ careerRecord, activeMode, onSelectMode }) {
-  const overall = computeOverallCareerStats(careerRecord);
-  return (
-    <section
-      data-testid="cricket-career-record"
-      aria-label="Career win and loss record"
-      className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-5 shadow-sm space-y-3"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Award className="h-4 w-4 text-[#15803D] dark:text-[#52B788] shrink-0" aria-hidden="true" />
-          <h2 className="font-display text-base font-medium text-paper-ink dark:text-graphite-ink">
-            Career Record
-          </h2>
-        </div>
-        <div
-          data-testid="cricket-career-overall"
-          className="inline-flex items-center gap-2 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 font-mono text-xs tabular-nums text-paper-ink dark:text-graphite-ink"
-        >
-          <span>{overall.wins}W</span>
-          <span className="text-paper-muted dark:text-graphite-muted">·</span>
-          <span>{overall.losses}L</span>
-          <span className="text-paper-muted dark:text-graphite-muted">·</span>
-          <span className="text-[#15803D] dark:text-[#52B788] font-semibold">
-            {overall.winPct}% Win
-          </span>
-          <span className="text-paper-muted dark:text-graphite-muted">/</span>
-          <span className="text-rose-700 dark:text-rose-300 font-medium">
-            {overall.lossPct}% Loss
-          </span>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        {CRICKET_LEADERBOARD_TAB_LIST.map((cfg) => {
-          const stats = computeWinLossStats(careerRecord?.[cfg.mode]);
-          const isActive = activeMode === cfg.mode;
-          return (
-            <button
-              key={cfg.mode}
-              type="button"
-              data-testid={`cricket-career-${cfg.mode}`}
-              onClick={() => onSelectMode(cfg.mode)}
-              className={`rounded-xl border p-3 text-left transition-colors ${
-                isActive
-                  ? 'border-[#15803D] bg-[#15803D]/10 dark:border-[#52B788] dark:bg-[#52B788]/10'
-                  : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/35'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-paper-ink dark:text-graphite-ink">
-                  {cfg.label}
-                </span>
-                <span className="font-mono text-xs font-semibold tabular-nums text-[#15803D] dark:text-[#52B788]">
-                  {stats.winPct}%
-                </span>
-              </div>
-              <div className="mt-1.5 flex items-center justify-between font-mono text-[11px] tabular-nums text-paper-muted dark:text-graphite-muted">
-                <span>
-                  {stats.wins}W · {stats.losses}L
-                </span>
-                <span>Loss {stats.lossPct}%</span>
-              </div>
-            </button>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
 function CricketMatchSetupModal({
   inFullscreen = false,
   draftMode,
@@ -3160,6 +3089,8 @@ function CricketMatchSetupModal({
   draftXIIds,
   firstInningsSummary,
   opponentTeamCode,
+  challengeCopied = false,
+  onCopyChallengeLink,
   onChangeMode,
   onChangeMatchRole,
   onChangeOvers,
@@ -3592,15 +3523,33 @@ function CricketMatchSetupModal({
 
         {/* Sticky Footer Actions */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-paper-border dark:border-graphite-border px-4 py-3">
-          <button
-            type="button"
-            data-testid="cricket-setup-restart-btn"
-            onClick={onRestart}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Restart Innings</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="cricket-setup-restart-btn"
+              onClick={onRestart}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Restart Innings</span>
+            </button>
+
+            {onCopyChallengeLink && (
+              <button
+                type="button"
+                data-testid="cricket-setup-challenge-btn"
+                onClick={onCopyChallengeLink}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40"
+              >
+                {challengeCopied ? (
+                  <Check className="h-3.5 w-3.5 shrink-0 text-[#15803D] dark:text-[#52B788]" aria-hidden="true" />
+                ) : (
+                  <Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                )}
+                <span>{challengeCopied ? 'Challenge link copied' : 'Challenge Friend'}</span>
+              </button>
+            )}
+          </div>
 
           <div className="flex items-center gap-2">
             <button
@@ -5473,6 +5422,8 @@ export function GameWorldCricketLeaguePage({
       draftXIIds={draftXIIds}
       firstInningsSummary={simState.firstInningsSummary}
       opponentTeamCode={simState.opponentTeam?.code}
+      challengeCopied={challengeCopied}
+      onCopyChallengeLink={handleCopyChallengeLink}
       onChangeMode={handleDraftChangeMode}
       onChangeMatchRole={handleDraftChangeMatchRole}
       onChangeOvers={handleDraftChangeOvers}
@@ -5648,66 +5599,12 @@ export function GameWorldCricketLeaguePage({
         <section className="relative overflow-hidden rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
           <CelebrationBurst trigger={burstTick} variant={burstVariant} />
 
-          {/* Clean Editorial Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-paper-border dark:border-graphite-border">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#15803D]/15 text-[#15803D] dark:text-[#52B788]">
-                <Trophy className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <h1 className="font-display text-lg sm:text-xl font-medium tracking-tight text-balance text-paper-ink dark:text-graphite-ink">
-                  World Cricket League
-                </h1>
-                <p
-                  data-testid="cricket-matchup-subtitle"
-                  className="text-xs text-pretty text-paper-muted dark:text-graphite-muted"
-                >
-                  {modeCfg.label} · {oversLimit} ov ({simState.maxWickets}W) · {pitchCfg.label} · {simState.playerTeam.code} vs {simState.opponentTeam.code}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                data-testid="cricket-landing-setup-btn"
-                onClick={() => {
-                  playClickSound();
-                  openSetupModal();
-                }}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Squad & Pitch</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid={isFullscreen && isMatchEnded ? 'cricket-landing-challenge-btn' : 'cricket-challenge-btn'}
-                onClick={handleCopyChallengeLink}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
-              >
-                {challengeCopied ? (
-                  <Check className="h-3.5 w-3.5 shrink-0 text-[#15803D] dark:text-[#52B788]" aria-hidden="true" />
-                ) : (
-                  <Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                )}
-                <span>{challengeCopied ? 'Challenge link copied' : 'Challenge Friend'}</span>
-              </button>
-
-              <div
-                data-testid="cricket-best-hud"
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#15803D]/35 bg-[#15803D]/10 px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-[#15803D] dark:text-[#52B788]"
-              >
-                <Award className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>
-                  {activeModeCareer.played > 0
-                    ? `Win ${activeModeCareer.label}`
-                    : 'Win Rate —'}
-                </span>
-              </div>
-            </div>
-          </div>
+          <GamePageHeader
+            icon={Trophy}
+            iconClassName="bg-[#15803D]/15 text-[#15803D] dark:text-[#52B788]"
+            title="World Cricket League"
+            description="Face express pace, swing, and spin across Target Blitz, 2021 World Cup, and Test Series."
+          />
 
           {activeChallenge && (
             <div
@@ -6873,19 +6770,6 @@ export function GameWorldCricketLeaguePage({
           </GamePlayArena>
         </section>
 
-        {/* Landing-Page Match Setup Modal (fullscreen modals render inside GamePlayArena Top Layer) */}
-        {!isFullscreen && setupOpen && renderMatchSetupModal(false)}
-
-        {/* Career Win / Loss Record Card */}
-        <CricketCareerRecordCard
-          careerRecord={careerRecord}
-          activeMode={leaderboardMode}
-          onSelectMode={(nextMode) => {
-            playClickSound();
-            setLeaderboardMode(nextMode);
-          }}
-        />
-
         {/* Win % Standings Tabs & Board */}
         <div className="space-y-2.5">
           <div
@@ -6951,7 +6835,7 @@ export function GameWorldCricketLeaguePage({
             },
             {
               label: 'Overs, pitch & 2021 XI',
-              value: 'Open Squad & Pitch or the fullscreen setup pill to pick overs, global pitch surfaces, 8 national teams, and customize your 11-player Playing XI',
+              value: 'Open the setup button inside the game to pick overs, global pitch surfaces, 8 national teams, and customize your 11-player Playing XI',
             },
           ]}
           tips={[

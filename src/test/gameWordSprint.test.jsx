@@ -374,22 +374,22 @@ describe('GameWordSprintPage interactive flows', () => {
     });
 
     const arena = screen.getByTestId('game-play-arena');
-    const keyboard = screen.getByTestId('word-sprint-keyboard');
     const board = screen.getByTestId('word-sprint-board');
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
-    expect(keyboard).toHaveClass('sb-play-surface', 'px-0.5');
+    expect(screen.queryByTestId('word-sprint-keyboard')).not.toBeInTheDocument();
     expect(screen.queryByTestId('word-fullscreen-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('word-hint-btn')).not.toBeInTheDocument();
 
-    // Inline mode blocks QWERTY taps/typing until full screen is opened
+    // Inline mode blocks typing until full screen is opened
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('word-key-Z'));
+    fireEvent.keyDown(window, { key: 'Z' });
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('word-tile-0-0')).toHaveTextContent('');
 
-    // Opening Full Screen renders Hint & New Word inside arena-fullscreen-header with Tries metric & Music toggle
+    // Opening Full Screen renders QWERTY keyboard plus Hint & New Word inside arena-fullscreen-header
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('word-sprint-keyboard')).toHaveClass('sb-play-surface', 'px-0.5');
     fireEvent.click(screen.getByTestId('word-key-Z'));
     expect(board).toHaveClass('max-w-[min(92vw,48dvh)]');
     expect(screen.getByTestId('word-tile-0-0')).toHaveTextContent('Z');

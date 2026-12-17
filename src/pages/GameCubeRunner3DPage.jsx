@@ -1,18 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Box,
-  Gem,
   Pause,
   Play,
   RotateCcw,
   Sparkles,
-  Trophy,
   Zap,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
@@ -442,12 +441,26 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
     trackGameStarted({ gameId: 'cube-runner-3d', mode: targetMode, restart: true });
   }, [enterFullscreen, resetExitPreference]);
 
+  const handleEndGame = useCallback(() => {
+    playClickSound();
+    const fresh = createRunnerState(stateRef.current.mode);
+    particles2DRef.current = [];
+    gameOverRecordedRef.current = false;
+    setIsNewBest(false);
+    setGameState(fresh);
+    exitFullscreen();
+  }, [exitFullscreen]);
+
   const handleExitFullscreen = useCallback(() => {
+    if (stateRef.current.status === 'gameover') {
+      handleEndGame();
+      return;
+    }
     if (stateRef.current.status === 'playing') {
       setGameState((prev) => ({ ...prev, status: 'paused' }));
     }
     exitFullscreen();
-  }, [exitFullscreen]);
+  }, [exitFullscreen, handleEndGame]);
 
   const handleResumeFullscreen = useCallback(() => {
     playClickSound();
@@ -460,16 +473,6 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
     setGameState((prev) => (prev.status === 'paused' ? { ...prev, status: 'playing' } : prev));
     enterFullscreen();
   }, [beginFromReady, enterFullscreen]);
-
-  const handleEndGame = useCallback(() => {
-    playClickSound();
-    const fresh = createRunnerState(stateRef.current.mode);
-    particles2DRef.current = [];
-    gameOverRecordedRef.current = false;
-    setIsNewBest(false);
-    setGameState(fresh);
-    exitFullscreen();
-  }, [exitFullscreen]);
 
   const handleModeSwitch = useCallback((nextMode) => {
     if (nextMode === stateRef.current.mode && stateRef.current.status === 'ready') return;
@@ -614,106 +617,15 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
       localSessionStats={{ score: gameState.score || bestScore, streak: gameState.prisms }}
     >
       <div className="space-y-4">
-        <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
+        <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
           <CelebrationBurst trigger={burstTick} variant={burstVariant} />
 
-          {/* Header & HUD */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-paper-border dark:border-graphite-border">
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#0D9488]/15 text-[#0D9488] dark:text-[#52B788]">
-                <Box className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div>
-                <h1 className="font-display text-lg sm:text-xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
-                  Cube Runner 3D
-                </h1>
-                <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                  {modeCfg.description} · Dodge pillars, jump hurdles, collect amber prisms.
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
-              <div
-                data-testid="cube-distance-badge"
-                className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1.5 text-center"
-              >
-                <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                  Distance
-                </div>
-                <div className="font-mono text-sm font-semibold tabular-nums">{roundedDist}m</div>
-              </div>
-
-              <div
-                data-testid="cube-prisms-badge"
-                className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1.5 text-center"
-              >
-                <div className="flex items-center justify-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                  <Gem className="h-3 w-3 text-amber-500" aria-hidden="true" />
-                  <span>Prisms</span>
-                </div>
-                <div className="font-mono text-sm font-semibold tabular-nums">{gameState.prisms}</div>
-              </div>
-
-              <div
-                data-testid="cube-score-badge"
-                className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1.5 text-center"
-              >
-                <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                  Score
-                </div>
-                <div className="font-mono text-sm font-semibold tabular-nums">{gameState.score}</div>
-              </div>
-
-              <div
-                data-testid="cube-best-badge"
-                className="rounded-xl border border-[#2D6A4F]/35 bg-[#2D6A4F]/10 px-2.5 py-1.5 text-center"
-              >
-                <div className="flex items-center justify-center gap-1 text-[11px] font-medium text-[#2D6A4F] dark:text-[#52B788]">
-                  <Trophy className="h-3 w-3" aria-hidden="true" />
-                  <span>Best</span>
-                </div>
-                <div className="font-mono text-sm font-semibold tabular-nums text-[#2D6A4F] dark:text-[#52B788]">
-                  {bestScore}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Mode Toggle */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div
-              className="inline-flex items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-1"
-              role="tablist"
-              aria-label="Cube Runner 3D modes"
-            >
-              {Object.values(RUNNER_MODES).map((m) => {
-                const active = gameState.mode === m.key;
-                return (
-                  <button
-                    key={m.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    data-testid={`cube-mode-${m.key}`}
-                    onClick={() => handleModeSwitch(m.key)}
-                    className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
-                      active
-                        ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                        : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
-                    }`}
-                  >
-                    {m.key === 'sprint' ? (
-                      <Zap className="h-3 w-3" aria-hidden="true" />
-                    ) : (
-                      <Sparkles className="h-3 w-3" aria-hidden="true" />
-                    )}
-                    <span>{m.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <GamePageHeader
+            icon={Box}
+            iconClassName="bg-[#0D9488]/15 text-[#0D9488] dark:text-[#52B788]"
+            title="Cube Runner 3D"
+            description="Weave across three sunlit lanes, dodge pillars, leap hurdles, and collect amber prisms."
+          />
 
           {/* 3D WebGL or 2D Perspective Canvas Stage inside Fullscreen Gameplay Arena */}
           <GamePlayArena
@@ -729,7 +641,41 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
               { label: 'Dist', value: `${roundedDist}m` },
               { label: 'Score', value: gameState.score, accent: true },
             ]}
-            headerActions={null}
+            headerActions={
+              isFullscreen ? (
+                <div
+                  className="inline-flex items-center gap-0.5 rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none p-0.5"
+                  role="tablist"
+                  aria-label="Cube Runner 3D modes"
+                >
+                  {Object.values(RUNNER_MODES).map((m) => {
+                    const active = gameState.mode === m.key;
+                    return (
+                      <button
+                        key={m.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        data-testid={`cube-mode-${m.key}`}
+                        onClick={() => handleModeSwitch(m.key)}
+                        className={`inline-flex h-7 items-center gap-1 rounded-full md:rounded-md px-2 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
+                            : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
+                        }`}
+                      >
+                        {m.key === 'sprint' ? (
+                          <Zap className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        )}
+                        <span>{m.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null
+            }
             onStartFullscreen={handleResumeFullscreen}
             onResume={handleResumeFullscreen}
             onEndGame={handleEndGame}

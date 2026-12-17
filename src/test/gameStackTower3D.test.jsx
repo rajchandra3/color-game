@@ -398,25 +398,25 @@ describe('GameStackTower3DPage interactive flows', () => {
     expect(screen.getByTestId('stack-2d-canvas')).toBeInTheDocument();
     expect(screen.getByTestId('stack-ready-overlay')).toBeInTheDocument();
 
-    // Switch to Precision mode and click same mode again (no-op)
-    fireEvent.click(screen.getByTestId('stack-mode-precision'));
-    fireEvent.click(screen.getByTestId('stack-mode-precision'));
-    expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-mode', 'precision');
-
-    // Switch back to Zen and start via Enter key
-    fireEvent.click(screen.getByTestId('stack-mode-zen'));
+    // Mode switcher is outside landing; Enter outside full screen stays ready
+    expect(screen.queryByTestId('stack-mode-precision')).not.toBeInTheDocument();
     const input = document.createElement('input');
     document.body.appendChild(input);
     fireEvent.keyDown(input, { key: 'Enter' });
     document.body.removeChild(input);
-
-    // Enter outside full screen stays ready; Play Full Screen unlocks and starts
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-status', 'ready');
+
+    // Play Full Screen unlocks and starts, and exposes mode switcher inside fullscreen header
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(startSpy).toHaveBeenCalledWith(
       expect.objectContaining({ gameId: 'stack-tower-3d', mode: 'zen', restart: false })
     );
+    fireEvent.click(screen.getByTestId('stack-mode-precision'));
+    fireEvent.click(screen.getByTestId('stack-mode-precision'));
+    expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-mode', 'precision');
+    fireEvent.click(screen.getByTestId('stack-mode-zen'));
+    fireEvent.click(screen.getByTestId('stack-start-btn'));
     expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-status', 'playing');
 
     // Advance RAF frames (~900ms) so slab glides onto the base slab before dropping
@@ -427,8 +427,9 @@ describe('GameStackTower3DPage interactive flows', () => {
     }
     fireEvent.click(screen.getByTestId('stack-stage'));
     expect(pressSpy).toHaveBeenCalled();
-    expect(screen.getByTestId('stack-floor-badge')).toHaveTextContent('1');
-    expect(screen.getByTestId('stack-best-badge')).toHaveTextContent('10');
+    expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-floor', '1');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Floor1');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score10');
     expect(recordSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         gameId: 'stack-tower-3d',
@@ -440,7 +441,7 @@ describe('GameStackTower3DPage interactive flows', () => {
 
     // Space key on a seeded aligned state triggers perfect snap & win sound
     fireEvent.keyDown(window, { key: 'r' });
-    expect(screen.getByTestId('stack-floor-badge')).toHaveTextContent('0');
+    expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-floor', '0');
 
     // HowToPlayCard renders goal/controls/tips and toggles persistence
     const htpToggle = screen.getByTestId('how-to-play-toggle-stack-tower-3d');
@@ -531,7 +532,7 @@ describe('GameStackTower3DPage interactive flows', () => {
     // Drop aligned slab -> 5th consecutive perfect -> slab widens + CelebrationBurst!
     fireEvent.keyDown(window, { key: ' ', code: 'Space' });
     expect(winSpy).toHaveBeenCalled();
-    expect(screen.getByTestId('stack-streak-badge')).toHaveTextContent('5');
+    expect(screen.getByTestId('stack-status-text')).toHaveTextContent('Perfect x5');
     expect(screen.getByTestId('stack-status-text')).toHaveTextContent('slab widened');
     expect(screen.getByTestId('celebration-burst')).toBeInTheDocument();
     unmountAligned();
@@ -593,7 +594,7 @@ describe('GameStackTower3DPage interactive flows', () => {
     // R key restart & dark theme render branch
     document.documentElement.dataset.theme = 'dark';
     fireEvent.keyDown(window, { key: 'r' });
-    expect(screen.getByTestId('stack-floor-badge')).toHaveTextContent('0');
+    expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-floor', '0');
     delete document.documentElement.dataset.theme;
   });
 
@@ -642,8 +643,10 @@ describe('GameStackTower3DPage interactive flows', () => {
     });
     expect(screen.getByTestId('stack-2d-canvas')).toBeInTheDocument();
     expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-mode', 'precision');
-    expect(screen.getByTestId('stack-best-badge')).toHaveTextContent('55');
+    expect(screen.queryByTestId('stack-best-badge')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Floor0');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score0');
     expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-status', 'playing');
     unmountDefault();
   });

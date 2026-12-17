@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../components/AppShell.jsx';
 import { LumiMascot } from '../components/LumiMascot.jsx';
@@ -70,13 +70,16 @@ describe('LumiMascot, onboarding service & OnboardingGuide', () => {
       </AppShell>
     );
 
-    // No blocking modal on boot; mobile header pill shows live score/streak; no mobile-top-horizontal ad above stage
+    // No blocking modal on boot; no mobile-score-pill or mobile-top-horizontal ad in description shell
     expect(screen.queryByTestId('onboarding-modal')).not.toBeInTheDocument();
-    expect(screen.getByTestId('mobile-score-pill')).toHaveTextContent('80 pts');
+    expect(screen.queryByTestId('mobile-score-pill')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('onboarding-guide-btn')).not.toBeInTheDocument();
     expect(document.querySelector('[data-ad-location="mobile-top-horizontal"]')).toBeNull();
 
-    // Open on-demand via desktop Guide button & walk through 4-step tour
-    fireEvent.click(screen.getByTestId('onboarding-guide-btn'));
+    // Open on-demand via ct-open-onboarding (triggered from Focus More menu) & walk through 4-step tour
+    act(() => {
+      window.dispatchEvent(new CustomEvent('ct-open-onboarding'));
+    });
     expect(screen.getByTestId('onboarding-modal')).toHaveAttribute('data-drawer', 'true');
     expect(screen.getByTestId('lumi-mascot')).toHaveAttribute('data-mood', 'wave');
     expect(screen.getByTestId('onboarding-modal').textContent).not.toMatch(/90%|85%|10%/);
@@ -113,14 +116,13 @@ describe('LumiMascot, onboarding service & OnboardingGuide', () => {
     expect(hasSeenOnboarding()).toBe(true);
     expect(screen.queryByTestId('onboarding-modal')).not.toBeInTheDocument();
 
-    // Mobile Menu Drawer opens & launches Lumi Guide + toggles theme
+    // Mobile Menu Drawer opens cleanly without game-specific tools & toggles theme
     fireEvent.click(screen.getByTestId('mobile-menu-btn'));
     expect(screen.getByTestId('mobile-menu-drawer')).toHaveAttribute('data-drawer', 'true');
     fireEvent.click(screen.getByTestId('mobile-theme-dark'));
     expect(document.documentElement.dataset.theme).toBe('dark');
     fireEvent.click(screen.getByTestId('mobile-theme-auto'));
-    fireEvent.click(screen.getByTestId('mobile-guide-btn'));
-    expect(screen.getByTestId('onboarding-modal')).toHaveAttribute('data-drawer', 'true');
+    expect(screen.queryByTestId('mobile-guide-btn')).not.toBeInTheDocument();
   });
 
   it('renders live non-blocking LumiCoach in ClassicPage for 2 rounds and marks onboarding complete', async () => {
@@ -128,16 +130,18 @@ describe('LumiMascot, onboarding service & OnboardingGuide', () => {
 
     const { unmount } = render(<ClassicPage />);
     await waitFor(() => {
+      expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('lumi-coach')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
       expect(screen.getByTestId('lumi-coach')).toBeInTheDocument();
     });
     const coach = screen.getByTestId('lumi-coach');
     expect(coach).toHaveAttribute('data-round', '1');
     expect(within(coach).getByTestId('lumi-mascot')).toHaveAttribute('data-mood', 'wave');
-
-    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
-    await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
-    });
 
     // Answer Round 1
     fireEvent.click(screen.getByTestId('tile-card-1'));

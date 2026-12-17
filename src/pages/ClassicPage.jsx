@@ -1,13 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
-  Eye,
   Film,
-  Flame,
-  Layers,
+  Palette,
   RotateCcw,
   Sparkles,
-  Trophy,
   Zap,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
@@ -15,6 +12,7 @@ import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOverlay.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { LumiCoach } from '../components/LumiCoach.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
@@ -71,13 +69,6 @@ import {
 } from '../services/rewardsVault.js';
 
 const STREAK_MILESTONES = new Set([3, 5, 10, 20]);
-const CLASSIC_DIFFICULTY_ORDER = ['easy', 'medium', 'hard', 'flow'];
-const DIFFICULTY_PILLS = [
-  { key: 'easy', label: 'Easy (2)' },
-  { key: 'medium', label: 'Med (4)' },
-  { key: 'hard', label: 'Hard (6)' },
-  { key: 'flow', label: 'Flow' },
-];
 
 export function getFlowDifficulty(streak = 0) {
   if (streak >= 5) return 'hard';
@@ -852,7 +843,6 @@ export function ClassicPage() {
 
   const multiplier = Math.min(2.0, 1 + Math.max(0, streak) * 0.1).toFixed(1);
   const attemptsUsed = Object.keys(revealedMisses).length;
-  const attemptsRemaining = round ? Math.max(0, round.maxAttempts - attemptsUsed) : 0;
   const outcome = result
     ? result.correct
       ? 'win'
@@ -1146,205 +1136,30 @@ export function ClassicPage() {
       suppressShellRailAds={focusMode}
       localSessionStats={{ score, streak }}
     >
-      <section className="space-y-3">
-        {/* Compact Above-the-Fold Studio Header & Controls */}
-        <div className="hidden sm:flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3.5 py-2.5">
-          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-            <h1 className="font-display text-base sm:text-lg font-medium tracking-tight text-paper-ink dark:text-graphite-ink whitespace-nowrap">
-              Color Tile Studio
-            </h1>
-
-            <div className="flex items-center gap-1.5 font-mono text-xs tabular-nums">
-              <span className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-1 font-semibold">
-                Score <span data-testid="classic-score">{score}</span>
-              </span>
-              <span className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-1 font-semibold">
-                Combo <span data-testid="classic-streak">{streak}</span> ({multiplier}x)
-              </span>
-              <span
-                data-testid="classic-best"
-                className="inline-flex items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-1 font-medium text-paper-muted dark:text-graphite-muted"
-              >
-                <Trophy className="h-3 w-3 text-amber-500" aria-hidden="true" />
-                <span>Best {bestScore}</span>
-              </span>
-              {isNewBest && (
-                <span
-                  data-testid="new-best-pill"
-                  className="rounded-full bg-amber-500/15 border border-amber-500/40 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300"
-                >
-                  New best
-                </span>
-              )}
-              {streak >= 3 && (
-                <span
-                  data-testid="fever-meter"
-                  className="inline-flex items-center gap-1 rounded-full border border-amber-500/50 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
-                >
-                  <Flame className="h-3 w-3 text-amber-500" aria-hidden="true" />
-                  <span>Fever x{multiplier}</span>
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              className="flex items-center gap-0.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-0.5"
-              role="group"
-              aria-label="Difficulty level"
-            >
-              {DIFFICULTY_PILLS.map((d) => {
-                const active = difficulty === d.key;
-                return (
-                  <button
-                    key={d.key}
-                    type="button"
-                    onClick={() => handleDifficultyChange(d.key)}
-                    data-testid={`difficulty-${d.key}`}
-                    aria-pressed={active}
-                    className={`min-h-[32px] whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-                      active
-                        ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                        : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
-                    }`}
-                  >
-                    {d.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={toggleAutoNext}
-                data-testid="desktop-auto-next-toggle"
-                aria-pressed={autoNext}
-                className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  autoNext
-                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                    : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-muted dark:text-graphite-muted hover:text-paper-ink dark:hover:text-graphite-ink'
-                }`}
-              >
-                <span>Auto-Next: {autoNext ? 'On' : 'Off'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleToggleViewMode}
-                data-testid="view-mode-toggle"
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-medium text-paper-ink dark:text-graphite-ink whitespace-nowrap"
-              >
-                {viewMode === '3d' ? (
-                  <>
-                    <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>2D Lite</span>
-                  </>
-                ) : (
-                  <>
-                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>3D Studio</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Live In-Game Lumi Coaching (new users only, non-blocking) */}
-        {coachVisible && !focusMode && (
-          <LumiCoach
-            roundNumber={coachRound}
-            result={result}
-            onSkip={handleCoachSkip}
-            onComplete={handleCoachDone}
-          />
-        )}
-
+      <div className="space-y-4">
         {/* Stage */}
         {!round ? (
           <StudioStageSkeleton
             tileCount={DIFFICULTIES[resolveRoundDifficulty(difficulty, streak)]?.tileCount || 4}
           />
         ) : !focusMode ? (
-          <div
+          <section
             {...swipeNextHandlers}
             data-testid="classic-stage-card"
-            className={`rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-3 ${
+            className={`relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4 ${
               streak >= 3 ? 'sb-fever-glow' : ''
             }`}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-paper-border dark:border-graphite-border">
-              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs font-medium text-paper-muted dark:text-graphite-muted">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextDiff =
-                      CLASSIC_DIFFICULTY_ORDER[
-                        (CLASSIC_DIFFICULTY_ORDER.indexOf(difficulty) + 1) %
-                          CLASSIC_DIFFICULTY_ORDER.length
-                      ];
-                    handleDifficultyChange(nextDiff);
-                  }}
-                  data-testid="mobile-stage-difficulty-btn"
-                  aria-label={`Difficulty ${
-                    difficulty === 'flow' ? 'Flow' : DIFFICULTIES[difficulty]?.label || difficulty
-                  }. Tap to cycle difficulty`}
-                  className="sm:hidden inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-semibold text-paper-ink dark:text-graphite-ink"
-                >
-                  <span>
-                    {difficulty === 'flow' ? 'Flow' : DIFFICULTIES[difficulty]?.label || 'Easy'} (
-                    {round?.tiles?.length || 2}) ↻
-                  </span>
-                </button>
-                <span className="hidden sm:inline capitalize font-semibold text-paper-ink dark:text-graphite-ink">
-                  {difficulty === 'flow' ? `Flow (${round.difficulty})` : `${round.difficulty} Mode`}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono tabular-nums">
-                  {result ? 'Round complete' : `${attemptsRemaining} attempt${attemptsRemaining === 1 ? '' : 's'} remaining`}
-                </span>
-                {streak >= 3 && (
-                  <span className="sm:hidden inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-                    <Flame className="h-3 w-3 text-amber-500" aria-hidden="true" />
-                    Fever
-                  </span>
-                )}
-                {loading && (
-                  <span
-                    data-testid="stage-loading-pill"
-                    className="rounded-full border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-0.5 text-[11px] font-medium"
-                  >
-                    Loading…
-                  </span>
-                )}
-              </div>
-              <div className="sm:hidden flex items-center gap-1.5 ml-auto">
-                <button
-                  type="button"
-                  onClick={handleToggleViewMode}
-                  data-testid="mobile-view-mode-toggle"
-                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-1 text-xs font-medium text-paper-ink dark:text-graphite-ink"
-                >
-                  {viewMode === '3d' ? <Layers className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                  <span>{viewMode === '3d' ? '2D' : '3D'}</span>
-                </button>
-              </div>
-              {statusNotice && (
-                <span className="text-xs font-medium text-amber-600 dark:text-amber-400" role="status">
-                  {statusNotice}
-                </span>
-              )}
-            </div>
+            <GamePageHeader
+              icon={Palette}
+              iconClassName="bg-rose-500/15 text-rose-600 dark:text-rose-400"
+              title="Color Tile Studio"
+              description="Read the Red, Green, and Blue pigment levels and pick the tile that matches the target color."
+            />
 
             <div className="relative">
               <div aria-hidden="true" className="pointer-events-none select-none opacity-45 space-y-3">
                 {renderStageContent(false)}
-
-                <div className="pt-2 border-t border-paper-border dark:border-graphite-border">
-                  {renderActionFooter()}
-                </div>
               </div>
               <FocusInlineGate
                 paused={isPaused}
@@ -1354,7 +1169,7 @@ export function ClassicPage() {
                 onEndGame={handleEndGame}
               />
             </div>
-          </div>
+          </section>
         ) : null}
 
         {/* Per-Game Leaderboard & How to Play Guide */}
@@ -1369,7 +1184,7 @@ export function ClassicPage() {
               { label: 'Pick a tile', value: 'Click, tap, or press keys 1–6' },
               { label: '50/50 hint', value: 'Press H or tap 50/50 Hint' },
               { label: 'Next round', value: 'Auto-advances on win, or press N, Space, or Enter' },
-              { label: 'Focus view', value: 'Press F to toggle Focus view' },
+              { label: 'Difficulty & studio tools', value: 'Switch Easy, Med, Hard, Flow, 2D/3D, Auto-Next, Guide, and Vault from the in-game menu' },
             ]}
             tips={[
               'Stronger Red, Green, or Blue bars mean higher pigment in that channel.',
@@ -1378,7 +1193,7 @@ export function ClassicPage() {
             ]}
           />
         )}
-      </section>
+      </div>
 
       <FocusArenaOverlay
         open={focusMode && !loading && Boolean(round)}
@@ -1388,6 +1203,9 @@ export function ClassicPage() {
         score={score}
         streak={streak}
         multiplier={multiplier}
+        isNewBest={isNewBest}
+        autoNext={autoNext}
+        onToggleAutoNext={toggleAutoNext}
         viewMode={viewMode}
         onToggleViewMode={handleToggleViewMode}
         muted={muted}

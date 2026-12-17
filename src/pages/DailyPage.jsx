@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Calendar, Check, Copy, Eye, Film, Layers, Share2, Sparkles } from 'lucide-react';
+import { Calendar, Check, Copy, Film, Sparkles } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOverlay.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
@@ -44,6 +45,24 @@ import { isSoundMuted, playClickSound, playHintSound, playLossSound, playMissSou
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import { readLocalVault, spendVaultPowerUp } from '../services/rewardsVault.js';
 import { recordGameResult } from '../services/studyBreakProfile.js';
+
+const DAILY_PREVIEW_ROUND = {
+  roundId: 'daily-preview',
+  mode: 'daily',
+  difficulty: 'easy',
+  maxAttempts: 1,
+  clue: {
+    channels: [
+      { channel: 'red', value: 184, percentage: 72, showPercentage: true },
+      { channel: 'green', value: 112, percentage: 44, showPercentage: true },
+      { channel: 'blue', value: 148, percentage: 58, showPercentage: true },
+    ],
+  },
+  tiles: [
+    { id: 'daily-preview-1', rgb: { r: 184, g: 112, b: 148 } },
+    { id: 'daily-preview-2', rgb: { r: 96, g: 170, b: 132 } },
+  ],
+};
 
 function getLocalDailyStorageKey(dateKey) {
   return `color_tile_daily_${dateKey}`;
@@ -813,170 +832,30 @@ export function DailyPage() {
         streak: dailyMeta?.completedIndices?.length || 0,
       }}
     >
-      <section className="relative space-y-3 sm:space-y-4">
-        <CelebrationBurst trigger={burstTick} variant={burstVariant} />
-        <div className="hidden sm:flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-paper-muted dark:text-graphite-muted">
-              <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
-                Daily #{dailyMeta?.dayNumber || 1} · {dailyMeta?.date || getIstDateKey()} IST
-              </span>
-            </div>
-            <h1 className="font-display text-xl sm:text-2xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
-              Daily Color Challenge
-            </h1>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-center">
-              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                Daily score
-              </div>
-              <div className="font-mono text-sm font-semibold tabular-nums">
-                {dailyMeta?.totalScore || 0}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                const next = viewMode === '3d' ? '2d' : '3d';
-                setViewMode(next);
-                trackEvent('view_mode_toggled', { mode: 'daily', view_mode: next });
-              }}
-              className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-2 text-xs font-medium"
-            >
-              {viewMode === '3d' ? <Layers className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-              <span>{viewMode === '3d' ? '2D Lite' : '3D Studio'}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* 5 Deterministic Puzzle Pips */}
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-2.5 sm:p-3">
-          {[0, 1, 2, 3, 4].map((idx) => {
-            const res = dailyMeta?.results?.[idx];
-            const isPlayed = dailyMeta?.completedIndices?.includes(idx);
-            const active = activeIndex === idx;
-            return (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => {
-                  setActiveIndex(idx);
-                  loadPuzzle(idx, dailyMeta);
-                }}
-                data-testid={`daily-pip-${idx + 1}`}
-                aria-label={`Puzzle ${idx + 1}${isPlayed ? (res?.correct ? ' solved' : ' missed') : ' pending'}`}
-                className={`flex-1 min-h-[44px] min-w-[50px] rounded-xl border px-3 py-2 text-xs font-semibold tabular-nums transition-colors ${
-                  active
-                    ? 'border-paper-ink dark:border-graphite-ink ring-1 ring-paper-ink/20 dark:ring-graphite-ink/20'
-                    : 'border-paper-border dark:border-graphite-border'
-                } ${
-                  isPlayed
-                    ? res?.correct
-                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                      : 'bg-pigment-red/15 text-pigment-red'
-                    : 'bg-paper-surface dark:bg-graphite-surface'
-                }`}
-              >
-                #{idx + 1}
-              </button>
-            );
-          })}
-        </div>
-
-        {dailyMeta?.completed && !round ? (
-          <div
-            data-testid="daily-summary-card"
-            className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-6 text-center space-y-4"
-          >
-            <h2 className="font-display text-xl font-medium">
-              Daily #{dailyMeta.dayNumber} Complete
-            </h2>
-            <p className="font-mono text-sm text-paper-muted dark:text-graphite-muted">
-              {buildDailyShareText({
-                dayNumber: dailyMeta.dayNumber,
-                results: dailyMeta.results,
-                totalScore: dailyMeta.totalScore,
-              })
-                .split('\n')[1]}
-            </p>
-            <div className="font-mono text-2xl font-semibold tabular-nums">
-              {dailyMeta.totalScore} pts
-            </div>
-            {(() => {
-              const dailyMoment = buildDailyShareMoment({
-                dayNumber: dailyMeta.dayNumber,
-                results: dailyMeta.results,
-                totalScore: dailyMeta.totalScore || 0,
-                isNewBest,
-              });
-              return (
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <ShareScoreButton
-                    gameId="color-tile-daily"
-                    score={dailyMeta.totalScore || 0}
-                    unit="points"
-                    isNewBest={isNewBest}
-                    emphasize={isNewBest || dailyMoment.isPerfect}
-                    headline={dailyMoment.headline}
-                    highlight={dailyMoment.highlight}
-                    stats={dailyMoment.stats}
-                    playerName={auth?.user?.displayName || auth?.user?.name || ''}
-                    testId="daily-share-btn"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleShare}
-                    data-testid="daily-copy-grid-btn"
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink"
-                  >
-                    {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
-                    <span>{copied ? 'Copied grid' : 'Copy result'}</span>
-                  </button>
-                </div>
-              );
-            })()}
-          </div>
-        ) : loading && !focusMode ? (
+      <div className="space-y-4">
+        {loading && !focusMode ? (
           <StudioStageSkeleton tileCount={activeIndex === 0 ? 2 : activeIndex <= 2 ? 4 : 6} />
-        ) : round && !focusMode ? (
-          <div
+        ) : !focusMode ? (
+          <section
             {...swipeNextHandlers}
             data-testid="daily-stage-card"
-            className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4"
+            className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-paper-muted dark:text-graphite-muted pb-3 border-b border-paper-border dark:border-graphite-border">
-              <span>
-                Puzzle {activeIndex + 1} of 5 · <strong className="capitalize text-paper-ink dark:text-graphite-ink">{round.difficulty}</strong>
-              </span>
-              <div className="flex items-center gap-1.5">
-                {notice && <span className="text-amber-600 dark:text-amber-400">{notice}</span>}
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = viewMode === '3d' ? '2d' : '3d';
-                    setViewMode(next);
-                    trackEvent('view_mode_toggled', { mode: 'daily', view_mode: next });
-                  }}
-                  data-testid="mobile-view-mode-toggle"
-                  className="sm:hidden inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2 py-1 text-xs font-medium text-paper-ink dark:text-graphite-ink"
-                >
-                  {viewMode === '3d' ? <Layers className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                  <span>{viewMode === '3d' ? '2D' : '3D'}</span>
-                </button>
-              </div>
-            </div>
+            <CelebrationBurst trigger={burstTick} variant={burstVariant} />
+            <GamePageHeader
+              icon={Calendar}
+              iconClassName="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+              title="Daily Color Challenge"
+              description="Solve the same 5 deterministic color puzzles in order each day."
+            />
 
             <div className="relative">
               <div aria-hidden="true" className="pointer-events-none select-none opacity-45 space-y-4">
-                {renderStage(false)}
-
-                <div className="pt-2 border-t border-paper-border dark:border-graphite-border">
-                  {renderFooterActions()}
-                </div>
+                {round ? (
+                  renderStage(false)
+                ) : (
+                  <Board2DLite round={DAILY_PREVIEW_ROUND} outcome="idle" disabled={true} />
+                )}
               </div>
               <FocusInlineGate
                 paused={isPaused}
@@ -986,18 +865,7 @@ export function DailyPage() {
                 onEndGame={handleEndGame}
               />
             </div>
-          </div>
-        ) : !round ? (
-          <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-6 text-center space-y-3">
-            <p className="text-sm font-semibold">Puzzle #{activeIndex + 1} already completed today.</p>
-            <button
-              type="button"
-              onClick={handleShare}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-paper-border dark:border-graphite-border px-4 py-2 text-xs font-semibold"
-            >
-              <Share2 className="h-3.5 w-3.5" /> Share Daily Progress
-            </button>
-          </div>
+          </section>
         ) : null}
 
         {!focusMode && (
@@ -1016,24 +884,29 @@ export function DailyPage() {
             controls={[
               { label: 'Pick a tile', value: 'Click, tap, or press keys 1–6' },
               { label: 'Next puzzle', value: 'Tap Next Puzzle, swipe, or press N, Space, or Enter' },
-              { label: 'Focus view', value: 'Press F to toggle Focus view' },
+              { label: 'Puzzle pips & 2D/3D', value: 'Jump across puzzles #1–#5 or toggle 2D/3D inside the game' },
             ]}
             tips={[
               'Puzzle #1 starts with 2 tiles; puzzles #4 and #5 narrow down to 6 close shades.',
-              'Share your emoji grid after finishing all 5 puzzles.',
+              'Share your grid card inside the game after finishing all 5 puzzles.',
             ]}
           />
         )}
-      </section>
+      </div>
 
       <FocusArenaOverlay
-        open={focusMode && (!loading || Boolean(round))}
+        open={focusMode && (!loading || Boolean(round) || Boolean(dailyMeta?.completed))}
         activeMode="daily"
         score={dailyMeta?.totalScore || 0}
         streak={dailyMeta?.completedIndices?.length || 0}
         multiplier="1.0"
+        isNewBest={isNewBest}
         viewMode={viewMode}
-        onToggleViewMode={() => setViewMode((m) => (m === '3d' ? '2d' : '3d'))}
+        onToggleViewMode={() => {
+          const next = viewMode === '3d' ? '2d' : '3d';
+          setViewMode(next);
+          trackEvent('view_mode_toggled', { mode: 'daily', view_mode: next });
+        }}
         muted={muted}
         onToggleMute={() => {
           const next = !muted;
@@ -1041,14 +914,117 @@ export function DailyPage() {
           setMuted(next);
         }}
         hintUsed={hintUsed}
-        canHint={!roundResult}
+        canHint={Boolean(round) && !roundResult}
         onHint={() => handleHint('free')}
         onEndGame={handleEndGame}
         onExit={handleExitFocus}
-        bottomBar={renderFooterActions()}
+        topBar={
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-2">
+            {[0, 1, 2, 3, 4].map((idx) => {
+              const res = dailyMeta?.results?.[idx];
+              const isPlayed = dailyMeta?.completedIndices?.includes(idx);
+              const active = activeIndex === idx;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => {
+                    setActiveIndex(idx);
+                    loadPuzzle(idx, dailyMeta);
+                  }}
+                  data-testid={`daily-pip-${idx + 1}`}
+                  aria-label={`Puzzle ${idx + 1}${isPlayed ? (res?.correct ? ' solved' : ' missed') : ' pending'}`}
+                  className={`flex-1 min-h-[38px] min-w-[44px] rounded-xl border px-2.5 py-1.5 text-xs font-semibold tabular-nums transition-colors ${
+                    active
+                      ? 'border-paper-ink dark:border-graphite-ink ring-1 ring-paper-ink/20 dark:ring-graphite-ink/20'
+                      : 'border-paper-border dark:border-graphite-border'
+                  } ${
+                    isPlayed
+                      ? res?.correct
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-pigment-red/15 text-pigment-red'
+                      : 'bg-paper-surface dark:bg-graphite-surface'
+                  }`}
+                >
+                  #{idx + 1}
+                </button>
+              );
+            })}
+          </div>
+        }
+        bottomBar={round ? renderFooterActions() : null}
       >
         <div {...swipeNextHandlers} className="flex-1 min-h-0 flex flex-col touch-none overscroll-none">
-          {round && renderStage(true)}
+          <CelebrationBurst trigger={burstTick} variant={burstVariant} />
+          {dailyMeta?.completed && !round ? (
+            <div
+              data-testid="daily-summary-card"
+              className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-6 text-center space-y-4 my-auto"
+            >
+              <h2 className="font-display text-xl font-medium">
+                Daily #{dailyMeta.dayNumber} Complete
+              </h2>
+              <p className="font-mono text-sm text-paper-muted dark:text-graphite-muted">
+                {buildDailyShareText({
+                  dayNumber: dailyMeta.dayNumber,
+                  results: dailyMeta.results,
+                  totalScore: dailyMeta.totalScore,
+                })
+                  .split('\n')[1]}
+              </p>
+              <div className="font-mono text-2xl font-semibold tabular-nums">
+                {dailyMeta.totalScore} pts
+              </div>
+              {(() => {
+                const dailyMoment = buildDailyShareMoment({
+                  dayNumber: dailyMeta.dayNumber,
+                  results: dailyMeta.results,
+                  totalScore: dailyMeta.totalScore || 0,
+                  isNewBest,
+                });
+                return (
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <ShareScoreButton
+                      gameId="color-tile-daily"
+                      score={dailyMeta.totalScore || 0}
+                      unit="points"
+                      isNewBest={isNewBest}
+                      emphasize={isNewBest || dailyMoment.isPerfect}
+                      headline={dailyMoment.headline}
+                      highlight={dailyMoment.highlight}
+                      stats={dailyMoment.stats}
+                      playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                      testId="daily-share-btn"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleShare}
+                      data-testid="daily-copy-grid-btn"
+                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink"
+                    >
+                      {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                      <span>{copied ? 'Copied grid' : 'Copy result'}</span>
+                    </button>
+                  </div>
+                );
+              })()}
+            </div>
+          ) : round ? (
+            renderStage(true)
+          ) : (
+            <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-6 text-center space-y-3 my-auto">
+              <p className="text-sm font-semibold">Puzzle #{activeIndex + 1} already completed today.</p>
+              {nextUnplayed !== undefined && (
+                <button
+                  type="button"
+                  onClick={handleNextPuzzle}
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
+                >
+                  <span>Next Unplayed (#{nextUnplayed + 1})</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </FocusArenaOverlay>
 

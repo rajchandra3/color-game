@@ -183,8 +183,18 @@ describe('UI components', () => {
       expect(screen.getByTestId('board-2d-lite')).toBeInTheDocument();
     });
 
-    // Switch to medium (4 tiles) without page reload
-    fireEvent.click(screen.getByTestId('difficulty-medium'));
+    // Classic landing page keeps difficulty/hint/next controls strictly inside Focus Mode
+    expect(screen.queryByTestId('difficulty-medium')).not.toBeInTheDocument();
+    expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+    });
+
+    // Switch to medium (4 tiles) via Focus More menu without page reload
+    fireEvent.click(screen.getByTestId('focus-more-btn'));
+    fireEvent.click(screen.getByRole('button', { name: 'Medium' }));
     await waitFor(() => {
       expect(screen.getByTestId('tile-card-4')).toBeInTheDocument();
     });
@@ -196,14 +206,10 @@ describe('UI components', () => {
     });
 
     // Pick easy -> play a round -> click Next Round
-    fireEvent.click(screen.getByTestId('difficulty-easy'));
+    fireEvent.click(screen.getByTestId('focus-more-btn'));
+    fireEvent.click(screen.getByRole('button', { name: 'Easy' }));
     await waitFor(() => {
       expect(screen.getByTestId('tile-card-2')).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
-    await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByTestId('tile-card-1'));
@@ -273,9 +279,9 @@ describe('UI components', () => {
 
     const overlay = screen.getByTestId('focus-arena-overlay');
     expect(overlay).toBeInTheDocument();
-    expect(screen.getByText('Classic').closest('a')).toHaveAttribute('href', '/color-tile/?focus=1');
-    expect(screen.getByText('Daily').closest('a')).toHaveAttribute('href', '/daily/?focus=1');
-    expect(screen.getByText('Blitz').closest('a')).toHaveAttribute('href', '/blitz/?focus=1');
+    expect(screen.getAllByText('Classic')[0].closest('a')).toHaveAttribute('href', '/color-tile/?focus=1');
+    expect(screen.getAllByText('Daily')[0].closest('a')).toHaveAttribute('href', '/daily/?focus=1');
+    expect(screen.getAllByText('Blitz')[0].closest('a')).toHaveAttribute('href', '/blitz/?focus=1');
 
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onExit).toHaveBeenCalledTimes(1);

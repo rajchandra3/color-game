@@ -129,8 +129,8 @@ describe('Multi-page routes smoke & interactive flows', () => {
     await waitFor(() => {
       expect(screen.getByTestId('daily-next-puzzle-btn')).toBeInTheDocument();
     });
-    expect(screen.getByTestId('mobile-score-pill')).toHaveTextContent('65 pts');
-    expect(screen.getAllByText('65').length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByTestId('mobile-score-pill')).not.toBeInTheDocument();
+    expect(screen.getByTestId('focus-arena-overlay')).toHaveTextContent('65 pts');
 
     vi.unstubAllGlobals();
   });
@@ -556,7 +556,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
     render(<HowToPlayPage />);
 
     expect(screen.getByLabelText('Gaming Hub Home')).toHaveAttribute('href', '/');
-    expect(screen.getByText('v5.24.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.25.0')).toBeInTheDocument();
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(document.querySelectorAll('a[href*="day20.rajchandra.me"]')).toHaveLength(0);
     expect(document.querySelectorAll('a[href*="forkfolio.rajchandra.me"]')).toHaveLength(0);
@@ -637,22 +637,24 @@ describe('Multi-page routes smoke & interactive flows', () => {
     );
 
     render(<BlitzPage />);
+    expect(screen.queryByTestId('blitz-timer')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     expect(screen.getByTestId('studio-stage-skeleton')).toBeInTheDocument();
 
-    // Advance 2s while round start is still pending — clock must stay at 60s
+    // Advance 2s while round start is still pending — clock remains at 60s
     await act(async () => {
       vi.advanceTimersByTime(2200);
     });
-    expect(screen.getByTestId('blitz-timer')).toHaveTextContent('60s');
+    expect(screen.queryByTestId('focus-arena-overlay')).not.toBeInTheDocument();
 
-    // Resolve round start -> FocusArenaOverlay mounts and countdown begins
+    // Resolve round start -> FocusArenaOverlay mounts and countdown begins from 60s
     await act(async () => {
       resolveStart?.();
     });
     await waitFor(() => {
       expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
     });
+    expect(screen.getByTestId('focus-hud-row-2')).toHaveTextContent('60s');
 
     // Miss on wrong tile -> bonusFlashVariant='loss' stays text-pigment-red even after outcome resets
     fireEvent.click(screen.getByTestId('tile-card-2'));
@@ -823,30 +825,32 @@ describe('Multi-page routes smoke & interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('exposes Classic mobile 2D toggle without obsolete Focus buttons, cycles Flow difficulty, and compacts 6-tile 2D Lite cards', async () => {
+  it('keeps Classic landing clean without obsolete Focus buttons, cycles Flow difficulty inside Focus, and compacts 6-tile 2D Lite cards', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<ClassicPage />);
     await waitFor(() => {
-      expect(screen.getByTestId('mobile-view-mode-toggle')).toBeInTheDocument();
       expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
     });
+    expect(screen.queryByTestId('mobile-view-mode-toggle')).not.toBeInTheDocument();
     expect(screen.queryByTestId('mobile-focus-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('focus-mode-btn')).not.toBeInTheDocument();
 
-    const diffBtn = screen.getByTestId('mobile-stage-difficulty-btn');
-    fireEvent.click(diffBtn); // easy -> medium
-    fireEvent.click(diffBtn); // medium -> hard
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('focus-more-btn'));
+    fireEvent.click(screen.getByRole('button', { name: 'Hard' }));
     await waitFor(() => {
       expect(screen.getByTestId('tile-card-6')).toBeInTheDocument();
     });
     expect(screen.getByTestId('tile-card-6').className).toContain('min-h-[82px]');
 
-    fireEvent.click(diffBtn); // hard -> flow
-    expect(diffBtn).toHaveTextContent(/Flow/i);
-
-    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('focus-more-btn'));
+    fireEvent.click(screen.getByRole('button', { name: 'Flow' }));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('tile-card-2')).toBeInTheDocument();
     });
 
     vi.unstubAllGlobals();

@@ -171,7 +171,7 @@ export function GamePlayArena({
   }, [active]);
 
   const visibleMetrics = Array.isArray(metrics) ? metrics.slice(0, 2) : [];
-  const lockedInline = !active && requireFullscreen && (paused || !ended);
+  const lockedInline = !active && requireFullscreen;
 
   return (
     <div
@@ -323,7 +323,7 @@ export function GamePlayArena({
             {children}
           </div>
 
-          {controls ? (
+          {active && controls ? (
             <div
               data-testid="arena-controls"
               aria-hidden={lockedInline ? 'true' : undefined}

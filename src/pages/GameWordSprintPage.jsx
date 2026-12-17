@@ -4,16 +4,15 @@ import {
   Check,
   Delete,
   Film,
-  Flame,
   RotateCcw,
   Share2,
-  Trophy,
   Type,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
@@ -615,91 +614,15 @@ export function GameWordSprintPage({
       localSessionStats={{ score: lastScore || bestScore, streak }}
     >
       <div className="space-y-4">
-        <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
+        <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
           <CelebrationBurst trigger={burstTick} variant="win" />
 
-          {/* Header & HUD */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-paper-border dark:border-graphite-border">
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                <Type className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div>
-                <h1 className="font-display text-lg sm:text-xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
-                  Word Sprint
-                </h1>
-                <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                  Guess the 5-letter word in 6 tries · {mode === 'daily' ? `Daily #${dayNumber}` : 'Endless Chill'}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div
-                data-testid="word-sprint-streak"
-                className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
-              >
-                <div className="flex items-center justify-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                  <Flame className="h-3 w-3 text-amber-500" aria-hidden="true" />
-                  <span>Streak</span>
-                </div>
-                <div className="font-mono text-sm font-medium tabular-nums">{streak}</div>
-              </div>
-
-              <div
-                data-testid="word-sprint-best"
-                className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-center"
-              >
-                <div className="flex items-center justify-center gap-1 text-[11px] font-medium text-emerald-800 dark:text-emerald-300">
-                  <Trophy className="h-3 w-3" aria-hidden="true" />
-                  <span>Best</span>
-                </div>
-                <div className="font-mono text-sm font-medium tabular-nums text-emerald-800 dark:text-emerald-300">
-                  {bestScore > 0 ? `${bestScore} pts` : '—'}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Mode Toggle */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div
-              className="inline-flex items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-1"
-              role="tablist"
-              aria-label="Word Sprint modes"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === 'daily'}
-                data-testid="word-mode-daily"
-                onClick={() => handleModeSwitch('daily')}
-                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
-                  mode === 'daily'
-                    ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                    : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
-                }`}
-              >
-                <Calendar className="h-3 w-3" aria-hidden="true" />
-                <span>Daily Word</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === 'endless'}
-                data-testid="word-mode-endless"
-                onClick={() => handleModeSwitch('endless')}
-                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
-                  mode === 'endless'
-                    ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                    : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
-                }`}
-              >
-                <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                <span>Endless Chill</span>
-              </button>
-            </div>
-          </div>
+          <GamePageHeader
+            icon={Type}
+            iconClassName="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+            title="Word Sprint"
+            description="Guess the hidden 5-letter word in 6 tries in Daily Word or Endless Chill mode."
+          />
 
           <GamePlayArena
             active={isFullscreen}
@@ -715,17 +638,53 @@ export function GameWordSprintPage({
             ]}
             headerActions={
               isFullscreen ? (
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1">
+                  <div
+                    className="inline-flex items-center gap-0.5 rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none p-0.5"
+                    role="tablist"
+                    aria-label="Word Sprint modes"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={mode === 'daily'}
+                      data-testid="word-mode-daily"
+                      onClick={() => handleModeSwitch('daily')}
+                      className={`inline-flex h-7 items-center gap-1 rounded-full md:rounded-md px-2 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                        mode === 'daily'
+                          ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
+                          : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
+                      }`}
+                    >
+                      <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>Daily</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={mode === 'endless'}
+                      data-testid="word-mode-endless"
+                      onClick={() => handleModeSwitch('endless')}
+                      className={`inline-flex h-7 items-center gap-1 rounded-full md:rounded-md px-2 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                        mode === 'endless'
+                          ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
+                          : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
+                      }`}
+                    >
+                      <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>Endless</span>
+                    </button>
+                  </div>
                   <button
                     type="button"
                     data-testid="word-hint-btn"
                     disabled={status !== 'playing' || hintUsed}
                     onClick={handleRevealHint}
                     aria-label={hintUsed ? 'Hint used' : 'Reveal letter hint'}
-                    className="sb-touch-hit inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full md:rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 text-xs font-semibold text-amber-800 dark:text-amber-300 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none disabled:opacity-45 disabled:cursor-not-allowed hover:bg-amber-500/20 transition-colors"
+                    className="sb-touch-hit inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full md:rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 text-xs font-semibold text-amber-800 dark:text-amber-300 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none disabled:opacity-45 disabled:cursor-not-allowed hover:bg-amber-500/20 transition-colors"
                   >
                     <Film className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>{hintUsed ? 'Used' : 'Hint'}</span>
+                    <span className="hidden sm:inline">{hintUsed ? 'Used' : 'Hint'}</span>
                   </button>
                   {mode === 'endless' && (
                     <button
@@ -739,7 +698,7 @@ export function GameWordSprintPage({
                         enterFullscreen();
                       }}
                       aria-label="New endless word"
-                      className="sb-touch-hit inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 px-2.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none hover:border-paper-ink/40 transition-colors"
+                      className="sb-touch-hit inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 px-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none hover:border-paper-ink/40 transition-colors"
                     >
                       <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span className="hidden sm:inline">New</span>

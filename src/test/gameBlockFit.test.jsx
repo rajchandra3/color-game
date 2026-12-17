@@ -137,7 +137,7 @@ describe('GameBlockFitPage', () => {
     expect(screen.getByTestId('block-fit-grid')).toBeInTheDocument();
     expect(screen.getByTestId('block-fit-grid')).toHaveClass('sb-play-surface', 'touch-none', 'overscroll-none');
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
-    expect(screen.getByTestId('tray-piece-0')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByTestId('tray-piece-0')).not.toBeInTheDocument();
 
     // Full screen gate: inline edge click ignored when not fullscreen, Exit pauses -> Resume re-enters
     fireEvent.click(screen.getByTestId('block-fit-cell-0-7'));
@@ -145,6 +145,7 @@ describe('GameBlockFitPage', () => {
 
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('tray-piece-0')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('block-fit-arena-refresh-btn')).toBeInTheDocument();
     expect(screen.getByTestId('block-fit-arena-refresh-btn')).not.toHaveClass('md:hidden');
     expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score');
@@ -158,7 +159,7 @@ describe('GameBlockFitPage', () => {
 
     // Paused inline click is blocked until Resume Full Screen
     fireEvent.click(screen.getByTestId('block-fit-cell-0-0'));
-    expect(screen.getByTestId('score-block-fit-badge')).toHaveTextContent('0');
+    expect(screen.getByTestId('block-fit-cell-0-0')).toHaveAttribute('data-filled', 'false');
     fireEvent.click(screen.getByTestId('arena-resume-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
 
@@ -176,7 +177,7 @@ describe('GameBlockFitPage', () => {
     expect(startCell).toHaveAttribute('data-preview', 'valid');
     fireEvent.click(startCell);
     expect(screen.getByTestId('block-fit-cell-0-0')).toHaveAttribute('data-filled', 'true');
-    expect(screen.getByTestId('score-block-fit-badge')).toHaveTextContent('40');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('40');
     expect(readStudyBreakProfile().bestScores['block-fit'].score).toBe(40);
 
     // Explicitly click tray-piece-1 to select, place at (1, 0) (no clear yet)
@@ -195,16 +196,14 @@ describe('GameBlockFitPage', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('block-fit-cell-0-4'));
     });
-    expect(screen.getByTestId('lines-block-fit-badge')).toHaveTextContent('1');
-    expect(screen.getByTestId('combo-block-fit-badge')).toHaveTextContent('x1');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score230');
     expect(screen.getByTestId('block-fit-clear-popup')).toHaveTextContent('Line clear +140');
     expect(screen.getByTestId('block-fit-cell-0-0')).toHaveAttribute('data-filled', 'false');
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('block-fit-cell-1-4'));
     });
-    expect(screen.getByTestId('lines-block-fit-badge')).toHaveTextContent('2');
-    expect(screen.getByTestId('combo-block-fit-badge')).toHaveTextContent('x2');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Best');
     expect(screen.getByTestId('block-fit-clear-popup')).toHaveTextContent('Combo x2 +240');
 
     await act(async () => {
@@ -217,8 +216,7 @@ describe('GameBlockFitPage', () => {
     fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
-    expect(screen.getByTestId('score-block-fit-badge')).toHaveTextContent('0');
-    expect(screen.getByTestId('lines-block-fit-badge')).toHaveTextContent('0');
+    expect(screen.queryByTestId('score-block-fit-badge')).not.toBeInTheDocument();
   });
 
   it('supports touch drag-to-place with upward offset and clears sticky touch previews', () => {
@@ -364,7 +362,7 @@ describe('GameBlockFitPage', () => {
     fireEvent.click(screen.getByTestId('play-again-block-fit-btn'));
     expect(screen.queryByTestId('game-block-fit-over')).not.toBeInTheDocument();
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
-    expect(screen.getByTestId('score-block-fit-badge')).toHaveTextContent('0');
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score0');
   });
 
   it('renders collapsible HowToPlayCard with goal, controls, tips, and persists state', () => {
@@ -373,7 +371,7 @@ describe('GameBlockFitPage', () => {
 
     const toggleBtn = screen.getByRole('button', { name: /how to play/i });
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText(/Place polyomino pieces onto the 8×8 grid/i)).toBeInTheDocument();
+    expect(screen.getByTestId('how-to-play-body-block-fit')).toHaveTextContent(/Place polyomino pieces onto the 8×8 grid/i);
     expect(screen.getByText(/press keys 1, 2, or 3/i)).toBeInTheDocument();
     expect(screen.getByText(/highlighted in amber/i)).toBeInTheDocument();
 

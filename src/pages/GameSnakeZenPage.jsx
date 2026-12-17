@@ -5,17 +5,16 @@ import {
   ArrowRight,
   ArrowUp,
   Film,
-  Flame,
   Leaf,
   Play,
   RotateCcw,
-  Trophy,
   Zap,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
@@ -594,12 +593,28 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     [enterFullscreen]
   );
 
+  const handleEndGame = useCallback(() => {
+    playClickSound();
+    const fresh = createSnakeState(stateRef.current.mode);
+    prevSnakeRef.current = fresh.snake;
+    particlesRef.current = [];
+    gameOverRecordedRef.current = false;
+    setIsNewBest(false);
+    setGameState(fresh);
+    exitFullscreen();
+  }, [exitFullscreen]);
+
   const handleExitFullscreen = useCallback(() => {
-    if (stateRef.current.status === 'playing') {
+    const st = stateRef.current.status;
+    if (st === 'gameover' || st === 'won') {
+      handleEndGame();
+      return;
+    }
+    if (st === 'playing') {
       setGameState((prev) => ({ ...prev, status: 'paused' }));
     }
     exitFullscreen();
-  }, [exitFullscreen]);
+  }, [exitFullscreen, handleEndGame]);
 
   const handleResumeFullscreen = useCallback(() => {
     playClickSound();
@@ -612,17 +627,6 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     setGameState((prev) => (prev.status === 'paused' ? { ...prev, status: 'playing' } : prev));
     enterFullscreen();
   }, [beginFromReady, enterFullscreen]);
-
-  const handleEndGame = useCallback(() => {
-    playClickSound();
-    const fresh = createSnakeState(stateRef.current.mode);
-    prevSnakeRef.current = fresh.snake;
-    particlesRef.current = [];
-    gameOverRecordedRef.current = false;
-    setIsNewBest(false);
-    setGameState(fresh);
-    exitFullscreen();
-  }, [exitFullscreen]);
 
   const handleModeSwitch = useCallback((nextMode) => {
     if (nextMode === stateRef.current.mode && stateRef.current.status === 'ready') return;
@@ -764,91 +768,15 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       localSessionStats={{ score: gameState.score || bestScore, streak: gameState.applesEaten }}
     >
       <div className="space-y-4">
-        <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
+        <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
           <CelebrationBurst trigger={burstTick} variant={burstVariant} />
 
-          {/* Header & HUD */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-paper-border dark:border-graphite-border">
-            <div>
-              <h1 className="font-display text-lg sm:text-xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
-                Snake Zen
-              </h1>
-              <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                {modeCfg.description} · Golden fruit spawns every 5 apples.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div
-                data-testid="snake-score-badge"
-                className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
-              >
-                <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                  Score
-                </div>
-                <div className="font-mono text-sm font-medium tabular-nums">{gameState.score}</div>
-              </div>
-
-              <div
-                data-testid="snake-apples-badge"
-                className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
-              >
-                <div className="flex items-center justify-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                  <Flame className="h-3 w-3 text-rose-500" aria-hidden="true" />
-                  <span>Apples</span>
-                </div>
-                <div className="font-mono text-sm font-medium tabular-nums">{gameState.applesEaten}</div>
-              </div>
-
-              <div
-                data-testid="snake-best-badge"
-                className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-center"
-              >
-                <div className="flex items-center justify-center gap-1 text-[11px] font-medium text-emerald-800 dark:text-emerald-300">
-                  <Trophy className="h-3 w-3" aria-hidden="true" />
-                  <span>Best</span>
-                </div>
-                <div className="font-mono text-sm font-medium tabular-nums text-emerald-800 dark:text-emerald-300">
-                  {bestScore}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Mode Pills */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div
-              className="inline-flex items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-1"
-              role="tablist"
-              aria-label="Snake Zen modes"
-            >
-              {Object.values(SNAKE_MODES).map((m) => {
-                const active = gameState.mode === m.key;
-                return (
-                  <button
-                    key={m.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    data-testid={`snake-mode-${m.key}`}
-                    onClick={() => handleModeSwitch(m.key)}
-                    className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
-                      active
-                        ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                        : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
-                    }`}
-                  >
-                    {m.key === 'classic' ? (
-                      <Zap className="h-3 w-3" aria-hidden="true" />
-                    ) : (
-                      <Leaf className="h-3 w-3" aria-hidden="true" />
-                    )}
-                    <span>{m.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <GamePageHeader
+            icon={Leaf}
+            iconClassName="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+            title="Snake Zen"
+            description="Glide across a 16×16 board, eat red apples and golden bonus fruit, and build your streak."
+          />
 
           {/* 16x16 Smooth Canvas Stage inside GamePlayArena */}
           <GamePlayArena
@@ -868,15 +796,51 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
             onResume={handleResumeFullscreen}
             onEndGame={handleEndGame}
             headerActions={
-              gameState.status === 'playing' || gameState.status === 'paused' ? (
-                <button
-                  type="button"
-                  data-testid="snake-arena-pause-btn"
-                  onClick={togglePause}
-                  className="inline-flex h-9 md:h-8 items-center gap-1 rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:bg-paper-card md:dark:bg-graphite-card md:backdrop-blur-none md:shadow-none px-3 md:px-2.5 py-1 text-xs font-medium"
-                >
-                  {gameState.status === 'paused' ? 'Resume' : 'Pause'}
-                </button>
+              isFullscreen ? (
+                <div className="flex items-center gap-1.5">
+                  <div
+                    className="inline-flex items-center gap-0.5 rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none p-0.5"
+                    role="tablist"
+                    aria-label="Snake Zen modes"
+                  >
+                    {Object.values(SNAKE_MODES).map((m) => {
+                      const active = gameState.mode === m.key;
+                      return (
+                        <button
+                          key={m.key}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          data-testid={`snake-mode-${m.key}`}
+                          onClick={() => handleModeSwitch(m.key)}
+                          className={`inline-flex h-7 items-center gap-1 rounded-full md:rounded-md px-2 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                            active
+                              ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
+                              : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
+                          }`}
+                        >
+                          {m.key === 'classic' ? (
+                            <Zap className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <Leaf className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          )}
+                          <span className="hidden sm:inline">{m.label}</span>
+                          <span className="sm:hidden">{m.key === 'classic' ? 'Walls' : 'Zen'}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {(gameState.status === 'playing' || gameState.status === 'paused') && (
+                    <button
+                      type="button"
+                      data-testid="snake-arena-pause-btn"
+                      onClick={togglePause}
+                      className="inline-flex h-8 items-center gap-1 rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:bg-paper-card md:dark:bg-graphite-card md:backdrop-blur-none md:shadow-none px-2.5 py-1 text-xs font-medium whitespace-nowrap"
+                    >
+                      {gameState.status === 'paused' ? 'Resume' : 'Pause'}
+                    </button>
+                  )}
+                </div>
               ) : null
             }
             controls={

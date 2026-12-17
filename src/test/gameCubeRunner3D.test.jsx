@@ -404,7 +404,7 @@ describe('GameCubeRunner3DPage interactive flows', () => {
         vi.advanceTimersByTime(20);
       });
     }
-    expect(screen.getByTestId('cube-prisms-badge')).toHaveTextContent('5');
+    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-prisms', '5');
     expect(screen.getByTestId('celebration-burst')).toHaveAttribute('data-variant', 'combo');
 
     // In-arena bottom Pause/Resume button & R shortcut restart
@@ -425,7 +425,7 @@ describe('GameCubeRunner3DPage interactive flows', () => {
 
     // R key restarts and resets prisms to 0
     fireEvent.keyDown(window, { key: 'r' });
-    expect(screen.getByTestId('cube-prisms-badge')).toHaveTextContent('0');
+    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-prisms', '0');
     delete document.documentElement.dataset.theme;
   });
 

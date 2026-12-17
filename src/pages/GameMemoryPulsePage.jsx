@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Eye, Film, RotateCcw, Sparkles, Zap } from 'lucide-react';
+import { Eye, Film, Play, RotateCcw, Sparkles, Zap } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
@@ -239,30 +240,6 @@ export function GameMemoryPulsePage() {
     [clearScheduledTimers, enterFullscreen, mode, phase, playSequence, resetExitPreference]
   );
 
-  const handleExitFullscreen = useCallback(() => {
-    if (phaseRef.current === 'showing' || phaseRef.current === 'input') {
-      pausedFromPhaseRef.current = phaseRef.current;
-      clearScheduledTimers();
-      setActivePad(null);
-      setIsPaused(true);
-    }
-    exitFullscreen();
-  }, [clearScheduledTimers, exitFullscreen]);
-
-  const handleResumeFullscreen = useCallback(() => {
-    playClickSound();
-    if (phaseRef.current === 'idle' || phaseRef.current === 'gameover') {
-      startNewRun(mode);
-      return;
-    }
-    setIsPaused(false);
-    isPausedRef.current = false;
-    enterFullscreen();
-    if (pausedFromPhaseRef.current === 'showing' && sequence.length > 0) {
-      playSequence(sequence, mode);
-    }
-  }, [enterFullscreen, mode, playSequence, sequence, startNewRun]);
-
   const handleEndGame = useCallback(() => {
     clearScheduledTimers();
     playClickSound();
@@ -285,6 +262,34 @@ export function GameMemoryPulsePage() {
     setStatusMessage('Tap Play to hear the first studio tone.');
     exitFullscreen();
   }, [clearScheduledTimers, exitFullscreen]);
+
+  const handleExitFullscreen = useCallback(() => {
+    if (phaseRef.current === 'gameover') {
+      handleEndGame();
+      return;
+    }
+    if (phaseRef.current === 'showing' || phaseRef.current === 'input') {
+      pausedFromPhaseRef.current = phaseRef.current;
+      clearScheduledTimers();
+      setActivePad(null);
+      setIsPaused(true);
+    }
+    exitFullscreen();
+  }, [clearScheduledTimers, exitFullscreen, handleEndGame]);
+
+  const handleResumeFullscreen = useCallback(() => {
+    playClickSound();
+    if (phaseRef.current === 'idle' || phaseRef.current === 'gameover') {
+      startNewRun(mode);
+      return;
+    }
+    setIsPaused(false);
+    isPausedRef.current = false;
+    enterFullscreen();
+    if (pausedFromPhaseRef.current === 'showing' && sequence.length > 0) {
+      playSequence(sequence, mode);
+    }
+  }, [enterFullscreen, mode, playSequence, sequence, startNewRun]);
 
   const handleModeSwitch = useCallback(
     (nextMode) => {
@@ -510,135 +515,14 @@ export function GameMemoryPulsePage() {
       showVaultRail={false}
       localSessionStats={{ score, streak: level }}
     >
-      <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-6 space-y-4">
-        {/* Header + HUD */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-paper-border dark:border-graphite-border">
-          <div>
-            <h1 className="font-display text-lg sm:text-xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
-              Memory Pulse
-            </h1>
-            <p className="text-xs text-paper-muted dark:text-graphite-muted">
-              Listen to the pentatonic studio pads and echo back the sequence.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              data-testid="pulse-level-badge"
-              className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center"
-            >
-              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                Level
-              </div>
-              <div className="font-mono text-sm font-semibold tabular-nums">{level}</div>
-            </div>
-
-            <div className="relative">
-              <div
-                key={`pulse-score-${levelUpBurst.tick}`}
-                data-testid="pulse-score-badge"
-                className={`rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-center ${
-                  levelUpBurst.tick > 0 ? 'sb-score-bump' : ''
-                }`}
-              >
-                <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                  Score
-                </div>
-                <div className="font-mono text-sm font-semibold tabular-nums">{score}</div>
-              </div>
-              {levelUpBurst.tick > 0 && (
-                <span
-                  key={`lvl-up-${levelUpBurst.tick}`}
-                  data-testid="pulse-levelup-burst"
-                  className="pointer-events-none absolute -top-3.5 right-0 whitespace-nowrap rounded-full bg-emerald-600 px-2 py-0.5 font-mono text-[10px] font-medium text-white shadow-sm sb-float-delta"
-                >
-                  Level up +{levelUpBurst.points}
-                </span>
-              )}
-            </div>
-
-            <div
-              data-testid="pulse-best-badge"
-              className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-center"
-            >
-              <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                Best lvl
-              </div>
-              <div className="font-mono text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
-                {bestLevel}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Mode Pills */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-1">
-            {Object.values(PULSE_MODES).map((m) => {
-              const active = mode === m.key;
-              return (
-                <button
-                  key={m.key}
-                  type="button"
-                  data-testid={`pulse-mode-${m.key}`}
-                  onClick={() => handleModeSwitch(m.key)}
-                  className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
-                    active
-                      ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                      : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
-                  }`}
-                >
-                  {m.key === 'speed' ? (
-                    <Zap className="h-3 w-3" aria-hidden="true" />
-                  ) : (
-                    <Sparkles className="h-3 w-3" aria-hidden="true" />
-                  )}
-                  <span>{m.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Status & Sequence Progress Dots */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2">
-          <span
-            data-testid="pulse-status-text"
-            role="status"
-            className="text-xs font-medium text-paper-ink dark:text-graphite-ink"
-          >
-            {statusMessage}
-          </span>
-
-          <div
-            data-testid="pulse-progress-dots"
-            aria-label="Sequence progress"
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            {sequence.length === 0 ? (
-              <span className="font-mono text-[11px] text-paper-muted dark:text-graphite-muted">
-                Ready
-              </span>
-            ) : (
-              sequence.map((_, idx) => {
-                const done = phase === 'input' && idx < inputIndex;
-                const current = phase === 'input' && idx === inputIndex;
-                return (
-                  <span
-                    key={idx}
-                    className={`h-2.5 w-2.5 rounded-full transition-all ${
-                      done
-                        ? 'bg-emerald-500 scale-100'
-                        : current
-                          ? 'bg-amber-500 scale-125 ring-2 ring-amber-500/35'
-                          : 'bg-paper-border dark:bg-graphite-border'
-                    }`}
-                  />
-                );
-              })
-            )}
-          </div>
-        </div>
+    <div className="space-y-4">
+      <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
+        <GamePageHeader
+          icon={Sparkles}
+          iconClassName="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+          title="Memory Pulse"
+          description="Watch and listen to the pentatonic 3×3 studio pads and echo back each sequence."
+        />
 
         {/* 3x3 Musical Studio Pad Grid inside Fullscreen Gameplay Arena */}
         <GamePlayArena
@@ -654,17 +538,52 @@ export function GameMemoryPulsePage() {
             { label: 'Best', value: bestLevel, accent: true },
           ]}
           headerActions={
-            isFullscreen && phase === 'input' ? (
-              <button
-                type="button"
-                onClick={handlePeekReplay}
-                data-testid="pulse-peek-btn"
-                aria-label="Peek Replay"
-                className="sb-touch-hit inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full md:rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 text-xs font-semibold text-amber-800 dark:text-amber-300 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none hover:bg-amber-500/20 transition-colors"
-              >
-                <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Peek</span>
-              </button>
+            isFullscreen ? (
+              <div className="flex items-center gap-1">
+                <div
+                  className="inline-flex items-center gap-0.5 rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none p-0.5"
+                  role="tablist"
+                  aria-label="Memory Pulse modes"
+                >
+                  {Object.values(PULSE_MODES).map((m) => {
+                    const active = mode === m.key;
+                    return (
+                      <button
+                        key={m.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        data-testid={`pulse-mode-${m.key}`}
+                        onClick={() => handleModeSwitch(m.key)}
+                        className={`inline-flex h-7 items-center gap-1 rounded-full md:rounded-md px-2 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
+                            : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
+                        }`}
+                      >
+                        {m.key === 'speed' ? (
+                          <Zap className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        )}
+                        <span>{m.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {phase === 'input' && (
+                  <button
+                    type="button"
+                    onClick={handlePeekReplay}
+                    data-testid="pulse-peek-btn"
+                    aria-label="Peek Replay"
+                    className="sb-touch-hit inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full md:rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 text-xs font-semibold text-amber-800 dark:text-amber-300 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none hover:bg-amber-500/20 transition-colors"
+                  >
+                    <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="hidden sm:inline">Peek</span>
+                  </button>
+                )}
+              </div>
             ) : null
           }
           onStartFullscreen={handleResumeFullscreen}
@@ -753,7 +672,7 @@ export function GameMemoryPulsePage() {
           >
             <CelebrationBurst trigger={burstTick} variant={burstVariant} />
             {isFullscreen && phase !== 'gameover' && (
-              <div className="mb-3 flex justify-center">
+              <div className="mb-3 flex flex-wrap items-center justify-center gap-2">
                 <span
                   data-testid="memory-turn-pill"
                   className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1 text-xs font-medium ${
@@ -768,8 +687,52 @@ export function GameMemoryPulsePage() {
                       : `Listen closely · ${sequence.length} ${sequence.length === 1 ? 'note' : 'notes'}`
                     : phase === 'input'
                       ? `Your turn · ${inputIndex} / ${sequence.length}`
-                      : 'Tap Play to begin'}
+                      : statusMessage}
                 </span>
+                {phase === 'idle' && (
+                  <button
+                    type="button"
+                    data-testid="pulse-start-btn"
+                    onClick={() => startNewRun(mode)}
+                    className="inline-flex h-7 items-center gap-1 rounded-full bg-emerald-600 px-3 text-xs font-medium text-white shadow-sm hover:bg-emerald-700 transition-colors"
+                  >
+                    <Play className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>Start {PULSE_MODES[mode].label}</span>
+                  </button>
+                )}
+                {sequence.length > 0 && (
+                  <div
+                    data-testid="pulse-progress-dots"
+                    aria-label="Sequence progress"
+                    className="inline-flex items-center gap-1 rounded-full border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1.5"
+                  >
+                    {sequence.map((_, idx) => {
+                      const done = phase === 'input' && idx < inputIndex;
+                      const current = phase === 'input' && idx === inputIndex;
+                      return (
+                        <span
+                          key={idx}
+                          className={`h-2 w-2 rounded-full transition-all ${
+                            done
+                              ? 'bg-emerald-500 scale-100'
+                              : current
+                                ? 'bg-amber-500 scale-125 ring-2 ring-amber-500/35'
+                                : 'bg-paper-border dark:bg-graphite-border'
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+                {levelUpBurst.tick > 0 && (
+                  <span
+                    key={`lvl-up-${levelUpBurst.tick}`}
+                    data-testid="pulse-levelup-burst"
+                    className="rounded-full bg-emerald-600 px-2.5 py-0.5 font-mono text-[10px] font-medium text-white shadow-sm sb-float-delta"
+                  >
+                    Level up +{levelUpBurst.points}
+                  </span>
+                )}
               </div>
             )}
             <div
@@ -829,27 +792,24 @@ export function GameMemoryPulsePage() {
             </div>
           </div>
         </GamePlayArena>
-
-        <p className="text-[11px] text-paper-muted dark:text-graphite-muted text-center">
-          Click pads or press keys <kbd className="font-mono">1–9</kbd> to echo the studio notes.
-        </p>
-
-        <GameLeaderboard gameId="memory-pulse" gameName="Memory Pulse" auth={auth} localBest={bestLevel} />
-
-        <HowToPlayCard
-          storageKey="memory"
-          goal="Watch the lit 3x3 pad sequence and repeat it in order. Each cleared round extends the sequence by one note."
-          controls={[
-            { label: 'Click or tap', value: 'Press each colored pad in the same order' },
-            { label: 'Number keys', value: 'Press 1 through 9 to trigger pads from the keyboard' },
-            { label: 'Mode toggle', value: 'Choose Zen tempo or Speed 1.5x score multiplier' },
-          ]}
-          tips={[
-            'Tap any pad before starting a run to preview its pitch and color.',
-            'Group longer patterns into short two- or three-note phrases.',
-          ]}
-        />
       </section>
+
+      <GameLeaderboard gameId="memory-pulse" gameName="Memory Pulse" auth={auth} localBest={bestLevel} />
+
+      <HowToPlayCard
+        storageKey="memory"
+        goal="Watch the lit 3x3 pad sequence and repeat it in order. Each cleared round extends the sequence by one note."
+        controls={[
+          { label: 'Click or tap', value: 'Press each colored pad in the same order' },
+          { label: 'Number keys', value: 'Press 1 through 9 to trigger pads from the keyboard' },
+          { label: 'Mode toggle', value: 'Choose Zen tempo or Speed 1.5x score multiplier inside the game' },
+        ]}
+        tips={[
+          'Play each note carefully at higher levels — speed increases in Speed mode.',
+          'Group longer patterns into short two- or three-note phrases.',
+        ]}
+      />
+    </div>
 
       <RewardedVideoModal
         open={rewarded.modalState.open}

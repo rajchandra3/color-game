@@ -302,7 +302,7 @@ export function ProfilePageSkeleton() {
           <div className="ct-skeleton-block h-5 w-36 rounded" />
           <div className="ct-skeleton-block h-5 w-28 rounded-full" />
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {Array.from({ length: 6 }).map((_, idx) => (
             <div
               key={idx}

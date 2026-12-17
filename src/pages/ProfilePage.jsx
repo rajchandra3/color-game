@@ -88,10 +88,30 @@ export function formatMatchTimestamp(isoStr, nowMs = Date.now()) {
   }).format(new Date(ts));
 }
 
+function resolveCatalogGame(gameId) {
+  if (!gameId || typeof gameId !== 'string') return null;
+  return (
+    getGameById(gameId) ||
+    STUDY_BREAK_GAMES.find((game) => gameId.startsWith(`${game.id}-`)) ||
+    null
+  );
+}
+
+function countDistinctCatalogGames(gameBests = []) {
+  if (!Array.isArray(gameBests) || gameBests.length === 0) return 0;
+  const ids = new Set();
+  for (const item of gameBests) {
+    const meta = resolveCatalogGame(item?.gameId);
+    ids.add(meta ? meta.id : String(item?.gameId || ''));
+  }
+  ids.delete('');
+  return Math.min(STUDY_BREAK_GAMES.length, ids.size);
+}
+
 export function computeProfileAchievements(profile) {
   const totalWins = Math.max(0, Number(profile?.totalWins) || 0);
   const totalGames = Math.max(0, Number(profile?.totalGames) || 0);
-  const distinctTitles = Array.isArray(profile?.gameBests) ? profile.gameBests.length : 0;
+  const distinctTitles = countDistinctCatalogGames(profile?.gameBests);
   const bestStreak = Math.max(
     Number(profile?.bestDailyStreak) || 0,
     Number(profile?.dailyStreak) || 0
@@ -166,7 +186,7 @@ function pickFavoriteGame(gameBests = []) {
 function buildLocalGameBests(bestScores = {}) {
   return Object.entries(bestScores || {})
     .map(([gameId, entry]) => {
-      const meta = getGameById(gameId);
+      const meta = resolveCatalogGame(gameId);
       const numeric = Number(entry?.score);
       if (!Number.isFinite(numeric)) return null;
       return {
@@ -205,7 +225,7 @@ function normalizeServerProfile(
 
   const gameBests = Array.isArray(data.gameBests)
     ? data.gameBests.map((item) => {
-        const meta = getGameById(item.gameId);
+        const meta = resolveCatalogGame(item.gameId);
         return {
           ...item,
           gameName: item.gameName || meta?.title || item.gameId,
@@ -219,7 +239,7 @@ function normalizeServerProfile(
 
   const recentActivity = Array.isArray(data.recentActivity)
     ? data.recentActivity.map((item) => {
-        const meta = getGameById(item.gameId);
+        const meta = resolveCatalogGame(item.gameId);
         return {
           ...item,
           gameName: item.gameName || meta?.title || item.gameId,
@@ -472,6 +492,10 @@ export function ProfilePage() {
 
   const isGuestView = !isPublicMode && !auth.loading && !auth.isAuthenticated;
   const totalCatalogGames = STUDY_BREAK_GAMES.length;
+  const catalogGamesPlayed = useMemo(
+    () => countDistinctCatalogGames(profile?.gameBests || []),
+    [profile]
+  );
 
   return (
     <AppShell
@@ -697,7 +721,7 @@ export function ProfilePage() {
                     {profile.totalGames}
                   </div>
                   <div className="text-[11px] text-paper-muted dark:text-graphite-muted">
-                    {profile.gameBests.length} of {totalCatalogGames} games played
+                    {catalogGamesPlayed} of {totalCatalogGames} games played
                   </div>
                 </div>
 
@@ -765,7 +789,7 @@ export function ProfilePage() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {achievements.map((badge) => {
                     const BadgeIcon = badge.icon;
                     return (
@@ -833,7 +857,7 @@ export function ProfilePage() {
                       Personal Bests
                     </h2>
                     <span className="font-mono text-xs tabular-nums text-paper-muted dark:text-graphite-muted">
-                      ({profile.gameBests.length} / {totalCatalogGames})
+                      ({profile.gameBests.length} {profile.gameBests.length === 1 ? 'record' : 'records'})
                     </span>
                   </div>
                   <a

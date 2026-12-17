@@ -2,7 +2,9 @@ import React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  BOWLING_LENGTH_PRESETS,
   CAREER_RECORD_STORAGE_KEY,
+  CRICKET_MATCH_ROLES,
   CRICKET_MODE_LEADERBOARDS,
   GameWorldCricketLeaguePage,
   RADAR_BATTER_Y,
@@ -11,6 +13,7 @@ import {
   buildCricketShareMoment,
   buildSwipeTrailGeometry,
   canSkipCricketPhase,
+  cleanCricketCopy,
   computeOverallCareerStats,
   computeRadarAimDeg,
   computeSwipeDirectionDeg,
@@ -23,20 +26,26 @@ import {
   formatEconomyRate,
   formatPitchLengthBadge,
   formatShotCallout,
+  formatTimingFeedback,
   getCricketModeLeaderboard,
+  getDrsChipClass,
   getFieldPresetDisplay,
   getScreenCreaseStepDelta,
   getScreenDirectionDeg,
   groupOverHistory,
   hasCompletedCricketTutorial,
   isCoarsePointerDevice,
+  mapStagePointToBowlingAim,
   normalizeCricketCameraMode,
+  normalizeMatchRole,
   projectCricket2D,
   projectFieldRadarPoint,
   readCricketCareerRecord,
   resolveCoachingCueSpec,
 } from '../pages/GameWorldCricketLeaguePage.jsx';
 import * as engineModule from '../services/games/worldCricketLeagueEngine.js';
+import * as bowlingModule from '../services/games/worldCricketBowlingEngine.js';
+import * as broadcastModule from '../services/games/worldCricketBroadcast.js';
 import * as audioModule from '../services/games/worldCricketAudio.js';
 import { markOnboardingSeen } from '../services/onboarding.js';
 import {
@@ -3041,5 +3050,546 @@ describe('buildCricketShareMoment', () => {
     expect(screen.queryByTestId('cricket-summary-overlay')).not.toBeInTheDocument();
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
     unmountEnded2();
+  });
+});
+
+describe('Wave 11 Grand Slam features (Commentary, Timing Bar, LHB, DRS, Super Over, Playable Bowling, Challenges)', () => {
+  afterEach(() => {
+    window.history.replaceState({}, '', '/');
+  });
+
+  it('validates Wave 11 UI helpers and 2D bowling reticle rendering', () => {
+    expect(CRICKET_MATCH_ROLES.map((r) => r.id)).toEqual(['bat', 'bowl', 'full']);
+    expect(BOWLING_LENGTH_PRESETS.map((p) => p.id)).toEqual(['yorker', 'good', 'bouncer']);
+    expect(normalizeMatchRole('bat')).toBe('bat');
+    expect(normalizeMatchRole('bowl')).toBe('bowl');
+    expect(normalizeMatchRole('full')).toBe('full');
+    expect(normalizeMatchRole('invalid')).toBe('bat');
+    expect(cleanCricketCopy('Massive six!!  Over   the roof!')).toBe('Massive six Over the roof');
+
+    expect(formatTimingFeedback(null)).toBeNull();
+    expect(formatTimingFeedback({ normalizedPos: 0, grade: 'perfect' })).toMatchObject({
+      dotPct: 50,
+      grade: 'perfect',
+      label: 'Perfect',
+    });
+    expect(formatTimingFeedback({ normalizedPos: 0.25, grade: 'good' })).toMatchObject({
+      dotPct: 61.3,
+      grade: 'good',
+      label: 'Good',
+    });
+    expect(formatTimingFeedback({ normalizedPos: -0.6, grade: 'early' })).toMatchObject({
+      dotPct: 23,
+      grade: 'early',
+      label: 'Early',
+    });
+    expect(formatTimingFeedback({ normalizedPos: 0.8, grade: 'late', label: 'Late!' })).toMatchObject({
+      dotPct: 86,
+      grade: 'late',
+      label: 'Late',
+    });
+    expect(formatTimingFeedback({ normalizedPos: 2, grade: 'miss' })).toMatchObject({
+      dotPct: 95,
+      grade: 'miss',
+      label: 'Miss',
+    });
+    expect(formatTimingFeedback({ normalizedPos: NaN })).toMatchObject({
+      dotPct: 50,
+      grade: 'good',
+    });
+
+    expect(getDrsChipClass('OUTSIDE LEG', 'pitching')).toContain('emerald');
+    expect(getDrsChipClass('IN LINE', 'pitching')).toContain('rose');
+    expect(getDrsChipClass('OUTSIDE OFF', 'impact')).toContain('emerald');
+    expect(getDrsChipClass('UMPIRES CALL', 'impact')).toContain('amber');
+    expect(getDrsChipClass('IN LINE', 'impact')).toContain('rose');
+    expect(getDrsChipClass('MISSING', 'wickets')).toContain('emerald');
+    expect(getDrsChipClass('UMPIRES CALL', 'wickets')).toContain('amber');
+    expect(getDrsChipClass('HITTING', 'wickets')).toContain('rose');
+
+    expect(mapStagePointToBowlingAim(100, 100, null)).toEqual({ aimX: 0, aimZ: 4.8 });
+    const rect = { left: 0, top: 0, width: 400, height: 400 };
+    const topLeft = mapStagePointToBowlingAim(0, 72, rect);
+    expect(topLeft.aimX).toBe(0.65);
+    expect(topLeft.aimZ).toBe(8.2);
+    const botRight = mapStagePointToBowlingAim(400, 312, rect);
+    expect(botRight.aimX).toBe(-0.65);
+    expect(botRight.aimZ).toBe(1.2);
+    const mid = mapStagePointToBowlingAim(200, 192, rect);
+    expect(mid.aimX).toBe(0);
+
+    // 2D broadcast fallback draws color-coded bowling aim reticle across lengths
+    const ctx = createFake2DContext();
+    const fakeCanvas = { width: 560, height: 380, getContext: () => ctx };
+    const bowlBase = bowlingModule.createBowlingInningsState({ overs: 2, seed: 303 });
+    for (const aimZ of [7.9, 4.8, 1.6]) {
+      draw2DCricketBroadcast(
+        fakeCanvas,
+        {
+          ...bowlBase,
+          phase: 'bowling_aim',
+          bowlingControl: { ...bowlBase.bowlingControl, aimX: 0.1, aimZ },
+        },
+        false,
+        null,
+        'front'
+      );
+    }
+    expect(ctx.arc).toHaveBeenCalled();
+  });
+
+  it('renders live commentary ticker, 2.2s timing feedback bar, and LHB badges in broadcast strip and scorecard', async () => {
+    mock2DCanvasContext();
+    vi.useFakeTimers();
+
+    const base = engineModule.createCricketMatchState({ mode: 'blitz', playerTeamId: 'aus', seed: 111 });
+    const lhbState = {
+      ...base,
+      activeBatterHandedness: 'LHB',
+      activeBatter: { ...base.activeBatter, shortName: 'Warner', name: 'David Warner', handedness: 'LHB' },
+      scorecard: base.scorecard.map((row, idx) =>
+        idx === 0 ? { ...row, shortName: 'Warner', name: 'David Warner', handedness: 'LHB' } : row
+      ),
+      commentary: 'Warner threads a textbook Cover Drive off Bumrah for four.',
+      lastTimingFeedback: {
+        deltaMs: -8,
+        normalizedPos: -0.1,
+        grade: 'perfect',
+        label: 'Perfect',
+        shotName: 'Cover Drive',
+        ballKey: 'b-1',
+      },
+    };
+
+    const { container } = render(<GameWorldCricketLeaguePage initialState={lhbState} force2DFallback={true} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+
+    // Commentary ticker inside upper sky band
+    const ticker = screen.getByTestId('cricket-commentary-ticker');
+    expect(ticker).toHaveTextContent('Warner threads a textbook Cover Drive off Bumrah for four.');
+
+    // Timing feedback bar positioned at 50% + (-0.1 * 45%) = 45.5%
+    const timingBar = screen.getByTestId('cricket-timing-bar');
+    expect(timingBar).toHaveAttribute('data-grade', 'perfect');
+    expect(timingBar).toHaveAttribute('data-pos', '45.5');
+    expect(screen.getByTestId('cricket-timing-dot')).toHaveStyle({ left: '45.5%' });
+
+    // LHB badges in broadcast strip (desktop & mobile) and stage data-handedness
+    expect(screen.getByTestId('world-cricket-stage')).toHaveAttribute('data-handedness', 'LHB');
+    expect(screen.getByTestId('cricket-batter-hand-badge')).toHaveTextContent('LHB');
+    expect(screen.getByTestId('cricket-batter-hand-badge-mobile')).toHaveTextContent('LHB');
+
+    // LHB badge inside live Scorecard modal
+    fireEvent.click(screen.getByTestId('cricket-scorecard-btn'));
+    expect(screen.getByTestId('cricket-scorecard-hand-0')).toHaveTextContent('LHB');
+    fireEvent.click(screen.getByTestId('cricket-scorecard-close-btn'));
+
+    // Timing bar auto-hides after 2.2s
+    await act(async () => {
+      vi.advanceTimersByTime(2300);
+    });
+    expect(screen.queryByTestId('cricket-timing-bar')).not.toBeInTheDocument();
+
+    // Design invariants
+    expect(container.textContent).not.toContain('!');
+    expect(container.querySelector('.font-bold')).toBeNull();
+    expect(container.querySelector('.uppercase')).toBeNull();
+    expect(container.querySelector('.tracking-wider')).toBeNull();
+  });
+
+  it('renders Top-Layer DRS LBW Review overlay for review, overturned/out verdicts, continue, and accept out', () => {
+    mock2DCanvasContext();
+    const base = engineModule.createCricketMatchState({ mode: 'blitz', playerTeamId: 'ind', seed: 404 });
+
+    // 1. Overturned DRS review path (pitched outside leg -> NOT OUT — OVERTURNED)
+    const drsPromptOverturn = {
+      ...base,
+      phase: 'drs_prompt',
+      delivery: {
+        ...base.delivery,
+        pitchSpot: { x: -0.25, z: 3.2, length: 'full', line: 'leg' },
+        projectedAtStumps: { x: 0.02, y: 0.48 },
+      },
+      pendingLbwContext: { impactX: 0.02, impactY: 0.4, impactZ: 8.4 },
+      drs: { reviewsLeft: 1, pending: true, countdownSec: 4.2, activeReview: null },
+    };
+
+    const { container, unmount } = render(
+      <GameWorldCricketLeaguePage initialState={drsPromptOverturn} force2DFallback={true} />
+    );
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+
+    const arena = screen.getByTestId('game-play-arena');
+    const drsOverlay = screen.getByTestId('cricket-drs-overlay');
+    expect(arena.contains(drsOverlay)).toBe(true);
+    expect(drsOverlay).toHaveAttribute('data-phase', 'drs_prompt');
+    expect(drsOverlay).toHaveAttribute('data-scrollable', 'true');
+    expect(drsOverlay.style.touchAction).toBe('pan-y');
+    expect(drsOverlay).toHaveTextContent('LBW — Review Decision?');
+    expect(screen.getByTestId('cricket-drs-countdown')).toHaveTextContent('4.2s');
+    expect(screen.getByTestId('cricket-drs-review-btn')).toHaveTextContent('Review (1 Left)');
+
+    // Touch/pointer stopPropagation & Escape guard during DRS
+    fireEvent.pointerDown(drsOverlay);
+    fireEvent.pointerDown(screen.getByTestId('cricket-drs-review-btn'));
+    fireEvent.touchMove(drsOverlay);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+
+    // Request DRS review -> 3-row Hawk-Eye Verdict Card
+    fireEvent.click(screen.getByTestId('cricket-drs-review-btn'));
+    expect(screen.getByTestId('cricket-drs-overlay')).toHaveAttribute('data-phase', 'drs_review');
+    expect(screen.getByTestId('cricket-drs-pitching')).toHaveTextContent('OUTSIDE LEG');
+    expect(screen.getByTestId('cricket-drs-impact')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-drs-wickets')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-drs-verdict')).toHaveTextContent('NOT OUT — OVERTURNED');
+    expect(container.textContent).not.toContain('!');
+    expect(container.querySelector('.font-bold')).toBeNull();
+    expect(container.querySelector('.uppercase')).toBeNull();
+
+    // Continue restores batter and closes DRS overlay
+    fireEvent.click(screen.getByTestId('cricket-drs-continue-btn'));
+    expect(screen.queryByTestId('cricket-drs-overlay')).not.toBeInTheDocument();
+    unmount();
+
+    // 2. OUT verdict + Accept Out (decline) path
+    const drsPromptPlumb = {
+      ...base,
+      phase: 'drs_prompt',
+      wickets: base.maxWickets - 1,
+      delivery: {
+        ...base.delivery,
+        pitchSpot: { x: 0.01, z: 3.2, length: 'full', line: 'middle' },
+        projectedAtStumps: { x: 0.01, y: 0.42 },
+      },
+      pendingLbwContext: { impactX: 0.01, impactY: 0.4, impactZ: 8.4 },
+      drs: { reviewsLeft: 1, pending: true, countdownSec: 3.5, activeReview: null },
+    };
+
+    const { unmount: unmountPlumb } = render(
+      <GameWorldCricketLeaguePage initialState={drsPromptPlumb} force2DFallback={true} />
+    );
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('cricket-drs-review-btn'));
+    expect(screen.getByTestId('cricket-drs-verdict')).toHaveTextContent('OUT');
+    fireEvent.click(screen.getByTestId('cricket-drs-continue-btn'));
+    expect(screen.queryByTestId('cricket-drs-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('world-cricket-stage')).toHaveAttribute('data-phase', 'ball_result');
+    expect(screen.getByTestId('cricket-live-score')).toHaveTextContent(`0-${base.maxWickets}`);
+    unmountPlumb();
+
+    // 3. Accept Out directly finalizes LBW
+    const { unmount: unmountDecline } = render(
+      <GameWorldCricketLeaguePage initialState={drsPromptPlumb} force2DFallback={true} />
+    );
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('cricket-drs-decline-btn'));
+    expect(screen.queryByTestId('cricket-drs-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('world-cricket-stage')).toHaveAttribute('data-phase', 'ball_result');
+    expect(screen.getByTestId('cricket-live-score')).toHaveTextContent(`0-${base.maxWickets}`);
+    unmountDecline();
+  });
+
+  it('handles Super Over tie-breaker launch, Super Over HUD badge, and Super Over win/loss summary', () => {
+    mock2DCanvasContext();
+    const base = engineModule.createCricketMatchState({ mode: 'blitz', playerTeamId: 'ind', seed: 505 });
+    const tiedState = {
+      ...base,
+      status: 'super_over_ready',
+      phase: 'super_over_ready',
+      isTied: true,
+      matchOutcome: 'tied',
+      runs: base.targetRuns - 1,
+      resultSummary: 'Match Tied — Super Over',
+    };
+
+    const { container, unmount } = render(
+      <GameWorldCricketLeaguePage initialState={tiedState} force2DFallback={true} />
+    );
+    const arena = screen.getByTestId('game-play-arena');
+    const soOverlay = screen.getByTestId('cricket-super-over-overlay');
+    expect(arena.contains(soOverlay)).toBe(true);
+    expect(soOverlay).toHaveTextContent('Match Tied — Play Super Over (1 ov · 2W)');
+    expect(screen.queryByTestId('cricket-summary-overlay')).not.toBeInTheDocument();
+    fireEvent.pointerDown(soOverlay);
+    fireEvent.touchMove(soOverlay);
+
+    // Launch Super Over
+    fireEvent.click(screen.getByTestId('cricket-super-over-btn'));
+    expect(screen.queryByTestId('cricket-super-over-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-super-over-badge')).toHaveTextContent('Super Over');
+    expect(screen.getByTestId('cricket-live-overs')).toHaveTextContent('0.0 / 1 ov');
+    expect(container.textContent).not.toContain('!');
+    unmount();
+
+    // Super Over Won & Lost summary headings
+    const soWon = {
+      ...engineModule.createSuperOverState(tiedState),
+      status: 'victory',
+      matchOutcome: 'won',
+      runs: 15,
+    };
+    const { unmount: unmountSoWon } = render(
+      <GameWorldCricketLeaguePage initialState={soWon} force2DFallback={true} />
+    );
+    expect(screen.getByTestId('cricket-summary-heading')).toHaveTextContent('Super Over Won');
+    unmountSoWon();
+
+    const soLost = {
+      ...engineModule.createSuperOverState(tiedState),
+      status: 'innings_over',
+      matchOutcome: 'lost',
+      runs: 4,
+    };
+    const { unmount: unmountSoLost } = render(
+      <GameWorldCricketLeaguePage initialState={soLost} force2DFallback={true} />
+    );
+    expect(screen.getByTestId('cricket-summary-heading')).toHaveTextContent('Super Over Lost');
+    unmountSoLost();
+  });
+
+  it('supports Playable Bowling Mode (Bowl & Defend + Full Match innings break -> Start Chase, pitch aiming, bowler/delivery switch, and meter release)', async () => {
+    mock2DCanvasContext();
+    vi.useFakeTimers();
+
+    const { container, unmount } = render(<GameWorldCricketLeaguePage force2DFallback={true} />);
+
+    // Open Match Setup and select Bowl & Defend
+    fireEvent.click(screen.getByTestId('cricket-landing-setup-btn'));
+    expect(screen.getByTestId('cricket-role-bat')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByTestId('cricket-role-bowl'));
+    expect(screen.getByTestId('cricket-role-bowl')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByTestId('cricket-setup-apply-btn'));
+
+    // Auto-switched to Front camera & interactive Bowling HUD visible
+    const stage = screen.getByTestId('world-cricket-stage');
+    expect(stage).toHaveAttribute('data-bowling', 'true');
+    expect(stage).toHaveAttribute('data-camera', 'front');
+    expect(screen.getByTestId('cricket-bowling-hud')).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByTestId('cricket-bowling-hud'));
+    expect(screen.getByTestId('cricket-bowling-meter')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-target-badge')).toHaveTextContent(/Defend \d+/);
+    expect(screen.queryByTestId('cricket-desktop-controls-bar')).not.toBeInTheDocument();
+
+    // Pitch tap & drag aims bowling target
+    stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 400 });
+    fireEvent.pointerDown(stage, { clientX: 120, clientY: 120 });
+    fireEvent.pointerMove(stage, { clientX: 280, clientY: 240 });
+    fireEvent.pointerUp(stage, { clientX: 280, clientY: 240 });
+
+    // Quick length presets & delivery variations
+    fireEvent.click(screen.getByTestId('cricket-bowl-preset-yorker'));
+    fireEvent.click(screen.getByTestId('cricket-bowl-preset-bouncer'));
+    fireEvent.click(screen.getByTestId('cricket-delivery-yorker'));
+
+    // Switch bowler to another squad member (e.g., spinner)
+    const bowlerSelect = screen.getByTestId('cricket-bowler-select');
+    const options = Array.from(bowlerSelect.options);
+    const spinOption = options.find((opt) => /jadeja|ashwin|chahar|varun|zampa/i.test(opt.text)) || options[1];
+    fireEvent.change(bowlerSelect, { target: { value: spinOption.value } });
+    expect(bowlerSelect.value).toBe(spinOption.value);
+
+    // Start meter & release via Bowl / Release button
+    const actionBtn = screen.getByTestId('cricket-bowl-action-btn');
+    expect(actionBtn).toHaveTextContent('Bowl');
+    fireEvent.click(actionBtn);
+    expect(screen.getByTestId('cricket-bowling-meter')).toHaveAttribute('data-active', 'true');
+    expect(actionBtn).toHaveTextContent('Release');
+
+    // Advance simulation a few frames to oscillate meter, then release via Space key
+    await act(async () => {
+      vi.advanceTimersByTime(120);
+    });
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+    expect(stage).toHaveAttribute('data-phase', 'runup');
+
+    // Step until ball_result or innings completion and test skip
+    let guard = 0;
+    while (guard < 220 && stage.getAttribute('data-phase') !== 'ball_result' && stage.getAttribute('data-phase') !== 'bowling_aim') {
+      await act(async () => {
+        vi.advanceTimersByTime(50);
+      });
+      guard += 1;
+    }
+    if (stage.getAttribute('data-phase') === 'ball_result') {
+      fireEvent.pointerDown(stage, { clientX: 200, clientY: 200 });
+      expect(stage).toHaveAttribute('data-phase', 'bowling_aim');
+    }
+
+    // Keyboard R restarts bowling match cleanly
+    fireEvent.keyDown(window, { key: 'r' });
+    expect(stage).toHaveAttribute('data-bowling', 'true');
+    expect(container.textContent).not.toContain('!');
+    expect(container.querySelector('.font-bold')).toBeNull();
+    unmount();
+
+    // Full Match 1st-innings live state shows "1st Inns · Bowling" target pill & swaps 3D batter/bowler kit colors
+    const fullBowlLive = bowlingModule.createBowlingInningsState({
+      overs: 2,
+      targetToDefend: null,
+      seed: 605,
+    });
+    const kitSceneSpy = { setTeams: vi.fn(), setCameraMode: vi.fn(), setTheme: vi.fn(), setPaused: vi.fn(), syncState: vi.fn(), resize: vi.fn(), dispose: vi.fn() };
+    const { unmount: unmountFullLive } = render(
+      <GameWorldCricketLeaguePage
+        initialState={fullBowlLive}
+        forceWebGL={true}
+        sceneFactory={() => kitSceneSpy}
+      />
+    );
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.getByTestId('cricket-target-badge')).toHaveTextContent('1st Inns · Bowling');
+    expect(kitSceneSpy.setTeams).toHaveBeenCalledWith({
+      playerTeam: fullBowlLive.opponentTeam,
+      opponentTeam: fullBowlLive.playerTeam,
+    });
+    unmountFullLive();
+
+    // Full Match 1st-innings completion -> Innings Break -> Start Chase with exact target
+    const fullBowlBreak = {
+      ...bowlingModule.createBowlingInningsState({ overs: 2, targetToDefend: null, seed: 606 }),
+      status: 'innings_over',
+      phase: 'innings_over',
+      inningsComplete: true,
+      runs: 16,
+      wickets: 2,
+      targetSet: 17,
+      oversText: '2.0',
+    };
+    const { unmount: unmountBreak } = render(
+      <GameWorldCricketLeaguePage initialState={fullBowlBreak} force2DFallback={true} />
+    );
+    const breakOverlay = screen.getByTestId('cricket-innings-break-overlay');
+    expect(screen.getByTestId('game-play-arena').contains(breakOverlay)).toBe(true);
+    expect(screen.getByTestId('cricket-innings-break-heading')).toHaveTextContent(
+      'Innings Break — Target 17 to Chase'
+    );
+    fireEvent.pointerDown(breakOverlay);
+    fireEvent.touchMove(breakOverlay);
+
+    fireEvent.click(screen.getByTestId('cricket-start-chase-btn'));
+    expect(screen.queryByTestId('cricket-innings-break-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('world-cricket-stage')).toHaveAttribute('data-bowling', 'false');
+    expect(screen.getByTestId('world-cricket-stage')).toHaveAttribute('data-camera', 'behind');
+    expect(screen.getByTestId('cricket-target-badge')).toHaveTextContent('Target 17');
+    unmountBreak();
+
+    // Bowl & Defend Victory & Loss summary headings
+    const bowlWon = {
+      ...bowlingModule.createBowlingInningsState({ overs: 2, targetToDefend: 25, seed: 707 }),
+      status: 'victory',
+      phase: 'victory',
+      matchOutcome: 'won',
+      runs: 18,
+      wickets: 3,
+      resultSummary: 'India defended 25 by 6 runs.',
+    };
+    const { unmount: unmountBowlWon } = render(
+      <GameWorldCricketLeaguePage initialState={bowlWon} force2DFallback={true} />
+    );
+    expect(screen.getByTestId('cricket-summary-heading')).toHaveTextContent('Target Defended');
+    unmountBowlWon();
+
+    const bowlLost = {
+      ...bowlingModule.createBowlingInningsState({ overs: 2, targetToDefend: 25, seed: 708 }),
+      status: 'innings_over',
+      phase: 'innings_over',
+      matchOutcome: 'lost',
+      runs: 26,
+      wickets: 1,
+      resultSummary: 'Australia chased 25 with 2 wickets to spare.',
+    };
+    const { unmount: unmountBowlLost } = render(
+      <GameWorldCricketLeaguePage initialState={bowlLost} force2DFallback={true} />
+    );
+    expect(screen.getByTestId('cricket-summary-heading')).toHaveTextContent('Defended Short');
+    unmountBowlLost();
+  }, 15000);
+
+  it('loads deterministic ?challenge= links on mount and copies Challenge Friend links on Landing and Match Summary', async () => {
+    mock2DCanvasContext();
+    vi.useFakeTimers();
+
+    const token = broadcastModule.encodeChallengeParams({
+      seed: 7777,
+      mode: 'blitz',
+      overs: 2,
+      pitchId: 'green',
+      playerTeamId: 'aus',
+      opponentTeamId: 'eng',
+      difficulty: 'hard',
+      targetRuns: 31,
+      challengerName: 'Raj',
+      challengerRuns: 32,
+      challengerOutcome: 'won',
+    });
+    window.history.replaceState({}, '', `/games/world-cricket-league/?challenge=${token}`);
+
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    const { container, unmount } = render(<GameWorldCricketLeaguePage force2DFallback={true} />);
+
+    // Auto-initialized from ?challenge= token with Challenge Mode banner
+    const challengeBanner = screen.getByTestId('cricket-challenge-banner');
+    expect(challengeBanner).toHaveTextContent('Challenge Mode');
+    expect(challengeBanner).toHaveTextContent("Beat Raj's chase · Target 31");
+    expect(screen.getByTestId('cricket-matchup-subtitle')).toHaveTextContent('Green Seamer · AUS vs ENG');
+    expect(screen.getByTestId('world-cricket-stage')).toHaveAttribute('data-difficulty', 'hard');
+
+    // Challenge Friend button on Landing copies valid shareable URL
+    const landingBtn = screen.getByTestId('cricket-challenge-btn');
+    expect(landingBtn).toHaveTextContent('Challenge Friend');
+    fireEvent.click(landingBtn);
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const copiedUrl = writeText.mock.calls[0][0];
+    expect(copiedUrl).toContain('?challenge=');
+    const decoded = broadcastModule.readChallengeFromSearch(copiedUrl.slice(copiedUrl.indexOf('?')));
+    expect(decoded).toMatchObject({
+      seed: 7777,
+      pitchId: 'green',
+      playerTeamId: 'aus',
+      opponentTeamId: 'eng',
+      difficulty: 'hard',
+      targetRuns: 31,
+    });
+    expect(landingBtn).toHaveTextContent('Challenge link copied');
+
+    await act(async () => {
+      vi.advanceTimersByTime(2600);
+    });
+    expect(landingBtn).toHaveTextContent('Challenge Friend');
+
+    // Dismiss challenge banner
+    fireEvent.click(screen.getByTestId('cricket-challenge-dismiss-btn'));
+    expect(screen.queryByTestId('cricket-challenge-banner')).not.toBeInTheDocument();
+    expect(container.textContent).not.toContain('!');
+    unmount();
+
+    // Challenge Friend button on Match Summary (also exercises clipboard rejection fallback cleanly)
+    const rejectClipboard = vi.fn().mockRejectedValue(new Error('denied'));
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: rejectClipboard },
+    });
+    const endedWon = {
+      ...engineModule.createCricketMatchState({ mode: 'blitz', playerTeamId: 'ind', seed: 909 }),
+      status: 'victory',
+      phase: 'victory',
+      matchOutcome: 'won',
+      runs: 28,
+      wickets: 1,
+    };
+    const { unmount: unmountSummary } = render(
+      <GameWorldCricketLeaguePage initialState={endedWon} force2DFallback={true} />
+    );
+    const summaryChallengeBtn = screen.getByTestId('cricket-challenge-btn');
+    fireEvent.click(summaryChallengeBtn);
+    expect(rejectClipboard).toHaveBeenCalledTimes(1);
+    expect(summaryChallengeBtn).toHaveTextContent('Challenge link copied');
+    unmountSummary();
   });
 });

@@ -29,6 +29,8 @@ import {
   CATCH_CELEBRATE_DURATION_SEC,
   CHECK_SWING_DURATION_SEC,
   CONTACT_SHOWCASE_DURATION_SEC,
+  DRS_PROMPT_DURATION_SEC,
+  DRS_REVIEW_DURATION_SEC,
   FOLLOW_HOLD_DURATION_SEC,
   KEEPER_PACE_HOME_Z,
   KEEPER_SPIN_HOME_Z,
@@ -61,6 +63,8 @@ import {
   createCricketMatchState,
   createGuidedPracticeState,
   createIntactStumpDebris,
+  createSuperOverState,
+  declineDrsReview,
   evaluateBatBallReach,
   evaluateShotSelectionMatchup,
   formatOvers,
@@ -78,6 +82,7 @@ import {
   getWicketsForOvers,
   moveBatterPosition,
   prepareNextDelivery,
+  requestDrsReview,
   resolvePlayingXI,
   setAimDirection,
   setBatterPosition,
@@ -636,10 +641,11 @@ describe('worldCricketLeagueEngine', () => {
     expect(groundedDebris.state.phase).toBe('ready');
     expect(groundedDebris.state.stumpDebris.every((p) => !p.hit)).toBe(true);
 
-    // 2. LBW dismissal in front of stumps once past late-Good grace window
+    // 2. LBW dismissal in front of stumps once past late-Good grace window (when no DRS reviews remain)
     let { state: lbwState } = advanceToFlight(base);
     lbwState = {
       ...lbwState,
+      drs: { ...lbwState.drs, reviewsLeft: 0 },
       delivery: {
         ...lbwState.delivery,
         hasBounced: true,
@@ -755,21 +761,38 @@ describe('worldCricketLeagueEngine', () => {
     expect(allOutRes.state.inningsOverReason).toBe('all_out');
     expect(allOutRes.events.some((e) => e.type === 'innings_over' && e.reason === 'all_out' && e.matchOutcome === 'lost')).toBe(true);
 
-    // Overs complete short by 1 run triggers singular 'Lost by 1 run'
+    // Overs complete short by 2 runs triggers innings_over with reason 'overs_complete'
     const oversDone = {
       ...blitz,
       phase: 'ball_result',
       phaseTimerSec: BALL_RESULT_DURATION_SEC,
       wickets: 1,
       ballsBowled: blitz.maxBalls,
-      runs: blitz.targetRuns - 1,
-      score: blitz.targetRuns - 1,
+      runs: Math.max(0, blitz.targetRuns - 2),
+      score: Math.max(0, blitz.targetRuns - 2),
     };
     const oversRes = stepCricketSimulation(oversDone, 0.02);
     expect(oversRes.state.phase).toBe('innings_over');
     expect(oversRes.state.inningsOverReason).toBe('overs_complete');
     expect(oversRes.state.matchOutcome).toBe('lost');
-    expect(oversRes.state.resultSummary).toBe('Lost by 1 run');
+    expect(oversRes.state.resultSummary).toBe('Lost by 2 runs');
+
+    // Inside a Super Over, finishing 1 run short triggers singular 'Lost by 1 run'
+    const superOverShort = stepCricketSimulation(
+      {
+        ...blitz,
+        isSuperOver: true,
+        phase: 'ball_result',
+        phaseTimerSec: BALL_RESULT_DURATION_SEC,
+        wickets: 1,
+        ballsBowled: blitz.maxBalls,
+        runs: blitz.targetRuns - 1,
+        score: blitz.targetRuns - 1,
+      },
+      0.02
+    );
+    expect(superOverShort.state.phase).toBe('innings_over');
+    expect(superOverShort.state.resultSummary).toBe('Lost by 1 run');
 
     // Winning with 1 wicket remaining triggers singular 'Won by 1 wicket'
     const oneWktWin = stepCricketSimulation(
@@ -3736,5 +3759,507 @@ describe('worldCricketLeagueEngine', () => {
     const flatSpin = samplePitchDeliveries('flat', { ballsBowled: 6 });
     const dustySpin = samplePitchDeliveries('dusty', { ballsBowled: 6 });
     expect(dustySpin.avgTurn).toBeGreaterThan(flatSpin.avgTurn * 1.2);
+  });
+
+  it('tracks activeBatterHandedness (RHB/LHB) across creation, strike rotation, new-batter entry, and symmetric reach/shot rules', () => {
+    // Australia opens with David Warner (LHB) & Aaron Finch (RHB)
+    const ausMatch = createCricketMatchState({ mode: 'blitz', playerTeamId: 'aus', opponentTeamId: 'ind', seed: 1101 });
+    expect(ausMatch.activeBatter.handedness).toBe('LHB');
+    expect(ausMatch.activeBatterHandedness).toBe('LHB');
+    expect(ausMatch.nonStriker.handedness).toBe('RHB');
+
+    // India opens with Rohit Sharma (RHB) and has Rishabh Pant (LHB) in the XI
+    const indMatch = createCricketMatchState({ mode: 'blitz', playerTeamId: 'ind', opponentTeamId: 'aus', seed: 1102 });
+    expect(indMatch.activeBatterHandedness).toBe('RHB');
+
+    // Strike rotation on a single swaps LHB Warner <-> RHB Finch cleanly
+    const singleState = {
+      ...ausMatch,
+      phase: 'ball_in_play',
+      ballInPlayElapsedSec: 1.0,
+      fielding: {
+        ...ausMatch.fielding,
+        phase: 'throw_flight',
+        activeFielderId: ausMatch.fielders[0].id,
+        phaseElapsedSec: 0.4,
+        throwFrom: { x: 18, y: 1.8, z: -12 },
+        throwTo: { x: 0, y: 1.05, z: BATTER_STUMPS_Z },
+        throwDurationSec: THROW_FLIGHT_DURATION_SEC,
+        throwProgress: 0.78,
+      },
+      pendingFieldingOutcome: {
+        shotName: 'Cover Drive',
+        timingGrade: 'good',
+        timingDeltaMs: 45,
+        exitSpeedKmh: 98,
+        launchAngleDeg: 6,
+        shotDirDeg: 30,
+        distanceM: 22,
+        runs: 1,
+        isWicket: false,
+      },
+    };
+    const afterSingle = skipBallResult(singleState).state;
+    expect(afterSingle.activeBatter.id).toBe(ausMatch.nonStriker.id);
+    expect(afterSingle.activeBatterHandedness).toBe('RHB');
+
+    // New-batter entry after wicket updates activeBatterHandedness to incoming batter's handedness
+    const customXi = getTeamSquad('ind');
+    const lhbBatter = customXi.find((p) => p.handedness === 'LHB');
+    const rhbBatters = customXi.filter((p) => p.handedness !== 'LHB');
+    const orderedIds = [
+      rhbBatters[0].id,
+      rhbBatters[1].id,
+      lhbBatter.id,
+      ...rhbBatters.slice(2, 10).map((p) => p.id),
+    ];
+    const customMatch = createCricketMatchState({
+      mode: 'blitz',
+      playerTeamId: 'ind',
+      userXIIds: orderedIds,
+      seed: 1103,
+    });
+    expect(customMatch.activeBatterHandedness).toBe('RHB');
+
+    // Dismiss opener via declined LBW -> incoming #3 is LHB!
+    let { state: wktFlight } = advanceToFlight(customMatch);
+    wktFlight = {
+      ...wktFlight,
+      drs: { ...wktFlight.drs, reviewsLeft: 0 },
+      delivery: {
+        ...wktFlight.delivery,
+        hasBounced: true,
+        flightElapsedSec: wktFlight.delivery.optimalContactTimeSec + 0.16,
+        pitchSpot: { x: 0, z: 5.5, length: 'full', line: 'middle' },
+        projectedAtStumps: { x: 0, y: 0.35 },
+      },
+      ball: { ...wktFlight.ball, x: -0.05, y: 0.36, z: BATTER_CREASE_Z + 0.1, vx: 0, vy: 0, vz: 14 },
+    };
+    const afterOut = stepCricketSimulation(wktFlight, 0.02).state;
+    expect(afterOut.activeBatter.id).toBe(lhbBatter.id);
+    expect(afterOut.activeBatterHandedness).toBe('LHB');
+
+    // Symmetric evaluateBatBallReach and shot classification (-deg = Leg, +deg = Off)
+    const offReach = evaluateBatBallReach(0.25, 0.1, 35);
+    const legReach = evaluateBatBallReach(-0.25, -0.1, -35);
+    expect(offReach.absReachM).toBeCloseTo(legReach.absReachM, 3);
+    expect(offReach.contactQuality).toBe(legReach.contactQuality);
+    expect(classifyCricketShot({ directionDeg: 35, loft: false, pitchLength: 'full', timingGrade: 'perfect' })).toBe('Cover Drive');
+    expect(classifyCricketShot({ directionDeg: -35, loft: false, pitchLength: 'full', timingGrade: 'perfect' })).toBe('On Drive');
+  });
+
+  it('populates state.lastTimingFeedback on hits, edges, timing misses, and out-of-reach swings', () => {
+    const start = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 1120 });
+    expect(start.lastTimingFeedback).toBeNull();
+
+    // 1. Perfect swing -> normalizedPos near 0, grade 'perfect'
+    let { state } = advanceToFlight(start);
+    state = stepUntil(
+      state,
+      (s) => s.delivery.flightElapsedSec >= s.delivery.optimalContactTimeSec - 0.01,
+      { dt: 0.01 }
+    ).state;
+    const expectedShot = state.delivery.pitchSpot.length === 'short' ? 'Square Cut' : 'Cover Drive';
+    const perfectSwung = triggerBatSwing(state, { directionDeg: 34, loft: false, timestamp: 5001 });
+    expect(perfectSwung.lastTimingFeedback).toMatchObject({
+      grade: 'perfect',
+      label: 'Perfect',
+      shotName: expectedShot,
+    });
+    expect(Math.abs(perfectSwung.lastTimingFeedback.normalizedPos)).toBeLessThanOrEqual(0.3);
+    expect(perfectSwung.lastTimingFeedback.ballKey).toBeTruthy();
+
+    // Contact updates feedback cleanly
+    const perfectContact = stepUntil(perfectSwung, (s) => s.phase === 'ball_in_play', { dt: 0.01 });
+    expect(perfectContact.state.lastTimingFeedback.grade).toBe('perfect');
+    expect(perfectContact.state.lastTimingFeedback.shotName).toBe(expectedShot);
+
+    // 2. Timing miss -> normalizedPos clamped at -1, grade 'miss'
+    let { state: missFlight } = advanceToFlight(createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 1121 }));
+    missFlight = stepUntil(
+      missFlight,
+      (s) => s.delivery.flightElapsedSec >= s.delivery.optimalContactTimeSec - 0.27,
+      { dt: 0.01 }
+    ).state;
+    const missedSwung = triggerBatSwing(missFlight, { directionDeg: 0, loft: false, timestamp: 5002 });
+    expect(missedSwung.lastTimingFeedback).toMatchObject({
+      grade: 'miss',
+      label: 'Miss',
+      shotName: 'Play and Miss',
+      normalizedPos: -1,
+    });
+    expect(missedSwung.lastTimingFeedback.deltaMs).toBeLessThan(-240);
+    expect(missedSwung.lastTimingFeedback.ballKey).not.toBe(perfectSwung.lastTimingFeedback.ballKey);
+
+    // 3. Edge contact -> label 'Edged', shotName 'Edged'
+    let { state: edgeFlight } = advanceToFlight(createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 1122 }));
+    edgeFlight = stepUntil(
+      edgeFlight,
+      (s) => s.delivery.flightElapsedSec >= s.delivery.optimalContactTimeSec - 0.17,
+      { dt: 0.01 }
+    ).state;
+    const edgeSwung = triggerBatSwing(edgeFlight, { directionDeg: 32, loft: false, timestamp: 5003 });
+    const edgeContact = stepUntil(edgeSwung, (s) => s.phase === 'ball_in_play', { dt: 0.01, rng: () => 0.5 });
+    expect(edgeContact.state.lastTimingFeedback.label).toBe('Edged');
+    expect(edgeContact.state.lastTimingFeedback.shotName).toBe('Edged');
+
+    // 4. Out-of-reach swing -> grade 'miss', label 'Out of Reach'
+    let { state: wideFlight } = advanceToFlight(createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 1123 }));
+    wideFlight = stepUntil(
+      wideFlight,
+      (s) => s.delivery.flightElapsedSec >= s.delivery.optimalContactTimeSec - 0.01,
+      { dt: 0.01 }
+    ).state;
+    wideFlight = {
+      ...wideFlight,
+      ball: { ...wideFlight.ball, x: 1.35, z: BAT_CONTACT_Z - 0.05 },
+    };
+    const wideSwung = triggerBatSwing(wideFlight, { directionDeg: -60, loft: false, timestamp: 5004 });
+    const wideRes = stepCricketSimulation(wideSwung, 0.02);
+    expect(wideRes.state.lastTimingFeedback).toMatchObject({
+      grade: 'miss',
+      label: 'Out of Reach',
+      shotName: 'Play and Miss',
+    });
+  });
+
+  it('triggers full-stretch diving catches (fielding.isDivingCatch, dive_catch action, lastShot.isDivingCatch, diving commentary)', () => {
+    const base = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 1130 });
+    const catcher = base.fielders[2];
+    // Stretched aerial catch near outer reach (1.75m away, within 2.45m edge/early catch radius)
+    const divingInPlay = {
+      ...base,
+      phase: 'ball_in_play',
+      ballInPlayElapsedSec: 0.4,
+      fielding: { ...base.fielding, phase: 'chase' },
+      ball: {
+        ...base.ball,
+        x: catcher.x + 1.55,
+        y: 1.1,
+        z: catcher.z + 0.85,
+        vx: 0,
+        vy: -1.4,
+        vz: 0,
+        visible: true,
+        hasBouncedInPlay: false,
+        bounceCountInPlay: 0,
+        carryDistanceM: 0,
+        radialDistM: 26,
+        shotDistanceM: 32,
+      },
+      activeShotContext: {
+        shotName: 'Inside-Out Loft',
+        isEdge: false,
+        timingGrade: 'early',
+        timingDeltaMs: -170,
+        exitSpeedKmh: 96,
+        launchAngleDeg: 38,
+      },
+    };
+    const diveStart = stepCricketSimulation(divingInPlay, 0.02);
+    expect(diveStart.events.some((e) => e.type === 'wicket_caught' && e.isDivingCatch === true)).toBe(true);
+    expect(diveStart.state.fielding.phase).toBe('catching');
+    expect(diveStart.state.fielding.isDivingCatch).toBe(true);
+    expect(diveStart.state.fielders.find((f) => f.id === catcher.id).action).toBe('dive_catch');
+
+    // Stays 'dive_catch' throughout catching phase before celebrating
+    const midDive = stepCricketSimulation(diveStart.state, 0.05);
+    expect(midDive.state.fielders.find((f) => f.id === catcher.id).action).toBe('dive_catch');
+    expect(midDive.state.ball.y).toBeLessThan(0.9);
+
+    // Finishes into ball_result with lastShot.isDivingCatch = true, DIVING CATCH banner, and screaming commentary
+    const diveDone = stepUntil(midDive.state, (s) => s.phase === 'ball_result', { dt: 0.04, maxSteps: 50 });
+    expect(diveDone.state.lastShot.isDivingCatch).toBe(true);
+    expect(diveDone.state.ballBanner.headline).toBe('DIVING CATCH');
+    expect(diveDone.state.commentary).toContain('diving catch');
+    expect(diveDone.state.commentary).not.toContain('!');
+  });
+
+  it('runs complete Interactive DRS LBW Review flow: prompt, timeout auto-decline, manual decline, overturned restore, umpire call retain, and plumb out', () => {
+    expect(DRS_PROMPT_DURATION_SEC).toBe(4.5);
+    expect(DRS_REVIEW_DURATION_SEC).toBe(3.2);
+
+    const makeLbwFlight = ({
+      playerTeamId = 'ind',
+      pitchX = 0.0,
+      ballX = -0.05,
+      projectedX = 0.0,
+      projectedY = 0.35,
+      reviewsLeft = 1,
+      ballsBowled = 0,
+      maxBalls = 12,
+      runs = 0,
+    } = {}) => {
+      const base = createCricketMatchState({ mode: 'blitz', playerTeamId, seed: 1140 });
+      let { state } = advanceToFlight(base);
+      return {
+        ...state,
+        ballsBowled,
+        maxBalls,
+        runs,
+        drs: { reviewsLeft, pending: false, countdownSec: 0, activeReview: null },
+        delivery: {
+          ...state.delivery,
+          hasBounced: true,
+          flightElapsedSec: state.delivery.optimalContactTimeSec + 0.16,
+          pitchSpot: { x: pitchX, z: 5.5, length: 'full', line: 'middle' },
+          projectedAtStumps: { x: projectedX, y: projectedY },
+        },
+        ball: {
+          ...state.ball,
+          x: ballX,
+          y: 0.36,
+          z: BATTER_CREASE_Z + 0.1,
+          vx: 0,
+          vy: 0,
+          vz: 14,
+        },
+      };
+    };
+
+    // Guard checks on invalid state/phase
+    expect(requestDrsReview(null)).toEqual({ state: null, events: [] });
+    expect(declineDrsReview(null)).toEqual({ state: null, events: [] });
+    const readyState = createCricketMatchState({ mode: 'blitz', seed: 1141 });
+    expect(readyState.drs).toEqual({ reviewsLeft: 1, pending: false, countdownSec: 0, activeReview: null });
+    expect(requestDrsReview(readyState)).toEqual({ state: readyState, events: [] });
+    expect(declineDrsReview(readyState)).toEqual({ state: readyState, events: [] });
+
+    // 1. LBW with review available enters drs_prompt (holding wicket) + manual declineDrsReview finalizes LBW
+    const promptRes = stepCricketSimulation(makeLbwFlight(), 0.02);
+    expect(promptRes.state.phase).toBe('drs_prompt');
+    expect(promptRes.state.drs).toMatchObject({ reviewsLeft: 1, pending: true, countdownSec: 4.5, activeReview: null });
+    expect(promptRes.state.wickets).toBe(0);
+    expect(promptRes.events.some((e) => e.type === 'drs_prompt')).toBe(true);
+
+    // Mid-countdown tick reduces countdownSec cleanly
+    const tickPrompt = stepCricketSimulation(promptRes.state, 0.05);
+    expect(tickPrompt.state.phase).toBe('drs_prompt');
+    expect(tickPrompt.state.drs.countdownSec).toBeLessThan(4.5);
+
+    const declined = declineDrsReview(tickPrompt.state);
+    expect(declined.state.phase).toBe('ball_result');
+    expect(declined.state.wickets).toBe(1);
+    expect(declined.state.lastShot.dismissalType).toBe('lbw');
+    expect(declined.state.drs.pending).toBe(false);
+
+    // 2. Countdown reaching 0 auto-declines LBW
+    const timedOut = stepUntil(promptRes.state, (s) => s.phase === 'ball_result', { dt: 0.05, maxSteps: 110 });
+    expect(timedOut.state.phase).toBe('ball_result');
+    expect(timedOut.state.wickets).toBe(1);
+    expect(timedOut.state.lastShot.dismissalType).toBe('lbw');
+
+    // 3. Overturned DRS (RHB pitching outside leg at -0.145) restores batter, retains review, credits dot ball, resumes next delivery!
+    const overturnPrompt = stepCricketSimulation(makeLbwFlight({ pitchX: -0.145, ballX: -0.05 }), 0.02).state;
+    expect(overturnPrompt.phase).toBe('drs_prompt');
+    const strikerBefore = overturnPrompt.activeBatter.id;
+    const revOverturn = requestDrsReview(overturnPrompt);
+    expect(revOverturn.state.phase).toBe('drs_review');
+    expect(revOverturn.state.drs.activeReview.verdict).toBe('NOT OUT');
+    expect(revOverturn.state.drs.activeReview.overturned).toBe(true);
+    expect(revOverturn.state.drs.reviewsLeft).toBe(1);
+    expect(revOverturn.events.some((e) => e.type === 'drs_review' && e.overturned === true)).toBe(true);
+    expect(revOverturn.state.commentary).toContain('NOT OUT');
+    expect(revOverturn.state.commentary).not.toContain('!');
+
+    // Wait 3.2s -> batter restored, 0 wickets, dot ball credited, phase returns to 'ready'
+    const restoredAfterTimer = stepUntil(revOverturn.state, (s) => s.phase === 'ready', { dt: 0.05, maxSteps: 80 });
+    expect(restoredAfterTimer.state.phase).toBe('ready');
+    expect(restoredAfterTimer.state.wickets).toBe(0);
+    expect(restoredAfterTimer.state.ballsBowled).toBe(1);
+    expect(restoredAfterTimer.state.overHistory).toEqual(['•']);
+    expect(restoredAfterTimer.state.activeBatter.id).toBe(strikerBefore);
+    expect(restoredAfterTimer.state.scorecard[0].status).toBe('striker');
+    expect(restoredAfterTimer.state.drs.reviewsLeft).toBe(1);
+
+    // 4. LHB LBW (David Warner, AUS) + skipBallResult during overturned drs_review on final ball resolves match end!
+    const lhbPrompt = stepCricketSimulation(
+      makeLbwFlight({ playerTeamId: 'aus', pitchX: 0.145, ballX: 0.05, ballsBowled: 11, maxBalls: 12, runs: 5 }),
+      0.02
+    ).state;
+    expect(lhbPrompt.activeBatterHandedness).toBe('LHB');
+    expect(lhbPrompt.phase).toBe('drs_prompt');
+    const lhbRev = requestDrsReview(lhbPrompt).state;
+    expect(lhbRev.drs.activeReview.overturned).toBe(true);
+    const lhbSkipped = skipBallResult(lhbRev).state;
+    expect(lhbSkipped.phase).toBe('innings_over');
+    expect(lhbSkipped.wickets).toBe(0);
+    expect(lhbSkipped.ballsBowled).toBe(12);
+
+    // 5. Umpire's Call OUT retains review (projectedX = 0.11 -> clipping margin)
+    const ucPrompt = stepCricketSimulation(makeLbwFlight({ pitchX: 0.0, projectedX: 0.11, projectedY: 0.35 }), 0.02).state;
+    const ucRev = requestDrsReview(ucPrompt);
+    expect(ucRev.state.drs.activeReview.verdict).toBe('OUT');
+    expect(ucRev.state.drs.activeReview.wickets).toBe('UMPIRES CALL');
+    expect(ucRev.state.drs.activeReview.retainsReview).toBe(true);
+    expect(ucRev.state.drs.reviewsLeft).toBe(1);
+    const ucDone = skipBallResult(ucRev.state).state;
+    expect(ucDone.phase).toBe('ball_result');
+    expect(ucDone.wickets).toBe(1);
+
+    // 6. Plumb OUT consumes review (reviewsLeft drops 1 -> 0)
+    const plumbPrompt = stepCricketSimulation(makeLbwFlight({ pitchX: 0.0, projectedX: 0.0, projectedY: 0.35 }), 0.02).state;
+    const plumbRev = requestDrsReview(plumbPrompt);
+    expect(plumbRev.state.drs.activeReview.verdict).toBe('OUT');
+    expect(plumbRev.state.drs.activeReview.retainsReview).toBe(false);
+    expect(plumbRev.state.drs.reviewsLeft).toBe(0);
+    const plumbDone = stepUntil(plumbRev.state, (s) => s.phase === 'ball_result', { dt: 0.05, maxSteps: 80 });
+    expect(plumbDone.state.phase).toBe('ball_result');
+    expect(plumbDone.state.wickets).toBe(1);
+    expect(plumbDone.state.drs.reviewsLeft).toBe(0);
+  });
+
+  it('triggers Super Over on exact tie (status super_over_ready) and creates 1-over 2-wicket Super Over state', () => {
+    expect(createSuperOverState(null)).toBeNull();
+
+    const base = createCricketMatchState({ mode: 'blitz', overs: 2, playerTeamId: 'ind', opponentTeamId: 'aus', seed: 1150 });
+    const tiedPending = {
+      ...base,
+      phase: 'ball_result',
+      phaseTimerSec: BALL_RESULT_DURATION_SEC,
+      ballsBowled: base.maxBalls,
+      runs: base.targetRuns - 1,
+      score: base.targetRuns - 1,
+      wickets: 1,
+    };
+    const tiedRes = stepCricketSimulation(tiedPending, 0.02);
+    expect(tiedRes.state.status).toBe('super_over_ready');
+    expect(tiedRes.state.phase).toBe('super_over_ready');
+    expect(tiedRes.state.isTied).toBe(true);
+    expect(tiedRes.state.matchOutcome).toBe('tied');
+    expect(tiedRes.state.resultSummary).toBe('Match Tied — Super Over');
+    expect(tiedRes.state.commentary).toContain('Super Over');
+    expect(tiedRes.events.some((e) => e.type === 'match_tied')).toBe(true);
+
+    // Stepping or preparing next delivery during super_over_ready is a clean no-op
+    expect(stepCricketSimulation(tiedRes.state, 0.02)).toEqual({ state: tiedRes.state, events: [] });
+    expect(prepareNextDelivery(tiedRes.state)).toBe(tiedRes.state);
+
+    // Launch sudden-death Super Over
+    const so = createSuperOverState(tiedRes.state, () => 0.5);
+    expect(so.isSuperOver).toBe(true);
+    expect(so.isTied).toBe(false);
+    expect(so.status).toBe('playing');
+    expect(so.phase).toBe('ready');
+    expect(so.oversLimit).toBe(1);
+    expect(so.maxBalls).toBe(6);
+    expect(so.ballsRemaining).toBe(6);
+    expect(so.maxWickets).toBe(2);
+    expect(so.targetRuns).toBeGreaterThanOrEqual(8);
+    expect(so.targetRuns).toBeLessThanOrEqual(18);
+    expect(so.drama.crowdExcitement).toBe(1.0);
+    expect(so.commentary).toContain('Super Over');
+    expect(so.commentary).not.toContain('!');
+
+    // Losing 1 wicket in a 2-wicket Super Over (wickets === maxWickets - 1) keeps high tension
+    const soWkt = skipBallResult({
+      ...so,
+      phase: 'ball_in_play',
+      ballInPlayElapsedSec: 1.0,
+      fielding: {
+        ...so.fielding,
+        phase: 'throw_flight',
+        activeFielderId: so.fielders[0].id,
+        phaseElapsedSec: 0.4,
+        throwFrom: { x: 12, y: 1.6, z: -10 },
+        throwTo: { x: 0, y: 1.05, z: BATTER_STUMPS_Z },
+        throwDurationSec: THROW_FLIGHT_DURATION_SEC,
+        throwProgress: 0.8,
+      },
+      pendingFieldingOutcome: {
+        shotName: 'Inside-Out Loft',
+        timingGrade: 'early',
+        timingDeltaMs: -160,
+        distanceM: 32,
+        runs: 0,
+        isWicket: true,
+        dismissalType: 'caught',
+        caughtBy: 'Cover',
+      },
+    }).state;
+    expect(soWkt.wickets).toBe(1);
+    expect(soWkt.drama.tensionLevel).toBeGreaterThanOrEqual(0.55);
+  });
+
+  it('maintains live commentary across shots, wickets, milestones, match end and supports deterministic challenge seeds & fixedTargetRuns', () => {
+    const challengeMeta = {
+      challengerName: 'Raj',
+      challengerRuns: 35,
+      challengerOutcome: 'won',
+    };
+    const c1 = createCricketMatchState({
+      mode: 'blitz',
+      overs: 2,
+      pitchId: 'flat',
+      playerTeamId: 'ind',
+      opponentTeamId: 'eng',
+      difficulty: 'hard',
+      seed: 7777,
+      fixedTargetRuns: 34,
+      challengeMeta,
+    });
+    const c2 = createCricketMatchState({
+      mode: 'blitz',
+      overs: 2,
+      pitchId: 'flat',
+      playerTeamId: 'ind',
+      opponentTeamId: 'eng',
+      difficulty: 'hard',
+      seed: 7777,
+      fixedTargetRuns: 34,
+      challengeMeta,
+    });
+    expect(c1.targetRuns).toBe(34);
+    expect(c1.runsNeeded).toBe(34);
+    expect(c1.fixedTargetRuns).toBe(34);
+    expect(c1.firstInningsSummary.targetRuns).toBe(34);
+    expect(c1.firstInningsSummary.runs).toBe(33);
+    expect(c1.challengeMeta).toEqual(challengeMeta);
+    expect(c1.delivery).toEqual(c2.delivery);
+    expect(c1.commentary).toContain('34');
+    expect(c1.commentary).not.toContain('!');
+
+    // Milestone commentary on crossing 50
+    const milestoneState = {
+      ...c1,
+      runs: 46,
+      score: 46,
+      phase: 'ball_in_play',
+      ballInPlayElapsedSec: 1.0,
+      fielding: {
+        ...c1.fielding,
+        phase: 'throw_flight',
+        activeFielderId: c1.fielders[0].id,
+        phaseElapsedSec: 0.4,
+        throwFrom: { x: 20, y: 1.8, z: -15 },
+        throwTo: { x: 0, y: 1.05, z: BATTER_STUMPS_Z },
+        throwDurationSec: THROW_FLIGHT_DURATION_SEC,
+        throwProgress: 0.8,
+      },
+      pendingFieldingOutcome: {
+        shotName: 'Cover Drive',
+        timingGrade: 'perfect',
+        timingDeltaMs: 0,
+        exitSpeedKmh: 120,
+        launchAngleDeg: 5,
+        shotDirDeg: 35,
+        distanceM: 70,
+        runs: 4,
+        isBoundary4: true,
+        isWicket: false,
+      },
+    };
+    const afterMilestone = skipBallResult(milestoneState).state;
+    expect(afterMilestone.commentary).toContain('half-century');
+    expect(afterMilestone.commentary).not.toContain('!');
+
+    // Match end commentary on win
+    const wonRes = stepCricketSimulation(
+      { ...afterMilestone, phase: 'ball_result', phaseTimerSec: BALL_RESULT_CELEBRATION_DURATION_SEC },
+      0.02
+    ).state;
+    expect(wonRes.status).toBe('victory');
+    expect(wonRes.commentary).toContain('India');
+    expect(wonRes.commentary).not.toContain('!');
   });
 });

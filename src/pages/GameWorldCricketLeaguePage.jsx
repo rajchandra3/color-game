@@ -10,16 +10,19 @@ import {
   ChevronRight,
   ClipboardList,
   HelpCircle,
+  Link2,
   MapPin,
   Play,
   Radar,
   RotateCcw,
+  Shield,
   SlidersHorizontal,
   Target,
   Trophy,
   Users,
   Video,
   X,
+  Zap,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
@@ -42,6 +45,24 @@ import {
 } from '../services/analytics.js';
 import { playCricketEventAudio } from '../services/games/worldCricketAudio.js';
 import {
+  buildChallengeShareUrl,
+  decodeChallengeParams,
+  encodeChallengeParams,
+  generateCricketCommentary,
+  readChallengeFromSearch,
+} from '../services/games/worldCricketBroadcast.js';
+import {
+  createBowlingInningsState,
+  getDeliveriesForBowlerStyle,
+  releaseBowlingDelivery,
+  selectUserBowler,
+  setBowlingAim,
+  setBowlingDeliveryType,
+  skipBowlingBallResult,
+  startBowlingMeter,
+  stepBowlingSimulation,
+} from '../services/games/worldCricketBowlingEngine.js';
+import {
   BATTER_CREASE_MAX_X,
   BATTER_CREASE_MIN_X,
   BATTER_CREASE_STEP_X,
@@ -63,6 +84,8 @@ import {
   computeTeamRatings,
   createCricketMatchState,
   createGuidedPracticeState,
+  createSuperOverState,
+  declineDrsReview,
   getAllowedOversForMode,
   getCricketDifficulty,
   getCricketMode,
@@ -71,6 +94,7 @@ import {
   getTeamSquad,
   getWicketsForOvers,
   moveBatterPosition,
+  requestDrsReview,
   resolvePlayingXI,
   setAimDirection,
   setBatterPosition,
@@ -112,6 +136,18 @@ const CRICKET_LEADERBOARD_TAB_LIST = Object.freeze([
 ]);
 const CRICKET_MODE_ORDER = Object.freeze(['blitz', 'world_cup', 'test_series']);
 const CRICKET_DIFFICULTY_ORDER = Object.freeze(['easy', 'medium', 'hard']);
+export const CRICKET_MATCH_ROLES = Object.freeze([
+  Object.freeze({ id: 'bat', label: 'Bat Chase' }),
+  Object.freeze({ id: 'bowl', label: 'Bowl & Defend' }),
+  Object.freeze({ id: 'full', label: 'Full Match' }),
+]);
+export const BOWLING_LENGTH_PRESETS = Object.freeze([
+  Object.freeze({ id: 'yorker', label: 'Yorker', aimZ: 7.9 }),
+  Object.freeze({ id: 'good', label: 'Good', aimZ: 4.8 }),
+  Object.freeze({ id: 'bouncer', label: 'Bouncer', aimZ: 1.6 }),
+]);
+const TIMING_BAR_DISPLAY_MS = 2200;
+const CHALLENGE_COPY_FEEDBACK_MS = 2500;
 const FALLBACK_WIDTH = 560;
 const FALLBACK_HEIGHT = 380;
 const SWIPE_TRIGGER_PX = 24;
@@ -136,6 +172,91 @@ export function getCricketModeLeaderboard(mode) {
 
 export function normalizeCricketCameraMode(mode = 'behind') {
   return mode === 'front' || mode === 'tv_front' ? 'front' : 'behind';
+}
+
+export function normalizeMatchRole(role = 'bat') {
+  if (role === 'bowl' || role === 'full') return role;
+  return 'bat';
+}
+
+function resolveSceneKitTeams(state) {
+  return state?.isUserBowling
+    ? { playerTeam: state.opponentTeam, opponentTeam: state.playerTeam }
+    : { playerTeam: state?.playerTeam, opponentTeam: state?.opponentTeam };
+}
+
+export function cleanCricketCopy(value = '') {
+  return String(value ?? '')
+    .replace(/!+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function formatTimingFeedback(feedback) {
+  if (!feedback || typeof feedback !== 'object') return null;
+  const rawPos = Number(feedback.normalizedPos);
+  const normalizedPos = Number.isFinite(rawPos) ? Math.max(-1, Math.min(1, rawPos)) : 0;
+  const dotPct = Math.round((50 + normalizedPos * 45) * 10) / 10;
+  const grade = String(feedback.grade || 'good').toLowerCase();
+  const fallbackLabel =
+    grade === 'perfect'
+      ? 'Perfect'
+      : grade === 'good'
+        ? 'Good'
+        : grade === 'early'
+          ? 'Early'
+          : grade === 'late'
+            ? 'Late'
+            : 'Miss';
+  const label = cleanCricketCopy(feedback.label) || fallbackLabel;
+  const dotClass =
+    grade === 'perfect'
+      ? 'bg-emerald-400 ring-2 ring-emerald-200/80'
+      : grade === 'good'
+        ? 'bg-sky-400 ring-2 ring-sky-200/70'
+        : grade === 'miss'
+          ? 'bg-rose-400 ring-2 ring-rose-200/70'
+          : 'bg-amber-400 ring-2 ring-amber-200/75';
+  const badgeClass =
+    grade === 'perfect'
+      ? 'text-emerald-300'
+      : grade === 'good'
+        ? 'text-sky-300'
+        : grade === 'miss'
+          ? 'text-rose-300'
+          : 'text-amber-300';
+  return { normalizedPos, dotPct, grade, label, dotClass, badgeClass };
+}
+
+export function getDrsChipClass(value, kind) {
+  const norm = String(value || '').toUpperCase();
+  if (
+    (kind === 'pitching' && norm === 'OUTSIDE LEG') ||
+    (kind === 'impact' && norm === 'OUTSIDE OFF') ||
+    (kind === 'wickets' && norm === 'MISSING')
+  ) {
+    return 'border-emerald-400/70 bg-emerald-500/20 text-emerald-200';
+  }
+  if (norm === 'UMPIRES CALL') {
+    return 'border-amber-400/70 bg-amber-500/20 text-amber-200';
+  }
+  return 'border-rose-400/70 bg-rose-500/20 text-rose-200';
+}
+
+export function mapStagePointToBowlingAim(clientX, clientY, rect) {
+  if (!rect || rect.width <= 0 || rect.height <= 0) {
+    return { aimX: 0, aimZ: 4.8 };
+  }
+  const relX = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  const relY = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+  // Front camera: screen-left maps to Off (+X), screen-right maps to Leg (-X)
+  const normX = (relX - 0.5) * 2;
+  const aimX = Math.round(Math.max(-0.65, Math.min(0.65, -normX * 0.65)) * 100) / 100;
+  // Higher on screen (smaller relY) = closer to batter stumps (Yorker 8.2), lower = shorter (Bouncer 1.2)
+  const clampedY = Math.max(0.18, Math.min(0.78, relY));
+  const t = (clampedY - 0.18) / (0.78 - 0.18);
+  const aimZ = Math.round((8.2 - t * (8.2 - 1.2)) * 100) / 100;
+  return { aimX: aimX === 0 ? 0 : aimX, aimZ };
 }
 
 function createEmptyCareerRecord() {
@@ -848,6 +969,28 @@ export function draw2DCricketBroadcast(
   ctx.moveTo(cx - pitchW * 0.46, batterCreaseY);
   ctx.lineTo(cx + pitchW * 0.46, batterCreaseY);
   ctx.stroke();
+
+  // Bowling aim reticle in 2D broadcast view when user is bowling
+  if (sim.isUserBowling && sim.bowlingControl && (sim.phase === 'bowling_aim' || sim.phase === 'bowling_meter')) {
+    const aimPx = projectCricket2D(
+      (Number(sim.bowlingControl.aimX) || 0) * 5,
+      Number(sim.bowlingControl.aimZ) || 4.8,
+      w,
+      h,
+      cameraMode
+    );
+    const zVal = Number(sim.bowlingControl.aimZ) || 4.8;
+    const reticleColor = zVal >= 6.5 ? '#10B981' : zVal >= 3.2 ? '#38BDF8' : '#F97316';
+    ctx.strokeStyle = reticleColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(aimPx.x, aimPx.y, 7.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = reticleColor;
+    ctx.beginPath();
+    ctx.arc(aimPx.x, aimPx.y, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Subtle pitch bounce ring + contracting concentric timing ring during flight
   if (sim.delivery?.pitchSpot && (sim.phase === 'ready' || sim.phase === 'runup' || sim.phase === 'flight')) {
@@ -2200,13 +2343,19 @@ function CricketCoachingCueOverlay({
 }
 
 function CricketScorecardTable({ simState }) {
-  const scorecard = Array.isArray(simState?.scorecard) ? simState.scorecard : [];
+  const isUserBowling = Boolean(simState?.isUserBowling);
+  const scorecard = Array.isArray(isUserBowling ? simState?.aiScorecard || simState?.scorecard : simState?.scorecard)
+    ? (isUserBowling ? simState?.aiScorecard || simState?.scorecard : simState?.scorecard)
+    : [];
   const bowlingCard = Array.isArray(simState?.bowlingCard) ? simState.bowlingCard : [];
   const fallOfWickets = Array.isArray(simState?.fallOfWickets) ? simState.fallOfWickets : [];
   const partnership = simState?.partnership || { runs: 0, balls: 0 };
   const activeBowlerId = simState?.activeBowler?.playerId || null;
   const oversLimit = simState?.oversLimit || (simState?.maxBalls ? simState.maxBalls / 6 : 2);
   const firstInnings = simState?.firstInningsSummary || null;
+  const bowlingTeamCode = isUserBowling
+    ? simState?.playerTeam?.code || 'Your'
+    : simState?.opponentTeam?.code || 'Opp';
 
   return (
     <div data-testid="cricket-scorecard-table" className="w-full space-y-3 text-left">
@@ -2280,6 +2429,14 @@ function CricketScorecardTable({ simState }) {
                         {isStriker ? '*' : ''}
                         {row.shortName || row.name}
                       </span>
+                      {row.handedness === 'LHB' && (
+                        <span
+                          data-testid={`cricket-scorecard-hand-${idx}`}
+                          className="rounded border border-amber-500/40 bg-amber-500/15 px-1 py-0.5 font-mono text-[9px] font-medium text-amber-800 dark:text-amber-300"
+                        >
+                          LHB
+                        </span>
+                      )}
                       {row.role && (
                         <span className="rounded bg-paper-card/80 dark:bg-graphite-card/80 px-1 py-0.5 font-mono text-[9px] text-paper-muted dark:text-graphite-muted">
                           {row.role}
@@ -2366,7 +2523,7 @@ function CricketScorecardTable({ simState }) {
             <thead>
               <tr className="border-b border-paper-border dark:border-graphite-border text-[10px] sm:text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
                 <th scope="col" className="px-2.5 py-1.5">
-                  {simState?.opponentTeam?.code || 'Opp'} Bowling
+                  {bowlingTeamCode} Bowling
                 </th>
                 <th scope="col" className="px-2 py-1.5 text-right font-mono">
                   O
@@ -2415,6 +2572,448 @@ function CricketScorecardTable({ simState }) {
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+function CricketTimingBar({ feedback }) {
+  const info = formatTimingFeedback(feedback);
+  if (!info) return null;
+  return (
+    <div
+      data-testid="cricket-timing-bar"
+      data-grade={info.grade}
+      data-pos={info.dotPct.toFixed(1)}
+      role="status"
+      aria-live="polite"
+      className="sb-tile-pop pointer-events-none inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#0F172A]/85 backdrop-blur-md px-3 py-1 text-[10px] font-mono text-slate-200 shadow-md"
+    >
+      <span className="text-slate-300">Early</span>
+      <div className="relative h-1.5 w-24 sm:w-32 rounded-full bg-white/15">
+        <span
+          className="absolute inset-y-0 left-[38%] w-[24%] rounded-full bg-emerald-400/75"
+          aria-hidden="true"
+        />
+        <span
+          className="absolute top-1/2 left-1/2 h-2.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-200/90"
+          aria-hidden="true"
+        />
+        <span
+          data-testid="cricket-timing-dot"
+          className={`absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full transition-[left] duration-150 ${info.dotClass}`}
+          style={{ left: `${info.dotPct.toFixed(1)}%` }}
+          aria-hidden="true"
+        />
+      </div>
+      <span className="text-slate-300">Late</span>
+      <span className={`font-semibold ${info.badgeClass}`}>{info.label}</span>
+    </div>
+  );
+}
+
+function CricketDrsOverlay({ simState, onRequestReview, onDeclineReview, onContinue }) {
+  const phase = simState?.phase;
+  if (phase !== 'drs_prompt' && phase !== 'drs_review') return null;
+  const drs = simState?.drs || {};
+  const reviewsLeft = Math.max(0, Number(drs.reviewsLeft) || 0);
+  const countdown = Math.max(0, Number(drs.countdownSec) || 0).toFixed(1);
+  const review = drs.activeReview || null;
+  const isNotOut = Boolean(review?.overturned || review?.verdict === 'NOT OUT');
+
+  return (
+    <div
+      data-testid="cricket-drs-overlay"
+      data-phase={phase}
+      data-scrollable="true"
+      role="dialog"
+      aria-modal="true"
+      aria-label="DRS LBW review"
+      onPointerDown={(e) => e.stopPropagation()}
+      onTouchMove={(e) => e.stopPropagation()}
+      style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
+      className="pointer-events-none absolute inset-0 z-[65] flex items-end sm:items-center justify-center p-3 sm:p-5 pb-6 sm:pb-8 overflow-y-auto overscroll-contain"
+    >
+      <div
+        onPointerDown={(e) => e.stopPropagation()}
+        className="sb-tile-pop pointer-events-auto my-auto w-full max-w-[380px] rounded-2xl border border-white/20 bg-[#0F172A]/95 text-white backdrop-blur-md p-4 shadow-2xl space-y-3"
+      >
+        {phase === 'drs_prompt' ? (
+          <>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-500/20 text-amber-300">
+                  <Shield className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="font-display text-sm sm:text-base font-semibold text-white truncate">
+                    LBW — Review Decision?
+                  </h2>
+                  <p className="text-[11px] text-slate-300">
+                    On-field umpire raised the finger for LBW
+                  </p>
+                </div>
+              </div>
+              <span
+                data-testid="cricket-drs-countdown"
+                className="shrink-0 rounded-full border border-amber-400/50 bg-amber-500/20 px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-amber-200"
+              >
+                {countdown}s
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                data-testid="cricket-drs-review-btn"
+                onClick={onRequestReview}
+                className="touch-manipulation inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#15803D] dark:bg-[#52B788] px-3 py-2 text-xs font-semibold text-white dark:text-[#0F1411] hover:opacity-90"
+              >
+                <Shield className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Review ({reviewsLeft} Left)</span>
+              </button>
+              <button
+                type="button"
+                data-testid="cricket-drs-decline-btn"
+                onClick={onDeclineReview}
+                className="touch-manipulation inline-flex min-h-[42px] items-center justify-center rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold text-slate-100 hover:bg-white/20"
+              >
+                Accept Out
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="flex items-center justify-between gap-2 border-b border-white/15 pb-2">
+              <span className="font-display text-sm font-semibold text-white">
+                Hawk-Eye Ball Tracking
+              </span>
+              <span className="font-mono text-[10px] text-slate-300">
+                DRS Review
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-slate-300">Pitching</span>
+                <span
+                  data-testid="cricket-drs-pitching"
+                  className={`rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${getDrsChipClass(review?.pitching, 'pitching')}`}
+                >
+                  {review?.pitching || 'IN LINE'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-slate-300">Impact</span>
+                <span
+                  data-testid="cricket-drs-impact"
+                  className={`rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${getDrsChipClass(review?.impact, 'impact')}`}
+                >
+                  {review?.impact || 'IN LINE'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-slate-300">Wickets</span>
+                <span
+                  data-testid="cricket-drs-wickets"
+                  className={`rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${getDrsChipClass(review?.wickets, 'wickets')}`}
+                >
+                  {review?.wickets || 'HITTING'}
+                </span>
+              </div>
+            </div>
+
+            <div
+              data-testid="cricket-drs-verdict"
+              className={`rounded-xl border px-3 py-2 text-center font-mono text-xs sm:text-sm font-semibold ${
+                isNotOut
+                  ? 'border-emerald-400/75 bg-emerald-600/90 text-white'
+                  : 'border-rose-400/75 bg-rose-600/90 text-white'
+              }`}
+            >
+              {isNotOut ? 'NOT OUT — OVERTURNED' : 'OUT'}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <span className="text-[11px] text-slate-300">
+                {review?.retainsReview ? 'Review retained' : 'Review lost'}
+              </span>
+              <button
+                type="button"
+                data-testid="cricket-drs-continue-btn"
+                onClick={onContinue}
+                className="touch-manipulation inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-white/15 border border-white/20 px-4 py-1.5 text-xs font-semibold text-white hover:bg-white/25"
+              >
+                <span>Continue</span>
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function CricketSuperOverOverlay({ simState, onStartSuperOver, onEndGame }) {
+  return (
+    <div
+      data-testid="cricket-super-over-overlay"
+      data-scrollable="true"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Super Over tie-breaker"
+      onPointerDown={(e) => e.stopPropagation()}
+      onTouchMove={(e) => e.stopPropagation()}
+      style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
+      className="absolute inset-0 z-[65] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-3 sm:p-5 overflow-y-auto overscroll-contain"
+    >
+      <div className="sb-tile-pop my-auto w-full max-w-[420px] rounded-2xl border border-amber-400/50 bg-[#0F172A]/95 text-white p-5 text-center shadow-2xl space-y-3.5">
+        <div className="mx-auto inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-500/20 text-amber-300">
+          <Zap className="h-5 w-5" aria-hidden="true" />
+        </div>
+        <span className="inline-flex rounded-full border border-amber-400/50 bg-amber-500/20 px-3 py-0.5 font-mono text-[11px] font-semibold text-amber-200 tabular-nums">
+          {simState?.playerTeam?.code} {simState?.runs || 0}/{simState?.wickets || 0} · Target {simState?.targetRuns}
+        </span>
+        <div className="space-y-1">
+          <h2 className="font-display text-lg sm:text-xl font-semibold text-balance text-white">
+            Match Tied — Play Super Over (1 ov · 2W)
+          </h2>
+          <p className="text-xs text-pretty text-slate-300">
+            Scores are level after the regulation chase. Step back in for a six-ball, two-wicket sudden-death decider.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+          <button
+            type="button"
+            data-testid="cricket-super-over-btn"
+            onClick={onStartSuperOver}
+            className="touch-manipulation inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:opacity-90"
+          >
+            <Zap className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+            <span>Start Super Over</span>
+          </button>
+          <button
+            type="button"
+            data-testid="cricket-super-over-end-btn"
+            onClick={onEndGame}
+            className="touch-manipulation inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/20"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>End Game</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CricketInningsBreakOverlay({ simState, onStartChase, onEndGame }) {
+  const targetToChase = simState?.targetSet || (Number(simState?.runs) || 0) + 1;
+  return (
+    <div
+      data-testid="cricket-innings-break-overlay"
+      data-scrollable="true"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Innings break"
+      onPointerDown={(e) => e.stopPropagation()}
+      onTouchMove={(e) => e.stopPropagation()}
+      style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
+      className="absolute inset-0 z-[65] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-3 sm:p-5 overflow-y-auto overscroll-contain"
+    >
+      <div className="sb-tile-pop my-auto w-full max-w-[440px] rounded-2xl border border-[#52B788]/50 bg-[#0F172A]/95 text-white p-5 text-center shadow-2xl space-y-3.5">
+        <span className="inline-flex rounded-full border border-[#52B788]/50 bg-[#15803D]/30 px-3 py-0.5 font-mono text-[11px] font-semibold text-emerald-200 tabular-nums">
+          1st Innings · {simState?.opponentTeam?.code} {simState?.runs || 0}/{simState?.wickets || 0} ({simState?.oversText || '0.0'} ov)
+        </span>
+        <div className="space-y-1">
+          <h2
+            data-testid="cricket-innings-break-heading"
+            className="font-display text-lg sm:text-xl font-semibold text-balance text-white"
+          >
+            Innings Break — Target {targetToChase} to Chase
+          </h2>
+          <p className="text-xs text-pretty text-slate-300">
+            Strap on the pads for {simState?.playerTeam?.name || 'your team'} to chase down the exact total you conceded.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+          <button
+            type="button"
+            data-testid="cricket-start-chase-btn"
+            onClick={onStartChase}
+            className="touch-manipulation inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#15803D] dark:bg-[#52B788] px-4 py-2 text-xs font-semibold text-white dark:text-[#0F1411] hover:opacity-90"
+          >
+            <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+            <span>Start Chase</span>
+          </button>
+          <button
+            type="button"
+            data-testid="cricket-innings-break-end-btn"
+            onClick={onEndGame}
+            className="touch-manipulation inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/20"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>End Game</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CricketBowlingControls({
+  simState,
+  onSelectDelivery,
+  onSelectLengthPreset,
+  onSelectBowler,
+  onPrimaryAction,
+}) {
+  const control = simState?.bowlingControl || {};
+  const activeBowler = simState?.activeBowler || null;
+  const deliveries = getDeliveriesForBowlerStyle(activeBowler?.style);
+  const bowlers = Array.isArray(simState?.availableBowlers) ? simState.availableBowlers : [];
+  const isAimPhase = simState?.phase === 'bowling_aim';
+  const isMeterPhase = simState?.phase === 'bowling_meter';
+  const isResultPhase = simState?.phase === 'ball_result';
+  const canSwitch = Boolean(simState?.canSwitchBowler && isAimPhase && bowlers.length > 1);
+  const sweetCenter = Number(control.sweetSpotCenter) || 0.5;
+  const sweetHalf = Number(control.sweetSpotHalfWidth) || 0.12;
+  const sweetLeftPct = Math.max(0, (sweetCenter - sweetHalf) * 100);
+  const sweetWidthPct = Math.min(100 - sweetLeftPct, sweetHalf * 200);
+  const needlePct = Math.max(0, Math.min(100, (Number(control.meterPos) || 0) * 100));
+  const actionLabel = isAimPhase
+    ? 'Bowl'
+    : isMeterPhase
+      ? 'Release'
+      : isResultPhase
+        ? 'Next Ball'
+        : 'Bowling';
+
+  return (
+    <div
+      data-testid="cricket-bowling-hud"
+      onPointerDown={(e) => e.stopPropagation()}
+      className="pointer-events-auto mb-1.5 w-[calc(100%-1rem)] max-w-[660px] rounded-2xl border border-white/15 bg-[#0F172A]/85 backdrop-blur-md px-2.5 py-2 text-white shadow-lg space-y-1.5"
+    >
+      {/* Top Row: Delivery Variations + Length Presets + Bowler Selector */}
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <div
+          role="radiogroup"
+          aria-label="Bowling delivery type"
+          className="flex flex-wrap items-center gap-1"
+        >
+          {deliveries.map((del) => {
+            const active = control.deliveryTypeId === del.id;
+            return (
+              <button
+                key={del.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                disabled={!isAimPhase}
+                data-testid={`cricket-delivery-${del.id}`}
+                onClick={() => onSelectDelivery(del.id)}
+                className={`touch-manipulation h-6 rounded-full border px-2 text-[10px] font-medium transition-colors whitespace-nowrap disabled:opacity-50 ${
+                  active
+                    ? 'border-[#52B788] bg-[#15803D] text-white'
+                    : 'border-white/20 bg-white/10 text-slate-200 hover:bg-white/20'
+                }`}
+              >
+                {del.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-1">
+          {BOWLING_LENGTH_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              disabled={!isAimPhase}
+              data-testid={`cricket-bowl-preset-${preset.id}`}
+              onClick={() => onSelectLengthPreset(preset.aimZ)}
+              className="touch-manipulation h-6 rounded-full border border-white/20 bg-white/10 px-2 font-mono text-[10px] font-medium text-slate-200 hover:bg-white/20 disabled:opacity-50"
+            >
+              {preset.label}
+            </button>
+          ))}
+
+          {bowlers.length > 0 && (
+            <select
+              data-testid="cricket-bowler-select"
+              aria-label="Select bowler"
+              value={activeBowler?.playerId || ''}
+              disabled={!canSwitch}
+              onChange={(e) => onSelectBowler(e.target.value)}
+              className="h-6 max-w-[132px] rounded-full border border-white/20 bg-slate-900/90 px-2 font-mono text-[10px] font-medium text-slate-100 disabled:opacity-60"
+            >
+              {bowlers.map((b) => (
+                <option key={b.playerId} value={b.playerId}>
+                  {b.shortName} (BWL {b.rating})
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      </div>
+
+      {/* Bottom Row: Oscillating Release Timing Meter + Primary Bowl / Release Button */}
+      <div className="flex items-center gap-2">
+        <div
+          data-testid="cricket-bowling-meter"
+          data-active={isMeterPhase ? 'true' : 'false'}
+          data-quality={control.releaseQuality || ''}
+          className="flex-1 min-w-0 space-y-1"
+        >
+          <div className="flex items-center justify-between font-mono text-[10px] text-slate-300">
+            <span>
+              {isMeterPhase
+                ? 'Tap Release or Space in green zone'
+                : isAimPhase
+                  ? 'Tap pitch to aim, then Bowl'
+                  : control.releaseQuality
+                    ? `Release: ${control.releaseQuality}`
+                    : 'Delivery in flight'}
+            </span>
+            <span className="tabular-nums text-slate-200">
+              Line {(Number(control.aimX) || 0).toFixed(2)} · Len {(Number(control.aimZ) || 4.8).toFixed(1)}m
+            </span>
+          </div>
+          <div className="relative h-2.5 w-full overflow-hidden rounded-full border border-white/15 bg-white/10">
+            <span
+              className="absolute inset-y-0 rounded-full bg-emerald-500/75"
+              style={{
+                left: `${sweetLeftPct.toFixed(1)}%`,
+                width: `${sweetWidthPct.toFixed(1)}%`,
+              }}
+              aria-hidden="true"
+            />
+            <span
+              data-testid="cricket-bowling-meter-needle"
+              className={`absolute top-1/2 h-3.5 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full ${
+                isMeterPhase ? 'bg-amber-400 ring-2 ring-white/80' : 'bg-white/80'
+              }`}
+              style={{ left: `${needlePct.toFixed(1)}%` }}
+              aria-hidden="true"
+            />
+          </div>
+        </div>
+
+        <button
+          type="button"
+          data-testid="cricket-bowl-action-btn"
+          disabled={!isAimPhase && !isMeterPhase && !isResultPhase}
+          onClick={onPrimaryAction}
+          className={`touch-manipulation shrink-0 inline-flex min-h-[38px] min-w-[92px] items-center justify-center rounded-xl px-4 py-1.5 text-xs font-semibold transition-transform active:scale-95 disabled:opacity-45 ${
+            isMeterPhase
+              ? 'bg-amber-500 text-slate-950'
+              : 'bg-[#15803D] dark:bg-[#52B788] text-white dark:text-[#0F1411]'
+          }`}
+        >
+          {actionLabel}
+        </button>
+      </div>
     </div>
   );
 }
@@ -2553,6 +3152,7 @@ function CricketCareerRecordCard({ careerRecord, activeMode, onSelectMode }) {
 function CricketMatchSetupModal({
   inFullscreen = false,
   draftMode,
+  draftMatchRole = 'bat',
   draftOvers,
   draftPitchId,
   draftTeamId,
@@ -2561,6 +3161,7 @@ function CricketMatchSetupModal({
   firstInningsSummary,
   opponentTeamCode,
   onChangeMode,
+  onChangeMatchRole,
   onChangeOvers,
   onChangePitch,
   onChangeTeam,
@@ -2669,6 +3270,39 @@ function CricketMatchSetupModal({
                     }`}
                   >
                     {m.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Innings Role Selector (Bat Chase / Bowl & Defend / Full Match) */}
+          <div className="space-y-1.5">
+            <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
+              Innings Role
+            </div>
+            <div
+              role="radiogroup"
+              aria-label="Cricket innings role"
+              className="grid grid-cols-3 gap-1.5"
+            >
+              {CRICKET_MATCH_ROLES.map((roleOpt) => {
+                const active = normalizeMatchRole(draftMatchRole) === roleOpt.id;
+                return (
+                  <button
+                    key={roleOpt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    data-testid={`cricket-role-${roleOpt.id}`}
+                    onClick={() => onChangeMatchRole(roleOpt.id)}
+                    className={`min-h-[40px] rounded-xl border px-2 py-1.5 text-xs font-semibold transition-colors ${
+                      active
+                        ? 'border-[#15803D] bg-[#15803D] text-white dark:border-[#52B788] dark:bg-[#52B788] dark:text-[#0F1411]'
+                        : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40'
+                    }`}
+                  >
+                    {roleOpt.label}
                   </button>
                 );
               })}
@@ -3001,6 +3635,7 @@ export function GameWorldCricketLeaguePage({
   initialTeamId = 'ind',
   initialStageIndex = 0,
   initialDifficulty = 'medium',
+  initialMatchRole = 'bat',
   initialState = null,
   initialCameraMode = 'behind',
   force2DFallback = false,
@@ -3009,32 +3644,67 @@ export function GameWorldCricketLeaguePage({
 } = {}) {
   const auth = useAuth();
   const { isDark } = useTheme();
+  const [urlChallenge] = useState(() => {
+    if (initialState) return initialState.challengeMeta || null;
+    try {
+      return typeof window !== 'undefined' ? readChallengeFromSearch(window.location.search) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [activeChallenge, setActiveChallenge] = useState(urlChallenge);
+  const [challengeCopied, setChallengeCopied] = useState(false);
+
   const {
     isFullscreen,
     enterFullscreen,
     exitFullscreen,
     resetExitPreference,
-  } = useGameFullscreen(Boolean(initialState?.status && initialState.status !== 'playing'));
+  } = useGameFullscreen(
+    Boolean(
+      initialState?.status &&
+        initialState.status !== 'playing'
+    )
+  );
 
   const [webglSupported, setWebglSupported] = useState(() =>
     force2DFallback ? false : forceWebGL ? true : isWebGLAvailable()
   );
   const [difficulty, setDifficulty] = useState(
-    () => getCricketDifficulty(initialState?.difficulty || initialDifficulty).id
+    () => getCricketDifficulty(initialState?.difficulty || urlChallenge?.difficulty || initialDifficulty).id
   );
-  const [simState, setSimState] = useState(
-    () =>
-      initialState ||
-      createCricketMatchState({
-        mode: initialMode,
-        overs: initialOvers,
-        pitchId: initialPitchId,
-        playerTeamId: initialTeamId,
-        leagueStageIndex: initialStageIndex,
-        difficulty: initialDifficulty,
-        seed: 2026,
-      })
+  const [matchRole, setMatchRole] = useState(() =>
+    initialState?.isUserBowling
+      ? initialState.targetRuns !== null && initialState.targetRuns !== undefined
+        ? 'bowl'
+        : 'full'
+      : normalizeMatchRole(initialMatchRole)
   );
+  const [simState, setSimState] = useState(() => {
+    if (initialState) return initialState;
+    if (urlChallenge) {
+      return createCricketMatchState({
+        mode: urlChallenge.mode,
+        overs: urlChallenge.overs,
+        pitchId: urlChallenge.pitchId,
+        playerTeamId: urlChallenge.playerTeamId,
+        opponentTeamId: urlChallenge.opponentTeamId,
+        difficulty: urlChallenge.difficulty,
+        seed: urlChallenge.seed,
+        fixedTargetRuns: urlChallenge.targetRuns,
+        challengeMeta: urlChallenge,
+      });
+    }
+    return createCricketMatchState({
+      mode: initialMode,
+      overs: initialOvers,
+      pitchId: initialPitchId,
+      playerTeamId: initialTeamId,
+      leagueStageIndex: initialStageIndex,
+      difficulty: initialDifficulty,
+      seed: 2026,
+    });
+  });
   const [isCoarsePointer] = useState(() => isCoarsePointerDevice());
   const [hasStarted, setHasStarted] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
@@ -3044,39 +3714,59 @@ export function GameWorldCricketLeaguePage({
   const [tutorialStep, setTutorialStep] = useState(0);
   const [careerRecord, setCareerRecord] = useState(() => readCricketCareerRecord());
   const [leaderboardMode, setLeaderboardMode] = useState(
-    () => getCricketModeLeaderboard(initialState?.mode || initialMode).mode
+    () => getCricketModeLeaderboard(initialState?.mode || urlChallenge?.mode || initialMode).mode
   );
   const [firstInningsBriefVisible, setFirstInningsBriefVisible] = useState(true);
   const [burstTick, setBurstTick] = useState(0);
   const [burstVariant, setBurstVariant] = useState('win');
   const [shotCallout, setShotCallout] = useState(null);
+  const [visibleTimingFeedback, setVisibleTimingFeedback] = useState(
+    () => initialState?.lastTimingFeedback || null
+  );
   const [swipeFeedback, setSwipeFeedback] = useState(null);
   const [swipeTrail, setSwipeTrail] = useState(null);
   const [radarOpen, setRadarOpen] = useState(true);
-  const [cameraMode, setCameraMode] = useState(() => normalizeCricketCameraMode(initialCameraMode));
+  const [cameraMode, setCameraMode] = useState(() =>
+    initialState?.isUserBowling ? 'front' : normalizeCricketCameraMode(initialCameraMode)
+  );
 
   // Match Configurator draft state & custom XI map per team
   const [customXIByTeam, setCustomXIByTeam] = useState(() => {
-    const startTeamId = initialState?.playerTeam?.id || initialTeamId;
+    const startTeamId = initialState?.playerTeam?.id || urlChallenge?.playerTeamId || initialTeamId;
     const initialXI =
       Array.isArray(initialState?.userXIIds) && initialState.userXIIds.length === 11
         ? initialState.userXIIds
         : getDefaultPlayingXI(startTeamId).map((p) => p.id);
     return { [startTeamId]: initialXI };
   });
-  const [draftMode, setDraftMode] = useState(() => getCricketMode(initialState?.mode || initialMode).id);
+  const [draftMode, setDraftMode] = useState(
+    () => getCricketMode(initialState?.mode || urlChallenge?.mode || initialMode).id
+  );
+  const [draftMatchRole, setDraftMatchRole] = useState(() =>
+    initialState?.isUserBowling
+      ? initialState.targetRuns !== null && initialState.targetRuns !== undefined
+        ? 'bowl'
+        : 'full'
+      : normalizeMatchRole(initialMatchRole)
+  );
   const [draftOvers, setDraftOvers] = useState(
-    () => initialState?.oversLimit || initialOvers || getCricketMode(initialState?.mode || initialMode).defaultOvers
+    () =>
+      initialState?.oversLimit ||
+      urlChallenge?.overs ||
+      initialOvers ||
+      getCricketMode(initialState?.mode || urlChallenge?.mode || initialMode).defaultOvers
   );
   const [draftPitchId, setDraftPitchId] = useState(
-    () => getCricketPitch(initialState?.pitchId || initialPitchId).id
+    () => getCricketPitch(initialState?.pitchId || urlChallenge?.pitchId || initialPitchId).id
   );
-  const [draftTeamId, setDraftTeamId] = useState(() => initialState?.playerTeam?.id || initialTeamId);
+  const [draftTeamId, setDraftTeamId] = useState(
+    () => initialState?.playerTeam?.id || urlChallenge?.playerTeamId || initialTeamId
+  );
   const [draftDifficulty, setDraftDifficulty] = useState(
-    () => getCricketDifficulty(initialState?.difficulty || initialDifficulty).id
+    () => getCricketDifficulty(initialState?.difficulty || urlChallenge?.difficulty || initialDifficulty).id
   );
   const [draftXIIds, setDraftXIIds] = useState(() => {
-    const startTeamId = initialState?.playerTeam?.id || initialTeamId;
+    const startTeamId = initialState?.playerTeam?.id || urlChallenge?.playerTeamId || initialTeamId;
     return Array.isArray(initialState?.userXIIds) && initialState.userXIIds.length === 11
       ? initialState.userXIIds
       : getDefaultPlayingXI(startTeamId).map((p) => p.id);
@@ -3107,18 +3797,29 @@ export function GameWorldCricketLeaguePage({
   cameraModeRef.current = cameraMode;
   const difficultyRef = useRef(difficulty);
   difficultyRef.current = difficulty;
+  const matchRoleRef = useRef(matchRole);
+  matchRoleRef.current = matchRole;
   const savedMatchConfigRef = useRef({
-    mode: getCricketMode(initialState?.mode || initialMode).id,
+    mode: getCricketMode(initialState?.mode || urlChallenge?.mode || initialMode).id,
+    matchRole: initialState?.isUserBowling
+      ? initialState.targetRuns !== null && initialState.targetRuns !== undefined
+        ? 'bowl'
+        : 'full'
+      : normalizeMatchRole(initialMatchRole),
     overs:
       initialState?.oversLimit ||
+      urlChallenge?.overs ||
       initialOvers ||
-      getCricketMode(initialState?.mode || initialMode).defaultOvers,
-    pitchId: getCricketPitch(initialState?.pitchId || initialPitchId).id,
-    teamId: initialState?.playerTeam?.id || initialTeamId,
+      getCricketMode(initialState?.mode || urlChallenge?.mode || initialMode).defaultOvers,
+    pitchId: getCricketPitch(initialState?.pitchId || urlChallenge?.pitchId || initialPitchId).id,
+    teamId: initialState?.playerTeam?.id || urlChallenge?.playerTeamId || initialTeamId,
+    opponentTeamId: urlChallenge?.opponentTeamId || null,
     userXIIds:
       Array.isArray(initialState?.userXIIds) && initialState.userXIIds.length === 11
         ? initialState.userXIIds
-        : getDefaultPlayingXI(initialState?.playerTeam?.id || initialTeamId).map((p) => p.id),
+        : getDefaultPlayingXI(
+            initialState?.playerTeam?.id || urlChallenge?.playerTeamId || initialTeamId
+          ).map((p) => p.id),
     stageIndex: initialState?.stageIndex ?? initialStageIndex,
   });
   const careerRecordRef = useRef(careerRecord);
@@ -3134,6 +3835,9 @@ export function GameWorldCricketLeaguePage({
   const activePointerIdRef = useRef(null);
   const swipeVisualRef = useRef(null);
   const swipeFadeTimerRef = useRef(null);
+  const timingBarTimerRef = useRef(null);
+  const lastTimingKeyRef = useRef('');
+  const challengeCopyTimerRef = useRef(null);
   const shiftHeldLoftRef = useRef(null);
 
   const clearSwipeState = useCallback(() => {
@@ -3162,19 +3866,52 @@ export function GameWorldCricketLeaguePage({
         clearTimeout(swipeFadeTimerRef.current);
         swipeFadeTimerRef.current = null;
       }
+      if (timingBarTimerRef.current !== null) {
+        clearTimeout(timingBarTimerRef.current);
+        timingBarTimerRef.current = null;
+      }
+      if (challengeCopyTimerRef.current !== null) {
+        clearTimeout(challengeCopyTimerRef.current);
+        challengeCopyTimerRef.current = null;
+      }
     },
     []
   );
+
+  // Show instant shot timing feedback bar for ~2.2s after every swing
+  useEffect(() => {
+    const fb = simState.lastTimingFeedback;
+    if (!fb || simState.isUserBowling) return;
+    const key = `${fb.ballKey || ''}:${fb.deltaMs ?? ''}:${fb.grade || ''}`;
+    if (key === lastTimingKeyRef.current) return;
+    lastTimingKeyRef.current = key;
+    setVisibleTimingFeedback(fb);
+    if (timingBarTimerRef.current !== null) {
+      clearTimeout(timingBarTimerRef.current);
+    }
+    timingBarTimerRef.current = setTimeout(() => {
+      timingBarTimerRef.current = null;
+      setVisibleTimingFeedback(null);
+    }, TIMING_BAR_DISPLAY_MS);
+  }, [simState.isUserBowling, simState.lastTimingFeedback]);
+
+  // Auto-switch 3D camera to Front behind-bowler view when user is bowling
+  useEffect(() => {
+    if (simState.isUserBowling) {
+      setCameraMode('front');
+    }
+  }, [simState.isUserBowling]);
 
   // Mount Three.js 3D stadium scene when WebGL is supported
   useEffect(() => {
     if (!webglSupported || !webglHostRef.current) return undefined;
     try {
       const curr = simRef.current;
+      const kitTeams = resolveSceneKitTeams(curr);
       const options = {
         isDark: isDarkRef.current,
-        playerTeam: curr.playerTeam,
-        opponentTeam: curr.opponentTeam,
+        playerTeam: kitTeams.playerTeam,
+        opponentTeam: kitTeams.opponentTeam,
         cameraMode: cameraModeRef.current,
       };
       const scene = sceneFactory
@@ -3229,13 +3966,10 @@ export function GameWorldCricketLeaguePage({
     }
   }, [cameraMode, webglSupported]);
 
-  // Sync teams to 3D scene when player or opponent changes
+  // Sync teams to 3D scene when player, opponent, or batting/bowling role changes
   useEffect(() => {
-    sceneRef.current?.setTeams?.({
-      playerTeam: simState.playerTeam,
-      opponentTeam: simState.opponentTeam,
-    });
-  }, [simState.playerTeam, simState.opponentTeam]);
+    sceneRef.current?.setTeams?.(resolveSceneKitTeams(simState));
+  }, [simState.isUserBowling, simState.playerTeam, simState.opponentTeam]);
 
   // Sync pause & resize when fullscreen / pause / setup / scorecard / tutorial overlay changes
   useEffect(() => {
@@ -3339,56 +4073,91 @@ export function GameWorldCricketLeaguePage({
   const resetMatch = useCallback(
     ({
       mode = savedMatchConfigRef.current.mode || simRef.current.mode,
+      matchRole: nextRole = savedMatchConfigRef.current.matchRole || matchRoleRef.current || 'bat',
       overs = savedMatchConfigRef.current.overs || simRef.current.oversLimit,
       pitchId = savedMatchConfigRef.current.pitchId || simRef.current.pitchId || 'balanced',
       teamId = savedMatchConfigRef.current.teamId || simRef.current.playerTeam?.id || 'ind',
+      opponentTeamId = savedMatchConfigRef.current.opponentTeamId || null,
       userXIIds = savedMatchConfigRef.current.userXIIds || simRef.current.userXIIds,
       stageIndex = 0,
       difficulty: nextDifficulty = difficultyRef.current,
+      fixedTargetRuns = null,
+      challengeMeta = null,
       restart = false,
       trackStart = false,
     } = {}) => {
       const resolvedMode = getCricketMode(mode).id;
+      const resolvedRole = normalizeMatchRole(nextRole);
       const allowedOvers = getAllowedOversForMode(resolvedMode);
       const resolvedOvers = allowedOvers.includes(Number(overs))
         ? Number(overs)
         : getCricketMode(resolvedMode).defaultOvers;
       const resolvedPitchId = getCricketPitch(pitchId).id;
       const resolvedDiff = getCricketDifficulty(nextDifficulty).id;
-      const resolvedXI = resolvePlayingXI(teamId, userXIIds).map((p) => p.id);
+      const resolvedXIPlayers = resolvePlayingXI(teamId, userXIIds);
+      const resolvedXI = resolvedXIPlayers.map((p) => p.id);
+      const seed = nextMatchSeed();
 
       savedMatchConfigRef.current = {
         mode: resolvedMode,
+        matchRole: resolvedRole,
         overs: resolvedOvers,
         pitchId: resolvedPitchId,
         teamId,
+        opponentTeamId,
         userXIIds: resolvedXI,
         stageIndex,
       };
-      const fresh = createCricketMatchState({
+      matchRoleRef.current = resolvedRole;
+      setMatchRole(resolvedRole);
+
+      const batTemplate = createCricketMatchState({
         mode: resolvedMode,
         overs: resolvedOvers,
         pitchId: resolvedPitchId,
         userXIIds: resolvedXI,
         playerTeamId: teamId,
+        opponentTeamId,
         leagueStageIndex: stageIndex,
         difficulty: resolvedDiff,
-        seed: nextMatchSeed(),
+        fixedTargetRuns,
+        challengeMeta,
+        seed,
       });
+
+      const fresh =
+        resolvedRole === 'bowl' || resolvedRole === 'full'
+          ? createBowlingInningsState({
+              userXI: batTemplate.userXI,
+              opponentXI: batTemplate.opponentXI,
+              playerTeam: batTemplate.playerTeam,
+              opponentTeam: batTemplate.opponentTeam,
+              overs: resolvedOvers,
+              pitchId: resolvedPitchId,
+              mode: resolvedMode,
+              difficulty: resolvedDiff,
+              targetToDefend: resolvedRole === 'bowl' ? batTemplate.targetRuns : null,
+              seed,
+            })
+          : batTemplate;
+
       simRef.current = fresh;
       setSimState(fresh);
+      if (fresh.isUserBowling) {
+        setCameraMode('front');
+      } else if (cameraModeRef.current === 'front' && resolvedRole === 'bat') {
+        setCameraMode('behind');
+      }
       setFirstInningsBriefVisible(true);
       setScorecardOpen(false);
       setShotCallout(null);
+      setVisibleTimingFeedback(null);
       clearSwipeState();
       shiftHeldLoftRef.current = null;
       runRecordedKeyRef.current = '';
       startedAtRef.current = Date.now();
       lastFrameTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      sceneRef.current?.setTeams?.({
-        playerTeam: fresh.playerTeam,
-        opponentTeam: fresh.opponentTeam,
-      });
+      sceneRef.current?.setTeams?.(resolveSceneKitTeams(fresh));
       sceneRef.current?.syncState?.(fresh);
       if (trackStart) {
         trackGameStarted({
@@ -3405,6 +4174,7 @@ export function GameWorldCricketLeaguePage({
   const openSetupModal = useCallback(() => {
     const cfg = savedMatchConfigRef.current;
     const currMode = getCricketMode(cfg.mode || simRef.current.mode).id;
+    const currRole = normalizeMatchRole(cfg.matchRole || matchRoleRef.current);
     const currTeam = cfg.teamId || simRef.current.playerTeam?.id || 'ind';
     const currOvers = cfg.overs || simRef.current.oversLimit || getCricketMode(currMode).defaultOvers;
     const currPitch = getCricketPitch(cfg.pitchId || simRef.current.pitchId).id;
@@ -3414,6 +4184,7 @@ export function GameWorldCricketLeaguePage({
       getDefaultPlayingXI(currTeam).map((p) => p.id);
 
     setDraftMode(currMode);
+    setDraftMatchRole(currRole);
     setDraftOvers(currOvers);
     setDraftPitchId(currPitch);
     setDraftTeamId(currTeam);
@@ -3567,6 +4338,11 @@ export function GameWorldCricketLeaguePage({
     );
   }, []);
 
+  const handleDraftChangeMatchRole = useCallback((nextRole) => {
+    playClickSound();
+    setDraftMatchRole(normalizeMatchRole(nextRole));
+  }, []);
+
   const handleDraftChangeOvers = useCallback((nextOvers) => {
     playClickSound();
     setDraftOvers(Number(nextOvers));
@@ -3615,14 +4391,17 @@ export function GameWorldCricketLeaguePage({
     customXIByTeamRef.current = nextMap;
     setCustomXIByTeam(nextMap);
     setLeaderboardMode(getCricketModeLeaderboard(draftMode).mode);
+    setActiveChallenge(null);
     setHasStarted(true);
     setIsPaused(false);
     setSetupOpen(false);
     resetMatch({
       mode: draftMode,
+      matchRole: draftMatchRole,
       overs: draftOvers,
       pitchId: draftPitchId,
       teamId: draftTeamId,
+      opponentTeamId: null,
       userXIIds: draftXIIds,
       stageIndex: 0,
       difficulty: resolvedDiff,
@@ -3632,6 +4411,7 @@ export function GameWorldCricketLeaguePage({
     enterFullscreen();
   }, [
     draftDifficulty,
+    draftMatchRole,
     draftMode,
     draftOvers,
     draftPitchId,
@@ -3848,6 +4628,184 @@ export function GameWorldCricketLeaguePage({
     sceneRef.current?.syncState?.(next);
   }, []);
 
+  const handleRequestDrsReview = useCallback(() => {
+    playClickSound();
+    const curr = simRef.current;
+    const { state: next, events } = requestDrsReview(curr);
+    if (!next || next === curr) return;
+    simRef.current = next;
+    setSimState(next);
+    if (events?.length > 0) playCricketEventAudio(events);
+    sceneRef.current?.syncState?.(next, events);
+  }, []);
+
+  const handleDeclineDrsReview = useCallback(() => {
+    playClickSound();
+    const curr = simRef.current;
+    const { state: next, events } = declineDrsReview(curr);
+    if (!next || next === curr) return;
+    simRef.current = next;
+    setSimState(next);
+    if (events?.length > 0) playCricketEventAudio(events);
+    if (next.status === 'innings_over' || next.matchOutcome === 'lost') {
+      recordOutcomeIfNeeded(next, 'innings_over');
+    }
+    sceneRef.current?.syncState?.(next, events);
+  }, [recordOutcomeIfNeeded]);
+
+  const handleContinueDrsReview = useCallback(() => {
+    playClickSound();
+    const curr = simRef.current;
+    if (curr.phase !== 'drs_review') return;
+    const { state: next, events } = skipBallResult(curr);
+    if (!next || next === curr) return;
+    simRef.current = next;
+    setSimState(next);
+    setShotCallout(null);
+    if (events?.length > 0) playCricketEventAudio(events);
+    if (next.status === 'innings_over' || next.matchOutcome === 'lost') {
+      recordOutcomeIfNeeded(next, 'innings_over');
+    }
+    sceneRef.current?.syncState?.(next, events);
+  }, [recordOutcomeIfNeeded]);
+
+  const handleStartSuperOver = useCallback(() => {
+    playClickSound();
+    resetExitPreference();
+    const superOver = createSuperOverState(simRef.current);
+    simRef.current = superOver;
+    setSimState(superOver);
+    setFirstInningsBriefVisible(true);
+    setScorecardOpen(false);
+    setShotCallout(null);
+    setVisibleTimingFeedback(null);
+    setHasStarted(true);
+    setIsPaused(false);
+    runRecordedKeyRef.current = '';
+    startedAtRef.current = Date.now();
+    lastFrameTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    sceneRef.current?.setTeams?.({
+      playerTeam: superOver.playerTeam,
+      opponentTeam: superOver.opponentTeam,
+    });
+    sceneRef.current?.syncState?.(superOver);
+    enterFullscreen();
+  }, [enterFullscreen, resetExitPreference]);
+
+  const handleSelectDelivery = useCallback((deliveryTypeId) => {
+    playClickSound();
+    const curr = simRef.current;
+    if (!curr.isUserBowling) return;
+    const next = setBowlingDeliveryType(curr, deliveryTypeId);
+    if (next === curr) return;
+    simRef.current = next;
+    setSimState(next);
+    sceneRef.current?.syncState?.(next);
+  }, []);
+
+  const handleSelectLengthPreset = useCallback((aimZ) => {
+    playClickSound();
+    const curr = simRef.current;
+    if (!curr.isUserBowling) return;
+    const next = setBowlingAim(curr, curr.bowlingControl?.aimX ?? 0, aimZ);
+    if (next === curr) return;
+    simRef.current = next;
+    setSimState(next);
+    sceneRef.current?.syncState?.(next);
+  }, []);
+
+  const handleSelectBowler = useCallback((playerId) => {
+    playClickSound();
+    const curr = simRef.current;
+    if (!curr.isUserBowling) return;
+    const next = selectUserBowler(curr, playerId);
+    if (next === curr) return;
+    simRef.current = next;
+    setSimState(next);
+    sceneRef.current?.syncState?.(next);
+  }, []);
+
+  const handleStartSecondInningsChase = useCallback(() => {
+    playClickSound();
+    const curr = simRef.current;
+    const targetRuns = curr.targetSet || (Number(curr.runs) || 0) + 1;
+    const cfg = savedMatchConfigRef.current;
+    const chaseState = createCricketMatchState({
+      mode: cfg.mode || curr.mode || 'blitz',
+      overs: cfg.overs || curr.oversLimit,
+      pitchId: cfg.pitchId || curr.pitchId || 'balanced',
+      userXIIds: cfg.userXIIds || curr.userXI?.map((p) => p.id),
+      playerTeamId: curr.playerTeam?.id || cfg.teamId || 'ind',
+      opponentTeamId: curr.opponentTeam?.id || null,
+      difficulty: difficultyRef.current,
+      fixedTargetRuns: targetRuns,
+      seed: nextMatchSeed(),
+    });
+    simRef.current = chaseState;
+    setSimState(chaseState);
+    setCameraMode('behind');
+    setFirstInningsBriefVisible(true);
+    setScorecardOpen(false);
+    setShotCallout(null);
+    setVisibleTimingFeedback(null);
+    runRecordedKeyRef.current = '';
+    startedAtRef.current = Date.now();
+    lastFrameTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    sceneRef.current?.setTeams?.(resolveSceneKitTeams(chaseState));
+    sceneRef.current?.syncState?.(chaseState);
+  }, []);
+
+  const handleCopyChallengeLink = useCallback(() => {
+    playClickSound();
+    const curr = simRef.current;
+    const resolvedOvers = curr.oversLimit || (curr.maxBalls ? curr.maxBalls / 6 : 2);
+    const resolvedTarget =
+      curr.targetRuns !== null && curr.targetRuns !== undefined
+        ? curr.targetRuns
+        : Math.max(12, (Number(curr.runs) || 0) + 1);
+    const baseUrl =
+      typeof window !== 'undefined' && /^https?:/.test(window.location?.origin || '')
+        ? `${window.location.origin}${window.location.pathname}`
+        : undefined;
+    const shareUrl = buildChallengeShareUrl(
+      {
+        seed: curr.seed || 2026,
+        mode: curr.mode || 'blitz',
+        overs: resolvedOvers,
+        pitchId: curr.pitchId || 'balanced',
+        playerTeamId: curr.playerTeam?.id || 'ind',
+        opponentTeamId: curr.opponentTeam?.id || 'aus',
+        difficulty: difficultyRef.current,
+        targetRuns: resolvedTarget,
+        challengerName: auth?.user?.name || auth?.user?.displayName || 'Player',
+        challengerRuns: curr.runs || 0,
+        challengerOutcome:
+          curr.matchOutcome === 'won' || curr.status === 'victory' || curr.status === 'stage_won'
+            ? 'won'
+            : curr.isTied
+              ? 'tied'
+              : 'lost',
+      },
+      baseUrl
+    );
+    try {
+      const writeRes = navigator?.clipboard?.writeText?.(shareUrl);
+      if (writeRes && typeof writeRes.catch === 'function') {
+        writeRes.catch(() => {});
+      }
+    } catch {
+      // Clipboard unavailable in insecure or test contexts
+    }
+    setChallengeCopied(true);
+    if (challengeCopyTimerRef.current !== null) {
+      clearTimeout(challengeCopyTimerRef.current);
+    }
+    challengeCopyTimerRef.current = setTimeout(() => {
+      challengeCopyTimerRef.current = null;
+      setChallengeCopied(false);
+    }, CHALLENGE_COPY_FEEDBACK_MS);
+  }, [auth?.user?.displayName, auth?.user?.name]);
+
   const handleSkipBallResult = useCallback(() => {
     if (
       !isFullscreenRef.current ||
@@ -3859,6 +4817,16 @@ export function GameWorldCricketLeaguePage({
       return false;
     }
     const curr = simRef.current;
+    if (curr.isUserBowling) {
+      if (curr.phase !== 'ball_result') return false;
+      const { state: next, events } = skipBowlingBallResult(curr);
+      if (!next || next === curr) return false;
+      simRef.current = next;
+      setSimState(next);
+      setShotCallout(null);
+      sceneRef.current?.syncState?.(next, events);
+      return true;
+    }
     if (!canSkipCricketPhase(curr)) return false;
 
     const { state: next, events } = skipBallResult(curr);
@@ -3871,7 +4839,7 @@ export function GameWorldCricketLeaguePage({
       playCricketEventAudio(events);
     }
     const isPractice = Boolean(next.guidedPractice?.active || next.guidedPractice?.completed);
-    if (!isPractice) {
+    if (!isPractice && next.status !== 'super_over_ready') {
       if (next.status === 'victory' || next.status === 'stage_won' || next.matchOutcome === 'won') {
         recordOutcomeIfNeeded(next, 'victory');
       } else if (next.status === 'innings_over' || next.matchOutcome === 'lost') {
@@ -3881,6 +4849,35 @@ export function GameWorldCricketLeaguePage({
     sceneRef.current?.syncState?.(next, events);
     return true;
   }, [recordOutcomeIfNeeded]);
+
+  const handleBowlingPrimaryAction = useCallback(() => {
+    if (
+      !isFullscreenRef.current ||
+      isPausedRef.current ||
+      setupOpenRef.current ||
+      scorecardOpenRef.current ||
+      tutorialOpenRef.current
+    ) {
+      return;
+    }
+    const curr = simRef.current;
+    if (!curr.isUserBowling || curr.status !== 'playing') return;
+    if (curr.phase === 'bowling_aim') {
+      playClickSound();
+      const next = startBowlingMeter(curr);
+      simRef.current = next;
+      setSimState(next);
+      sceneRef.current?.syncState?.(next);
+    } else if (curr.phase === 'bowling_meter') {
+      playClickSound();
+      const next = releaseBowlingDelivery(curr);
+      simRef.current = next;
+      setSimState(next);
+      sceneRef.current?.syncState?.(next);
+    } else if (curr.phase === 'ball_result') {
+      handleSkipBallResult();
+    }
+  }, [handleSkipBallResult]);
 
   // Main 60fps simulation loop
   useEffect(() => {
@@ -3904,7 +4901,9 @@ export function GameWorldCricketLeaguePage({
         !tutorialOpenRef.current
       ) {
         const prevPhase = curr.phase;
-        const { state: nextState, events } = stepCricketSimulation(curr, dt);
+        const { state: nextState, events } = curr.isUserBowling
+          ? stepBowlingSimulation(curr, dt)
+          : stepCricketSimulation(curr, dt);
         simRef.current = nextState;
 
         if (events.length > 0) {
@@ -3985,7 +4984,12 @@ export function GameWorldCricketLeaguePage({
         const isPracticeRun = Boolean(
           nextState.guidedPractice?.active || nextState.guidedPractice?.completed
         );
-        if (!isPracticeRun) {
+        const isFirstInningsBowlBreak = Boolean(
+          nextState.isUserBowling &&
+            nextState.inningsComplete &&
+            (nextState.targetRuns === null || nextState.targetRuns === undefined)
+        );
+        if (!isPracticeRun && !isFirstInningsBowlBreak && nextState.status !== 'super_over_ready') {
           if (
             nextState.status === 'victory' ||
             nextState.status === 'stage_won' ||
@@ -4040,14 +5044,20 @@ export function GameWorldCricketLeaguePage({
       if (e.defaultPrevented) return;
       if (
         e.key === 'Escape' &&
-        (scorecardOpenRef.current || setupOpenRef.current || tutorialOpenRef.current)
+        (scorecardOpenRef.current ||
+          setupOpenRef.current ||
+          tutorialOpenRef.current ||
+          simRef.current.phase === 'drs_prompt' ||
+          simRef.current.phase === 'drs_review')
       ) {
         e.preventDefault();
         e.stopImmediatePropagation?.();
-        setScorecardOpen(false);
-        setSetupOpen(false);
-        setTutorialOpen(false);
-        lastFrameTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        if (scorecardOpenRef.current || setupOpenRef.current || tutorialOpenRef.current) {
+          setScorecardOpen(false);
+          setSetupOpen(false);
+          setTutorialOpen(false);
+          lastFrameTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        }
         return;
       }
       if (
@@ -4062,6 +5072,18 @@ export function GameWorldCricketLeaguePage({
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
+
+      if (simRef.current.isUserBowling) {
+        if (e.key === ' ' || e.code === 'Space' || e.key === 'Enter') {
+          if (tag === 'BUTTON' || tag === 'A') return;
+          e.preventDefault();
+          handleBowlingPrimaryAction();
+        } else if (e.key === 'r' || e.key === 'R') {
+          e.preventDefault();
+          handleRestartMatch();
+        }
+        return;
+      }
 
       if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
         e.preventDefault();
@@ -4130,6 +5152,7 @@ export function GameWorldCricketLeaguePage({
   }, [
     applyShotSwing,
     clearSwipeState,
+    handleBowlingPrimaryAction,
     handleRestartMatch,
     handleSkipBallResult,
     handleStepCrease,
@@ -4150,6 +5173,24 @@ export function GameWorldCricketLeaguePage({
     if (simRef.current.status !== 'playing') return;
     const pt = getPointerCoords(e);
     if (!pt) return;
+
+    // Playable Bowling Mode: tap/drag on pitch directly sets bowling aim target
+    if (simRef.current.isUserBowling) {
+      if (simRef.current.phase === 'bowling_aim') {
+        const rect = e.currentTarget?.getBoundingClientRect?.();
+        const { aimX, aimZ } = mapStagePointToBowlingAim(pt.x, pt.y, rect);
+        const aimed = setBowlingAim(simRef.current, aimX, aimZ);
+        if (aimed !== simRef.current) {
+          simRef.current = aimed;
+          setSimState(aimed);
+          sceneRef.current?.syncState?.(aimed);
+        }
+        swipeStartRef.current = { x: pt.x, y: pt.y, bowlingAimDrag: true };
+      } else if (simRef.current.phase === 'ball_result') {
+        handleSkipBallResult();
+      }
+      return;
+    }
     if (e.pointerId !== undefined) {
       activePointerIdRef.current = e.pointerId;
       try {
@@ -4199,6 +5240,20 @@ export function GameWorldCricketLeaguePage({
     const pt = getPointerCoords(e);
     if (!pt) return;
     const curr = simRef.current;
+
+    if (curr.isUserBowling) {
+      if (start.bowlingAimDrag && curr.phase === 'bowling_aim') {
+        const rect = e.currentTarget?.getBoundingClientRect?.();
+        const { aimX, aimZ } = mapStagePointToBowlingAim(pt.x, pt.y, rect);
+        const aimed = setBowlingAim(curr, aimX, aimZ);
+        if (aimed !== curr) {
+          simRef.current = aimed;
+          setSimState(aimed);
+          sceneRef.current?.syncState?.(aimed);
+        }
+      }
+      return;
+    }
     const dx = pt.x - start.x;
     const dy = pt.y - start.y;
 
@@ -4316,7 +5371,7 @@ export function GameWorldCricketLeaguePage({
       return;
     }
     const curr = simRef.current;
-    if (start.swung || start.creaseDragActive || curr.status !== 'playing') return;
+    if (curr.isUserBowling || start.swung || start.creaseDragActive || curr.status !== 'playing') return;
 
     const pt = getPointerCoords(e);
     const dx = (pt ? pt.x : start.x) - start.x;
@@ -4379,18 +5434,38 @@ export function GameWorldCricketLeaguePage({
     return Array.from({ length: 6 }, (_, i) => tokens[i] ?? null);
   }, [simState.currentOver]);
 
+  const isUserBowling = Boolean(simState.isUserBowling);
+  const isSuperOverReady = simState.status === 'super_over_ready';
+  const isDrsPhase = simState.phase === 'drs_prompt' || simState.phase === 'drs_review';
+  const isInningsBreak = Boolean(
+    isUserBowling &&
+      simState.inningsComplete &&
+      (simState.targetRuns === null || simState.targetRuns === undefined)
+  );
   const isVictory =
-    simState.matchOutcome === 'won' ||
-    simState.status === 'victory' ||
-    simState.status === 'stage_won';
+    !isSuperOverReady &&
+    !isInningsBreak &&
+    (simState.matchOutcome === 'won' ||
+      simState.status === 'victory' ||
+      simState.status === 'stage_won');
   const isMatchEnded =
-    isVictory || simState.status === 'innings_over' || simState.matchOutcome === 'lost';
+    !isSuperOverReady &&
+    !isInningsBreak &&
+    (isVictory || simState.status === 'innings_over' || simState.matchOutcome === 'lost');
   const stageTouchLocked =
-    isFullscreen && !isMatchEnded && !setupOpen && !scorecardOpen && !tutorialOpen;
+    isFullscreen &&
+    !isMatchEnded &&
+    !isSuperOverReady &&
+    !isInningsBreak &&
+    !isDrsPhase &&
+    !setupOpen &&
+    !scorecardOpen &&
+    !tutorialOpen;
   const renderMatchSetupModal = (insideFullscreen) => (
     <CricketMatchSetupModal
       inFullscreen={insideFullscreen}
       draftMode={draftMode}
+      draftMatchRole={draftMatchRole}
       draftOvers={draftOvers}
       draftPitchId={draftPitchId}
       draftTeamId={draftTeamId}
@@ -4399,6 +5474,7 @@ export function GameWorldCricketLeaguePage({
       firstInningsSummary={simState.firstInningsSummary}
       opponentTeamCode={simState.opponentTeam?.code}
       onChangeMode={handleDraftChangeMode}
+      onChangeMatchRole={handleDraftChangeMatchRole}
       onChangeOvers={handleDraftChangeOvers}
       onChangePitch={handleDraftChangePitch}
       onChangeTeam={handleDraftChangeTeam}
@@ -4421,18 +5497,27 @@ export function GameWorldCricketLeaguePage({
   const fieldPresetDisplay = getFieldPresetDisplay(simState.fieldPreset);
 
   // Live Batters, Partnership & Active Bowler from engine state
+  const activeBatterHandedness =
+    simState.activeBatterHandedness || simState.activeBatter?.handedness || 'RHB';
+  const isLeftHandedStriker = activeBatterHandedness === 'LHB';
+  const liveScorecardRows = isUserBowling
+    ? simState.aiScorecard || simState.scorecard || []
+    : simState.scorecard || [];
   const strikerRow =
-    simState.scorecard?.[simState.strikerIndex] ||
+    liveScorecardRows[simState.strikerIndex] ||
     (simState.activeBatter
       ? { shortName: simState.activeBatter.shortName || simState.activeBatter.name, runs: 0, balls: 0 }
       : { shortName: 'Batter', runs: 0, balls: 0 });
   const nonStrikerRow =
-    simState.scorecard?.[simState.nonStrikerIndex] ||
+    liveScorecardRows[simState.nonStrikerIndex] ||
     (simState.nonStriker
       ? { shortName: simState.nonStriker.shortName || simState.nonStriker.name, runs: 0, balls: 0 }
       : null);
   const partnership = simState.partnership || { runs: 0, balls: 0 };
   const activeBowler = simState.activeBowler || null;
+  const battingTeamDisplay = isUserBowling ? simState.opponentTeam : simState.playerTeam;
+  const bowlingTeamDisplay = isUserBowling ? simState.playerTeam : simState.opponentTeam;
+  const liveCommentary = cleanCricketCopy(simState.commentary);
 
   const calloutClass =
     shotCallout?.tone === 'six'
@@ -4512,22 +5597,30 @@ export function GameWorldCricketLeaguePage({
     simState.ballsBowled === 0 &&
     Boolean(simState.firstInningsSummary?.summaryText);
 
-  const summaryHeading = isVictory
-    ? isFinalWorldCupStage
-      ? 'World Cup Champions'
-      : simState.mode === 'test_series'
-        ? `${simState.leagueStage?.name || 'Test Match'} Won`
-        : simState.leagueStage?.name
-          ? `${simState.leagueStage.name} Won`
-          : 'Target Chased'
-    : simState.mode === 'test_series'
-      ? `Chased Short · ${simState.leagueStage?.name || 'Test Series'}`
-      : simState.mode === 'world_cup'
-        ? `Chased Short · ${simState.leagueStage?.name || 'World Cup'}`
-        : 'Chased Short';
+  const summaryHeading = isUserBowling
+    ? isVictory
+      ? 'Target Defended'
+      : 'Defended Short'
+    : simState.isSuperOver
+      ? isVictory
+        ? 'Super Over Won'
+        : 'Super Over Lost'
+      : isVictory
+        ? isFinalWorldCupStage
+          ? 'World Cup Champions'
+          : simState.mode === 'test_series'
+            ? `${simState.leagueStage?.name || 'Test Match'} Won`
+            : simState.leagueStage?.name
+              ? `${simState.leagueStage.name} Won`
+              : 'Target Chased'
+        : simState.mode === 'test_series'
+          ? `Chased Short · ${simState.leagueStage?.name || 'Test Series'}`
+          : simState.mode === 'world_cup'
+            ? `Chased Short · ${simState.leagueStage?.name || 'World Cup'}`
+            : 'Chased Short';
 
   const summaryResultBanner =
-    simState.resultSummary ||
+    cleanCricketCopy(simState.resultSummary) ||
     (isVictory
       ? `Won by ${Math.max(1, (simState.maxWickets || 3) - (simState.wickets || 0))} wickets`
       : `Lost by ${Math.max(1, (simState.targetRuns || 1) - (simState.runs || 0) - 1)} runs`);
@@ -4588,6 +5681,20 @@ export function GameWorldCricketLeaguePage({
                 <span>Squad & Pitch</span>
               </button>
 
+              <button
+                type="button"
+                data-testid={isFullscreen && isMatchEnded ? 'cricket-landing-challenge-btn' : 'cricket-challenge-btn'}
+                onClick={handleCopyChallengeLink}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+              >
+                {challengeCopied ? (
+                  <Check className="h-3.5 w-3.5 shrink-0 text-[#15803D] dark:text-[#52B788]" aria-hidden="true" />
+                ) : (
+                  <Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                )}
+                <span>{challengeCopied ? 'Challenge link copied' : 'Challenge Friend'}</span>
+              </button>
+
               <div
                 data-testid="cricket-best-hud"
                 className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#15803D]/35 bg-[#15803D]/10 px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-[#15803D] dark:text-[#52B788]"
@@ -4601,6 +5708,32 @@ export function GameWorldCricketLeaguePage({
               </div>
             </div>
           </div>
+
+          {activeChallenge && (
+            <div
+              data-testid="cricket-challenge-banner"
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#15803D]/35 bg-[#15803D]/10 px-3 py-2 text-xs font-medium text-paper-ink dark:text-graphite-ink"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="shrink-0 rounded-md bg-[#15803D] dark:bg-[#52B788] px-2 py-0.5 font-mono text-[10px] font-semibold text-white dark:text-[#0F1411]">
+                  Challenge Mode
+                </span>
+                <span className="truncate">
+                  Beat {cleanCricketCopy(activeChallenge.challengerName || 'Friend')}&apos;s chase · Target {activeChallenge.targetRuns}
+                </span>
+              </div>
+              <button
+                type="button"
+                data-testid="cricket-challenge-dismiss-btn"
+                aria-label="Dismiss challenge banner"
+                onClick={() => setActiveChallenge(null)}
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-paper-muted dark:text-graphite-muted hover:text-paper-ink dark:hover:text-graphite-ink"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
 
           {/* 100% Edge-to-Edge Fullscreen Cricket Arena */}
           <GamePlayArena
@@ -4661,11 +5794,33 @@ export function GameWorldCricketLeaguePage({
               isFullscreen ? (
                 <>
                   {setupOpen && renderMatchSetupModal(true)}
-                  {scorecardOpen && !isMatchEnded && (
+                  {scorecardOpen && !isMatchEnded && !isInningsBreak && !isSuperOverReady && (
                     <CricketScorecardModal
                       inFullscreen={true}
                       simState={simState}
                       onClose={() => setScorecardOpen(false)}
+                    />
+                  )}
+                  {isDrsPhase && !setupOpen && !scorecardOpen && (
+                    <CricketDrsOverlay
+                      simState={simState}
+                      onRequestReview={handleRequestDrsReview}
+                      onDeclineReview={handleDeclineDrsReview}
+                      onContinue={handleContinueDrsReview}
+                    />
+                  )}
+                  {isSuperOverReady && !setupOpen && !scorecardOpen && (
+                    <CricketSuperOverOverlay
+                      simState={simState}
+                      onStartSuperOver={handleStartSuperOver}
+                      onEndGame={handleEndGame}
+                    />
+                  )}
+                  {isInningsBreak && !setupOpen && !scorecardOpen && (
+                    <CricketInningsBreakOverlay
+                      simState={simState}
+                      onStartChase={handleStartSecondInningsChase}
+                      onEndGame={handleEndGame}
                     />
                   )}
                 </>
@@ -4673,8 +5828,25 @@ export function GameWorldCricketLeaguePage({
             }
             controls={
               <div className="flex flex-col items-center w-full">
+                {/* Interactive Playable Bowling HUD */}
+                {isFullscreen &&
+                  isUserBowling &&
+                  !isMatchEnded &&
+                  !isInningsBreak &&
+                  !setupOpen &&
+                  !scorecardOpen &&
+                  !tutorialOpen && (
+                    <CricketBowlingControls
+                      simState={simState}
+                      onSelectDelivery={handleSelectDelivery}
+                      onSelectLengthPreset={handleSelectLengthPreset}
+                      onSelectBowler={handleSelectBowler}
+                      onPrimaryAction={handleBowlingPrimaryAction}
+                    />
+                  )}
+
                 {/* Desktop-Only Slim Translucent Quick-Shot & Crease Bar (tucked cleanly above bottom broadcast strip) */}
-                {!(isFullscreen && isMatchEnded) && (
+                {!isUserBowling && !(isFullscreen && (isMatchEnded || isSuperOverReady)) && (
                   <div
                     data-testid="cricket-desktop-controls-bar"
                     className={`pointer-events-auto hidden md:inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#0F172A]/75 backdrop-blur-md px-2.5 py-1 text-white shadow-md ${
@@ -4815,7 +5987,7 @@ export function GameWorldCricketLeaguePage({
                 )}
 
                 {/* Authentic Star-Sports-Style Single Edge-to-Edge Bottom Broadcast Strip */}
-                {isFullscreen && !isMatchEnded && (
+                {isFullscreen && !isMatchEnded && !isInningsBreak && !isSuperOverReady && (
                   <div
                     data-testid="cricket-broadcast-strip"
                     role="region"
@@ -4837,11 +6009,11 @@ export function GameWorldCricketLeaguePage({
                           <span
                             data-testid="cricket-team-accent"
                             className="h-4 md:h-5 w-1.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: simState.playerTeam.primaryHex }}
+                            style={{ backgroundColor: battingTeamDisplay.primaryHex }}
                             aria-hidden="true"
                           />
                           <span className="font-mono text-xs sm:text-sm font-semibold text-white">
-                            {simState.playerTeam.code}
+                            {battingTeamDisplay.code}
                           </span>
                           <span
                             data-testid="cricket-live-score"
@@ -4855,7 +6027,15 @@ export function GameWorldCricketLeaguePage({
                           >
                             {simState.oversText} / {oversLimit} ov
                           </span>
-                          {simState.leagueStage && (
+                          {simState.isSuperOver && (
+                            <span
+                              data-testid="cricket-super-over-badge"
+                              className="inline-flex items-center rounded-md border border-amber-400/60 bg-amber-500/20 px-1.5 py-0.5 font-mono text-[9px] font-semibold leading-none text-amber-200 whitespace-nowrap"
+                            >
+                              Super Over
+                            </span>
+                          )}
+                          {simState.leagueStage && !simState.isSuperOver && (
                             <span
                               data-testid="cricket-stage-chip"
                               className="hidden lg:inline-flex items-center rounded-md border border-white/15 bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-slate-200 whitespace-nowrap"
@@ -4867,20 +6047,27 @@ export function GameWorldCricketLeaguePage({
 
                         {/* Center: Highlighted Broadcast Target Pill + Desktop Partnership */}
                         <div className="flex min-w-0 shrink items-center gap-1.5 md:gap-2 md:order-3">
-                          {simState.targetRuns !== null && simState.targetRuns !== undefined && (
+                          {simState.targetRuns !== null && simState.targetRuns !== undefined ? (
                             <span
                               data-testid="cricket-target-badge"
                               className={`inline-flex max-w-full items-center gap-1 truncate rounded-md px-1.5 sm:px-2 py-0.5 font-mono text-[10px] sm:text-[11px] font-semibold leading-tight tabular-nums text-white whitespace-nowrap ${
                                 simState.drama?.closeChase ? 'bg-[#0284C7]' : 'bg-[#15803D]'
                               }`}
                             >
-                              <span>Target {simState.targetRuns}</span>
+                              <span>{isUserBowling ? `Defend ${simState.targetRuns}` : `Target ${simState.targetRuns}`}</span>
                               <span aria-hidden="true">·</span>
                               <span>
                                 Need {simState.runsNeeded} off {simState.ballsRemaining}
                               </span>
                             </span>
-                          )}
+                          ) : isUserBowling ? (
+                            <span
+                              data-testid="cricket-target-badge"
+                              className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-[#15803D] px-1.5 sm:px-2 py-0.5 font-mono text-[10px] sm:text-[11px] font-semibold leading-tight tabular-nums text-white whitespace-nowrap"
+                            >
+                              <span>1st Inns · Bowling</span>
+                            </span>
+                          ) : null}
                           <span
                             data-testid="cricket-partnership-hud"
                             className="hidden lg:inline font-mono text-[11px] tabular-nums text-slate-300 whitespace-nowrap"
@@ -4896,7 +6083,7 @@ export function GameWorldCricketLeaguePage({
                         <div className="flex min-w-0 shrink items-center md:order-2">
                           <div
                             data-testid="cricket-live-batters"
-                            className="hidden sm:flex items-center gap-2.5 min-w-0 font-mono text-[11px] tabular-nums"
+                            className="hidden sm:flex items-center gap-2 min-w-0 font-mono text-[11px] tabular-nums"
                           >
                             <span
                               data-testid="cricket-striker-hud"
@@ -4904,6 +6091,14 @@ export function GameWorldCricketLeaguePage({
                             >
                               *{strikerRow.shortName} {strikerRow.runs} ({strikerRow.balls})
                             </span>
+                            {isLeftHandedStriker && (
+                              <span
+                                data-testid="cricket-batter-hand-badge"
+                                className="rounded border border-amber-400/50 bg-amber-500/20 px-1 py-0.5 font-mono text-[9px] font-semibold leading-none text-amber-200 whitespace-nowrap"
+                              >
+                                LHB
+                              </span>
+                            )}
                             {nonStrikerRow && (
                               <span
                                 data-testid="cricket-nonstriker-hud"
@@ -4921,6 +6116,14 @@ export function GameWorldCricketLeaguePage({
                             >
                               *{strikerRow.shortName} {strikerRow.runs}({strikerRow.balls})
                             </span>
+                            {isLeftHandedStriker && (
+                              <span
+                                data-testid="cricket-batter-hand-badge-mobile"
+                                className="shrink-0 rounded border border-amber-400/50 bg-amber-500/20 px-1 font-mono text-[8px] font-semibold leading-tight text-amber-200"
+                              >
+                                LHB
+                              </span>
+                            )}
                             <span
                               data-testid="cricket-partnership-mobile"
                               className="text-[9px] text-slate-300 shrink-0 whitespace-nowrap"
@@ -4938,7 +6141,7 @@ export function GameWorldCricketLeaguePage({
                           <span
                             data-testid="cricket-opponent-dot"
                             className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-white/50"
-                            style={{ backgroundColor: simState.opponentTeam.primaryHex }}
+                            style={{ backgroundColor: bowlingTeamDisplay.primaryHex }}
                             aria-hidden="true"
                           />
                           {activeBowler ? (
@@ -5008,45 +6211,49 @@ export function GameWorldCricketLeaguePage({
                           >
                             {fieldPresetDisplay.shortLabel}
                           </span>
-                          <button
-                            type="button"
-                            data-testid="cricket-mobile-guard-pill"
-                            data-crease-x={creaseOffsetX.toFixed(2)}
-                            aria-label={`Batsman guard ${creaseGuardLabel}, tap to reset to middle stump`}
-                            onClick={handleResetCrease}
-                            className={`inline-flex md:hidden h-6 items-center rounded-full border px-1 sm:px-1.5 font-mono text-[9px] sm:text-[10px] font-medium leading-none tabular-nums transition-colors whitespace-nowrap ${
-                              creaseGuardLabel !== 'Mid'
-                                ? 'border-[#52B788]/70 bg-[#15803D]/40 text-emerald-200'
-                                : 'border-white/20 bg-white/10 text-slate-200'
-                            }`}
-                          >
-                            {creaseGuardLabel}
-                          </button>
-                          <button
-                            type="button"
-                            data-testid="cricket-mobile-loft-toggle"
-                            aria-pressed={simState.shotLoft}
-                            aria-label={
-                              simState.shotLoft
-                                ? 'Loft shot selected, toggle to ground shot'
-                                : 'Ground shot selected, toggle to loft shot'
-                            }
-                            onClick={() => handleToggleLoft()}
-                            className={`inline-flex md:hidden h-6 items-center gap-0.5 rounded-full border px-1 sm:px-1.5 text-[9px] sm:text-[10px] font-medium transition-colors whitespace-nowrap ${
-                              simState.shotLoft
-                                ? 'border-amber-400 bg-amber-500 text-slate-950'
-                                : isPracticeNeedsLoft
-                                  ? 'border-amber-400/90 bg-amber-500/25 text-amber-200 ring-2 ring-amber-400/75 animate-pulse'
+                          {!isUserBowling && (
+                            <button
+                              type="button"
+                              data-testid="cricket-mobile-guard-pill"
+                              data-crease-x={creaseOffsetX.toFixed(2)}
+                              aria-label={`Batsman guard ${creaseGuardLabel}, tap to reset to middle stump`}
+                              onClick={handleResetCrease}
+                              className={`inline-flex md:hidden h-6 items-center rounded-full border px-1 sm:px-1.5 font-mono text-[9px] sm:text-[10px] font-medium leading-none tabular-nums transition-colors whitespace-nowrap ${
+                                creaseGuardLabel !== 'Mid'
+                                  ? 'border-[#52B788]/70 bg-[#15803D]/40 text-emerald-200'
                                   : 'border-white/20 bg-white/10 text-slate-200'
-                            }`}
-                          >
-                            {simState.shotLoft ? (
-                              <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            ) : (
-                              <Target className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            )}
-                            <span>{simState.shotLoft ? 'Loft' : 'Ground'}</span>
-                          </button>
+                              }`}
+                            >
+                              {creaseGuardLabel}
+                            </button>
+                          )}
+                          {!isUserBowling && (
+                            <button
+                              type="button"
+                              data-testid="cricket-mobile-loft-toggle"
+                              aria-pressed={simState.shotLoft}
+                              aria-label={
+                                simState.shotLoft
+                                  ? 'Loft shot selected, toggle to ground shot'
+                                  : 'Ground shot selected, toggle to loft shot'
+                              }
+                              onClick={() => handleToggleLoft()}
+                              className={`inline-flex md:hidden h-6 items-center gap-0.5 rounded-full border px-1 sm:px-1.5 text-[9px] sm:text-[10px] font-medium transition-colors whitespace-nowrap ${
+                                simState.shotLoft
+                                  ? 'border-amber-400 bg-amber-500 text-slate-950'
+                                  : isPracticeNeedsLoft
+                                    ? 'border-amber-400/90 bg-amber-500/25 text-amber-200 ring-2 ring-amber-400/75 animate-pulse'
+                                    : 'border-white/20 bg-white/10 text-slate-200'
+                              }`}
+                            >
+                              {simState.shotLoft ? (
+                                <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              ) : (
+                                <Target className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              )}
+                              <span>{simState.shotLoft ? 'Loft' : 'Ground'}</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             data-testid="cricket-camera-toggle"
@@ -5129,9 +6336,11 @@ export function GameWorldCricketLeaguePage({
                     : 'off'
               }
               data-loft={simState.shotLoft ? 'true' : 'false'}
-              data-aim={simState.aimDirectionDeg}
+              data-aim={simState.aimDirectionDeg ?? 0}
               data-crease-x={creaseOffsetX.toFixed(2)}
               data-camera={cameraMode}
+              data-handedness={activeBatterHandedness}
+              data-bowling={isUserBowling ? 'true' : 'false'}
               data-renderer={webglSupported ? 'webgl' : 'canvas2d'}
               onPointerDown={handleStagePointerDown}
               onPointerMove={handleStagePointerMove}
@@ -5249,13 +6458,17 @@ export function GameWorldCricketLeaguePage({
               {/* Upper Sky Broadcast Stack (cleanly below floating top controls; zero overlap) */}
               {isFullscreen &&
                 !isMatchEnded &&
+                !isInningsBreak &&
+                !isSuperOverReady &&
                 !setupOpen &&
                 !scorecardOpen &&
                 !tutorialOpen &&
                 !isGuidedPracticeActive &&
                 !isGuidedPracticeCompleted &&
                 (showFirstInningsBrief ||
+                  Boolean(liveCommentary) ||
                   dramaBanner ||
+                  Boolean(visibleTimingFeedback && !isUserBowling) ||
                   (!centerOutcomeCard && (shotCallout || canSkipBallResult))) && (
                   <div
                     data-testid="cricket-shot-callout-wrap"
@@ -5285,6 +6498,20 @@ export function GameWorldCricketLeaguePage({
                         </button>
                       </div>
                     )}
+                    {liveCommentary && (
+                      <div
+                        data-testid="cricket-commentary-ticker"
+                        role="status"
+                        aria-live="polite"
+                        className="pointer-events-none inline-flex max-w-[94%] sm:max-w-[540px] items-center gap-1.5 rounded-full border border-white/15 bg-[#0F172A]/80 px-3 py-1 text-[11px] font-medium text-slate-100 shadow-sm backdrop-blur-md"
+                      >
+                        <span
+                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#52B788]"
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{liveCommentary}</span>
+                      </div>
+                    )}
                     {dramaBanner && (
                       <div
                         key={`drama-${dramaBanner.label}`}
@@ -5307,6 +6534,9 @@ export function GameWorldCricketLeaguePage({
                       >
                         {shotCallout.headline}
                       </div>
+                    )}
+                    {visibleTimingFeedback && !isUserBowling && (
+                      <CricketTimingBar feedback={visibleTimingFeedback} />
                     )}
                     {!centerOutcomeCard && canSkipBallResult && (
                       <span
@@ -5480,7 +6710,7 @@ export function GameWorldCricketLeaguePage({
                           Strike Rate
                         </div>
                         <div className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink">
-                          {simState.strikeRate.toFixed(1)}
+                          {(Number(simState.strikeRate) || 0).toFixed(1)}
                         </div>
                       </div>
 
@@ -5489,7 +6719,7 @@ export function GameWorldCricketLeaguePage({
                           4s / 6s
                         </div>
                         <div className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink">
-                          {simState.fours} / {simState.sixes}
+                          {simState.fours || 0} / {simState.sixes || 0}
                         </div>
                       </div>
 
@@ -5598,6 +6828,20 @@ export function GameWorldCricketLeaguePage({
                         playerName={auth?.user?.name || auth?.user?.displayName || ''}
                         testId="cricket-share-btn"
                       />
+
+                      <button
+                        type="button"
+                        data-testid="cricket-challenge-btn"
+                        onClick={handleCopyChallengeLink}
+                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#15803D]/40 bg-[#15803D]/15 px-3.5 py-2 text-xs font-semibold text-[#15803D] dark:border-[#52B788]/40 dark:bg-[#52B788]/15 dark:text-[#52B788] hover:opacity-90"
+                      >
+                        {challengeCopied ? (
+                          <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        )}
+                        <span>{challengeCopied ? 'Challenge link copied' : 'Challenge Friend'}</span>
+                      </button>
 
                       <button
                         type="button"

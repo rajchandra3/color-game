@@ -75,6 +75,21 @@ export function getBounceMarkerHex(length = 'good') {
   }
 }
 
+export function resolveBatterHandednessSign(state) {
+  const raw =
+    typeof state === 'string'
+      ? state
+      : state?.activeBatterHandedness ?? state?.activeBatter?.handedness ?? state?.handedness;
+  return String(raw || '').trim().toUpperCase() === 'LHB' ? -1 : 1;
+}
+
+export function getBowlingReticleHex(aimZ = 5.2) {
+  const z = Number.isFinite(Number(aimZ)) ? Number(aimZ) : 5.2;
+  if (z >= 6.2) return 0x10b981; // Green = yorker / full
+  if (z >= 3.4) return 0x38bdf8; // Sky = good length
+  return 0xf97316; // Orange = short / bouncer
+}
+
 export function normalizeTeamColors(team, fallbackPrimary = 0x1d4ed8, fallbackAccent = 0xf59e0b) {
   const parseColor = (val, fallback) => {
     if (typeof val === 'number' && Number.isFinite(val)) return val;
@@ -1291,6 +1306,31 @@ export function computeFielderPose(
     };
   }
 
+  if (action === 'dive_catch') {
+    // Full-stretch horizontal Superman diving catch -> athletic grass slide (Ishan Kishan screamer!)
+    const launchT = smoothstep01(0, 0.36, p);
+    const slideT = smoothstep01(0.36, 1.0, p);
+    return {
+      pelvisY: THREE.MathUtils.lerp(0.42, 0.24, slideT),
+      pelvisRot: [THREE.MathUtils.lerp(1.12, 1.28, launchT) + slideT * 0.04, 0, bank * 0.6],
+      spineRot: [THREE.MathUtils.lerp(0.18, 0.08, slideT), 0, 0],
+      chestRot: [-0.12, 0, 0],
+      headRot: [-0.86, 0, 0],
+      // Legs trailing cleanly behind in full horizontal stretch
+      leftHip: [THREE.MathUtils.lerp(0.24, 0.14, slideT), 0, 0.08],
+      leftKnee: [THREE.MathUtils.lerp(0.26, 0.42, slideT), 0, 0],
+      leftFoot: [0.32, 0, 0],
+      rightHip: [THREE.MathUtils.lerp(0.32, 0.18, slideT), 0, -0.08],
+      rightKnee: [THREE.MathUtils.lerp(0.22, 0.36, slideT), 0, 0],
+      rightFoot: [0.34, 0, 0],
+      // BOTH arms fully outstretched forward (-2.65 rad) then cushioning catch on turf slide
+      leftShoulder: [THREE.MathUtils.lerp(-2.65, -2.25, slideT), 0, THREE.MathUtils.lerp(0.14, -0.06, slideT)],
+      leftElbow: [THREE.MathUtils.lerp(-0.14, -0.62, slideT), 0, 0],
+      rightShoulder: [THREE.MathUtils.lerp(-2.65, -2.25, slideT), 0, THREE.MathUtils.lerp(-0.14, 0.06, slideT)],
+      rightElbow: [THREE.MathUtils.lerp(-0.14, -0.62, slideT), 0, 0],
+    };
+  }
+
   if (action === 'catch') {
     const reachT = smoothstep01(0, 0.45, p);
     const cushionT = smoothstep01(0.45, 1.0, p);
@@ -2181,17 +2221,22 @@ export class WorldCricketLeague3DScene {
     this.isTestWhitesMode = this._matchMode === 'test_series';
     this._activeBatter = null;
     this._activeBatterSig = '';
+    this._batterHandednessSign = 1;
     this.activeBatterJerseyNumber = '10';
     this._batterJerseyCache = new Map();
     const initPitchVisuals = getPitchSurfaceVisuals(this._pitchId, this.isDark);
     this._pitchTargetColor = new THREE.Color(initPitchVisuals.colorHex);
     this._pitchTargetRoughness = initPitchVisuals.roughness;
     this._bowlerInitialized = false;
+    this._wasUserBowling = false;
+    this._preBowlingCameraMode = null;
 
     this.simState = null;
     this.particles = [];
     this.hawkEyeMesh = null;
     this.hawkEyePointCount = 0;
+    this.drsTubeMesh = null;
+    this._lastDrsReviewSig = '';
     this.envRenderTarget = null;
     this._lastBounceBallKey = '';
     this._lastImpactKey = '';
@@ -3505,6 +3550,7 @@ export class WorldCricketLeague3DScene {
       const wristAnchor = new THREE.Object3D();
       wristAnchor.position.set(-0.056, 0, cuffZ);
       gloveGroup.add(wristAnchor);
+      gloveGroup.userData.cuff = cuff;
       gloveGroup.userData.wristAnchor = wristAnchor;
       return gloveGroup;
     };
@@ -4546,6 +4592,7 @@ export class WorldCricketLeague3DScene {
         prevZ: spot.z,
         stridePhase: 0,
         lastAction: 'ready',
+        diveSlideDustEmitted: false,
         initialized: false,
       });
     }
@@ -4689,12 +4736,279 @@ export class WorldCricketLeague3DScene {
     }
     this._fireworkPoolCursor = 0;
     this.scene.add(this.fireworksGroup);
+
+    // Pooled Sweet-Spot Impact Shockwave Ring (zero per-frame allocations, warm golden-white glow fading over 0.26s)
+    const impactShockGeo = new THREE.RingGeometry(0.14, 0.24, 32);
+    this.impactShockwaveMat = new THREE.MeshBasicMaterial({
+      color: 0xfff3c4,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.impactShockwaveRing = new THREE.Mesh(impactShockGeo, this.impactShockwaveMat);
+    this.impactShockwaveRing.visible = false;
+    this.scene.add(this.impactShockwaveRing);
+    this.impactShockwave = {
+      active: false,
+      age: 0,
+      duration: 0.26,
+    };
+
+    // Pooled translucent soft particle spheres (24 pooled particles) for pitch bounce clay dust & diving grass/turf spray
+    this.dustPuffGeo = new THREE.SphereGeometry(0.062, 8, 8);
+    this.dustPuffGroup = new THREE.Group();
+    this.dustPuffPool = [];
+    for (let i = 0; i < 24; i += 1) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xd8c39e,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.dustPuffGeo, mat);
+      mesh.visible = false;
+      this.dustPuffGroup.add(mesh);
+      this.dustPuffPool.push({
+        mesh,
+        mat,
+        active: false,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        gravity: 2.2,
+        age: 0,
+        maxAge: 0.52,
+        startScale: 0.65,
+        growRate: 2.3,
+        baseOpacity: 0.64,
+      });
+    }
+    this._dustPuffCursor = 0;
+    this.scene.add(this.dustPuffGroup);
+
+    // 3D Hawk-Eye DRS Ball-Tracking Projection Group (glowing tube + Pitching cyan / Impact amber / Wickets red|emerald markers!)
+    this.drsTrackingGroup = new THREE.Group();
+    this.drsTrackingGroup.visible = false;
+    const drsMarkerGeo = new THREE.SphereGeometry(0.1, 16, 12);
+    this.drsPitchingMat = new THREE.MeshBasicMaterial({
+      color: 0x22d3ee,
+      transparent: true,
+      opacity: 0.94,
+      depthWrite: false,
+    });
+    this.drsPitchingMarker = new THREE.Mesh(drsMarkerGeo, this.drsPitchingMat);
+    this.drsTrackingGroup.add(this.drsPitchingMarker);
+
+    const drsPitchRingGeo = new THREE.RingGeometry(0.14, 0.22, 24);
+    this.drsPitchingRing = new THREE.Mesh(
+      drsPitchRingGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0x22d3ee,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    this.drsPitchingRing.rotation.x = -Math.PI / 2;
+    this.drsTrackingGroup.add(this.drsPitchingRing);
+
+    this.drsImpactMat = new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0.94,
+      depthWrite: false,
+    });
+    this.drsImpactMarker = new THREE.Mesh(drsMarkerGeo, this.drsImpactMat);
+    this.drsImpactMarker.scale.setScalar(1.08);
+    this.drsTrackingGroup.add(this.drsImpactMarker);
+
+    this.drsWicketsMat = new THREE.MeshBasicMaterial({
+      color: 0xef4444,
+      transparent: true,
+      opacity: 0.96,
+      depthWrite: false,
+    });
+    this.drsWicketsMarker = new THREE.Mesh(drsMarkerGeo, this.drsWicketsMat);
+    this.drsWicketsMarker.scale.setScalar(1.16);
+    this.drsTrackingGroup.add(this.drsWicketsMarker);
+    this.scene.add(this.drsTrackingGroup);
+
+    // Interactive Playable Bowling Mode Pitch Target Reticle (color-coded green=yorker/full, sky=good, orange=short/bouncer)
+    this.bowlingAimReticleGroup = new THREE.Group();
+    this.bowlingAimReticleGroup.position.set(0, 0.03, 5.2);
+    this.bowlingAimReticleGroup.visible = false;
+    this.bowlingAimOuterMat = new THREE.MeshBasicMaterial({
+      color: getBowlingReticleHex(5.2),
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const bowlOuterRing = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.31, 32), this.bowlingAimOuterMat);
+    bowlOuterRing.rotation.x = -Math.PI / 2;
+    this.bowlingAimReticleGroup.add(bowlOuterRing);
+
+    this.bowlingAimInnerMat = new THREE.MeshBasicMaterial({
+      color: getBowlingReticleHex(5.2),
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+    });
+    const bowlInnerDisc = new THREE.Mesh(new THREE.CircleGeometry(0.11, 24), this.bowlingAimInnerMat);
+    bowlInnerDisc.rotation.x = -Math.PI / 2;
+    this.bowlingAimReticleGroup.add(bowlInnerDisc);
+
+    const tickGeo = new THREE.PlaneGeometry(0.035, 0.14);
+    for (let t = 0; t < 4; t += 1) {
+      const tick = new THREE.Mesh(tickGeo, this.bowlingAimOuterMat);
+      tick.rotation.x = -Math.PI / 2;
+      const angle = (t * Math.PI) / 2;
+      tick.rotation.z = angle;
+      tick.position.set(Math.sin(angle) * 0.36, 0.002, Math.cos(angle) * 0.36);
+      this.bowlingAimReticleGroup.add(tick);
+    }
+    this.scene.add(this.bowlingAimReticleGroup);
   }
 
-  _spawnTurfDust(x, z) {
+  _triggerImpactShockwave(x, y, z) {
+    if (!this.impactShockwaveRing || !this.impactShockwaveMat) return;
+    this.impactShockwave.active = true;
+    this.impactShockwave.age = 0;
+    this.impactShockwaveRing.position.set(x, y, z);
+    this.impactShockwaveRing.scale.setScalar(0.35);
+    if (this.camera) {
+      this.impactShockwaveRing.lookAt(this.camera.position);
+    }
+    this.impactShockwaveMat.opacity = 0.92;
+    this.impactShockwaveRing.visible = true;
+  }
+
+  _emitDustPuff(x, z, style = 'clay', count = 8) {
+    if (!Array.isArray(this.dustPuffPool) || this.dustPuffPool.length === 0) return;
+    const isGrass = style === 'grass';
+    const grassPalette = [0x2f8540, 0x4ade80, 0x65a30d, 0x7c6646];
+    const clayPalette = this.isDark ? [0xa39782, 0x8f826c] : [0xd8c39e, 0xc7ad82];
+    const poolLen = this.dustPuffPool.length;
+    for (let i = 0; i < count; i += 1) {
+      const slot = this.dustPuffPool[this._dustPuffCursor % poolLen];
+      this._dustPuffCursor = (this._dustPuffCursor + 1) % poolLen;
+      const angle = (Math.PI * 2 * i) / count + (i % 3) * 0.22;
+      const speed = (isGrass ? 1.45 : 0.72) + (i % 4) * (isGrass ? 0.45 : 0.26);
+      slot.active = true;
+      slot.age = 0;
+      slot.maxAge = isGrass ? 0.62 : 0.48;
+      slot.gravity = isGrass ? 3.8 : 2.1;
+      slot.startScale = isGrass ? 0.58 : 0.68;
+      slot.growRate = isGrass ? 1.75 : 2.4;
+      slot.baseOpacity = isGrass ? 0.72 : 0.56;
+      slot.vx = Math.cos(angle) * speed;
+      slot.vy = (isGrass ? 1.05 : 0.62) + (i % 3) * 0.28;
+      slot.vz = Math.sin(angle) * speed;
+      slot.mat.color.setHex(
+        isGrass ? grassPalette[i % grassPalette.length] : clayPalette[i % clayPalette.length]
+      );
+      slot.mat.opacity = slot.baseOpacity;
+      slot.mesh.position.set(x, 0.05, z);
+      slot.mesh.scale.setScalar(slot.startScale);
+      slot.mesh.visible = true;
+    }
+  }
+
+  _clearDrsTracking() {
+    if (this.drsTubeMesh) {
+      this.drsTrackingGroup?.remove(this.drsTubeMesh);
+      this.drsTubeMesh.geometry.dispose();
+      this.drsTubeMesh.material.dispose();
+      this.drsTubeMesh = null;
+    }
+    if (this.drsTrackingGroup) {
+      this.drsTrackingGroup.visible = false;
+    }
+    this._lastDrsReviewSig = '';
+  }
+
+  _updateDrsTracking(simState) {
+    const phase = simState?.phase || 'ready';
+    const review = simState?.drs?.activeReview || null;
+    const rawPts = Array.isArray(review?.trajectoryPoints) ? review.trajectoryPoints : null;
+    if (phase !== 'drs_review' || !rawPts || rawPts.length < 2) {
+      if (this.drsTrackingGroup?.visible || this.drsTubeMesh) {
+        this._clearDrsTracking();
+      }
+      return;
+    }
+
+    const wicketsVerdict = String(review.wickets || 'HITTING').toUpperCase();
+    const sig = `${wicketsVerdict}|${rawPts.length}|${rawPts.map((pt) => `${Number(pt?.x || 0).toFixed(2)},${Number(pt?.y || 0).toFixed(2)},${Number(pt?.z || 0).toFixed(2)}`).join(';')}`;
+    if (sig === this._lastDrsReviewSig && this.drsTrackingGroup?.visible) {
+      return;
+    }
+    this._clearDrsTracking();
+
+    const vecs = [];
+    for (const pt of rawPts) {
+      const v = new THREE.Vector3(
+        Number(pt?.x) || 0,
+        Math.max(0.04, Number(pt?.y) || 0.04),
+        Number(pt?.z) || 0
+      );
+      if (vecs.length === 0 || vecs[vecs.length - 1].distanceToSquared(v) > 0.0004) {
+        vecs.push(v);
+      }
+    }
+    if (vecs.length < 2) return;
+
+    const wicketsHex =
+      wicketsVerdict === 'MISSING'
+        ? 0x10b981
+        : wicketsVerdict === 'UMPIRES CALL'
+          ? 0xf59e0b
+          : 0xef4444;
+
+    const curve = new THREE.CatmullRomCurve3(vecs);
+    const tubeGeo = new THREE.TubeGeometry(curve, 36, 0.052, 10, false);
+    const tubeMat = new THREE.MeshBasicMaterial({
+      color: wicketsHex,
+      transparent: true,
+      opacity: 0.86,
+      depthWrite: false,
+    });
+    this.drsTubeMesh = new THREE.Mesh(tubeGeo, tubeMat);
+    this.drsTrackingGroup.add(this.drsTubeMesh);
+
+    // Identify Pitching (lowest bounce point), Impact (pad contact), and Wickets (stump arrival)
+    let pitchVec = vecs[Math.min(1, vecs.length - 1)];
+    for (let i = 1; i < vecs.length - 1; i += 1) {
+      if (vecs[i].y < pitchVec.y) pitchVec = vecs[i];
+    }
+    const wicketSrc = review.stumpImpactPos;
+    const wicketVec = wicketSrc
+      ? new THREE.Vector3(
+          Number(wicketSrc.x) || 0,
+          Math.max(0.04, Number(wicketSrc.y) || 0.45),
+          Number(wicketSrc.z) || PITCH_STUMP_Z
+        )
+      : vecs[vecs.length - 1];
+    const impactVec = vecs.length >= 4 ? vecs[vecs.length - 2] : vecs[Math.floor(vecs.length / 2)];
+
+    this.drsPitchingMarker.position.copy(pitchVec);
+    this.drsPitchingRing.position.set(pitchVec.x, 0.032, pitchVec.z);
+    this.drsImpactMarker.position.copy(impactVec);
+    this.drsWicketsMarker.position.copy(wicketVec);
+    this.drsWicketsMat.color.setHex(wicketsHex);
+
+    this.drsTrackingGroup.visible = true;
+    this._lastDrsReviewSig = sig;
+  }
+
+  _spawnTurfDust(x, z, style = 'clay') {
+    this._emitDustPuff(x, z, style, style === 'grass' ? 10 : 8);
     for (let i = 0; i < 12; i += 1) {
       const mat = new THREE.MeshBasicMaterial({
-        color: this.isDark ? 0xa39782 : 0xd5c19c,
+        color: style === 'grass' ? 0x4ade80 : this.isDark ? 0xa39782 : 0xd5c19c,
         transparent: true,
         opacity: 0.72,
         depthWrite: false,
@@ -4718,12 +5032,12 @@ export class WorldCricketLeague3DScene {
     }
   }
 
-  _spawnWillowSparks(x, y, z, isSweet = true) {
-    const count = isSweet ? 14 : 7;
-    const baseColor = isSweet ? 0xf6d365 : 0xf4f0e4;
+  _spawnWillowSparks(x, y, z, isSweet = true, isPerfect = false) {
+    const count = isPerfect ? 20 : isSweet ? 14 : 7;
+    const baseColor = isPerfect ? 0xfff7cc : isSweet ? 0xf6d365 : 0xf4f0e4;
     for (let i = 0; i < count; i += 1) {
       const mat = new THREE.MeshBasicMaterial({
-        color: baseColor,
+        color: isPerfect && i % 3 === 0 ? 0xfbbf24 : baseColor,
         transparent: true,
         opacity: 0.95,
         depthWrite: false,
@@ -4731,7 +5045,7 @@ export class WorldCricketLeague3DScene {
       const mesh = new THREE.Mesh(this.sparkGeo, mat);
       mesh.position.set(x, y, z);
       const angle = (Math.PI * 2 * i) / count;
-      const speed = (isSweet ? 2.4 : 1.3) + (i % 3) * 0.8;
+      const speed = (isPerfect ? 3.1 : isSweet ? 2.4 : 1.3) + (i % 3) * 0.8;
       this.scene.add(mesh);
       this.particles.push({
         mesh,
@@ -4741,7 +5055,7 @@ export class WorldCricketLeague3DScene {
         vz: -Math.abs(Math.sin(angle)) * speed - 0.8,
         gravity: 7.5,
         age: 0,
-        maxAge: isSweet ? 0.42 : 0.28,
+        maxAge: isPerfect ? 0.46 : isSweet ? 0.42 : 0.28,
         growRate: -0.6,
       });
     }
@@ -5309,13 +5623,41 @@ export class WorldCricketLeague3DScene {
     }
   }
 
+  _applyBatterHandedness(nextSign) {
+    const sign = nextSign === -1 ? -1 : 1;
+    const changed = sign !== this._batterHandednessSign;
+    this._batterHandednessSign = sign;
+    if (this.batterGroup) {
+      this.batterGroup.scale.x = sign;
+      if (changed) {
+        this.batterGroup.position.x = BASE_BATTER_X * sign;
+      }
+    }
+    if (this.batRoot && changed) {
+      this.batRoot.position.x = (BASE_BATTER_X + 0.14) * sign;
+    }
+    for (const [glove, isTop] of [
+      [this.batTopGlove, true],
+      [this.batBottomGlove, false],
+    ]) {
+      if (glove?.userData?.cuff) {
+        glove.userData.cuff.position.x = -0.046 * sign;
+        glove.userData.cuff.rotation.y = (isTop ? -0.25 : 0.25) * sign;
+      }
+      if (glove?.userData?.wristAnchor) {
+        glove.userData.wristAnchor.position.x = -0.056 * sign;
+      }
+    }
+  }
+
   setActiveBatter(activeBatter = null) {
     this._activeBatter = activeBatter || null;
     const ab = this._activeBatter;
     const app = ab?.appearance || null;
     this._activeBatterSig = ab
-      ? `${ab.id || ab.shortName || ab.name || ''}|${ab.jerseyNumber ?? ''}|${app?.skinHex || ab.skinHex || ''}|${app?.hairHex || ab.hairHex || ''}|${app?.beardStyle || ab.beardStyle || ''}|${this._playerTeamKey}|${this.isTestWhitesMode ? 'test' : 'lo'}`
+      ? `${ab.id || ab.shortName || ab.name || ''}|${ab.jerseyNumber ?? ''}|${app?.skinHex || ab.skinHex || ''}|${app?.hairHex || ab.hairHex || ''}|${app?.beardStyle || ab.beardStyle || ''}|${ab.handedness || ''}|${this._playerTeamKey}|${this.isTestWhitesMode ? 'test' : 'lo'}`
       : '';
+    this._applyBatterHandedness(resolveBatterHandednessSign(ab));
     this._applyBatterAppearanceAndKit();
   }
 
@@ -5466,21 +5808,42 @@ export class WorldCricketLeague3DScene {
       }
     }
 
-    // Auto-sync live hero batsman face appearance & jersey back number on strike rotation / new batter
+    // Auto-sync live hero batsman face appearance, jersey back number & LHB/RHB handedness on strike rotation / new batter
     if (simState.activeBatter) {
       const ab = simState.activeBatter;
       const app = ab.appearance || null;
-      const nextSig = `${ab.id || ab.shortName || ab.name || ''}|${ab.jerseyNumber ?? ''}|${app?.skinHex || ab.skinHex || ''}|${app?.hairHex || ab.hairHex || ''}|${app?.beardStyle || ab.beardStyle || ''}|${this._playerTeamKey}|${this.isTestWhitesMode ? 'test' : 'lo'}`;
+      const nextSig = `${ab.id || ab.shortName || ab.name || ''}|${ab.jerseyNumber ?? ''}|${app?.skinHex || ab.skinHex || ''}|${app?.hairHex || ab.hairHex || ''}|${app?.beardStyle || ab.beardStyle || ''}|${ab.handedness || ''}|${this._playerTeamKey}|${this.isTestWhitesMode ? 'test' : 'lo'}`;
       if (nextSig !== this._activeBatterSig) {
         this.setActiveBatter(ab);
       }
+    }
+    if (simState.activeBatterHandedness !== undefined || simState.activeBatter !== undefined) {
+      this._applyBatterHandedness(resolveBatterHandednessSign(simState));
+    }
+
+    // Playable Bowling Mode: auto-switch to behind-umpire/bowler Front broadcast camera & restore when leaving bowling mode
+    const isUserBowling = Boolean(simState.isUserBowling);
+    if (isUserBowling) {
+      if (!this._wasUserBowling && this.cameraMode !== 'front') {
+        this._preBowlingCameraMode = this.cameraMode;
+      }
+      this._wasUserBowling = true;
+      if (this.cameraMode !== 'front') {
+        this.setCameraMode('front');
+      }
+    } else if (this._wasUserBowling) {
+      this._wasUserBowling = false;
+      if (this._preBowlingCameraMode && this._preBowlingCameraMode !== this.cameraMode) {
+        this.setCameraMode(this._preBowlingCameraMode);
+      }
+      this._preBowlingCameraMode = null;
     }
 
     const phase = simState.phase || 'ready';
     const ballKey = `${simState.ballsBowled ?? 0}:${simState.delivery?.ballNumber ?? 0}`;
 
     // Reset wickets & transient trails/camera cuts on new delivery
-    if ((phase === 'ready' || phase === 'runup') && prevPhase !== 'ready' && prevPhase !== 'runup') {
+    if ((phase === 'ready' || phase === 'runup' || phase === 'bowling_aim') && prevPhase !== 'ready' && prevPhase !== 'runup' && prevPhase !== 'bowling_aim') {
       this._resetBatterWickets();
       this._clearHawkEyeRibbon();
       this._clearDeliveryTrail();
@@ -5573,7 +5936,7 @@ export class WorldCricketLeague3DScene {
 
     // Subtle turf dust scoop burst when a fielder bends to pick up the ball off the outfield grass
     if (hasEvent('fielder_pickup') && simState.ball) {
-      this._spawnTurfDust(Number(simState.ball.x) || 0, Number(simState.ball.z) || 0);
+      this._spawnTurfDust(Number(simState.ball.x) || 0, Number(simState.ball.z) || 0, 'grass');
     }
 
     // Subtle leather glove-gather spark when wicketkeeper cleanly takes a missed/dot delivery behind stumps
@@ -5613,11 +5976,21 @@ export class WorldCricketLeague3DScene {
       const bx = Number(simState.ball?.x) || 0;
       const by = Math.max(0.25, Number(simState.ball?.y) || 0.72);
       const bz = Number(simState.ball?.z) || POPPING_CREASE_Z;
-      const activeGrade = simState.activeShotContext?.timingGrade ?? simState.bat?.timingGrade;
+      const cx = Number.isFinite(Number(batContactPoint?.x)) ? Number(batContactPoint.x) : bx;
+      const cy = Number.isFinite(Number(batContactPoint?.y)) ? Math.max(0.25, Number(batContactPoint.y)) : by;
+      const cz = Number.isFinite(Number(batContactPoint?.z)) ? Number(batContactPoint.z) : bz;
+      const activeGrade = simState.activeShotContext?.timingGrade ?? simState.bat?.timingGrade ?? simState.lastTimingFeedback?.grade;
+      const isPerfectHit =
+        !isEdge &&
+        !simState.activeShotContext?.isEdge &&
+        (activeGrade === 'perfect' || isSweet);
       const sweetHit =
-        isSweet ||
-        (!isEdge && !simState.activeShotContext?.isEdge && (activeGrade === 'perfect' || activeGrade === 'good'));
-      this._spawnWillowSparks(bx, by, bz, sweetHit);
+        isPerfectHit ||
+        (!isEdge && !simState.activeShotContext?.isEdge && activeGrade === 'good');
+      this._spawnWillowSparks(cx, cy, cz, sweetHit, isPerfectHit);
+      if (isPerfectHit) {
+        this._triggerImpactShockwave(cx, cy, cz);
+      }
       if (sweetHit) {
         this.impactPunchTimer = 0.14;
         const isBigSixHit = Boolean(
@@ -5691,9 +6064,9 @@ export class WorldCricketLeague3DScene {
       this._triggerStadiumFlash(flashType);
     }
 
-    // Update contracting concentric pitch timing ring (visible through ready, runup & entire flight up to contact!)
+    // Update contracting concentric pitch timing ring (batting mode only; bowling mode uses bowlingAimReticleGroup)
     const pitchSpot = simState.delivery?.pitchSpot;
-    if (pitchSpot && (phase === 'ready' || phase === 'runup' || phase === 'flight')) {
+    if (pitchSpot && !isUserBowling && (phase === 'ready' || phase === 'runup' || phase === 'flight')) {
       const hex = getBounceMarkerHex(pitchSpot.length);
       this.bounceRingMat.color.setHex(hex);
       this.bounceInnerMat.color.setHex(hex);
@@ -5728,6 +6101,12 @@ export class WorldCricketLeague3DScene {
     } else if (phase === 'ready' || phase === 'runup') {
       this._clearHawkEyeRibbon();
     }
+
+    // Update 3D Hawk-Eye DRS Ball-Tracking projection when in drs_review (hide cleanly otherwise)
+    this._updateDrsTracking(simState);
+
+    // Sync interactive Playable Bowling Mode pitch target reticle
+    this._updateBowlingAimReticle(simState, phase);
 
     // Ensure dimmed inline preview / paused state reflects latest match state immediately
     if (this._isPaused || this._isOffscreen || this.rafId === null) {
@@ -5825,11 +6204,14 @@ export class WorldCricketLeague3DScene {
     this._updateHeroBat(state, phase, dt);
     this._updateWicketDebris(state, dt);
     this._updateParticles(dt);
+    this._updateImpactShockwave(dt);
+    this._updateDustPuffs(dt);
     this._updateFireworks(dt);
     this._updateCrowd(state, dt);
     this._updateStadiumFlash(state, dt);
     this._updatePitchVisuals(dt);
     this._updateBounceMarker(state, phase);
+    this._updateBowlingAimReticle(state, phase);
     this._updateCamera(state, phase, dt);
   }
 
@@ -5903,7 +6285,7 @@ export class WorldCricketLeague3DScene {
     const explicitPhase = typeof bowler?.motionPhase === 'string' && bowler.motionPhase.length > 0 ? bowler.motionPhase : null;
     let bowlerPhase = explicitPhase;
     if (!bowlerPhase) {
-      if (phase === 'ready') {
+      if (phase === 'ready' || phase === 'bowling_aim' || phase === 'bowling_meter') {
         bowlerPhase = 'ready';
       } else if (phase === 'runup') {
         bowlerPhase = runup >= 0.9 ? 'delivery' : runup >= 0.76 ? 'bound' : runup < 0.14 ? 'walk_in' : 'runup';
@@ -5995,7 +6377,7 @@ export class WorldCricketLeague3DScene {
   }
 
   _updateBall(state, phase, dt) {
-    if (!state || phase === 'ready' || phase === 'runup') {
+    if (!state || phase === 'ready' || phase === 'runup' || phase === 'bowling_aim' || phase === 'bowling_meter') {
       this._clearDeliveryTrail();
       // Hold ball directly inside bowler's bowling hand (+X arm) during ready/runup, blending cleanly into releasePos!
       this.bowlerGroup.updateMatrixWorld(true);
@@ -6041,7 +6423,7 @@ export class WorldCricketLeague3DScene {
         ? state.fielders.find((f) => f?.id === fielding.activeFielderId)
         : null;
       const fProg = Number(activeFState?.actionProgress) || 0;
-      if (fPhase === 'catching') {
+      if (fPhase === 'catching' || activeFState?.action === 'dive_catch') {
         activeFielderNode.group.updateMatrixWorld(true);
         activeFielderNode.leftHand.getWorldPosition(this._tmpHandPos);
         activeFielderNode.rightHand.getWorldPosition(this._tmpHandPosB);
@@ -6152,6 +6534,8 @@ export class WorldCricketLeague3DScene {
   }
 
   _updateHeroBat(state, phase, dt) {
+    const handSign = this._batterHandednessSign || 1;
+    this.batterGroup.scale.x = handSign;
     const aimDeg = Math.max(-75, Math.min(75, Number(state?.bat?.aimDirectionDeg ?? state?.aimDirectionDeg) || 0));
     const isLoft = Boolean(state?.bat?.loft ?? state?.shotLoft);
     const headTrackTarget = state?.bat?.headTrackTarget || null;
@@ -6186,6 +6570,13 @@ export class WorldCricketLeague3DScene {
         this.swingAnim.visualProgress = p;
       }
 
+      const rawCreaseX = Number(state?.bat?.creaseOffsetX ?? this.swingAnim.creaseOffsetX) || 0;
+      const rawContact = state?.bat?.contactPoint || this.swingAnim.contactPoint;
+      const canonicalContact =
+        rawContact && Number.isFinite(Number(rawContact.x))
+          ? { ...rawContact, x: Number(rawContact.x) * handSign }
+          : rawContact;
+
       const pose = computeBatterSwingPose(p, {
         directionDeg: swingDir,
         loft: swingLoft,
@@ -6194,12 +6585,13 @@ export class WorldCricketLeague3DScene {
         pitchLength: this.swingAnim.pitchLength,
         isFrontFoot: this.swingAnim.isFrontFoot,
         isCheckSwing: this.swingAnim.isCheckSwing,
-        creaseOffsetX: Number(state?.bat?.creaseOffsetX ?? this.swingAnim.creaseOffsetX) || 0,
-        contactPoint: state?.bat?.contactPoint || this.swingAnim.contactPoint,
+        creaseOffsetX: rawCreaseX * handSign,
+        contactPoint: canonicalContact,
         contactQuality: state?.bat?.contactQuality || this.swingAnim.contactQuality,
       });
 
-      this.batterGroup.position.set(...pose.groupPos);
+      const groupX = pose.groupPos[0] * handSign;
+      this.batterGroup.position.set(groupX, pose.groupPos[1], pose.groupPos[2]);
       this.batterPelvisGroup.position.y = 0.875 + pose.pelvisDipY;
       this.batterPelvisGroup.rotation.set(...pose.pelvisRot);
       this.batterSpinePivot.rotation.set(pose.torsoRot[0] * 0.35, pose.torsoRot[1] * 0.35, pose.torsoRot[2] * 0.35);
@@ -6207,24 +6599,24 @@ export class WorldCricketLeague3DScene {
 
       if (headTrackTarget) {
         const trackedHead = computeBatterHeadLookRotation(
-          { x: pose.groupPos[0] + 0.16, y: 1.56 + pose.pelvisDipY, z: pose.groupPos[2] },
+          { x: groupX + 0.16 * handSign, y: 1.56 + pose.pelvisDipY, z: pose.groupPos[2] },
           headTrackTarget,
-          pose.pelvisRot[1] + pose.torsoRot[1],
+          (pose.pelvisRot[1] + pose.torsoRot[1]) * handSign,
           pose.torsoRot[0],
-          pose.pelvisRot[2] + pose.torsoRot[2]
+          (pose.pelvisRot[2] + pose.torsoRot[2]) * handSign
         );
         this.batterHead.rotation.set(
           THREE.MathUtils.lerp(pose.headRot[0], trackedHead[0], 0.65),
-          THREE.MathUtils.lerp(pose.headRot[1], trackedHead[1], 0.72),
-          trackedHead[2]
+          THREE.MathUtils.lerp(pose.headRot[1], trackedHead[1] * handSign, 0.72),
+          trackedHead[2] * handSign
         );
       } else {
         this.batterHead.rotation.set(...pose.headRot);
       }
 
-      this.batRoot.position.set(...pose.batPos);
+      this.batRoot.position.set(pose.batPos[0] * handSign, pose.batPos[1], pose.batPos[2]);
       // Negate X-angle so positive batRot[0] angles bat backlift cleanly toward WK/1st slip (+Z) and negative sweeps forward over shoulder (-Z)!
-      this.batPivot.rotation.set(-pose.batRot[0], pose.batRot[1], pose.batRot[2]);
+      this.batPivot.rotation.set(-pose.batRot[0], pose.batRot[1] * handSign, pose.batRot[2] * handSign);
 
       this.batterFrontHip.rotation.set(...pose.frontHipRot);
       this.batterFrontKnee.rotation.set(...pose.frontKneeRot);
@@ -6266,7 +6658,13 @@ export class WorldCricketLeague3DScene {
           ? 'trigger'
           : 'guard';
 
-    const creaseOffsetX = Number(state?.bat?.creaseOffsetX) || 0;
+    const rawCreaseOffsetX = Number(state?.bat?.creaseOffsetX) || 0;
+    const canonicalCreaseX = rawCreaseOffsetX * handSign;
+    const rawLastContact = this.swingAnim.contactPoint;
+    const canonicalLastContact =
+      rawLastContact && Number.isFinite(Number(rawLastContact.x))
+        ? { ...rawLastContact, x: Number(rawLastContact.x) * handSign }
+        : rawLastContact;
     const pose = computeBatterReflexPose(reflexPose, {
       triggerProgress,
       backliftFactor: backlift,
@@ -6276,8 +6674,8 @@ export class WorldCricketLeague3DScene {
       aimDirectionDeg: aimDeg,
       loft: isLoft,
       elapsedTime: this.elapsedTime,
-      creaseOffsetX,
-      lastMoveDir: Number(state?.bat?.lastMoveDir) || 0,
+      creaseOffsetX: canonicalCreaseX,
+      lastMoveDir: (Number(state?.bat?.lastMoveDir) || 0) * handSign,
       shuffleTimerSec: Number(state?.bat?.shuffleTimerSec) || 0,
       lastSwingOpts: {
         directionDeg: this.swingAnim.directionDeg,
@@ -6286,8 +6684,8 @@ export class WorldCricketLeague3DScene {
         exactShotId: this.swingAnim.exactShotId,
         pitchLength: this.swingAnim.pitchLength,
         isFrontFoot: this.swingAnim.isFrontFoot,
-        creaseOffsetX,
-        contactPoint: this.swingAnim.contactPoint,
+        creaseOffsetX: canonicalCreaseX,
+        contactPoint: canonicalLastContact,
         contactQuality: this.swingAnim.contactQuality,
       },
     });
@@ -6300,7 +6698,8 @@ export class WorldCricketLeague3DScene {
       obj.rotation.z += (tz - obj.rotation.z) * lerpK;
     };
 
-    this.batterGroup.position.x += (pose.groupPos[0] - this.batterGroup.position.x) * lerpK;
+    const targetGroupX = pose.groupPos[0] * handSign;
+    this.batterGroup.position.x += (targetGroupX - this.batterGroup.position.x) * lerpK;
     this.batterGroup.position.z += (pose.groupPos[2] - this.batterGroup.position.z) * lerpK;
 
     this.batterPelvisGroup.position.y += (pose.pelvisY - this.batterPelvisGroup.position.y) * lerpK;
@@ -6318,28 +6717,30 @@ export class WorldCricketLeague3DScene {
     lerpRot(this.batterTorsoPivot, pose.torsoRot[0] * 0.65, pose.torsoRot[1] * 0.65, pose.torsoRot[2] * 0.65);
 
     // Eyes & helmet smoothly track headTrackTarget (bowler hand -> incoming ball -> keeper/stumps!)
-    const targetHeadRot =
-      headTrackTarget && reflexPose !== 'bat_raise'
-        ? computeBatterHeadLookRotation(
-            { x: pose.groupPos[0] + 0.16, y: pose.pelvisY + 0.68, z: pose.groupPos[2] },
-            headTrackTarget,
-            pose.pelvisRot[1] + pose.torsoRot[1],
-            pose.torsoRot[0],
-            pose.pelvisRot[2] + pose.torsoRot[2]
-          )
-        : pose.headRot;
+    let targetHeadRot = pose.headRot;
+    if (headTrackTarget && reflexPose !== 'bat_raise') {
+      const tracked = computeBatterHeadLookRotation(
+        { x: targetGroupX + 0.16 * handSign, y: pose.pelvisY + 0.68, z: pose.groupPos[2] },
+        headTrackTarget,
+        (pose.pelvisRot[1] + pose.torsoRot[1]) * handSign,
+        pose.torsoRot[0],
+        (pose.pelvisRot[2] + pose.torsoRot[2]) * handSign
+      );
+      targetHeadRot = [tracked[0], tracked[1] * handSign, tracked[2] * handSign];
+    }
     lerpRot(this.batterHead, targetHeadRot[0], targetHeadRot[1], targetHeadRot[2]);
 
-    this.batRoot.position.x += (pose.batPos[0] - this.batRoot.position.x) * lerpK;
+    this.batRoot.position.x += (pose.batPos[0] * handSign - this.batRoot.position.x) * lerpK;
     this.batRoot.position.y += (pose.batPos[1] - this.batRoot.position.y) * lerpK;
     this.batRoot.position.z += (pose.batPos[2] - this.batRoot.position.z) * lerpK;
     // Negate X-angle so positive batRot[0] angles bat backlift cleanly toward WK/1st slip (+Z) and negative sweeps forward (-Z)!
-    lerpRot(this.batPivot, -pose.batRot[0], pose.batRot[1], pose.batRot[2]);
+    lerpRot(this.batPivot, -pose.batRot[0], pose.batRot[1] * handSign, pose.batRot[2] * handSign);
 
     this._syncBatterArmsAndShadows();
   }
 
   _syncBatterArmsAndShadows() {
+    const handSign = this._batterHandednessSign || 1;
     this.batterGroup.updateMatrixWorld(true);
     this.batRoot.updateMatrixWorld(true);
 
@@ -6356,8 +6757,8 @@ export class WorldCricketLeague3DScene {
     const cosY = Math.cos(totalYaw * 0.45);
     const sinY = Math.sin(totalYaw * 0.45);
 
-    // Front (left) arm forms classic high cocked Sachin/Kohli lead elbow pointing straight toward the bowler (-Z)
-    this._tmpPoleA.set(0.72 * cosY + 0.32 * sinY, 0.4, -0.82 * cosY + 0.25 * sinY);
+    // Front (lead) arm forms classic high cocked Sachin/Kohli lead elbow pointing straight toward the bowler (-Z)
+    this._tmpPoleA.set((0.72 * cosY + 0.32 * sinY) * handSign, 0.4, -0.82 * cosY + 0.25 * sinY);
     this._solveTwoBoneArm(
       this.batterFrontArm,
       this.batterFrontElbow,
@@ -6370,8 +6771,8 @@ export class WorldCricketLeague3DScene {
     );
     this.batterFrontWrist.position.copy(this._tmpGloveA);
 
-    // Back (right) arm stays tucked comfortably low outside the right ribcage/hip
-    this._tmpPoleB.set(0.55 * cosY - 0.25 * sinY, -0.6, 0.85 * cosY + 0.22 * sinY);
+    // Back (bottom) arm stays tucked comfortably low outside the back ribcage/hip
+    this._tmpPoleB.set((0.55 * cosY - 0.25 * sinY) * handSign, -0.6, 0.85 * cosY + 0.22 * sinY);
     this._solveTwoBoneArm(
       this.batterBackArm,
       this.batterBackElbow,
@@ -6385,7 +6786,7 @@ export class WorldCricketLeague3DScene {
     this.batterBackWrist.position.copy(this._tmpGloveB);
 
     // Keep subtle grounded contact shadow centered neatly under batter's poised planted stance
-    this.batterShadowMesh.position.set(this.batterGroup.position.x + 0.04, 0.022, this.batterGroup.position.z);
+    this.batterShadowMesh.position.set(this.batterGroup.position.x + 0.04 * handSign, 0.022, this.batterGroup.position.z);
 
     // Anchor subtle bat-toe shadow directly beneath blade when near turf; fade cleanly to 0 when elevated (zero pitch smudges!)
     this.batBladeMesh.getWorldPosition(this._tmpBladePos);
@@ -6480,10 +6881,26 @@ export class WorldCricketLeague3DScene {
           fielderIndex: i,
           turnBank,
         });
-        const blendAlpha = isRunning || action === 'throw' || action === 'pickup' || action === 'catch'
-          ? Math.min(1, dt * 18)
-          : Math.min(1, dt * 10);
+        const blendAlpha =
+          action === 'dive_catch'
+            ? Math.min(1, dt * 22)
+            : isRunning || action === 'throw' || action === 'pickup' || action === 'catch'
+              ? Math.min(1, dt * 18)
+              : Math.min(1, dt * 10);
         this._applyHumanPose(node.rig, pose, blendAlpha);
+
+        // Emit lush green grass/turf slide puff spray on full-stretch diving catch launch & turf slide!
+        if (action === 'dive_catch') {
+          if (node.lastAction !== 'dive_catch') {
+            this._emitDustPuff(node.group.position.x, node.group.position.z, 'grass', 10);
+            node.diveSlideDustEmitted = false;
+          } else if (actionProgress >= 0.34 && !node.diveSlideDustEmitted) {
+            node.diveSlideDustEmitted = true;
+            this._emitDustPuff(node.group.position.x, node.group.position.z, 'grass', 10);
+          }
+        } else {
+          node.diveSlideDustEmitted = false;
+        }
         node.lastAction = action;
         node.prevX = fx;
         node.prevZ = fz;
@@ -6563,6 +6980,66 @@ export class WorldCricketLeague3DScene {
         this.particles.splice(i, 1);
       }
     }
+  }
+
+  _updateImpactShockwave(dt) {
+    if (!this.impactShockwave?.active || !this.impactShockwaveRing || !this.impactShockwaveMat) return;
+    this.impactShockwave.age += dt;
+    const t = Math.min(1, this.impactShockwave.age / this.impactShockwave.duration);
+    const easeOut = 1 - Math.pow(1 - t, 3);
+    this.impactShockwaveRing.scale.setScalar(0.35 + easeOut * 4.4);
+    this.impactShockwaveMat.opacity = (1 - t) * 0.92;
+    if (this.camera) {
+      this.impactShockwaveRing.lookAt(this.camera.position);
+    }
+    if (this.impactShockwave.age >= this.impactShockwave.duration) {
+      this.impactShockwave.active = false;
+      this.impactShockwaveRing.visible = false;
+      this.impactShockwaveMat.opacity = 0;
+    }
+  }
+
+  _updateDustPuffs(dt) {
+    if (!Array.isArray(this.dustPuffPool)) return;
+    for (let i = 0; i < this.dustPuffPool.length; i += 1) {
+      const p = this.dustPuffPool[i];
+      if (!p.active) continue;
+      p.age += dt;
+      p.vy -= p.gravity * dt;
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y = Math.max(0.03, p.mesh.position.y + p.vy * dt);
+      p.mesh.position.z += p.vz * dt;
+      const life = Math.max(0, 1 - p.age / p.maxAge);
+      p.mat.opacity = life * p.baseOpacity;
+      p.mesh.scale.setScalar(p.startScale + p.age * p.growRate);
+      if (p.age >= p.maxAge) {
+        p.active = false;
+        p.mesh.visible = false;
+        p.mat.opacity = 0;
+      }
+    }
+  }
+
+  _updateBowlingAimReticle(state, phase) {
+    if (!this.bowlingAimReticleGroup) return;
+    const ctrl = state?.bowlingControl || null;
+    const showReticle =
+      Boolean(state?.isUserBowling) &&
+      Boolean(ctrl) &&
+      (phase === 'bowling_aim' || phase === 'bowling_meter' || phase === 'runup' || phase === 'ready');
+    this.bowlingAimReticleGroup.visible = showReticle;
+    if (!showReticle) return;
+
+    const aimX = Number.isFinite(Number(ctrl.aimX)) ? Number(ctrl.aimX) : 0;
+    const aimZ = Number.isFinite(Number(ctrl.aimZ)) ? Number(ctrl.aimZ) : 5.2;
+    const hex = getBowlingReticleHex(aimZ);
+    this.bowlingAimReticleGroup.position.set(aimX, 0.03, aimZ);
+    this.bowlingAimOuterMat.color.setHex(hex);
+    this.bowlingAimInnerMat.color.setHex(hex);
+    const pulseRate = phase === 'bowling_meter' ? 9.5 : 5.5;
+    const pulse = 1 + Math.sin(this.elapsedTime * pulseRate) * 0.08;
+    this.bowlingAimReticleGroup.scale.setScalar(pulse);
+    this.bowlingAimOuterMat.opacity = 0.78 + Math.sin(this.elapsedTime * pulseRate) * 0.14;
   }
 
   _updateFireworks(dt) {
@@ -6774,7 +7251,21 @@ export class WorldCricketLeague3DScene {
       targetFov = Math.max(15, targetFov - (this.impactZoomTimer / 0.18) * 2.2);
     }
 
-    if (phase === 'flight' && state?.ball) {
+    if (phase === 'drs_review' && this.drsTrackingGroup?.visible) {
+      // TV Hawk-Eye DRS Ball-Tracking dramatic stump/pad-line framing!
+      const stumpPos = this.drsWicketsMarker?.position;
+      const sx = stumpPos ? stumpPos.x * 0.5 : 0;
+      const sy = stumpPos ? Math.max(0.45, Math.min(0.85, stumpPos.y)) : 0.56;
+      if (isFrontCam) {
+        targetPos.set(sx + 0.35, 1.85, -1.8);
+        targetLook.set(sx, sy, PITCH_STUMP_Z);
+        targetFov = 32;
+      } else {
+        targetPos.set(sx + 1.45, 1.65, 14.2);
+        targetLook.set(sx, sy, 7.6);
+        targetFov = 36;
+      }
+    } else if (phase === 'flight' && state?.ball) {
       // Subtle lateral tracking during delivery flight
       const bx = Number(state.ball.x) || 0;
       targetPos.x += bx * (isFrontCam ? 0.08 : 0.12);
@@ -6902,6 +7393,23 @@ export class WorldCricketLeague3DScene {
     this._intersectionObserver?.disconnect();
 
     this._clearHawkEyeRibbon();
+    this._clearDrsTracking();
+    if (this.impactShockwave) {
+      this.impactShockwave.active = false;
+      this.impactShockwave.age = 0;
+    }
+    if (this.impactShockwaveRing) {
+      this.impactShockwaveRing.visible = false;
+    }
+    if (Array.isArray(this.dustPuffPool)) {
+      for (const p of this.dustPuffPool) {
+        p.active = false;
+        p.mesh.visible = false;
+      }
+    }
+    if (this.bowlingAimReticleGroup) {
+      this.bowlingAimReticleGroup.visible = false;
+    }
     for (const p of this.particles) {
       this.scene.remove(p.mesh);
       p.mat.dispose();

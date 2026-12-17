@@ -11,6 +11,10 @@ import {
   getAllowedOversForMode,
   simulateFirstInningsTarget,
 } from './worldCricketSquads.js';
+import {
+  evaluateDrsReview,
+  generateCricketCommentary,
+} from './worldCricketBroadcast.js';
 
 export {
   WCL_PITCH_TYPES,
@@ -45,6 +49,8 @@ export const GRAVITY_MPS2 = 9.81;
 export const READY_BEAT_SEC = 0.55;
 export const RUNUP_DURATION_SEC = 0.85;
 export const WICKET_DRAMATIC_BEAT_SEC = 1.15;
+export const DRS_PROMPT_DURATION_SEC = 4.5;
+export const DRS_REVIEW_DURATION_SEC = 3.2;
 export const BALL_RESULT_DURATION_SEC = 1.4;
 export const BALL_RESULT_CELEBRATION_DURATION_SEC = 1.65;
 export const BALL_RESULT_SNAPPY_DURATION_SEC = 1.1;
@@ -919,11 +925,48 @@ function createInitialFieldingState() {
     phase: 'none',
     activeFielderId: null,
     phaseElapsedSec: 0,
+    isDivingCatch: false,
     interceptPos: null,
     throwFrom: null,
     throwTo: null,
     throwDurationSec: 0,
     throwProgress: 0,
+  };
+}
+
+function resolveBatterHandedness(batter) {
+  return batter?.handedness === 'LHB' ? 'LHB' : 'RHB';
+}
+
+function createInitialDrsState(reviewsLeft = 1) {
+  return {
+    reviewsLeft: Math.max(0, Math.floor(Number(reviewsLeft) || 0)),
+    pending: false,
+    countdownSec: 0,
+    activeReview: null,
+  };
+}
+
+function buildTimingFeedback({
+  deltaMs = 0,
+  timingScale = 1,
+  grade = 'miss',
+  label = 'Miss',
+  shotName = 'Play and Miss',
+  ballKey = 'b-1',
+} = {}) {
+  const safeScale = Number.isFinite(Number(timingScale)) && Number(timingScale) > 0
+    ? Number(timingScale)
+    : 1;
+  const safeDeltaMs = Number.isFinite(Number(deltaMs)) ? Math.round(Number(deltaMs)) : 0;
+  const maxWindowMs = Math.max(120, CONTACT_WINDOW_SEC * 1000 * safeScale);
+  return {
+    deltaMs: safeDeltaMs,
+    normalizedPos: round3(clamp(safeDeltaMs / maxWindowMs, -1, 1)),
+    grade,
+    label,
+    shotName,
+    ballKey,
   };
 }
 
@@ -1393,6 +1436,7 @@ function buildGuidedPracticeDelivery(state, spec) {
     flightProgress: 0,
     inSweetSpotWindow: false,
     lbwPending: false,
+    lbwImpact: null,
     bouncerDucked: false,
     stumpImpact: null,
     bounceTimeSec,
@@ -1584,6 +1628,7 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
     flightProgress: 0,
     inSweetSpotWindow: false,
     lbwPending: false,
+    lbwImpact: null,
     bouncerDucked: false,
     stumpImpact: null,
     bounceTimeSec,
@@ -1726,6 +1771,8 @@ export function createCricketMatchState({
   difficulty = 'medium',
   seed = 2026,
   carryScore = 0,
+  fixedTargetRuns = null,
+  challengeMeta = null,
   rng,
 } = {}) {
   const modeCfg = getCricketMode(mode);
@@ -1759,10 +1806,11 @@ export function createCricketMatchState({
   const opponentXI = getDefaultPlayingXI(opponentTeam.id);
   const pitchConfig = getCricketPitch(pitchId);
 
-  const initSeed = (Math.imul((Math.floor(Number(seed) || 2026) ^ 0x9e3779b9), 0x85ebca6b) >>> 0);
+  const safeSeed = Math.floor(Number(seed) || 2026);
+  const initSeed = (Math.imul((safeSeed ^ 0x9e3779b9), 0x85ebca6b) >>> 0);
   const rngCtx = { seed: initSeed };
   const firstInningsRngCtx = { seed: (initSeed ^ 0x27d4eb2d) >>> 0 };
-  const firstInningsSummary = simulateFirstInningsTarget({
+  const rawFirstInnings = simulateFirstInningsTarget({
     userXI,
     opponentXI,
     overs: selectedOvers,
@@ -1771,16 +1819,29 @@ export function createCricketMatchState({
     difficulty: difficultyConfig.id,
     rng: () => drawRand(firstInningsRngCtx, rng),
   });
-  const targetRuns = firstInningsSummary.targetRuns;
+  const parsedFixedTarget = fixedTargetRuns !== null && fixedTargetRuns !== undefined
+    ? Number(fixedTargetRuns)
+    : Number.NaN;
+  const hasFixedTarget = Number.isFinite(parsedFixedTarget) && parsedFixedTarget >= 1;
+  const targetRuns = hasFixedTarget
+    ? Math.max(1, Math.round(parsedFixedTarget))
+    : rawFirstInnings.targetRuns;
+  const firstInningsSummary = hasFixedTarget
+    ? { ...rawFirstInnings, runs: Math.max(0, targetRuns - 1), targetRuns }
+    : rawFirstInnings;
   const safeCarry = Math.max(0, Math.floor(Number(carryScore) || 0));
   const scorecard = createInitialScorecard(userXI);
   const bowlingCard = createOpponentBowlingCard(opponentXI);
   const opponentBowlingOrder = bowlingCard.map((b) => b.playerId);
+  const activeBatter = userXI[0] || null;
 
   const baseState = {
     mode: modeCfg.id,
     difficulty: difficultyConfig.id,
     difficultyConfig,
+    seed: safeSeed,
+    fixedTargetRuns: hasFixedTarget ? targetRuns : null,
+    challengeMeta: challengeMeta && typeof challengeMeta === 'object' ? { ...challengeMeta } : null,
     oversLimit: selectedOvers,
     pitchId: pitchConfig.id,
     pitchConfig,
@@ -1790,6 +1851,8 @@ export function createCricketMatchState({
     firstInningsSummary,
     phase: 'ready',
     status: 'playing',
+    isTied: false,
+    isSuperOver: false,
     matchOutcome: null,
     resultSummary: null,
     playerTeam,
@@ -1815,7 +1878,8 @@ export function createCricketMatchState({
     strikerIndex: 0,
     nonStrikerIndex: 1,
     nextBatterIndex: 2,
-    activeBatter: userXI[0] || null,
+    activeBatter,
+    activeBatterHandedness: resolveBatterHandedness(activeBatter),
     nonStriker: userXI[1] || null,
     partnership: { runs: 0, balls: 0 },
     fallOfWickets: [],
@@ -1865,10 +1929,14 @@ export function createCricketMatchState({
     hawkEyeDelivery: [],
     hawkEyeShot: [],
     lastShot: null,
+    lastTimingFeedback: null,
     ballBanner: null,
     activeShotContext: null,
     inningsOverReason: null,
     guidedPractice: null,
+    drs: createInitialDrsState(1),
+    pendingLbwContext: null,
+    commentary: `${playerTeam.name} chase ${targetRuns} from ${selectedOvers} overs on the ${pitchConfig.label} surface.`,
     drama: createInitialDramaState({ targetRuns, maxBalls, wickets: 0, maxWickets }),
   };
 
@@ -1920,6 +1988,8 @@ export function prepareNextDelivery(state, rng) {
     state.phase === 'innings_over'
     || state.phase === 'stage_won'
     || state.phase === 'victory'
+    || state.phase === 'super_over_ready'
+    || state.status === 'super_over_ready'
     || state.guidedPractice?.completed
   ) {
     return state;
@@ -1974,6 +2044,7 @@ export function prepareNextDelivery(state, rng) {
     ...state,
     phase: 'ready',
     status: 'playing',
+    activeBatterHandedness: resolveBatterHandedness(state.activeBatter),
     activeBowlerIndex: nextBowlerIndex,
     activeBowler: nextActiveBowler,
     endlessTier: 1 + Math.floor(state.ballsBowled / 6),
@@ -1999,8 +2070,66 @@ export function prepareNextDelivery(state, rng) {
     hawkEyeShot: [],
     ballBanner: null,
     activeShotContext: null,
+    drs: createInitialDrsState(state.drs?.reviewsLeft ?? 1),
+    pendingLbwContext: null,
     guidedPractice: nextGuidedPractice,
     drama: nextDrama,
+  };
+}
+
+export function createSuperOverState(prevState, rng) {
+  if (!prevState) return null;
+  const rngCtx = { seed: ((prevState.rngState || prevState.seed || 2026) ^ 0x50e400e7) >>> 0 };
+  const superTarget = clamp(Math.floor(randRange(8, 19, rngCtx, rng)), 8, 18);
+  const base = createCricketMatchState({
+    mode: prevState.mode || 'blitz',
+    overs: prevState.oversLimit || 2,
+    pitchId: prevState.pitchId || 'balanced',
+    userXIIds: prevState.userXIIds || null,
+    playerTeamId: prevState.playerTeam?.id || 'ind',
+    opponentTeamId: prevState.opponentTeam?.id || null,
+    stageIndex: prevState.stageIndex || 0,
+    seriesWins: prevState.seriesWins || 0,
+    seriesLosses: prevState.seriesLosses || 0,
+    difficulty: prevState.difficulty || 'medium',
+    seed: rngCtx.seed,
+    carryScore: prevState.score || 0,
+    fixedTargetRuns: superTarget,
+    challengeMeta: prevState.challengeMeta || null,
+    rng,
+  });
+  const commentary = generateCricketCommentary({
+    type: 'super_over',
+    targetRuns: superTarget,
+    playerTeamCode: base.playerTeam?.code || 'IND',
+  });
+  return {
+    ...base,
+    isSuperOver: true,
+    isTied: false,
+    oversLimit: 1,
+    maxBalls: 6,
+    ballsRemaining: 6,
+    maxWickets: 2,
+    targetRuns: superTarget,
+    runsNeeded: superTarget,
+    firstInningsSummary: {
+      ...base.firstInningsSummary,
+      runs: superTarget - 1,
+      targetRuns: superTarget,
+      overs: 1,
+    },
+    drs: createInitialDrsState(1),
+    commentary,
+    drama: {
+      ...base.drama,
+      closeChase: true,
+      runsNeeded: superTarget,
+      ballsRemaining: 6,
+      tensionLevel: 1.0,
+      crowdExcitement: 1.0,
+      bannerLabel: `Super Over · Need ${superTarget} off 6`,
+    },
   };
 }
 
@@ -2228,11 +2357,22 @@ export function triggerBatSwing(state, { directionDeg, loft, timestamp } = {}) {
     ? { ...state.guidedPractice, slowMoFactor: 1, inCueWindow: false }
     : state.guidedPractice;
 
+  const ballKey = `${state.isSuperOver ? 'so' : 'm'}-${state.ballsBowled + 1}-${Math.round((state.delivery?.flightElapsedSec || 0) * 1000)}-${safeTimestamp ?? 0}`;
+  const lastTimingFeedback = buildTimingFeedback({
+    deltaMs: evaluation.deltaMs,
+    timingScale,
+    grade: evaluation.grade,
+    label: evaluation.label,
+    shotName: predictedShotName,
+    ballKey,
+  });
+
   return {
     ...state,
     aimDirectionDeg: nextDir,
     shotLoft: nextLoft,
     guidedPractice: nextGuidedPractice,
+    lastTimingFeedback,
     bat: {
       ...state.bat,
       aimDirectionDeg: nextDir,
@@ -2262,9 +2402,158 @@ export function triggerBatSwing(state, { directionDeg, loft, timestamp } = {}) {
   };
 }
 
+function finalizeDeclinedDrs(state, events) {
+  const ctx = state.pendingLbwContext || {};
+  const clearedState = {
+    ...state,
+    drs: createInitialDrsState(state.drs?.reviewsLeft ?? 0),
+    pendingLbwContext: null,
+  };
+  return finalizeBallOutcome(
+    clearedState,
+    {
+      shotName: ctx.shotName || 'Trapped LBW',
+      timingGrade: ctx.timingGrade || state.bat?.timingGrade || 'miss',
+      timingDeltaMs: ctx.timingDeltaMs ?? state.bat?.timingDeltaMs ?? null,
+      distanceM: 0,
+      runs: 0,
+      isWicket: true,
+      dismissalType: 'lbw',
+      enterPhase: 'ball_result',
+    },
+    events
+  );
+}
+
+function resolveDrsReviewOutcome(state, events, rng) {
+  const review = state.drs?.activeReview || null;
+  const ctx = state.pendingLbwContext || {};
+  const preservedCommentary = state.commentary;
+  const clearedState = {
+    ...state,
+    drs: createInitialDrsState(state.drs?.reviewsLeft ?? 0),
+    pendingLbwContext: null,
+  };
+
+  if (review?.overturned) {
+    const dotFinalized = finalizeBallOutcome(
+      clearedState,
+      {
+        shotName: 'DRS Not Out',
+        timingGrade: ctx.timingGrade || state.bat?.timingGrade || 'miss',
+        timingDeltaMs: ctx.timingDeltaMs ?? state.bat?.timingDeltaMs ?? null,
+        distanceM: 0,
+        runs: 0,
+        isWicket: false,
+        enterPhase: 'ball_result',
+        preserveCommentary: preservedCommentary,
+      },
+      events
+    );
+    const resolved = checkPostBallMatchResolution(dotFinalized, events);
+    if (resolved) {
+      return resolved;
+    }
+    return prepareNextDelivery(dotFinalized, rng);
+  }
+
+  return finalizeBallOutcome(
+    clearedState,
+    {
+      shotName: ctx.shotName || 'Trapped LBW',
+      timingGrade: ctx.timingGrade || state.bat?.timingGrade || 'miss',
+      timingDeltaMs: ctx.timingDeltaMs ?? state.bat?.timingDeltaMs ?? null,
+      distanceM: 0,
+      runs: 0,
+      isWicket: true,
+      dismissalType: 'lbw',
+      enterPhase: 'ball_result',
+      preserveCommentary: preservedCommentary,
+    },
+    events
+  );
+}
+
+export function requestDrsReview(state, rng) {
+  if (
+    !state
+    || state.phase !== 'drs_prompt'
+    || !state.drs?.pending
+    || (state.drs?.reviewsLeft || 0) <= 0
+  ) {
+    return { state, events: [] };
+  }
+  const d = state.delivery || {};
+  const ctx = state.pendingLbwContext || {};
+  const pitchX = d.pitchSpot?.x ?? 0;
+  const impactX = ctx.impactX ?? state.ball?.x ?? 0;
+  const impactY = ctx.impactY ?? state.ball?.y ?? 0.42;
+  const impactZ = ctx.impactZ ?? state.ball?.z ?? BAT_CONTACT_Z;
+  const projectedStumpX = d.projectedAtStumps?.x ?? 0;
+  const projectedStumpY = d.projectedAtStumps?.y ?? 0.52;
+  const batterHandedness = state.activeBatterHandedness || resolveBatterHandedness(state.activeBatter);
+
+  const review = evaluateDrsReview({
+    pitchX,
+    impactX,
+    impactY,
+    impactZ,
+    projectedStumpX,
+    projectedStumpY,
+    batterHandedness,
+    onFieldOut: true,
+  });
+  const nextReviewsLeft = review.retainsReview
+    ? state.drs.reviewsLeft
+    : Math.max(0, state.drs.reviewsLeft - 1);
+  const commentary = generateCricketCommentary({
+    type: 'drs',
+    verdict: review.verdict,
+    overturned: review.overturned,
+    wickets: review.wickets,
+    batterName: state.activeBatter?.shortName || state.activeBatter?.name || 'Batter',
+  });
+  const events = [
+    {
+      type: 'drs_review',
+      verdict: review.verdict,
+      overturned: review.overturned,
+      retainsReview: review.retainsReview,
+    },
+  ];
+  return {
+    state: {
+      ...state,
+      phase: 'drs_review',
+      phaseTimerSec: 0,
+      drs: {
+        reviewsLeft: nextReviewsLeft,
+        pending: false,
+        countdownSec: 0,
+        activeReview: review,
+      },
+      commentary,
+    },
+    events,
+  };
+}
+
+export function declineDrsReview(state) {
+  if (!state || state.phase !== 'drs_prompt') {
+    return { state, events: [] };
+  }
+  const events = [];
+  return { state: finalizeDeclinedDrs(state, events), events };
+}
+
 export function skipBallResult(state, rng) {
   if (!state) {
     return { state, events: [] };
+  }
+
+  if (state.phase === 'drs_review') {
+    const events = [];
+    return { state: resolveDrsReviewOutcome(state, events, rng), events };
   }
 
   // Fast-finish return throw flight after 0.35s for brisk pace
@@ -2565,7 +2854,7 @@ function computeHeadTrackTarget(state) {
       z: round2(ball.z),
     };
   }
-  if (phase === 'bowled' || phase === 'lbw') {
+  if (phase === 'bowled' || phase === 'lbw' || phase === 'drs_prompt' || phase === 'drs_review') {
     return {
       x: phase === 'bowled' ? 0 : round2(ball.x),
       y: phase === 'bowled' ? round2(STUMP_HEIGHT_M * 0.65) : round2(clamp(ball.y, 0.3, 1.2)),
@@ -2639,6 +2928,8 @@ function syncBatReflexTelemetry(state, dt, prevBat) {
   } else if (
     phase === 'bowled'
     || phase === 'lbw'
+    || phase === 'drs_prompt'
+    || phase === 'drs_review'
     || lastShot?.dismissalType === 'bowled'
     || lastShot?.dismissalType === 'lbw'
     || (bat.timingGrade === 'miss' && bat.hasSwungThisBall && !bat.isCheckSwing && !bat.isShadowSwing)
@@ -2990,8 +3281,10 @@ function buildBallBanner(state, outcome, runsScored, token, roundedDistM, exactS
       headline = 'OUT! LBW';
       subline = `Plumb in front • ${state.delivery?.speedKmh || 0} km/h`;
     } else if (dismissalType === 'caught') {
-      headline = 'OUT! CAUGHT';
-      subline = outcome.caughtBy ? `Caught by ${outcome.caughtBy} • ${shotName}` : shotName;
+      headline = outcome.isDivingCatch ? 'DIVING CATCH' : 'OUT! CAUGHT';
+      subline = outcome.caughtBy
+        ? `${outcome.isDivingCatch ? 'Diving catch' : 'Caught'} by ${outcome.caughtBy} • ${shotName}`
+        : shotName;
     } else {
       headline = 'WICKET!';
       subline = shotName;
@@ -3158,6 +3451,7 @@ function finalizeBallOutcome(state, outcome, events) {
     isWicket: Boolean(outcome.isWicket),
     dismissalType: outcome.dismissalType || null,
     caughtBy: outcome.caughtBy || null,
+    isDivingCatch: Boolean(outcome.isDivingCatch),
     token,
   };
 
@@ -3371,6 +3665,43 @@ function finalizeBallOutcome(state, outcome, events) {
     };
   }
 
+  const facingBatterName = state.activeBatter?.shortName || state.activeBatter?.name || 'Batter';
+  const deliveryBowlerName = currentBowlerRow?.shortName || state.activeBowler?.shortName || 'Bowler';
+  let commentary;
+  if (outcome.preserveCommentary) {
+    commentary = outcome.preserveCommentary;
+  } else if (milestoneActive !== null) {
+    commentary = generateCricketCommentary({
+      type: 'milestone',
+      runs: milestoneActive,
+      batterName: facingBatterName,
+    });
+  } else if (outcome.isWicket) {
+    commentary = generateCricketCommentary({
+      type: 'wicket',
+      dismissalType: outcome.dismissalType || 'bowled',
+      batterName: facingBatterName,
+      bowlerName: deliveryBowlerName,
+      fielderName: outcome.caughtBy || null,
+      isDivingCatch: Boolean(outcome.isDivingCatch),
+    });
+  } else {
+    commentary = generateCricketCommentary({
+      type: 'shot',
+      runs: runsScored,
+      shotName: outcome.shotName,
+      strikerName: facingBatterName,
+      bowlerName: deliveryBowlerName,
+      distanceM: roundedDistM,
+      exitSpeedKmh: outcome.exitSpeedKmh || 0,
+      timingGrade: outcome.timingGrade || 'good',
+      pitchLabel: state.pitchConfig?.label || 'Sporting Track',
+      isSix: Boolean(outcome.isSix),
+      isBoundary4: Boolean(outcome.isBoundary4),
+      isEdged: Boolean(outcome.isEdge || outcome.shotName === 'Edged'),
+    });
+  }
+
   return {
     ...state,
     phase: outcome.enterPhase || 'ball_result',
@@ -3389,6 +3720,7 @@ function finalizeBallOutcome(state, outcome, events) {
     nonStrikerIndex: nonStrikerIdx,
     nextBatterIndex: nextBatterIdx,
     activeBatter: nextActiveBatter,
+    activeBatterHandedness: resolveBatterHandedness(nextActiveBatter),
     nonStriker: nextNonStriker,
     partnership: nextPartnership,
     fallOfWickets: nextFallOfWickets,
@@ -3409,6 +3741,7 @@ function finalizeBallOutcome(state, outcome, events) {
     ballBanner,
     activeShotContext: null,
     pendingFieldingOutcome: null,
+    commentary,
     drama: nextDrama,
   };
 }
@@ -3531,6 +3864,12 @@ function checkPostBallMatchResolution(state, events) {
       resultSummary,
     });
     const prevDrama = state.drama || createInitialDramaState();
+    const commentary = generateCricketCommentary({
+      type: 'match_end',
+      won: true,
+      resultSummary,
+      playerTeamName: state.playerTeam?.name || 'Team',
+    });
     return {
       ...state,
       phase: 'stage_won',
@@ -3539,6 +3878,7 @@ function checkPostBallMatchResolution(state, events) {
       resultSummary,
       seriesWins: nextSeriesWins,
       phaseTimerSec: 0,
+      commentary,
       drama: {
         ...prevDrama,
         crowdExcitement: 1.0,
@@ -3552,6 +3892,46 @@ function checkPostBallMatchResolution(state, events) {
   const ballsDone = state.maxBalls !== null && state.ballsBowled >= state.maxBalls;
   if (allOut || ballsDone) {
     const reason = allOut ? 'all_out' : 'overs_complete';
+    const isExactTie = !state.isSuperOver
+      && state.targetRuns !== null
+      && state.runs === state.targetRuns - 1;
+    if (isExactTie) {
+      const resultSummary = 'Match Tied — Super Over';
+      const commentary = generateCricketCommentary({
+        type: 'super_over',
+        targetRuns: state.targetRuns,
+        playerTeamCode: state.playerTeam?.code || 'IND',
+      });
+      events.push({
+        type: 'match_tied',
+        reason,
+        runs: state.runs,
+        wickets: state.wickets,
+        ballsBowled: state.ballsBowled,
+        score: state.score,
+        targetRuns: state.targetRuns,
+        matchOutcome: 'tied',
+        resultSummary,
+      });
+      const prevDrama = state.drama || createInitialDramaState();
+      return {
+        ...state,
+        phase: 'super_over_ready',
+        status: 'super_over_ready',
+        isTied: true,
+        matchOutcome: 'tied',
+        resultSummary,
+        inningsOverReason: reason,
+        phaseTimerSec: 0,
+        commentary,
+        drama: {
+          ...prevDrama,
+          tensionLevel: 1.0,
+          crowdExcitement: 1.0,
+        },
+      };
+    }
+
     const runsShort = state.targetRuns !== null ? Math.max(1, state.targetRuns - state.runs) : 0;
     const resultSummary = state.targetRuns !== null
       ? `Lost by ${runsShort} ${runsShort === 1 ? 'run' : 'runs'}`
@@ -3559,6 +3939,12 @@ function checkPostBallMatchResolution(state, events) {
     const nextSeriesLosses = state.mode === 'test_series'
       ? (state.seriesLosses || 0) + 1
       : (state.seriesLosses || 0);
+    const commentary = generateCricketCommentary({
+      type: 'match_end',
+      won: false,
+      resultSummary,
+      playerTeamName: state.playerTeam?.name || 'Team',
+    });
     events.push({
       type: 'innings_over',
       reason,
@@ -3579,6 +3965,7 @@ function checkPostBallMatchResolution(state, events) {
       seriesLosses: nextSeriesLosses,
       inningsOverReason: reason,
       phaseTimerSec: 0,
+      commentary,
     };
   }
 
@@ -3919,12 +4306,21 @@ function stepFieldingLifecycle(cur, dt, events) {
     const totalCatchSec = CATCHING_DURATION_SEC + CATCH_CELEBRATE_DURATION_SEC;
     if (nextPhaseElapsed < CATCHING_DURATION_SEC) {
       const p = clamp(nextPhaseElapsed / CATCHING_DURATION_SEC, 0, 1);
-      const ballX = activeFielder.x + Math.sin(activeFielder.facingRad) * 0.22;
-      const ballZ = activeFielder.z + Math.cos(activeFielder.facingRad) * 0.22;
-      const ballY = round2(1.6 - 0.28 * p);
+      const isDive = Boolean(fielding.isDivingCatch);
+      const ballX = activeFielder.x + Math.sin(activeFielder.facingRad) * (isDive ? 0.52 : 0.22);
+      const ballZ = activeFielder.z + Math.cos(activeFielder.facingRad) * (isDive ? 0.52 : 0.22);
+      const ballY = isDive ? round2(0.75 - 0.42 * p) : round2(1.6 - 0.28 * p);
       const fielders = cur.fielders.map((f) => (
         f.id === activeFielder.id
-          ? { ...f, vx: 0, vz: 0, speedMps: 0, isChasing: false, action: 'catch', actionProgress: round2(p) }
+          ? {
+            ...f,
+            vx: 0,
+            vz: 0,
+            speedMps: 0,
+            isChasing: false,
+            action: isDive ? 'dive_catch' : 'catch',
+            actionProgress: round2(p),
+          }
           : stepNonActiveFielder(f, ballX, ballZ, dt)
       ));
       return {
@@ -4288,6 +4684,8 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
     || state.phase === 'innings_over'
     || state.phase === 'stage_won'
     || state.phase === 'victory'
+    || state.phase === 'super_over_ready'
+    || state.status === 'super_over_ready'
     || state.guidedPractice?.completed
   ) {
     return { state, events: [] };
@@ -4615,17 +5013,23 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
 
     const lbwPadZ = BATTER_CREASE_Z + 0.25;
     let lbwPending = Boolean(d.lbwPending);
+    let lbwImpact = d.lbwImpact || null;
+    const isLhbBatter = cur.activeBatterHandedness === 'LHB';
+    const pitchedNotFarOutsideLeg = isLhbBatter ? d.pitchSpot.x <= 0.15 : d.pitchSpot.x >= -0.15;
+    const inPadCorridor = isLhbBatter
+      ? (x >= 0.02 && x <= 0.11)
+      : (x >= -0.11 && x <= -0.02);
     if (
       cur.ball.z < lbwPadZ
       && z >= lbwPadZ
-      && d.pitchSpot.x >= -0.14
-      && x >= -0.11
-      && x <= -0.02
+      && pitchedNotFarOutsideLeg
+      && inPadCorridor
       && y <= 0.48
       && Math.abs(d.projectedAtStumps.x) <= STUMP_HALF_WIDTH_M
       && d.projectedAtStumps.y <= STUMP_HEIGHT_M
     ) {
       lbwPending = true;
+      lbwImpact = { x: round3(x), y: round3(y), z: round3(z) };
     }
 
     let stumpImpact = d.stumpImpact || null;
@@ -4646,6 +5050,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
       inSweetSpotWindow,
       hasBounced,
       lbwPending,
+      lbwImpact,
       bouncerDucked,
       stumpImpact,
     };
@@ -4675,6 +5080,14 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         });
         cur = {
           ...cur,
+          lastTimingFeedback: buildTimingFeedback({
+            deltaMs: cur.bat.timingDeltaMs ?? cur.lastTimingFeedback?.deltaMs ?? 0,
+            timingScale,
+            grade: 'miss',
+            label: 'Out of Reach',
+            shotName: 'Play and Miss',
+            ballKey: cur.lastTimingFeedback?.ballKey || `m-${cur.ballsBowled + 1}`,
+          }),
           bat: {
             ...cur.bat,
             pendingContact: false,
@@ -4759,6 +5172,16 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
           clamp((cur.bat.footworkStrideM || 0) * 0.25 + strokeFootwork.stride * 0.75, -0.3, 0.72)
         );
 
+        const feedbackEval = getTimingEvaluation(launch.timingDeltaMs, timingScale);
+        const updatedTimingFeedback = buildTimingFeedback({
+          deltaMs: launch.timingDeltaMs ?? cur.lastTimingFeedback?.deltaMs ?? 0,
+          timingScale,
+          grade: launch.timingGrade,
+          label: launch.isEdge ? 'Edged' : feedbackEval.label,
+          shotName: launch.shotName,
+          ballKey: cur.lastTimingFeedback?.ballKey || `m-${cur.ballsBowled + 1}`,
+        });
+
         cur = {
           ...cur,
           phase: 'ball_in_play',
@@ -4776,6 +5199,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
             phase: 'chase',
           },
           pendingFieldingOutcome: null,
+          lastTimingFeedback: updatedTimingFeedback,
           bat: {
             ...cur.bat,
             pendingContact: false,
@@ -4811,12 +5235,14 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
 
     // Check LBW right at batter pad plane if batter did not connect
     if (noContact && !inLateGoodWindow && lbwPending) {
+      const canOfferDrs = !cur.guidedPractice?.active && (cur.drs?.reviewsLeft || 0) > 0;
       events.push({
         type: 'wicket_lbw',
         speedKmh: nextDelivery.speedKmh,
         length: nextDelivery.pitchSpot.length,
         wickets: cur.wickets + 1,
         maxWickets: cur.maxWickets,
+        drsPending: canOfferDrs,
       });
       const appealKeeper = {
         ...flightKeeper,
@@ -4825,18 +5251,62 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         gloveY: 1.5,
         facingRad: Math.PI,
       };
+      const lbwBall = { ...ball, vx: ball.vx * 0.2, vy: 0.4, vz: 0.5 };
+      const lbwShotName = cur.bat.hasSwungThisBall ? 'Play and Miss' : 'Trapped LBW';
+
+      if (canOfferDrs) {
+        const impactCoords = nextDelivery.lbwImpact || { x: round3(x), y: round3(y), z: round3(z) };
+        events.push({
+          type: 'drs_prompt',
+          countdownSec: DRS_PROMPT_DURATION_SEC,
+          reviewsLeft: cur.drs.reviewsLeft,
+        });
+        const commentary = generateCricketCommentary({
+          type: 'wicket',
+          dismissalType: 'lbw',
+          batterName: cur.activeBatter?.shortName || cur.activeBatter?.name || 'Batter',
+          bowlerName: cur.activeBowler?.shortName || cur.activeBowler?.name || 'Bowler',
+        });
+        return withReflex({
+          ...cur,
+          phase: 'drs_prompt',
+          phaseTimerSec: 0,
+          rngState: rngCtx.seed,
+          bowler,
+          delivery: nextDelivery,
+          ball: lbwBall,
+          keeper: appealKeeper,
+          hawkEyeDelivery,
+          drs: {
+            reviewsLeft: cur.drs.reviewsLeft,
+            pending: true,
+            countdownSec: DRS_PROMPT_DURATION_SEC,
+            activeReview: null,
+          },
+          pendingLbwContext: {
+            impactX: impactCoords.x,
+            impactY: impactCoords.y,
+            impactZ: impactCoords.z,
+            shotName: lbwShotName,
+            timingGrade: cur.bat.timingGrade || 'miss',
+            timingDeltaMs: cur.bat.timingDeltaMs,
+          },
+          commentary,
+        });
+      }
+
       const updated = finalizeBallOutcome(
         {
           ...cur,
           rngState: rngCtx.seed,
           bowler,
           delivery: nextDelivery,
-          ball: { ...ball, vx: ball.vx * 0.2, vy: 0.4, vz: 0.5 },
+          ball: lbwBall,
           keeper: appealKeeper,
           hawkEyeDelivery,
         },
         {
-          shotName: cur.bat.hasSwungThisBall ? 'Play and Miss' : 'Trapped LBW',
+          shotName: lbwShotName,
           timingGrade: cur.bat.timingGrade || 'miss',
           timingDeltaMs: cur.bat.timingDeltaMs,
           distanceM: 0,
@@ -5156,6 +5626,9 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
             : 0.95;
       const catcher = nextFielders.find((f) => Math.hypot(f.x - x, f.z - z) <= catchRadius);
       if (catcher) {
+        const catchDist = Math.hypot(catcher.x - x, catcher.z - z);
+        const isDivingCatch = catchDist >= catchRadius * 0.55
+          || ((shotCtx.exitSpeedKmh || 0) >= 92 && catchDist >= catchRadius * 0.35);
         events.push({
           type: 'wicket_caught',
           fielderRole: catcher.role,
@@ -5163,8 +5636,11 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
           distanceM: Math.round(shotDistanceM),
           wickets: cur.wickets + 1,
           maxWickets: cur.maxWickets,
+          isDivingCatch,
         });
-        const catchFacing = Math.atan2(-catcher.x, BAT_CONTACT_Z - catcher.z);
+        const catchFacing = isDivingCatch && catchDist > 0.1
+          ? Math.atan2(x - catcher.x, z - catcher.z)
+          : Math.atan2(-catcher.x, BAT_CONTACT_Z - catcher.z);
         const catchFielders = nextFielders.map((f) => (
           f.id === catcher.id
             ? {
@@ -5174,7 +5650,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
               speedMps: 0,
               isChasing: false,
               facingRad: catchFacing,
-              action: 'catch',
+              action: isDivingCatch ? 'dive_catch' : 'catch',
               actionProgress: 0,
             }
             : stepNonActiveFielder(f, catcher.x, catcher.z, dt)
@@ -5184,9 +5660,9 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
           ballInPlayElapsedSec: elapsed,
           ball: {
             ...nextBall,
-            x: catcher.x + Math.sin(catchFacing) * 0.22,
-            y: 1.6,
-            z: catcher.z + Math.cos(catchFacing) * 0.22,
+            x: catcher.x + Math.sin(catchFacing) * (isDivingCatch ? 0.52 : 0.22),
+            y: isDivingCatch ? 0.75 : 1.6,
+            z: catcher.z + Math.cos(catchFacing) * (isDivingCatch ? 0.52 : 0.22),
             vx: 0,
             vy: 0,
             vz: 0,
@@ -5198,6 +5674,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
             phase: 'catching',
             activeFielderId: catcher.id,
             phaseElapsedSec: 0,
+            isDivingCatch,
             interceptPos: { x: round2(catcher.x), z: round2(catcher.z) },
             throwFrom: null,
             throwTo: null,
@@ -5211,6 +5688,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
             isWicket: true,
             dismissalType: 'caught',
             caughtBy: catcher.role,
+            isDivingCatch,
           },
         });
       }
@@ -5257,6 +5735,35 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
       hawkEyeShot,
     };
     return withReflex(cur);
+  }
+
+  // 5A. DRS PROMPT COUNTDOWN → AUTO-DECLINE ON TIMEOUT
+  if (cur.phase === 'drs_prompt') {
+    const nextCountdown = decTimer(cur.drs?.countdownSec ?? DRS_PROMPT_DURATION_SEC, rawDt);
+    if (nextCountdown <= 0) {
+      return withReflex(finalizeDeclinedDrs(cur, events));
+    }
+    return withReflex({
+      ...cur,
+      phaseTimerSec: cur.phaseTimerSec + dt,
+      drs: {
+        ...cur.drs,
+        pending: true,
+        countdownSec: nextCountdown,
+      },
+    });
+  }
+
+  // 5B. DRS REVIEW HAWK-EYE VERDICT → RESTORE BATTER OR FINALIZE LBW
+  if (cur.phase === 'drs_review') {
+    const timer = cur.phaseTimerSec + dt;
+    if (timer >= DRS_REVIEW_DURATION_SEC) {
+      return { state: resolveDrsReviewOutcome(cur, events, rng), events };
+    }
+    return withReflex({
+      ...cur,
+      phaseTimerSec: timer,
+    });
   }
 
   // 5. BOWLED / LBW DRAMATIC SHATTER BEAT → BALL RESULT

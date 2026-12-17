@@ -47,11 +47,13 @@ import {
   computeTimingRingState,
   computeWicketkeeperPose,
   getBounceMarkerHex,
+  getBowlingReticleHex,
   getCricketThemePalette,
   getPitchSurfaceVisuals,
   isWebGLAvailable,
   normalizeCameraMode,
   normalizeTeamColors,
+  resolveBatterHandednessSign,
   resolveBatterShotStyle,
   resolveStrikerAppearance,
   resolveTeamKitPalette,
@@ -2493,5 +2495,358 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     headlessTestScene.setTheme(true);
     expect(headlessTestScene.ballMat.color.getHex()).toBe(TEST_RED_BALL_HEX);
     headlessTestScene.dispose();
+  });
+
+  it('supports authentic LHB mirroring, sweet-spot shockwave ring, pooled clay/grass dust puffs, diving catch pose, 3D Hawk-Eye DRS projection, and Playable Bowling Mode reticle', () => {
+    const mockCtx = createMock2DContext();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((type) =>
+      type === '2d' ? mockCtx : null
+    );
+
+    // 1. Pure helpers: resolveBatterHandednessSign, getBowlingReticleHex & computeFielderPose('dive_catch')
+    expect(resolveBatterHandednessSign(null)).toBe(1);
+    expect(resolveBatterHandednessSign('RHB')).toBe(1);
+    expect(resolveBatterHandednessSign('LHB')).toBe(-1);
+    expect(resolveBatterHandednessSign('lhb')).toBe(-1);
+    expect(resolveBatterHandednessSign({ activeBatterHandedness: 'LHB' })).toBe(-1);
+    expect(resolveBatterHandednessSign({ activeBatter: { handedness: 'LHB' } })).toBe(-1);
+    expect(resolveBatterHandednessSign({ handedness: 'LHB' })).toBe(-1);
+    expect(resolveBatterHandednessSign({ activeBatterHandedness: 'RHB' })).toBe(1);
+
+    expect(getBowlingReticleHex(7.8)).toBe(0x10b981); // yorker/full -> green
+    expect(getBowlingReticleHex(6.2)).toBe(0x10b981);
+    expect(getBowlingReticleHex(5.0)).toBe(0x38bdf8); // good -> sky
+    expect(getBowlingReticleHex(1.8)).toBe(0xf97316); // short/bouncer -> orange
+    expect(getBowlingReticleHex(NaN)).toBe(0x38bdf8); // fallback -> sky
+
+    const diveLaunch = computeFielderPose('dive_catch', { actionProgress: 0.36, turnBank: 0.1 });
+    const diveSlide = computeFielderPose('dive_catch', { actionProgress: 0.95 });
+    expect(diveLaunch.pelvisY).toBeCloseTo(0.42, 2);
+    expect(diveLaunch.pelvisRot[0]).toBeCloseTo(1.28, 2);
+    expect(diveLaunch.leftShoulder[0]).toBeCloseTo(-2.65, 2);
+    expect(diveLaunch.rightShoulder[0]).toBeCloseTo(-2.65, 2);
+    expect(diveLaunch.leftHip[0]).toBeGreaterThan(0.15); // legs trailing behind
+    expect(diveSlide.pelvisY).toBeLessThan(0.27);
+    expect(diveSlide.pelvisY).toBeGreaterThanOrEqual(0.23);
+
+    const { factory } = createFakeRendererFactory();
+    const container = createSizedContainer(1280, 720);
+    const scene = new WorldCricketLeague3DScene(container, {
+      isDark: true,
+      playerTeam: WCL_TEAMS[0],
+      opponentTeam: WCL_TEAMS[1],
+      rendererFactory: factory,
+    });
+
+    // Pooled VFX initialized cleanly & hidden at boot
+    expect(scene.impactShockwaveRing).toBeInstanceOf(THREE.Mesh);
+    expect(scene.impactShockwaveRing.geometry).toBeInstanceOf(THREE.RingGeometry);
+    expect(scene.impactShockwaveRing.visible).toBe(false);
+    expect(scene.dustPuffPool).toHaveLength(24);
+    expect(scene.dustPuffPool.every((p) => !p.active && !p.mesh.visible)).toBe(true);
+    expect(scene.drsTrackingGroup).toBeInstanceOf(THREE.Group);
+    expect(scene.drsTrackingGroup.visible).toBe(false);
+    expect(scene.bowlingAimReticleGroup).toBeInstanceOf(THREE.Group);
+    expect(scene.bowlingAimReticleGroup.visible).toBe(false);
+
+    // 2. Authentic Left-Handed Batter (LHB) mirroring: stands at +0.46 facing -X, scale.x = -1, lead elbow toward bowler!
+    const pantLhb = {
+      id: 'ind_pant',
+      shortName: 'Pant',
+      jerseyNumber: 17,
+      handedness: 'LHB',
+      appearance: { skinHex: '#C68642', hairHex: '#181412', beardStyle: 'stubble', hairStyle: 'short' },
+    };
+    scene.syncState({
+      phase: 'ready',
+      ballsBowled: 0,
+      activeBatter: pantLhb,
+      activeBatterHandedness: 'LHB',
+      bat: {
+        isSwinging: false,
+        reflexPose: 'guard',
+        headTrackTarget: { x: 0, y: 1.8, z: -9.0 },
+      },
+    });
+    expect(scene.batterGroup.scale.x).toBe(-1);
+    expect(scene.batterGroup.position.x).toBeCloseTo(0.46, 2);
+    for (let i = 0; i < 15; i += 1) scene._update(0.03);
+    expect(scene.batterGroup.position.x).toBeCloseTo(0.46, 2);
+    expect(scene.batRoot.position.x).toBeGreaterThan(0.2);
+    expect(scene.batterFrontElbow.position.x).toBeLessThan(scene.batterGroup.position.x); // bends cleanly toward -X off-side!
+    expect(scene.batterFrontElbow.position.z).toBeLessThan(scene.batterGroup.position.z); // lead right elbow points at bowler!
+
+    // LHB Swing + Sweet-Spot Shockwave Ring + Extra Perfect Sparks!
+    const particlesBeforePerfect = scene.particles.length;
+    scene.syncState(
+      {
+        phase: 'ball_in_play',
+        ballsBowled: 1,
+        activeBatterHandedness: 'LHB',
+        delivery: { ballNumber: 1, pitchSpot: { x: -0.1, z: 4.5, length: 'full' } },
+        ball: { x: -0.12, y: 0.78, z: POPPING_CREASE_Z - 0.2, vx: -9.5, visible: true },
+        bat: {
+          isSwinging: true,
+          swingProgress: 0.36,
+          swingDirectionDeg: 28,
+          exactShotId: 'cover_drive',
+          creaseOffsetX: -0.08,
+          contactPoint: { x: -0.12, y: 0.78, z: POPPING_CREASE_Z - 0.2 },
+          contactQuality: 'sweet',
+          headTrackTarget: { x: -0.12, y: 0.78, z: POPPING_CREASE_Z - 0.2 },
+        },
+        activeShotContext: { timingGrade: 'perfect', launchAngleDeg: 26, exitSpeedKmh: 122, shotStyle: 'drive' },
+        lastTimingFeedback: { grade: 'perfect', deltaMs: 4, normalizedPos: 0.02 },
+      },
+      [{ type: 'bat_sweet' }]
+    );
+    expect(scene.impactShockwave.active).toBe(true);
+    expect(scene.impactShockwaveRing.visible).toBe(true);
+    expect(scene.impactShockwaveRing.position.x).toBeCloseTo(-0.12, 2);
+    expect(scene.particles.length - particlesBeforePerfect).toBeGreaterThanOrEqual(20); // extra perfect sparks!
+
+    // Shockwave expands rapidly & fades cleanly to invisible over 0.26s
+    scene._update(0.1);
+    expect(scene.impactShockwaveRing.scale.x).toBeGreaterThan(1.5);
+    expect(scene.impactShockwaveMat.opacity).toBeGreaterThan(0);
+    scene._update(0.2);
+    expect(scene.impactShockwave.active).toBe(false);
+    expect(scene.impactShockwaveRing.visible).toBe(false);
+    expect(scene.impactShockwaveMat.opacity).toBe(0);
+
+    // Restore RHB cleanly when right-handed batter comes on strike!
+    const kohliRhb = {
+      id: 'ind_kohli',
+      shortName: 'Kohli',
+      jerseyNumber: 18,
+      handedness: 'RHB',
+    };
+    scene.syncState({ phase: 'ready', activeBatter: kohliRhb, activeBatterHandedness: 'RHB' });
+    expect(scene.batterGroup.scale.x).toBe(1);
+    expect(scene.batterGroup.position.x).toBeCloseTo(-0.46, 2);
+
+    // 3. Pitch bounce earthy clay dust puff & fielder full-stretch diving catch + green grass spray!
+    scene.syncState(
+      {
+        phase: 'flight',
+        ballsBowled: 2,
+        delivery: { ballNumber: 2, hasBounced: true, pitchSpot: { x: 0.08, z: 3.4, length: 'good' } },
+        ball: { x: 0.08, y: 0.08, z: 3.4, visible: true },
+      },
+      [{ type: 'pitch_bounce' }]
+    );
+    expect(scene.dustPuffPool.some((p) => p.active && p.mesh.visible)).toBe(true);
+
+    // Advance dust puffs to verify smooth physics & auto-expiration
+    for (let i = 0; i < 25; i += 1) scene._update(0.03);
+    expect(scene.dustPuffPool.every((p) => !p.active && !p.mesh.visible)).toBe(true);
+
+    // Full-stretch diving catch triggers grass/turf spray on launch AND slide, and anchors ball in fielder hands!
+    scene.syncState({
+      phase: 'ball_in_play',
+      ballsBowled: 2,
+      ball: { x: 24.5, y: 0.55, z: 5.5, visible: true },
+      fielding: { phase: 'catching', activeFielderId: 'f2', isDivingCatch: true },
+      fielders: [
+        { id: 'f1', x: 7.5, z: 16.5, action: 'ready' },
+        { id: 'f2', x: 24.5, z: 5.5, vx: 3.5, vz: -2.0, action: 'dive_catch', actionProgress: 0.2 },
+      ],
+    });
+    scene._update(0.03);
+    expect(scene.dustPuffPool.some((p) => p.active && p.mesh.visible)).toBe(true);
+    // Slide phase emits secondary grass spray
+    scene.syncState({
+      phase: 'ball_in_play',
+      ballsBowled: 2,
+      ball: { x: 25.0, y: 0.3, z: 5.0, visible: true },
+      fielding: { phase: 'catching', activeFielderId: 'f2', isDivingCatch: true },
+      fielders: [
+        { id: 'f1', x: 7.5, z: 16.5, action: 'ready' },
+        { id: 'f2', x: 25.0, z: 5.0, vx: 1.0, vz: -0.5, action: 'dive_catch', actionProgress: 0.55 },
+      ],
+    });
+    scene._update(0.03);
+    expect(scene.fielderNodes[1].diveSlideDustEmitted).toBe(true);
+
+    // 4. 3D Hawk-Eye DRS Ball-Tracking Projection (HITTING red, UMPIRES CALL amber, MISSING emerald + camera framing!)
+    const drsPoints = [
+      { x: 0.04, y: 2.08, z: -8.95 },
+      { x: 0.08, y: 1.15, z: -2.5 },
+      { x: 0.06, y: 0.04, z: 3.2 },
+      { x: 0.04, y: 0.42, z: 8.4 },
+      { x: 0.02, y: 0.48, z: 9.2 },
+      { x: 0.01, y: 0.52, z: 10.06 },
+    ];
+    scene.syncState({
+      phase: 'drs_review',
+      ballsBowled: 3,
+      drs: {
+        reviewsLeft: 1,
+        activeReview: {
+          pitching: 'IN LINE',
+          impact: 'IN LINE',
+          wickets: 'HITTING',
+          verdict: 'OUT',
+          trajectoryPoints: drsPoints,
+          stumpImpactPos: { x: 0.01, y: 0.52, z: 10.06 },
+        },
+      },
+    });
+    expect(scene.drsTrackingGroup.visible).toBe(true);
+    expect(scene.drsTubeMesh).toBeInstanceOf(THREE.Mesh);
+    expect(scene.drsPitchingMat.color.getHex()).toBe(0x22d3ee);
+    expect(scene.drsImpactMat.color.getHex()).toBe(0xf59e0b);
+    expect(scene.drsWicketsMat.color.getHex()).toBe(0xef4444); // red for HITTING
+    expect(scene.drsPitchingMarker.position.y).toBeCloseTo(0.04, 2);
+    expect(scene.drsWicketsMarker.position.z).toBeCloseTo(10.06, 2);
+
+    // Deduplicated re-sync preserves existing tube mesh; camera frames stump/pad line in behind mode
+    const firstDrsTube = scene.drsTubeMesh;
+    scene.syncState({
+      phase: 'drs_review',
+      ballsBowled: 3,
+      drs: {
+        reviewsLeft: 1,
+        activeReview: {
+          pitching: 'IN LINE',
+          impact: 'IN LINE',
+          wickets: 'HITTING',
+          verdict: 'OUT',
+          trajectoryPoints: drsPoints,
+          stumpImpactPos: { x: 0.01, y: 0.52, z: 10.06 },
+        },
+      },
+    });
+    expect(scene.drsTubeMesh).toBe(firstDrsTube);
+    for (let i = 0; i < 8; i += 1) scene._update(0.04);
+    expect(scene._targetFov).toBe(36);
+
+    // MISSING verdict turns wickets marker & tube emerald (and works cleanly without stumpImpactPos in Front camera!)
+    scene.setCameraMode('front');
+    scene.syncState({
+      phase: 'drs_review',
+      ballsBowled: 3,
+      drs: {
+        reviewsLeft: 1,
+        activeReview: {
+          pitching: 'IN LINE',
+          impact: 'IN LINE',
+          wickets: 'MISSING',
+          verdict: 'NOT OUT',
+          trajectoryPoints: [
+            { x: 0.1, y: 2.0, z: -8.95 },
+            { x: 0.25, y: 0.04, z: 3.2 },
+            { x: 0.35, y: 0.5, z: 10.06 },
+          ],
+        },
+      },
+    });
+    expect(scene.drsWicketsMat.color.getHex()).toBe(0x10b981); // emerald for MISSING
+    scene._update(0.04);
+    expect(scene._targetFov).toBe(32);
+
+    // UMPIRES CALL verdict tints amber; degenerate duplicate points safely bail out
+    scene.syncState({
+      phase: 'drs_review',
+      ballsBowled: 3,
+      drs: {
+        activeReview: {
+          wickets: 'UMPIRES CALL',
+          trajectoryPoints: [
+            { x: 0, y: 1.5, z: -4 },
+            { x: 0.12, y: 0.5, z: 10.06 },
+          ],
+        },
+      },
+    });
+    expect(scene.drsWicketsMat.color.getHex()).toBe(0xf59e0b);
+    scene.syncState({
+      phase: 'drs_review',
+      ballsBowled: 3,
+      drs: {
+        activeReview: {
+          wickets: 'HITTING',
+          trajectoryPoints: [
+            { x: 0, y: 0.5, z: 5 },
+            { x: 0, y: 0.5, z: 5 },
+          ],
+        },
+      },
+    });
+    expect(scene.drsTrackingGroup.visible).toBe(false);
+
+    // Exiting drs_review hides & disposes DRS group cleanly
+    scene.setCameraMode('behind');
+    scene.syncState({
+      phase: 'drs_review',
+      drs: { activeReview: { wickets: 'HITTING', trajectoryPoints: drsPoints } },
+    });
+    expect(scene.drsTrackingGroup.visible).toBe(true);
+    scene.syncState({ phase: 'ready', ballsBowled: 4, drs: { activeReview: null } });
+    expect(scene.drsTrackingGroup.visible).toBe(false);
+    expect(scene.drsTubeMesh).toBeNull();
+
+    // 5. Playable Bowling Mode: auto-switches to Front camera & renders color-coded bowlingAimReticleGroup!
+    expect(scene.getCameraMode()).toBe('behind');
+    scene.syncState({
+      isUserBowling: true,
+      phase: 'bowling_aim',
+      ballsBowled: 0,
+      delivery: { pitchSpot: { x: 0.14, z: 7.8, length: 'yorker' } },
+      bowlingControl: { aimX: 0.14, aimZ: 7.8, deliveryTypeId: 'yorker', meterActive: false },
+    });
+    expect(scene.getCameraMode()).toBe('front');
+    expect(scene.bowlingAimReticleGroup.visible).toBe(true);
+    expect(scene.bounceMarkerGroup.visible).toBe(false); // no overlapping batting ring in bowling mode
+    expect(scene.bowlingAimReticleGroup.position.x).toBeCloseTo(0.14, 2);
+    expect(scene.bowlingAimReticleGroup.position.y).toBeCloseTo(0.03, 2);
+    expect(scene.bowlingAimReticleGroup.position.z).toBeCloseTo(7.8, 2);
+    expect(scene.bowlingAimOuterMat.color.getHex()).toBe(0x10b981); // green = yorker/full
+    scene._update(0.03);
+
+    // Good length (sky) & Short/bouncer (orange) during bowling_meter phase
+    scene.syncState({
+      isUserBowling: true,
+      phase: 'bowling_meter',
+      bowlingControl: { aimX: -0.22, aimZ: 4.8, deliveryTypeId: 'outswinger', meterActive: true },
+    });
+    scene._update(0.03);
+    expect(scene.bowlingAimOuterMat.color.getHex()).toBe(0x38bdf8); // sky = good
+    expect(scene.bowlingAimReticleGroup.position.x).toBeCloseTo(-0.22, 2);
+
+    scene.syncState({
+      isUserBowling: true,
+      phase: 'bowling_aim',
+      bowlingControl: { aimX: 0.05, aimZ: 1.8, deliveryTypeId: 'bouncer', meterActive: false },
+    });
+    scene._update(0.03);
+    expect(scene.bowlingAimOuterMat.color.getHex()).toBe(0xf97316); // orange = short/bouncer
+
+    // Switching back to batting mode hides reticle cleanly and restores pre-bowling camera mode!
+    scene.syncState({
+      isUserBowling: false,
+      phase: 'ready',
+      ballsBowled: 0,
+      bowlingControl: null,
+    });
+    expect(scene.bowlingAimReticleGroup.visible).toBe(false);
+    expect(scene.getCameraMode()).toBe('behind');
+
+    // Re-activate DRS + shockwave + dust puffs + bowling reticle right before dispose() to verify 100% clean teardown
+    scene.syncState({
+      isUserBowling: true,
+      phase: 'drs_review',
+      drs: { activeReview: { wickets: 'HITTING', trajectoryPoints: drsPoints } },
+      bowlingControl: { aimX: 0, aimZ: 5.2 },
+    });
+    scene._triggerImpactShockwave(0, 0.8, 8.8);
+    scene._emitDustPuff(0, 3.0, 'clay', 6);
+    scene.dispose();
+    expect(scene.drsTubeMesh).toBeNull();
+    expect(scene.drsTrackingGroup.visible).toBe(false);
+    expect(scene.impactShockwaveRing.visible).toBe(false);
+    expect(scene.impactShockwave.active).toBe(false);
+    expect(scene.bowlingAimReticleGroup.visible).toBe(false);
+    expect(scene.dustPuffPool.every((p) => !p.active && !p.mesh.visible)).toBe(true);
   });
 });

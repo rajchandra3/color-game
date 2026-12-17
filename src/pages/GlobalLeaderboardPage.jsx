@@ -1,37 +1,28 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Award, Flame, LogIn, RefreshCw, Trophy, User, Zap } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
+import { PlayerAvatar, derivePlayerInitials } from '../components/PlayerAvatar.jsx';
 import { GlobalLeaderboardSkeleton } from '../components/Skeletons.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { getGlobalLeaderboard } from '../services/api.js';
 import { trackUsageAction } from '../services/analytics.js';
 import { getLevelTierTitle } from '../services/studyBreakProfile.js';
 
-function deriveInitials(name = 'Player') {
-  const parts = String(name || 'Player')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-  if (parts.length === 0) return 'PL';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-}
-
 function renderPlayerCell(entry) {
   const level = entry.level || 1;
   const tierTitle = entry.tierTitle || getLevelTierTitle(level);
-  const initials = entry.initials || deriveInitials(entry.displayName);
+  const initials = entry.initials || derivePlayerInitials(entry.displayName);
   const avatarColor = entry.avatarColor || '#2D6A4F';
 
   return (
     <div className="flex items-center gap-2 min-w-0">
-      <span
-        aria-hidden="true"
-        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-semibold text-white"
-        style={{ backgroundColor: avatarColor }}
-      >
-        {initials}
-      </span>
+      <PlayerAvatar
+        src={entry.avatarUrl}
+        name={entry.displayName}
+        initials={initials}
+        avatarColor={avatarColor}
+        sizeClass="h-7 w-7 text-[10px]"
+      />
       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
         {entry.userId ? (
           <a

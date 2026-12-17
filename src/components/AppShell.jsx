@@ -28,6 +28,7 @@ import { ChallengeBanner } from './ChallengeBanner.jsx';
 import { GameSwitcherPS5 } from './GameSwitcherPS5.jsx';
 import { LivePresencePill } from './LivePresencePill.jsx';
 import { OnboardingGuide } from './OnboardingGuide.jsx';
+import { PlayerAvatar, resolveUserAvatarUrl } from './PlayerAvatar.jsx';
 import { PowerUpVaultModal } from './PowerUpVault.jsx';
 import { ProfileDrawer } from './ProfileDrawer.jsx';
 import { PromoCard } from './PromoCard.jsx';
@@ -302,9 +303,17 @@ export function AppShell({
               type="button"
               onClick={() => setProfileOpen(true)}
               data-testid="profile-drawer-btn"
-              className="inline-flex h-9 items-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors shrink-0 whitespace-nowrap"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors shrink-0 whitespace-nowrap"
             >
-              <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {auth?.isAuthenticated && resolveUserAvatarUrl(auth.user) ? (
+                <PlayerAvatar
+                  src={resolveUserAvatarUrl(auth.user)}
+                  name={auth.user?.name?.fullName || auth.user?.name || 'Profile'}
+                  sizeClass="h-5 w-5 text-[9px]"
+                />
+              ) : (
+                <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              )}
               <span>{auth?.isAuthenticated ? 'Profile' : 'Sign In'}</span>
             </button>
           </div>

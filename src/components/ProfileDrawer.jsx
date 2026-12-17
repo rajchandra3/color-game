@@ -7,6 +7,7 @@ import {
   readStudyBreakProfile,
 } from '../services/studyBreakProfile.js';
 import { ProfileDrawerSkeleton } from './Skeletons.jsx';
+import { PlayerAvatar, resolveUserAvatarUrl } from './PlayerAvatar.jsx';
 import { StudioDrawer } from './StudioDrawer.jsx';
 
 export function ProfileDrawer({
@@ -159,9 +160,12 @@ export function ProfileDrawer({
           <div className="space-y-5">
             <div className="flex items-center justify-between gap-3 pb-4 border-b border-paper-border dark:border-graphite-border">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-paper-ink dark:bg-graphite-ink text-sm font-semibold text-paper-card dark:text-graphite-bg">
-                  {String(displayName).slice(0, 1).toUpperCase()}
-                </div>
+                <PlayerAvatar
+                  testId="drawer-player-avatar"
+                  src={resolveUserAvatarUrl(user)}
+                  name={displayName}
+                  sizeClass="h-10 w-10 text-xs"
+                />
                 <div className="min-w-0">
                   <div className="truncate font-display text-sm font-semibold text-paper-ink dark:text-graphite-ink">
                     {displayName}

@@ -2,8 +2,19 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import {
+  PlayerAvatar,
+  derivePlayerInitials,
+  resolveUserAvatarUrl,
+  sanitizeAvatarUrl,
+} from '../components/PlayerAvatar.jsx';
 import { GlobalLeaderboardPage } from '../pages/GlobalLeaderboardPage.jsx';
-import { ProfilePage } from '../pages/ProfilePage.jsx';
+import {
+  ProfilePage,
+  computeProfileAchievements,
+  formatJoinedMonth,
+  formatMatchTimestamp,
+} from '../pages/ProfilePage.jsx';
 import { resetApiRefreshStateForTest } from '../services/api.js';
 import {
   GAMING_HUB_RUN_COMPLETED_EVENT,
@@ -70,17 +81,23 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
     });
 
     expect(screen.getByTestId('profile-hero')).toHaveTextContent('Guest Player');
+    expect(screen.getByTestId('profile-avatar-initials')).toHaveTextContent('GP');
     expect(screen.getByTestId('profile-level-badge')).toHaveTextContent('Lv 3');
     expect(screen.getByTestId('profile-tier-badge')).toHaveTextContent('Regular');
     expect(screen.getByTestId('profile-global-rank-link')).toHaveAttribute('href', '/leaderboard/');
-    expect(screen.getByTestId('profile-stats-grid')).toHaveTextContent('1 / 1');
-    expect(screen.getByTestId('profile-stats-grid')).toHaveTextContent('50% win rate');
-    expect(screen.getByTestId('profile-stats-grid')).toHaveTextContent('335');
+    expect(screen.getByTestId('profile-stats-grid')).toHaveTextContent('1W – 1L record');
+    expect(screen.getByTestId('profile-stats-grid')).toHaveTextContent('50%');
+    expect(screen.getByTestId('profile-stats-grid')).toHaveTextContent('335 total Break XP');
 
-    const cooking = screen.getByTestId('profile-cooking-section');
-    expect(cooking).toHaveTextContent("What they've been cooking");
-    expect(within(cooking).getByText('2048 Chill')).toBeInTheDocument();
-    expect(within(cooking).getByText('1,024 pts')).toBeInTheDocument();
+    expect(screen.getByTestId('profile-achievements-section')).toHaveTextContent('Achievements');
+    expect(screen.getByTestId('profile-achievements-count')).toHaveTextContent('1 / 6 unlocked');
+    expect(screen.getByTestId('profile-badge-first-win')).toHaveAttribute('data-unlocked', 'true');
+    expect(screen.getByTestId('profile-badge-explorer')).toHaveAttribute('data-unlocked', 'false');
+
+    const bests = screen.getByTestId('profile-game-bests');
+    expect(bests).toHaveTextContent('Personal Bests');
+    expect(within(bests).getByText('2048 Chill')).toBeInTheDocument();
+    expect(within(bests).getByText('1,024 pts')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('profile-copy-link-btn'));
     await waitFor(() => {
@@ -90,10 +107,11 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
 
     expect(container.innerHTML).not.toContain('font-bold');
     expect(container.textContent).not.toContain('!');
+    expect(container.textContent).not.toContain("What they've been cooking");
     expect(screen.queryByTestId('ps5-game-switcher')).not.toBeInTheDocument();
   });
 
-  it('syncs authenticated own profile on ProfilePage and falls back cleanly on empty or offline profiles', async () => {
+  it('syncs authenticated own profile with profile image on ProfilePage and falls back cleanly on empty or offline profiles', async () => {
     window.history.replaceState({}, '', '/profile/');
     recordGameResult({
       gameId: 'snake-zen',
@@ -111,7 +129,13 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
         if (s.endsWith('/identity/auth/me')) {
           return jsonResponse(200, {
             error: false,
-            data: { user: { id: 'u-raj', name: { fullName: 'Raj Chandra' } } },
+            data: {
+              user: {
+                id: 'u-raj',
+                name: { fullName: 'Raj Chandra' },
+                picture: 'https://lh3.googleusercontent.com/a/raj-avatar',
+              },
+            },
           });
         }
         if (s.endsWith('/color-tile/profiles/me/sync')) {
@@ -124,6 +148,8 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
                 displayName: 'Raj Chandra',
                 initials: 'RC',
                 avatarColor: '#2D6A4F',
+                avatarUrl: 'https://lh3.googleusercontent.com/a/raj-avatar',
+                createdAt: '2026-11-12T00:00:00.000Z',
                 xp: 900,
                 level: 7,
                 tierTitle: 'Contender',
@@ -154,6 +180,7 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
                     label: '420 pts',
                     won: true,
                     xpEarned: 25,
+                    playedAt: new Date(Date.now() - 120 * 1000).toISOString(),
                   },
                 ],
               },
@@ -171,10 +198,17 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
     });
     expect(syncCalls).toHaveLength(1);
     expect(syncCalls[0].xp).toBe(150);
+    const avatarImg = screen.getByTestId('profile-avatar-img');
+    expect(avatarImg).toHaveAttribute('src', 'https://lh3.googleusercontent.com/a/raj-avatar');
+    expect(avatarImg).toHaveAttribute('referrerpolicy', 'no-referrer');
+    expect(screen.getByTestId('profile-hero')).toHaveTextContent('Joined Nov 2026');
+    expect(screen.getByTestId('profile-favorite-game')).toHaveTextContent('Top game: Snake Zen');
+    expect(screen.getByTestId('profile-game-bests')).toHaveTextContent('Most Played');
     expect(screen.getByTestId('profile-level-badge')).toHaveTextContent('Lv 7');
     expect(screen.getByTestId('profile-tier-badge')).toHaveTextContent('Contender');
     expect(screen.getByTestId('profile-global-rank-link')).toHaveTextContent('Global Rank #2 of 45');
     expect(screen.getByTestId('profile-recent-runs')).toHaveTextContent('+25 XP');
+    expect(screen.getByTestId('profile-recent-runs')).toHaveTextContent('2m ago');
     unmount();
 
     // Authenticated with empty local profile: uses GET /profiles/me, falls back to local on offline
@@ -574,5 +608,68 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
         )
       ).toBe(true);
     });
+  });
+
+  it('validates PlayerAvatar HTTPS sanitization, image error fallback to initials, achievements, and match timestamp helpers', () => {
+    expect(sanitizeAvatarUrl(null)).toBeNull();
+    expect(sanitizeAvatarUrl('   ')).toBeNull();
+    expect(sanitizeAvatarUrl('not-a-url')).toBeNull();
+    expect(sanitizeAvatarUrl('http://insecure.example.com/a.jpg')).toBeNull();
+    expect(sanitizeAvatarUrl(`https://cdn.example.com/${'x'.repeat(1030)}.png`)).toBeNull();
+    expect(sanitizeAvatarUrl('https://lh3.googleusercontent.com/a/photo')).toBe(
+      'https://lh3.googleusercontent.com/a/photo'
+    );
+    expect(resolveUserAvatarUrl(null)).toBeNull();
+    expect(resolveUserAvatarUrl({ picture: 'https://lh3.googleusercontent.com/a/pic' })).toBe(
+      'https://lh3.googleusercontent.com/a/pic'
+    );
+    expect(derivePlayerInitials('')).toBe('PL');
+    expect(derivePlayerInitials('Solo')).toBe('SO');
+    expect(derivePlayerInitials('Raj Chandra')).toBe('RC');
+
+    const { rerender } = render(
+      <PlayerAvatar
+        testId="unit-avatar"
+        src="https://lh3.googleusercontent.com/a/broken-pic"
+        name="Raj Chandra"
+      />
+    );
+    expect(screen.getByTestId('unit-avatar-img')).toBeInTheDocument();
+    fireEvent.error(screen.getByTestId('unit-avatar-img'));
+    expect(screen.queryByTestId('unit-avatar-img')).not.toBeInTheDocument();
+    expect(screen.getByTestId('unit-avatar-initials')).toHaveTextContent('RC');
+
+    rerender(
+      <PlayerAvatar
+        testId="unit-avatar"
+        src="https://lh3.googleusercontent.com/a/fresh-pic"
+        name="Raj Chandra"
+      />
+    );
+    expect(screen.getByTestId('unit-avatar-img')).toHaveAttribute(
+      'src',
+      'https://lh3.googleusercontent.com/a/fresh-pic'
+    );
+
+    const now = Date.UTC(2026, 11, 17, 16, 0, 0);
+    expect(formatJoinedMonth('')).toBe('');
+    expect(formatJoinedMonth('invalid')).toBe('');
+    expect(formatJoinedMonth('2026-11-15T00:00:00Z')).toBe('Nov 2026');
+    expect(formatMatchTimestamp('', now)).toBe('');
+    expect(formatMatchTimestamp('bad', now)).toBe('');
+    expect(formatMatchTimestamp(new Date(now - 20 * 1000).toISOString(), now)).toBe('Just now');
+    expect(formatMatchTimestamp(new Date(now - 7200 * 1000).toISOString(), now)).toBe('2h ago');
+    expect(formatMatchTimestamp(new Date(now - 3 * 86400 * 1000).toISOString(), now)).toBe('3d ago');
+    expect(formatMatchTimestamp('2026-11-01T00:00:00Z', now)).toBe('Nov 1');
+
+    const allUnlocked = computeProfileAchievements({
+      totalWins: 10,
+      totalGames: 30,
+      bestDailyStreak: 5,
+      level: 12,
+      globalRank: 3,
+      gameBests: Array.from({ length: 8 }, (_, i) => ({ gameId: `g-${i}` })),
+    });
+    expect(allUnlocked.every((b) => b.unlocked)).toBe(true);
   });
 });

@@ -96,7 +96,7 @@ describe('StudyBreakLogo and AppShell v5.7.0', () => {
     expect(screen.queryByText('Gaming Hub')).not.toBeInTheDocument();
   });
 
-  it('renders 5-link primary nav, Games rail on non-Color-Tile routes, gates Guide/Vault, and renders v5.26.0 footer', async () => {
+  it('renders 5-link primary nav, Games rail on non-Color-Tile routes, gates Guide/Vault, and renders v5.27.0 footer', async () => {
     const fetchMock = vi.fn().mockRejectedValue(new Error('offline'));
     vi.stubGlobal('fetch', fetchMock);
 
@@ -121,7 +121,7 @@ describe('StudyBreakLogo and AppShell v5.7.0', () => {
     const rails = screen.getAllByTestId('quick-switch-games-card');
     expect(rails.length).toBeGreaterThanOrEqual(1);
     expect(rails[0]).not.toHaveTextContent('Break XP');
-    expect(screen.getByText('v5.26.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.27.0')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('sound-toggle-btn'));
     fireEvent.click(screen.getByTestId('theme-toggle-btn'));

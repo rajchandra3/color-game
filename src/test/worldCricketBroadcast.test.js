@@ -759,7 +759,7 @@ describe('worldCricketBroadcast — Shareable Match Challenge Link Codec', () =>
       playerTeamId: 'ind',
       opponentTeamId: 'aus',
       difficulty: 'medium',
-      targetRuns: 600,
+      targetRuns: 5000,
       challengerName: 'SuperLongName_WithSymbol',
       challengerRuns: 0,
       challengerOutcome: 'won',
@@ -867,7 +867,7 @@ describe('worldCricketBroadcast — Shareable Match Challenge Link Codec', () =>
 
     // Tampered out-of-range integers still clamp cleanly if syntactically valid
     const clamped = decodeChallengeParams(
-      encodeRawAsciiToken('wcl1|0|blitz|50|balanced|ind|aus|medium|900|900|tied|!!!'),
+      encodeRawAsciiToken('wcl1|0|blitz|50|balanced|ind|aus|medium|9000|9000|tied|!!!'),
     );
     expect(clamped).toEqual({
       seed: 1,
@@ -877,11 +877,57 @@ describe('worldCricketBroadcast — Shareable Match Challenge Link Codec', () =>
       playerTeamId: 'ind',
       opponentTeamId: 'aus',
       difficulty: 'medium',
-      targetRuns: 600,
+      targetRuns: 5000,
       challengerName: 'Player',
-      challengerRuns: 600,
+      challengerRuns: 5000,
       challengerOutcome: 'tied',
     });
+  });
+
+  it('preserves small exact challenge targets (1..5000) and defaults targetRuns to challengerRuns + 1 when omitted', () => {
+    // Omitted targetRuns with challengerRuns: 8 -> defaults to 9 (never clamped up to 12/15/24)
+    const tokenFromRuns = encodeChallengeParams({
+      seed: 1234,
+      mode: 'blitz',
+      overs: 2,
+      pitchId: 'balanced',
+      playerTeamId: 'ind',
+      opponentTeamId: 'aus',
+      difficulty: 'medium',
+      challengerName: 'Raj',
+      challengerRuns: 8,
+      challengerOutcome: 'lost',
+    });
+    const decodedFromRuns = decodeChallengeParams(tokenFromRuns);
+    expect(decodedFromRuns).toMatchObject({
+      targetRuns: 9,
+      challengerRuns: 8,
+      challengerName: 'Raj',
+    });
+
+    // Zero or null targetRuns with challengerRuns: 8 also defaults to 9
+    expect(decodeChallengeParams(encodeChallengeParams({ targetRuns: 0, challengerRuns: 8 }))?.targetRuns).toBe(9);
+    expect(decodeChallengeParams(encodeChallengeParams({ targetRuns: null, challengerRuns: 8 }))?.targetRuns).toBe(9);
+    expect(decodeChallengeParams(encodeChallengeParams({ targetRuns: 0, challengerRuns: 0 }))?.targetRuns).toBe(24);
+
+    // Explicit low targets (1, 8, 9) and high targets (5000) are preserved verbatim
+    for (const exactTarget of [1, 8, 9, 4999, 5000]) {
+      const shareUrl = buildChallengeShareUrl({
+        seed: 555,
+        targetRuns: exactTarget,
+        challengerName: 'Asha',
+        challengerRuns: exactTarget > 1 ? exactTarget - 1 : 0,
+      });
+      const parsed = readChallengeFromSearch(shareUrl);
+      expect(parsed?.targetRuns).toBe(exactTarget);
+    }
+
+    // Explicit targetRuns: 8 even when challengerRuns is 8 preserves exact targetRuns: 8
+    const explicitEight = decodeChallengeParams(
+      encodeChallengeParams({ targetRuns: 8, challengerRuns: 8, challengerName: 'Raj' }),
+    );
+    expect(explicitEight?.targetRuns).toBe(8);
+    expect(explicitEight?.challengerRuns).toBe(8);
   });
 
   it('builds full share URLs and reads challenges safely from URL search strings', () => {

@@ -730,6 +730,26 @@ function computeDramaBannerLabel({
   return null;
 }
 
+function computeCrowdMood({
+  isVictory,
+  isLoss,
+  isWicket,
+  isSix,
+  milestoneActive,
+  onFire,
+  isBoundary4,
+  runsScored,
+  closeChase,
+  hatTrickBall,
+}) {
+  if (isVictory) return 'celebrate';
+  if (isLoss || isWicket) return 'sad';
+  if (isSix || milestoneActive != null || onFire) return 'celebrate';
+  if (isBoundary4 || (runsScored >= 2 && runsScored <= 3)) return 'cheer';
+  if (closeChase || hatTrickBall) return 'tense';
+  return 'calm';
+}
+
 function createInitialDramaState({ targetRuns = null, maxBalls = null, wickets = 0, maxWickets = 3 } = {}) {
   const closeChase = Boolean(
     targetRuns != null
@@ -757,6 +777,7 @@ function createInitialDramaState({ targetRuns = null, maxBalls = null, wickets =
     ballsRemaining: maxBalls,
     tensionLevel,
     crowdExcitement: 0.25,
+    crowdMood: computeCrowdMood({ closeChase }),
     milestoneActive: null,
     fireworksId: 0,
     crowdWaveId: 0,
@@ -817,6 +838,7 @@ function refreshDramaForNextDelivery(state) {
     ballsRemaining,
     tensionLevel,
     crowdExcitement,
+    crowdMood: computeCrowdMood({ onFire, closeChase, hatTrickBall }),
     milestoneActive: null,
     bannerLabel: computeDramaBannerLabel({
       milestoneActive: null,
@@ -1819,15 +1841,39 @@ export function createCricketMatchState({
     difficulty: difficultyConfig.id,
     rng: () => drawRand(firstInningsRngCtx, rng),
   });
+  const normalizedChallengeMeta = challengeMeta && typeof challengeMeta === 'object'
+    ? { ...challengeMeta }
+    : null;
   const parsedFixedTarget = fixedTargetRuns !== null && fixedTargetRuns !== undefined
     ? Number(fixedTargetRuns)
     : Number.NaN;
+  const parsedChallengeTarget = normalizedChallengeMeta?.targetRuns !== null
+    && normalizedChallengeMeta?.targetRuns !== undefined
+    ? Number(normalizedChallengeMeta.targetRuns)
+    : Number.NaN;
   const hasFixedTarget = Number.isFinite(parsedFixedTarget) && parsedFixedTarget >= 1;
+  const hasChallengeTarget = !hasFixedTarget
+    && Number.isFinite(parsedChallengeTarget)
+    && parsedChallengeTarget >= 1;
+  const hasLockedTarget = hasFixedTarget || hasChallengeTarget;
   const targetRuns = hasFixedTarget
-    ? Math.max(1, Math.round(parsedFixedTarget))
-    : rawFirstInnings.targetRuns;
-  const firstInningsSummary = hasFixedTarget
-    ? { ...rawFirstInnings, runs: Math.max(0, targetRuns - 1), targetRuns }
+    ? Math.round(parsedFixedTarget)
+    : hasChallengeTarget
+      ? Math.round(parsedChallengeTarget)
+      : rawFirstInnings.targetRuns;
+  const lockedOpponentRuns = Math.max(0, targetRuns - 1);
+  const firstInningsSummary = hasLockedTarget
+    ? {
+      ...rawFirstInnings,
+      runs: lockedOpponentRuns,
+      opponentRuns: lockedOpponentRuns,
+      targetRuns,
+      summaryText: normalizedChallengeMeta
+        ? Number(normalizedChallengeMeta.challengerRuns) > 0
+          ? `Challenge from ${normalizedChallengeMeta.challengerName || 'Player'}: Beat ${Number(normalizedChallengeMeta.challengerRuns)} runs — Target ${targetRuns}`
+          : `Challenge from ${normalizedChallengeMeta.challengerName || 'Player'} — Target ${targetRuns} (${selectedOvers} ov · ${pitchConfig.label})`
+        : `1st Inns: ${lockedOpponentRuns} (${selectedOvers} ov) on ${pitchConfig.label} — Target ${targetRuns}`,
+    }
     : rawFirstInnings;
   const safeCarry = Math.max(0, Math.floor(Number(carryScore) || 0));
   const scorecard = createInitialScorecard(userXI);
@@ -1840,8 +1886,8 @@ export function createCricketMatchState({
     difficulty: difficultyConfig.id,
     difficultyConfig,
     seed: safeSeed,
-    fixedTargetRuns: hasFixedTarget ? targetRuns : null,
-    challengeMeta: challengeMeta && typeof challengeMeta === 'object' ? { ...challengeMeta } : null,
+    fixedTargetRuns: hasLockedTarget ? targetRuns : null,
+    challengeMeta: normalizedChallengeMeta,
     oversLimit: selectedOvers,
     pitchId: pitchConfig.id,
     pitchConfig,
@@ -2116,8 +2162,10 @@ export function createSuperOverState(prevState, rng) {
     firstInningsSummary: {
       ...base.firstInningsSummary,
       runs: superTarget - 1,
+      opponentRuns: superTarget - 1,
       targetRuns: superTarget,
       overs: 1,
+      summaryText: `Super Over: ${superTarget - 1} (1 ov) — Target ${superTarget}`,
     },
     drs: createInitialDrsState(1),
     commentary,
@@ -2128,6 +2176,7 @@ export function createSuperOverState(prevState, rng) {
       ballsRemaining: 6,
       tensionLevel: 1.0,
       crowdExcitement: 1.0,
+      crowdMood: 'tense',
       bannerLabel: `Super Over · Need ${superTarget} off 6`,
     },
   };
@@ -3637,6 +3686,16 @@ function finalizeBallOutcome(state, outcome, events) {
     ballsRemaining: nextBallsRemaining,
     tensionLevel,
     crowdExcitement,
+    crowdMood: computeCrowdMood({
+      isWicket: Boolean(outcome.isWicket),
+      isSix: Boolean(outcome.isSix),
+      milestoneActive,
+      onFire,
+      isBoundary4: Boolean(outcome.isBoundary4),
+      runsScored,
+      closeChase,
+      hatTrickBall,
+    }),
     milestoneActive,
     fireworksId: (prevDrama.fireworksId || 0) + (triggerFireworks ? 1 : 0),
     crowdWaveId: (prevDrama.crowdWaveId || 0) + (triggerWave ? 1 : 0),
@@ -3774,6 +3833,7 @@ function resolveGuidedPracticeBall(state, events, rng) {
         drama: {
           ...prevDrama,
           crowdExcitement: 1.0,
+          crowdMood: 'celebrate',
           fireworksId: (prevDrama.fireworksId || 0) + 1,
           crowdWaveId: (prevDrama.crowdWaveId || 0) + 1,
         },
@@ -3882,6 +3942,7 @@ function checkPostBallMatchResolution(state, events) {
       drama: {
         ...prevDrama,
         crowdExcitement: 1.0,
+        crowdMood: computeCrowdMood({ isVictory: true }),
         fireworksId: (prevDrama.fireworksId || 0) + 1,
         crowdWaveId: (prevDrama.crowdWaveId || 0) + 1,
       },
@@ -3928,6 +3989,7 @@ function checkPostBallMatchResolution(state, events) {
           ...prevDrama,
           tensionLevel: 1.0,
           crowdExcitement: 1.0,
+          crowdMood: computeCrowdMood({ closeChase: true }),
         },
       };
     }
@@ -3956,6 +4018,7 @@ function checkPostBallMatchResolution(state, events) {
       matchOutcome: 'lost',
       resultSummary,
     });
+    const prevDrama = state.drama || createInitialDramaState();
     return {
       ...state,
       phase: 'innings_over',
@@ -3966,6 +4029,11 @@ function checkPostBallMatchResolution(state, events) {
       inningsOverReason: reason,
       phaseTimerSec: 0,
       commentary,
+      drama: {
+        ...prevDrama,
+        crowdExcitement: 0.2,
+        crowdMood: computeCrowdMood({ isLoss: true }),
+      },
     };
   }
 
@@ -5292,6 +5360,10 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
             timingDeltaMs: cur.bat.timingDeltaMs,
           },
           commentary,
+          drama: {
+            ...ensureDramaState(cur),
+            crowdMood: 'tense',
+          },
         });
       }
 
@@ -5689,6 +5761,10 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
             dismissalType: 'caught',
             caughtBy: catcher.role,
             isDivingCatch,
+          },
+          drama: {
+            ...ensureDramaState(cur),
+            crowdMood: 'sad',
           },
         });
       }

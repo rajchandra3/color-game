@@ -27,9 +27,9 @@ const CHALLENGE_SEED_MAX = 2147483647;
 const CHALLENGE_OVERS_MIN = 1;
 const CHALLENGE_OVERS_MAX = 20;
 const CHALLENGE_TARGET_MIN = 1;
-const CHALLENGE_TARGET_MAX = 600;
+const CHALLENGE_TARGET_MAX = 5000;
 const CHALLENGE_RUNS_MIN = 0;
-const CHALLENGE_RUNS_MAX = 600;
+const CHALLENGE_RUNS_MAX = 5000;
 const CHALLENGE_NAME_MAX_LEN = 24;
 
 const VALID_MODES = new Set(['blitz', 'world_cup', 'test_series']);
@@ -560,7 +560,7 @@ export function encodeChallengeParams({
   playerTeamId = 'ind',
   opponentTeamId = 'aus',
   difficulty = 'medium',
-  targetRuns = 24,
+  targetRuns,
   challengerName = 'Player',
   challengerRuns = 0,
   challengerOutcome = 'won',
@@ -580,15 +580,26 @@ export function encodeChallengeParams({
   const safePlayerTeam = normalizeValidEnum(playerTeamId, VALID_TEAM_IDS, 'ind');
   const safeOpponentTeam = normalizeValidEnum(opponentTeamId, VALID_TEAM_IDS, 'aus');
   const safeDifficulty = normalizeValidEnum(difficulty, VALID_DIFFICULTIES, 'medium');
-  const safeTarget = clamp(
-    Math.trunc(toFinite(targetRuns, 24)),
-    CHALLENGE_TARGET_MIN,
-    CHALLENGE_TARGET_MAX,
-  );
   const safeChallengerRuns = clamp(
     Math.trunc(toFinite(challengerRuns, 0)),
     CHALLENGE_RUNS_MIN,
     CHALLENGE_RUNS_MAX,
+  );
+  const parsedTarget =
+    targetRuns !== undefined && targetRuns !== null
+      ? Math.trunc(toFinite(targetRuns, Number.NaN))
+      : Number.NaN;
+  const hasExplicitTarget =
+    Number.isFinite(parsedTarget) && parsedTarget >= CHALLENGE_TARGET_MIN;
+  const resolvedTarget = hasExplicitTarget
+    ? parsedTarget
+    : safeChallengerRuns > 0
+      ? safeChallengerRuns + 1
+      : 24;
+  const safeTarget = clamp(
+    resolvedTarget,
+    CHALLENGE_TARGET_MIN,
+    CHALLENGE_TARGET_MAX,
   );
   const safeOutcome = normalizeValidEnum(challengerOutcome, VALID_OUTCOMES, 'won');
   const safeName = sanitizeChallengerName(challengerName);

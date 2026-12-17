@@ -5,6 +5,7 @@ import {
   createBatterJerseyTexture,
   createBattingPadTexture,
   createBoundaryBoardTexture,
+  createBoundaryRibbonTexture,
   createCanvas2D,
   createCricketBallTextures,
   createFasciaRibbonTexture,
@@ -13,6 +14,7 @@ import {
   createFloodlightHeadTexture,
   createHawkEyeFadeTexture,
   createJumbotronTexture,
+  createLedFasciaTexture,
   createOutfieldTextures,
   createPitchTextures,
   createSeededNoise,
@@ -35,6 +37,7 @@ import {
   TEST_WHITES_HEX,
   WorldCricketLeague3DScene,
   buildJumbotronState,
+  computeAdaptivePixelRatio,
   computeBatterHeadLookRotation,
   computeBatterReflexPose,
   computeBatterSwingPose,
@@ -55,6 +58,7 @@ import {
   normalizeTeamColors,
   resolveBatterHandednessSign,
   resolveBatterShotStyle,
+  resolveCrowdMood,
   resolveStrikerAppearance,
   resolveTeamKitPalette,
   solveTwoBoneArmIK,
@@ -237,9 +241,11 @@ describe('worldCricketTextures', () => {
     expect(stump.map).toBeInstanceOf(THREE.CanvasTexture);
     expect(stump.bumpMap).toBeInstanceOf(THREE.CanvasTexture);
 
-    const boundaryL = createBoundaryBoardTexture(false);
+    const boundaryL = createBoundaryRibbonTexture(false);
     const boundaryD = createBoundaryBoardTexture(true);
-    expect(boundaryL.repeat.x).toBe(10);
+    expect(createBoundaryRibbonTexture).toBe(createBoundaryBoardTexture);
+    expect(boundaryL.repeat.x).toBe(31);
+    expect(boundaryL.anisotropy).toBe(4);
     expect(boundaryD.wrapS).toBe(THREE.RepeatWrapping);
 
     const crowdL = createStadiumCrowdTexture(false);
@@ -247,9 +253,11 @@ describe('worldCricketTextures', () => {
     expect(crowdL.repeat.x).toBe(12);
     expect(crowdD).toBeInstanceOf(THREE.CanvasTexture);
 
-    const fasciaL = createFasciaRibbonTexture(false);
+    const fasciaL = createLedFasciaTexture(false);
     const fasciaD = createFasciaRibbonTexture(true);
-    expect(fasciaL.repeat.x).toBe(16);
+    expect(createLedFasciaTexture).toBe(createFasciaRibbonTexture);
+    expect(fasciaL.repeat.x).toBe(37);
+    expect(fasciaL.anisotropy).toBe(4);
     expect(fasciaD).toBeInstanceOf(THREE.CanvasTexture);
 
     const headL = createFloodlightHeadTexture(false);
@@ -441,13 +449,12 @@ describe('worldCricketTextures', () => {
     expect(padFallback.map).toBeInstanceOf(THREE.CanvasTexture);
 
     expect(mockCtx.fillText).toHaveBeenCalledWith('WCL', expect.any(Number), expect.any(Number));
-    expect(mockCtx.fillText).toHaveBeenCalledWith(
-      'WORLD CRICKET LEAGUE   •   GAMING HUB   •   WCL STADIUM',
-      expect.any(Number),
-      expect.any(Number),
-      expect.any(Number)
-    );
-    expect(mockCtx.fillText).toHaveBeenCalledWith('WORLD CRICKET LEAGUE', expect.any(Number), expect.any(Number));
+    expect(mockCtx.fillText).toHaveBeenCalledWith('games.rajchandra.me', expect.any(Number), expect.any(Number));
+    const drawnTexts = mockCtx.fillText.mock.calls.map((c) => c[0]);
+    expect(drawnTexts).not.toContain('WORLD CRICKET LEAGUE   •   GAMING HUB   •   WCL STADIUM');
+    expect(drawnTexts).not.toContain('WORLD CRICKET LEAGUE   •   TEST ARENA');
+    expect(drawnTexts).not.toContain('WCL NIGHT T20   •   FLOODLIT ARENA');
+    expect(drawnTexts).not.toContain('WORLD CRICKET LEAGUE');
     expect(mockCtx.fillText).toHaveBeenCalledWith('LIVE', expect.any(Number), expect.any(Number));
     expect(mockCtx.fillText).toHaveBeenCalledWith('INDIA', expect.any(Number), expect.any(Number), expect.any(Number));
     expect(mockCtx.fillText).toHaveBeenCalledWith('SOUTH AFRICA', expect.any(Number), expect.any(Number), expect.any(Number));
@@ -664,7 +671,9 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.renderer.outputColorSpace).toBe(THREE.SRGBColorSpace);
     expect(scene.renderer.shadowMap.enabled).toBe(true);
     expect(scene.renderer.shadowMap.type).toBe(THREE.PCFSoftShadowMap);
-    expect(spies.setPixelRatio).toHaveBeenCalledWith(Math.min(window.devicePixelRatio || 1, 2));
+    expect(spies.setPixelRatio).toHaveBeenCalledWith(
+      computeAdaptivePixelRatio(window.devicePixelRatio || 1, 1440)
+    );
     expect(scene.floodlightTowers).toHaveLength(4);
     expect(scene.fielderNodes).toHaveLength(9);
     expect(scene.batterStumps).toHaveLength(3);
@@ -731,9 +740,13 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.batShadowMesh).toBeTruthy();
     expect(scene.batterShadowMat.map).toBeInstanceOf(THREE.CanvasTexture);
     expect(scene.playerJerseyMat.color.getHex()).toBe(0x1b5fd1);
-    // Living animated stadium crowd stands (360 individual human-scale spectators, zero giant rectangular blocks!) & pooled fireworks
-    expect(scene.crowdInstancedMesh).toBeInstanceOf(THREE.InstancedMesh);
-    expect(scene.crowdInstancedMesh.count).toBe(360);
+    // Living 2-part emotional human stadium crowd (300 fans across 12 sectors, only 2 draw calls!) & pooled fireworks
+    expect(scene.crowdTorsoInstanced).toBeInstanceOf(THREE.InstancedMesh);
+    expect(scene.crowdHeadInstanced).toBeInstanceOf(THREE.InstancedMesh);
+    expect(scene.crowdInstancedMesh).toBe(scene.crowdTorsoInstanced);
+    expect(scene.crowdTorsoInstanced.count).toBe(300);
+    expect(scene.crowdHeadInstanced.count).toBe(300);
+    expect(scene.crowdMeshes).toHaveLength(2);
     expect(scene.crowdInstancedMesh.geometry.parameters.radius).toBeLessThanOrEqual(0.25);
     expect(scene.crowdSectors).toHaveLength(12);
     expect(scene.fireworksGroup).toBeInstanceOf(THREE.Group);
@@ -2848,5 +2861,216 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.impactShockwave.active).toBe(false);
     expect(scene.bowlingAimReticleGroup.visible).toBe(false);
     expect(scene.dustPuffPool.every((p) => !p.active && !p.mesh.visible)).toBe(true);
+  });
+
+  it('enforces adaptive DPR cap, lean shadows, visibility idle pause, calm 18Hz crowd throttle, continuous games.rajchandra.me LED scrolling, and emotional 2-part human crowd moods', () => {
+    const mockCtx = createMock2DContext();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((type) =>
+      type === '2d' ? mockCtx : null
+    );
+
+    // 1. Adaptive DPR cap helper (desktop <= 1.5, mobile / coarse pointer <= 1.25)
+    expect(computeAdaptivePixelRatio(3, 1440, false)).toBe(1.5);
+    expect(computeAdaptivePixelRatio(2, 1440, false)).toBe(1.5);
+    expect(computeAdaptivePixelRatio(1, 1440, false)).toBe(1);
+    expect(computeAdaptivePixelRatio(3, 390, false)).toBe(1.25);
+    expect(computeAdaptivePixelRatio(2, 1440, true)).toBe(1.25);
+    expect(computeAdaptivePixelRatio(NaN, NaN, false)).toBe(1);
+
+    // 2. Emotional crowd mood resolver (explicit drama.crowdMood + phase/outcome/lastShot fallbacks)
+    expect(resolveCrowdMood({ drama: { crowdMood: 'celebrate' } })).toBe('celebrate');
+    expect(resolveCrowdMood({ drama: { crowdMood: 'cheer' } })).toBe('cheer');
+    expect(resolveCrowdMood({ drama: { crowdMood: 'sad' } })).toBe('sad');
+    expect(resolveCrowdMood({ drama: { crowdMood: 'tense' } })).toBe('tense');
+    expect(resolveCrowdMood({ drama: { crowdMood: 'calm' } })).toBe('calm');
+    expect(resolveCrowdMood({ phase: 'victory' })).toBe('celebrate');
+    expect(resolveCrowdMood({ matchOutcome: 'won' })).toBe('celebrate');
+    expect(resolveCrowdMood({ matchOutcome: 'lost' })).toBe('sad');
+    expect(resolveCrowdMood({ phase: 'bowled', isUserBowling: false })).toBe('sad');
+    expect(resolveCrowdMood({ phase: 'bowled', isUserBowling: true })).toBe('celebrate');
+    expect(resolveCrowdMood({ phase: 'lbw' })).toBe('sad');
+    expect(resolveCrowdMood({ phase: 'caught' })).toBe('sad');
+    expect(resolveCrowdMood({ phase: 'ball_result', lastShot: { isWicket: true } })).toBe('sad');
+    expect(resolveCrowdMood({ drama: { milestoneActive: 50 } })).toBe('celebrate');
+    expect(resolveCrowdMood({ drama: { onFire: true } })).toBe('celebrate');
+    expect(resolveCrowdMood({ phase: 'ball_result', lastShot: { isSix: true, runs: 6 } })).toBe('celebrate');
+    expect(resolveCrowdMood({ phase: 'ball_result', lastShot: { isBoundary4: true, runs: 4 } })).toBe('cheer');
+    expect(resolveCrowdMood({ phase: 'ball_result', lastShot: { runs: 2 } })).toBe('cheer');
+    expect(resolveCrowdMood({ drama: { closeChase: true } })).toBe('tense');
+    expect(resolveCrowdMood({ drama: { hatTrickBall: true } })).toBe('tense');
+    expect(resolveCrowdMood(null)).toBe('calm');
+
+    // 3. Live Scene with Retina DPR = 3, matchMedia fine pointer, RAF capture & visibilitychange
+    const origDpr = window.devicePixelRatio;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 3, configurable: true });
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn(() => ({ matches: false }));
+
+    let rafCb = null;
+    vi.stubGlobal(
+      'requestAnimationFrame',
+      vi.fn((cb) => {
+        rafCb = cb;
+        return 777;
+      })
+    );
+    const cancelRafSpy = vi.fn();
+    vi.stubGlobal('cancelAnimationFrame', cancelRafSpy);
+
+    const { factory, spies } = createFakeRendererFactory();
+    const container = createSizedContainer(1440, 900);
+    const scene = new WorldCricketLeague3DScene(container, {
+      isDark: true,
+      playerTeam: WCL_TEAMS[0],
+      opponentTeam: WCL_TEAMS[1],
+      rendererFactory: factory,
+    });
+
+    // Desktop Retina DPR 3 capped to 1.5; resize to mobile 390px caps to 1.25!
+    expect(spies.setPixelRatio).toHaveBeenCalledWith(1.5);
+    expect(scene.keyLight.shadow.mapSize.width).toBeLessThanOrEqual(1024);
+    expect(scene.keyLight.shadow.mapSize.height).toBeLessThanOrEqual(1024);
+
+    // Pre-allocated zero-GC scratch objects exist on scene
+    expect(scene._tmpCamTargetPos).toBeInstanceOf(THREE.Vector3);
+    expect(scene._tmpCamTargetLook).toBeInstanceOf(THREE.Vector3);
+    expect(scene._tmpCrowdDummy).toBeInstanceOf(THREE.Object3D);
+    expect(scene._tmpMatrix).toBeInstanceOf(THREE.Matrix4);
+    expect(scene._tmpSweetOffset).toBeInstanceOf(THREE.Vector3);
+    expect(scene._tmpSweetEuler).toBeInstanceOf(THREE.Euler);
+
+    // Main meshes cast shadows while tiny decorative sub-meshes do not
+    expect(scene.batBladeMesh.castShadow).toBe(true);
+    expect(scene.batterForearmGuard.castShadow).toBe(false);
+
+    Object.defineProperty(container, 'clientWidth', { value: 390, configurable: true });
+    Object.defineProperty(container, 'clientHeight', { value: 844, configurable: true });
+    scene.resize();
+    expect(spies.setPixelRatio).toHaveBeenLastCalledWith(1.25);
+
+    // 4. Continuous 360° counter-scrolling stadium LEDs (games.rajchandra.me, exact 1:1 repeatX)
+    expect(scene.boundaryRibbonTex).toBeInstanceOf(THREE.CanvasTexture);
+    expect(scene.ledFasciaTex).toBeInstanceOf(THREE.CanvasTexture);
+    expect(scene.boundaryRibbonTex.repeat.x).toBe(31);
+    expect(scene.ledFasciaTex.repeat.x).toBe(37);
+    const bStart = scene.boundaryRibbonTex.offset.x;
+    const fStart = scene.ledFasciaTex.offset.x;
+    scene._update(0.5);
+    expect(scene.boundaryRibbonTex.offset.x).toBeCloseTo(bStart + 0.5 * 0.38, 5);
+    expect(scene.ledFasciaTex.offset.x).toBeCloseTo(fStart - 0.5 * 0.32, 5);
+
+    // Wrap-around bounds guard prevents float drift over long sessions
+    scene.boundaryRibbonTex.offset.x = 999.99;
+    scene.ledFasciaTex.offset.x = -999.99;
+    scene._update(0.5);
+    expect(scene.boundaryRibbonTex.offset.x).toBeLessThan(1);
+    expect(scene.ledFasciaTex.offset.x).toBeGreaterThan(-1);
+
+    // Paused match freezes LED UV scrolling
+    scene.setPaused(true);
+    const bPaused = scene.boundaryRibbonTex.offset.x;
+    const fPaused = scene.ledFasciaTex.offset.x;
+    scene._update(0.5);
+    expect(scene.boundaryRibbonTex.offset.x).toBe(bPaused);
+    expect(scene.ledFasciaTex.offset.x).toBe(fPaused);
+    scene.setPaused(false);
+
+    // 5. Calm crowd 18 Hz (>= 55ms) GPU matrix upload throttling
+    scene.syncState({ phase: 'ready', drama: { crowdMood: 'calm', crowdExcitement: 0.12 } });
+    scene._update(0.06); // settle initial dirty flag
+    const torsoSetMatrixSpy = vi.spyOn(scene.crowdTorsoInstanced, 'setMatrixAt');
+    const headSetMatrixSpy = vi.spyOn(scene.crowdHeadInstanced, 'setMatrixAt');
+    scene._update(0.016);
+    scene._update(0.016);
+    expect(torsoSetMatrixSpy).not.toHaveBeenCalled();
+    expect(headSetMatrixSpy).not.toHaveBeenCalled();
+    scene._update(0.03); // crosses 55ms threshold -> triggers single upload!
+    expect(torsoSetMatrixSpy).toHaveBeenCalled();
+    expect(headSetMatrixSpy).toHaveBeenCalled();
+    torsoSetMatrixSpy.mockRestore();
+    headSetMatrixSpy.mockRestore();
+
+    // 6. Emotional 2-part human crowd posture: 'celebrate' leaps up (+wave) vs 'sad' slumps down (-0.22m + head droop)
+    const sampleIdx = scene._crowdBaseData.findIndex((d) => !d.hidden);
+    const baseItem = scene._crowdBaseData[sampleIdx];
+    const tmpMat = new THREE.Matrix4();
+    const tmpPos = new THREE.Vector3();
+
+    // Celebrate mood (6 / win / boundary): spectators leap joyfully and ripple wave (even after wave timer expires)
+    scene.syncState({
+      phase: 'ball_result',
+      ballsBowled: 1,
+      lastShot: { isSix: true, runs: 6, distanceM: 98 },
+      drama: { crowdMood: 'celebrate', crowdExcitement: 1.0 },
+    });
+    scene._crowdWaveTimer = 0;
+    for (let i = 0; i < 12; i += 1) scene._update(0.04);
+    let maxCelebrateLift = -Infinity;
+    for (let i = 0; i < scene._crowdBaseData.length; i += 1) {
+      const d = scene._crowdBaseData[i];
+      if (d.hidden) continue;
+      scene.crowdTorsoInstanced.getMatrixAt(i, tmpMat);
+      tmpPos.setFromMatrixPosition(tmpMat);
+      maxCelebrateLift = Math.max(maxCelebrateLift, tmpPos.y - d.baseY);
+    }
+    expect(maxCelebrateLift).toBeGreaterThan(0.5);
+
+    // Cheer & Tense moods update cleanly
+    scene.syncState({ phase: 'ball_result', ballsBowled: 2, drama: { crowdMood: 'cheer', crowdExcitement: 0.78 } });
+    scene._update(0.04);
+    scene.syncState({ phase: 'flight', ballsBowled: 3, drama: { crowdMood: 'tense', closeChase: true } });
+    scene._update(0.04);
+
+    // Sad mood (batting wicket fallen): spectators visibly slump down (~-0.22m) + forward head droop + subdued rim!
+    scene.syncState({
+      phase: 'caught',
+      ballsBowled: 4,
+      lastShot: { isWicket: true, dismissalType: 'CAUGHT' },
+      drama: { crowdMood: 'sad', crowdExcitement: 0.05 },
+    });
+    // Advance past stadium flash so subdued dim rim tone takes effect and slump settles
+    for (let i = 0; i < 55; i += 1) scene._update(0.04);
+    scene.crowdTorsoInstanced.getMatrixAt(sampleIdx, tmpMat);
+    tmpPos.setFromMatrixPosition(tmpMat);
+    const sadTorsoY = tmpPos.y;
+    scene.crowdHeadInstanced.getMatrixAt(sampleIdx, tmpMat);
+    tmpPos.setFromMatrixPosition(tmpMat);
+    const sadHeadY = tmpPos.y;
+    const sadHeadRadius = Math.hypot(tmpPos.x, tmpPos.z);
+    const baseRadius = Math.hypot(baseItem.x, baseItem.z);
+
+    expect(sadTorsoY).toBeLessThan(baseItem.baseY - 0.16); // visibly slumped down (~-0.22m)!
+    expect(sadHeadY).toBeLessThan(baseItem.baseY + 0.42 * baseItem.scaleY - 0.25); // head visibly drooped!
+    expect(sadHeadRadius).toBeLessThan(baseRadius - 0.1); // head leans forward toward pitch!
+    expect(scene.crowdSectors[0].liftY).toBeLessThan(-0.15);
+    expect(scene.boundaryMat.emissive.getHex()).toBe(0x1e293b); // subdued dim stadium rim!
+
+    // 7. Smart RAF / visibilitychange auto-pause & resume + clean listener teardown in dispose()
+    const removeDocListenerSpy = vi.spyOn(document, 'removeEventListener');
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(scene.rafId).toBeNull();
+    // _startLoop() refuses to start while document is hidden
+    scene._startLoop();
+    expect(scene.rafId).toBeNull();
+    // Mid-tick guard if RAF callback fires while hidden
+    const rendersBeforeHiddenTick = spies.render.mock.calls.length;
+    rafCb(performance.now() + 16);
+    expect(spies.render.mock.calls.length).toBe(rendersBeforeHiddenTick);
+
+    // Tab becomes visible again -> resumes loop automatically
+    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(scene.rafId).not.toBeNull();
+
+    // Dispose cleans up visibilitychange listener
+    scene.dispose();
+    expect(removeDocListenerSpy).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
+
+    // Restore globals cleanly
+    Object.defineProperty(window, 'devicePixelRatio', { value: origDpr, configurable: true });
+    window.matchMedia = origMatchMedia;
   });
 });

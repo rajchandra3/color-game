@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  decodeChallengeParams,
+  encodeChallengeParams,
+} from '../services/games/worldCricketBroadcast.js';
+import {
   BALL_RADIUS_M,
   BALL_RESULT_CELEBRATION_DURATION_SEC,
   BALL_RESULT_DURATION_SEC,
@@ -4261,5 +4265,348 @@ describe('worldCricketLeagueEngine', () => {
     expect(wonRes.status).toBe('victory');
     expect(wonRes.commentary).toContain('India');
     expect(wonRes.commentary).not.toContain('!');
+  });
+
+  it('locks small challenge targets (e.g. 8 or 9 runs) end-to-end without conflicting simulated first-innings targets', () => {
+    // 1. Challenge with challengerRuns: 8 (omitted targetRuns -> 9) decoded and passed via challengeMeta alone
+    const token9 = encodeChallengeParams({
+      seed: 4242,
+      mode: 'blitz',
+      overs: 2,
+      pitchId: 'balanced',
+      playerTeamId: 'ind',
+      opponentTeamId: 'aus',
+      difficulty: 'medium',
+      challengerName: 'Raj',
+      challengerRuns: 8,
+      challengerOutcome: 'lost',
+    });
+    const decoded9 = decodeChallengeParams(token9);
+    expect(decoded9.targetRuns).toBe(9);
+
+    const stateFromMetaOnly = createCricketMatchState({
+      mode: decoded9.mode,
+      overs: decoded9.overs,
+      pitchId: decoded9.pitchId,
+      playerTeamId: decoded9.playerTeamId,
+      opponentTeamId: decoded9.opponentTeamId,
+      difficulty: decoded9.difficulty,
+      seed: decoded9.seed,
+      challengeMeta: decoded9,
+    });
+    expect(stateFromMetaOnly.targetRuns).toBe(9);
+    expect(stateFromMetaOnly.runsNeeded).toBe(9);
+    expect(stateFromMetaOnly.fixedTargetRuns).toBe(9);
+    expect(stateFromMetaOnly.firstInningsSummary.targetRuns).toBe(9);
+    expect(stateFromMetaOnly.firstInningsSummary.opponentRuns).toBe(8);
+    expect(stateFromMetaOnly.firstInningsSummary.runs).toBe(8);
+    expect(stateFromMetaOnly.firstInningsSummary.summaryText).toBe(
+      'Challenge from Raj: Beat 8 runs — Target 9'
+    );
+    expect(stateFromMetaOnly.commentary).toContain('chase 9');
+
+    // 2. Explicit targetRuns: 8 with challengerRuns: 0
+    const token8 = encodeChallengeParams({
+      seed: 4242,
+      mode: 'blitz',
+      overs: 2,
+      pitchId: 'balanced',
+      playerTeamId: 'ind',
+      opponentTeamId: 'aus',
+      difficulty: 'medium',
+      targetRuns: 8,
+      challengerName: 'Sam',
+      challengerRuns: 0,
+    });
+    const decoded8 = decodeChallengeParams(token8);
+    expect(decoded8.targetRuns).toBe(8);
+
+    const stateExact8 = createCricketMatchState({
+      mode: decoded8.mode,
+      overs: decoded8.overs,
+      pitchId: decoded8.pitchId,
+      playerTeamId: decoded8.playerTeamId,
+      opponentTeamId: decoded8.opponentTeamId,
+      difficulty: decoded8.difficulty,
+      seed: decoded8.seed,
+      fixedTargetRuns: decoded8.targetRuns,
+      challengeMeta: decoded8,
+    });
+    expect(stateExact8.targetRuns).toBe(8);
+    expect(stateExact8.runsNeeded).toBe(8);
+    expect(stateExact8.firstInningsSummary.targetRuns).toBe(8);
+    expect(stateExact8.firstInningsSummary.opponentRuns).toBe(7);
+    expect(stateExact8.firstInningsSummary.summaryText).toBe(
+      'Challenge from Sam — Target 8 (2 ov · Sporting Track)'
+    );
+
+    // 3. Challenge meta with empty challengerName falls back cleanly to 'Player'
+    const fallbackNameState = createCricketMatchState({
+      mode: 'blitz',
+      overs: 2,
+      seed: 100,
+      fixedTargetRuns: 8,
+      challengeMeta: { challengerName: '', challengerRuns: 0 },
+    });
+    expect(fallbackNameState.firstInningsSummary.summaryText).toBe(
+      'Challenge from Player — Target 8 (2 ov · Sporting Track)'
+    );
+    const fallbackNameWithRunsState = createCricketMatchState({
+      mode: 'blitz',
+      overs: 2,
+      seed: 100,
+      fixedTargetRuns: 9,
+      challengeMeta: { challengerName: '', challengerRuns: 8 },
+    });
+    expect(fallbackNameWithRunsState.firstInningsSummary.summaryText).toBe(
+      'Challenge from Player: Beat 8 runs — Target 9'
+    );
+
+    // 4. Fixed target without challengeMeta also avoids conflicting simulated summaryText
+    const fixedOnlyState = createCricketMatchState({
+      mode: 'blitz',
+      overs: 2,
+      pitchId: 'flat',
+      seed: 2026,
+      fixedTargetRuns: 8,
+    });
+    expect(fixedOnlyState.targetRuns).toBe(8);
+    expect(fixedOnlyState.firstInningsSummary.targetRuns).toBe(8);
+    expect(fixedOnlyState.firstInningsSummary.opponentRuns).toBe(7);
+    expect(fixedOnlyState.firstInningsSummary.summaryText).toBe(
+      '1st Inns: 7 (2 ov) on Flat Highway — Target 8'
+    );
+  });
+
+  it('transitions state.drama.crowdMood accurately across calm, cheer, celebrate, sad, and tense', () => {
+    const base = createCricketMatchState({
+      mode: 'blitz',
+      overs: 5,
+      playerTeamId: 'ind',
+      opponentTeamId: 'aus',
+      fixedTargetRuns: 180,
+      seed: 313,
+    });
+    // Default neutral start is 'calm'
+    expect(base.drama.crowdMood).toBe('calm');
+
+    const makeThrowFinishState = (state, pendingFieldingOutcome) => ({
+      ...state,
+      phase: 'ball_in_play',
+      ballInPlayElapsedSec: 1.0,
+      fielding: {
+        ...state.fielding,
+        phase: 'throw_flight',
+        activeFielderId: state.fielders[0].id,
+        phaseElapsedSec: 0.4,
+        throwFrom: { x: 18, y: 1.6, z: -12 },
+        throwTo: { x: 0, y: 1.05, z: BATTER_STUMPS_Z },
+        throwDurationSec: THROW_FLIGHT_DURATION_SEC,
+        throwProgress: 0.8,
+      },
+      pendingFieldingOutcome,
+    });
+
+    // Clean 1 run outside close chase -> 'calm'
+    const singleRes = skipBallResult(
+      makeThrowFinishState(base, {
+        shotName: 'Flick',
+        timingGrade: 'good',
+        timingDeltaMs: 25,
+        distanceM: 28,
+        runs: 1,
+        isWicket: false,
+      })
+    ).state;
+    expect(singleRes.drama.crowdMood).toBe('calm');
+
+    // Clean 2-3 runs -> 'cheer'
+    const twoRunsRes = skipBallResult(
+      makeThrowFinishState(base, {
+        shotName: 'Cover Drive',
+        timingGrade: 'good',
+        timingDeltaMs: 15,
+        distanceM: 48,
+        runs: 2,
+        isWicket: false,
+      })
+    ).state;
+    expect(twoRunsRes.drama.crowdMood).toBe('cheer');
+
+    const threeRunsRes = skipBallResult(
+      makeThrowFinishState(base, {
+        shotName: 'On Drive',
+        timingGrade: 'perfect',
+        timingDeltaMs: 5,
+        distanceM: 58,
+        runs: 3,
+        isWicket: false,
+      })
+    ).state;
+    expect(threeRunsRes.drama.crowdMood).toBe('cheer');
+
+    // Boundary 4 -> 'cheer'
+    const fourRes = skipBallResult(
+      makeThrowFinishState(base, {
+        shotName: 'Cover Drive',
+        timingGrade: 'perfect',
+        timingDeltaMs: 0,
+        distanceM: 70,
+        runs: 4,
+        isBoundary4: true,
+        isWicket: false,
+      })
+    ).state;
+    expect(fourRes.drama.crowdMood).toBe('cheer');
+
+    // Towering 6 -> 'celebrate'
+    const sixRes = skipBallResult(
+      makeThrowFinishState(base, {
+        shotName: 'Lofted Straight Drive',
+        timingGrade: 'perfect',
+        timingDeltaMs: 0,
+        distanceM: 92,
+        runs: 6,
+        isSix: true,
+        isWicket: false,
+      })
+    ).state;
+    expect(sixRes.drama.crowdMood).toBe('celebrate');
+
+    // Milestone 50 / 100 / 150 (even on a single!) -> 'celebrate'
+    for (const [prevRuns, expectedMilestone] of [[49, 50], [99, 100], [149, 150]]) {
+      const milestoneRes = skipBallResult(
+        makeThrowFinishState({ ...base, runs: prevRuns, score: prevRuns }, {
+          shotName: 'Flick',
+          timingGrade: 'good',
+          timingDeltaMs: 10,
+          distanceM: 24,
+          runs: 1,
+          isWicket: false,
+        })
+      ).state;
+      expect(milestoneRes.drama.milestoneActive).toBe(expectedMilestone);
+      expect(milestoneRes.drama.crowdMood).toBe('celebrate');
+    }
+
+    // onFire (3 consecutive boundaries, e.g. 3rd 4 in a row) -> 'celebrate' and stays 'celebrate' into next delivery
+    const onFireRes = skipBallResult(
+      makeThrowFinishState({ ...base, streakBoundaries: 2 }, {
+        shotName: 'Cover Drive',
+        timingGrade: 'perfect',
+        timingDeltaMs: 0,
+        distanceM: 70,
+        runs: 4,
+        isBoundary4: true,
+        isWicket: false,
+      })
+    ).state;
+    expect(onFireRes.drama.onFire).toBe(true);
+    expect(onFireRes.drama.crowdMood).toBe('celebrate');
+    const onFireNext = prepareNextDelivery(onFireRes);
+    expect(onFireNext.drama.crowdMood).toBe('celebrate');
+
+    // Batting user loses a wicket (caught, bowled, lbw) -> 'sad'
+    const caughtRes = skipBallResult(
+      makeThrowFinishState(base, {
+        shotName: 'Inside-Out Loft',
+        timingGrade: 'early',
+        timingDeltaMs: -155,
+        distanceM: 32,
+        runs: 0,
+        isWicket: true,
+        dismissalType: 'caught',
+        caughtBy: 'Cover',
+      })
+    ).state;
+    expect(caughtRes.lastShot.isWicket).toBe(true);
+    expect(caughtRes.drama.crowdMood).toBe('sad');
+
+    const bowledRes = skipBallResult(
+      makeThrowFinishState(base, {
+        shotName: 'Clean Bowled',
+        timingGrade: 'miss',
+        timingDeltaMs: 260,
+        distanceM: 0,
+        runs: 0,
+        isWicket: true,
+        dismissalType: 'bowled',
+      })
+    ).state;
+    expect(bowledRes.drama.crowdMood).toBe('sad');
+
+    const lbwRes = skipBallResult(
+      makeThrowFinishState(base, {
+        shotName: 'Trapped LBW',
+        timingGrade: 'miss',
+        timingDeltaMs: 260,
+        distanceM: 0,
+        runs: 0,
+        isWicket: true,
+        dismissalType: 'lbw',
+      })
+    ).state;
+    expect(lbwRes.drama.crowdMood).toBe('sad');
+
+    // 2 consecutive wickets -> immediate mood is 'sad', then next delivery hatTrickBall -> 'tense'
+    const secondWicket = skipBallResult(
+      makeThrowFinishState(caughtRes, {
+        shotName: 'Clean Bowled',
+        timingGrade: 'miss',
+        timingDeltaMs: 260,
+        distanceM: 0,
+        runs: 0,
+        isWicket: true,
+        dismissalType: 'bowled',
+      })
+    ).state;
+    expect(secondWicket.drama.hatTrickBall).toBe(true);
+    expect(secondWicket.drama.crowdMood).toBe('sad');
+    const hatTrickNext = prepareNextDelivery(secondWicket);
+    expect(hatTrickNext.drama.hatTrickBall).toBe(true);
+    expect(hatTrickNext.drama.crowdMood).toBe('tense');
+
+    // Close chase (needing <= 18 off <= 6 balls) -> 'tense'
+    const closeChaseNext = prepareNextDelivery({
+      ...base,
+      targetRuns: 40,
+      runs: 28,
+      ballsBowled: base.maxBalls - 4,
+      ballsRemaining: 4,
+    });
+    expect(closeChaseNext.drama.closeChase).toBe(true);
+    expect(closeChaseNext.drama.crowdMood).toBe('tense');
+
+    // Match victory -> 'celebrate'
+    const winRes = stepCricketSimulation(
+      {
+        ...base,
+        phase: 'ball_result',
+        phaseTimerSec: BALL_RESULT_DURATION_SEC,
+        targetRuns: 20,
+        runs: 20,
+        score: 20,
+      },
+      0.02
+    ).state;
+    expect(winRes.status).toBe('victory');
+    expect(winRes.drama.crowdMood).toBe('celebrate');
+
+    // Match loss (innings_over / matchOutcome === 'lost') -> 'sad'
+    const lossRes = stepCricketSimulation(
+      {
+        ...base,
+        phase: 'ball_result',
+        phaseTimerSec: BALL_RESULT_DURATION_SEC,
+        targetRuns: 40,
+        runs: 25,
+        score: 25,
+        wickets: base.maxWickets,
+      },
+      0.02
+    ).state;
+    expect(lossRes.status).toBe('innings_over');
+    expect(lossRes.matchOutcome).toBe('lost');
+    expect(lossRes.drama.crowdMood).toBe('sad');
   });
 });

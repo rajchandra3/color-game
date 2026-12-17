@@ -148,6 +148,13 @@ export const BOWLING_LENGTH_PRESETS = Object.freeze([
 ]);
 const TIMING_BAR_DISPLAY_MS = 2200;
 const CHALLENGE_COPY_FEEDBACK_MS = 2500;
+export const HUD_CONTINUOUS_SYNC_INTERVAL_MS = 75;
+const CRICKET_SETUP_TABS = Object.freeze([
+  Object.freeze({ id: 'mode', label: 'Mode', shortLabel: 'Mode' }),
+  Object.freeze({ id: 'pitch', label: 'Pitch & Overs', shortLabel: 'Pitch' }),
+  Object.freeze({ id: 'squad', label: 'Team & XI', shortLabel: 'Squad' }),
+  Object.freeze({ id: 'challenge', label: 'Challenge', shortLabel: 'Challenge' }),
+]);
 const FALLBACK_WIDTH = 560;
 const FALLBACK_HEIGHT = 380;
 const SWIPE_TRIGGER_PX = 24;
@@ -177,6 +184,49 @@ export function normalizeCricketCameraMode(mode = 'behind') {
 export function normalizeMatchRole(role = 'bat') {
   if (role === 'bowl' || role === 'full') return role;
   return 'bat';
+}
+
+export function buildHudSyncKey(state) {
+  if (!state || typeof state !== 'object') return '';
+  const bowler = state.activeBowler;
+  const drs = state.drs;
+  const gp = state.guidedPractice;
+  const drama = state.drama;
+  const timing = state.lastTimingFeedback;
+  const banner = state.ballBanner;
+  const bc = state.bowlingControl;
+  const creaseX = Number(state.bat?.creaseOffsetX ?? state.creaseOffsetX ?? 0);
+  return [
+    state.status ?? '',
+    state.phase ?? '',
+    state.runs ?? 0,
+    state.wickets ?? 0,
+    state.ballsBowled ?? 0,
+    state.targetRuns ?? '',
+    state.strikerIndex ?? 0,
+    state.nonStrikerIndex ?? 1,
+    bowler?.playerId ?? '',
+    bowler?.runs ?? 0,
+    bowler?.wickets ?? 0,
+    state.aimDirectionDeg ?? 0,
+    state.shotLoft ? 1 : 0,
+    Number.isFinite(creaseX) ? creaseX.toFixed(2) : '0.00',
+    state.commentary ?? '',
+    drs?.pending ? 1 : 0,
+    drs?.activeReview?.verdict ?? '',
+    gp?.ballIndex ?? '',
+    gp?.inCueWindow ? 1 : 0,
+    gp?.completed ? 1 : 0,
+    drama?.crowdMood ?? '',
+    drama?.bannerLabel ?? '',
+    timing?.ballKey ?? '',
+    banner?.headline ?? '',
+    bc?.deliveryTypeId ?? '',
+    bc?.aimX ?? '',
+    bc?.aimZ ?? '',
+    bc?.meterActive ? 1 : 0,
+    state.inningsComplete ? 1 : 0,
+  ].join('|');
 }
 
 function resolveSceneKitTeams(state) {
@@ -2576,7 +2626,7 @@ function CricketScorecardTable({ simState }) {
   );
 }
 
-function CricketTimingBar({ feedback }) {
+function CricketTimingBar({ feedback, compact = false }) {
   const info = formatTimingFeedback(feedback);
   if (!info) return null;
   return (
@@ -2586,10 +2636,12 @@ function CricketTimingBar({ feedback }) {
       data-pos={info.dotPct.toFixed(1)}
       role="status"
       aria-live="polite"
-      className="sb-tile-pop pointer-events-none inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#0F172A]/85 backdrop-blur-md px-3 py-1 text-[10px] font-mono text-slate-200 shadow-md"
+      className={`sb-tile-pop pointer-events-none inline-flex shrink-0 items-center rounded-full border border-white/15 bg-slate-950/55 font-mono text-slate-200 ${
+        compact ? 'gap-1.5 px-2 py-0.5 text-[9px] sm:text-[10px]' : 'gap-2 px-3 py-1 text-[10px] shadow-md'
+      }`}
     >
       <span className="text-slate-300">Early</span>
-      <div className="relative h-1.5 w-24 sm:w-32 rounded-full bg-white/15">
+      <div className={`relative h-1.5 rounded-full bg-white/15 ${compact ? 'w-14 sm:w-24' : 'w-24 sm:w-32'}`}>
         <span
           className="absolute inset-y-0 left-[38%] w-[24%] rounded-full bg-emerald-400/75"
           aria-hidden="true"
@@ -3078,6 +3130,124 @@ function CricketScorecardModal({ simState, inFullscreen = false, onClose }) {
   );
 }
 
+function CricketPrematchNudgeModal({
+  simState,
+  matchRole = 'bat',
+  difficulty = 'medium',
+  activeChallenge = null,
+  onStartMatch,
+  onCustomize,
+}) {
+  const modeCfg = getCricketMode(simState?.mode);
+  const pitchCfg = simState?.pitchConfig || getCricketPitch(simState?.pitchId);
+  const diffCfg = getCricketDifficulty(difficulty);
+  const oversLimit =
+    simState?.oversLimit || (simState?.maxBalls ? simState.maxBalls / 6 : modeCfg.defaultOvers);
+  const maxWickets = simState?.maxWickets || getWicketsForOvers(oversLimit);
+  const roleObj =
+    CRICKET_MATCH_ROLES.find((r) => r.id === normalizeMatchRole(matchRole)) || CRICKET_MATCH_ROLES[0];
+  const playerTeamName = simState?.playerTeam?.name || 'India';
+  const opponentTeamName = simState?.opponentTeam?.name || 'Australia';
+  const challengerName = cleanCricketCopy(activeChallenge?.challengerName || 'Friend');
+  const challengeLine = activeChallenge
+    ? Number(activeChallenge.challengerRuns) > 0
+      ? `Challenge from ${challengerName}: Chase ${activeChallenge.targetRuns} to beat ${activeChallenge.challengerRuns} runs`
+      : `Challenge from ${challengerName}: Chase ${activeChallenge.targetRuns} runs`
+    : null;
+
+  return (
+    <div
+      data-testid="cricket-prematch-nudge"
+      data-scrollable="true"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Pre-match confirmation"
+      onPointerDown={(e) => e.stopPropagation()}
+      onTouchMove={(e) => e.stopPropagation()}
+      style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
+      className="absolute inset-0 z-[70] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-3 sm:p-5 overflow-y-auto overscroll-contain"
+    >
+      <div className="sb-tile-pop my-auto w-full max-w-[460px] rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-5 shadow-xl space-y-3.5">
+        <div className="space-y-1">
+          <span className="inline-flex items-center rounded-full bg-[#15803D]/15 dark:bg-[#52B788]/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#15803D] dark:text-[#52B788]">
+            {activeChallenge ? 'Friend Challenge' : 'Match Ready'}
+          </span>
+          <h2 className="font-display text-lg font-medium text-balance text-paper-ink dark:text-graphite-ink">
+            {activeChallenge
+              ? `Challenge from ${challengerName}`
+              : `${playerTeamName} vs ${opponentTeamName}`}
+          </h2>
+          {challengeLine && (
+            <p
+              data-testid="cricket-prematch-challenge"
+              className="rounded-xl border border-[#15803D]/35 bg-[#15803D]/10 px-3 py-2 text-xs font-medium text-paper-ink dark:text-graphite-ink"
+            >
+              {challengeLine}
+            </p>
+          )}
+          <p
+            data-testid="cricket-prematch-summary"
+            className="text-xs leading-relaxed text-paper-muted dark:text-graphite-muted"
+          >
+            {modeCfg.label} · {oversLimit} ov ({maxWickets}W) · {pitchCfg.label} · {playerTeamName} vs{' '}
+            {opponentTeamName} · {roleObj.label} · {diffCfg.label}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 text-left">
+          <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/80 dark:bg-graphite-surface/80 px-2.5 py-2">
+            <div className="text-[10px] text-paper-muted dark:text-graphite-muted">Format & Overs</div>
+            <div className="font-mono text-xs font-medium text-paper-ink dark:text-graphite-ink truncate">
+              {modeCfg.label} · {oversLimit} ov ({maxWickets}W)
+            </div>
+          </div>
+          <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/80 dark:bg-graphite-surface/80 px-2.5 py-2">
+            <div className="text-[10px] text-paper-muted dark:text-graphite-muted">Pitch Surface</div>
+            <div className="font-mono text-xs font-medium text-paper-ink dark:text-graphite-ink truncate">
+              {pitchCfg.label}
+            </div>
+          </div>
+          <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/80 dark:bg-graphite-surface/80 px-2.5 py-2">
+            <div className="text-[10px] text-paper-muted dark:text-graphite-muted">Role & Level</div>
+            <div className="font-mono text-xs font-medium text-paper-ink dark:text-graphite-ink truncate">
+              {roleObj.label} · {diffCfg.label}
+            </div>
+          </div>
+          <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/80 dark:bg-graphite-surface/80 px-2.5 py-2">
+            <div className="text-[10px] text-paper-muted dark:text-graphite-muted">Target</div>
+            <div className="font-mono text-xs font-semibold tabular-nums text-[#15803D] dark:text-[#52B788] truncate">
+              {simState?.targetRuns !== null && simState?.targetRuns !== undefined
+                ? `${simState.targetRuns} runs`
+                : 'Set in 1st Inns'}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <button
+            type="button"
+            data-testid="cricket-prematch-customize-btn"
+            onClick={onCustomize}
+            className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 whitespace-nowrap"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Customize Setup</span>
+          </button>
+          <button
+            type="button"
+            data-testid="cricket-prematch-start-btn"
+            onClick={onStartMatch}
+            className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#15803D] dark:bg-[#52B788] px-4 py-2 text-xs font-semibold text-white dark:text-[#0F1411] hover:opacity-90 whitespace-nowrap"
+          >
+            <Play className="h-3.5 w-3.5 fill-current shrink-0" aria-hidden="true" />
+            <span>Start Match</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function CricketMatchSetupModal({
   inFullscreen = false,
   draftMode,
@@ -3087,9 +3257,12 @@ function CricketMatchSetupModal({
   draftTeamId,
   draftDifficulty,
   draftXIIds,
+  draftChallengeTarget = '',
+  defaultChallengeTarget = 15,
   firstInningsSummary,
   opponentTeamCode,
   challengeCopied = false,
+  onChangeChallengeTarget,
   onCopyChallengeLink,
   onChangeMode,
   onChangeMatchRole,
@@ -3103,11 +3276,15 @@ function CricketMatchSetupModal({
   onRestart,
   onClose,
 }) {
+  const [activeTabIndex, setActiveTabIndex] = useState(0);
   const modeCfg = getCricketMode(draftMode);
   const diffCfg = getCricketDifficulty(draftDifficulty);
   const pitchCfg = getCricketPitch(draftPitchId);
   const allowedOvers = getAllowedOversForMode(modeCfg.id);
   const teamObj = WCL_TEAMS.find((t) => t.id === draftTeamId) || WCL_TEAMS[0];
+  const roleObj =
+    CRICKET_MATCH_ROLES.find((r) => r.id === normalizeMatchRole(draftMatchRole)) ||
+    CRICKET_MATCH_ROLES[0];
   const squad = getTeamSquad(teamObj.id);
   const selectedIdSet = useMemo(() => new Set(draftXIIds), [draftXIIds]);
   const selectedPlayers = useMemo(
@@ -3118,6 +3295,15 @@ function CricketMatchSetupModal({
   const selectedCount = selectedPlayers.length;
   const isXIValid = selectedCount === 11;
   const maxWickets = getWicketsForOvers(draftOvers);
+  const activeTab = CRICKET_SETUP_TABS[activeTabIndex] || CRICKET_SETUP_TABS[0];
+  const parsedChallengeInput =
+    String(draftChallengeTarget ?? '').trim() !== ''
+      ? Math.round(Number(draftChallengeTarget))
+      : NaN;
+  const previewChallengeTarget =
+    Number.isFinite(parsedChallengeInput) && parsedChallengeInput >= 1
+      ? Math.min(5000, parsedChallengeInput)
+      : defaultChallengeTarget;
 
   return (
     <div
@@ -3129,11 +3315,11 @@ function CricketMatchSetupModal({
       onPointerDown={(e) => e.stopPropagation()}
       onTouchMove={(e) => e.stopPropagation()}
       style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
-      className={`${inFullscreen ? 'absolute' : 'fixed'} inset-0 z-[70] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-2.5 sm:p-5 overflow-y-auto overscroll-contain`}
+      className={`${inFullscreen ? 'absolute' : 'fixed'} inset-0 z-[70] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-2 sm:p-5 overflow-y-auto overscroll-contain`}
     >
       <div className="my-auto w-full max-w-[720px] max-h-[92dvh] flex flex-col rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card shadow-xl overflow-hidden">
         {/* Sticky Header */}
-        <div className="flex items-center justify-between gap-2 border-b border-paper-border dark:border-graphite-border px-4 py-3">
+        <div className="flex items-center justify-between gap-2 border-b border-paper-border dark:border-graphite-border px-3.5 sm:px-4 py-2.5 sm:py-3">
           <div className="min-w-0">
             <h2 className="font-display text-base sm:text-lg font-medium text-balance text-paper-ink dark:text-graphite-ink">
               Match Setup
@@ -3142,7 +3328,8 @@ function CricketMatchSetupModal({
               data-testid="cricket-setup-summary"
               className="text-xs text-paper-muted dark:text-graphite-muted truncate"
             >
-              {modeCfg.label} · {draftOvers} ov ({maxWickets}W) · {pitchCfg.label} · {teamObj.name} · {diffCfg.label} ({diffCfg.subtitle})
+              {modeCfg.label} · {draftOvers} ov ({maxWickets}W) · {pitchCfg.label} · {teamObj.name} ·{' '}
+              {diffCfg.label} ({diffCfg.subtitle})
             </p>
           </div>
           <button
@@ -3150,424 +3337,601 @@ function CricketMatchSetupModal({
             data-testid="cricket-setup-close-btn"
             aria-label="Close match setup"
             onClick={onClose}
-            className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:opacity-85"
+            className="inline-flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:opacity-85"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Scrollable Config Body */}
+        {/* 4-Tab Stepper Header */}
+        <div
+          role="tablist"
+          aria-label="Match setup steps"
+          className="grid grid-cols-[minmax(0,0.88fr)_minmax(0,0.9fr)_minmax(0,0.94fr)_minmax(0,1.28fr)] sm:grid-cols-4 gap-1 border-b border-paper-border dark:border-graphite-border bg-paper-surface/60 dark:bg-graphite-surface/60 px-2 sm:px-4 py-2"
+        >
+          {CRICKET_SETUP_TABS.map((tab, idx) => {
+            const active = activeTabIndex === idx;
+            const showXiAlert = tab.id === 'squad' && !isXIValid;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-testid={`cricket-setup-tab-${tab.id}`}
+                onClick={() => {
+                  playClickSound();
+                  setActiveTabIndex(idx);
+                }}
+                className={`inline-flex min-h-[36px] items-center justify-center gap-0.5 sm:gap-1 rounded-xl border px-1 sm:px-2.5 py-1 text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap ${
+                  active
+                    ? 'border-[#15803D] bg-[#15803D] text-white dark:border-[#52B788] dark:bg-[#52B788] dark:text-[#0F1411] shadow-sm'
+                    : 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-card dark:bg-graphite-card text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40'
+                }`}
+              >
+                <span className="font-mono text-[9px] sm:text-[10px] opacity-80">
+                  {idx + 1}
+                  <span className="hidden sm:inline">.</span>
+                </span>
+                <span className="sm:hidden">{tab.shortLabel}</span>
+                <span className="hidden sm:inline truncate">{tab.label}</span>
+                {showXiAlert && (
+                  <span
+                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Step Panel Body */}
         <div
           data-testid="cricket-setup-body"
           data-scrollable="true"
+          data-active-tab={activeTab.id}
           style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
-          className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-4"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 sm:p-4 space-y-3.5"
         >
-          {firstInningsSummary?.summaryText && (
-            <div
-              data-testid="cricket-setup-first-innings"
-              className="rounded-xl border border-[#15803D]/30 bg-[#15803D]/10 px-3 py-2 text-xs font-medium text-paper-ink dark:text-graphite-ink"
-            >
-              {opponentTeamCode ? `${opponentTeamCode} ` : ''}
-              {firstInningsSummary.summaryText}
-            </div>
+          {activeTab.id === 'mode' && (
+            <>
+              {firstInningsSummary?.summaryText && (
+                <div
+                  data-testid="cricket-setup-first-innings"
+                  className="rounded-xl border border-[#15803D]/30 bg-[#15803D]/10 px-3 py-2 text-xs font-medium text-paper-ink dark:text-graphite-ink"
+                >
+                  {opponentTeamCode && !firstInningsSummary.summaryText.startsWith('Challenge from')
+                    ? `${opponentTeamCode} `
+                    : ''}
+                  {firstInningsSummary.summaryText}
+                </div>
+              )}
+
+              {/* Format / Mode Switcher */}
+              <div className="space-y-1.5">
+                <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                  Format
+                </div>
+                <div
+                  role="tablist"
+                  aria-label="Cricket match formats"
+                  className="grid grid-cols-3 gap-1.5"
+                >
+                  {CRICKET_MODE_ORDER.map((modeId) => {
+                    const m = WCL_MODES[modeId];
+                    const active = modeCfg.id === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        data-testid={`cricket-mode-${m.id}`}
+                        onClick={() => onChangeMode(m.id)}
+                        className={`min-h-[42px] rounded-xl border px-2 py-1.5 text-xs font-semibold transition-colors ${
+                          active
+                            ? 'border-[#15803D] bg-[#15803D] text-white dark:border-[#52B788] dark:bg-[#52B788] dark:text-[#0F1411]'
+                            : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Innings Role Selector (Bat Chase / Bowl & Defend / Full Match) */}
+              <div className="space-y-1.5">
+                <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                  Innings Role
+                </div>
+                <div
+                  role="radiogroup"
+                  aria-label="Cricket innings role"
+                  className="grid grid-cols-3 gap-1.5"
+                >
+                  {CRICKET_MATCH_ROLES.map((roleOpt) => {
+                    const active = normalizeMatchRole(draftMatchRole) === roleOpt.id;
+                    return (
+                      <button
+                        key={roleOpt.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        data-testid={`cricket-role-${roleOpt.id}`}
+                        onClick={() => onChangeMatchRole(roleOpt.id)}
+                        className={`min-h-[40px] rounded-xl border px-2 py-1.5 text-xs font-semibold transition-colors ${
+                          active
+                            ? 'border-[#15803D] bg-[#15803D] text-white dark:border-[#52B788] dark:bg-[#52B788] dark:text-[#0F1411]'
+                            : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40'
+                        }`}
+                      >
+                        {roleOpt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Difficulty Selector */}
+              <div className="space-y-1.5">
+                <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                  Difficulty
+                </div>
+                <div
+                  role="radiogroup"
+                  aria-label="Cricket match difficulty"
+                  className="grid grid-cols-3 gap-1.5"
+                >
+                  {CRICKET_DIFFICULTY_ORDER.map((diffId) => {
+                    const diff = WCL_DIFFICULTIES[diffId] || getCricketDifficulty(diffId);
+                    const active = diffCfg.id === diff.id;
+                    const shortSub = diff.id === 'medium' ? 'Intl' : diff.subtitle;
+                    return (
+                      <button
+                        key={diff.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        data-testid={`cricket-difficulty-${diff.id}`}
+                        onClick={() => onChangeDifficulty(diff.id)}
+                        className={`min-h-[40px] rounded-xl border px-2 py-1.5 text-xs font-semibold transition-colors ${
+                          active
+                            ? 'border-[#15803D] bg-[#15803D] text-white dark:border-[#52B788] dark:bg-[#52B788] dark:text-[#0F1411]'
+                            : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40'
+                        }`}
+                      >
+                        {diff.label} · {shortSub}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
           )}
 
-          {/* Format / Mode Switcher */}
-          <div className="space-y-1.5">
-            <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
-              Format
-            </div>
-            <div
-              role="tablist"
-              aria-label="Cricket match formats"
-              className="grid grid-cols-3 gap-1.5"
-            >
-              {CRICKET_MODE_ORDER.map((modeId) => {
-                const m = WCL_MODES[modeId];
-                const active = modeCfg.id === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    data-testid={`cricket-mode-${m.id}`}
-                    onClick={() => onChangeMode(m.id)}
-                    className={`min-h-[42px] rounded-xl border px-2 py-1.5 text-xs font-semibold transition-colors ${
-                      active
-                        ? 'border-[#15803D] bg-[#15803D] text-white dark:border-[#52B788] dark:bg-[#52B788] dark:text-[#0F1411]'
-                        : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40'
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Innings Role Selector (Bat Chase / Bowl & Defend / Full Match) */}
-          <div className="space-y-1.5">
-            <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
-              Innings Role
-            </div>
-            <div
-              role="radiogroup"
-              aria-label="Cricket innings role"
-              className="grid grid-cols-3 gap-1.5"
-            >
-              {CRICKET_MATCH_ROLES.map((roleOpt) => {
-                const active = normalizeMatchRole(draftMatchRole) === roleOpt.id;
-                return (
-                  <button
-                    key={roleOpt.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    data-testid={`cricket-role-${roleOpt.id}`}
-                    onClick={() => onChangeMatchRole(roleOpt.id)}
-                    className={`min-h-[40px] rounded-xl border px-2 py-1.5 text-xs font-semibold transition-colors ${
-                      active
-                        ? 'border-[#15803D] bg-[#15803D] text-white dark:border-[#52B788] dark:bg-[#52B788] dark:text-[#0F1411]'
-                        : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40'
-                    }`}
-                  >
-                    {roleOpt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Custom Overs & Dynamic Wickets Selector */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2 text-xs font-medium text-paper-muted dark:text-graphite-muted">
-              <span>Overs & Wickets</span>
-              <span className="font-mono text-[11px] tabular-nums text-paper-ink dark:text-graphite-ink">
-                {draftOvers} overs · {maxWickets} wickets
-              </span>
-            </div>
-            <div
-              data-testid="cricket-overs-selector"
-              role="radiogroup"
-              aria-label="Overs per innings"
-              className="grid grid-cols-4 gap-1.5"
-            >
-              {allowedOvers.map((ov) => {
-                const active = draftOvers === ov;
-                const wkts = getWicketsForOvers(ov);
-                return (
-                  <button
-                    key={ov}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    data-testid={`cricket-overs-${ov}`}
-                    onClick={() => onChangeOvers(ov)}
-                    className={`min-h-[42px] rounded-xl border px-2 py-1.5 font-mono text-xs font-semibold tabular-nums transition-colors ${
-                      active
-                        ? 'border-[#15803D] bg-[#15803D] text-white dark:border-[#52B788] dark:bg-[#52B788] dark:text-[#0F1411]'
-                        : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40'
-                    }`}
-                  >
-                    {ov} ov · {wkts}W
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Global Pitch Type Selector */}
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-paper-muted dark:text-graphite-muted">
-              <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Pitch Surface</span>
-            </div>
-            <div
-              data-testid="cricket-pitch-selector"
-              role="radiogroup"
-              aria-label="Cricket pitch type"
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"
-            >
-              {WCL_PITCH_LIST.map((pitch) => {
-                const active = pitchCfg.id === pitch.id;
-                return (
-                  <button
-                    key={pitch.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    data-testid={`cricket-pitch-${pitch.id}`}
-                    onClick={() => onChangePitch(pitch.id)}
-                    className={`rounded-xl border px-2.5 py-2 text-left transition-colors ${
-                      active
-                        ? 'border-[#15803D] bg-[#15803D]/15 text-paper-ink dark:border-[#52B788] dark:bg-[#52B788]/15 dark:text-graphite-ink'
-                        : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/35'
-                    }`}
-                  >
-                    <div className="text-xs font-semibold leading-tight">{pitch.label}</div>
-                    <div className="text-[10px] font-mono text-[#15803D] dark:text-[#52B788] mt-0.5">
-                      {pitch.venue}
-                    </div>
-                    <div className="text-[10px] leading-snug text-paper-muted dark:text-graphite-muted mt-0.5">
-                      {pitch.subtitle}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Difficulty Selector */}
-          <div className="space-y-1.5">
-            <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
-              Difficulty
-            </div>
-            <div
-              role="radiogroup"
-              aria-label="Cricket match difficulty"
-              className="grid grid-cols-3 gap-1.5"
-            >
-              {CRICKET_DIFFICULTY_ORDER.map((diffId) => {
-                const diff = WCL_DIFFICULTIES[diffId] || getCricketDifficulty(diffId);
-                const active = diffCfg.id === diff.id;
-                const shortSub = diff.id === 'medium' ? 'Intl' : diff.subtitle;
-                return (
-                  <button
-                    key={diff.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    data-testid={`cricket-difficulty-${diff.id}`}
-                    onClick={() => onChangeDifficulty(diff.id)}
-                    className={`min-h-[40px] rounded-xl border px-2 py-1.5 text-xs font-semibold transition-colors ${
-                      active
-                        ? 'border-[#15803D] bg-[#15803D] text-white dark:border-[#52B788] dark:bg-[#52B788] dark:text-[#0F1411]'
-                        : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40'
-                    }`}
-                  >
-                    {diff.label} · {shortSub}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 8 National Teams Grid */}
-          <div className="space-y-1.5">
-            <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
-              National Team (2021 World Cup Squads)
-            </div>
-            <div
-              role="group"
-              aria-label="Select national team"
-              className="grid grid-cols-2 sm:grid-cols-4 gap-1.5"
-            >
-              {WCL_TEAMS.map((team) => {
-                const selected = teamObj.id === team.id;
-                return (
-                  <button
-                    key={team.id}
-                    type="button"
-                    aria-pressed={selected}
-                    data-testid={`cricket-team-${team.id}`}
-                    onClick={() => onChangeTeam(team.id)}
-                    className={`flex min-h-[42px] items-center gap-1.5 rounded-xl border px-2 py-1.5 text-left transition-colors ${
-                      selected
-                        ? 'border-[#15803D] bg-[#15803D]/15 text-paper-ink dark:border-[#52B788] dark:bg-[#52B788]/15 dark:text-graphite-ink'
-                        : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/35'
-                    }`}
-                  >
-                    <span
-                      className="h-3.5 w-3.5 shrink-0 rounded-full border-2"
-                      style={{
-                        backgroundColor: team.primaryHex,
-                        borderColor: team.accentHex,
-                      }}
-                      aria-hidden="true"
-                    />
-                    <span className="min-w-0">
-                      <span className="block font-mono text-[11px] font-medium leading-tight">
-                        {team.code}
-                      </span>
-                      <span className="block text-[11px] leading-tight text-paper-muted dark:text-graphite-muted whitespace-nowrap">
-                        {team.name}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 2021 World Cup Playing XI Customizer */}
-          <div
-            data-testid="cricket-squad-customizer"
-            className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface/65 dark:bg-graphite-surface/65 p-3 space-y-2.5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <Users className="h-3.5 w-3.5 text-[#15803D] dark:text-[#52B788]" aria-hidden="true" />
-                <span className="text-xs font-semibold text-paper-ink dark:text-graphite-ink">
-                  {teamObj.code} Playing XI ({selectedCount}/11)
-                </span>
+          {activeTab.id === 'pitch' && (
+            <>
+              {/* Custom Overs & Dynamic Wickets Selector */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                  <span>Overs & Wickets</span>
+                  <span className="font-mono text-[11px] tabular-nums text-paper-ink dark:text-graphite-ink">
+                    {draftOvers} overs · {maxWickets} wickets
+                  </span>
+                </div>
+                <div
+                  data-testid="cricket-overs-selector"
+                  role="radiogroup"
+                  aria-label="Overs per innings"
+                  className="grid grid-cols-3 sm:grid-cols-6 gap-1.5"
+                >
+                  {allowedOvers.map((ov) => {
+                    const active = draftOvers === ov;
+                    const wkts = getWicketsForOvers(ov);
+                    return (
+                      <button
+                        key={ov}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        data-testid={`cricket-overs-${ov}`}
+                        onClick={() => onChangeOvers(ov)}
+                        className={`min-h-[42px] rounded-xl border px-2 py-1.5 font-mono text-xs font-semibold tabular-nums transition-colors ${
+                          active
+                            ? 'border-[#15803D] bg-[#15803D] text-white dark:border-[#52B788] dark:bg-[#52B788] dark:text-[#0F1411]'
+                            : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40'
+                        }`}
+                      >
+                        {ov} ov · {wkts}W
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span
-                  data-testid="cricket-team-bat-rating"
-                  className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-paper-ink dark:text-graphite-ink"
+              {/* Global Pitch Type Selector */}
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5 text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                  <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Pitch Surface</span>
+                </div>
+                <div
+                  data-testid="cricket-pitch-selector"
+                  role="radiogroup"
+                  aria-label="Cricket pitch type"
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"
                 >
-                  BAT {ratings.battingRating}
-                </span>
-                <span
-                  data-testid="cricket-team-bwl-rating"
-                  className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-paper-ink dark:text-graphite-ink"
-                >
-                  BWL {ratings.bowlingRating}
-                </span>
-                <span className="rounded-lg bg-[#15803D]/15 px-2 py-0.5 text-[10px] font-medium text-[#15803D] dark:bg-[#52B788]/15 dark:text-[#52B788]">
-                  {ratings.balanceLabel}
-                </span>
-                <button
-                  type="button"
-                  data-testid="cricket-reset-xi-btn"
-                  onClick={onResetXI}
-                  className="inline-flex min-h-[28px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 py-0.5 text-[11px] font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40"
-                >
-                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                  <span>Reset XI</span>
-                </button>
+                  {WCL_PITCH_LIST.map((pitch) => {
+                    const active = pitchCfg.id === pitch.id;
+                    return (
+                      <button
+                        key={pitch.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        data-testid={`cricket-pitch-${pitch.id}`}
+                        onClick={() => onChangePitch(pitch.id)}
+                        className={`rounded-xl border px-2.5 py-2 text-left transition-colors ${
+                          active
+                            ? 'border-[#15803D] bg-[#15803D]/15 text-paper-ink dark:border-[#52B788] dark:bg-[#52B788]/15 dark:text-graphite-ink'
+                            : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/35'
+                        }`}
+                      >
+                        <div className="text-xs font-semibold leading-tight">{pitch.label}</div>
+                        <div className="text-[10px] font-mono text-[#15803D] dark:text-[#52B788] mt-0.5">
+                          {pitch.venue}
+                        </div>
+                        <div className="text-[10px] leading-snug text-paper-muted dark:text-graphite-muted mt-0.5">
+                          {pitch.subtitle}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            </>
+          )}
 
-            {!isXIValid && (
-              <div
-                data-testid="cricket-xi-validation"
-                role="status"
-                className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-300"
-              >
-                {selectedCount < 11
-                  ? `Select ${11 - selectedCount} more ${11 - selectedCount === 1 ? 'player' : 'players'} to complete your Playing XI.`
-                  : `Remove ${selectedCount - 11} ${selectedCount - 11 === 1 ? 'player' : 'players'} to keep 11 in your Playing XI.`}
-              </div>
-            )}
-
-            <div
-              data-scrollable="true"
-              style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
-              className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[260px] overflow-y-auto overscroll-contain pr-0.5"
-            >
-              {squad.map((player) => {
-                const isSelected = selectedIdSet.has(player.id);
-                return (
-                  <button
-                    key={player.id}
-                    type="button"
-                    aria-pressed={isSelected}
-                    data-testid={`cricket-squad-player-${player.id}`}
-                    onClick={() => onToggleSquadPlayer(player.id)}
-                    className={`flex flex-col gap-1 rounded-xl border p-2 text-left transition-colors ${
-                      isSelected
-                        ? 'border-[#15803D] bg-[#15803D]/10 dark:border-[#52B788] dark:bg-[#52B788]/15'
-                        : 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/85 dark:bg-graphite-card/85 opacity-75 hover:opacity-100'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="inline-flex items-center gap-1.5 min-w-0">
+          {activeTab.id === 'squad' && (
+            <>
+              {/* 8 National Teams Grid */}
+              <div className="space-y-1.5">
+                <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                  National Team (2021 World Cup Squads)
+                </div>
+                <div
+                  role="group"
+                  aria-label="Select national team"
+                  className="grid grid-cols-2 sm:grid-cols-4 gap-1.5"
+                >
+                  {WCL_TEAMS.map((team) => {
+                    const selected = teamObj.id === team.id;
+                    return (
+                      <button
+                        key={team.id}
+                        type="button"
+                        aria-pressed={selected}
+                        data-testid={`cricket-team-${team.id}`}
+                        onClick={() => onChangeTeam(team.id)}
+                        className={`flex min-h-[40px] items-center gap-1.5 rounded-xl border px-2 py-1.5 text-left transition-colors ${
+                          selected
+                            ? 'border-[#15803D] bg-[#15803D]/15 text-paper-ink dark:border-[#52B788] dark:bg-[#52B788]/15 dark:text-graphite-ink'
+                            : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/35'
+                        }`}
+                      >
                         <span
-                          className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                            isSelected
-                              ? 'border-[#15803D] bg-[#15803D] text-white dark:border-[#52B788] dark:bg-[#52B788] dark:text-[#0F1411]'
-                              : 'border-paper-border dark:border-graphite-border'
-                          }`}
+                          className="h-3.5 w-3.5 shrink-0 rounded-full border-2"
+                          style={{
+                            backgroundColor: team.primaryHex,
+                            borderColor: team.accentHex,
+                          }}
                           aria-hidden="true"
-                        >
-                          {isSelected && <Check className="h-2.5 w-2.5" />}
+                        />
+                        <span className="min-w-0">
+                          <span className="block font-mono text-[11px] font-medium leading-tight">
+                            {team.code}
+                          </span>
+                          <span className="block text-[11px] leading-tight text-paper-muted dark:text-graphite-muted whitespace-nowrap">
+                            {team.name}
+                          </span>
                         </span>
-                        <span className="text-xs font-medium text-paper-ink dark:text-graphite-ink truncate">
-                          {player.name}
-                        </span>
-                      </span>
-                      <span className="shrink-0 rounded-md bg-paper-surface dark:bg-graphite-surface border border-paper-border/80 dark:border-graphite-border/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-paper-ink dark:text-graphite-ink">
-                        {player.role}
-                      </span>
-                    </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] tabular-nums">
-                      <span className="text-paper-ink dark:text-graphite-ink">
-                        BAT {player.batting?.overall ?? 0}
-                      </span>
-                      <span className="text-paper-muted dark:text-graphite-muted">·</span>
-                      <span className="text-paper-ink dark:text-graphite-ink">
-                        BWL {player.bowling?.overall ?? 0}
-                      </span>
-                      {player.strengths?.[0] && (
-                        <span className="rounded bg-emerald-600/15 px-1.5 py-0.5 text-[10px] font-sans text-emerald-800 dark:text-emerald-300">
-                          {player.strengths[0]}
-                        </span>
-                      )}
-                      {player.weaknesses?.[0] && (
-                        <span className="rounded bg-rose-600/15 px-1.5 py-0.5 text-[10px] font-sans text-rose-800 dark:text-rose-300">
-                          {player.weaknesses[0]}
-                        </span>
-                      )}
+              {/* 2021 World Cup Playing XI Customizer */}
+              <div
+                data-testid="cricket-squad-customizer"
+                className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface/65 dark:bg-graphite-surface/65 p-3 space-y-2.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <Users className="h-3.5 w-3.5 text-[#15803D] dark:text-[#52B788]" aria-hidden="true" />
+                    <span className="text-xs font-semibold text-paper-ink dark:text-graphite-ink">
+                      {teamObj.code} Playing XI ({selectedCount}/11)
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      data-testid="cricket-team-bat-rating"
+                      className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-paper-ink dark:text-graphite-ink"
+                    >
+                      BAT {ratings.battingRating}
+                    </span>
+                    <span
+                      data-testid="cricket-team-bwl-rating"
+                      className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-paper-ink dark:text-graphite-ink"
+                    >
+                      BWL {ratings.bowlingRating}
+                    </span>
+                    <span className="rounded-lg bg-[#15803D]/15 px-2 py-0.5 text-[10px] font-medium text-[#15803D] dark:bg-[#52B788]/15 dark:text-[#52B788]">
+                      {ratings.balanceLabel}
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="cricket-reset-xi-btn"
+                      onClick={onResetXI}
+                      className="inline-flex min-h-[28px] items-center gap-1 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-2 py-0.5 text-[11px] font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40"
+                    >
+                      <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                      <span>Reset XI</span>
+                    </button>
+                  </div>
+                </div>
+
+                {!isXIValid && (
+                  <div
+                    data-testid="cricket-xi-validation"
+                    role="status"
+                    className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-300"
+                  >
+                    {selectedCount < 11
+                      ? `Select ${11 - selectedCount} more ${11 - selectedCount === 1 ? 'player' : 'players'} to complete your Playing XI.`
+                      : `Remove ${selectedCount - 11} ${selectedCount - 11 === 1 ? 'player' : 'players'} to keep 11 in your Playing XI.`}
+                  </div>
+                )}
+
+                <div
+                  data-scrollable="true"
+                  style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[240px] overflow-y-auto overscroll-contain pr-0.5"
+                >
+                  {squad.map((player) => {
+                    const isSelected = selectedIdSet.has(player.id);
+                    return (
+                      <button
+                        key={player.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        data-testid={`cricket-squad-player-${player.id}`}
+                        onClick={() => onToggleSquadPlayer(player.id)}
+                        className={`flex flex-col gap-1 rounded-xl border p-2 text-left transition-colors ${
+                          isSelected
+                            ? 'border-[#15803D] bg-[#15803D]/10 dark:border-[#52B788] dark:bg-[#52B788]/15'
+                            : 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/85 dark:bg-graphite-card/85 opacity-75 hover:opacity-100'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="inline-flex items-center gap-1.5 min-w-0">
+                            <span
+                              className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                                isSelected
+                                  ? 'border-[#15803D] bg-[#15803D] text-white dark:border-[#52B788] dark:bg-[#52B788] dark:text-[#0F1411]'
+                                  : 'border-paper-border dark:border-graphite-border'
+                              }`}
+                              aria-hidden="true"
+                            >
+                              {isSelected && <Check className="h-2.5 w-2.5" />}
+                            </span>
+                            <span className="text-xs font-medium text-paper-ink dark:text-graphite-ink truncate">
+                              {player.name}
+                            </span>
+                          </span>
+                          <span className="shrink-0 rounded-md bg-paper-surface dark:bg-graphite-surface border border-paper-border/80 dark:border-graphite-border/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-paper-ink dark:text-graphite-ink">
+                            {player.role}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] tabular-nums">
+                          <span className="text-paper-ink dark:text-graphite-ink">
+                            BAT {player.batting?.overall ?? 0}
+                          </span>
+                          <span className="text-paper-muted dark:text-graphite-muted">·</span>
+                          <span className="text-paper-ink dark:text-graphite-ink">
+                            BWL {player.bowling?.overall ?? 0}
+                          </span>
+                          {player.strengths?.[0] && (
+                            <span className="rounded bg-emerald-600/15 px-1.5 py-0.5 text-[10px] font-sans text-emerald-800 dark:text-emerald-300">
+                              {player.strengths[0]}
+                            </span>
+                          )}
+                          {player.weaknesses?.[0] && (
+                            <span className="rounded bg-rose-600/15 px-1.5 py-0.5 text-[10px] font-sans text-rose-800 dark:text-rose-300">
+                              {player.weaknesses[0]}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
+
+          {activeTab.id === 'challenge' && (
+            <div className="space-y-3">
+              {/* Review Full Configuration */}
+              <div
+                data-testid="cricket-setup-review"
+                className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface/70 dark:bg-graphite-surface/70 p-3 space-y-2"
+              >
+                <div className="text-xs font-semibold text-paper-ink dark:text-graphite-ink">
+                  Match Configuration Review
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-left">
+                  <div className="rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card dark:bg-graphite-card px-2.5 py-1.5">
+                    <div className="text-[10px] text-paper-muted dark:text-graphite-muted">Format</div>
+                    <div className="font-mono text-xs font-medium text-paper-ink dark:text-graphite-ink truncate">
+                      {modeCfg.label}
                     </div>
-                  </button>
-                );
-              })}
+                  </div>
+                  <div className="rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card dark:bg-graphite-card px-2.5 py-1.5">
+                    <div className="text-[10px] text-paper-muted dark:text-graphite-muted">Innings Role</div>
+                    <div className="font-mono text-xs font-medium text-paper-ink dark:text-graphite-ink truncate">
+                      {roleObj.label}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card dark:bg-graphite-card px-2.5 py-1.5">
+                    <div className="text-[10px] text-paper-muted dark:text-graphite-muted">Difficulty</div>
+                    <div className="font-mono text-xs font-medium text-paper-ink dark:text-graphite-ink truncate">
+                      {diffCfg.label}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card dark:bg-graphite-card px-2.5 py-1.5">
+                    <div className="text-[10px] text-paper-muted dark:text-graphite-muted">Overs & Wickets</div>
+                    <div className="font-mono text-xs font-medium tabular-nums text-paper-ink dark:text-graphite-ink truncate">
+                      {draftOvers} ov · {maxWickets}W
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card dark:bg-graphite-card px-2.5 py-1.5">
+                    <div className="text-[10px] text-paper-muted dark:text-graphite-muted">Pitch</div>
+                    <div className="font-mono text-xs font-medium text-paper-ink dark:text-graphite-ink truncate">
+                      {pitchCfg.label}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card dark:bg-graphite-card px-2.5 py-1.5">
+                    <div className="text-[10px] text-paper-muted dark:text-graphite-muted">Team & XI</div>
+                    <div className="font-mono text-xs font-medium tabular-nums text-paper-ink dark:text-graphite-ink truncate">
+                      {teamObj.name} ({selectedCount}/11 · BAT {ratings.battingRating})
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Challenge a Friend Generator */}
+              {onCopyChallengeLink && (
+                <div className="rounded-xl border border-[#15803D]/35 bg-[#15803D]/10 p-3 space-y-2.5">
+                  <div className="space-y-0.5">
+                    <div className="text-xs font-semibold text-paper-ink dark:text-graphite-ink">
+                      Challenge a Friend
+                    </div>
+                    <p className="text-[11px] text-paper-muted dark:text-graphite-muted">
+                      Share a direct link with these exact match conditions and target score.
+                    </p>
+                  </div>
+                  <div className="flex flex-col sm:flex-row sm:items-end gap-2">
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <label
+                        htmlFor="cricket-challenge-target-input"
+                        className="block text-[11px] font-medium text-paper-ink dark:text-graphite-ink"
+                      >
+                        Custom Target Runs (optional)
+                      </label>
+                      <input
+                        id="cricket-challenge-target-input"
+                        data-testid="cricket-challenge-target-input"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={5000}
+                        value={draftChallengeTarget}
+                        onChange={(e) => onChangeChallengeTarget?.(e.target.value)}
+                        placeholder={`Default: ${defaultChallengeTarget} runs`}
+                        className="w-full min-h-[38px] rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 font-mono text-xs tabular-nums text-paper-ink dark:text-graphite-ink placeholder:text-paper-muted/70 dark:placeholder:text-graphite-muted/70"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="cricket-challenge-btn"
+                      onClick={() => onCopyChallengeLink(draftChallengeTarget)}
+                      className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#15803D] bg-[#15803D]/15 dark:border-[#52B788] dark:bg-[#52B788]/15 px-3.5 py-2 text-xs font-semibold text-[#15803D] dark:text-[#52B788] hover:opacity-90 whitespace-nowrap"
+                    >
+                      {challengeCopied ? (
+                        <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>
+                        {challengeCopied
+                          ? 'Challenge link copied'
+                          : `Challenge Friend (${previewChallengeTarget} runs)`}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
+          )}
         </div>
 
-        {/* Sticky Footer Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-paper-border dark:border-graphite-border px-4 py-3">
-          <div className="flex flex-wrap items-center gap-2">
+        {/* Sticky Stepper Footer Actions */}
+        <div className="flex items-center justify-between gap-1.5 sm:gap-2 border-t border-paper-border dark:border-graphite-border px-3 sm:px-4 py-2.5 sm:py-3">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               data-testid="cricket-setup-restart-btn"
+              aria-label="Restart innings"
               onClick={onRestart}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40"
+              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 whitespace-nowrap"
             >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Restart Innings</span>
+              <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Restart</span>
             </button>
-
-            {onCopyChallengeLink && (
+            {activeTabIndex > 0 ? (
               <button
                 type="button"
-                data-testid="cricket-setup-challenge-btn"
-                onClick={onCopyChallengeLink}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40"
+                data-testid="cricket-setup-prev-btn"
+                onClick={() => {
+                  playClickSound();
+                  setActiveTabIndex((prev) => Math.max(0, prev - 1));
+                }}
+                className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 whitespace-nowrap"
               >
-                {challengeCopied ? (
-                  <Check className="h-3.5 w-3.5 shrink-0 text-[#15803D] dark:text-[#52B788]" aria-hidden="true" />
-                ) : (
-                  <Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                )}
-                <span>{challengeCopied ? 'Challenge link copied' : 'Challenge Friend'}</span>
+                <ChevronLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Back</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="cricket-setup-resume-btn"
+                onClick={onClose}
+                className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 whitespace-nowrap"
+              >
+                Back to Pitch
               </button>
             )}
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              data-testid="cricket-setup-resume-btn"
-              onClick={onClose}
-              className="inline-flex min-h-[42px] items-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40"
-            >
-              Back to Pitch
-            </button>
+          <div className="flex items-center gap-1.5">
+            {activeTabIndex < CRICKET_SETUP_TABS.length - 1 && (
+              <button
+                type="button"
+                data-testid="cricket-setup-next-btn"
+                onClick={() => {
+                  playClickSound();
+                  setActiveTabIndex((prev) => Math.min(CRICKET_SETUP_TABS.length - 1, prev + 1));
+                }}
+                className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 whitespace-nowrap"
+              >
+                <span>Next</span>
+                <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              </button>
+            )}
             <button
               type="button"
               data-testid="cricket-setup-apply-btn"
               disabled={!isXIValid}
               onClick={onApply}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#15803D] dark:bg-[#52B788] px-4 py-2 text-xs font-semibold text-white dark:text-[#0F1411] hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed"
+              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#15803D] dark:bg-[#52B788] px-3.5 sm:px-4 py-1.5 text-xs font-semibold text-white dark:text-[#0F1411] hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
             >
-              <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+              <Play className="h-3.5 w-3.5 fill-current shrink-0" aria-hidden="true" />
               <span>Start Match</span>
             </button>
           </div>
@@ -3603,6 +3967,9 @@ export function GameWorldCricketLeaguePage({
   });
   const [activeChallenge, setActiveChallenge] = useState(urlChallenge);
   const [challengeCopied, setChallengeCopied] = useState(false);
+  const [hasConfirmedMatchSetup, setHasConfirmedMatchSetup] = useState(() => Boolean(initialState));
+  const [prematchOpen, setPrematchOpen] = useState(false);
+  const [draftChallengeTarget, setDraftChallengeTarget] = useState('');
 
   const {
     isFullscreen,
@@ -3726,7 +4093,17 @@ export function GameWorldCricketLeaguePage({
   const canvas2DRef = useRef(null);
   const sceneRef = useRef(null);
   const simRef = useRef(simState);
-  simRef.current = simState;
+  const lastHudKeyRef = useRef(buildHudSyncKey(simState));
+  lastHudKeyRef.current = buildHudSyncKey(simState);
+  const lastHudSyncTsRef = useRef(0);
+  const activeChallengeRef = useRef(activeChallenge);
+  activeChallengeRef.current = activeChallenge;
+  const hasConfirmedMatchSetupRef = useRef(hasConfirmedMatchSetup);
+  hasConfirmedMatchSetupRef.current = hasConfirmedMatchSetup;
+  const prematchOpenRef = useRef(prematchOpen);
+  prematchOpenRef.current = prematchOpen;
+  const radarOpenRef = useRef(radarOpen);
+  radarOpenRef.current = radarOpen;
   const hasStartedRef = useRef(hasStarted);
   hasStartedRef.current = hasStarted;
   const isPausedRef = useRef(isPaused);
@@ -3873,7 +4250,8 @@ export function GameWorldCricketLeaguePage({
           isPausedRef.current ||
           setupOpenRef.current ||
           scorecardOpenRef.current ||
-          tutorialOpenRef.current
+          tutorialOpenRef.current ||
+          prematchOpenRef.current
       );
       return () => {
         scene.dispose?.();
@@ -3920,9 +4298,10 @@ export function GameWorldCricketLeaguePage({
     sceneRef.current?.setTeams?.(resolveSceneKitTeams(simState));
   }, [simState.isUserBowling, simState.playerTeam, simState.opponentTeam]);
 
-  // Sync pause & resize when fullscreen / pause / setup / scorecard / tutorial overlay changes
+  // Sync pause & resize when fullscreen / pause / setup / scorecard / tutorial / prematch overlay changes
   useEffect(() => {
-    const pausedScene = !isFullscreen || isPaused || setupOpen || scorecardOpen || tutorialOpen;
+    const pausedScene =
+      !isFullscreen || isPaused || setupOpen || scorecardOpen || tutorialOpen || prematchOpen;
     sceneRef.current?.setPaused?.(pausedScene);
     if (isFullscreen) {
       sceneRef.current?.resize?.();
@@ -3936,7 +4315,16 @@ export function GameWorldCricketLeaguePage({
         cameraModeRef.current
       );
     }
-  }, [isDark, isFullscreen, isPaused, setupOpen, scorecardOpen, tutorialOpen, webglSupported]);
+  }, [
+    isDark,
+    isFullscreen,
+    isPaused,
+    prematchOpen,
+    setupOpen,
+    scorecardOpen,
+    tutorialOpen,
+    webglSupported,
+  ]);
 
   const recordOutcomeIfNeeded = useCallback((endedState, outcomeKind) => {
     const key = `${endedState.mode}:${endedState.stageIndex || 0}:${endedState.ballsBowled}:${endedState.runs}:${endedState.wickets}:${outcomeKind}`;
@@ -4026,15 +4414,27 @@ export function GameWorldCricketLeaguePage({
       overs = savedMatchConfigRef.current.overs || simRef.current.oversLimit,
       pitchId = savedMatchConfigRef.current.pitchId || simRef.current.pitchId || 'balanced',
       teamId = savedMatchConfigRef.current.teamId || simRef.current.playerTeam?.id || 'ind',
-      opponentTeamId = savedMatchConfigRef.current.opponentTeamId || null,
+      opponentTeamId = undefined,
       userXIIds = savedMatchConfigRef.current.userXIIds || simRef.current.userXIIds,
       stageIndex = 0,
       difficulty: nextDifficulty = difficultyRef.current,
-      fixedTargetRuns = null,
-      challengeMeta = null,
+      fixedTargetRuns = undefined,
+      challengeMeta = undefined,
       restart = false,
       trackStart = false,
     } = {}) => {
+      const resolvedChallengeMeta =
+        challengeMeta !== undefined ? challengeMeta : activeChallengeRef.current;
+      const resolvedFixedTarget =
+        fixedTargetRuns !== undefined
+          ? fixedTargetRuns
+          : resolvedChallengeMeta?.targetRuns ?? null;
+      const resolvedOpponentId =
+        opponentTeamId !== undefined
+          ? opponentTeamId
+          : resolvedChallengeMeta?.opponentTeamId ||
+            savedMatchConfigRef.current.opponentTeamId ||
+            null;
       const resolvedMode = getCricketMode(mode).id;
       const resolvedRole = normalizeMatchRole(nextRole);
       const allowedOvers = getAllowedOversForMode(resolvedMode);
@@ -4045,7 +4445,7 @@ export function GameWorldCricketLeaguePage({
       const resolvedDiff = getCricketDifficulty(nextDifficulty).id;
       const resolvedXIPlayers = resolvePlayingXI(teamId, userXIIds);
       const resolvedXI = resolvedXIPlayers.map((p) => p.id);
-      const seed = nextMatchSeed();
+      const seed = resolvedChallengeMeta?.seed || nextMatchSeed();
 
       savedMatchConfigRef.current = {
         mode: resolvedMode,
@@ -4053,7 +4453,7 @@ export function GameWorldCricketLeaguePage({
         overs: resolvedOvers,
         pitchId: resolvedPitchId,
         teamId,
-        opponentTeamId,
+        opponentTeamId: resolvedOpponentId,
         userXIIds: resolvedXI,
         stageIndex,
       };
@@ -4066,11 +4466,11 @@ export function GameWorldCricketLeaguePage({
         pitchId: resolvedPitchId,
         userXIIds: resolvedXI,
         playerTeamId: teamId,
-        opponentTeamId,
+        opponentTeamId: resolvedOpponentId,
         leagueStageIndex: stageIndex,
         difficulty: resolvedDiff,
-        fixedTargetRuns,
-        challengeMeta,
+        fixedTargetRuns: resolvedFixedTarget,
+        challengeMeta: resolvedChallengeMeta,
         seed,
       });
 
@@ -4139,6 +4539,9 @@ export function GameWorldCricketLeaguePage({
     setDraftTeamId(currTeam);
     setDraftDifficulty(difficultyRef.current);
     setDraftXIIds(currXI);
+    setDraftChallengeTarget('');
+    setPrematchOpen(false);
+    prematchOpenRef.current = false;
     setTutorialOpen(false);
     setScorecardOpen(false);
     setSetupOpen(true);
@@ -4151,7 +4554,34 @@ export function GameWorldCricketLeaguePage({
     setIsPaused(false);
     setSetupOpen(false);
     setScorecardOpen(false);
+    const challenge = activeChallengeRef.current;
     if (
+      challenge &&
+      simRef.current.ballsBowled === 0 &&
+      simRef.current.targetRuns !== challenge.targetRuns
+    ) {
+      resetMatch({
+        mode: challenge.mode,
+        matchRole: 'bat',
+        overs: challenge.overs,
+        pitchId: challenge.pitchId,
+        teamId: challenge.playerTeamId,
+        opponentTeamId: challenge.opponentTeamId,
+        difficulty: challenge.difficulty,
+        fixedTargetRuns: challenge.targetRuns,
+        challengeMeta: challenge,
+        restart: false,
+        trackStart: false,
+      });
+    }
+    if (
+      simRef.current.status === 'playing' &&
+      !hasConfirmedMatchSetupRef.current &&
+      simRef.current.ballsBowled === 0
+    ) {
+      setPrematchOpen(true);
+      prematchOpenRef.current = true;
+    } else if (
       simRef.current.status === 'playing' &&
       !tutorialDoneRef.current &&
       !hasCompletedCricketTutorial()
@@ -4170,21 +4600,58 @@ export function GameWorldCricketLeaguePage({
       });
     }
     enterFullscreen();
-  }, [enterFullscreen]);
+  }, [enterFullscreen, resetMatch]);
+
+  const handleConfirmPrematch = useCallback(() => {
+    playClickSound();
+    hasConfirmedMatchSetupRef.current = true;
+    setHasConfirmedMatchSetup(true);
+    prematchOpenRef.current = false;
+    setPrematchOpen(false);
+    if (
+      simRef.current.status === 'playing' &&
+      !tutorialDoneRef.current &&
+      !hasCompletedCricketTutorial()
+    ) {
+      setTutorialStep(0);
+      setTutorialOpen(true);
+      tutorialOpenRef.current = true;
+    }
+    lastFrameTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  }, []);
+
+  const handleCustomizeFromPrematch = useCallback(() => {
+    playClickSound();
+    prematchOpenRef.current = false;
+    setPrematchOpen(false);
+    openSetupModal();
+  }, [openSetupModal]);
 
   const handleEndGame = useCallback(() => {
     playClickSound();
+    const challenge = activeChallengeRef.current;
     resetMatch({
-      mode: savedMatchConfigRef.current.mode || simRef.current.mode,
-      overs: savedMatchConfigRef.current.overs || simRef.current.oversLimit,
-      pitchId: savedMatchConfigRef.current.pitchId || simRef.current.pitchId,
-      teamId: savedMatchConfigRef.current.teamId || simRef.current.playerTeam?.id || 'ind',
+      mode: challenge?.mode || savedMatchConfigRef.current.mode || simRef.current.mode,
+      overs: challenge?.overs || savedMatchConfigRef.current.overs || simRef.current.oversLimit,
+      pitchId: challenge?.pitchId || savedMatchConfigRef.current.pitchId || simRef.current.pitchId,
+      teamId:
+        challenge?.playerTeamId ||
+        savedMatchConfigRef.current.teamId ||
+        simRef.current.playerTeam?.id ||
+        'ind',
+      opponentTeamId: challenge?.opponentTeamId ?? savedMatchConfigRef.current.opponentTeamId ?? null,
       userXIIds: savedMatchConfigRef.current.userXIIds,
       stageIndex: 0,
-      difficulty: difficultyRef.current,
+      difficulty: challenge?.difficulty || difficultyRef.current,
+      fixedTargetRuns: challenge?.targetRuns ?? null,
+      challengeMeta: challenge ?? null,
       restart: false,
       trackStart: false,
     });
+    hasConfirmedMatchSetupRef.current = false;
+    setHasConfirmedMatchSetup(false);
+    prematchOpenRef.current = false;
+    setPrematchOpen(false);
     setHasStarted(false);
     setIsPaused(false);
     setSetupOpen(false);
@@ -4203,6 +4670,8 @@ export function GameWorldCricketLeaguePage({
     if (hasStartedRef.current) {
       setIsPaused(true);
     }
+    setPrematchOpen(false);
+    prematchOpenRef.current = false;
     setSetupOpen(false);
     setScorecardOpen(false);
     setTutorialOpen(false);
@@ -4215,6 +4684,8 @@ export function GameWorldCricketLeaguePage({
     playClickSound();
     setHasStarted(true);
     setIsPaused(false);
+    setPrematchOpen(false);
+    prematchOpenRef.current = false;
     setSetupOpen(false);
     setScorecardOpen(false);
     lastFrameTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -4224,18 +4695,30 @@ export function GameWorldCricketLeaguePage({
   const handleRestartMatch = useCallback(() => {
     playClickSound();
     resetExitPreference();
+    const challenge = activeChallengeRef.current;
+    hasConfirmedMatchSetupRef.current = true;
+    setHasConfirmedMatchSetup(true);
+    prematchOpenRef.current = false;
+    setPrematchOpen(false);
     setHasStarted(true);
     setIsPaused(false);
     setSetupOpen(false);
     setScorecardOpen(false);
     resetMatch({
-      mode: savedMatchConfigRef.current.mode || simRef.current.mode,
-      overs: savedMatchConfigRef.current.overs || simRef.current.oversLimit,
-      pitchId: savedMatchConfigRef.current.pitchId || simRef.current.pitchId,
-      teamId: savedMatchConfigRef.current.teamId || simRef.current.playerTeam?.id || 'ind',
+      mode: challenge?.mode || savedMatchConfigRef.current.mode || simRef.current.mode,
+      overs: challenge?.overs || savedMatchConfigRef.current.overs || simRef.current.oversLimit,
+      pitchId: challenge?.pitchId || savedMatchConfigRef.current.pitchId || simRef.current.pitchId,
+      teamId:
+        challenge?.playerTeamId ||
+        savedMatchConfigRef.current.teamId ||
+        simRef.current.playerTeam?.id ||
+        'ind',
+      opponentTeamId: challenge?.opponentTeamId ?? savedMatchConfigRef.current.opponentTeamId ?? null,
       userXIIds: savedMatchConfigRef.current.userXIIds,
       stageIndex: 0,
-      difficulty: difficultyRef.current,
+      difficulty: challenge?.difficulty || difficultyRef.current,
+      fixedTargetRuns: challenge?.targetRuns ?? null,
+      challengeMeta: challenge ?? null,
       restart: true,
       trackStart: true,
     });
@@ -4340,7 +4823,12 @@ export function GameWorldCricketLeaguePage({
     customXIByTeamRef.current = nextMap;
     setCustomXIByTeam(nextMap);
     setLeaderboardMode(getCricketModeLeaderboard(draftMode).mode);
+    activeChallengeRef.current = null;
     setActiveChallenge(null);
+    hasConfirmedMatchSetupRef.current = true;
+    setHasConfirmedMatchSetup(true);
+    prematchOpenRef.current = false;
+    setPrematchOpen(false);
     setHasStarted(true);
     setIsPaused(false);
     setSetupOpen(false);
@@ -4354,9 +4842,20 @@ export function GameWorldCricketLeaguePage({
       userXIIds: draftXIIds,
       stageIndex: 0,
       difficulty: resolvedDiff,
+      fixedTargetRuns: null,
+      challengeMeta: null,
       restart: true,
       trackStart: true,
     });
+    if (
+      simRef.current.status === 'playing' &&
+      !tutorialDoneRef.current &&
+      !hasCompletedCricketTutorial()
+    ) {
+      setTutorialStep(0);
+      setTutorialOpen(true);
+      tutorialOpenRef.current = true;
+    }
     enterFullscreen();
   }, [
     draftDifficulty,
@@ -4485,7 +4984,8 @@ export function GameWorldCricketLeaguePage({
       isPausedRef.current ||
       setupOpenRef.current ||
       scorecardOpenRef.current ||
-      tutorialOpenRef.current
+      tutorialOpenRef.current ||
+      prematchOpenRef.current
     ) {
       return;
     }
@@ -4505,7 +5005,8 @@ export function GameWorldCricketLeaguePage({
       isPausedRef.current ||
       setupOpenRef.current ||
       scorecardOpenRef.current ||
-      tutorialOpenRef.current
+      tutorialOpenRef.current ||
+      prematchOpenRef.current
     ) {
       return;
     }
@@ -4524,7 +5025,8 @@ export function GameWorldCricketLeaguePage({
       isPausedRef.current ||
       setupOpenRef.current ||
       scorecardOpenRef.current ||
-      tutorialOpenRef.current
+      tutorialOpenRef.current ||
+      prematchOpenRef.current
     ) {
       return;
     }
@@ -4542,7 +5044,8 @@ export function GameWorldCricketLeaguePage({
       isPausedRef.current ||
       setupOpenRef.current ||
       scorecardOpenRef.current ||
-      tutorialOpenRef.current
+      tutorialOpenRef.current ||
+      prematchOpenRef.current
     ) {
       return;
     }
@@ -4565,7 +5068,8 @@ export function GameWorldCricketLeaguePage({
       !isFullscreenRef.current ||
       isPausedRef.current ||
       scorecardOpenRef.current ||
-      tutorialOpenRef.current
+      tutorialOpenRef.current ||
+      prematchOpenRef.current
     ) {
       return;
     }
@@ -4704,56 +5208,92 @@ export function GameWorldCricketLeaguePage({
     sceneRef.current?.syncState?.(chaseState);
   }, []);
 
-  const handleCopyChallengeLink = useCallback(() => {
-    playClickSound();
-    const curr = simRef.current;
-    const resolvedOvers = curr.oversLimit || (curr.maxBalls ? curr.maxBalls / 6 : 2);
-    const resolvedTarget =
-      curr.targetRuns !== null && curr.targetRuns !== undefined
-        ? curr.targetRuns
-        : Math.max(12, (Number(curr.runs) || 0) + 1);
-    const baseUrl =
-      typeof window !== 'undefined' && /^https?:/.test(window.location?.origin || '')
-        ? `${window.location.origin}${window.location.pathname}`
-        : undefined;
-    const shareUrl = buildChallengeShareUrl(
-      {
-        seed: curr.seed || 2026,
-        mode: curr.mode || 'blitz',
-        overs: resolvedOvers,
-        pitchId: curr.pitchId || 'balanced',
-        playerTeamId: curr.playerTeam?.id || 'ind',
-        opponentTeamId: curr.opponentTeam?.id || 'aus',
-        difficulty: difficultyRef.current,
-        targetRuns: resolvedTarget,
-        challengerName: auth?.user?.name || auth?.user?.displayName || 'Player',
-        challengerRuns: curr.runs || 0,
-        challengerOutcome:
-          curr.matchOutcome === 'won' || curr.status === 'victory' || curr.status === 'stage_won'
-            ? 'won'
-            : curr.isTied
-              ? 'tied'
-              : 'lost',
-      },
-      baseUrl
-    );
-    try {
-      const writeRes = navigator?.clipboard?.writeText?.(shareUrl);
-      if (writeRes && typeof writeRes.catch === 'function') {
-        writeRes.catch(() => {});
+  const handleCopyChallengeLink = useCallback(
+    (customTargetOverride) => {
+      playClickSound();
+      const curr = simRef.current;
+      const inSetup = setupOpenRef.current;
+      const resolvedOvers = inSetup
+        ? draftOvers
+        : curr.oversLimit || (curr.maxBalls ? curr.maxBalls / 6 : 2);
+      const isPrimitiveOverride =
+        typeof customTargetOverride === 'string' || typeof customTargetOverride === 'number';
+      const parsedOverride =
+        isPrimitiveOverride && String(customTargetOverride).trim() !== ''
+          ? Math.round(Number(customTargetOverride))
+          : NaN;
+      const hasCustomOverride = Number.isFinite(parsedOverride) && parsedOverride >= 1;
+      const currRuns = Math.max(0, Math.round(Number(curr.runs) || 0));
+      const hasBattingScoreToBeat =
+        !curr.isUserBowling && (curr.status !== 'playing' || currRuns > 0);
+      const resolvedTarget = hasCustomOverride
+        ? Math.min(5000, Math.max(1, parsedOverride))
+        : hasBattingScoreToBeat
+          ? Math.max(1, currRuns + 1)
+          : activeChallengeRef.current?.targetRuns >= 1
+            ? activeChallengeRef.current.targetRuns
+            : curr.targetRuns !== null && curr.targetRuns !== undefined && Number(curr.targetRuns) >= 1
+              ? Math.round(Number(curr.targetRuns))
+              : 15;
+      const resolvedChallengerRuns = hasCustomOverride
+        ? hasBattingScoreToBeat
+          ? currRuns
+          : Math.max(0, resolvedTarget - 1)
+        : hasBattingScoreToBeat
+          ? currRuns
+          : activeChallengeRef.current?.challengerRuns ?? currRuns;
+      const baseUrl =
+        typeof window !== 'undefined' && /^https?:/.test(window.location?.origin || '')
+          ? `${window.location.origin}${window.location.pathname}`
+          : undefined;
+      const shareUrl = buildChallengeShareUrl(
+        {
+          seed: curr.seed || 2026,
+          mode: inSetup ? draftMode : curr.mode || 'blitz',
+          overs: resolvedOvers,
+          pitchId: inSetup ? draftPitchId : curr.pitchId || 'balanced',
+          playerTeamId: inSetup ? draftTeamId : curr.playerTeam?.id || 'ind',
+          opponentTeamId: curr.opponentTeam?.id || 'aus',
+          difficulty: inSetup ? draftDifficulty : difficultyRef.current,
+          targetRuns: resolvedTarget,
+          challengerName: auth?.user?.name || auth?.user?.displayName || 'Player',
+          challengerRuns: resolvedChallengerRuns,
+          challengerOutcome:
+            curr.matchOutcome === 'won' || curr.status === 'victory' || curr.status === 'stage_won'
+              ? 'won'
+              : curr.isTied
+                ? 'tied'
+                : 'lost',
+        },
+        baseUrl
+      );
+      try {
+        const writeRes = navigator?.clipboard?.writeText?.(shareUrl);
+        if (writeRes && typeof writeRes.catch === 'function') {
+          writeRes.catch(() => {});
+        }
+      } catch {
+        // Clipboard unavailable in insecure or test contexts
       }
-    } catch {
-      // Clipboard unavailable in insecure or test contexts
-    }
-    setChallengeCopied(true);
-    if (challengeCopyTimerRef.current !== null) {
-      clearTimeout(challengeCopyTimerRef.current);
-    }
-    challengeCopyTimerRef.current = setTimeout(() => {
-      challengeCopyTimerRef.current = null;
-      setChallengeCopied(false);
-    }, CHALLENGE_COPY_FEEDBACK_MS);
-  }, [auth?.user?.displayName, auth?.user?.name]);
+      setChallengeCopied(true);
+      if (challengeCopyTimerRef.current !== null) {
+        clearTimeout(challengeCopyTimerRef.current);
+      }
+      challengeCopyTimerRef.current = setTimeout(() => {
+        challengeCopyTimerRef.current = null;
+        setChallengeCopied(false);
+      }, CHALLENGE_COPY_FEEDBACK_MS);
+    },
+    [
+      auth?.user?.displayName,
+      auth?.user?.name,
+      draftDifficulty,
+      draftMode,
+      draftOvers,
+      draftPitchId,
+      draftTeamId,
+    ]
+  );
 
   const handleSkipBallResult = useCallback(() => {
     if (
@@ -4761,7 +5301,8 @@ export function GameWorldCricketLeaguePage({
       isPausedRef.current ||
       setupOpenRef.current ||
       scorecardOpenRef.current ||
-      tutorialOpenRef.current
+      tutorialOpenRef.current ||
+      prematchOpenRef.current
     ) {
       return false;
     }
@@ -4805,7 +5346,8 @@ export function GameWorldCricketLeaguePage({
       isPausedRef.current ||
       setupOpenRef.current ||
       scorecardOpenRef.current ||
-      tutorialOpenRef.current
+      tutorialOpenRef.current ||
+      prematchOpenRef.current
     ) {
       return;
     }
@@ -4828,8 +5370,21 @@ export function GameWorldCricketLeaguePage({
     }
   }, [handleSkipBallResult]);
 
-  // Main 60fps simulation loop
+  // Main 60fps simulation loop (runs ONLY while fullscreen; throttles React HUD commits!)
   useEffect(() => {
+    if (!isFullscreen) {
+      if (!webglSupported && canvas2DRef.current) {
+        draw2DCricketBroadcast(
+          canvas2DRef.current,
+          simRef.current,
+          isDark,
+          swipeVisualRef.current,
+          cameraModeRef.current
+        );
+      }
+      return undefined;
+    }
+
     lastFrameTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
     let active = true;
 
@@ -4847,7 +5402,8 @@ export function GameWorldCricketLeaguePage({
         !isPausedRef.current &&
         !setupOpenRef.current &&
         !scorecardOpenRef.current &&
-        !tutorialOpenRef.current
+        !tutorialOpenRef.current &&
+        !prematchOpenRef.current
       ) {
         const prevPhase = curr.phase;
         const { state: nextState, events } = curr.isUserBowling
@@ -4950,8 +5506,21 @@ export function GameWorldCricketLeaguePage({
           }
         }
 
-        setSimState(nextState);
         sceneRef.current?.syncState?.(nextState, events);
+        const nextHudKey = buildHudSyncKey(nextState);
+        const continuousHudActive = Boolean(
+          nextState.bowlingControl?.meterActive ||
+            (nextState.phase === 'ball_in_play' && radarOpenRef.current) ||
+            nextState.phase === 'drs_prompt'
+        );
+        if (
+          nextHudKey !== lastHudKeyRef.current ||
+          (continuousHudActive && now - lastHudSyncTsRef.current >= HUD_CONTINUOUS_SYNC_INTERVAL_MS)
+        ) {
+          lastHudKeyRef.current = nextHudKey;
+          lastHudSyncTsRef.current = now;
+          setSimState(nextState);
+        }
       }
 
       if (!webglSupported && canvas2DRef.current) {
@@ -4985,7 +5554,7 @@ export function GameWorldCricketLeaguePage({
         rafRef.current = null;
       }
     };
-  }, [isDark, recordOutcomeIfNeeded, webglSupported]);
+  }, [isDark, isFullscreen, recordOutcomeIfNeeded, webglSupported]);
 
   // Desktop keyboard batting controls (ignored outside fullscreen or when paused/modals open)
   useEffect(() => {
@@ -4996,12 +5565,15 @@ export function GameWorldCricketLeaguePage({
         (scorecardOpenRef.current ||
           setupOpenRef.current ||
           tutorialOpenRef.current ||
+          prematchOpenRef.current ||
           simRef.current.phase === 'drs_prompt' ||
           simRef.current.phase === 'drs_review')
       ) {
         e.preventDefault();
         e.stopImmediatePropagation?.();
-        if (scorecardOpenRef.current || setupOpenRef.current || tutorialOpenRef.current) {
+        if (prematchOpenRef.current) {
+          handleConfirmPrematch();
+        } else if (scorecardOpenRef.current || setupOpenRef.current || tutorialOpenRef.current) {
           setScorecardOpen(false);
           setSetupOpen(false);
           setTutorialOpen(false);
@@ -5014,7 +5586,8 @@ export function GameWorldCricketLeaguePage({
         isPausedRef.current ||
         setupOpenRef.current ||
         scorecardOpenRef.current ||
-        tutorialOpenRef.current
+        tutorialOpenRef.current ||
+        prematchOpenRef.current
       ) {
         return;
       }
@@ -5102,6 +5675,7 @@ export function GameWorldCricketLeaguePage({
     applyShotSwing,
     clearSwipeState,
     handleBowlingPrimaryAction,
+    handleConfirmPrematch,
     handleRestartMatch,
     handleSkipBallResult,
     handleStepCrease,
@@ -5115,7 +5689,8 @@ export function GameWorldCricketLeaguePage({
       isPausedRef.current ||
       setupOpenRef.current ||
       scorecardOpenRef.current ||
-      tutorialOpenRef.current
+      tutorialOpenRef.current ||
+      prematchOpenRef.current
     ) {
       return;
     }
@@ -5407,9 +5982,20 @@ export function GameWorldCricketLeaguePage({
     !isSuperOverReady &&
     !isInningsBreak &&
     !isDrsPhase &&
+    !prematchOpen &&
     !setupOpen &&
     !scorecardOpen &&
     !tutorialOpen;
+  const defaultChallengeTarget =
+    !isUserBowling && (simState.status !== 'playing' || (Number(simState.runs) || 0) > 0)
+      ? Math.max(1, Math.round(Number(simState.runs) || 0) + 1)
+      : activeChallenge?.targetRuns >= 1
+        ? activeChallenge.targetRuns
+        : simState.targetRuns !== null &&
+            simState.targetRuns !== undefined &&
+            Number(simState.targetRuns) >= 1
+          ? Math.round(Number(simState.targetRuns))
+          : 15;
   const renderMatchSetupModal = (insideFullscreen) => (
     <CricketMatchSetupModal
       inFullscreen={insideFullscreen}
@@ -5420,9 +6006,12 @@ export function GameWorldCricketLeaguePage({
       draftTeamId={draftTeamId}
       draftDifficulty={draftDifficulty}
       draftXIIds={draftXIIds}
+      draftChallengeTarget={draftChallengeTarget}
+      defaultChallengeTarget={defaultChallengeTarget}
       firstInningsSummary={simState.firstInningsSummary}
       opponentTeamCode={simState.opponentTeam?.code}
       challengeCopied={challengeCopied}
+      onChangeChallengeTarget={setDraftChallengeTarget}
       onCopyChallengeLink={handleCopyChallengeLink}
       onChangeMode={handleDraftChangeMode}
       onChangeMatchRole={handleDraftChangeMatchRole}
@@ -5434,7 +6023,13 @@ export function GameWorldCricketLeaguePage({
       onResetXI={handleResetDraftXI}
       onApply={handleApplyMatchSetup}
       onRestart={handleRestartMatch}
-      onClose={() => setSetupOpen(false)}
+      onClose={() => {
+        setSetupOpen(false);
+        if (!hasConfirmedMatchSetupRef.current) {
+          hasConfirmedMatchSetupRef.current = true;
+          setHasConfirmedMatchSetup(true);
+        }
+      }}
     />
   );
   const isFinalWorldCupStage =
@@ -5472,14 +6067,14 @@ export function GameWorldCricketLeaguePage({
 
   const calloutClass =
     shotCallout?.tone === 'six'
-      ? 'border-amber-400/90 bg-amber-500/95 text-slate-950 ring-1 ring-amber-300/60 shadow-lg px-4 py-1.5 text-xs sm:text-sm font-semibold'
+      ? 'border-amber-400/90 bg-amber-500/90 text-slate-950 px-2 py-0.5 text-[10px] sm:text-[11px] font-semibold'
       : shotCallout?.tone === 'four'
-        ? 'border-emerald-400/80 bg-emerald-600/95 text-white ring-1 ring-emerald-300/50 shadow-lg px-4 py-1.5 text-xs sm:text-sm font-semibold'
+        ? 'border-emerald-400/80 bg-emerald-600/90 text-white px-2 py-0.5 text-[10px] sm:text-[11px] font-semibold'
         : shotCallout?.tone === 'wicket'
-          ? 'border-rose-400/80 bg-rose-600/95 text-white ring-1 ring-rose-300/50 shadow-lg px-4 py-1.5 text-xs sm:text-sm font-semibold'
+          ? 'border-rose-400/80 bg-rose-600/90 text-white px-2 py-0.5 text-[10px] sm:text-[11px] font-semibold'
           : shotCallout?.tone === 'milestone'
-            ? 'border-amber-500/70 bg-paper-card/95 dark:bg-graphite-card/95 text-amber-700 dark:text-amber-300 shadow-lg px-4 py-1.5 text-xs font-semibold'
-            : 'border-paper-border/85 dark:border-graphite-border/85 bg-paper-card/90 dark:bg-graphite-card/90 text-paper-ink dark:text-graphite-ink shadow-md px-3.5 py-1 text-xs font-medium';
+            ? 'border-amber-400/75 bg-amber-500/20 text-amber-200 px-2 py-0.5 text-[10px] sm:text-[11px] font-semibold'
+            : 'border-white/20 bg-white/10 text-slate-100 px-2 py-0.5 text-[10px] sm:text-[11px] font-medium';
 
   const isBallReleased =
     simState.phase === 'flight' ||
@@ -5522,6 +6117,7 @@ export function GameWorldCricketLeaguePage({
   const activeBallBanner =
     isFullscreen &&
     !isMatchEnded &&
+    !prematchOpen &&
     !setupOpen &&
     !scorecardOpen &&
     !tutorialOpen &&
@@ -5539,6 +6135,7 @@ export function GameWorldCricketLeaguePage({
   const showFirstInningsBrief =
     isFullscreen &&
     !isMatchEnded &&
+    !prematchOpen &&
     !setupOpen &&
     !scorecardOpen &&
     !tutorialOpen &&
@@ -5547,6 +6144,11 @@ export function GameWorldCricketLeaguePage({
     firstInningsBriefVisible &&
     simState.ballsBowled === 0 &&
     Boolean(simState.firstInningsSummary?.summaryText);
+  const firstInningsBriefText = simState.firstInningsSummary?.summaryText
+    ? simState.firstInningsSummary.summaryText.startsWith('Challenge from')
+      ? simState.firstInningsSummary.summaryText
+      : `${simState.opponentTeam?.code ? `${simState.opponentTeam.code} ` : ''}${simState.firstInningsSummary.summaryText}`
+    : '';
 
   const summaryHeading = isUserBowling
     ? isVictory
@@ -5624,7 +6226,10 @@ export function GameWorldCricketLeaguePage({
                 type="button"
                 data-testid="cricket-challenge-dismiss-btn"
                 aria-label="Dismiss challenge banner"
-                onClick={() => setActiveChallenge(null)}
+                onClick={() => {
+                  activeChallengeRef.current = null;
+                  setActiveChallenge(null);
+                }}
                 className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-paper-muted dark:text-graphite-muted hover:text-paper-ink dark:hover:text-graphite-ink"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -5644,6 +6249,7 @@ export function GameWorldCricketLeaguePage({
             musicPlaying={
               isFullscreen &&
               !isPaused &&
+              !prematchOpen &&
               !setupOpen &&
               !scorecardOpen &&
               !tutorialOpen &&
@@ -5690,6 +6296,21 @@ export function GameWorldCricketLeaguePage({
             modals={
               isFullscreen ? (
                 <>
+                  {prematchOpen &&
+                    !setupOpen &&
+                    !scorecardOpen &&
+                    !isMatchEnded &&
+                    !isInningsBreak &&
+                    !isSuperOverReady && (
+                      <CricketPrematchNudgeModal
+                        simState={simState}
+                        matchRole={matchRole}
+                        difficulty={difficulty}
+                        activeChallenge={activeChallenge}
+                        onStartMatch={handleConfirmPrematch}
+                        onCustomize={handleCustomizeFromPrematch}
+                      />
+                    )}
                   {setupOpen && renderMatchSetupModal(true)}
                   {scorecardOpen && !isMatchEnded && !isInningsBreak && !isSuperOverReady && (
                     <CricketScorecardModal
@@ -5698,7 +6319,7 @@ export function GameWorldCricketLeaguePage({
                       onClose={() => setScorecardOpen(false)}
                     />
                   )}
-                  {isDrsPhase && !setupOpen && !scorecardOpen && (
+                  {isDrsPhase && !setupOpen && !scorecardOpen && !prematchOpen && (
                     <CricketDrsOverlay
                       simState={simState}
                       onRequestReview={handleRequestDrsReview}
@@ -5730,6 +6351,7 @@ export function GameWorldCricketLeaguePage({
                   isUserBowling &&
                   !isMatchEnded &&
                   !isInningsBreak &&
+                  !prematchOpen &&
                   !setupOpen &&
                   !scorecardOpen &&
                   !tutorialOpen && (
@@ -5742,156 +6364,371 @@ export function GameWorldCricketLeaguePage({
                     />
                   )}
 
-                {/* Desktop-Only Slim Translucent Quick-Shot & Crease Bar (tucked cleanly above bottom broadcast strip) */}
-                {!isUserBowling && !(isFullscreen && (isMatchEnded || isSuperOverReady)) && (
-                  <div
-                    data-testid="cricket-desktop-controls-bar"
-                    className={`pointer-events-auto hidden md:inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#0F172A]/75 backdrop-blur-md px-2.5 py-1 text-white shadow-md ${
-                      isFullscreen ? 'mb-1.5' : 'mt-2'
-                    }`}
-                  >
-                  {isFullscreen && (
-                    <div
-                      data-testid="cricket-crease-controls"
-                      role="group"
-                      aria-label="Batsman crease position controls"
-                      className="inline-flex items-center gap-1 pr-2 border-r border-white/15"
-                    >
-                      <button
-                        type="button"
-                        data-testid="cricket-step-left"
-                        aria-label="Step left across crease"
-                        onClick={() => handleStepCrease('left')}
-                        className="inline-flex h-7 items-center justify-center gap-0.5 rounded-full border border-white/15 bg-white/10 px-2 text-[11px] font-medium text-white hover:bg-white/20 active:scale-95 transition-transform"
-                      >
-                        <ChevronLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span className="font-mono text-[10px] text-slate-300">Q</span>
-                      </button>
+                {/* Desktop Quick-Shot Bar + Retro Sticky Action Dock (cleanly above translucent bottom broadcast strip) */}
+                {isFullscreen &&
+                  !isMatchEnded &&
+                  !isInningsBreak &&
+                  !isSuperOverReady &&
+                  !prematchOpen && (
+                    <div className="w-full max-w-[1440px] mx-auto px-2 sm:px-3 mb-1.5 flex items-center justify-end md:justify-between gap-2">
+                      <div className="hidden lg:block w-[210px] shrink-0" aria-hidden="true" />
 
-                      <button
-                        type="button"
-                        data-testid="cricket-crease-guard"
-                        data-crease-x={creaseOffsetX.toFixed(2)}
-                        aria-label={`Batsman guard ${creaseGuardLabel}, tap to reset to middle stump`}
-                        onClick={handleResetCrease}
-                        className="flex w-[86px] flex-col items-center gap-0.5 px-1 py-0.5 rounded-lg hover:bg-white/10 transition-colors"
-                      >
-                        <div className="flex w-full items-center justify-between font-mono text-[9px] font-medium leading-none text-slate-300">
-                          <span>{isFrontCam ? 'Off' : 'Leg'}</span>
-                          <span className="text-white tabular-nums">{creaseGuardLabel}</span>
-                          <span>{isFrontCam ? 'Leg' : 'Off'}</span>
-                        </div>
-                        <div className="relative h-1.5 w-full rounded-full bg-white/15">
-                          <span
-                            className="absolute top-1/2 left-1/2 h-2 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/40"
-                            aria-hidden="true"
-                          />
-                          <span
-                            key={cameraMode}
-                            data-testid="cricket-crease-marker"
-                            data-pct={creaseMarkerPct.toFixed(1)}
-                            className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#52B788] ring-2 ring-[#0F172A] transition-[left] duration-100"
-                            style={{ left: `${creaseMarkerPct.toFixed(1)}%` }}
-                            aria-hidden="true"
-                          />
-                        </div>
-                      </button>
+                      {!isUserBowling ? (
+                        <div
+                          data-testid="cricket-desktop-controls-bar"
+                          className="pointer-events-auto hidden md:inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#0F172A]/75 backdrop-blur-md px-2.5 py-1 text-white shadow-md"
+                        >
+                          <div
+                            data-testid="cricket-crease-controls"
+                            role="group"
+                            aria-label="Batsman crease position controls"
+                            className="inline-flex items-center gap-1 pr-2 border-r border-white/15"
+                          >
+                            <button
+                              type="button"
+                              data-testid="cricket-step-left"
+                              aria-label="Step left across crease"
+                              onClick={() => handleStepCrease('left')}
+                              className="inline-flex h-7 items-center justify-center gap-0.5 rounded-full border border-white/15 bg-white/10 px-2 text-[11px] font-medium text-white hover:bg-white/20 active:scale-95 transition-transform"
+                            >
+                              <ChevronLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span className="font-mono text-[10px] text-slate-300">Q</span>
+                            </button>
 
-                      <button
-                        type="button"
-                        data-testid="cricket-step-right"
-                        aria-label="Step right across crease"
-                        onClick={() => handleStepCrease('right')}
-                        className="inline-flex h-7 items-center justify-center gap-0.5 rounded-full border border-white/15 bg-white/10 px-2 text-[11px] font-medium text-white hover:bg-white/20 active:scale-95 transition-transform"
+                            <button
+                              type="button"
+                              data-testid="cricket-crease-guard"
+                              data-crease-x={creaseOffsetX.toFixed(2)}
+                              aria-label={`Batsman guard ${creaseGuardLabel}, tap to reset to middle stump`}
+                              onClick={handleResetCrease}
+                              className="flex w-[86px] flex-col items-center gap-0.5 px-1 py-0.5 rounded-lg hover:bg-white/10 transition-colors"
+                            >
+                              <div className="flex w-full items-center justify-between font-mono text-[9px] font-medium leading-none text-slate-300">
+                                <span>{isFrontCam ? 'Off' : 'Leg'}</span>
+                                <span className="text-white tabular-nums">{creaseGuardLabel}</span>
+                                <span>{isFrontCam ? 'Leg' : 'Off'}</span>
+                              </div>
+                              <div className="relative h-1.5 w-full rounded-full bg-white/15">
+                                <span
+                                  className="absolute top-1/2 left-1/2 h-2 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/40"
+                                  aria-hidden="true"
+                                />
+                                <span
+                                  key={cameraMode}
+                                  data-testid="cricket-crease-marker"
+                                  data-pct={creaseMarkerPct.toFixed(1)}
+                                  className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#52B788] ring-2 ring-[#0F172A] transition-[left] duration-100"
+                                  style={{ left: `${creaseMarkerPct.toFixed(1)}%` }}
+                                  aria-hidden="true"
+                                />
+                              </div>
+                            </button>
+
+                            <button
+                              type="button"
+                              data-testid="cricket-step-right"
+                              aria-label="Step right across crease"
+                              onClick={() => handleStepCrease('right')}
+                              className="inline-flex h-7 items-center justify-center gap-0.5 rounded-full border border-white/15 bg-white/10 px-2 text-[11px] font-medium text-white hover:bg-white/20 active:scale-95 transition-transform"
+                            >
+                              <span className="font-mono text-[10px] text-slate-300">E</span>
+                              <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            </button>
+                          </div>
+
+                          <div
+                            data-testid="cricket-shot-controls"
+                            role="group"
+                            aria-label="Batting direction and shot elevation controls"
+                            className="inline-flex items-center gap-1"
+                          >
+                            <button
+                              type="button"
+                              data-testid={leftPad.testId}
+                              data-screen-side="left"
+                              aria-label={leftPad.ariaLabel}
+                              onClick={() => applyShotSwing(leftPad.deg)}
+                              className="inline-flex h-7 items-center justify-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 text-[11px] font-semibold text-white hover:bg-white/20 active:scale-95 transition-transform"
+                            >
+                              <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span className="whitespace-nowrap">{leftPad.label}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              data-testid="cricket-btn-straight"
+                              data-screen-side="center"
+                              aria-label="Swing straight"
+                              onClick={() => applyShotSwing(0)}
+                              className="inline-flex h-7 items-center justify-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 text-[11px] font-semibold text-white hover:bg-white/20 active:scale-95 transition-transform"
+                            >
+                              <ArrowUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span className="whitespace-nowrap">Straight</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              data-testid={rightPad.testId}
+                              data-screen-side="right"
+                              aria-label={rightPad.ariaLabel}
+                              onClick={() => applyShotSwing(rightPad.deg)}
+                              className="inline-flex h-7 items-center justify-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 text-[11px] font-semibold text-white hover:bg-white/20 active:scale-95 transition-transform"
+                            >
+                              <span className="whitespace-nowrap">{rightPad.label}</span>
+                              <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            </button>
+
+                            <button
+                              type="button"
+                              data-testid="cricket-btn-loft"
+                              aria-pressed={simState.shotLoft}
+                              aria-label={
+                                simState.shotLoft
+                                  ? 'Loft shot selected, toggle to ground shot'
+                                  : 'Ground shot selected, toggle to loft shot'
+                              }
+                              onClick={() => handleToggleLoft()}
+                              className={`inline-flex h-7 items-center justify-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold active:scale-95 transition-colors ${
+                                simState.shotLoft
+                                  ? 'border-amber-400 bg-amber-500 text-slate-950'
+                                  : isPracticeNeedsLoft
+                                    ? 'border-amber-400/90 bg-amber-500/25 text-amber-200 ring-2 ring-amber-400/75 animate-pulse'
+                                    : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
+                              }`}
+                            >
+                              {simState.shotLoft ? (
+                                <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              ) : (
+                                <Target className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              )}
+                              <span className="whitespace-nowrap">
+                                {simState.shotLoft ? 'Loft' : 'Ground'}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="hidden md:block flex-1" aria-hidden="true" />
+                      )}
+
+                      {/* Retro Sticky Action Dock (Mid, Ground/Loft, Behind/Front, Field, Card) */}
+                      <div
+                        data-testid="cricket-retro-dock"
+                        role="toolbar"
+                        aria-label="Match quick action dock"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        className="pointer-events-auto inline-flex max-w-full items-center gap-1 rounded-xl border border-white/25 bg-[#0F172A]/75 backdrop-blur-sm px-1.5 py-1 shadow-md text-white"
                       >
-                        <span className="font-mono text-[10px] text-slate-300">E</span>
-                        <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      </button>
+                        {!isUserBowling && (
+                          <button
+                            type="button"
+                            data-testid="cricket-mobile-guard-pill"
+                            data-crease-x={creaseOffsetX.toFixed(2)}
+                            aria-label={`Batsman guard ${creaseGuardLabel}, tap to reset to middle stump`}
+                            onClick={handleResetCrease}
+                            className={`touch-manipulation inline-flex md:hidden h-7 items-center rounded-lg border border-b-2 px-1.5 font-mono text-[10px] font-medium leading-none tabular-nums active:translate-y-[1px] transition-colors whitespace-nowrap ${
+                              creaseGuardLabel !== 'Mid'
+                                ? 'border-[#52B788]/70 bg-[#15803D]/40 text-emerald-200'
+                                : 'border-white/25 bg-white/10 text-slate-200 hover:bg-white/20'
+                            }`}
+                          >
+                            {creaseGuardLabel}
+                          </button>
+                        )}
+                        {!isUserBowling && (
+                          <button
+                            type="button"
+                            data-testid="cricket-mobile-loft-toggle"
+                            aria-pressed={simState.shotLoft}
+                            aria-label={
+                              simState.shotLoft
+                                ? 'Loft shot selected, toggle to ground shot'
+                                : 'Ground shot selected, toggle to loft shot'
+                            }
+                            onClick={() => handleToggleLoft()}
+                            className={`touch-manipulation inline-flex md:hidden h-7 items-center gap-0.5 rounded-lg border border-b-2 px-1.5 font-mono text-[10px] font-medium active:translate-y-[1px] transition-colors whitespace-nowrap ${
+                              simState.shotLoft
+                                ? 'border-amber-400 bg-amber-500 text-slate-950'
+                                : isPracticeNeedsLoft
+                                  ? 'border-amber-400/90 bg-amber-500/25 text-amber-200 ring-2 ring-amber-400/75 animate-pulse'
+                                  : 'border-white/25 bg-white/10 text-slate-200 hover:bg-white/20'
+                            }`}
+                          >
+                            {simState.shotLoft ? (
+                              <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            ) : (
+                              <Target className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            )}
+                            <span>{simState.shotLoft ? 'Loft' : 'Ground'}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          data-testid="cricket-camera-toggle"
+                          data-camera={cameraMode}
+                          aria-pressed={isFrontCam}
+                          aria-label={
+                            isFrontCam
+                              ? 'Front camera active, switch to behind stumps camera'
+                              : 'Behind stumps camera active, switch to front camera'
+                          }
+                          onClick={handleToggleCamera}
+                          className={`touch-manipulation inline-flex h-7 items-center gap-1 rounded-lg border border-b-2 px-1.5 sm:px-2 font-mono text-[10px] font-medium active:translate-y-[1px] transition-colors whitespace-nowrap ${
+                            isFrontCam
+                              ? 'border-[#52B788]/70 bg-[#15803D]/40 text-emerald-200'
+                              : 'border-white/25 bg-white/10 text-slate-200 hover:bg-white/20'
+                          }`}
+                        >
+                          <Video className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>{isFrontCam ? 'Front' : 'Behind'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="cricket-radar-toggle"
+                          aria-pressed={radarOpen}
+                          aria-label={
+                            radarOpen ? 'Hide field positioning radar' : 'Show field positioning radar'
+                          }
+                          onClick={handleToggleRadar}
+                          className={`touch-manipulation inline-flex h-7 items-center justify-center gap-1 rounded-lg border border-b-2 px-1.5 sm:px-2 font-mono text-[10px] font-medium active:translate-y-[1px] transition-colors whitespace-nowrap ${
+                            radarOpen
+                              ? 'border-[#52B788]/70 bg-[#15803D]/40 text-emerald-200'
+                              : 'border-white/25 bg-white/10 text-slate-200 hover:bg-white/20'
+                          }`}
+                        >
+                          <Radar className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span className="hidden sm:inline">Field</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="cricket-scorecard-btn"
+                          aria-expanded={scorecardOpen}
+                          aria-label="Open full live batting scorecard"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleScorecard();
+                          }}
+                          className={`touch-manipulation relative z-30 inline-flex h-7 items-center gap-1 rounded-lg border border-b-2 px-1.5 sm:px-2 font-mono text-[10px] font-medium active:translate-y-[1px] transition-colors whitespace-nowrap ${
+                            scorecardOpen
+                              ? 'border-amber-400 bg-amber-500 text-slate-950'
+                              : 'border-white/25 bg-white/10 text-slate-100 hover:bg-white/20'
+                          }`}
+                        >
+                          <ClipboardList className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>Card</span>
+                        </button>
+                      </div>
                     </div>
                   )}
 
-                  <div
-                    data-testid="cricket-shot-controls"
-                    role="group"
-                    aria-label="Batting direction and shot elevation controls"
-                    className="inline-flex items-center gap-1"
-                  >
-                    <button
-                      type="button"
-                      data-testid={leftPad.testId}
-                      data-screen-side="left"
-                      aria-label={leftPad.ariaLabel}
-                      onClick={() => applyShotSwing(leftPad.deg)}
-                      className="inline-flex h-7 items-center justify-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 text-[11px] font-semibold text-white hover:bg-white/20 active:scale-95 transition-transform"
-                    >
-                      <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span className="whitespace-nowrap">{leftPad.label}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      data-testid="cricket-btn-straight"
-                      data-screen-side="center"
-                      aria-label="Swing straight"
-                      onClick={() => applyShotSwing(0)}
-                      className="inline-flex h-7 items-center justify-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 text-[11px] font-semibold text-white hover:bg-white/20 active:scale-95 transition-transform"
-                    >
-                      <ArrowUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span className="whitespace-nowrap">Straight</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      data-testid={rightPad.testId}
-                      data-screen-side="right"
-                      aria-label={rightPad.ariaLabel}
-                      onClick={() => applyShotSwing(rightPad.deg)}
-                      className="inline-flex h-7 items-center justify-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 text-[11px] font-semibold text-white hover:bg-white/20 active:scale-95 transition-transform"
-                    >
-                      <span className="whitespace-nowrap">{rightPad.label}</span>
-                      <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    </button>
-
-                    <button
-                      type="button"
-                      data-testid="cricket-btn-loft"
-                      aria-pressed={simState.shotLoft}
-                      aria-label={
-                        simState.shotLoft
-                          ? 'Loft shot selected, toggle to ground shot'
-                          : 'Ground shot selected, toggle to loft shot'
-                      }
-                      onClick={() => handleToggleLoft()}
-                      className={`inline-flex h-7 items-center justify-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold active:scale-95 transition-colors ${
-                        simState.shotLoft
-                          ? 'border-amber-400 bg-amber-500 text-slate-950'
-                          : isPracticeNeedsLoft
-                            ? 'border-amber-400/90 bg-amber-500/25 text-amber-200 ring-2 ring-amber-400/75 animate-pulse'
-                            : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
-                      }`}
-                    >
-                      {simState.shotLoft ? (
-                        <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      ) : (
-                        <Target className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      )}
-                      <span className="whitespace-nowrap">
-                        {simState.shotLoft ? 'Loft' : 'Ground'}
-                      </span>
-                    </button>
-                  </div>
-                  </div>
-                )}
-
-                {/* Authentic Star-Sports-Style Single Edge-to-Edge Bottom Broadcast Strip */}
+                {/* Translucent Dynamic Star-Sports-Style Edge-to-Edge Bottom Broadcast Strip */}
                 {isFullscreen && !isMatchEnded && !isInningsBreak && !isSuperOverReady && (
                   <div
                     data-testid="cricket-broadcast-strip"
                     role="region"
                     aria-label="Live cricket broadcast scorecard"
                     onPointerDown={(e) => e.stopPropagation()}
-                    className="pointer-events-auto w-full overflow-hidden bg-[#0F172A]/90 border-t border-white/15 backdrop-blur-md text-white px-2 sm:px-4 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]"
+                    className="pointer-events-auto w-full overflow-hidden bg-[#0F172A]/65 border-t border-white/15 backdrop-blur-sm text-white px-2 sm:px-4 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]"
                   >
+                    {/* Dynamic Top Ticker Ribbon (Callouts, Commentary, Timing Bar, Drama Banners) */}
+                    {!prematchOpen &&
+                      !setupOpen &&
+                      !scorecardOpen &&
+                      !tutorialOpen &&
+                      !isGuidedPracticeActive &&
+                      !isGuidedPracticeCompleted && (
+                        <div
+                          data-testid="cricket-strip-dynamic-slot"
+                          className="mx-auto mb-1 flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-white/10 pb-1 text-[10px] sm:text-[11px]"
+                        >
+                          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 overflow-hidden">
+                            {showFirstInningsBrief && (
+                              <div
+                                data-testid="cricket-first-innings-brief"
+                                role="status"
+                                className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/20 bg-slate-950/55 px-2.5 py-0.5 text-[10px] sm:text-[11px] font-medium text-slate-100"
+                              >
+                                <span className="truncate">{firstInningsBriefText}</span>
+                                <button
+                                  type="button"
+                                  data-testid="cricket-first-innings-brief-dismiss"
+                                  aria-label="Dismiss first innings summary"
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setFirstInningsBriefVisible(false);
+                                  }}
+                                  className="touch-manipulation inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-white/10 text-slate-200 hover:bg-white/20"
+                                >
+                                  <X className="h-2.5 w-2.5" aria-hidden="true" />
+                                </button>
+                              </div>
+                            )}
+                            {dramaBanner && (
+                              <div
+                                key={`drama-${dramaBanner.label}`}
+                                data-testid="cricket-drama-banner"
+                                data-tone={dramaBanner.tone}
+                                role="status"
+                                aria-live="polite"
+                                className={`sb-tile-pop shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-[10px] sm:text-[11px] font-semibold tabular-nums ${dramaBanner.className}`}
+                              >
+                                {dramaBanner.label}
+                              </div>
+                            )}
+                            {!centerOutcomeCard && shotCallout && (
+                              <div
+                                key={shotCallout.headline}
+                                data-testid="cricket-shot-callout"
+                                role="status"
+                                aria-live="polite"
+                                className={`sb-tile-pop shrink-0 rounded-full border font-mono tabular-nums ${calloutClass}`}
+                              >
+                                {shotCallout.headline}
+                              </div>
+                            )}
+                            {liveCommentary && (
+                              <div
+                                data-testid="cricket-commentary-ticker"
+                                role="status"
+                                aria-live="polite"
+                                className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-[10px] sm:text-[11px] font-medium text-slate-100"
+                              >
+                                <span
+                                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#52B788]"
+                                  aria-hidden="true"
+                                />
+                                <span className="truncate">{liveCommentary}</span>
+                              </div>
+                            )}
+                            {!showFirstInningsBrief &&
+                              !dramaBanner &&
+                              !(!centerOutcomeCard && shotCallout) &&
+                              !liveCommentary && (
+                                <span className="truncate font-mono text-[10px] text-slate-300">
+                                  {pitchCfg.label} · {simState.playerTeam.code} vs{' '}
+                                  {simState.opponentTeam.code}
+                                </span>
+                              )}
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {visibleTimingFeedback && !isUserBowling && (
+                              <CricketTimingBar feedback={visibleTimingFeedback} compact={true} />
+                            )}
+                            {!centerOutcomeCard && canSkipBallResult && (
+                              <span
+                                data-testid="cricket-skip-hint"
+                                className="rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-[10px] font-medium text-slate-200 whitespace-nowrap"
+                              >
+                                Tap to continue
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
                     <div
                       data-testid="cricket-bottom-scorecard"
                       className="mx-auto flex w-full max-w-[1440px] flex-col gap-1 md:flex-row md:items-center md:justify-between md:gap-3"
@@ -5951,7 +6788,11 @@ export function GameWorldCricketLeaguePage({
                                 simState.drama?.closeChase ? 'bg-[#0284C7]' : 'bg-[#15803D]'
                               }`}
                             >
-                              <span>{isUserBowling ? `Defend ${simState.targetRuns}` : `Target ${simState.targetRuns}`}</span>
+                              <span>
+                                {isUserBowling
+                                  ? `Defend ${simState.targetRuns}`
+                                  : `Target ${simState.targetRuns}`}
+                              </span>
                               <span aria-hidden="true">·</span>
                               <span>
                                 Need {simState.runsNeeded} off {simState.ballsRemaining}
@@ -6046,7 +6887,8 @@ export function GameWorldCricketLeaguePage({
                               data-testid="cricket-bowler-figures"
                               className="font-mono text-[10px] md:text-[11px] font-semibold tabular-nums text-white whitespace-nowrap truncate"
                             >
-                              {activeBowler.shortName} {activeBowler.wickets}-{activeBowler.runs} ({activeBowler.oversText})
+                              {activeBowler.shortName} {activeBowler.wickets}-{activeBowler.runs} (
+                              {activeBowler.oversText})
                             </span>
                           ) : (
                             <span
@@ -6078,8 +6920,8 @@ export function GameWorldCricketLeaguePage({
                         </div>
                       </div>
 
-                      {/* Mobile Row 3: 6 Over Dots | Compact Quick Controls (dissolves on md+) */}
-                      <div className="flex min-w-0 items-center justify-between gap-1 border-t border-white/10 pt-1 md:contents">
+                      {/* Pure Broadcast Over Strip & Field Preset (dissolves on md+) */}
+                      <div className="flex min-w-0 items-center justify-between gap-2 border-t border-white/10 pt-1 md:contents">
                         <div
                           data-testid="cricket-over-strip"
                           aria-label="Current over ball outcomes"
@@ -6101,113 +6943,12 @@ export function GameWorldCricketLeaguePage({
                           ))}
                         </div>
 
-                        <div className="shrink-0 flex items-center gap-0.5 sm:gap-1 md:order-6">
-                          <span
-                            data-testid="cricket-field-preset"
-                            className="hidden xl:inline-flex items-center rounded-full border border-white/15 bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-slate-300 whitespace-nowrap"
-                          >
-                            {fieldPresetDisplay.shortLabel}
-                          </span>
-                          {!isUserBowling && (
-                            <button
-                              type="button"
-                              data-testid="cricket-mobile-guard-pill"
-                              data-crease-x={creaseOffsetX.toFixed(2)}
-                              aria-label={`Batsman guard ${creaseGuardLabel}, tap to reset to middle stump`}
-                              onClick={handleResetCrease}
-                              className={`inline-flex md:hidden h-6 items-center rounded-full border px-1 sm:px-1.5 font-mono text-[9px] sm:text-[10px] font-medium leading-none tabular-nums transition-colors whitespace-nowrap ${
-                                creaseGuardLabel !== 'Mid'
-                                  ? 'border-[#52B788]/70 bg-[#15803D]/40 text-emerald-200'
-                                  : 'border-white/20 bg-white/10 text-slate-200'
-                              }`}
-                            >
-                              {creaseGuardLabel}
-                            </button>
-                          )}
-                          {!isUserBowling && (
-                            <button
-                              type="button"
-                              data-testid="cricket-mobile-loft-toggle"
-                              aria-pressed={simState.shotLoft}
-                              aria-label={
-                                simState.shotLoft
-                                  ? 'Loft shot selected, toggle to ground shot'
-                                  : 'Ground shot selected, toggle to loft shot'
-                              }
-                              onClick={() => handleToggleLoft()}
-                              className={`inline-flex md:hidden h-6 items-center gap-0.5 rounded-full border px-1 sm:px-1.5 text-[9px] sm:text-[10px] font-medium transition-colors whitespace-nowrap ${
-                                simState.shotLoft
-                                  ? 'border-amber-400 bg-amber-500 text-slate-950'
-                                  : isPracticeNeedsLoft
-                                    ? 'border-amber-400/90 bg-amber-500/25 text-amber-200 ring-2 ring-amber-400/75 animate-pulse'
-                                    : 'border-white/20 bg-white/10 text-slate-200'
-                              }`}
-                            >
-                              {simState.shotLoft ? (
-                                <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden="true" />
-                              ) : (
-                                <Target className="h-3 w-3 shrink-0" aria-hidden="true" />
-                              )}
-                              <span>{simState.shotLoft ? 'Loft' : 'Ground'}</span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            data-testid="cricket-camera-toggle"
-                            data-camera={cameraMode}
-                            aria-pressed={isFrontCam}
-                            aria-label={
-                              isFrontCam
-                                ? 'Front camera active, switch to behind stumps camera'
-                                : 'Behind stumps camera active, switch to front camera'
-                            }
-                            onClick={handleToggleCamera}
-                            className={`inline-flex h-6 items-center gap-0.5 sm:gap-1 rounded-full border px-1 sm:px-1.5 md:px-2 text-[9px] sm:text-[10px] font-medium transition-colors whitespace-nowrap ${
-                              isFrontCam
-                                ? 'border-[#52B788]/70 bg-[#15803D]/40 text-emerald-200'
-                                : 'border-white/20 bg-white/10 text-slate-200 hover:bg-white/20'
-                            }`}
-                          >
-                            <Video className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            <span>{isFrontCam ? 'Front' : 'Behind'}</span>
-                          </button>
-                          <button
-                            type="button"
-                            data-testid="cricket-radar-toggle"
-                            aria-pressed={radarOpen}
-                            aria-label={
-                              radarOpen ? 'Hide field positioning radar' : 'Show field positioning radar'
-                            }
-                            onClick={handleToggleRadar}
-                            className={`inline-flex h-6 w-6 sm:w-auto items-center justify-center gap-1 rounded-full border px-0 sm:px-2 text-[10px] font-medium transition-colors whitespace-nowrap ${
-                              radarOpen
-                                ? 'border-[#52B788]/70 bg-[#15803D]/40 text-emerald-200'
-                                : 'border-white/20 bg-white/10 text-slate-200 hover:bg-white/20'
-                            }`}
-                          >
-                            <Radar className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            <span className="hidden sm:inline">Field</span>
-                          </button>
-                          <button
-                            type="button"
-                            data-testid="cricket-scorecard-btn"
-                            aria-expanded={scorecardOpen}
-                            aria-label="Open full live batting scorecard"
-                            onPointerDown={(e) => e.stopPropagation()}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleToggleScorecard();
-                            }}
-                            className={`touch-manipulation relative z-30 inline-flex h-6 items-center gap-0.5 sm:gap-1 rounded-full border px-1.5 md:px-2 text-[9px] sm:text-[10px] font-medium transition-colors whitespace-nowrap ${
-                              scorecardOpen
-                                ? 'border-amber-400 bg-amber-500 text-slate-950'
-                                : 'border-white/20 bg-white/10 text-slate-100 hover:bg-white/20'
-                            }`}
-                          >
-                            <ClipboardList className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            <span>Card</span>
-                          </button>
-                        </div>
+                        <span
+                          data-testid="cricket-field-preset"
+                          className="inline-flex items-center rounded-full border border-white/15 bg-white/10 px-1.5 py-0.5 font-mono text-[9px] sm:text-[10px] font-medium leading-none text-slate-300 whitespace-nowrap md:order-6"
+                        >
+                          {fieldPresetDisplay.shortLabel}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -6271,7 +7012,12 @@ export function GameWorldCricketLeaguePage({
               )}
 
               {/* Live Touch/Pointer Swipe Direction Arc & Arrow Overlay */}
-              {isFullscreen && swipeTrailGeo && !setupOpen && !scorecardOpen && !tutorialOpen && (
+              {isFullscreen &&
+                swipeTrailGeo &&
+                !prematchOpen &&
+                !setupOpen &&
+                !scorecardOpen &&
+                !tutorialOpen && (
                 <svg
                   data-testid="cricket-swipe-trail"
                   data-fading={swipeTrail?.fading ? 'true' : 'false'}
@@ -6352,103 +7098,10 @@ export function GameWorldCricketLeaguePage({
                 </div>
               )}
 
-              {/* Upper Sky Broadcast Stack (cleanly below floating top controls; zero overlap) */}
-              {isFullscreen &&
-                !isMatchEnded &&
-                !isInningsBreak &&
-                !isSuperOverReady &&
-                !setupOpen &&
-                !scorecardOpen &&
-                !tutorialOpen &&
-                !isGuidedPracticeActive &&
-                !isGuidedPracticeCompleted &&
-                (showFirstInningsBrief ||
-                  Boolean(liveCommentary) ||
-                  dramaBanner ||
-                  Boolean(visibleTimingFeedback && !isUserBowling) ||
-                  (!centerOutcomeCard && (shotCallout || canSkipBallResult))) && (
-                  <div
-                    data-testid="cricket-shot-callout-wrap"
-                    className="pointer-events-none absolute inset-x-0 top-[calc(max(0.5rem,env(safe-area-inset-top))+56px)] z-20 flex flex-col items-center justify-center gap-1.5 px-3"
-                  >
-                    {showFirstInningsBrief && (
-                      <div
-                        data-testid="cricket-first-innings-brief"
-                        role="status"
-                        className="pointer-events-none inline-flex max-w-[94%] items-center gap-2 rounded-full border border-white/20 bg-[#0F172A]/85 px-3 py-1 text-[11px] font-medium text-slate-100 shadow-md backdrop-blur-md"
-                      >
-                        <span className="truncate">
-                          {simState.opponentTeam.code} {simState.firstInningsSummary.summaryText}
-                        </span>
-                        <button
-                          type="button"
-                          data-testid="cricket-first-innings-brief-dismiss"
-                          aria-label="Dismiss first innings summary"
-                          onPointerDown={(e) => e.stopPropagation()}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setFirstInningsBriefVisible(false);
-                          }}
-                          className="pointer-events-auto touch-manipulation inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/10 text-slate-200 hover:bg-white/20"
-                        >
-                          <X className="h-3 w-3" aria-hidden="true" />
-                        </button>
-                      </div>
-                    )}
-                    {liveCommentary && (
-                      <div
-                        data-testid="cricket-commentary-ticker"
-                        role="status"
-                        aria-live="polite"
-                        className="pointer-events-none inline-flex max-w-[94%] sm:max-w-[540px] items-center gap-1.5 rounded-full border border-white/15 bg-[#0F172A]/80 px-3 py-1 text-[11px] font-medium text-slate-100 shadow-sm backdrop-blur-md"
-                      >
-                        <span
-                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#52B788]"
-                          aria-hidden="true"
-                        />
-                        <span className="truncate">{liveCommentary}</span>
-                      </div>
-                    )}
-                    {dramaBanner && (
-                      <div
-                        key={`drama-${dramaBanner.label}`}
-                        data-testid="cricket-drama-banner"
-                        data-tone={dramaBanner.tone}
-                        role="status"
-                        aria-live="polite"
-                        className={`sb-tile-pop max-w-[92%] rounded-full border px-3.5 py-1 text-center font-mono text-[11px] sm:text-xs font-semibold tabular-nums backdrop-blur-md ${dramaBanner.className}`}
-                      >
-                        {dramaBanner.label}
-                      </div>
-                    )}
-                    {!centerOutcomeCard && shotCallout && (
-                      <div
-                        key={shotCallout.headline}
-                        data-testid="cricket-shot-callout"
-                        role="status"
-                        aria-live="polite"
-                        className={`sb-tile-pop max-w-[92%] rounded-full border text-center font-mono tabular-nums backdrop-blur-md ${calloutClass}`}
-                      >
-                        {shotCallout.headline}
-                      </div>
-                    )}
-                    {visibleTimingFeedback && !isUserBowling && (
-                      <CricketTimingBar feedback={visibleTimingFeedback} />
-                    )}
-                    {!centerOutcomeCard && canSkipBallResult && (
-                      <span
-                        data-testid="cricket-skip-hint"
-                        className="rounded-full border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/85 dark:bg-graphite-card/85 px-2.5 py-0.5 text-[10px] font-medium text-paper-muted dark:text-graphite-muted shadow-sm backdrop-blur-md"
-                      >
-                        Tap to continue
-                      </span>
-                    )}
-                  </div>
-                )}
-
               {/* Live 3-Ball Interactive Guided Coaching Net Overlay */}
               {isFullscreen &&
                 !isMatchEnded &&
+                !prematchOpen &&
                 !setupOpen &&
                 !scorecardOpen &&
                 !tutorialOpen &&
@@ -6465,10 +7118,11 @@ export function GameWorldCricketLeaguePage({
                   />
                 )}
 
-              {/* Interactive Live Field Positioning Radar */}
+              {/* Interactive Live Field Positioning Radar (upper-right sky TV field inset; zero bottom overlap) */}
               {isFullscreen &&
                 radarOpen &&
                 !isMatchEnded &&
+                !prematchOpen &&
                 !setupOpen &&
                 !scorecardOpen &&
                 !tutorialOpen && (
@@ -6477,7 +7131,7 @@ export function GameWorldCricketLeaguePage({
                     onPointerDown={(e) => e.stopPropagation()}
                     onPointerMove={(e) => e.stopPropagation()}
                     onPointerUp={(e) => e.stopPropagation()}
-                    className="pointer-events-auto absolute bottom-[106px] right-2.5 md:bottom-[104px] md:right-3 z-20 flex flex-col items-center gap-0.5 rounded-2xl border border-paper-border/85 dark:border-graphite-border/85 bg-paper-card/90 dark:bg-graphite-card/90 backdrop-blur-md p-1.5 shadow-md select-none"
+                    className="pointer-events-auto absolute top-[calc(max(0.5rem,env(safe-area-inset-top))+52px)] right-2.5 md:right-3 z-20 flex flex-col items-center gap-0.5 rounded-2xl border border-paper-border/85 dark:border-graphite-border/85 bg-paper-card/85 dark:bg-graphite-card/85 backdrop-blur-sm p-1.5 shadow-md select-none"
                   >
                     <CricketFieldRadar
                       simState={simState}
@@ -6495,23 +7149,33 @@ export function GameWorldCricketLeaguePage({
                 )}
 
               {/* Active Swipe Direction Pill */}
-              {isFullscreen && swipeFeedback?.active && !setupOpen && !scorecardOpen && !tutorialOpen && (
-                <div className="pointer-events-none absolute inset-x-0 bottom-[110px] md:bottom-[108px] z-10 flex justify-center px-3">
-                  <div
-                    data-testid="cricket-swipe-indicator"
-                    className="rounded-full border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/85 dark:bg-graphite-card/85 backdrop-blur-md px-3 py-1 font-mono text-[11px] font-medium tabular-nums text-paper-ink dark:text-graphite-ink shadow-sm"
-                  >
-                    {swipeFeedback.directionDeg < -14
-                      ? `Leg · ${Math.abs(swipeFeedback.directionDeg)} deg`
-                      : swipeFeedback.directionDeg > 14
-                        ? `Off · ${swipeFeedback.directionDeg} deg`
-                        : 'Straight · 0 deg'}
+              {isFullscreen &&
+                swipeFeedback?.active &&
+                !prematchOpen &&
+                !setupOpen &&
+                !scorecardOpen &&
+                !tutorialOpen && (
+                  <div className="pointer-events-none absolute inset-x-0 bottom-[156px] md:bottom-[140px] z-10 flex justify-center px-3">
+                    <div
+                      data-testid="cricket-swipe-indicator"
+                      className="rounded-full border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/85 dark:bg-graphite-card/85 backdrop-blur-md px-3 py-1 font-mono text-[11px] font-medium tabular-nums text-paper-ink dark:text-graphite-ink shadow-sm"
+                    >
+                      {swipeFeedback.directionDeg < -14
+                        ? `Leg · ${Math.abs(swipeFeedback.directionDeg)} deg`
+                        : swipeFeedback.directionDeg > 14
+                          ? `Off · ${swipeFeedback.directionDeg} deg`
+                          : 'Straight · 0 deg'}
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
               {/* Interactive 3-Step First-Time In-Game Tutorial Overlay */}
-              {isFullscreen && tutorialOpen && !setupOpen && !scorecardOpen && !isMatchEnded && (
+              {isFullscreen &&
+                tutorialOpen &&
+                !prematchOpen &&
+                !setupOpen &&
+                !scorecardOpen &&
+                !isMatchEnded && (
                 <CricketTutorialOverlay
                   step={tutorialStep}
                   onBack={handleTutorialBack}
@@ -6819,11 +7483,11 @@ export function GameWorldCricketLeaguePage({
           controls={[
             {
               label: 'Mobile swipes',
-              value: 'Swipe Left (Leg), Up (Straight), or Right (Off) as the ball bounces; tap Ground / Loft in the bottom broadcast strip for sixes',
+              value: 'Swipe Left (Leg), Up (Straight), or Right (Off) as the ball bounces; tap Ground / Loft in the retro action dock for sixes',
             },
             {
               label: 'Crease guard',
-              value: 'Drag left or right across the lower pitch before release on mobile, or use Q / E and the desktop floating bar; tap the guard pill to reset to Middle',
+              value: 'Drag left or right across the lower pitch before release on mobile, or use Q / E and the desktop floating bar; tap Mid in the retro dock to reset',
             },
             {
               label: 'Desktop controls',
@@ -6831,7 +7495,7 @@ export function GameWorldCricketLeaguePage({
             },
             {
               label: 'Scorecard, radar & camera',
-              value: 'Tap Card in the broadcast strip for the live batting and bowling scorecard, tap any gap on the Field Radar to aim, and switch Behind or Front camera',
+              value: 'Use the retro action dock above the broadcast strip for Card scorecard, Field radar toggle, and Behind or Front camera',
             },
             {
               label: 'Overs, pitch & 2021 XI',

@@ -742,56 +742,63 @@ export function createAshStumpTextures() {
 }
 
 /**
- * Stadium perimeter LED boundary advertising cushions texture.
- * Single spacious centered banner tile with generous padding so text NEVER overlaps across tile repeats.
+ * Computes exact horizontal repeat count for a cylindrical 360-degree LED ribbon
+ * so typography renders at 1:1 natural font aspect ratio (zero horizontal stretching or compression).
  */
-export function createBoundaryBoardTexture(isDark = false) {
+export function computeLedRibbonRepeatX(radius, height, canvasW = 1024, canvasH = 128) {
+  const r = Number(radius) || 68.3;
+  const h = Math.max(0.25, Number(height) || 1.75);
+  const aspect = Math.max(1, (Number(canvasW) || 1024) / Math.max(1, Number(canvasH) || 128));
+  return Math.max(12, Math.round((2 * Math.PI * r) / (h * aspect)));
+}
+
+/**
+ * Stadium perimeter LED boundary advertising cushions texture.
+ * High-res wide 1024x128 tile with crisp 1:1 uncompressed `games.rajchandra.me` typography.
+ */
+export function createBoundaryRibbonTexture(
+  isDark = false,
+  repeatX = computeLedRibbonRepeatX(68.3, 1.75, 1024, 128)
+) {
   const pair = createCanvas2D(1024, 128);
   if (!pair) return null;
   const { canvas, ctx } = pair;
   const W = canvas.width;
   const H = canvas.height;
 
-  // Deep heritage emerald-to-navy LED gradient panel
-  const bg = ctx.createLinearGradient(0, 0, W, 0);
-  if (isDark) {
-    bg.addColorStop(0, '#0a1f1b');
-    bg.addColorStop(0.5, '#0f293c');
-    bg.addColorStop(1, '#0a1f1b');
-  } else {
-    bg.addColorStop(0, '#123e27');
-    bg.addColorStop(0.5, '#162945');
-    bg.addColorStop(1, '#123e27');
-  }
-  ctx.fillStyle = bg;
+  // High-contrast dark slate LED board background (legible in both bright daylight and night T20)
+  ctx.fillStyle = isDark ? '#0b1324' : '#0f172a';
   ctx.fillRect(0, 0, W, H);
 
-  // Crisp gold top & bottom LED borders
-  ctx.fillStyle = isDark ? '#e6c15c' : '#d2ab4c';
-  ctx.fillRect(0, 0, W, 8);
-  ctx.fillRect(0, H - 8, W, 8);
+  // Crisp emerald top & bottom LED borders
+  ctx.fillStyle = isDark ? '#34d399' : '#10b981';
+  ctx.fillRect(0, 0, W, 7);
+  ctx.fillRect(0, H - 7, W, 7);
 
-  // Clean gold end-cap vertical dividers inside tile margin
-  ctx.fillStyle = 'rgba(230, 193, 92, 0.55)';
-  ctx.fillRect(10, 14, 4, H - 28);
-  ctx.fillRect(W - 14, 14, 4, H - 28);
+  // Emerald dot separator between repeated brand marks
+  ctx.fillStyle = '#34d399';
+  ctx.beginPath();
+  ctx.arc(46, H * 0.5, 9, 0, Math.PI * 2);
+  ctx.fill();
 
-  // Generously padded centered single-line typography (zero overlap across 360° wrap)
+  // Crisp bright white bold `games.rajchandra.me` filling ~72% of vertical inner band height (1:1 aspect ratio)
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#f8f5ec';
-  ctx.font = '600 28px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText('WORLD CRICKET LEAGUE   •   GAMING HUB   •   WCL STADIUM', W * 0.5, H * 0.52, W - 96);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '700 68px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('games.rajchandra.me', W * 0.52, H * 0.52);
 
   return toTexture(canvas, {
     srgb: true,
     wrapS: THREE.RepeatWrapping,
     wrapT: THREE.ClampToEdgeWrapping,
-    repeatX: 10,
+    repeatX,
     repeatY: 1,
     anisotropy: 4,
   });
 }
+
+export const createBoundaryBoardTexture = createBoundaryRibbonTexture;
 
 /**
  * Low-draw-call procedural multi-tier stadium seating & crowd stipple texture.
@@ -877,60 +884,52 @@ export function createStadiumCrowdTexture(isDark = false) {
 }
 
 /**
- * Mid-tier 360-degree stadium LED fascia ribbon texture (subtle broadcast stadium trim).
+ * Mid-tier 360-degree stadium LED fascia ribbon texture.
+ * High-res wide 1024x128 tile with 1:1 uncompressed `games.rajchandra.me` typography (counter-scrolls cleanly).
  */
-export function createFasciaRibbonTexture(isDark = false) {
-  const pair = createCanvas2D(512, 64);
+export function createLedFasciaTexture(
+  isDark = false,
+  repeatX = computeLedRibbonRepeatX(83.4, 1.75, 1024, 128)
+) {
+  const pair = createCanvas2D(1024, 128);
   if (!pair) return null;
   const { canvas, ctx } = pair;
   const W = canvas.width;
   const H = canvas.height;
 
-  if (isDark) {
-    const grad = ctx.createLinearGradient(0, 0, W, 0);
-    grad.addColorStop(0, '#0c273b');
-    grad.addColorStop(0.32, '#0f4c3a');
-    grad.addColorStop(0.68, '#173654');
-    grad.addColorStop(1, '#0c273b');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, H);
+  // High-contrast dark slate LED fascia background for instant readability at stadium distance
+  ctx.fillStyle = isDark ? '#0b1324' : '#0f172a';
+  ctx.fillRect(0, 0, W, H);
 
-    // Crisp luminous top & bottom LED accent strips
-    ctx.fillStyle = '#34d399';
-    ctx.fillRect(0, 0, W, 5);
-    ctx.fillStyle = '#f5b841';
-    ctx.fillRect(0, H - 5, W, 5);
+  // Crisp luminous emerald top & gold bottom LED accent strips
+  ctx.fillStyle = '#34d399';
+  ctx.fillRect(0, 0, W, 7);
+  ctx.fillStyle = isDark ? '#f5b841' : '#10b981';
+  ctx.fillRect(0, H - 7, W, 7);
 
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#e0f2fe';
-    ctx.font = '600 22px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText('WCL NIGHT T20   •   FLOODLIT ARENA', W * 0.5, H * 0.52, W - 48);
-  } else {
-    ctx.fillStyle = '#cfd5dc';
-    ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = '#184d31';
-    ctx.fillRect(0, 8, W, H - 16);
-    ctx.fillStyle = '#d4af52';
-    ctx.fillRect(0, 8, W, 4);
-    ctx.fillRect(0, H - 12, W, 4);
+  // Emerald dot separator between repeated brand marks
+  ctx.fillStyle = '#34d399';
+  ctx.beginPath();
+  ctx.arc(46, H * 0.5, 9, 0, Math.PI * 2);
+  ctx.fill();
 
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#f5f1e6';
-    ctx.font = '600 20px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText('WORLD CRICKET LEAGUE   •   TEST ARENA', W * 0.5, H * 0.52, W - 48);
-  }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '700 68px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('games.rajchandra.me', W * 0.52, H * 0.52);
 
   return toTexture(canvas, {
     srgb: true,
     wrapS: THREE.RepeatWrapping,
     wrapT: THREE.ClampToEdgeWrapping,
-    repeatX: 16,
+    repeatX,
     repeatY: 1,
     anisotropy: 4,
   });
 }
+
+export const createFasciaRibbonTexture = createLedFasciaTexture;
 
 /**
  * Multi-bulb stadium floodlight head matrix texture (realistic LED stanchion face).
@@ -1141,7 +1140,7 @@ export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#f6f2e8';
   ctx.font = '600 21px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText('WORLD CRICKET LEAGUE', 22, 23);
+  ctx.fillText('games.rajchandra.me', 22, 23);
 
   // Live indicator dot + label
   ctx.fillStyle = bannerType === 'wicket' || bannerType === 'hat_trick' ? '#fda4af' : '#22c55e';
@@ -1291,7 +1290,7 @@ export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null
   ctx.fillStyle = '#e2e8f0';
   ctx.font = '500 15px "IBM Plex Mono", monospace';
   ctx.fillText(
-    jumboState?.hasLiveScore ? scoreLine : 'GAMING HUB  ·  HAWK-EYE TRACKING  ·  ZING LED WICKETS',
+    jumboState?.hasLiveScore ? scoreLine : 'games.rajchandra.me  ·  HAWK-EYE TRACKING  ·  ZING LED WICKETS',
     W * 0.5,
     H - 17,
     W - 32

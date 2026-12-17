@@ -458,7 +458,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
 
       const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2);
       const isPortraitMobile = h > w * 1.15 && w < 768;
-      const reservedTop = isPortraitMobile ? 54 : 16;
+      const reservedTop = isPortraitMobile ? 88 : 16;
       const reservedBottom = isPortraitMobile ? 166 : 16;
       const availH = Math.max(220, h - reservedTop - reservedBottom);
       const availW = Math.max(220, w - (w < 768 ? 16 : 24));

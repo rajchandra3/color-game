@@ -523,7 +523,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
             <div
               className={
                 isFullscreen
-                  ? 'relative w-full h-full md:h-auto md:max-w-[680px] mx-auto flex flex-col justify-center px-2.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-16 md:p-0 space-y-3'
+                  ? 'relative w-full h-full md:h-auto md:max-w-[680px] mx-auto flex flex-col justify-center px-2.5 pt-[max(5.25rem,calc(env(safe-area-inset-top)+4.75rem))] pb-16 md:p-0 space-y-3'
                   : 'relative w-full space-y-4'
               }
             >

@@ -711,7 +711,7 @@ export function GameWordSprintPage({
             onResume={handleResumeFullscreen}
             onEndGame={handleEndGame}
             onExit={handleExitFullscreen}
-            stageClassName={isFullscreen ? 'px-2 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-1 md:p-4 flex-col' : ''}
+            stageClassName={isFullscreen ? 'px-2 pt-[max(5.25rem,calc(env(safe-area-inset-top)+4.75rem))] pb-1 md:p-4 flex-col' : ''}
             controls={
               <div
                 data-testid="word-sprint-keyboard"

@@ -171,6 +171,7 @@ export function GamePlayArena({
   }, [active]);
 
   const visibleMetrics = Array.isArray(metrics) ? metrics.slice(0, 2) : [];
+  const splitMobileHeaderRow = visibleMetrics.length > 0 && Boolean(headerActions);
   const lockedInline = !active && requireFullscreen;
 
   return (
@@ -190,13 +191,21 @@ export function GamePlayArena({
       {active ? (
         <header
           data-testid="arena-fullscreen-header"
-          className={
+          className={`${
+            splitMobileHeaderRow
+              ? 'absolute inset-x-0 top-0 z-30 pointer-events-none grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 md:flex md:items-center md:justify-between md:gap-2 md:flex-nowrap'
+              : 'absolute inset-x-0 top-0 z-30 pointer-events-none flex items-center justify-between gap-2 flex-nowrap'
+          } pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))] pb-1.5${
             edgeToEdge
-              ? 'absolute inset-x-0 top-0 z-30 pointer-events-none flex items-center justify-between gap-2 flex-nowrap pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))] pb-1.5'
-              : 'absolute inset-x-0 top-0 z-30 pointer-events-none flex items-center justify-between gap-2 flex-nowrap pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))] pb-1.5 md:relative md:pointer-events-auto md:shrink-0 md:h-11 md:px-5 md:py-0 md:border-b md:border-paper-border md:dark:border-graphite-border md:bg-paper-surface md:dark:bg-graphite-surface'
-          }
+              ? ''
+              : ' md:relative md:pointer-events-auto md:shrink-0 md:h-11 md:px-5 md:py-0 md:border-b md:border-paper-border md:dark:border-graphite-border md:bg-paper-surface md:dark:bg-graphite-surface'
+          }`}
         >
-          <div className="pointer-events-auto flex items-center gap-2 min-w-0 flex-nowrap">
+          <div
+            className={`pointer-events-auto flex items-center gap-2 min-w-0 flex-nowrap ${
+              splitMobileHeaderRow ? 'col-start-1 row-start-1 justify-self-start' : ''
+            }`.trim()}
+          >
             {title && (
               <h2
                 className={
@@ -236,8 +245,21 @@ export function GamePlayArena({
             )}
           </div>
 
-          <div className="pointer-events-auto flex items-center gap-1.5 shrink-0 flex-nowrap">
-            {headerActions}
+          {splitMobileHeaderRow ? (
+            <div
+              data-testid="arena-header-actions"
+              className="pointer-events-auto col-span-2 row-start-2 justify-self-center flex flex-wrap items-center justify-center gap-1.5 max-w-full md:ml-auto md:shrink-0 md:flex-nowrap"
+            >
+              {headerActions}
+            </div>
+          ) : null}
+
+          <div
+            className={`pointer-events-auto flex items-center gap-1.5 shrink-0 flex-nowrap ${
+              splitMobileHeaderRow ? 'col-start-2 row-start-1 justify-self-end' : ''
+            }`.trim()}
+          >
+            {!splitMobileHeaderRow ? headerActions : null}
             <button
               type="button"
               onClick={() => setMusicMutedState(toggleMusicMuted())}

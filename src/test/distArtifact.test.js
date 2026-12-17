@@ -35,7 +35,7 @@ describe('static & built artifacts compliance', () => {
     expect(existsSync(resolve(PUBLIC_DIR, '.nojekyll'))).toBe(true);
 
     const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
-    expect(pkg.version).toBe('5.27.0');
+    expect(pkg.version).toBe('5.27.1');
     expect(pkg.description).toContain('Gaming Hub');
 
     const deployScript = readFileSync(resolve(ROOT, 'scripts/deploy-gh-pages.sh'), 'utf8');
@@ -87,7 +87,7 @@ describe('static & built artifacts compliance', () => {
     expect(JSON.stringify(manifest)).not.toMatch(/utm_/i);
 
     const sw = readFileSync(resolve(PUBLIC_DIR, 'serviceWorker.js'), 'utf8');
-    expect(sw).toContain("const CACHE_NAME = 'gaming-hub-v5.27.0'");
+    expect(sw).toContain("const CACHE_NAME = 'gaming-hub-v5.27.1'");
     expect(sw).toContain("key.startsWith('color-tile-')");
     expect(sw).toContain("key.startsWith('study-break-')");
     expect(sw).toContain("key.startsWith('gaming-hub-')");
@@ -177,7 +177,7 @@ describe('static & built artifacts compliance', () => {
     expect(readFileSync(resolve(DIST_DIR, 'ads.txt'), 'utf8').trim()).toContain('pub-8598751574376549');
 
     const version = JSON.parse(readFileSync(resolve(DIST_DIR, 'version.json'), 'utf8'));
-    expect(version.version).toBe('5.27.0');
+    expect(version.version).toBe('5.27.1');
 
     const assetFiles = readdirSync(resolve(DIST_DIR, 'assets')).filter((f) => f.endsWith('.js'));
     const allJs = assetFiles.map((f) => readFileSync(resolve(DIST_DIR, 'assets', f), 'utf8')).join('\n');

@@ -1122,4 +1122,69 @@ describe('GamePlayArena', () => {
 
     unmount();
   });
+
+  it('splits wide headerActions onto a second mobile grid row when metrics are present to prevent top-panel overlap', () => {
+    const { rerender, unmount } = render(
+      <GamePlayArena
+        active={true}
+        title="Cube Runner 3D"
+        metrics={[
+          { label: 'Dist', value: '0m' },
+          { label: 'Score', value: 0, accent: true },
+        ]}
+        headerActions={
+          <div data-testid="cube-modes-pill">
+            <span>Zen Glide</span>
+            <span>Sprint 1.5x</span>
+          </div>
+        }
+        onEndGame={vi.fn()}
+        onExit={vi.fn()}
+      >
+        <div>Runway</div>
+      </GamePlayArena>
+    );
+
+    const header = screen.getByTestId('arena-fullscreen-header');
+    expect(header).toHaveClass('grid', 'grid-cols-[minmax(0,1fr)_auto]', 'md:flex', 'md:flex-nowrap');
+
+    const metricsParent = screen.getByTestId('arena-metrics').parentElement;
+    expect(metricsParent).toHaveClass('col-start-1', 'row-start-1', 'justify-self-start');
+
+    const actionsRow = screen.getByTestId('arena-header-actions');
+    expect(actionsRow).toContainElement(screen.getByTestId('cube-modes-pill'));
+    expect(actionsRow).toHaveClass(
+      'pointer-events-auto',
+      'col-span-2',
+      'row-start-2',
+      'justify-self-center',
+      'md:ml-auto'
+    );
+
+    const controlsGroup = screen.getByTestId('arena-music-btn').parentElement;
+    expect(controlsGroup).toHaveClass('col-start-2', 'row-start-1', 'justify-self-end');
+
+    // When metrics are empty (e.g. World Cricket League), stays single-row flex without a second mobile row
+    rerender(
+      <GamePlayArena
+        active={true}
+        edgeToEdge={true}
+        title="World Cricket League"
+        metrics={[]}
+        headerActions={<button type="button" data-testid="wcl-help-btn">Help</button>}
+        onEndGame={vi.fn()}
+        onExit={vi.fn()}
+      >
+        <div>Stadium</div>
+      </GamePlayArena>
+    );
+
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveClass('flex', 'items-center', 'justify-between', 'flex-nowrap');
+    expect(screen.queryByTestId('arena-header-actions')).not.toBeInTheDocument();
+    expect(screen.getByTestId('arena-music-btn').parentElement).toContainElement(
+      screen.getByTestId('wcl-help-btn')
+    );
+
+    unmount();
+  });
 });

@@ -745,7 +745,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
               {gameState.status === 'ready' && (
                 <div
                   data-testid="cube-ready-overlay"
-                  className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-paper-card/75 dark:bg-graphite-card/80 backdrop-blur-[2px] p-5 text-center"
+                  className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-paper-card/75 dark:bg-graphite-card/80 backdrop-blur-[2px] px-5 pt-24 pb-16 md:p-5 text-center"
                 >
                   <span className="rounded-full bg-[#2D6A4F]/15 px-3 py-1 font-mono text-[11px] font-medium text-[#2D6A4F] dark:text-[#52B788]">
                     {modeCfg.label} · 3 lanes
@@ -772,7 +772,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
               {gameState.status === 'paused' && (
                 <div
                   data-testid="cube-paused-overlay"
-                  className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-paper-card/85 dark:bg-graphite-card/90 backdrop-blur-sm p-5 text-center"
+                  className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-paper-card/85 dark:bg-graphite-card/90 backdrop-blur-sm px-5 pt-24 pb-16 md:p-5 text-center"
                 >
                   <h2 className="font-display text-xl font-medium">Paused</h2>
                   <p className="text-xs text-paper-muted dark:text-graphite-muted">
@@ -794,7 +794,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
               {gameState.status === 'gameover' && (
                 <div
                   data-testid="cube-gameover-overlay"
-                  className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-paper-card/90 dark:bg-graphite-card/95 backdrop-blur-sm p-5 text-center"
+                  className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-paper-card/90 dark:bg-graphite-card/95 backdrop-blur-sm px-5 pt-24 pb-16 md:p-5 text-center"
                 >
                   {isNewBest && (
                     <span

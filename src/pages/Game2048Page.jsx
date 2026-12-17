@@ -577,7 +577,7 @@ export function Game2048Page() {
             style={isFullscreen ? { touchAction: 'none' } : undefined}
             className={
               isFullscreen
-                ? 'relative w-full h-full flex items-center justify-center px-2 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.5rem))] pb-28 md:p-0 touch-none overscroll-none'
+                ? 'relative w-full h-full flex items-center justify-center px-2 pt-[max(5.25rem,calc(env(safe-area-inset-top)+4.5rem))] pb-28 md:p-0 touch-none overscroll-none'
                 : 'relative mx-auto w-full max-w-[380px]'
             }
           >

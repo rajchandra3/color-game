@@ -666,7 +666,7 @@ export function GameMemoryPulsePage() {
           <div
             className={`relative sb-play-surface touch-none overscroll-none mx-auto ${
               isFullscreen
-                ? 'w-[min(94vw,64dvh)] max-w-[500px] pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.5rem))] md:pt-0'
+                ? 'w-[min(94vw,64dvh)] max-w-[500px] pt-[max(5.25rem,calc(env(safe-area-inset-top)+4.5rem))] md:pt-0'
                 : 'w-full max-w-[360px]'
             }`}
           >

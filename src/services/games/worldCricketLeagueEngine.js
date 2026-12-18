@@ -46,18 +46,20 @@ export const STUMP_HEIGHT_M = 0.711;
 export const STUMP_HALF_WIDTH_M = 0.1143;
 export const GRAVITY_MPS2 = 9.81;
 
-export const READY_BEAT_SEC = 0.85;
+export const READY_BEAT_SEC = 1.05;
 export const RUNUP_DURATION_SEC = 0.85;
 export const WICKET_DRAMATIC_BEAT_SEC = 1.15;
-export const BOWLER_CELEBRATION_DURATION_SEC = 2.6;
+export const BOWLER_CELEBRATION_DURATION_SEC = 5.0;
+export const WICKET_IMPACT_REPLAY_DURATION_SEC = 1.8;
+export const WICKET_CELEBRATION_SHOWCASE_DURATION_SEC = 2.0;
 export const WICKET_REPLAY_WINDOW_SEC = 1.4;
 export const WICKET_REPLAY_SAMPLE_INTERVAL_SEC = 0.04;
 export const WICKET_REPLAY_MAX_FRAMES = 36;
 export const DRS_PROMPT_DURATION_SEC = 4.5;
 export const DRS_REVIEW_DURATION_SEC = 3.2;
-export const BALL_RESULT_DURATION_SEC = 2.2;
-export const BALL_RESULT_CELEBRATION_DURATION_SEC = 2.85;
-export const BALL_RESULT_SNAPPY_DURATION_SEC = 1.75;
+export const BALL_RESULT_DURATION_SEC = 2.6;
+export const BALL_RESULT_CELEBRATION_DURATION_SEC = 3.8;
+export const BALL_RESULT_SNAPPY_DURATION_SEC = 2.2;
 export const BAT_SWING_DURATION_SEC = 0.58;
 export const SHADOW_SWING_DURATION_SEC = 0.46;
 export const CHECK_SWING_DURATION_SEC = 0.24;
@@ -85,7 +87,7 @@ export const BAT_AUTO_FOOTWORK_MAX_M = 0.12;
 const FLIGHT_PLAYABILITY_SCALE = 0.66;
 const AIR_DRAG_COEFF = 0.14;
 const GRASS_ROLL_DRAG = 0.36;
-const FIELDER_SPRINT_MPS = 7.2;
+const FIELDER_SPRINT_MPS = 7.3;
 const FIELDER_JOG_BACK_MPS = 3.8;
 const FIELDER_ACCEL_MPS2 = 13.0;
 const FIELDER_DECEL_MPS2 = 15.0;
@@ -589,7 +591,7 @@ export const WCL_DELIVERY_VARIATIONS = Object.freeze({
     Object.freeze({ id: 'inswinger', label: 'Inswinger', subLength: 'full', line: 'middle', speedDelta: -1, swingDir: -1, newBatterWeight: 3, deathWeight: 2 }),
     Object.freeze({ id: 'off_cutter', label: 'Off-Cutter', subLength: 'good', line: 'off', speedDelta: -18, spinDir: -1, deathWeight: 4, closeWeight: 3 }),
     Object.freeze({ id: 'slower_ball', label: 'Slower Ball', subLength: 'back_of_length', line: 'off', speedDelta: -26, deathWeight: 4, closeWeight: 3 }),
-    Object.freeze({ id: 'bouncer', label: 'Bouncer', subLength: 'short', line: 'middle', speedDelta: 3, isShort: true }),
+    Object.freeze({ id: 'bouncer', label: 'Bouncer', subLength: 'short', line: 'middle', speedDelta: 3, isShort: true, newBatterWeight: 0.5 }),
   ]),
   swing: Object.freeze([
     Object.freeze({ id: 'outswinger', label: 'Outswinger', subLength: 'full', line: 'off', speedDelta: 0, swingDir: 1, newBatterWeight: 5 }),
@@ -600,7 +602,7 @@ export const WCL_DELIVERY_VARIATIONS = Object.freeze({
     Object.freeze({ id: 'hard_length', label: 'Back-of-a-Length', subLength: 'back_of_length', line: 'off', speedDelta: -1, closeWeight: 3 }),
     Object.freeze({ id: 'knuckle_slower', label: 'Knuckle Slower Ball', subLength: 'good', line: 'off', speedDelta: -24, deathWeight: 4, closeWeight: 3 }),
     Object.freeze({ id: 'leg_cutter', label: 'Leg-Cutter', subLength: 'back_of_length', line: 'leg', speedDelta: -16, spinDir: 1, deathWeight: 3 }),
-    Object.freeze({ id: 'short_surprise', label: 'Short Ball', subLength: 'short', line: 'off', speedDelta: -2, isShort: true }),
+    Object.freeze({ id: 'short_surprise', label: 'Short Ball', subLength: 'short', line: 'off', speedDelta: -2, isShort: true, newBatterWeight: 0.5 }),
   ]),
   off_spin: Object.freeze([
     Object.freeze({ id: 'off_break', label: 'Off Break', subLength: 'good', line: 'off', speedDelta: 0, spinDir: -1, newBatterWeight: 3, closeWeight: 3 }),
@@ -1260,13 +1262,66 @@ function buildWicketReplay({
         z: BATTER_STUMPS_Z,
       }
   );
+  const bowlerName = state?.delivery?.bowlerShortName
+    || state?.activeBowler?.shortName
+    || state?.activeBowler?.name
+    || 'Bowler';
+  const totalDurationSec = round2(
+    WICKET_IMPACT_REPLAY_DURATION_SEC + WICKET_CELEBRATION_SHOWCASE_DURATION_SEC
+  );
   return {
+    active: true,
+    stage: 'impact_replay',
+    stageElapsedSec: 0,
+    stageDurationSec: WICKET_IMPACT_REPLAY_DURATION_SEC,
+    stageProgress: 0,
+    elapsedSec: 0,
+    totalDurationSec,
+    impactReplayDurationSec: WICKET_IMPACT_REPLAY_DURATION_SEC,
+    celebrationDurationSec: WICKET_CELEBRATION_SHOWCASE_DURATION_SEC,
+    progress: 0,
     dismissalType,
     bowlerCelebration,
+    bowlerName,
     durationSec: round2(Math.max(0.04, lastT - firstT)),
     impactTimeSec: round3(simTimeSec),
     focusPoint: resolvedFocus,
     frames,
+  };
+}
+
+function advanceWicketReplayStage(wicketReplay, elapsedSec) {
+  if (!wicketReplay) return wicketReplay;
+  const impactDur = Math.max(0.4, Number(wicketReplay.impactReplayDurationSec) || WICKET_IMPACT_REPLAY_DURATION_SEC);
+  const celebDur = Math.max(0.4, Number(wicketReplay.celebrationDurationSec) || WICKET_CELEBRATION_SHOWCASE_DURATION_SEC);
+  const totalDur = round2(impactDur + celebDur);
+  const safeElapsed = round3(clamp(Number(elapsedSec) || 0, 0, totalDur));
+  if (safeElapsed < impactDur) {
+    const stageProgress = round3(clamp(safeElapsed / impactDur, 0, 1));
+    return {
+      ...wicketReplay,
+      active: true,
+      stage: 'impact_replay',
+      stageElapsedSec: safeElapsed,
+      stageDurationSec: impactDur,
+      stageProgress,
+      elapsedSec: safeElapsed,
+      totalDurationSec: totalDur,
+      progress: stageProgress,
+    };
+  }
+  const celebElapsed = round3(clamp(safeElapsed - impactDur, 0, celebDur));
+  const stageProgress = round3(clamp(celebElapsed / celebDur, 0, 1));
+  return {
+    ...wicketReplay,
+    active: true,
+    stage: 'bowler_celebration',
+    stageElapsedSec: celebElapsed,
+    stageDurationSec: celebDur,
+    stageProgress,
+    elapsedSec: safeElapsed,
+    totalDurationSec: totalDur,
+    progress: 1,
   };
 }
 
@@ -1324,6 +1379,30 @@ function selectFieldPresetId(state, delivery, tendencies = null) {
   if (state.drama?.hatTrickBall && !isDeathOver && state.streakBoundaries < 2) {
     return BOWLER_STYLES[delivery?.bowlerStyle]?.isSpin ? 'spin_ring' : 'attacking';
   }
+  // Tactical ALWAYS-TRY-TO-WIN presets when opponent reads batter tendencies or defends tight death overs
+  if (
+    (!t.isNewBatter && delivery?.variation === 'wide_yorker')
+    || (!t.isNewBatter && t.dominantZone === 'off' && (t.predictableShot || t.offSideRuns >= 6))
+  ) {
+    return 'off_side_pack';
+  }
+  if (
+    (t.loftBias && (
+      isDeathOver
+      || t.matchSituation === 'close_chase'
+      || t.matchSituation === 'death_overs'
+      || t.matchSituation === 'death_chase'
+      || t.matchSituation === 'final_over'
+      || t.recentBoundaryCount >= 1
+    ))
+    || (isDeathOver && (
+      state.streakBoundaries >= 1
+      || t.recentBoundaryCount >= 2
+      || (t.runsNeeded !== null && t.runsNeeded > 0 && t.runsNeeded <= 12)
+    ))
+  ) {
+    return 'death_protect';
+  }
   if (
     state.streakBoundaries >= 2
     || isDeathOver
@@ -1331,19 +1410,6 @@ function selectFieldPresetId(state, delivery, tendencies = null) {
     || ((delivery?.escalationLevel || 0) >= 0.65 && (state.runs || 0) >= 28)
   ) {
     return 'spread';
-  }
-  // Tactical ALWAYS-TRY-TO-WIN presets when opponent reads batter tendencies
-  if (
-    (!t.isNewBatter && delivery?.variation === 'wide_yorker')
-    || (!t.isNewBatter && t.dominantZone === 'off' && t.predictableShot)
-  ) {
-    return 'off_side_pack';
-  }
-  if (
-    (t.loftBias && (t.matchSituation === 'close_chase' || t.matchSituation === 'death_overs' || t.matchSituation === 'death_chase'))
-    || (t.loftBias && t.recentBoundaryCount >= 1)
-  ) {
-    return 'death_protect';
   }
   if (BOWLER_STYLES[delivery?.bowlerStyle]?.isSpin) {
     return 'spin_ring';
@@ -2194,7 +2260,8 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
   const isLhb = handedness === 'LHB';
   const effectiveBallsRemaining = ballsRemaining === null ? 99 : ballsRemaining;
   const effectiveRunsNeeded = runsNeeded === null ? 0 : runsNeeded;
-  const isDeathOvers = state.maxBalls > 0 && effectiveBallsRemaining <= 12;
+  const deathThreshold = state.maxBalls >= 30 ? 12 : 6;
+  const isDeathOvers = state.maxBalls > 0 && effectiveBallsRemaining <= deathThreshold;
   const isCloseChase = effectiveRunsNeeded > 0
     && effectiveBallsRemaining > 0
     && (effectiveRunsNeeded / effectiveBallsRemaining) >= 1.2;
@@ -2223,29 +2290,60 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
   }
 
   const variations = WCL_DELIVERY_VARIATIONS[style.id] || WCL_DELIVERY_VARIATIONS.swing;
+  const lastSubLength = lastDelivery?.pitchSpot?.subLength || lastDelivery?.pitchSpot?.length || null;
   const weighted = [];
   for (const v of variations) {
     // Hard anti-repeat rule: never bowl back-to-back short balls or identical variation twice in a row
     if (lastWasShort && v.isShort) continue;
-    let w = v.isShort ? 0.55 : 1.0;
-    if (v.id === lastVariation) w *= 0.15;
-    if (isDeathOvers) w += (v.deathWeight || 0) * 0.85;
-    if (isCloseChase || lastWasBoundary) w += (v.closeWeight || 0) * 0.65;
-    if (isNewBatter || isHatTrickHunt) w += (v.newBatterWeight || 0) * 0.65;
-    // Counter lofted slogging with pace-off cutters, slower balls, wide yorkers, flippers/sliders
+    if (v.id === lastVariation && variations.length > 1) continue;
+    // Never gift back-to-back full slot / half-volley balls after conceding a boundary
+    if (
+      lastWasBoundary
+      && (lastSubLength === 'half_volley' || lastSubLength === 'full')
+      && v.subLength === 'half_volley'
+    ) {
+      continue;
+    }
+    let w = v.isShort ? 0.78 : 1.0;
+    const isEasySlot = v.subLength === 'half_volley' || v.id === 'flighted_loop';
+    if (isEasySlot && (isDeathOvers || isCloseChase || lastWasBoundary)) {
+      w *= 0.1;
+    }
+    if (isDeathOvers) {
+      w += (v.deathWeight || 0) * 1.15;
+    }
+    if (isCloseChase || lastWasBoundary) {
+      w += (v.closeWeight || 0) * 0.9;
+    }
+    if (lastWasBoundary && (v.subLength === 'yorker' || v.speedDelta <= -12 || v.isGoogly || v.id === 'flipper' || v.id === 'hard_length')) {
+      w += 1.6;
+    }
+    if (isNewBatter || isHatTrickHunt) {
+      w += (v.newBatterWeight || 0) * 0.75;
+    }
+    // Counter lofted slogging with pace-off cutters, slower balls, wide yorkers, googlies, flippers/sliders
     if (loftBias) {
-      if (v.speedDelta <= -8 || v.wideTesting || v.id === 'flipper' || v.id === 'slider' || v.id === 'yorker_flat') {
-        w += 2.2;
-      } else if (v.subLength === 'half_volley') {
-        w *= 0.35;
+      if (v.speedDelta <= -8 || v.wideTesting || v.subLength === 'yorker' || v.isGoogly || v.id === 'flipper' || v.id === 'slider') {
+        w += 2.5;
+      } else if (v.subLength === 'half_volley' || v.subLength === 'full') {
+        w *= 0.25;
       }
     }
-    // Punish predictable off-side / leg-side bias
-    if (predictableShot && dominantZone === 'off' && (v.wideTesting || v.id === 'inswinger' || v.id === 'off_cutter')) {
-      w += 1.6;
+    // Punish predictable or dominant off-side / leg-side / straight scoring zones
+    if ((predictableShot || tendencies.offSideRuns >= 4) && dominantZone === 'off') {
+      if (v.wideTesting || v.id === 'inswinger' || v.id === 'off_cutter' || v.isGoogly || v.id === 'arm_ball') {
+        w += 1.9;
+      }
     }
-    if (predictableShot && dominantZone === 'leg' && (v.wideTesting || v.id === 'outswinger' || v.id === 'off_break' || v.id === 'slider')) {
-      w += 1.6;
+    if ((predictableShot || tendencies.legSideRuns >= 4) && dominantZone === 'leg') {
+      if (v.wideTesting || v.id === 'outswinger' || v.id === 'off_break' || v.id === 'slider' || v.id === 'good_seam') {
+        w += 1.9;
+      }
+    }
+    if ((predictableShot || tendencies.straightRuns >= 4) && dominantZone === 'straight') {
+      if (v.speedDelta <= -12 || v.subLength === 'back_of_length' || v.isGoogly || v.id === 'flipper') {
+        w += 1.7;
+      }
     }
     // Exploit batter skill weaknesses
     if (weakAgainstShort && v.isShort && !lastWasShort) {
@@ -2253,7 +2351,7 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
     }
     if ((style.isSpin && weakAgainstSpin) || (!style.isSpin && weakAgainstPace)) {
       if (v.isGoogly || v.id === 'doosra' || v.id === 'arm_ball' || v.id === 'outswinger' || v.id === 'inswinger') {
-        w += 1.4;
+        w += 1.5;
       }
     }
     weighted.push({ v, w });
@@ -2273,12 +2371,14 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
   const subLength = chosen.subLength || 'good';
   const length = SUB_LENGTH_TO_CANONICAL[subLength] || 'good';
   const lineRoll = drawRand(rngCtx, customRng);
-  // Tighten tactical execution under pressure (death overs / close chase / hat-trick)
-  const plannedLineChance = (isDeathOvers || isCloseChase || isHatTrickHunt) ? 0.86 : 0.72;
+  // Tighten tactical execution under pressure (death overs / close chase / hat-trick / comeback ball)
+  const plannedLineChance = (isDeathOvers || isCloseChase || isHatTrickHunt || lastWasBoundary) ? 0.9 : 0.76;
   let plannedLine = chosen.line || 'off';
-  if (predictableShot && dominantZone === 'leg' && !isLhb) {
-    plannedLine = 'off';
-  } else if (predictableShot && dominantZone === 'off' && !isLhb && !chosen.wideTesting) {
+  if ((predictableShot || tendencies.legSideRuns >= 4) && dominantZone === 'leg') {
+    // Starve leg-side hitters by pushing outside their off stump
+    plannedLine = isLhb ? 'leg' : 'off';
+  } else if ((predictableShot || tendencies.offSideRuns >= 4) && dominantZone === 'off' && !chosen.wideTesting) {
+    // Cramp off-side hitters onto middle/stumps
     plannedLine = 'middle';
   } else if (isLhb && chosen.line === 'off') {
     // Mirror off-stump channel for left-hand batters (-X side in engine coordinates)
@@ -2291,8 +2391,8 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
   const [minZ, maxZ] = LENGTH_Z_RANGES[subLength] || LENGTH_Z_RANGES[length];
   const canBowlWideTesting = Boolean(chosen.wideTesting) || style.isSpin || style.id === 'swing' || length === 'yorker';
   const isWideTesting = Boolean(chosen.wideTesting) || (canBowlWideTesting && (
-    (line === 'off' && lineRoll < (isDeathOvers ? 0.14 : 0.06))
-    || (line === 'leg' && (isLhb ? lineRoll < 0.14 : lineRoll > 0.95))
+    (line === 'off' && lineRoll < (isDeathOvers ? 0.12 : 0.04))
+    || (line === 'leg' && (isLhb ? lineRoll < 0.12 : lineRoll > 0.96))
   ));
   const [minX, maxX] = isWideTesting
     ? (isLhb && chosen.wideTesting
@@ -4793,6 +4893,16 @@ function finalizeBallOutcome(state, outcome, events) {
 
   const facingBatterName = state.activeBatter?.shortName || state.activeBatter?.name || 'Batter';
   const deliveryBowlerName = currentBowlerRow?.shortName || state.activeBowler?.shortName || 'Bowler';
+  const tacticalCtx = {
+    variation: state.delivery?.variation || '',
+    variationLabel: variationLabel || '',
+    tacticReason: state.delivery?.tacticReason || '',
+    fieldPreset: state.fieldPreset?.id || '',
+    runsNeeded: nextRunsNeeded,
+    ballsRemaining: nextBallsRemaining,
+    isHatTrickBall: Boolean(hatTrickBall),
+    ballNumber: nextBallsBowled,
+  };
   let commentary;
   if (outcome.preserveCommentary) {
     commentary = outcome.preserveCommentary;
@@ -4801,6 +4911,7 @@ function finalizeBallOutcome(state, outcome, events) {
       type: 'milestone',
       runs: milestoneActive,
       batterName: facingBatterName,
+      ballNumber: nextBallsBowled,
     });
   } else if (outcome.isWicket) {
     commentary = generateCricketCommentary({
@@ -4810,6 +4921,8 @@ function finalizeBallOutcome(state, outcome, events) {
       bowlerName: deliveryBowlerName,
       fielderName: outcome.caughtBy || null,
       isDivingCatch: Boolean(outcome.isDivingCatch),
+      bowlerCelebration,
+      ...tacticalCtx,
     });
   } else {
     commentary = generateCricketCommentary({
@@ -4825,6 +4938,7 @@ function finalizeBallOutcome(state, outcome, events) {
       isSix: Boolean(outcome.isSix),
       isBoundary4: Boolean(outcome.isBoundary4),
       isEdged: Boolean(outcome.isEdge || outcome.shotName === 'Edged'),
+      ...tacticalCtx,
     });
   }
 
@@ -5355,16 +5469,26 @@ function updateFieldersSplitStep(fielders, action, actionProgress) {
 function updateFieldersChase(fielders, ball, dt, sprintSpeed = FIELDER_SPRINT_MPS) {
   let chaseTargetX = ball.x;
   let chaseTargetZ = ball.z;
-  if (!ball.hasBouncedInPlay && ball.y > 2.2) {
+  const maxPred = BOUNDARY_RADIUS_M - 1.2;
+  if (!ball.hasBouncedInPlay && ball.y > 1.8) {
     const vy = ball.vy || 0;
     const disc = Math.max(0, vy * vy + 2 * GRAVITY_MPS2 * Math.max(0, ball.y - 1.2));
-    const tFall = clamp((vy + Math.sqrt(disc)) / GRAVITY_MPS2, 0, 0.9);
-    const predX = ball.x + (ball.vx || 0) * tFall * 0.55;
-    const predZ = ball.z + (ball.vz || 0) * tFall * 0.55;
+    const tFall = clamp((vy + Math.sqrt(disc)) / GRAVITY_MPS2, 0, 0.95);
+    const predX = ball.x + (ball.vx || 0) * tFall * 0.65;
+    const predZ = ball.z + (ball.vz || 0) * tFall * 0.65;
     const predRad = Math.hypot(predX, predZ);
-    const maxPred = BOUNDARY_RADIUS_M - 1.2;
     chaseTargetX = predRad > maxPred ? (predX / predRad) * maxPred : predX;
     chaseTargetZ = predRad > maxPred ? (predZ / predRad) * maxPred : predZ;
+  } else if (ball.hasBouncedInPlay) {
+    const ballHorizSpeed = Math.hypot(ball.vx || 0, ball.vz || 0);
+    if (ballHorizSpeed > 5.0) {
+      const leadT = 0.24;
+      const predX = ball.x + (ball.vx || 0) * leadT;
+      const predZ = ball.z + (ball.vz || 0) * leadT;
+      const predRad = Math.hypot(predX, predZ);
+      chaseTargetX = predRad > maxPred ? (predX / predRad) * maxPred : predX;
+      chaseTargetZ = predRad > maxPred ? (predZ / predRad) * maxPred : predZ;
+    }
   }
 
   const ranked = fielders
@@ -6911,13 +7035,14 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
     }
 
     // B. Check Catch on the full -> catching (0.38s) -> celebrate (0.45s) -> ball_result
-    if (!hasBouncedInPlay && elapsed >= 0.24 && y >= 0.25 && y <= 2.45 && vy < 4.5) {
+    const minCatchElapsed = shotCtx.isEdge ? 0.22 : 0.24;
+    if (!hasBouncedInPlay && elapsed >= minCatchElapsed && y >= 0.25 && y <= 2.48 && vy < 4.5) {
       const catchRadius = (shotCtx.isEdge || shotCtx.timingGrade === 'early' || shotCtx.timingGrade === 'late')
-        ? 2.45
+        ? 2.55
         : shotCtx.timingGrade === 'good' && shotCtx.loft
-          ? (shotCtx.isHighCatchRisk ? 2.35 : 2.15)
+          ? (shotCtx.isHighCatchRisk ? 2.75 : 2.45)
           : shotCtx.timingGrade === 'good'
-            ? 1.55
+            ? 1.75
             : 0.95;
       const catcher = nextFielders.find((f) => Math.hypot(f.x - x, f.z - z) <= catchRadius);
       if (catcher) {
@@ -7027,8 +7152,8 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
     }
 
     // C. Check Ground Fielding Intercept or Ball Stopping -> pickup -> throw_windup -> throw_flight -> returned
-    const groundFielder = hasBouncedInPlay && y <= 1.15
-      ? nextFielders.find((f) => Math.hypot(f.x - x, f.z - z) <= 1.7)
+    const groundFielder = hasBouncedInPlay && y <= 1.2
+      ? nextFielders.find((f) => Math.hypot(f.x - x, f.z - z) <= 1.85)
       : null;
 
     if (
@@ -7195,9 +7320,26 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
       }
       return { state: prepareNextDelivery(cur, rng), events };
     }
+    const prevReplayStage = cur.wicketReplay?.stage || null;
+    const nextWicketReplay = cur.wicketReplay
+      ? advanceWicketReplayStage(cur.wicketReplay, timer)
+      : null;
+    if (
+      nextWicketReplay
+      && prevReplayStage !== 'bowler_celebration'
+      && nextWicketReplay.stage === 'bowler_celebration'
+    ) {
+      events.push({
+        type: 'bowler_celebration',
+        celebration: nextWicketReplay.bowlerCelebration || cur.bowlerCelebration || 'fist_pump',
+        bowlerCelebration: nextWicketReplay.bowlerCelebration || cur.bowlerCelebration || 'fist_pump',
+        bowlerName: nextWicketReplay.bowlerName || cur.delivery?.bowlerShortName || cur.activeBowler?.shortName || 'Bowler',
+      });
+    }
     cur = {
       ...cur,
       phaseTimerSec: timer,
+      wicketReplay: nextWicketReplay,
       bowler: stepBowlerFollowthrough(cur.bowler, dt),
       fielders: stepFieldersJogBack(cur.fielders, dt),
     };

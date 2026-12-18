@@ -1194,7 +1194,7 @@ export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null
   if (isDramaBanner) {
     const dist = Math.round(Number(jumboState?.distanceM) || 0);
     const dismissal = String(jumboState?.dismissalLabel || 'BOWLED').toUpperCase();
-    const headline =
+    const rawHeadline =
       jumboState?.bannerHeadline ||
       (bannerType === 'six'
         ? dist > 0
@@ -1203,9 +1203,11 @@ export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null
         : bannerType === 'four'
           ? dist > 0
             ? `FOUR · ${dist}M`
-            : 'BOUNDARY FOUR'
+            : 'FOUR'
           : bannerType === 'wicket'
-            ? `OUT · ${dismissal}`
+            ? isReplay
+              ? `REPLAY · ${dismissal}`
+              : `OUT · ${dismissal}`
             : bannerType === 'century'
               ? 'CENTURY'
               : bannerType === 'fifty'
@@ -1215,14 +1217,19 @@ export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null
                   : bannerType === 'on_fire'
                     ? 'ON FIRE'
                     : 'CLOSE CHASE');
-    const subline =
+    // Enforce zero exclamation marks per repo copy standards
+    const headline = String(rawHeadline).replace(/!+/g, '').trim();
+
+    const rawSubline =
       jumboState?.bannerSubline ||
       (bannerType === 'six'
-        ? String(jumboState?.shotName || 'MAXIMUM').toUpperCase()
+        ? String(jumboState?.shotName || 'MAXIMUM SIX').toUpperCase()
         : bannerType === 'four'
-          ? String(jumboState?.shotName || 'BOUNDARY').toUpperCase()
+          ? String(jumboState?.shotName || 'BOUNDARY FOUR').toUpperCase()
           : bannerType === 'wicket'
-            ? 'WICKET FALLS'
+            ? isReplay
+              ? 'STUMP CAM PLAYBACK'
+              : 'WICKET'
             : bannerType === 'century'
               ? 'STANDING OVATION'
               : bannerType === 'fifty'
@@ -1232,8 +1239,11 @@ export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null
                   : bannerType === 'on_fire'
                     ? 'BOUNDARY STREAK'
                     : 'FINAL OVER THRILLER');
+    const subline = String(rawSubline).replace(/!+/g, '').trim();
 
-    // Celebratory side LED chevron bars & bright outer strobe frame so stadium screen pops unmistakably
+    const isReplayBanner = isReplay || headline.startsWith('REPLAY');
+
+    // High-impact LED excitement backdrop burst + subtle dot-matrix scanlines
     const accentGlow =
       bannerType === 'six' || bannerType === 'fifty' || bannerType === 'century'
         ? '#f5b841'
@@ -1244,18 +1254,80 @@ export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null
             : bannerType === 'close_chase'
               ? '#38bdf8'
               : '#ff1e42';
-    ctx.strokeStyle = accentGlow;
-    ctx.lineWidth = 6;
-    ctx.strokeRect(8, 52, W - 16, H - 94);
-    ctx.fillStyle = accentGlow;
-    for (let s = 0; s < 3; s += 1) {
-      const lx = 22 + s * 16;
-      const rx = W - 22 - s * 16;
-      ctx.fillRect(lx, 62 + s * 6, 8, H - 114 - s * 12);
-      ctx.fillRect(rx - 8, 62 + s * 6, 8, H - 114 - s * 12);
+
+    const burstGrad = ctx.createRadialGradient(W * 0.5, 104, 14, W * 0.5, 104, W * 0.44);
+    if (bannerType === 'six' || bannerType === 'fifty' || bannerType === 'century') {
+      burstGrad.addColorStop(0, 'rgba(245, 184, 65, 0.34)');
+      burstGrad.addColorStop(1, 'rgba(245, 184, 65, 0)');
+    } else if (bannerType === 'four') {
+      burstGrad.addColorStop(0, 'rgba(16, 185, 129, 0.32)');
+      burstGrad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+    } else if (bannerType === 'wicket' || bannerType === 'hat_trick') {
+      burstGrad.addColorStop(0, 'rgba(255, 30, 66, 0.34)');
+      burstGrad.addColorStop(1, 'rgba(255, 30, 66, 0)');
+    } else {
+      burstGrad.addColorStop(0, 'rgba(56, 189, 248, 0.28)');
+      burstGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    }
+    ctx.fillStyle = burstGrad;
+    ctx.fillRect(0, 48, W, H - 84);
+
+    // Subtle stadium LED scanline texture inside the center frame
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
+    for (let sy = 54; sy < H - 40; sy += 6) {
+      ctx.fillRect(10, sy, W - 20, 2);
     }
 
+    // Crisp outer LED strobe frame
+    ctx.strokeStyle = accentGlow;
+    ctx.lineWidth = 5;
+    ctx.strokeRect(8, 52, W - 16, H - 94);
+
+    // Compact outer-edge LED accents (strictly confined to outer 44px margins so center safe zone stays generous!)
+    ctx.fillStyle = accentGlow;
+    if (isReplayBanner) {
+      // Broadcast corner brackets framing the replay safe zone
+      const bLen = 18;
+      ctx.fillRect(16, 58, bLen, 4);
+      ctx.fillRect(16, 58, 4, bLen);
+      ctx.fillRect(W - 16 - bLen, 58, bLen, 4);
+      ctx.fillRect(W - 20, 58, 4, bLen);
+      ctx.fillRect(16, H - 52, bLen, 4);
+      ctx.fillRect(16, H - 48 - bLen, 4, bLen);
+      ctx.fillRect(W - 16 - bLen, H - 52, bLen, 4);
+      ctx.fillRect(W - 20, H - 48 - bLen, 4, bLen);
+    } else {
+      for (let s = 0; s < 2; s += 1) {
+        const lx = 18 + s * 14;
+        const rx = W - 18 - s * 14;
+        ctx.fillRect(lx, 62 + s * 6, 7, H - 114 - s * 12);
+        ctx.fillRect(rx - 7, 62 + s * 6, 7, H - 114 - s * 12);
+      }
+    }
+
+    // Adaptive font sizing + generous horizontal safe padding (center 64-68% width) so
+    // `REPLAY · BOWLED` / `CAUGHT` / `LBW` and `MAXIMUM SIX` NEVER clip on narrow portrait zoom!
+    const safeMaxW = isReplayBanner ? Math.round(W * 0.62) : Math.round(W * 0.68);
+    const headlineSize = isReplayBanner
+      ? headline.length >= 14
+        ? 29
+        : headline.length >= 11
+          ? 33
+          : 36
+      : headline.length >= 15
+        ? 32
+        : headline.length >= 11
+          ? 38
+          : 46;
+
     ctx.textAlign = 'center';
+    ctx.font = `700 ${headlineSize}px "IBM Plex Mono", monospace`;
+    // Crisp dark LED contrast stroke behind bold headline
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(8, 12, 24, 0.85)';
+    if (typeof ctx.strokeText === 'function') {
+      ctx.strokeText(headline, W * 0.5, 96, safeMaxW);
+    }
     ctx.fillStyle =
       bannerType === 'six' || bannerType === 'fifty' || bannerType === 'century'
         ? '#fde68a'
@@ -1266,12 +1338,15 @@ export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null
             : bannerType === 'close_chase'
               ? '#bae6fd'
               : '#fecdd3';
-    ctx.font = '600 44px "IBM Plex Mono", monospace';
-    ctx.fillText(headline, W * 0.5, 96, W - 120);
+    ctx.fillText(headline, W * 0.5, 96, safeMaxW);
+
+    // Subtle accent divider bar between headline & subline
+    ctx.fillStyle = accentGlow;
+    ctx.fillRect(W * 0.5 - 52, 117, 104, 2.5);
 
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '500 18px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText(subline, W * 0.5, 134, W - 120);
+    ctx.font = '600 16px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText(subline, W * 0.5, 134, safeMaxW);
   } else if (jumboState?.hasLiveScore) {
     // High-contrast prominent live match scoreboard cards (bold, easily legible from behind the bowler!)
     ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
@@ -1746,4 +1821,231 @@ export function createPavilionClockTexture(isDark = false) {
   ctx.fill();
 
   return toTexture(canvas, { srgb: true, anisotropy: 4 });
+}
+
+/**
+ * Heritage Lord's Cricket Ground Victorian Pavilion facade texture (1024x512).
+ * Renders authentic terracotta-red Victorian brick masonry, Portland cream stone arches & quoins,
+ * Long Room dark-glazed arched sash windows (warmly backlit at night), and crisp white timber
+ * balustrades so Lord's Pavilion reads unmistakably like Lord's instead of flat gray boxes.
+ */
+export function createLordsPavilionTexture(isDark = false) {
+  const pair = createCanvas2D(1024, 512);
+  if (!pair) return null;
+  const { canvas, ctx } = pair;
+  const W = canvas.width;
+  const H = canvas.height;
+  const rand = createSeededNoise(isDark ? 188902 : 188901);
+
+  // 1. Rich Victorian terracotta-red brick masonry base
+  const brickBaseGrad = ctx.createLinearGradient(0, 0, 0, H);
+  if (isDark) {
+    brickBaseGrad.addColorStop(0, '#4d221b');
+    brickBaseGrad.addColorStop(0.5, '#5b2820');
+    brickBaseGrad.addColorStop(1, '#3b1914');
+  } else {
+    brickBaseGrad.addColorStop(0, '#963b2a');
+    brickBaseGrad.addColorStop(0.5, '#8a3525');
+    brickBaseGrad.addColorStop(1, '#732b1d');
+  }
+  ctx.fillStyle = brickBaseGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Running-bond brick courses with deterministic terracotta variation & cream lime mortar
+  const brickH = 12;
+  const brickW = 32;
+  const mortarColor = isDark ? 'rgba(175, 164, 146, 0.24)' : 'rgba(238, 228, 210, 0.38)';
+  for (let row = 0; row * brickH < H; row += 1) {
+    const y = row * brickH;
+    const offset = (row % 2) * (brickW * 0.5);
+    for (let x = -brickW; x < W + brickW; x += brickW) {
+      const v = rand();
+      if (v > 0.62) {
+        ctx.fillStyle = isDark ? 'rgba(116, 52, 38, 0.24)' : 'rgba(182, 82, 56, 0.24)';
+      } else if (v < 0.3) {
+        ctx.fillStyle = isDark ? 'rgba(34, 12, 10, 0.28)' : 'rgba(92, 28, 18, 0.24)';
+      } else {
+        continue;
+      }
+      ctx.fillRect(x + offset + 1, y + 1, brickW - 2, brickH - 2);
+    }
+    ctx.fillStyle = mortarColor;
+    ctx.fillRect(0, y, W, 1.2);
+  }
+  ctx.fillStyle = mortarColor;
+  for (let row = 0; row * brickH < H; row += 1) {
+    const y = row * brickH;
+    const offset = (row % 2) * (brickW * 0.5);
+    for (let x = offset; x < W; x += brickW) {
+      ctx.fillRect(x, y, 1.2, brickH);
+    }
+  }
+
+  // 2. Cream Portland stone horizontal string-courses, roof cornice & vertical bay pilasters
+  const stoneMain = isDark ? '#a8a090' : '#f1e9d7';
+  const stoneShadow = isDark ? '#6f695e' : '#cfc4ac';
+  const stoneHighlight = isDark ? '#c4bca9' : '#fbf7ee';
+
+  const drawStoneBand = (y, h) => {
+    ctx.fillStyle = stoneMain;
+    ctx.fillRect(0, y, W, h);
+    ctx.fillStyle = stoneHighlight;
+    ctx.fillRect(0, y, W, 3);
+    ctx.fillStyle = stoneShadow;
+    ctx.fillRect(0, y + h - 4, W, 4);
+  };
+
+  drawStoneBand(0, 26);         // Top roof cornice
+  drawStoneBand(H * 0.46, 22);  // Mid-tier Long Room balcony cornice
+  drawStoneBand(H - 22, 22);    // Ground plinth base
+
+  // 6 symmetrical Victorian architectural bays with cream stone arches & Long Room dark-glazed windows
+  const bayCount = 6;
+  const bayW = W / bayCount;
+
+  // Vertical cream stone pilasters & quoins between bays
+  for (let b = 0; b <= bayCount; b += 1) {
+    const px = b * bayW;
+    const pilW = b === 0 || b === bayCount ? 18 : 20;
+    const x0 = b === bayCount ? W - pilW : px - (b === 0 ? 0 : pilW * 0.5);
+    ctx.fillStyle = stoneMain;
+    ctx.fillRect(x0, 22, pilW, H - 44);
+    ctx.fillStyle = stoneShadow;
+    ctx.fillRect(x0 + pilW - 3, 22, 3, H - 44);
+    // Alternating stone quoin blocks
+    for (let qy = 34; qy < H - 34; qy += 28) {
+      ctx.fillStyle = stoneHighlight;
+      ctx.fillRect(x0 - 3, qy, pilW + 6, 12);
+      ctx.fillStyle = stoneShadow;
+      ctx.fillRect(x0 - 3, qy + 11, pilW + 6, 2);
+    }
+  }
+
+  // Helper to paint an iconic cream-stone-arched Long Room glazed window bay
+  const drawVictorianBay = (cx, archTopY, sillY, archR, isUpper) => {
+    const innerW = archR * 2;
+    const rectTop = archTopY + archR;
+    const rectH = Math.max(18, sillY - rectTop);
+
+    // Cream Portland stone outer arch surround + keystone
+    ctx.fillStyle = stoneMain;
+    ctx.beginPath();
+    ctx.arc(cx, rectTop, archR + 11, Math.PI, 0, false);
+    ctx.lineTo(cx + archR + 11, sillY + 6);
+    ctx.lineTo(cx - archR - 11, sillY + 6);
+    ctx.closePath();
+    ctx.fill();
+
+    // Keystone accent at crown of arch
+    ctx.fillStyle = stoneHighlight;
+    ctx.fillRect(cx - 8, archTopY - 14, 16, 18);
+    ctx.strokeStyle = stoneShadow;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cx - 8, archTopY - 14, 16, 18);
+
+    // Deep recessed dark-glazed Long Room window glass (warm amber interior glow at night)
+    const glassGrad = ctx.createLinearGradient(cx - archR, archTopY, cx + archR, sillY);
+    if (isDark) {
+      glassGrad.addColorStop(0, isUpper ? '#4d391e' : '#855a20');
+      glassGrad.addColorStop(0.55, isUpper ? '#7a5828' : '#c98e32');
+      glassGrad.addColorStop(1, isUpper ? '#31261a' : '#5e3d16');
+    } else {
+      glassGrad.addColorStop(0, '#101d2d');
+      glassGrad.addColorStop(0.45, '#1d3247');
+      glassGrad.addColorStop(0.75, '#2b4760');
+      glassGrad.addColorStop(1, '#0e1926');
+    }
+    ctx.fillStyle = glassGrad;
+    ctx.beginPath();
+    ctx.arc(cx, rectTop, archR, Math.PI, 0, false);
+    ctx.lineTo(cx + archR, sillY);
+    ctx.lineTo(cx - archR, sillY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle diagonal glass sky reflection sheen (daylight)
+    if (!isDark) {
+      ctx.fillStyle = 'rgba(195, 225, 248, 0.14)';
+      ctx.beginPath();
+      ctx.moveTo(cx - archR + 6, rectTop + 6);
+      ctx.lineTo(cx + 4, rectTop - archR + 10);
+      ctx.lineTo(cx + 22, rectTop - archR + 14);
+      ctx.lineTo(cx - archR + 24, rectTop + 26);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Crisp Victorian cream-white sash window mullions & transoms
+    ctx.strokeStyle = isDark ? '#d8d2c3' : '#f7f3e8';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    // Vertical mullions (3 panes across)
+    ctx.moveTo(cx - innerW * 0.17, archTopY + 6);
+    ctx.lineTo(cx - innerW * 0.17, sillY);
+    ctx.moveTo(cx + innerW * 0.17, archTopY + 6);
+    ctx.lineTo(cx + innerW * 0.17, sillY);
+    // Horizontal transoms
+    ctx.moveTo(cx - archR, rectTop);
+    ctx.lineTo(cx + archR, rectTop);
+    ctx.moveTo(cx - archR, rectTop + rectH * 0.48);
+    ctx.lineTo(cx + archR, rectTop + rectH * 0.48);
+    ctx.stroke();
+
+    // Cream stone window sill ledge
+    ctx.fillStyle = stoneHighlight;
+    ctx.fillRect(cx - archR - 14, sillY, innerW + 28, 7);
+    ctx.fillStyle = stoneShadow;
+    ctx.fillRect(cx - archR - 14, sillY + 7, innerW + 28, 3);
+  };
+
+  for (let b = 0; b < bayCount; b += 1) {
+    const cx = (b + 0.5) * bayW;
+    // Upper Gallery arched windows
+    drawVictorianBay(cx, 54, 184, 46, true);
+    // Lower Long Room tall arched windows
+    drawVictorianBay(cx, 286, 444, 48, false);
+  }
+
+  // 3. Crisp white timber balustrades along both upper and lower balcony galleries
+  const drawBalustrade = (topY, railH) => {
+    const railColor = isDark ? '#d2cdc2' : '#fbfaf5';
+    const railShadow = isDark ? 'rgba(10, 14, 22, 0.45)' : 'rgba(22, 18, 16, 0.25)';
+
+    // Subtle backing shadow behind turned balusters
+    ctx.fillStyle = railShadow;
+    ctx.fillRect(0, topY, W, railH);
+
+    // Turned vertical white timber balusters
+    ctx.fillStyle = railColor;
+    const spacing = 14;
+    for (let x = 6; x < W; x += spacing) {
+      ctx.fillRect(x, topY + 5, 5, railH - 10);
+      // Center baluster swell
+      ctx.fillRect(x - 1, topY + railH * 0.36, 7, railH * 0.28);
+    }
+
+    // Top handrail & bottom plinth rail
+    ctx.fillStyle = railColor;
+    ctx.fillRect(0, topY, W, 6);
+    ctx.fillRect(0, topY + railH - 6, W, 6);
+    ctx.fillStyle = stoneShadow;
+    ctx.fillRect(0, topY + 6, W, 2);
+  };
+
+  drawBalustrade(194, 40);
+  drawBalustrade(448, 38);
+
+  // Heritage MCC dark-green & gold fascia pinstripe along mid cornice
+  ctx.fillStyle = isDark ? '#0f2e1c' : '#164428';
+  ctx.fillRect(0, H * 0.46 + 5, W, 11);
+  ctx.fillStyle = '#c8a24c';
+  ctx.fillRect(0, H * 0.46 + 4, W, 2);
+  ctx.fillRect(0, H * 0.46 + 15, W, 2);
+
+  return toTexture(canvas, {
+    srgb: true,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+    anisotropy: 8,
+  });
 }

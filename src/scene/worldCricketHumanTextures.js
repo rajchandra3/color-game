@@ -2,14 +2,14 @@ import * as THREE from 'three';
 
 /**
  * Procedural Human Face, Hair/Beard, and Tailored Cricket Jersey Texture Studio
- * for World Cricket League 3D.
+ * for World Cricket League 3D (512x512 high-craft canvas resolution).
  *
  * UV Convention:
- * - Face textures are painted centered at u = 0.5 (x = 128 on 256x256 canvas) so
+ * - Face textures are painted centered at u = 0.5 (logical x = 128, physical x = 256 on 512x512 canvas) so
  *   `new THREE.SphereGeometry(r, 20, 16, -Math.PI / 2)` maps the face directly
  *   onto local +Z forward.
- * - Jersey textures place the front chest at u = 0.5 (x = 128) and the back squad
- *   number across the u = 0.0 / 1.0 wrap seam (x = 0 and x = 256).
+ * - Jersey textures place the front chest at u = 0.5 (logical x = 128) and the back squad
+ *   number across the u = 0.0 / 1.0 wrap seam (logical x = 0 and x = 256).
  */
 
 export const WCL_TEAM_SKIN_TONES = Object.freeze({
@@ -317,7 +317,7 @@ function finalizeCanvasTexture(canvas) {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.ClampToEdgeWrapping;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   texture.needsUpdate = true;
   return texture;
 }
@@ -327,97 +327,149 @@ function drawFacialHair(ctx, { beardStyle, hairRgb, hairDarkRgb }) {
   if (style === 'none') return;
 
   if (style === 'stubble') {
-    ctx.fillStyle = rgbaStr(hairRgb, 0.24);
+    // Soft jawline & chin shadow wash
+    const stubGrad = ctx.createLinearGradient(128, 144, 128, 218);
+    stubGrad.addColorStop(0, rgbaStr(hairRgb, 0.14));
+    stubGrad.addColorStop(0.55, rgbaStr(hairRgb, 0.28));
+    stubGrad.addColorStop(1, rgbaStr(hairDarkRgb, 0.34));
+    ctx.fillStyle = stubGrad;
     ctx.beginPath();
-    ctx.moveTo(80, 146);
-    ctx.quadraticCurveTo(96, 174, 128, 198);
-    ctx.quadraticCurveTo(160, 174, 176, 146);
-    ctx.quadraticCurveTo(174, 188, 152, 206);
-    ctx.quadraticCurveTo(128, 218, 104, 206);
-    ctx.quadraticCurveTo(82, 188, 80, 146);
+    ctx.moveTo(78, 142);
+    ctx.quadraticCurveTo(96, 172, 128, 196);
+    ctx.quadraticCurveTo(160, 172, 178, 142);
+    ctx.quadraticCurveTo(176, 188, 152, 208);
+    ctx.quadraticCurveTo(128, 220, 104, 208);
+    ctx.quadraticCurveTo(80, 188, 78, 142);
     ctx.closePath();
     ctx.fill();
 
     // Subtle upper-lip stubble
-    ctx.fillStyle = rgbaStr(hairRgb, 0.22);
+    ctx.fillStyle = rgbaStr(hairRgb, 0.24);
     ctx.beginPath();
-    ctx.ellipse(128, 164, 16, 4.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(128, 163.5, 16.5, 4.2, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Fine deterministic stubble stipple dots
-    ctx.fillStyle = rgbaStr(hairDarkRgb, 0.32);
-    for (let i = 0; i < 48; i += 1) {
-      const t = (i / 47) * 2 - 1;
-      const sx = 128 + t * 42;
-      const sy = 176 + (1 - t * t) * 24 + ((i % 3) - 1) * 4;
-      ctx.fillRect(sx, sy, 1.5, 1.5);
+    // High-res 512px fine deterministic stubble micro-follicles across jaw, chin & upper lip
+    ctx.fillStyle = rgbaStr(hairDarkRgb, 0.36);
+    for (let i = 0; i < 156; i += 1) {
+      const t = ((i % 52) / 51) * 2 - 1;
+      const band = Math.floor(i / 52);
+      const sx = 128 + t * (44 - band * 4) + ((i * 7) % 3 - 1) * 0.8;
+      const sy = 166 + band * 11 + (1 - t * t) * 20 + ((i * 11) % 5 - 2) * 1.4;
+      ctx.fillRect(sx, sy, 0.9, 1.1);
+    }
+    // Fine upper-lip stubble dots
+    for (let i = 0; i < 24; i += 1) {
+      const t = (i / 23) * 2 - 1;
+      const sx = 128 + t * 14.5;
+      const sy = 162.5 + ((i % 3) - 1) * 1.3;
+      ctx.fillRect(sx, sy, 0.8, 0.9);
     }
     return;
   }
 
   if (style === 'mustache') {
-    ctx.fillStyle = rgbaStr(hairRgb, 0.94);
+    const stacheGrad = ctx.createLinearGradient(128, 157, 128, 170);
+    stacheGrad.addColorStop(0, rgbaStr(hairRgb, 0.95));
+    stacheGrad.addColorStop(1, rgbaStr(hairDarkRgb, 0.98));
+    ctx.fillStyle = stacheGrad;
     ctx.beginPath();
-    ctx.moveTo(128, 160);
-    ctx.quadraticCurveTo(114, 157, 102, 166);
-    ctx.quadraticCurveTo(112, 169, 128, 165);
-    ctx.quadraticCurveTo(144, 169, 154, 166);
-    ctx.quadraticCurveTo(142, 157, 128, 160);
+    ctx.moveTo(128, 159.5);
+    ctx.quadraticCurveTo(114, 156.5, 101, 166.5);
+    ctx.quadraticCurveTo(112, 169.5, 128, 165);
+    ctx.quadraticCurveTo(144, 169.5, 155, 166.5);
+    ctx.quadraticCurveTo(142, 156.5, 128, 159.5);
     ctx.closePath();
     ctx.fill();
 
-    ctx.strokeStyle = rgbaStr(hairDarkRgb, 0.55);
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
+    // Directional fine hair strokes
+    ctx.strokeStyle = rgbaStr(hairDarkRgb, 0.58);
+    ctx.lineWidth = 0.75;
+    for (let i = -7; i <= 7; i += 1) {
+      const bx = 128 + i * 3.1;
+      ctx.beginPath();
+      ctx.moveTo(bx, 160.5);
+      ctx.lineTo(bx + (i < 0 ? -1.4 : 1.4), 166.5);
+      ctx.stroke();
+    }
     return;
   }
 
   if (style === 'goatee') {
     // Mustache arch
-    ctx.fillStyle = rgbaStr(hairRgb, 0.92);
+    ctx.fillStyle = rgbaStr(hairRgb, 0.94);
     ctx.beginPath();
-    ctx.moveTo(128, 160);
-    ctx.quadraticCurveTo(113, 158, 106, 167);
-    ctx.quadraticCurveTo(116, 168, 128, 165);
-    ctx.quadraticCurveTo(140, 168, 150, 167);
-    ctx.quadraticCurveTo(143, 158, 128, 160);
+    ctx.moveTo(128, 159.5);
+    ctx.quadraticCurveTo(113, 157.5, 105, 167);
+    ctx.quadraticCurveTo(116, 168.5, 128, 165);
+    ctx.quadraticCurveTo(140, 168.5, 151, 167);
+    ctx.quadraticCurveTo(143, 157.5, 128, 159.5);
     ctx.closePath();
     ctx.fill();
 
-    // Sculpted chin patch
+    // Sculpted chin patch with soul patch taper
+    const chinGrad = ctx.createLinearGradient(128, 173, 128, 209);
+    chinGrad.addColorStop(0, rgbaStr(hairRgb, 0.92));
+    chinGrad.addColorStop(1, rgbaStr(hairDarkRgb, 0.98));
+    ctx.fillStyle = chinGrad;
     ctx.beginPath();
-    ctx.moveTo(109, 174);
-    ctx.quadraticCurveTo(128, 184, 147, 174);
-    ctx.quadraticCurveTo(148, 200, 128, 207);
-    ctx.quadraticCurveTo(108, 200, 109, 174);
+    ctx.moveTo(108, 173);
+    ctx.quadraticCurveTo(128, 183, 148, 173);
+    ctx.quadraticCurveTo(149, 201, 128, 209);
+    ctx.quadraticCurveTo(107, 201, 108, 173);
     ctx.closePath();
     ctx.fill();
+
+    ctx.strokeStyle = rgbaStr(hairDarkRgb, 0.45);
+    ctx.lineWidth = 0.8;
+    for (let i = -4; i <= 4; i += 1) {
+      ctx.beginPath();
+      ctx.moveTo(128 + i * 4, 178);
+      ctx.lineTo(128 + i * 3.4, 204);
+      ctx.stroke();
+    }
     return;
   }
 
-  // 'full' sculpted international cricketer beard
-  const beardGrad = ctx.createLinearGradient(128, 146, 128, 224);
-  beardGrad.addColorStop(0, rgbaStr(hairRgb, 0.92));
-  beardGrad.addColorStop(1, rgbaStr(hairDarkRgb, 0.98));
+  // 'full' sculpted international cricketer beard with faded cheek line & directional hair strands
+  ctx.fillStyle = rgbaStr(hairRgb, 0.22);
+  ctx.beginPath();
+  ctx.moveTo(73, 130);
+  ctx.quadraticCurveTo(90, 153, 110, 160);
+  ctx.quadraticCurveTo(128, 155, 146, 160);
+  ctx.quadraticCurveTo(166, 153, 183, 130);
+  ctx.lineTo(181, 142);
+  ctx.quadraticCurveTo(164, 162, 128, 166);
+  ctx.quadraticCurveTo(92, 162, 75, 142);
+  ctx.closePath();
+  ctx.fill();
+
+  const beardGrad = ctx.createLinearGradient(128, 144, 128, 224);
+  beardGrad.addColorStop(0, rgbaStr(hairRgb, 0.93));
+  beardGrad.addColorStop(0.65, rgbaStr(hairDarkRgb, 0.97));
+  beardGrad.addColorStop(1, rgbaStr(hairDarkRgb, 1));
   ctx.fillStyle = beardGrad;
   ctx.beginPath();
   ctx.moveTo(74, 134);
   ctx.quadraticCurveTo(88, 156, 108, 164);
   ctx.quadraticCurveTo(128, 158, 148, 164);
   ctx.quadraticCurveTo(168, 156, 182, 134);
-  ctx.quadraticCurveTo(184, 186, 162, 210);
-  ctx.quadraticCurveTo(128, 226, 94, 210);
+  ctx.quadraticCurveTo(184, 186, 162, 211);
+  ctx.quadraticCurveTo(128, 227, 94, 211);
   ctx.quadraticCurveTo(72, 186, 74, 134);
   ctx.closePath();
   ctx.fill();
 
-  // Subtle hair texture strokes
-  ctx.strokeStyle = rgbaStr(hairDarkRgb, 0.4);
-  ctx.lineWidth = 1.2;
-  for (let i = -5; i <= 5; i += 1) {
+  // Layered high-res directional beard hair strokes
+  ctx.strokeStyle = rgbaStr(hairDarkRgb, 0.48);
+  ctx.lineWidth = 0.85;
+  for (let i = -9; i <= 9; i += 1) {
+    const bx = 128 + i * 4.4;
+    const topY = 172 + Math.abs(i) * 1.4;
+    const botY = 212 - Math.abs(i) * 1.1;
     ctx.beginPath();
-    ctx.moveTo(128 + i * 7, 178);
-    ctx.lineTo(128 + i * 6, 206);
+    ctx.moveTo(bx, topY);
+    ctx.lineTo(bx + i * 0.18, botY);
     ctx.stroke();
   }
 }
@@ -472,7 +524,9 @@ function drawSportySunglasses(ctx) {
 }
 
 /**
- * Creates (and caches) a 256x256 procedural human face texture centered at u = 0.5.
+ * Creates (and caches) a 512x512 high-craft procedural human face texture centered at u = 0.5.
+ * When `has3DSunglasses` is true, 2D painted sunglasses are skipped so 3D wrap-around frames
+ * never double-render over painted lenses.
  */
 export function createHumanFaceTexture({
   skinHex = '#C68642',
@@ -480,14 +534,16 @@ export function createHumanFaceTexture({
   beardStyle = 'stubble',
   eyeColor = '#2B1E16',
   hasSunglasses = false,
+  has3DSunglasses = false,
   expression = 'focused',
 } = {}) {
-  const key = `${skinHex}|${hairHex}|${beardStyle}|${eyeColor}|${Boolean(hasSunglasses)}|${expression}`;
+  const draw2DShades = Boolean(hasSunglasses) && !Boolean(has3DSunglasses);
+  const key = `${skinHex}|${hairHex}|${beardStyle}|${eyeColor}|${draw2DShades}|${expression}`;
   if (faceTextureCache.has(key)) {
     return faceTextureCache.get(key);
   }
 
-  const pair = createCanvas2D(256, 256);
+  const pair = createCanvas2D(512, 512);
   if (!pair) {
     const fallback = createFallbackDataTexture(skinHex, hairHex);
     faceTextureCache.set(key, fallback);
@@ -495,22 +551,28 @@ export function createHumanFaceTexture({
   }
 
   const { canvas, ctx } = pair;
-  const W = canvas.width;
-  const H = canvas.height;
+  // Scale 2x so 512x512 physical pixels rasterize crisp sub-pixel facial detail in 256x256 logical UV space
+  if (typeof ctx.scale === 'function') {
+    ctx.scale(2, 2);
+  }
+  const W = 256;
+  const H = 256;
 
   const skinRgb = parseHexColor(skinHex, [198, 134, 66]);
-  const skinLightRgb = shadeRgb(skinRgb, 1.13);
-  const skinMidShadowRgb = shadeRgb(skinRgb, 0.86);
-  const skinDeepShadowRgb = shadeRgb(skinRgb, 0.72);
+  const skinLightRgb = shadeRgb(skinRgb, 1.14);
+  const skinMidShadowRgb = shadeRgb(skinRgb, 0.85);
+  const skinDeepShadowRgb = shadeRgb(skinRgb, 0.69);
   const cheekWarmRgb = [
-    clampByte(skinRgb[0] * 1.06 + 16),
-    clampByte(skinRgb[1] * 0.88),
-    clampByte(skinRgb[2] * 0.85),
+    clampByte(skinRgb[0] * 1.07 + 18),
+    clampByte(skinRgb[1] * 0.86),
+    clampByte(skinRgb[2] * 0.83),
   ];
   const hairRgb = parseHexColor(hairHex, [26, 22, 20]);
-  const hairDarkRgb = shadeRgb(hairRgb, 0.7);
-  const hairHighlightRgb = shadeRgb(hairRgb, 1.32);
+  const hairDarkRgb = shadeRgb(hairRgb, 0.68);
+  const hairHighlightRgb = shadeRgb(hairRgb, 1.34);
   const eyeRgb = parseHexColor(eyeColor, [43, 30, 22]);
+  const eyeLightRgb = shadeRgb(eyeRgb, 1.42);
+  const eyeDarkRgb = shadeRgb(eyeRgb, 0.52);
 
   // 1. Base warm radial skin tone centered on the face (u = 0.5, x = 128)
   ctx.fillStyle = rgbaStr(skinMidShadowRgb, 1);
@@ -524,38 +586,79 @@ export function createHumanFaceTexture({
   ctx.fillStyle = skinGrad;
   ctx.fillRect(0, 0, W, H);
 
-  // 2. Subtle cheek warmth & brow/jaw contour shading
+  // 2. Anatomical cheek warmth, cheekbone highlight, brow/jaw contour & subtle skin micro-pores
   const drawCheek = (cx) => {
-    const cg = ctx.createRadialGradient(cx, 146, 3, cx, 146, 22);
-    cg.addColorStop(0, rgbaStr(cheekWarmRgb, 0.34));
+    const cg = ctx.createRadialGradient(cx, 145, 3, cx, 145, 24);
+    cg.addColorStop(0, rgbaStr(cheekWarmRgb, 0.36));
     cg.addColorStop(1, rgbaStr(cheekWarmRgb, 0));
     ctx.fillStyle = cg;
     ctx.beginPath();
-    ctx.arc(cx, 146, 22, 0, Math.PI * 2);
+    ctx.arc(cx, 145, 24, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle sunlit malar cheekbone highlight
+    const hl = ctx.createRadialGradient(cx + (cx < 128 ? -4 : 4), 135, 1, cx + (cx < 128 ? -4 : 4), 135, 12);
+    hl.addColorStop(0, rgbaStr(skinLightRgb, 0.32));
+    hl.addColorStop(1, rgbaStr(skinLightRgb, 0));
+    ctx.fillStyle = hl;
+    ctx.beginPath();
+    ctx.arc(cx + (cx < 128 ? -4 : 4), 135, 12, 0, Math.PI * 2);
     ctx.fill();
   };
   drawCheek(96);
   drawCheek(160);
 
-  // Subtle forehead highlight & jaw contour shadow
-  const browHighlight = ctx.createRadialGradient(128, 86, 4, 128, 86, 34);
-  browHighlight.addColorStop(0, rgbaStr(skinLightRgb, 0.35));
+  // Subtle forehead highlight & temple/jaw contour shading
+  const browHighlight = ctx.createRadialGradient(128, 86, 4, 128, 86, 36);
+  browHighlight.addColorStop(0, rgbaStr(skinLightRgb, 0.38));
   browHighlight.addColorStop(1, rgbaStr(skinLightRgb, 0));
   ctx.fillStyle = browHighlight;
-  ctx.fillRect(88, 60, 80, 44);
+  ctx.fillRect(86, 58, 84, 46);
+
+  // Subtle nasolabial contour creases & chin highlight
+  ctx.strokeStyle = rgbaStr(skinDeepShadowRgb, 0.18);
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(116, 151);
+  ctx.quadraticCurveTo(108, 164, 107, 177);
+  ctx.moveTo(140, 151);
+  ctx.quadraticCurveTo(148, 164, 149, 177);
+  ctx.stroke();
+
+  const chinGlow = ctx.createRadialGradient(128, 193, 2, 128, 193, 14);
+  chinGlow.addColorStop(0, rgbaStr(skinLightRgb, 0.28));
+  chinGlow.addColorStop(1, rgbaStr(skinLightRgb, 0));
+  ctx.fillStyle = chinGlow;
+  ctx.beginPath();
+  ctx.arc(128, 193, 14, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Subtle deterministic skin micro-grain pores (breaks flat CGI look at 512px)
+  ctx.fillStyle = rgbaStr(skinDeepShadowRgb, 0.09);
+  for (let i = 0; i < 64; i += 1) {
+    const px = 84 + ((i * 29) % 88);
+    const py = 82 + ((i * 19) % 94);
+    ctx.fillRect(px, py, 0.75, 0.75);
+  }
 
   const neckShadow = ctx.createLinearGradient(0, 204, 0, H);
   neckShadow.addColorStop(0, rgbaStr(skinDeepShadowRgb, 0));
-  neckShadow.addColorStop(1, rgbaStr(skinDeepShadowRgb, 0.55));
+  neckShadow.addColorStop(1, rgbaStr(skinDeepShadowRgb, 0.58));
   ctx.fillStyle = neckShadow;
   ctx.fillRect(0, 204, W, H - 204);
 
-  // Subtle ear accents at sides of head
-  ctx.fillStyle = rgbaStr(skinMidShadowRgb, 0.75);
+  // Sculpted ear accents at sides of head
+  ctx.fillStyle = rgbaStr(skinMidShadowRgb, 0.78);
   ctx.beginPath();
   ctx.ellipse(68, 132, 6, 14, 0, 0, Math.PI * 2);
   ctx.ellipse(188, 132, 6, 14, 0, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = rgbaStr(skinDeepShadowRgb, 0.4);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(68.5, 133, 3, 8, 0, 0, Math.PI * 2);
+  ctx.ellipse(187.5, 133, 3, 8, 0, 0, Math.PI * 2);
+  ctx.stroke();
 
   // 3. Hair: back-of-head (u < 0.25 and u > 0.75), top hairline (y = 0..64), and sideburns
   ctx.fillStyle = rgbaStr(hairRgb, 1);
@@ -602,46 +705,86 @@ export function createHumanFaceTexture({
   ctx.closePath();
   ctx.fill();
 
-  // Hair strand sheen strokes
-  ctx.strokeStyle = rgbaStr(hairHighlightRgb, 0.28);
-  ctx.lineWidth = 2;
-  for (let i = 0; i < 14; i += 1) {
-    const hx = 14 + i * 18;
+  // Crisp multi-strand hair sheen strokes
+  ctx.strokeStyle = rgbaStr(hairHighlightRgb, 0.3);
+  ctx.lineWidth = 1.4;
+  for (let i = 0; i < 22; i += 1) {
+    const hx = 10 + i * 11.5;
     ctx.beginPath();
-    ctx.moveTo(hx, 8);
-    ctx.quadraticCurveTo(hx + 4, 28, hx - 2, 48);
+    ctx.moveTo(hx, 6);
+    ctx.quadraticCurveTo(hx + 3.5, 26, hx - 2, 50);
     ctx.stroke();
   }
 
-  // 4. Expressive eyebrows (adjusted by expression)
+  // 4. Sculpted expressive eyebrows with tapered shape & layered hair strokes
   const expr = String(expression || 'focused').toLowerCase();
   const browTilt = expr === 'intense' ? 4 : expr === 'smile' ? -1.5 : 2;
-  ctx.strokeStyle = rgbaStr(hairDarkRgb, 0.95);
-  ctx.lineWidth = 4.2;
-  ctx.lineCap = 'round';
+  const drawBrow = (isRight) => {
+    const dir = isRight ? -1 : 1;
+    const outerX = isRight ? 168 : 88;
+    const midX = isRight ? 151 : 105;
+    const innerX = isRight ? 137 : 119;
+    const outerY = 104 - browTilt * 0.4;
+    const midY = 97.5;
+    const innerY = 102.5 + browTilt;
 
-  // Left brow
-  ctx.beginPath();
-  ctx.moveTo(89, 104 - browTilt * 0.4);
-  ctx.quadraticCurveTo(104, 98, 118, 103 + browTilt);
-  ctx.stroke();
-
-  // Right brow
-  ctx.beginPath();
-  ctx.moveTo(167, 104 - browTilt * 0.4);
-  ctx.quadraticCurveTo(152, 98, 138, 103 + browTilt);
-  ctx.stroke();
-
-  // 5. Crisp almond eyes (sclera, colored iris, dark pupil, bright specular catchlight)
-  const drawEye = (cx) => {
-    // Subtle upper eye socket shadow
-    ctx.fillStyle = rgbaStr(skinDeepShadowRgb, 0.3);
+    // Soft brow bone shadow underneath
+    ctx.strokeStyle = rgbaStr(skinDeepShadowRgb, 0.25);
+    ctx.lineWidth = 5.5;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.ellipse(cx, 116, 13.5, 7, 0, 0, Math.PI * 2);
+    ctx.moveTo(outerX, outerY + 1.5);
+    ctx.quadraticCurveTo(midX, midY + 1.8, innerX, innerY + 1.5);
+    ctx.stroke();
+
+    // Sculpted filled tapered brow body
+    ctx.fillStyle = rgbaStr(hairDarkRgb, 0.92);
+    ctx.beginPath();
+    ctx.moveTo(outerX, outerY);
+    ctx.quadraticCurveTo(midX, midY - 2.3, innerX, innerY - 2.2);
+    ctx.lineTo(innerX, innerY + 2.2);
+    ctx.quadraticCurveTo(midX, midY + 1.9, outerX, outerY + 0.9);
+    ctx.closePath();
     ctx.fill();
 
-    // White sclera almond
-    ctx.fillStyle = '#F7F5F0';
+    // Crisp individual brow hair strokes
+    ctx.strokeStyle = rgbaStr(hairHighlightRgb, 0.38);
+    ctx.lineWidth = 0.7;
+    for (let s = 0; s < 8; s += 1) {
+      const f = s / 7;
+      const sx = outerX + (innerX - outerX) * f;
+      const sy = outerY + (innerY - outerY) * f - Math.sin(f * Math.PI) * 3.5;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy + 1.4);
+      ctx.lineTo(sx - dir * 2.2, sy - 1.5);
+      ctx.stroke();
+    }
+  };
+  drawBrow(false);
+  drawBrow(true);
+
+  // 5. Crisp 512px almond eyes (eyelid crease, shaded sclera, limbal-ring iris, pupil, dual catchlights)
+  const drawEye = (cx, isRight) => {
+    // Upper eye socket depth shadow
+    ctx.fillStyle = rgbaStr(skinDeepShadowRgb, 0.34);
+    ctx.beginPath();
+    ctx.ellipse(cx, 116, 14, 7.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle upper eyelid crease (palpebral fold)
+    ctx.strokeStyle = rgbaStr(skinDeepShadowRgb, 0.48);
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(cx - 11.5, 114.5);
+    ctx.quadraticCurveTo(cx, 108.5, cx + 11.5, 114.5);
+    ctx.stroke();
+
+    // White sclera almond with subtle top-lid shadow
+    const scleraGrad = ctx.createLinearGradient(cx, 112, cx, 125);
+    scleraGrad.addColorStop(0, '#D8D4CC');
+    scleraGrad.addColorStop(0.35, '#F8F6F2');
+    scleraGrad.addColorStop(1, '#EFECE5');
+    ctx.fillStyle = scleraGrad;
     ctx.beginPath();
     ctx.moveTo(cx - 12, 119);
     ctx.quadraticCurveTo(cx, 111, cx + 12, 119);
@@ -649,39 +792,66 @@ export function createHumanFaceTexture({
     ctx.closePath();
     ctx.fill();
 
-    // Colored iris
-    ctx.fillStyle = rgbaStr(eyeRgb, 1);
+    // Subtle warm inner eye corner (caruncle)
+    const innerCornerX = isRight ? cx - 10.2 : cx + 10.2;
+    ctx.fillStyle = rgbaStr(cheekWarmRgb, 0.55);
     ctx.beginPath();
-    ctx.arc(cx, 119, 5.2, 0, Math.PI * 2);
+    ctx.arc(innerCornerX, 119, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Dark limbal ring + radial colored iris
+    ctx.fillStyle = rgbaStr(eyeDarkRgb, 1);
+    ctx.beginPath();
+    ctx.arc(cx, 119, 5.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    const irisGrad = ctx.createRadialGradient(cx, 119.8, 1.2, cx, 119, 4.7);
+    irisGrad.addColorStop(0, rgbaStr(eyeLightRgb, 1));
+    irisGrad.addColorStop(0.7, rgbaStr(eyeRgb, 1));
+    irisGrad.addColorStop(1, rgbaStr(eyeDarkRgb, 1));
+    ctx.fillStyle = irisGrad;
+    ctx.beginPath();
+    ctx.arc(cx, 119, 4.7, 0, Math.PI * 2);
     ctx.fill();
 
     // Dark pupil
-    ctx.fillStyle = '#0D0B0A';
+    ctx.fillStyle = '#0A0908';
     ctx.beginPath();
-    ctx.arc(cx, 119, 2.7, 0, Math.PI * 2);
+    ctx.arc(cx, 119, 2.4, 0, Math.PI * 2);
     ctx.fill();
 
-    // Bright specular catchlight
+    // Primary & secondary bright specular catchlights
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.arc(cx - 1.8, 117.2, 1.3, 0, Math.PI * 2);
+    ctx.arc(cx - 1.7, 117.3, 1.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.beginPath();
+    ctx.arc(cx + 1.6, 120.8, 0.6, 0, Math.PI * 2);
     ctx.fill();
 
-    // Upper lash line
-    ctx.strokeStyle = rgbaStr(hairDarkRgb, 0.92);
-    ctx.lineWidth = 2;
+    // Crisp upper lash line + delicate lower lash rim
+    ctx.strokeStyle = rgbaStr(hairDarkRgb, 0.96);
+    ctx.lineWidth = 2.0;
     ctx.beginPath();
-    ctx.moveTo(cx - 12, 119);
-    ctx.quadraticCurveTo(cx, 111, cx + 12, 119);
+    ctx.moveTo(cx - 12.2, 119);
+    ctx.quadraticCurveTo(cx, 110.8, cx + 12.2, 119);
+    ctx.stroke();
+
+    ctx.strokeStyle = rgbaStr(skinDeepShadowRgb, 0.52);
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(cx - 10.5, 119.8);
+    ctx.quadraticCurveTo(cx, 125.6, cx + 10.5, 119.8);
     ctx.stroke();
   };
 
-  drawEye(103);
-  drawEye(153);
+  drawEye(103, false);
+  drawEye(153, true);
 
-  // 6. Shaded nose bridge, ridge highlight & nostrils
-  ctx.strokeStyle = rgbaStr(skinDeepShadowRgb, 0.45);
-  ctx.lineWidth = 2;
+  // 6. Shaded nose bridge, sculpted tip highlight, nostrils & subtle philtrum
+  ctx.strokeStyle = rgbaStr(skinDeepShadowRgb, 0.44);
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
   ctx.moveTo(123, 116);
   ctx.lineTo(121, 148);
@@ -689,50 +859,89 @@ export function createHumanFaceTexture({
   ctx.lineTo(135, 148);
   ctx.stroke();
 
-  ctx.strokeStyle = rgbaStr(skinLightRgb, 0.55);
-  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = rgbaStr(skinLightRgb, 0.58);
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
   ctx.moveTo(128, 117);
-  ctx.lineTo(128, 147);
+  ctx.lineTo(128, 146.5);
   ctx.stroke();
 
-  // Nose tip & nostrils
-  ctx.fillStyle = rgbaStr(skinDeepShadowRgb, 0.55);
+  // Nose tip specular highlight & nostrils
+  const noseTipGrad = ctx.createRadialGradient(128, 147, 1, 128, 147, 5.5);
+  noseTipGrad.addColorStop(0, rgbaStr(skinLightRgb, 0.5));
+  noseTipGrad.addColorStop(1, rgbaStr(skinLightRgb, 0));
+  ctx.fillStyle = noseTipGrad;
   ctx.beginPath();
-  ctx.ellipse(122.5, 151, 3.2, 1.8, 0.2, 0, Math.PI * 2);
-  ctx.ellipse(133.5, 151, 3.2, 1.8, -0.2, 0, Math.PI * 2);
+  ctx.arc(128, 147, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = rgbaStr(skinDeepShadowRgb, 0.62);
+  ctx.beginPath();
+  ctx.ellipse(122.4, 151, 3.1, 1.7, 0.22, 0, Math.PI * 2);
+  ctx.ellipse(133.6, 151, 3.1, 1.7, -0.22, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Subtle philtrum depression between nose & upper lip
+  ctx.fillStyle = rgbaStr(skinDeepShadowRgb, 0.2);
+  ctx.beginPath();
+  ctx.ellipse(128, 161, 2.4, 5.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
   // 7. Beard / facial hair (drawn under lips for clean mouth contrast)
   drawFacialHair(ctx, { beardStyle, hairRgb, hairDarkRgb });
 
-  // 8. Natural lips & determined athletic expression
+  // 8. Natural sculpted lips & determined athletic expression
   const lipBaseRgb = [
     clampByte(skinRgb[0] * 0.78 + 26),
     clampByte(skinRgb[1] * 0.58 + 10),
     clampByte(skinRgb[2] * 0.58 + 10),
   ];
+  const lipUpperRgb = shadeRgb(lipBaseRgb, 0.88);
+  const lipHighlightRgb = shadeRgb(lipBaseRgb, 1.24);
   const mouthLift = expr === 'smile' ? -3 : expr === 'intense' ? 1.5 : 0;
 
-  ctx.fillStyle = rgbaStr(lipBaseRgb, 0.92);
-  ctx.beginPath();
-  ctx.moveTo(111, 174 + mouthLift);
-  ctx.quadraticCurveTo(120, 169, 128, 171);
-  ctx.quadraticCurveTo(136, 169, 145, 174 + mouthLift);
-  ctx.quadraticCurveTo(128, 182 - mouthLift * 0.5, 111, 174 + mouthLift);
-  ctx.closePath();
-  ctx.fill();
-
-  // Crisp mouth crease
-  ctx.strokeStyle = rgbaStr(shadeRgb(lipBaseRgb, 0.62), 0.9);
-  ctx.lineWidth = 1.6;
+  // Lower lip fuller volume
+  ctx.fillStyle = rgbaStr(lipBaseRgb, 0.94);
   ctx.beginPath();
   ctx.moveTo(111, 174 + mouthLift);
   ctx.quadraticCurveTo(128, 175.5 - mouthLift * 0.4, 145, 174 + mouthLift);
+  ctx.quadraticCurveTo(128, 182.5 - mouthLift * 0.5, 111, 174 + mouthLift);
+  ctx.closePath();
+  ctx.fill();
+
+  // Upper lip cupid's bow
+  ctx.fillStyle = rgbaStr(lipUpperRgb, 0.94);
+  ctx.beginPath();
+  ctx.moveTo(111, 174 + mouthLift);
+  ctx.quadraticCurveTo(120, 168.8, 128, 171.2);
+  ctx.quadraticCurveTo(136, 168.8, 145, 174 + mouthLift);
+  ctx.quadraticCurveTo(128, 175.5 - mouthLift * 0.4, 111, 174 + mouthLift);
+  ctx.closePath();
+  ctx.fill();
+
+  // Subtle lower-lip center sheen
+  ctx.fillStyle = rgbaStr(lipHighlightRgb, 0.4);
+  ctx.beginPath();
+  ctx.ellipse(128, 177.2 - mouthLift * 0.2, 6.5, 1.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crisp mouth crease & under-lip shadow
+  ctx.strokeStyle = rgbaStr(shadeRgb(lipBaseRgb, 0.58), 0.92);
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(110.5, 174 + mouthLift);
+  ctx.quadraticCurveTo(128, 175.5 - mouthLift * 0.4, 145.5, 174 + mouthLift);
   ctx.stroke();
 
-  // 9. Optional wrap-around sporty cricket sunglasses
-  if (hasSunglasses) {
+  ctx.strokeStyle = rgbaStr(skinDeepShadowRgb, 0.34);
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(119, 183.5);
+  ctx.quadraticCurveTo(128, 185.5, 137, 183.5);
+  ctx.stroke();
+
+  // 9. Optional wrap-around sporty cricket sunglasses (skipped when 3D frames render)
+  if (draw2DShades) {
     drawSportySunglasses(ctx);
   }
 
@@ -850,8 +1059,8 @@ function drawUmpireCoat(ctx, W, H) {
 }
 
 /**
- * Creates (and caches) a 256x256 tailored international cricket jersey texture.
- * Front chest sits at u = 0.5 (x = 128); back squad number sits at u = 0.0 / 1.0.
+ * Creates (and caches) a 512x512 high-craft tailored international cricket jersey texture.
+ * Front chest sits at u = 0.5 (logical x = 128); back squad number sits at u = 0.0 / 1.0.
  */
 export function createCricketerJerseyTexture({
   primaryHex = '#1B5FD1',
@@ -869,7 +1078,7 @@ export function createCricketerJerseyTexture({
     return jerseyTextureCache.get(key);
   }
 
-  const pair = createCanvas2D(256, 256);
+  const pair = createCanvas2D(512, 512);
   if (!pair) {
     const fallback = createFallbackDataTexture(
       safeRole === 'umpire' ? '#F4F6F8' : primaryHex,
@@ -880,8 +1089,11 @@ export function createCricketerJerseyTexture({
   }
 
   const { canvas, ctx } = pair;
-  const W = canvas.width;
-  const H = canvas.height;
+  if (typeof ctx.scale === 'function') {
+    ctx.scale(2, 2);
+  }
+  const W = 256;
+  const H = 256;
 
   if (safeRole === 'umpire') {
     drawUmpireCoat(ctx, W, H);
@@ -891,10 +1103,11 @@ export function createCricketerJerseyTexture({
   }
 
   const primaryRgb = parseHexColor(primaryHex, [27, 95, 209]);
-  const primaryDarkRgb = shadeRgb(primaryRgb, 0.72);
-  const primaryLightRgb = shadeRgb(primaryRgb, 1.15);
+  const primaryDarkRgb = shadeRgb(primaryRgb, 0.7);
+  const primaryLightRgb = shadeRgb(primaryRgb, 1.16);
   const accentRgb = parseHexColor(accentHex, [245, 130, 32]);
-  const accentDarkRgb = shadeRgb(accentRgb, 0.75);
+  const accentDarkRgb = shadeRgb(accentRgb, 0.72);
+  const accentLightRgb = shadeRgb(accentRgb, 1.2);
 
   // 1. Base jersey fabric gradient
   const baseGrad = ctx.createLinearGradient(0, 0, 0, H);
@@ -904,15 +1117,15 @@ export function createCricketerJerseyTexture({
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle breathable athletic mesh diagonal pattern
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
-  for (let y = 0; y < H; y += 8) {
-    for (let x = (y % 16 === 0 ? 0 : 4); x < W; x += 8) {
-      ctx.fillRect(x, y, 2, 2);
+  // Fine 512px breathable athletic micro-mesh knit weave
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.055)';
+  for (let y = 0; y < H; y += 6) {
+    for (let x = (y % 12 === 0 ? 0 : 3); x < W; x += 6) {
+      ctx.fillRect(x, y, 1.4, 1.4);
     }
   }
 
-  // 2. Athletic diagonal shoulder & side accent panels
+  // 2. Athletic diagonal shoulder & side accent panels + stitched seam piping
   ctx.fillStyle = rgbaStr(accentRgb, 0.94);
   // Left side panel
   ctx.beginPath();
@@ -932,6 +1145,21 @@ export function createCricketerJerseyTexture({
   ctx.closePath();
   ctx.fill();
 
+  // Tailored double-stitched raglan shoulder & side-panel seams
+  ctx.strokeStyle = rgbaStr(primaryDarkRgb, 0.55);
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(83, 0);
+  ctx.lineTo(75, H);
+  ctx.moveTo(173, 0);
+  ctx.lineTo(181, H);
+  // Curved shoulder yoke seams
+  ctx.moveTo(76, 16);
+  ctx.quadraticCurveTo(100, 26, 106, 2);
+  ctx.moveTo(180, 16);
+  ctx.quadraticCurveTo(156, 26, 150, 2);
+  ctx.stroke();
+
   // Diagonal chest speed chevron
   ctx.fillStyle = rgbaStr(accentRgb, 0.24);
   ctx.beginPath();
@@ -944,12 +1172,12 @@ export function createCricketerJerseyTexture({
   ctx.closePath();
   ctx.fill();
 
-  // 3. Front V-neck collar & buttoned placket at u = 0.5 (x = 128)
+  // 3. Stitched Front V-neck collar ribbing & buttoned placket at u = 0.5 (x = 128)
   ctx.fillStyle = rgbaStr(accentRgb, 1);
   ctx.beginPath();
-  ctx.moveTo(100, 0);
-  ctx.lineTo(156, 0);
-  ctx.lineTo(128, 48);
+  ctx.moveTo(99, 0);
+  ctx.lineTo(157, 0);
+  ctx.lineTo(128, 49);
   ctx.closePath();
   ctx.fill();
 
@@ -961,17 +1189,33 @@ export function createCricketerJerseyTexture({
   ctx.closePath();
   ctx.fill();
 
-  // Placket strip & buttons
-  ctx.fillStyle = rgbaStr(accentDarkRgb, 0.95);
+  // Fine collar rib top-stitch line
+  ctx.strokeStyle = rgbaStr(accentLightRgb, 0.72);
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(102, 1);
+  ctx.lineTo(128, 45);
+  ctx.lineTo(154, 1);
+  ctx.stroke();
+
+  // Placket strip, stitched border & 3 crisp buttons
+  ctx.fillStyle = rgbaStr(accentDarkRgb, 0.96);
   ctx.fillRect(123, 38, 10, 42);
+  ctx.strokeStyle = rgbaStr(primaryDarkRgb, 0.65);
+  ctx.lineWidth = 0.8;
+  ctx.strokeRect(123, 38, 10, 42);
   [48, 60, 72].forEach((by) => {
     ctx.fillStyle = '#F8FAFC';
     ctx.beginPath();
     ctx.arc(128, by, 2.2, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.45)';
+    ctx.beginPath();
+    ctx.arc(128, by, 0.7, 0, Math.PI * 2);
+    ctx.fill();
   });
 
-  // 4. Crisp left-chest team crest shield (u ≈ 0.58)
+  // 4. Crisp embroidered left-chest team crest shield (u ≈ 0.58)
   ctx.fillStyle = '#FFFFFF';
   ctx.beginPath();
   ctx.moveTo(145, 62);
@@ -980,9 +1224,12 @@ export function createCricketerJerseyTexture({
   ctx.quadraticCurveTo(153, 83, 145, 74);
   ctx.closePath();
   ctx.fill();
+  ctx.strokeStyle = '#EAB308';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
   ctx.fillStyle = rgbaStr(accentRgb, 1);
   ctx.beginPath();
-  ctx.arc(153, 70, 4.2, 0, Math.PI * 2);
+  ctx.arc(153, 70, 4.0, 0, Math.PI * 2);
   ctx.fill();
 
   // 5. Front chest bold team code banner (u = 0.5, x = 128)
@@ -990,8 +1237,8 @@ export function createCricketerJerseyTexture({
   ctx.font = 'bold 26px "Arial Black", Impact, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = rgbaStr(primaryDarkRgb, 0.92);
+  ctx.lineWidth = 3.2;
+  ctx.strokeStyle = rgbaStr(primaryDarkRgb, 0.94);
   ctx.strokeText(safeCode, 128, 114);
   ctx.fillStyle = '#FFFFFF';
   ctx.fillText(safeCode, 128, 114);
@@ -1001,14 +1248,14 @@ export function createCricketerJerseyTexture({
   ctx.fillStyle = rgbaStr(accentRgb, 1);
   ctx.fillRect(96, 130, 64, 4);
 
-  // 6. Back squad number centered cleanly on the u = 0.0 / 1.0 wrap seam
+  // 6. Crisp back squad number centered cleanly on the u = 0.0 / 1.0 wrap seam
   const numText = String(safeNum);
   ctx.save();
-  ctx.font = 'bold 72px "Arial Black", Impact, sans-serif';
+  ctx.font = 'bold 74px "Arial Black", Impact, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.lineWidth = 5;
-  ctx.strokeStyle = rgbaStr(primaryDarkRgb, 0.95);
+  ctx.lineWidth = 5.5;
+  ctx.strokeStyle = rgbaStr(primaryDarkRgb, 0.96);
 
   // Draw at both x = 0 and x = W so RepeatWrapping forms one seamless centered back number
   ctx.strokeText(numText, 0, 128);
@@ -1019,15 +1266,24 @@ export function createCricketerJerseyTexture({
   ctx.fillStyle = '#FFFFFF';
   ctx.fillText(numText, W, 128);
 
-  // Upper back collar accent bar & small team code on seam
+  // Upper back collar accent bar & stitched yoke stripe on seam
   ctx.fillStyle = rgbaStr(accentRgb, 1);
-  ctx.fillRect(0, 0, 26, 14);
-  ctx.fillRect(W - 26, 0, 26, 14);
+  ctx.fillRect(0, 0, 28, 14);
+  ctx.fillRect(W - 28, 0, 28, 14);
+  ctx.fillStyle = rgbaStr(accentLightRgb, 0.65);
+  ctx.fillRect(0, 14, 28, 2);
+  ctx.fillRect(W - 28, 14, 28, 2);
   ctx.restore();
 
-  // Waist hem accent stripe
-  ctx.fillStyle = rgbaStr(accentRgb, 0.9);
+  // Double-stitched waist hem accent stripe
+  ctx.fillStyle = rgbaStr(accentRgb, 0.92);
   ctx.fillRect(0, H - 8, W, 8);
+  ctx.strokeStyle = rgbaStr(primaryDarkRgb, 0.5);
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(0, H - 9.5);
+  ctx.lineTo(W, H - 9.5);
+  ctx.stroke();
 
   const texture = finalizeCanvasTexture(canvas);
   jerseyTextureCache.set(key, texture);

@@ -1348,4 +1348,65 @@ describe('worldCricketBroadcast — Shareable Match Challenge Link Codec', () =>
       highlightsCount: 0,
     });
   });
+
+  it('rotates vivid broadcast variants without repetition and weaves tactical setup, field placement, and bowler celebrations with zero exclamation marks', () => {
+    const sixLines = [1, 2, 3].map((ballNumber) => generateCricketCommentary({
+      type: 'shot',
+      runs: 6,
+      isSix: true,
+      shotName: 'Lofted Drive',
+      strikerName: 'Virat Kohli',
+      bowlerName: 'Pat Cummins',
+      distanceM: 102,
+      exitSpeedKmh: 148,
+      ballNumber,
+    }));
+    expect(new Set(sixLines).size).toBe(3);
+    for (const line of sixLines) {
+      expect(line).toContain('102m');
+      expect(line).toContain('148 km/h');
+      expect(line).toContain('six');
+      expect(line).not.toContain('!');
+    }
+
+    const tacticDot = generateCricketCommentary({
+      type: 'shot',
+      runs: 0,
+      shotName: 'Forward Defense',
+      strikerName: 'Joe Root',
+      bowlerName: 'Jasprit Bumrah',
+      tacticReason: 'death_lockdown',
+    });
+    expect(tacticDot).toContain('death-overs squeeze');
+    expect(tacticDot).not.toContain('!');
+
+    const fieldPresetWicket = generateCricketCommentary({
+      type: 'wicket',
+      dismissalType: 'caught',
+      batterName: 'David Warner',
+      bowlerName: 'Mitchell Starc',
+      fielderName: 'Cover',
+      fieldPreset: 'off_side_pack',
+      bowlerCelebration: 'roar',
+      runsNeeded: 8,
+      ballsRemaining: 4,
+    });
+    expect(fieldPresetWicket).toContain('off-side ring packed tight');
+    expect(fieldPresetWicket).toContain('thunderous roar');
+    expect(fieldPresetWicket).toContain('8 off 4 balls');
+    expect(fieldPresetWicket).not.toContain('!');
+
+    const variationBeaten = generateCricketCommentary({
+      type: 'shot',
+      runs: 0,
+      timingGrade: 'miss',
+      strikerName: 'Ben Stokes',
+      bowlerName: 'Rashid Khan',
+      variation: 'googly',
+      pitchLabel: 'Dusty Turner',
+    });
+    expect(variationBeaten).toContain('wrong-un');
+    expect(variationBeaten).toContain('Dusty Turner');
+    expect(variationBeaten).not.toContain('!');
+  });
 });

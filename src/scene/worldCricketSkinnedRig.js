@@ -218,7 +218,7 @@ export function createSeamlessSkinnedLimbGeometry({
     return THREE.MathUtils.lerp(lowerRadiusMid, lowerRadiusEnd, smoothstep(0.35, 1.0, u));
   };
 
-  // Build exact row t-stops; if sleeveSplitFrac > 0, snap nearest interior ring to split fraction
+  // Build exact row t-stops; if sleeveSplitFrac > 0, insert a crisp physical sleeve cuff hem + inward tuck ring
   const rowTs = [];
   for (let r = 0; r <= vSegs; r += 1) {
     rowTs.push(r / vSegs);
@@ -236,11 +236,18 @@ export function createSeamlessSkinnedLimbGeometry({
     }
     if (splitRow > 0) {
       rowTs[splitRow] = sleeveSplitFrac;
+      // Insert an immediate skin-emergence tuck ring right beneath the sleeve cuff lip
+      const nextT = rowTs[splitRow + 1];
+      const cuffTuckT = Math.min(nextT - 1e-4, sleeveSplitFrac + 0.008);
+      if (cuffTuckT > sleeveSplitFrac + 1e-4) {
+        rowTs.splice(splitRow + 1, 0, cuffTuckT);
+      }
     }
   }
 
   const cols = rSegs + 1;
   const rows = rowTs.length;
+  const effectiveVSegs = rows - 1;
   const vertCount = cols * rows;
   const positions = new Float32Array(vertCount * 3);
   const normals = new Float32Array(vertCount * 3);
@@ -251,7 +258,17 @@ export function createSeamlessSkinnedLimbGeometry({
   for (let r = 0; r < rows; r += 1) {
     const t = rowTs[r];
     const y = -t * totalLen;
-    const rad = sampleRadius(t);
+    let rad = sampleRadius(t);
+    if (splitRow > 0) {
+      if (r <= splitRow) {
+        // Subtle outward tailored sleeve fabric drape thickening right into the cuff hem
+        const cuffFlare = smoothstep(Math.max(0, sleeveSplitFrac - 0.11), sleeveSplitFrac, t);
+        rad += 0.0048 * cuffFlare;
+      } else if (r === splitRow + 1) {
+        // Bare bicep emerges snugly from underneath the sleeve cuff opening
+        rad = Math.max(0.012, rad - 0.0018);
+      }
+    }
     // Smooth joint blend across ±16% around jointT
     const wLower = smoothstep(Math.max(0, jointT - 0.16), Math.min(1, jointT + 0.16), t);
     const wUpper = 1 - wLower;
@@ -287,13 +304,13 @@ export function createSeamlessSkinnedLimbGeometry({
   }
 
   const indices = [];
-  for (let r = 0; r < vSegs; r += 1) {
+  for (let r = 0; r < effectiveVSegs; r += 1) {
     for (let c = 0; c < rSegs; c += 1) {
       const a = r * cols + c;
       const b = r * cols + c + 1;
       const d = (r + 1) * cols + c;
       const e = (r + 1) * cols + c + 1;
-      // Reverse tri winding because row 0 (top) goes down to row vSegs (bottom):
+      // Reverse tri winding because row 0 (top) goes down to row effectiveVSegs (bottom):
       // (P_b - P_a) x (P_d - P_a) = (+dphi) x (-dy) = inward, so wind (a, d, b) & (b, d, e) -> outward!
       indices.push(a, d, b, b, d, e);
     }
@@ -309,7 +326,9 @@ export function createSeamlessSkinnedLimbGeometry({
 
   if (splitRow > 0) {
     const indicesPerRow = rSegs * 6;
-    const splitIndexOffset = splitRow * indicesPerRow;
+    // Include the cuff-hem underside step ring inside Group 0 (jersey cuff) so the hem lip shows fabric thickness
+    const sleeveEndRow = Math.min(effectiveVSegs - 1, splitRow + 1);
+    const splitIndexOffset = sleeveEndRow * indicesPerRow;
     geo.clearGroups();
     geo.addGroup(0, splitIndexOffset, 0);
     geo.addGroup(splitIndexOffset, indices.length - splitIndexOffset, 1);
@@ -432,41 +451,43 @@ export function createSculptedBattingPadGeometry({
     const tv = r / vSegs;
     const baseY = THREE.MathUtils.lerp(yMin, yMax, tv);
 
-    // Shin taper at ankle -> sculpted knee bolster -> raised top-hat thigh wing
+    // Tightly contoured shin -> sculpted knee bolster -> raised top-hat thigh wing
+    // Calibrated flush to r = 0.084 calf straps so straps hug with zero floating gaps or clipping
     const frontR = tv < 0.2
-      ? THREE.MathUtils.lerp(0.072, 0.082, tv / 0.2)
+      ? THREE.MathUtils.lerp(0.072, 0.080, tv / 0.2)
       : tv < 0.72
-        ? THREE.MathUtils.lerp(0.082, 0.094, (tv - 0.2) / 0.52)
-        : THREE.MathUtils.lerp(0.094, 0.074, smoothstep(0.72, 1.0, tv));
+        ? THREE.MathUtils.lerp(0.080, 0.083, (tv - 0.2) / 0.52)
+        : THREE.MathUtils.lerp(0.083, 0.068, smoothstep(0.72, 1.0, tv));
     const widthR = tv < 0.22
-      ? THREE.MathUtils.lerp(0.070, 0.080, tv / 0.22)
+      ? THREE.MathUtils.lerp(0.073, 0.081, tv / 0.22)
       : tv < 0.76
-        ? THREE.MathUtils.lerp(0.080, 0.092, (tv - 0.22) / 0.54)
-        : THREE.MathUtils.lerp(0.092, 0.068, smoothstep(0.76, 1.0, tv));
+        ? THREE.MathUtils.lerp(0.081, 0.0835, (tv - 0.22) / 0.54)
+        : THREE.MathUtils.lerp(0.0835, 0.066, smoothstep(0.76, 1.0, tv));
 
     for (let c = 0; c < cols; c += 1) {
       const tu = c / rSegs;
       const idx = r * cols + c;
-      // Closed cross-section ring: front 0..0.62 sweeps -82 deg .. +82 deg on +X exterior;
-      // rear 0.62..1.0 wraps cleanly inward behind calf edge for a solid closed pad shell
+      // Closed cross-section ring: front 0..0.62 sweeps -96 deg .. +96 deg wrapping snugly past calf sides
+      // so rear calf straps sit flush; rear 0.62..1.0 closes cleanly along the calf contour
       let x;
       let z;
       let nx;
       let nz;
       if (tu <= 0.62) {
         const s = tu / 0.62;
-        const theta = THREE.MathUtils.lerp(-Math.PI * 0.46, Math.PI * 0.46, s);
-        const caneFlute = 0.0055 * Math.cos(s * Math.PI * 3 * 2) * (1 - Math.abs(s - 0.5) * 0.65);
+        const theta = THREE.MathUtils.lerp(-Math.PI * 0.54, Math.PI * 0.54, s);
+        const caneFlute = 0.0045 * Math.cos(s * Math.PI * 3 * 2) * (1 - Math.abs(s - 0.5) * 0.72);
         const radBoost = Math.max(0, caneFlute);
-        x = (frontR + radBoost) * Math.cos(theta) + 0.006;
+        x = (frontR + radBoost) * Math.cos(theta) + 0.002;
         z = widthR * Math.sin(theta);
         nx = Math.cos(theta);
         nz = Math.sin(theta);
       } else {
         const s = (tu - 0.62) / 0.38;
-        const theta = THREE.MathUtils.lerp(Math.PI * 0.46, -Math.PI * 0.46, s);
-        x = frontR * 0.48 * Math.cos(theta) + 0.002;
-        z = widthR * 0.88 * Math.sin(theta);
+        const theta = THREE.MathUtils.lerp(Math.PI * 0.54, -Math.PI * 0.54, s);
+        const backWrap = Math.cos(s * Math.PI - Math.PI * 0.5);
+        x = frontR * 0.26 * Math.cos(theta) - 0.016 * backWrap;
+        z = widthR * 0.94 * Math.sin(theta);
         nx = -Math.cos(theta);
         nz = -Math.sin(theta);
       }
@@ -542,6 +563,388 @@ export function createProCricketShoeGeometry() {
   pos.needsUpdate = true;
   geo.computeVertexNormals();
   return geo;
+}
+
+/**
+ * Internal helper: merges an array of BufferGeometries (position, normal, uv, index)
+ * into one single indexed BufferGeometry and disposes the temporary parts.
+ */
+function mergeSimpleGeometries(parts) {
+  let totalVerts = 0;
+  let totalIndices = 0;
+  const normalized = parts.map((raw) => {
+    const g = raw.index ? raw : raw.clone();
+    if (!g.getAttribute('normal')) g.computeVertexNormals();
+    const pos = g.getAttribute('position');
+    const count = pos ? pos.count : 0;
+    const idxAttr = g.getIndex();
+    const idxCount = idxAttr ? idxAttr.count : count;
+    totalVerts += count;
+    totalIndices += idxCount;
+    return { g, count, idxAttr, idxCount };
+  });
+
+  const positions = new Float32Array(totalVerts * 3);
+  const normals = new Float32Array(totalVerts * 3);
+  const uvs = new Float32Array(totalVerts * 2);
+  const indices = new Uint32Array(totalIndices);
+
+  let vOffset = 0;
+  let iOffset = 0;
+  for (const item of normalized) {
+    const { g, count, idxAttr } = item;
+    const pos = g.getAttribute('position');
+    const norm = g.getAttribute('normal');
+    const uv = g.getAttribute('uv');
+    for (let i = 0; i < count; i += 1) {
+      const dst3 = (vOffset + i) * 3;
+      const dst2 = (vOffset + i) * 2;
+      positions[dst3] = pos.getX(i);
+      positions[dst3 + 1] = pos.getY(i);
+      positions[dst3 + 2] = pos.getZ(i);
+      normals[dst3] = norm ? norm.getX(i) : 0;
+      normals[dst3 + 1] = norm ? norm.getY(i) : 1;
+      normals[dst3 + 2] = norm ? norm.getZ(i) : 0;
+      uvs[dst2] = uv ? uv.getX(i) : 0;
+      uvs[dst2 + 1] = uv ? uv.getY(i) : 0;
+    }
+    if (idxAttr) {
+      for (let i = 0; i < idxAttr.count; i += 1) {
+        indices[iOffset + i] = idxAttr.getX(i) + vOffset;
+      }
+      iOffset += idxAttr.count;
+    } else {
+      for (let i = 0; i < count; i += 1) {
+        indices[iOffset + i] = vOffset + i;
+      }
+      iOffset += count;
+    }
+    vOffset += count;
+    g.dispose();
+  }
+
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  merged.setIndex(new THREE.BufferAttribute(indices, 1));
+  merged.computeVertexNormals();
+  return merged;
+}
+
+/**
+ * Generates a curved, cupped leather wicketkeeping gauntlet with flared wrist cuff,
+ * contoured finger bolsters, opposable thumb, and recessed catching webbing
+ * (replaces flat box paddles). Local origin is at the wrist; palm faces +Z, fingers extend -Y.
+ */
+export function createSculptedKeeperGauntletGeometry({ isLeft = false } = {}) {
+  const thumbSign = isLeft ? -1 : 1;
+  const parts = [];
+
+  // 1. Curved cupped palm + finger shell (concave catching pocket on +Z, ribbed backhand on -Z)
+  const palmGeo = new THREE.SphereGeometry(0.068, 16, 12);
+  palmGeo.scale(0.92, 1.24, 0.48);
+  const pPos = palmGeo.attributes.position;
+  for (let i = 0; i < pPos.count; i += 1) {
+    let x = pPos.getX(i);
+    let y = pPos.getY(i);
+    let z = pPos.getZ(i);
+    const yn = THREE.MathUtils.clamp((y + 0.084) / 0.168, 0, 1); // 0 = fingertip, 1 = wrist
+    const xn = THREE.MathUtils.clamp(x / 0.062, -1, 1);
+    // Widen across the knuckles/catching pocket and curve fingertips forward (+Z) into a natural cup
+    const widthCurve = 0.84 + 0.24 * Math.sin(yn * Math.PI);
+    x *= widthCurve;
+    const cupCurl = (1 - yn) * (1 - yn) * 0.028 + (xn * xn) * 0.014;
+    if (z > 0) {
+      // Concave inner palm pocket
+      z = z * 0.72 + cupCurl - (1 - xn * xn) * Math.sin(yn * Math.PI) * 0.012;
+    } else {
+      // Sculpted padded backhand with subtle 4-finger leather flutes
+      const fingerRib = 0.004 * Math.cos(xn * Math.PI * 3.5) * (1 - yn * 0.55);
+      z = z + cupCurl * 0.82 - Math.max(0, fingerRib);
+    }
+    pPos.setXYZ(i, x, y - 0.056, z + 0.016);
+  }
+  pPos.needsUpdate = true;
+  palmGeo.computeVertexNormals();
+  parts.push(palmGeo);
+
+  // 2. Flared protective leather wrist gauntlet cuff
+  const cuffGeo = new THREE.CylinderGeometry(0.056, 0.048, 0.095, 14, 4);
+  cuffGeo.scale(1.04, 1.0, 0.84);
+  cuffGeo.translate(0, 0.044, 0.004);
+  parts.push(cuffGeo);
+
+  // 3. Curved opposable padded thumb bolster
+  const thumbGeo = new THREE.CapsuleGeometry(0.021, 0.062, 5, 10);
+  thumbGeo.rotateZ(thumbSign * 0.42);
+  thumbGeo.rotateX(0.32);
+  thumbGeo.translate(thumbSign * 0.064, -0.044, 0.032);
+  parts.push(thumbGeo);
+
+  // 4. Recessed curved leather catching webbing connecting thumb to index finger edge
+  const webGeo = new THREE.PlaneGeometry(0.046, 0.068, 4, 4);
+  const wPos = webGeo.attributes.position;
+  for (let i = 0; i < wPos.count; i += 1) {
+    const wx = wPos.getX(i);
+    const wy = wPos.getY(i);
+    const bowl = -0.010 * (1 - (wx / 0.024) * (wx / 0.024)) * (1 - (wy / 0.035) * (wy / 0.035));
+    wPos.setZ(i, bowl);
+  }
+  wPos.needsUpdate = true;
+  webGeo.rotateY(thumbSign * -0.35);
+  webGeo.translate(thumbSign * 0.046, -0.048, 0.028);
+  // Duplicate back face of webbing so it is solid from both front and behind
+  const webBack = webGeo.clone();
+  const wbIdx = webBack.getIndex();
+  for (let i = 0; i < wbIdx.count; i += 3) {
+    const b = wbIdx.getX(i + 1);
+    const c = wbIdx.getX(i + 2);
+    wbIdx.setX(i + 1, c);
+    wbIdx.setX(i + 2, b);
+  }
+  webBack.translate(0, 0, -0.004);
+  parts.push(webGeo, webBack);
+
+  return mergeSimpleGeometries(parts);
+}
+
+/**
+ * Generates a tailored lower umpire coat skirt geometry covering hips & upper thighs
+ * (`y = +0.035` waist overlap down to `y = -0.32` mid-thigh hem) with a natural flare
+ * and subtle front center walking vent. Aligns with `createSeamlessSkinnedTorsoGeometry` UVs.
+ */
+export function createUmpireCoatSkirtGeometry({
+  radialSegments = 20,
+  verticalSegments = 8,
+} = {}) {
+  const rSegs = Math.max(10, Math.floor(radialSegments));
+  const vSegs = Math.max(4, Math.floor(verticalSegments));
+  const yTop = 0.035;
+  const yBottom = -0.32;
+  const cols = rSegs + 1;
+  const rows = vSegs + 1;
+  const vertCount = cols * rows;
+  const positions = new Float32Array(vertCount * 3);
+  const normals = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
+
+  for (let r = 0; r < rows; r += 1) {
+    const tv = r / vSegs; // 0 = bottom hem, 1 = waist overlap
+    const y = THREE.MathUtils.lerp(yBottom, yTop, tv);
+    const flare = 1 - smoothstep(0.0, 1.0, tv);
+    const rx = THREE.MathUtils.lerp(0.194, 0.232, flare);
+    const rz = THREE.MathUtils.lerp(0.150, 0.184, flare);
+
+    for (let c = 0; c < cols; c += 1) {
+      const u = c / rSegs;
+      const phi = Math.PI + u * Math.PI * 2; // u = 0.5 -> +Z front
+      const sinP = Math.sin(phi);
+      const cosP = Math.cos(phi);
+      const idx = r * cols + c;
+
+      // Subtle tailored front center vent lift & drape pleat near +Z (cosP > 0.85)
+      const frontProximity = Math.max(0, (cosP - 0.82) / 0.18);
+      const ventLift = frontProximity * (1 - tv) * 0.022;
+      const drapeWave = 0.004 * Math.cos(phi * 4) * flare;
+
+      positions[idx * 3] = (rx + drapeWave) * sinP;
+      positions[idx * 3 + 1] = y + ventLift;
+      positions[idx * 3 + 2] = (rz + drapeWave) * cosP;
+
+      normals[idx * 3] = sinP;
+      normals[idx * 3 + 1] = 0.08;
+      normals[idx * 3 + 2] = cosP;
+
+      uvs[idx * 2] = u;
+      uvs[idx * 2 + 1] = tv;
+    }
+  }
+
+  const indices = [];
+  for (let r = 0; r < vSegs; r += 1) {
+    for (let c = 0; c < rSegs; c += 1) {
+      const a = r * cols + c;
+      const b = r * cols + c + 1;
+      const d = (r + 1) * cols + c;
+      const e = (r + 1) * cols + c + 1;
+      indices.push(a, b, d, b, e, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Generates a single merged low-poly seated human spectator silhouette (seated thighs/lap,
+ * broad-shouldered torso, sculpted head, and distinct left/right arms — either cheering
+ * overhead or resting/clapping forward) so instanced stadium crowds read as real humans,
+ * never bowling pins. Anchored at y = 0 (seat base), facing +Z.
+ */
+export function createSeatedFanGeometry({ cheering = false } = {}) {
+  const parts = [];
+
+  // 1. Seated hips & forward-extending lap/thighs (12 tris)
+  const lapGeo = new THREE.BoxGeometry(0.32, 0.14, 0.24, 1, 1, 1);
+  lapGeo.translate(0, 0.09, 0.08);
+  parts.push(lapGeo);
+
+  // 2. Broad-shouldered human torso (tapered waist -> wide chest, open-ended 6-seg = 12 tris)
+  const torsoGeo = new THREE.CylinderGeometry(0.19, 0.135, 0.42, 6, 1, true);
+  torsoGeo.scale(1.06, 1.0, 0.58);
+  torsoGeo.translate(0, 0.36, 0.0);
+  parts.push(torsoGeo);
+
+  // Broad shoulder cap silhouette (12 tris)
+  const shoulderGeo = new THREE.BoxGeometry(0.39, 0.11, 0.14, 1, 1, 1);
+  shoulderGeo.translate(0, 0.54, 0.0);
+  parts.push(shoulderGeo);
+
+  // 3. Low-poly sculpted human head (6x4 sphere = 36 tris)
+  const headGeo = new THREE.SphereGeometry(0.096, 6, 4);
+  headGeo.scale(0.92, 1.08, 0.96);
+  headGeo.translate(0, 0.72, 0.01);
+  parts.push(headGeo);
+
+  // 4. Distinct left & right arms (4x12 = 48 tris; raised cheering V-arms vs active clapping/resting arms)
+  for (const side of [-1, 1]) {
+    if (cheering) {
+      const upperArm = new THREE.BoxGeometry(0.078, 0.22, 0.078, 1, 1, 1);
+      upperArm.rotateZ(side * -0.52);
+      upperArm.rotateX(-0.22);
+      upperArm.translate(side * 0.25, 0.64, 0.04);
+      parts.push(upperArm);
+
+      const forearm = new THREE.BoxGeometry(0.066, 0.21, 0.066, 1, 1, 1);
+      forearm.rotateZ(side * -0.26);
+      forearm.rotateX(-0.18);
+      forearm.translate(side * 0.32, 0.84, 0.09);
+      parts.push(forearm);
+    } else {
+      const upperArm = new THREE.BoxGeometry(0.078, 0.21, 0.078, 1, 1, 1);
+      upperArm.rotateZ(side * 0.18);
+      upperArm.rotateX(-0.26);
+      upperArm.translate(side * 0.22, 0.43, 0.03);
+      parts.push(upperArm);
+
+      const forearm = new THREE.BoxGeometry(0.066, 0.19, 0.066, 1, 1, 1);
+      forearm.rotateX(1.18);
+      forearm.rotateZ(side * -0.35);
+      forearm.translate(side * 0.17, 0.30, 0.15);
+      parts.push(forearm);
+    }
+  }
+
+  return mergeSimpleGeometries(parts);
+}
+
+/**
+ * Generates a single merged stadium flagpole + brass finial orb + curved, wind-rippled
+ * double-sided pennant cloth geometry (replaces flat floating rectangles).
+ * Anchored cleanly at y = 0 (pole base); pennant flies along +X with S-wave Z ripple.
+ */
+export function createWavingFlagGeometry({
+  poleHeight = 2.6,
+  flagWidth = 1.15,
+  flagHeight = 0.68,
+  rippleAmp = 0.085,
+  swallowtail = false,
+} = {}) {
+  const hPole = Math.max(0.6, Number(poleHeight) || 2.6);
+  const fW = Math.max(0.25, Number(flagWidth) || 1.15);
+  const fH = Math.max(0.18, Number(flagHeight) || 0.68);
+  const amp = Number.isFinite(Number(rippleAmp)) ? Number(rippleAmp) : 0.085;
+  const parts = [];
+
+  // 1. Tapered flagpole mast
+  const poleGeo = new THREE.CylinderGeometry(0.013, 0.025, hPole, 8, 1);
+  poleGeo.translate(0, hPole * 0.5, 0);
+  parts.push(poleGeo);
+
+  // 2. Decorative finial orb atop pole
+  const finialGeo = new THREE.SphereGeometry(0.034, 8, 6);
+  finialGeo.translate(0, hPole + 0.026, 0);
+  parts.push(finialGeo);
+
+  // 3. Curved, wind-rippled double-sided pennant cloth
+  const segX = 10;
+  const segY = 4;
+  const cols = segX + 1;
+  const rows = segY + 1;
+  const flagTopY = hPole - 0.06;
+
+  const buildClothFace = (zOffset, flipWinding) => {
+    const vertCount = cols * rows;
+    const positions = new Float32Array(vertCount * 3);
+    const normals = new Float32Array(vertCount * 3);
+    const uvs = new Float32Array(vertCount * 2);
+
+    for (let r = 0; r < rows; r += 1) {
+      const v = r / segY; // 0 = bottom edge, 1 = top edge
+      for (let c = 0; c < cols; c += 1) {
+        const u = c / segX; // 0 = mast hoist, 1 = flying tip
+        const idx = r * cols + c;
+
+        // Taper pennant height toward the fly end + optional swallowtail V-notch
+        const taper = 1 - u * 0.28;
+        const notchShift = swallowtail && u > 0.72
+          ? (1 - Math.abs(v - 0.5) * 2) * ((u - 0.72) / 0.28) * fW * 0.22
+          : 0;
+        const x = 0.016 + u * fW - notchShift;
+        const droop = 0.09 * u * u * fH;
+        const centerY = flagTopY - fH * 0.5 - droop;
+        const y = centerY + (v - 0.5) * fH * taper;
+        // Organic S-wave wind billow anchored at u = 0
+        const wave = Math.sin(u * Math.PI * 2.15 + v * 0.45) * amp * Math.pow(u, 1.15);
+        const z = wave + zOffset;
+
+        positions[idx * 3] = x;
+        positions[idx * 3 + 1] = y;
+        positions[idx * 3 + 2] = z;
+
+        normals[idx * 3] = 0;
+        normals[idx * 3 + 1] = 0;
+        normals[idx * 3 + 2] = flipWinding ? -1 : 1;
+
+        uvs[idx * 2] = u;
+        uvs[idx * 2 + 1] = v;
+      }
+    }
+
+    const indices = [];
+    for (let r = 0; r < segY; r += 1) {
+      for (let c = 0; c < segX; c += 1) {
+        const a = r * cols + c;
+        const b = r * cols + c + 1;
+        const d = (r + 1) * cols + c;
+        const e = (r + 1) * cols + c + 1;
+        if (flipWinding) {
+          indices.push(a, d, b, b, d, e);
+        } else {
+          indices.push(a, b, d, b, e, d);
+        }
+      }
+    }
+
+    const clothGeo = new THREE.BufferGeometry();
+    clothGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    clothGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    clothGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    clothGeo.setIndex(indices);
+    clothGeo.computeVertexNormals();
+    return clothGeo;
+  };
+
+  parts.push(buildClothFace(0.002, false));
+  parts.push(buildClothFace(-0.002, true));
+
+  return mergeSimpleGeometries(parts);
 }
 
 /**

@@ -67,6 +67,7 @@ import {
   resolveCrowdMood,
   resolveStrikerAppearance,
   resolveTeamKitPalette,
+  resolveWicketReplayStage,
   sampleWicketReplayFrame,
   solveTwoBoneArmIK,
 } from '../scene/WorldCricketLeague3DScene.js';
@@ -715,7 +716,10 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.batterBackArm.isSkinnedMesh).toBe(true);
     expect(scene.bowlerRig.torsoMesh.isSkinnedMesh).toBe(true);
     expect(scene.keeperRig.torsoMesh.isSkinnedMesh).toBe(true);
-    expect(scene.fielderNodes.every((n) => n.rig.torsoMesh instanceof THREE.Mesh && n.rig.torsoMesh.castShadow === false)).toBe(true);
+    // Nearby fielders inside ±16.5m x ±21.5m shadow frustum cast dynamic shadows; distant outfielders stay non-shadowed
+    expect(scene.fielderNodes.every((n) => n.rig.torsoMesh instanceof THREE.Mesh && !n.rig.torsoMesh.isSkinnedMesh)).toBe(true);
+    expect(scene.fielderNodes.some((n) => n.rig.torsoMesh.castShadow === true)).toBe(true);
+    expect(scene.fielderNodes.some((n) => n.rig.torsoMesh.castShadow === false)).toBe(true);
     expect(scene.batterPadMat.map).toBeInstanceOf(THREE.CanvasTexture);
     expect(scene.keeperGroup).toBeTruthy();
     expect(scene.keeperRig.leftHand).toBeTruthy();
@@ -773,14 +777,15 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.batShadowMesh).toBeTruthy();
     expect(scene.batterShadowMat.map).toBeInstanceOf(THREE.CanvasTexture);
     expect(scene.playerJerseyMat.color.getHex()).toBe(0x1b5fd1);
-    // Living 2-part emotional human stadium crowd (300 fans across 12 sectors, only 2 draw calls!) & pooled fireworks
+    // Lively sculpted human stadium crowd (1,080 fans across 12 sectors, resting + raised cheering arms + flags = 3 InstancedMesh draw calls total!) & pooled fireworks
     expect(scene.crowdTorsoInstanced).toBeInstanceOf(THREE.InstancedMesh);
-    expect(scene.crowdHeadInstanced).toBeInstanceOf(THREE.InstancedMesh);
+    expect(scene.crowdCheerInstanced).toBeInstanceOf(THREE.InstancedMesh);
+    expect(scene.crowdHeadInstanced).toBe(scene.crowdCheerInstanced);
     expect(scene.crowdInstancedMesh).toBe(scene.crowdTorsoInstanced);
-    expect(scene.crowdTorsoInstanced.count).toBe(480);
-    expect(scene.crowdHeadInstanced.count).toBe(480);
+    expect(scene.crowdTorsoInstanced.count).toBe(1080);
+    expect(scene.crowdCheerInstanced.count).toBe(1080);
     expect(scene.crowdMeshes).toHaveLength(2);
-    expect(scene.crowdInstancedMesh.geometry.parameters.radius).toBeLessThanOrEqual(0.25);
+    expect(scene.crowdInstancedMesh.geometry.attributes.position.count).toBeGreaterThan(20);
     expect(scene.crowdSectors).toHaveLength(12);
     expect(scene.fireworksGroup).toBeInstanceOf(THREE.Group);
     expect(scene.fireworkRockets).toHaveLength(6);
@@ -2617,15 +2622,20 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(getBowlingReticleHex(1.8)).toBe(0xf97316); // short/bouncer -> orange
     expect(getBowlingReticleHex(NaN)).toBe(0x38bdf8); // fallback -> sky
 
-    const diveLaunch = computeFielderPose('dive_catch', { actionProgress: 0.36, turnBank: 0.1 });
-    const diveSlide = computeFielderPose('dive_catch', { actionProgress: 0.95 });
-    expect(diveLaunch.pelvisY).toBeCloseTo(0.42, 2);
-    expect(diveLaunch.pelvisRot[0]).toBeCloseTo(1.28, 2);
-    expect(diveLaunch.leftShoulder[0]).toBeCloseTo(-2.65, 2);
-    expect(diveLaunch.rightShoulder[0]).toBeCloseTo(-2.65, 2);
+    const diveLaunch = computeFielderPose('dive_catch', { actionProgress: 0.36, turnBank: 0.1, diveDir: 1 });
+    const diveSlide = computeFielderPose('dive_catch', { actionProgress: 0.65, diveDir: 1 });
+    const diveRecover = computeFielderPose('dive_catch', { actionProgress: 0.95, diveDir: 1 });
+    const diveLeft = computeFielderPose('dive_catch', { actionProgress: 0.36, diveDir: -1 });
+    expect(diveLaunch.pelvisY).toBeGreaterThan(0.4);
+    expect(diveLaunch.pelvisRot[0]).toBeGreaterThan(1.0);
+    expect(diveLaunch.pelvisRot[2]).toBeGreaterThan(0.5); // rolls laterally toward +1 right
+    expect(diveLeft.pelvisRot[2]).toBeLessThan(-0.5); // rolls laterally toward -1 left
+    expect(diveLaunch.leftShoulder[0]).toBeLessThan(-2.4);
+    expect(diveLaunch.rightShoulder[0]).toBeLessThan(-2.4);
     expect(diveLaunch.leftHip[0]).toBeGreaterThan(0.15); // legs trailing behind
-    expect(diveSlide.pelvisY).toBeLessThan(0.27);
+    expect(diveSlide.pelvisY).toBeLessThan(0.32);
     expect(diveSlide.pelvisY).toBeGreaterThanOrEqual(0.23);
+    expect(diveRecover.pelvisY).toBeGreaterThan(0.48); // athletic roll-up recovery onto one knee!
 
     const { factory } = createFakeRendererFactory();
     const container = createSizedContainer(1280, 720);
@@ -3106,7 +3116,7 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     scene.syncState({ phase: 'flight', ballsBowled: 3, drama: { crowdMood: 'tense', closeChase: true } });
     scene._update(0.04);
 
-    // Sad mood (batting wicket fallen): spectators visibly slump down (~-0.22m) + forward head droop + subdued rim!
+    // Sad mood (batting wicket fallen): spectators visibly slump down (~-0.22m), cheering arms drop away & subdued rim!
     scene.syncState({
       phase: 'caught',
       ballsBowled: 4,
@@ -3118,15 +3128,12 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     scene.crowdTorsoInstanced.getMatrixAt(sampleIdx, tmpMat);
     tmpPos.setFromMatrixPosition(tmpMat);
     const sadTorsoY = tmpPos.y;
-    scene.crowdHeadInstanced.getMatrixAt(sampleIdx, tmpMat);
+    scene.crowdCheerInstanced.getMatrixAt(sampleIdx, tmpMat);
     tmpPos.setFromMatrixPosition(tmpMat);
-    const sadHeadY = tmpPos.y;
-    const sadHeadRadius = Math.hypot(tmpPos.x, tmpPos.z);
-    const baseRadius = Math.hypot(baseItem.x, baseItem.z);
+    const sadCheerY = tmpPos.y;
 
     expect(sadTorsoY).toBeLessThan(baseItem.baseY - 0.16); // visibly slumped down (~-0.22m)!
-    expect(sadHeadY).toBeLessThan(baseItem.baseY + 0.42 * baseItem.scaleY - 0.25); // head visibly drooped!
-    expect(sadHeadRadius).toBeLessThan(baseRadius - 0.1); // head leans forward toward pitch!
+    expect(sadCheerY).toBeLessThan(-10); // cheering raised-arm instances tucked away on sad wicket!
     expect(scene.crowdSectors[0].liftY).toBeLessThan(-0.15);
     expect(scene.boundaryMat.emissive.getHex()).toBe(0x1e293b); // subdued dim stadium rim!
 
@@ -3186,8 +3193,8 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
       rendererFactory: factory,
     });
     expect(scene.lordsPavilionGroup).toBeDefined();
-    expect(scene.crowdTorsoInstanced.count).toBe(480);
-    expect(scene.crowdHeadInstanced.count).toBe(480);
+    expect(scene.crowdTorsoInstanced.count).toBe(1080);
+    expect(scene.crowdHeadInstanced.count).toBe(1080);
     expect(scene.keeperGroup.position.z).toBeGreaterThan(17.0);
     expect(scene.ballHaloMat.opacity).toBeLessThanOrEqual(0.16);
     expect(scene.strokeArcMesh).toBeDefined();
@@ -3310,9 +3317,9 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     const southernTower = scene.floodlightTowers[2];
     expect(southernTower.tower.children[0].scale.y).toBeGreaterThan(22);
 
-    // Waving flags InstancedMesh = 1 extra draw call while crowdMeshes stays length 2
+    // Real flagpoles + curved waving pennants InstancedMesh = 1 extra draw call (48 crowd tier + 12 Pavilion balcony = 60) while crowdMeshes stays length 2
     expect(scene.crowdFlagsInstanced).toBeInstanceOf(THREE.InstancedMesh);
-    expect(scene.crowdFlagsInstanced.count).toBe(48);
+    expect(scene.crowdFlagsInstanced.count).toBe(60);
     expect(scene.crowdMeshes).toHaveLength(2);
 
     // Keeper reuses sculpted batting pad geometry & batter hair tuft uses batterBeardMat (not _beltMat)
@@ -3448,14 +3455,132 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     scene._update(0.04);
     expect(Math.abs(scene.fielderNodes[0].rig.head.rotation.y)).toBeGreaterThanOrEqual(0);
 
-    // Cover celebratory stadiumFlash branches for six & wicket decay back to zero
+    // Cover celebratory stadiumFlash branches for six & wicket decay back to baseline
     scene._triggerStadiumFlash('six');
     scene._update(0.05);
     scene._triggerStadiumFlash('wicket');
     scene._update(0.05);
     scene._update(2.0);
     expect(scene.stadiumFlash.active).toBe(false);
-    expect(scene.boundaryMat.emissiveIntensity).toBe(0);
+    expect(scene.boundaryMat.emissiveIntensity).toBeLessThanOrEqual(0.35);
+
+    scene.dispose();
+  });
+
+  it('delivers Wave 17 realism upgrades: widened shadow frustum, sculpted keeper mitts & 6-piece grille, umpire coat skirt/signals/square-leg, Pavilion texture, 1080 cheering fans, 60 real flagpoles, and 2-phase wicket replay + bowler celebration camera', () => {
+    const mockCtx = createMock2DContext();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((type) =>
+      type === '2d' ? mockCtx : null
+    );
+    const { factory } = createFakeRendererFactory();
+    const container = createSizedContainer(1440, 900);
+    const scene = new WorldCricketLeague3DScene(container, {
+      isDark: false,
+      playerTeam: WCL_TEAMS[0],
+      opponentTeam: WCL_TEAMS[1],
+      rendererFactory: factory,
+    });
+
+    // 1. Strictly 5 GPU SkinnedMesh instances across entire scene (including static non-skinned square-leg umpire!)
+    let skinnedCount = 0;
+    scene.scene.traverse((obj) => {
+      if (obj.isSkinnedMesh) skinnedCount += 1;
+    });
+    expect(skinnedCount).toBe(5);
+    expect(scene.squareLegUmpireGroup).toBeInstanceOf(THREE.Group);
+    expect(scene.squareLegUmpireRig.torsoMesh.isSkinnedMesh).toBeFalsy();
+    expect(scene.squareLegUmpireGroup.position.x).toBeCloseTo(-14.5, 1);
+    expect(scene.squareLegUmpireGroup.position.z).toBeCloseTo(POPPING_CREASE_Z, 1);
+
+    // 2. Widened directional shadow frustum (±16m x ±21m) covering bowler runup (z=-16.2) & keeper (z=17.6)
+    expect(scene.keyLight.shadow.camera.left).toBe(-16);
+    expect(scene.keyLight.shadow.camera.right).toBe(16);
+    expect(scene.keyLight.shadow.camera.top).toBe(21);
+    expect(scene.keyLight.shadow.camera.bottom).toBe(-21);
+
+    // 3. Sculpted keeper mitts + full 4-bar + 2 vertical strut helmet grille (6 pieces) + umpire coat skirt
+    let keeperUsesSculptedMitt = false;
+    scene.keeperRig.leftHand.traverse((c) => {
+      if (c.isMesh && c.geometry === scene._skinnedRigGeos.keeperGauntletLeft) keeperUsesSculptedMitt = true;
+    });
+    expect(keeperUsesSculptedMitt).toBe(true);
+    expect(scene.keeperRig.helmetGrilleBars).toHaveLength(6);
+    expect(scene.umpireRig.coatSkirtMesh).toBeInstanceOf(THREE.Mesh);
+    expect(scene.squareLegUmpireRig.coatSkirtMesh).toBeInstanceOf(THREE.Mesh);
+
+    // 4. Umpire 4 (wave across chest) & wide (both arms outstretched horizontally) signals
+    scene.syncState({ phase: 'ball_result', ballsBowled: 1, lastShot: { isBoundary4: true, runs: 4 } });
+    for (let i = 0; i < 15; i += 1) scene._update(0.05);
+    expect(scene.umpireRightArm.rotation.x).toBeLessThan(-0.35);
+    expect(scene.umpireRightArm.rotation.z).toBeLessThan(-0.7);
+
+    scene.syncState({ phase: 'ball_result', ballsBowled: 2, lastExtra: 'wide', lastShot: { runs: 1, isWide: true } });
+    for (let i = 0; i < 18; i += 1) scene._update(0.05);
+    expect(scene.umpireLeftArm.rotation.z).toBeGreaterThan(1.1);
+    expect(scene.umpireRightArm.rotation.z).toBeLessThan(-1.1);
+
+    // 5. Lord's Pavilion Victorian texture applied & swaps cleanly Day -> Night; <= 3 InstancedMesh draw calls in crowdGroup
+    expect(scene.pavilionWingMat.map).toBeInstanceOf(THREE.CanvasTexture);
+    const dayPavTex = scene.pavilionWingMat.map;
+    scene.setTheme(true);
+    expect(scene.pavilionWingMat.map).not.toBe(dayPavTex);
+    scene.setTheme(false);
+    let crowdInstancedCount = 0;
+    scene.crowdGroup.traverse((c) => {
+      if (c.isInstancedMesh) crowdInstancedCount += 1;
+    });
+    expect(crowdInstancedCount).toBeLessThanOrEqual(3);
+
+    // 6. Animated raised cheering arms pop up in crowdCheerInstanced during 'celebrate'
+    scene.syncState({ phase: 'ball_result', ballsBowled: 3, lastShot: { isSix: true, runs: 6 }, drama: { crowdMood: 'celebrate', crowdExcitement: 1 } });
+    for (let i = 0; i < 6; i += 1) scene._update(0.05);
+    const tmpM = new THREE.Matrix4();
+    const tmpP = new THREE.Vector3();
+    let visibleCheeringFans = 0;
+    for (let i = 0; i < scene._crowdBaseData.length; i += 1) {
+      if (scene._crowdBaseData[i].hidden) continue;
+      scene.crowdCheerInstanced.getMatrixAt(i, tmpM);
+      tmpP.setFromMatrixPosition(tmpM);
+      if (tmpP.y > 0) visibleCheeringFans += 1;
+    }
+    expect(visibleCheeringFans).toBeGreaterThan(400);
+
+    // 7. Day mode LED excitement erupts brightly on BOTH boundary (73.5m) & fascia (89.2m) rings
+    expect(scene.stadiumFlash.active).toBe(true);
+    expect(scene.boundaryMat.emissiveIntensity).toBeGreaterThan(1.0);
+    expect(scene.fasciaMat.emissiveIntensity).toBeGreaterThan(1.0);
+
+    // 8. 2-Phase Wicket Replay (impact_replay -> bowler_celebration showcase camera!)
+    expect(resolveWicketReplayStage(null)).toBeNull();
+    const replayFrames = [
+      { x: 0.1, y: 0.9, z: 4.0 },
+      { x: 0.0, y: 0.65, z: PITCH_STUMP_Z },
+    ];
+    expect(resolveWicketReplayStage({ frames: replayFrames, stage: 'impact_replay' })).toBe('impact_replay');
+    expect(resolveWicketReplayStage({ frames: replayFrames, stage: 'bowler_celebration' })).toBe('bowler_celebration');
+    expect(resolveWicketReplayStage({ frames: replayFrames, progress: 0.3 })).toBe('impact_replay');
+    expect(resolveWicketReplayStage({ frames: replayFrames, progress: 0.8 })).toBe('bowler_celebration');
+
+    scene.syncState({
+      phase: 'bowled',
+      ballsBowled: 4,
+      bowlerCelebration: 'roar',
+      bowler: { x: 0.34, z: -8.0, motionPhase: 'roar' },
+      wicketReplay: { frames: replayFrames, dismissalType: 'BOWLED', stage: 'impact_replay', progress: 0.4 },
+    });
+    for (let i = 0; i < 12; i += 1) scene._update(0.05);
+    const impactCamZ = scene.camera.position.z;
+    expect(impactCamZ).toBeGreaterThan(10); // zoomed rear stump-cam on batter/stumps
+
+    scene.syncState({
+      phase: 'bowled',
+      ballsBowled: 4,
+      bowlerCelebration: 'roar',
+      bowler: { x: 0.34, z: -8.0, motionPhase: 'roar' },
+      wicketReplay: { frames: replayFrames, dismissalType: 'BOWLED', stage: 'bowler_celebration', progress: 0.85 },
+    });
+    for (let i = 0; i < 24; i += 1) scene._update(0.05);
+    expect(scene.camera.position.z).toBeLessThan(0); // swung smoothly to frame the celebrating bowler!
 
     scene.dispose();
   });

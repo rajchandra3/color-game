@@ -4478,4 +4478,149 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
     swingSpy.mockRestore();
     intentSpy.mockRestore();
   });
+
+  it('delivers Wave 17 Cricbuzz Match Center (header, zero-scrollbar tabs, Extras/Maidens scorecard, over-end commentary, Squads C/WK, Wagon Wheel label clearance, 2-phase replay pill)', () => {
+    // 1. 2-Phase Wicket Replay -> Bowler Celebration stage transition & buildHudSyncKey sensitivity
+    const base = engineModule.createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 1717 });
+    const impactState = {
+      ...base,
+      phase: 'bowled',
+      activeBowler: { ...base.activeBowler, shortName: 'Cummins', name: 'Pat Cummins' },
+      bowlerCelebration: 'roar',
+      wicketReplay: { active: true, stage: 'impact_replay', dismissalType: 'bowled' },
+    };
+    const celebrationState = {
+      ...impactState,
+      wicketReplay: { active: true, stage: 'bowler_celebration', dismissalType: 'bowled' },
+    };
+    expect(getWicketReplayBadge(impactState)).toMatchObject({
+      stage: 'impact_replay',
+      label: 'Replay · Bowled',
+      bowlerName: 'Cummins',
+      celebrationLabel: 'Roar',
+    });
+    expect(getWicketReplayBadge(celebrationState)).toMatchObject({
+      stage: 'bowler_celebration',
+      label: 'Cummins · Roar',
+      dismissalLabel: 'Replay · Bowled',
+    });
+    expect(buildHudSyncKey(impactState)).not.toBe(buildHudSyncKey(celebrationState));
+
+    // 2. Render celebration-stage pill + full Cricbuzz Match Center mid-match modal
+    mock2DCanvasContext();
+    const richMatchState = {
+      ...celebrationState,
+      runs: 42,
+      wickets: 2,
+      ballsBowled: 6,
+      oversText: '1.0',
+      ballsRemaining: 6,
+      runsNeeded: 14,
+      targetRuns: 56,
+      extras: { total: 3, byes: 1, legByes: 0, wides: 2, noBalls: 0 },
+      bowlingCard: [
+        {
+          playerId: base.activeBowler?.playerId || 'aus_pat_cummins',
+          shortName: 'Cummins',
+          name: 'Pat Cummins',
+          oversText: '1.0',
+          maidens: 0,
+          runs: 14,
+          wickets: 1,
+          balls: 6,
+        },
+      ],
+      overHistory: ['4', '1', '•', '6', '2', 'W'],
+      commentaryLog: [
+        { id: 'o1', overBall: '0.1', token: '4', runs: 4, isFour: true, speakerName: 'Vikram Rao', speakerRole: 'Analyst', text: 'Cracked through extra cover' },
+        { id: 'o2', overBall: '0.2', token: '1', runs: 1, speakerName: 'Alistair Reid', speakerRole: 'Storyteller', text: 'Worked softly into the gap' },
+        { id: 'o3', overBall: '0.3', token: '•', runs: 0, speakerName: 'Vikram Rao', speakerRole: 'Analyst', text: 'Tight back of a length' },
+        { id: 'o4', overBall: '0.4', token: '6', runs: 6, isSix: true, speakerName: 'Tariq Hassan', speakerRole: 'Lead Call', text: 'Launched deep into the Pavilion stands' },
+        { id: 'o5', overBall: '0.5', token: '2', runs: 2, speakerName: 'Alistair Reid', speakerRole: 'Storyteller', text: 'Pushed wide of mid-on for two' },
+        { id: 'o6', overBall: '0.6', token: 'W', runs: 0, isWicket: true, speakerName: 'Tariq Hassan', speakerRole: 'Lead Call', text: 'Timber rattled by a searing yorker', bowlerCelebration: 'roar' },
+      ],
+      shotHistory: [
+        { dirDeg: 42, distanceM: 74, runs: 4, isBoundary4: true, isSix: false, isWicket: false },
+        { dirDeg: -38, distanceM: 98, runs: 6, isBoundary4: false, isSix: true, isWicket: false },
+        { dirDeg: 4, distanceM: 32, runs: 2, isBoundary4: false, isSix: false, isWicket: false },
+      ],
+    };
+
+    const { container, unmount } = render(
+      <GameWorldCricketLeaguePage initialState={richMatchState} force2DFallback={true} />
+    );
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+
+    // Zero center-screen run popup; top-left pill shows bowler celebration stage
+    expect(screen.queryByTestId('cricket-center-outcome')).not.toBeInTheDocument();
+    const pill = screen.getByTestId('cricket-wicket-replay-pill');
+    expect(pill).toHaveAttribute('data-stage', 'bowler_celebration');
+    expect(pill).toHaveTextContent('Cummins · Roar');
+    expect(pill).toHaveTextContent('Skip');
+
+    // Open mid-match Cricbuzz Match Center modal
+    fireEvent.click(screen.getByTestId('cricket-scorecard-btn'));
+    const modal = screen.getByTestId('cricket-scorecard-modal');
+    expect(modal).not.toHaveTextContent('India Center');
+    expect(within(modal).getByTestId('cricket-mc-breadcrumb')).toHaveTextContent(
+      /IND vs AUS · Target Blitz · .*Sporting Track/
+    );
+    expect(within(modal).getByTestId('cricket-mc-live-score')).toHaveTextContent('42/2');
+    expect(within(modal).getByTestId('cricket-mc-rates')).toHaveTextContent(/CRR .*RRR/);
+    expect(within(modal).getByTestId('cricket-mc-equation')).toHaveTextContent('Target 56 · Need 14 off 6');
+    expect(within(modal).getByTestId('cricket-mc-matchup-strip')).toHaveTextContent('Cummins');
+
+    // Zero-scrollbar horizontal tab bar with Squads label
+    const tabBar = within(modal).getByTestId('cricket-match-center-tabs');
+    expect(tabBar.className).not.toContain('overflow-x-auto');
+    expect(within(tabBar).getByTestId('cricket-mc-tab-summary')).toHaveTextContent('Live');
+    expect(within(tabBar).getByTestId('cricket-mc-tab-scorecard')).toHaveTextContent('Scorecard');
+    expect(within(tabBar).getByTestId('cricket-mc-tab-commentary')).toHaveTextContent('Commentary');
+    expect(within(tabBar).getByTestId('cricket-mc-tab-teams')).toHaveTextContent('Squads');
+    expect(within(tabBar).getByTestId('cricket-mc-tab-wagon')).toHaveTextContent('Wagon Wheel');
+
+    // Scorecard tab: Extras row + Total with RR + Bowling table with Maidens (M)
+    expect(within(modal).getByTestId('cricket-scorecard-extras')).toHaveTextContent('3 (b 1, lb 0, w 2, nb 0)');
+    expect(within(modal).getByTestId('cricket-scorecard-total')).toHaveTextContent('RR');
+    const bowlingCard = within(modal).getByTestId('cricket-bowling-card');
+    expect(bowlingCard).toHaveTextContent('M');
+    expect(bowlingCard).toHaveTextContent('Econ');
+    expect(bowlingCard).toHaveTextContent('Cummins');
+
+    // Commentary tab: over-end summary banner + zero-scrollbar filter pills
+    fireEvent.click(within(tabBar).getByTestId('cricket-mc-tab-commentary'));
+    expect(within(modal).getByTestId('cricket-commentary-over-summary-1')).toHaveTextContent('End of Over 1');
+    expect(within(modal).getByTestId('cricket-commentary-over-summary-1')).toHaveTextContent('13 runs · 1 wkt');
+    expect(within(modal).getByTestId('cricket-commentary-filters').className).not.toContain('overflow-x-auto');
+
+    // Squads tab: Captain (C), WK, LHB, Rating badges for both XIs
+    fireEvent.click(within(tabBar).getByTestId('cricket-mc-tab-teams'));
+    expect(within(modal).getByTestId('cricket-squad-captain-user')).toHaveTextContent('C');
+    expect(within(modal).getByTestId('cricket-squad-captain-opponent')).toHaveTextContent('C');
+    expect(within(modal).getByTestId('cricket-teams-user')).toHaveTextContent('WK');
+
+    // Wagon Wheel tab: Leg & Off labels sit strictly outside outer ring (no collision!)
+    fireEvent.click(within(tabBar).getByTestId('cricket-mc-tab-wagon'));
+    const outerRing = within(modal).getByTestId('cricket-wagon-outer-ring');
+    const cx = Number(outerRing.getAttribute('cx'));
+    const r = Number(outerRing.getAttribute('r'));
+    const legX = Number(within(modal).getByTestId('cricket-wagon-label-leg').getAttribute('x'));
+    const offX = Number(within(modal).getByTestId('cricket-wagon-label-off').getAttribute('x'));
+    expect(legX).toBeLessThan(cx - r);
+    expect(offX).toBeGreaterThan(cx + r);
+    expect(within(modal).getByTestId('cricket-wagon-panel')).toHaveTextContent(/Leg 6 .*Straight 2 .*Off 4/);
+
+    // Enforce repo UI rules across all rendered markup
+    expect(container.textContent).not.toContain('!');
+    expect(container.querySelector('.font-bold')).toBeNull();
+    expect(container.querySelector('.uppercase')).toBeNull();
+    expect(container.querySelector('.tracking-wider')).toBeNull();
+    const allClasses = Array.from(container.querySelectorAll('[class]'))
+      .map((el) => el.getAttribute('class') || '')
+      .join(' ');
+    for (const m of allClasses.matchAll(/(?:bg|border|text|ring)-[^\s"']+\/(\d+)/g)) {
+      expect(Number(m[1]) % 5).toBe(0);
+    }
+    unmount();
+  });
 });

@@ -239,6 +239,7 @@ export function buildHudSyncKey(state) {
       ? 1
       : 0,
     state.wicketReplay?.dismissalType ?? '',
+    state.wicketReplay?.stage ?? '',
     typeof state.bowlerCelebration === 'string'
       ? state.bowlerCelebration
       : (state.bowlerCelebration?.style ?? state.bowler?.celebrationStyle ?? ''),
@@ -1314,26 +1315,28 @@ function CricketWagonWheel({ shotHistory, isDark, size = 'sm' }) {
   const scoringShots = Array.isArray(shotHistory)
     ? shotHistory.filter((shot) => shot && !shot.isWicket && Number(shot.runs) > 0)
     : [];
-  const cx = 80;
-  const cy = 80;
-  const originY = 84;
-  const sizeClass = size === 'lg' ? 'h-[188px] w-[188px]' : 'h-[116px] w-[116px]';
+  const cx = 100;
+  const cy = 100;
+  const originY = 104;
+  const outerR = 72;
+  const sizeClass = size === 'lg' ? 'h-[212px] w-[212px] sm:h-[224px] sm:w-[224px]' : 'h-[126px] w-[126px]';
 
   return (
-    <div className="flex flex-col items-center gap-1">
+    <div className="flex flex-col items-center gap-1.5">
       <svg
         data-testid="cricket-wagon-wheel"
-        viewBox="0 0 160 160"
+        viewBox="0 0 200 200"
         role="img"
         aria-label={`Wagon wheel showing ${scoringShots.length} scoring ${scoringShots.length === 1 ? 'shot' : 'shots'}`}
         className={`${sizeClass} shrink-0`}
       >
         <circle
+          data-testid="cricket-wagon-outer-ring"
           cx={cx}
           cy={cy}
-          r={72}
+          r={outerR}
           fill={isDark ? 'rgba(21, 128, 61, 0.25)' : 'rgba(21, 128, 61, 0.15)'}
-          stroke={isDark ? 'rgba(148, 163, 184, 0.35)' : 'rgba(15, 23, 42, 0.2)'}
+          stroke={isDark ? 'rgba(148, 163, 184, 0.4)' : 'rgba(15, 23, 42, 0.2)'}
           strokeWidth={1}
         />
         <circle
@@ -1403,31 +1406,48 @@ function CricketWagonWheel({ shotHistory, isDark, size = 'sm' }) {
 
         <circle cx={cx} cy={originY} r={2.2} fill={isDark ? '#F8FAFC' : '#0F172A'} />
         <text
+          data-testid="cricket-wagon-label-straight"
           x={cx}
-          y={14}
+          y={16}
           textAnchor="middle"
-          fontSize="8"
+          fontSize="9"
+          fontWeight="500"
           fill={isDark ? '#CBD5E1' : '#475569'}
         >
           Straight
         </text>
         <text
-          x={14}
-          y={83}
-          textAnchor="start"
-          fontSize="8"
+          data-testid="cricket-wagon-label-leg"
+          x={12}
+          y={103}
+          textAnchor="middle"
+          fontSize="9"
+          fontWeight="500"
           fill={isDark ? '#CBD5E1' : '#475569'}
         >
           Leg
         </text>
         <text
-          x={146}
-          y={83}
-          textAnchor="end"
-          fontSize="8"
+          data-testid="cricket-wagon-label-off"
+          x={188}
+          y={103}
+          textAnchor="middle"
+          fontSize="9"
+          fontWeight="500"
           fill={isDark ? '#CBD5E1' : '#475569'}
         >
           Off
+        </text>
+        <text
+          data-testid="cricket-wagon-label-behind"
+          x={cx}
+          y={192}
+          textAnchor="middle"
+          fontSize="9"
+          fontWeight="500"
+          fill={isDark ? '#94A3B8' : '#64748B'}
+        >
+          Behind
         </text>
       </svg>
 
@@ -1977,9 +1997,27 @@ export function getWicketReplayBadge(simState) {
     simState.bowler?.celebration ||
     null;
   const celebrationLabel = formatCelebrationLabel(celebration);
+  const bowlerName = cleanCricketCopy(
+    replay?.bowlerName ||
+      simState.activeBowler?.shortName ||
+      simState.activeBowler?.name ||
+      ''
+  );
+  const stage =
+    replay?.stage === 'bowler_celebration' || replay?.celebrationActive
+      ? 'bowler_celebration'
+      : 'impact_replay';
+  const dismissalLabel = `Replay · ${typeLabel}`;
+  const celebrationStageLabel =
+    bowlerName && celebrationLabel
+      ? `${bowlerName} · ${celebrationLabel}`
+      : celebrationLabel || (bowlerName ? `${bowlerName} · Wicket` : dismissalLabel);
   return {
-    label: `Replay · ${typeLabel}`,
+    label: stage === 'bowler_celebration' ? celebrationStageLabel : dismissalLabel,
+    stage,
     dismissalType: rawType,
+    dismissalLabel,
+    bowlerName,
     celebration: typeof celebration === 'string' ? celebration : celebration?.style || null,
     celebrationLabel,
   };
@@ -2155,41 +2193,345 @@ const COMMENTARY_FILTER_OPTIONS = Object.freeze([
 ]);
 
 const MATCH_CENTER_TABS = Object.freeze([
-  Object.freeze({ id: 'summary', modalLabel: 'Live', summaryLabel: 'Summary' }),
+  Object.freeze({ id: 'summary', modalLabel: 'Live', summaryLabel: 'Live' }),
   Object.freeze({ id: 'scorecard', modalLabel: 'Scorecard', summaryLabel: 'Scorecard' }),
   Object.freeze({ id: 'commentary', modalLabel: 'Commentary', summaryLabel: 'Commentary' }),
-  Object.freeze({ id: 'teams', modalLabel: 'Teams', summaryLabel: 'Teams' }),
+  Object.freeze({ id: 'teams', modalLabel: 'Squads', summaryLabel: 'Squads' }),
   Object.freeze({ id: 'wagon', modalLabel: 'Wagon Wheel', summaryLabel: 'Wagon Wheel' }),
 ]);
 
-function CricketMatchCenterSkeleton({ rows = 5, label = 'Loading match center data' }) {
+const WCL_CAPTAIN_IDS = new Set([
+  'ind_virat_kohli',
+  'aus_aaron_finch',
+  'eng_eoin_morgan',
+  'rsa_temba_bavuma',
+  'nzl_kane_williamson',
+  'pak_babar_azam',
+  'wi_kieron_pollard',
+  'sl_dasun_shanaka',
+  'ban_mahmudullah',
+  'afg_mohammad_nabi',
+]);
+
+function resolveTeamCaptainId(squad = []) {
+  if (!Array.isArray(squad) || squad.length === 0) return null;
+  const explicit = squad.find((p) => p?.isCaptain || p?.captain || WCL_CAPTAIN_IDS.has(p?.id));
+  return explicit?.id || squad[0]?.id || null;
+}
+
+function buildMatchCenterSubtitle(simState) {
+  const modeCfg = getCricketMode(simState?.mode);
+  const pitchCfg = simState?.pitchConfig || getCricketPitch(simState?.pitchId);
+  const teamA = simState?.playerTeam?.code || 'IND';
+  const teamB = simState?.opponentTeam?.code || 'AUS';
+  const primaryVenue = String(pitchCfg?.venue || "Lord's")
+    .split('·')[0]
+    .trim();
+  const modeLabel = simState?.isSuperOver ? 'Super Over' : modeCfg?.label || 'Target Blitz';
+  return `${teamA} vs ${teamB} · ${modeLabel} · ${primaryVenue} / ${pitchCfg.label}`;
+}
+
+function CricketMatchCenterHeader({
+  simState,
+  variant = 'modal',
+  resultBanner = null,
+  summaryHeading = null,
+  isVictory = false,
+  onClose,
+  closeTestId = 'cricket-scorecard-close-btn',
+  closeLabel = 'Close live scorecard',
+}) {
+  const isUserBowling = Boolean(simState?.isUserBowling);
+  const battingTeam = isUserBowling
+    ? simState?.opponentTeam || { code: 'AUS', name: 'Australia', primaryHex: '#d4a017' }
+    : simState?.playerTeam || { code: 'IND', name: 'India', primaryHex: '#1b5fd1' };
+  const oversLimit = simState?.oversLimit || (simState?.maxBalls ? simState.maxBalls / 6 : 2);
+  const ballsBowled = Math.max(0, Number(simState?.ballsBowled) || 0);
+  const runs = Math.max(0, Number(simState?.runs) || 0);
+  const wickets = Math.max(0, Number(simState?.wickets) || 0);
+  const crr = ballsBowled > 0 ? ((runs / ballsBowled) * 6).toFixed(2) : '0.00';
+  const hasTarget = simState?.targetRuns !== null && simState?.targetRuns !== undefined;
+  const ballsRem = Math.max(0, Number(simState?.ballsRemaining) || 0);
+  const runsNeeded = Math.max(0, Number(simState?.runsNeeded) || 0);
+  const rrr = hasTarget && ballsRem > 0 ? ((runsNeeded / ballsRem) * 6).toFixed(2) : null;
+  const rows = isUserBowling
+    ? simState?.aiScorecard || simState?.scorecard || []
+    : simState?.scorecard || [];
+  const striker = rows[simState?.strikerIndex] || simState?.activeBatter || null;
+  const nonStriker = rows[simState?.nonStrikerIndex] || simState?.nonStriker || null;
+  const bowler = simState?.activeBowler || null;
+  const overs = groupOverHistory(simState?.overHistory);
+  const currentOverBalls = overs.length > 0 ? overs[overs.length - 1].balls : [];
+  const subtitle = buildMatchCenterSubtitle(simState);
+  const equationText =
+    variant === 'summary'
+      ? isVictory
+        ? hasTarget
+          ? `Target ${simState.targetRuns} chased`
+          : 'Match Won'
+        : simState?.inningsOverReason === 'all_out'
+          ? 'All out'
+          : 'Overs complete'
+      : hasTarget
+        ? `${isUserBowling ? 'Defend' : 'Target'} ${simState.targetRuns} · Need ${runsNeeded} off ${ballsRem}`
+        : '1st Innings';
+
+  return (
+    <div
+      data-testid="cricket-match-center-header"
+      className="w-full border-b border-paper-border dark:border-graphite-border bg-gradient-to-b from-[#15803D]/10 via-paper-card to-paper-card dark:from-[#52B788]/10 dark:via-graphite-card dark:to-graphite-card px-3 sm:px-4 pt-2.5 sm:pt-3 pb-2.5 text-left"
+    >
+      {/* Top Broadcast Meta Row */}
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {variant === 'modal' ? (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#15803D]/40 bg-[#15803D]/15 px-2 py-0.5 font-mono text-[10px] font-medium text-[#15803D] dark:border-[#52B788]/40 dark:bg-[#52B788]/15 dark:text-[#52B788]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#15803D] dark:bg-[#52B788]" aria-hidden="true" />
+                <span>Live</span>
+              </span>
+            ) : (
+              resultBanner && (
+                <span
+                  data-testid="cricket-result-banner"
+                  className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 font-mono text-[10px] sm:text-xs font-semibold ${
+                    isVictory
+                      ? 'bg-[#15803D] text-white dark:bg-[#52B788] dark:text-[#0F1411]'
+                      : 'bg-rose-600 text-white'
+                  }`}
+                >
+                  {resultBanner}
+                </span>
+              )
+            )}
+            <p
+              data-testid="cricket-mc-breadcrumb"
+              className="min-w-0 truncate text-[11px] sm:text-xs font-medium text-paper-muted dark:text-graphite-muted"
+            >
+              {subtitle}
+            </p>
+          </div>
+
+          {variant === 'summary' && summaryHeading && (
+            <h2
+              data-testid="cricket-summary-heading"
+              className="font-display text-lg sm:text-xl font-medium leading-tight text-paper-ink dark:text-graphite-ink"
+            >
+              {summaryHeading}
+            </h2>
+          )}
+        </div>
+
+        <button
+          type="button"
+          data-testid={closeTestId}
+          aria-label={closeLabel}
+          onClick={onClose}
+          className="touch-manipulation inline-flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:opacity-85"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      {/* Main Cricbuzz Scoreboard Band */}
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <span
+            className="h-5 w-1.5 shrink-0 self-center rounded-full"
+            style={{ backgroundColor: battingTeam.primaryHex || '#15803D' }}
+            aria-hidden="true"
+          />
+          <span className="font-display text-base sm:text-lg font-semibold text-paper-ink dark:text-graphite-ink">
+            {battingTeam.code}
+          </span>
+          <span
+            data-testid="cricket-mc-live-score"
+            className="font-mono text-lg sm:text-xl font-semibold tabular-nums text-paper-ink dark:text-graphite-ink"
+          >
+            {runs}/{wickets}
+          </span>
+          <span className="font-mono text-xs sm:text-sm tabular-nums text-paper-muted dark:text-graphite-muted">
+            ({simState?.oversText || '0.0'}/{oversLimit} ov)
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            data-testid="cricket-mc-rates"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface/85 dark:bg-graphite-surface/85 px-2 py-0.5 font-mono text-[10px] sm:text-[11px] tabular-nums text-paper-ink dark:text-graphite-ink"
+          >
+            <span>CRR {crr}</span>
+            {rrr && (
+              <>
+                <span className="text-paper-muted dark:text-graphite-muted" aria-hidden="true">
+                  ·
+                </span>
+                <span className="text-[#15803D] dark:text-[#52B788]">RRR {rrr}</span>
+              </>
+            )}
+          </span>
+          <span
+            data-testid="cricket-mc-equation"
+            className={`inline-flex items-center rounded-lg border px-2 py-0.5 font-mono text-[10px] sm:text-[11px] font-medium tabular-nums ${
+              variant === 'summary' && !isVictory
+                ? 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                : 'border-[#15803D]/35 bg-[#15803D]/10 text-[#15803D] dark:border-[#52B788]/35 dark:bg-[#52B788]/15 dark:text-[#52B788]'
+            }`}
+          >
+            {equationText}
+          </span>
+        </div>
+      </div>
+
+      {/* Active Striker / Non-Striker & Current Bowler Mini-Strip */}
+      {(striker || bowler) && (
+        <div
+          data-testid="cricket-mc-matchup-strip"
+          className="mt-2 grid grid-cols-1 gap-1.5 rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/80 dark:bg-graphite-surface/80 px-2.5 py-1.5 sm:grid-cols-2 sm:items-center"
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[11px] tabular-nums">
+            {striker && (
+              <span className="truncate font-semibold text-[#15803D] dark:text-[#52B788]">
+                *{striker.shortName || striker.name} {striker.runs || 0}({striker.balls || 0})
+              </span>
+            )}
+            {nonStriker && (
+              <span className="truncate text-paper-muted dark:text-graphite-muted">
+                {nonStriker.shortName || nonStriker.name} {nonStriker.runs || 0}({nonStriker.balls || 0})
+              </span>
+            )}
+          </div>
+          <div className="flex min-w-0 items-center justify-between gap-2 sm:justify-end">
+            {bowler && (
+              <span className="truncate font-mono text-[11px] tabular-nums text-paper-ink dark:text-graphite-ink">
+                {bowler.shortName || bowler.name}{' '}
+                <span className="text-paper-muted dark:text-graphite-muted">
+                  {bowler.wickets || 0}-{bowler.runs || 0} ({bowler.oversText || '0.0'})
+                </span>
+              </span>
+            )}
+            {currentOverBalls.length > 0 && (
+              <div className="flex shrink-0 items-center gap-1">
+                {currentOverBalls.slice(-6).map((tok, idx) => (
+                  <span
+                    key={idx}
+                    className={`inline-flex h-4 w-4 items-center justify-center rounded-full border font-mono text-[9px] font-medium tabular-nums ${getCommentaryBadgeClass(tok)}`}
+                  >
+                    {tok}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CricketMatchCenterSkeleton({
+  rows = 5,
+  label = 'Loading match center data',
+  variant = 'default',
+}) {
   return (
     <div
       data-testid="cricket-match-center-skeleton"
+      data-variant={variant}
       role="status"
       aria-label={label}
       className="w-full space-y-2 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface/75 dark:bg-graphite-surface/75 p-3"
     >
-      <div className="h-3.5 w-1/3 rounded bg-paper-border/80 dark:bg-graphite-border/80 animate-pulse" />
-      <div className="space-y-2 pt-1">
-        {Array.from({ length: rows }).map((_, idx) => (
-          <div
-            key={idx}
-            className="flex items-center justify-between gap-2 rounded-lg border border-paper-border/60 dark:border-graphite-border/60 px-2.5 py-2"
-          >
-            <div className="h-3 w-2/5 rounded bg-paper-border/75 dark:bg-graphite-border/75 animate-pulse" />
-            <div className="h-3 w-1/5 rounded bg-paper-border/60 dark:bg-graphite-border/60 animate-pulse" />
-          </div>
-        ))}
+      <div className="flex items-center justify-between gap-2 border-b border-paper-border/70 dark:border-graphite-border/70 pb-2">
+        <div className="h-3.5 w-1/3 rounded bg-paper-border/70 dark:bg-graphite-border/70" />
+        <div className="h-3 w-14 rounded-full bg-paper-border/60 dark:bg-graphite-border/60" />
+      </div>
+      <div className="space-y-1.5 pt-0.5">
+        {Array.from({ length: rows }).map((_, idx) =>
+          variant === 'commentary' ? (
+            <div
+              key={idx}
+              className="flex items-start gap-2.5 rounded-xl border border-paper-border/60 dark:border-graphite-border/60 bg-paper-card/70 dark:bg-graphite-card/70 p-2.5"
+            >
+              <div className="flex w-9 shrink-0 flex-col items-center gap-1">
+                <div className="h-2.5 w-6 rounded bg-paper-border/60 dark:bg-graphite-border/60" />
+                <div className="h-6 w-6 rounded-full bg-paper-border/75 dark:bg-graphite-border/75" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="h-3.5 w-24 rounded-full bg-paper-border/70 dark:bg-graphite-border/70" />
+                <div className="h-3 w-5/6 rounded bg-paper-border/55 dark:bg-graphite-border/55" />
+              </div>
+            </div>
+          ) : variant === 'squads' ? (
+            <div
+              key={idx}
+              className="flex items-center justify-between gap-2 rounded-lg border border-paper-border/60 dark:border-graphite-border/60 px-2.5 py-1.5"
+            >
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <div className="h-3 w-4 shrink-0 rounded bg-paper-border/60 dark:bg-graphite-border/60" />
+                <div className="h-3 w-28 rounded bg-paper-border/75 dark:bg-graphite-border/75" />
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <div className="h-4 w-9 rounded bg-paper-border/60 dark:bg-graphite-border/60" />
+                <div className="h-3 w-6 rounded bg-paper-border/70 dark:bg-graphite-border/70" />
+              </div>
+            </div>
+          ) : (
+            <div
+              key={idx}
+              className="flex items-center justify-between gap-2 rounded-lg border border-paper-border/60 dark:border-graphite-border/60 px-2.5 py-2"
+            >
+              <div className="h-3 w-2/5 rounded bg-paper-border/75 dark:bg-graphite-border/75" />
+              <div className="flex items-center gap-2">
+                <div className="h-3 w-8 rounded bg-paper-border/60 dark:bg-graphite-border/60" />
+                <div className="h-3 w-8 rounded bg-paper-border/60 dark:bg-graphite-border/60" />
+                <div className="h-3 w-10 rounded bg-paper-border/60 dark:bg-graphite-border/60" />
+              </div>
+            </div>
+          )
+        )}
       </div>
     </div>
   );
 }
 
-function CricketCommentaryFeed({ entries, fallbackMeta, showFilters = false }) {
+function CricketCommentaryFeed({ entries, fallbackMeta, showFilters = false, simState = null }) {
   const [filter, setFilter] = useState('all');
+  const safeList = useMemo(() => (Array.isArray(entries) ? entries : []), [entries]);
+
+  const filterCounts = useMemo(() => {
+    const wickets = safeList.filter((e) => e.isWicket || e.token === 'W').length;
+    const boundaries = safeList.filter((e) => e.isFour || e.isSix || e.token === '4' || e.token === '6').length;
+    const highlights = safeList.filter(
+      (e) =>
+        e.mood === 'wicket' ||
+        e.mood === 'six' ||
+        e.mood === 'four' ||
+        e.mood === 'milestone' ||
+        e.mood === 'tension' ||
+        e.mood === 'celebrate'
+    ).length;
+    return { all: safeList.length, highlights, boundaries, wickets };
+  }, [safeList]);
+
+  const overSummariesByOverNum = useMemo(() => {
+    const map = new Map();
+    for (const item of safeList) {
+      const parts = String(item.overBall || '').split('.');
+      const ovIdx = Number(parts[0]);
+      const ballInOv = Number(parts[1]);
+      if (!Number.isFinite(ovIdx) || !Number.isFinite(ballInOv) || ballInOv <= 0) continue;
+      const overNum = ovIdx + 1;
+      const curr = map.get(overNum) || { overNumber: overNum, runs: 0, wickets: 0, balls: [] };
+      curr.runs += Number(item.runs) || 0;
+      if (item.isWicket || item.token === 'W') curr.wickets += 1;
+      curr.balls.unshift(item.token || '•');
+      map.set(overNum, curr);
+    }
+    return map;
+  }, [safeList]);
+
   const filteredEntries = useMemo(() => {
-    const safeList = Array.isArray(entries) ? entries : [];
     if (!showFilters || filter === 'all') return safeList;
     if (filter === 'wickets') return safeList.filter((e) => e.isWicket || e.token === 'W');
     if (filter === 'boundaries') return safeList.filter((e) => e.isFour || e.isSix || e.token === '4' || e.token === '6');
@@ -2205,7 +2547,7 @@ function CricketCommentaryFeed({ entries, fallbackMeta, showFilters = false }) {
       );
     }
     return safeList;
-  }, [entries, filter, showFilters]);
+  }, [safeList, filter, showFilters]);
 
   if (!entries || entries.length === 0) {
     if (fallbackMeta?.text) {
@@ -2239,20 +2581,29 @@ function CricketCommentaryFeed({ entries, fallbackMeta, showFilters = false }) {
     }
     return (
       <div data-testid="cricket-commentary-feed" className="w-full">
-        <CricketMatchCenterSkeleton rows={4} label="Waiting for ball-by-ball commentary" />
+        <CricketMatchCenterSkeleton
+          rows={4}
+          variant="commentary"
+          label="Waiting for ball-by-ball commentary"
+        />
       </div>
     );
   }
+
+  const battingCode = simState?.isUserBowling
+    ? simState?.opponentTeam?.code || 'AUS'
+    : simState?.playerTeam?.code || 'IND';
 
   return (
     <div data-testid="cricket-commentary-feed" className="w-full space-y-2 text-left">
       {showFilters && (
         <div
           data-testid="cricket-commentary-filters"
-          className="flex items-center gap-1 overflow-x-auto pb-0.5"
+          className="flex flex-wrap items-center gap-1.5 pb-0.5"
         >
           {COMMENTARY_FILTER_OPTIONS.map((opt) => {
             const active = filter === opt.id;
+            const count = filterCounts[opt.id] ?? 0;
             return (
               <button
                 key={opt.id}
@@ -2260,13 +2611,14 @@ function CricketCommentaryFeed({ entries, fallbackMeta, showFilters = false }) {
                 data-testid={`cricket-comm-filter-${opt.id}`}
                 aria-pressed={active}
                 onClick={() => setFilter(opt.id)}
-                className={`touch-manipulation shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[10px] font-medium transition-colors ${
+                className={`touch-manipulation inline-flex items-center gap-1 shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[10px] sm:text-[11px] font-medium transition-colors ${
                   active
                     ? 'border-[#15803D]/50 bg-[#15803D]/15 text-[#15803D] dark:border-[#52B788]/50 dark:bg-[#52B788]/20 dark:text-[#52B788]'
                     : 'border-paper-border dark:border-graphite-border bg-paper-surface/75 dark:bg-graphite-surface/75 text-paper-muted dark:text-graphite-muted hover:text-paper-ink dark:hover:text-graphite-ink'
                 }`}
               >
-                {opt.label}
+                <span>{opt.label}</span>
+                <span className="font-mono text-[9px] tabular-nums opacity-80">{count}</span>
               </button>
             );
           })}
@@ -2281,67 +2633,107 @@ function CricketCommentaryFeed({ entries, fallbackMeta, showFilters = false }) {
         </div>
       ) : (
         filteredEntries.map((entry) => {
-        const highlightWrap =
-          entry.mood === 'wicket'
-            ? 'border-rose-500/40 bg-rose-500/10'
-            : entry.mood === 'six'
-              ? 'border-amber-500/45 bg-amber-500/10'
-              : entry.mood === 'four'
-                ? 'border-emerald-500/40 bg-emerald-500/10'
-                : entry.mood === 'milestone'
-                  ? 'border-amber-400/50 bg-amber-500/10'
-                  : 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/75 dark:bg-graphite-surface/75';
-        return (
-          <div
-            key={entry.id}
-            data-testid={`cricket-commentary-row-${entry.id}`}
-            data-mood={entry.mood}
-            className={`flex items-start gap-2.5 rounded-xl border p-2.5 sm:p-3 ${highlightWrap}`}
-          >
-            <div className="flex w-10 shrink-0 flex-col items-center gap-1 pt-0.5">
-              <span className="font-mono text-[10px] font-medium tabular-nums text-paper-muted dark:text-graphite-muted">
-                {entry.overBall}
-              </span>
-              <span
-                className={`inline-flex h-6 w-6 items-center justify-center rounded-full border font-mono text-[10px] font-semibold tabular-nums ${getCommentaryBadgeClass(entry.token, entry.mood)}`}
-              >
-                {entry.token}
-              </span>
-            </div>
+          const highlightWrap =
+            entry.mood === 'wicket'
+              ? 'border-rose-500/40 bg-rose-500/10'
+              : entry.mood === 'six'
+                ? 'border-amber-500/45 bg-amber-500/10'
+                : entry.mood === 'four'
+                  ? 'border-emerald-500/40 bg-emerald-500/10'
+                  : entry.mood === 'milestone'
+                    ? 'border-amber-400/50 bg-amber-500/10'
+                    : 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/75 dark:bg-graphite-surface/75';
+          const overParts = String(entry.overBall || '').split('.');
+          const isOverEnd = filter === 'all' && Number(overParts[1]) === 6;
+          const overNum = Number(overParts[0]) + 1;
+          const overSummary = isOverEnd ? overSummariesByOverNum.get(overNum) : null;
 
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center rounded-full border border-paper-border dark:border-graphite-border bg-paper-card/90 dark:bg-graphite-card/90 px-2 py-0.5 font-mono text-[10px] font-medium text-paper-ink dark:text-graphite-ink">
-                  {entry.speakerName}
-                </span>
-                {entry.speakerRole && (
-                  <span className="text-[10px] text-paper-muted dark:text-graphite-muted">
-                    {entry.speakerRole}
+          return (
+            <React.Fragment key={entry.id}>
+              {overSummary && (
+                <div
+                  data-testid={`cricket-commentary-over-summary-${overSummary.overNumber}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#15803D]/35 bg-[#15803D]/10 dark:border-[#52B788]/35 dark:bg-[#52B788]/15 px-3 py-2 text-[11px]"
+                >
+                  <div className="flex flex-wrap items-center gap-2 font-mono tabular-nums">
+                    <span className="font-semibold text-[#15803D] dark:text-[#52B788]">
+                      End of Over {overSummary.overNumber}
+                    </span>
+                    <span className="text-paper-ink dark:text-graphite-ink">
+                      {overSummary.runs} {overSummary.runs === 1 ? 'run' : 'runs'}
+                      {overSummary.wickets > 0
+                        ? ` · ${overSummary.wickets} ${overSummary.wickets === 1 ? 'wkt' : 'wkts'}`
+                        : ''}
+                    </span>
+                    {simState && (
+                      <span className="text-paper-muted dark:text-graphite-muted">
+                        · {battingCode} {simState.runs}/{simState.wickets}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {overSummary.balls.map((tok, bIdx) => (
+                      <span
+                        key={bIdx}
+                        className={`inline-flex h-5 w-5 items-center justify-center rounded-full border font-mono text-[9px] font-medium tabular-nums ${getCommentaryBadgeClass(tok)}`}
+                      >
+                        {tok}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div
+                data-testid={`cricket-commentary-row-${entry.id}`}
+                data-mood={entry.mood}
+                className={`flex items-start gap-2.5 rounded-xl border p-2.5 sm:p-3 ${highlightWrap}`}
+              >
+                <div className="flex w-10 shrink-0 flex-col items-center gap-1 pt-0.5">
+                  <span className="font-mono text-[10px] font-medium tabular-nums text-paper-muted dark:text-graphite-muted">
+                    {entry.overBall}
                   </span>
-                )}
-                {entry.shotName && (
-                  <span className="rounded bg-paper-card/80 dark:bg-graphite-card/80 px-1.5 py-0.5 font-mono text-[9px] text-paper-muted dark:text-graphite-muted">
-                    {entry.shotName}
+                  <span
+                    className={`inline-flex h-6 w-6 items-center justify-center rounded-full border font-mono text-[10px] font-semibold tabular-nums ${getCommentaryBadgeClass(entry.token, entry.mood)}`}
+                  >
+                    {entry.token}
                   </span>
-                )}
-                {entry.variationLabel && (
-                  <span className="rounded border border-sky-500/35 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[9px] text-sky-800 dark:text-sky-200">
-                    {entry.variationLabel}
-                  </span>
-                )}
-                {entry.celebrationLabel && (
-                  <span className="rounded border border-rose-500/35 bg-rose-500/10 px-1.5 py-0.5 font-mono text-[9px] text-rose-800 dark:text-rose-200">
-                    {entry.celebrationLabel}
-                  </span>
-                )}
+                </div>
+
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center rounded-full border border-paper-border dark:border-graphite-border bg-paper-card/90 dark:bg-graphite-card/90 px-2 py-0.5 font-mono text-[10px] font-medium text-paper-ink dark:text-graphite-ink">
+                      {entry.speakerName}
+                    </span>
+                    {entry.speakerRole && (
+                      <span className="text-[10px] text-paper-muted dark:text-graphite-muted">
+                        {entry.speakerRole}
+                      </span>
+                    )}
+                    {entry.shotName && (
+                      <span className="rounded bg-paper-card/80 dark:bg-graphite-card/80 px-1.5 py-0.5 font-mono text-[9px] text-paper-muted dark:text-graphite-muted">
+                        {entry.shotName}
+                      </span>
+                    )}
+                    {entry.variationLabel && (
+                      <span className="rounded border border-sky-500/35 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[9px] text-sky-800 dark:text-sky-200">
+                        {entry.variationLabel}
+                      </span>
+                    )}
+                    {entry.celebrationLabel && (
+                      <span className="rounded border border-rose-500/35 bg-rose-500/10 px-1.5 py-0.5 font-mono text-[9px] text-rose-800 dark:text-rose-200">
+                        {entry.celebrationLabel}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs leading-relaxed text-paper-ink dark:text-graphite-ink">
+                    {entry.text}
+                  </p>
+                </div>
               </div>
-              <p className="text-xs leading-relaxed text-paper-ink dark:text-graphite-ink">
-                {entry.text}
-              </p>
-            </div>
-          </div>
-        );
-      })
+            </React.Fragment>
+          );
+        })
       )}
     </div>
   );
@@ -2355,8 +2747,11 @@ function CricketPlayingXIPanel({ simState }) {
   const activeBatterId = simState?.activeBatter?.id || null;
   const nonStrikerId = simState?.nonStriker?.id || null;
   const activeBowlerId = simState?.activeBowler?.playerId || simState?.activeBowler?.id || null;
+  const isUserBowling = Boolean(simState?.isUserBowling);
+  const userCaptainId = resolveTeamCaptainId(userXI);
+  const oppCaptainId = resolveTeamCaptainId(opponentXI);
 
-  const renderSquad = (team, squad, sideKey) => (
+  const renderSquad = (team, squad, sideKey, captainId, sideRoleLabel) => (
     <div
       key={sideKey}
       data-testid={`cricket-teams-${sideKey}`}
@@ -2373,14 +2768,23 @@ function CricketPlayingXIPanel({ simState }) {
             {team.name}
           </span>
         </div>
-        <span className="shrink-0 font-mono text-[10px] font-medium text-paper-muted dark:text-graphite-muted">
-          {team.code}
-        </span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className="rounded-full border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-1.5 py-0.5 font-mono text-[9px] text-paper-muted dark:text-graphite-muted">
+            {sideRoleLabel}
+          </span>
+          <span className="font-mono text-[10px] font-medium text-paper-muted dark:text-graphite-muted">
+            {team.code}
+          </span>
+        </div>
       </div>
 
       {squad.length === 0 ? (
         <div className="p-2.5">
-          <CricketMatchCenterSkeleton rows={4} label={`Loading ${team.name} XI`} />
+          <CricketMatchCenterSkeleton
+            rows={4}
+            variant="squads"
+            label={`Loading ${team.name} XI`}
+          />
         </div>
       ) : (
         <ul className="divide-y divide-paper-border/70 dark:divide-graphite-border/70">
@@ -2388,6 +2792,8 @@ function CricketPlayingXIPanel({ simState }) {
             const isStriker = activeBatterId && player.id === activeBatterId;
             const isNonStriker = nonStrikerId && player.id === nonStrikerId;
             const isBowler = activeBowlerId && player.id === activeBowlerId;
+            const isCaptain = Boolean(captainId && player.id === captainId);
+            const isKeeper = player.role === 'WK' || Boolean(player.isWicketKeeper);
             const rating = Number(
               player?.batting?.overall && player?.bowling?.overall
                 ? Math.max(player.batting.overall, player.bowling.overall)
@@ -2412,8 +2818,17 @@ function CricketPlayingXIPanel({ simState }) {
                     {isStriker ? '*' : ''}
                     {player.name || player.shortName}
                   </span>
+                  {isCaptain && (
+                    <span
+                      data-testid={`cricket-squad-captain-${sideKey}`}
+                      title="Captain"
+                      className="shrink-0 rounded border border-[#15803D]/40 bg-[#15803D]/15 px-1 py-0.5 font-mono text-[9px] font-semibold leading-none text-[#15803D] dark:border-[#52B788]/40 dark:bg-[#52B788]/15 dark:text-[#52B788]"
+                    >
+                      C
+                    </span>
+                  )}
                   {player.handedness === 'LHB' && (
-                    <span className="shrink-0 rounded border border-amber-500/40 bg-amber-500/15 px-1 py-0.5 font-mono text-[9px] text-amber-800 dark:text-amber-300">
+                    <span className="shrink-0 rounded border border-amber-500/40 bg-amber-500/15 px-1 py-0.5 font-mono text-[9px] leading-none text-amber-800 dark:text-amber-300">
                       LHB
                     </span>
                   )}
@@ -2421,24 +2836,30 @@ function CricketPlayingXIPanel({ simState }) {
 
                 <div className="flex shrink-0 items-center gap-1">
                   {isStriker && (
-                    <span className="rounded border border-[#15803D]/40 bg-[#15803D]/15 px-1 py-0.5 font-mono text-[9px] text-[#15803D] dark:border-[#52B788]/40 dark:bg-[#52B788]/15 dark:text-[#52B788]">
+                    <span className="rounded border border-[#15803D]/40 bg-[#15803D]/15 px-1 py-0.5 font-mono text-[9px] leading-none text-[#15803D] dark:border-[#52B788]/40 dark:bg-[#52B788]/15 dark:text-[#52B788]">
                       Bat
                     </span>
                   )}
                   {isNonStriker && !isStriker && (
-                    <span className="rounded border border-paper-border dark:border-graphite-border bg-paper-card/80 dark:bg-graphite-card/80 px-1 py-0.5 font-mono text-[9px] text-paper-muted dark:text-graphite-muted">
+                    <span className="rounded border border-paper-border dark:border-graphite-border bg-paper-card/80 dark:bg-graphite-card/80 px-1 py-0.5 font-mono text-[9px] leading-none text-paper-muted dark:text-graphite-muted">
                       Crease
                     </span>
                   )}
                   {isBowler && (
-                    <span className="rounded border border-sky-500/40 bg-sky-500/15 px-1 py-0.5 font-mono text-[9px] text-sky-800 dark:text-sky-200">
+                    <span className="rounded border border-sky-500/40 bg-sky-500/15 px-1 py-0.5 font-mono text-[9px] leading-none text-sky-800 dark:text-sky-200">
                       Bowl
                     </span>
                   )}
-                  {player.role && (
-                    <span className="rounded bg-paper-card/80 dark:bg-graphite-card/80 px-1 py-0.5 font-mono text-[9px] text-paper-muted dark:text-graphite-muted">
-                      {player.role}
+                  {isKeeper ? (
+                    <span className="rounded border border-sky-500/35 bg-sky-500/10 px-1 py-0.5 font-mono text-[9px] leading-none text-sky-800 dark:text-sky-200">
+                      WK
                     </span>
+                  ) : (
+                    player.role && (
+                      <span className="rounded bg-paper-card/80 dark:bg-graphite-card/80 px-1 py-0.5 font-mono text-[9px] leading-none text-paper-muted dark:text-graphite-muted">
+                        {player.role}
+                      </span>
+                    )
                   )}
                   {rating > 0 && (
                     <span className="w-6 text-right font-mono text-[10px] font-medium tabular-nums text-paper-ink dark:text-graphite-ink">
@@ -2456,8 +2877,8 @@ function CricketPlayingXIPanel({ simState }) {
 
   return (
     <div data-testid="cricket-teams-panel" className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
-      {renderSquad(playerTeam, userXI, 'user')}
-      {renderSquad(opponentTeam, opponentXI, 'opponent')}
+      {renderSquad(playerTeam, userXI, 'user', userCaptainId, isUserBowling ? 'Bowling XI' : 'Batting XI')}
+      {renderSquad(opponentTeam, opponentXI, 'opponent', oppCaptainId, isUserBowling ? 'Batting XI' : 'Bowling XI')}
     </div>
   );
 }
@@ -2473,12 +2894,35 @@ function CricketWagonBreakdownPanel({ simState, isDark }) {
       else if (r === 3) acc.threes += 1;
       else if (r === 2) acc.twos += 1;
       else if (r === 1) acc.ones += 1;
-      if (r > 0) acc.scoring += 1;
+      if (r > 0) {
+        acc.scoring += 1;
+        acc.totalRuns += r;
+        const deg = Number(shot.dirDeg) || 0;
+        if (deg > 18) acc.offRuns += r;
+        else if (deg < -18) acc.legRuns += r;
+        else acc.straightRuns += r;
+      }
       if ((Number(shot.distanceM) || 0) > acc.longest) acc.longest = Math.round(Number(shot.distanceM) || 0);
       return acc;
     },
-    { ones: 0, twos: 0, threes: 0, fours: 0, sixes: 0, scoring: 0, longest: 0 }
+    {
+      ones: 0,
+      twos: 0,
+      threes: 0,
+      fours: 0,
+      sixes: 0,
+      scoring: 0,
+      longest: 0,
+      totalRuns: 0,
+      offRuns: 0,
+      legRuns: 0,
+      straightRuns: 0,
+    }
   );
+  const totalZoneRuns = Math.max(1, counts.totalRuns);
+  const legPct = counts.totalRuns > 0 ? Math.round((counts.legRuns / totalZoneRuns) * 100) : 0;
+  const straightPct = counts.totalRuns > 0 ? Math.round((counts.straightRuns / totalZoneRuns) * 100) : 0;
+  const offPct = counts.totalRuns > 0 ? Math.max(0, 100 - legPct - straightPct) : 0;
 
   return (
     <div
@@ -2486,6 +2930,20 @@ function CricketWagonBreakdownPanel({ simState, isDark }) {
       className="flex w-full flex-col items-center gap-3 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface/75 dark:bg-graphite-surface/75 p-3 sm:p-4"
     >
       <CricketWagonWheel shotHistory={simState?.shotHistory} isDark={isDark} size="lg" />
+
+      <div className="w-full space-y-1.5 rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/85 dark:bg-graphite-card/85 px-3 py-2">
+        <div className="flex items-center justify-between gap-2 text-[10px] sm:text-[11px] font-mono tabular-nums text-paper-muted dark:text-graphite-muted">
+          <span>Leg {counts.legRuns} ({legPct}%)</span>
+          <span>Straight {counts.straightRuns} ({straightPct}%)</span>
+          <span>Off {counts.offRuns} ({offPct}%)</span>
+        </div>
+        <div className="flex h-2 w-full overflow-hidden rounded-full bg-paper-border/60 dark:bg-graphite-border/60">
+          <div className="bg-amber-500 transition-all" style={{ width: `${legPct}%` }} />
+          <div className="bg-sky-500 transition-all" style={{ width: `${straightPct}%` }} />
+          <div className="bg-[#15803D] dark:bg-[#52B788] transition-all" style={{ width: `${offPct}%` }} />
+        </div>
+      </div>
+
       <div className="grid w-full grid-cols-3 gap-1.5 sm:grid-cols-6">
         {[
           { label: '1s', value: counts.ones },
@@ -2530,7 +2988,7 @@ function CricketLiveOverviewTab({ simState, commentaryEntries, fallbackMeta }) {
   const bowler = simState?.activeBowler || null;
   const partnership = simState?.partnership || { runs: 0, balls: 0 };
   const overs = groupOverHistory(simState?.overHistory);
-  const recentComm = commentaryEntries.slice(0, 3);
+  const recentComm = commentaryEntries.slice(0, 4);
 
   return (
     <div data-testid="cricket-live-overview-tab" className="w-full space-y-3 text-left">
@@ -2567,14 +3025,17 @@ function CricketLiveOverviewTab({ simState, commentaryEntries, fallbackMeta }) {
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface/75 dark:bg-graphite-surface/75 p-2.5 space-y-1.5">
-          <div className="text-[10px] font-medium text-paper-muted dark:text-graphite-muted">Batters</div>
+          <div className="flex items-center justify-between text-[10px] font-medium text-paper-muted dark:text-graphite-muted">
+            <span>Batters</span>
+            <span className="font-mono">R (B) · 4s/6s · SR</span>
+          </div>
           {striker && (
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="truncate font-medium text-paper-ink dark:text-graphite-ink">
+              <span className="truncate font-medium text-[#15803D] dark:text-[#52B788]">
                 *{striker.shortName || striker.name}
               </span>
-              <span className="font-mono tabular-nums text-paper-ink dark:text-graphite-ink">
-                {striker.runs || 0} ({striker.balls || 0})
+              <span className="shrink-0 font-mono text-[11px] tabular-nums text-paper-ink dark:text-graphite-ink">
+                {striker.runs || 0} ({striker.balls || 0}) · {striker.fours || 0}/{striker.sixes || 0}
               </span>
             </div>
           )}
@@ -2583,22 +3044,26 @@ function CricketLiveOverviewTab({ simState, commentaryEntries, fallbackMeta }) {
               <span className="truncate text-paper-muted dark:text-graphite-muted">
                 {nonStriker.shortName || nonStriker.name}
               </span>
-              <span className="font-mono tabular-nums text-paper-muted dark:text-graphite-muted">
-                {nonStriker.runs || 0} ({nonStriker.balls || 0})
+              <span className="shrink-0 font-mono text-[11px] tabular-nums text-paper-muted dark:text-graphite-muted">
+                {nonStriker.runs || 0} ({nonStriker.balls || 0}) · {nonStriker.fours || 0}/{nonStriker.sixes || 0}
               </span>
             </div>
           )}
         </div>
 
         <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface/75 dark:bg-graphite-surface/75 p-2.5 space-y-1.5">
-          <div className="text-[10px] font-medium text-paper-muted dark:text-graphite-muted">Bowler</div>
+          <div className="flex items-center justify-between text-[10px] font-medium text-paper-muted dark:text-graphite-muted">
+            <span>Bowler</span>
+            <span className="font-mono">W-R (Ov) · Econ</span>
+          </div>
           {bowler ? (
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="truncate font-medium text-paper-ink dark:text-graphite-ink">
                 {bowler.shortName || bowler.name}
               </span>
-              <span className="font-mono tabular-nums text-paper-ink dark:text-graphite-ink">
-                {bowler.wickets || 0}-{bowler.runs || 0} ({bowler.oversText || '0.0'})
+              <span className="shrink-0 font-mono text-[11px] tabular-nums text-paper-ink dark:text-graphite-ink">
+                {bowler.wickets || 0}-{bowler.runs || 0} ({bowler.oversText || '0.0'}) ·{' '}
+                {formatEconomyRate(bowler.runs, bowler.balls)}
               </span>
             </div>
           ) : (
@@ -2619,7 +3084,7 @@ function CricketLiveOverviewTab({ simState, commentaryEntries, fallbackMeta }) {
         </div>
       </div>
 
-      <CricketCommentaryFeed entries={recentComm} fallbackMeta={fallbackMeta} />
+      <CricketCommentaryFeed entries={recentComm} fallbackMeta={fallbackMeta} simState={simState} />
     </div>
   );
 }
@@ -2630,7 +3095,7 @@ function CricketMatchCenterTabBar({ activeTab, onTabChange, variant = 'modal' })
       data-testid="cricket-match-center-tabs"
       role="tablist"
       aria-label="Match center sections"
-      className="flex w-full items-center gap-1 overflow-x-auto border-b border-paper-border dark:border-graphite-border px-2 sm:px-3 py-1.5"
+      className="flex w-full items-stretch justify-between gap-0.5 sm:gap-1 border-b border-paper-border dark:border-graphite-border bg-paper-surface/60 dark:bg-graphite-surface/60 px-1.5 sm:px-3 overflow-hidden"
     >
       {MATCH_CENTER_TABS.map((tab) => {
         const isActive = activeTab === tab.id;
@@ -2643,13 +3108,13 @@ function CricketMatchCenterTabBar({ activeTab, onTabChange, variant = 'modal' })
             data-testid={`cricket-mc-tab-${tab.id}`}
             aria-selected={isActive}
             onClick={() => onTabChange(tab.id)}
-            className={`touch-manipulation shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-[11px] sm:text-xs font-medium transition-colors ${
+            className={`touch-manipulation relative flex min-w-0 flex-1 items-center justify-center whitespace-nowrap border-b-2 px-1 sm:px-2.5 py-2 text-[10px] sm:text-xs font-medium transition-colors ${
               isActive
-                ? 'border-[#15803D]/50 bg-[#15803D] text-white dark:border-[#52B788]/50 dark:bg-[#52B788] dark:text-[#0F1411]'
-                : 'border-transparent bg-transparent text-paper-muted dark:text-graphite-muted hover:bg-paper-surface dark:hover:bg-graphite-surface hover:text-paper-ink dark:hover:text-graphite-ink'
+                ? 'border-[#15803D] bg-[#15803D]/10 text-[#15803D] dark:border-[#52B788] dark:bg-[#52B788]/15 dark:text-[#52B788]'
+                : 'border-transparent bg-transparent text-paper-muted dark:text-graphite-muted hover:bg-paper-card/70 dark:hover:bg-graphite-card/70 hover:text-paper-ink dark:hover:text-graphite-ink'
             }`}
           >
-            {label}
+            <span className="truncate">{label}</span>
           </button>
         );
       })}
@@ -3308,9 +3773,24 @@ function CricketScorecardTable({ simState }) {
   const activeBowlerId = simState?.activeBowler?.playerId || null;
   const oversLimit = simState?.oversLimit || (simState?.maxBalls ? simState.maxBalls / 6 : 2);
   const firstInnings = simState?.firstInningsSummary || null;
+  const battingTeam = isUserBowling
+    ? simState?.opponentTeam || { code: 'AUS', name: 'Australia', primaryHex: '#d4a017' }
+    : simState?.playerTeam || { code: 'IND', name: 'India', primaryHex: '#1b5fd1' };
   const bowlingTeamCode = isUserBowling
     ? simState?.playerTeam?.code || 'Your'
     : simState?.opponentTeam?.code || 'Opp';
+  const ballsBowled = Math.max(0, Number(simState?.ballsBowled) || 0);
+  const totalRuns = Math.max(0, Number(simState?.runs) || 0);
+  const crr = ballsBowled > 0 ? ((totalRuns / ballsBowled) * 6).toFixed(2) : '0.00';
+  const rawExtras = simState?.extras && typeof simState.extras === 'object' ? simState.extras : null;
+  const extrasByes = Math.max(0, Number(rawExtras?.byes ?? rawExtras?.b) || 0);
+  const extrasLegByes = Math.max(0, Number(rawExtras?.legByes ?? rawExtras?.lb) || 0);
+  const extrasWides = Math.max(0, Number(rawExtras?.wides ?? rawExtras?.w) || 0);
+  const extrasNoBalls = Math.max(0, Number(rawExtras?.noBalls ?? rawExtras?.nb) || 0);
+  const extrasTotal =
+    rawExtras && Number.isFinite(Number(rawExtras.total))
+      ? Math.max(0, Number(rawExtras.total))
+      : extrasByes + extrasLegByes + extrasWides + extrasNoBalls;
 
   return (
     <div data-testid="cricket-scorecard-table" className="w-full space-y-3 text-left">
@@ -3325,206 +3805,252 @@ function CricketScorecardTable({ simState }) {
       )}
 
       {/* Batting Scorecard Table */}
-      <div className="overflow-x-auto rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface/75 dark:bg-graphite-surface/75">
-        <table className="w-full border-collapse text-left text-[11px] sm:text-xs">
-          <thead>
-            <tr className="border-b border-paper-border dark:border-graphite-border text-[10px] sm:text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-              <th scope="col" className="px-2.5 py-2">
-                Batter
-              </th>
-              <th scope="col" className="px-2 py-2">
-                Status
-              </th>
-              <th scope="col" className="px-2 py-2 text-right font-mono">
-                R
-              </th>
-              <th scope="col" className="px-2 py-2 text-right font-mono">
-                B
-              </th>
-              <th scope="col" className="px-2 py-2 text-right font-mono">
-                4s
-              </th>
-              <th scope="col" className="px-2 py-2 text-right font-mono">
-                6s
-              </th>
-              <th scope="col" className="px-2.5 py-2 text-right font-mono">
-                SR
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-paper-border/70 dark:divide-graphite-border/70">
-            {scorecard.map((row, idx) => {
-              const isStriker = row.status === 'striker';
-              const isNotOut = row.status === 'striker' || row.status === 'non_striker';
-              const isOut = row.status === 'out';
-              const statusLabel = isStriker
-                ? 'batting'
-                : isNotOut
-                  ? 'not out'
-                  : isOut
-                    ? row.dismissalText || 'out'
-                    : 'Yet to bat';
-              const sr =
-                row.balls > 0
-                  ? ((Number(row.runs) / Number(row.balls)) * 100).toFixed(1)
-                  : '0.0';
-              return (
-                <tr
-                  key={row.playerId || idx}
-                  data-testid={`cricket-scorecard-batter-${idx}`}
-                  className={
-                    isStriker
-                      ? 'bg-[#15803D]/10 text-paper-ink dark:bg-[#52B788]/15 dark:text-graphite-ink'
-                      : 'text-paper-ink dark:text-graphite-ink'
-                  }
-                >
-                  <td className="px-2.5 py-1.5 font-medium whitespace-nowrap">
-                    <span className="inline-flex items-center gap-1">
-                      <span>
-                        {isStriker ? '*' : ''}
-                        {row.shortName || row.name}
-                      </span>
-                      {row.handedness === 'LHB' && (
-                        <span
-                          data-testid={`cricket-scorecard-hand-${idx}`}
-                          className="rounded border border-amber-500/40 bg-amber-500/15 px-1 py-0.5 font-mono text-[9px] font-medium text-amber-800 dark:text-amber-300"
-                        >
-                          LHB
-                        </span>
-                      )}
-                      {row.role && (
-                        <span className="rounded bg-paper-card/80 dark:bg-graphite-card/80 px-1 py-0.5 font-mono text-[9px] text-paper-muted dark:text-graphite-muted">
-                          {row.role}
-                        </span>
-                      )}
-                    </span>
-                  </td>
-                  <td
-                    className={`px-2 py-1.5 text-[10px] sm:text-[11px] ${
-                      isOut
-                        ? 'text-rose-700 dark:text-rose-300'
-                        : isNotOut
-                          ? 'text-[#15803D] dark:text-[#52B788]'
-                          : 'text-paper-muted dark:text-graphite-muted'
-                    }`}
-                  >
-                    {statusLabel}
-                  </td>
-                  <td className="px-2 py-1.5 text-right font-mono font-semibold tabular-nums">
-                    {row.status === 'dnb' ? '—' : row.runs}
-                  </td>
-                  <td className="px-2 py-1.5 text-right font-mono tabular-nums text-paper-muted dark:text-graphite-muted">
-                    {row.status === 'dnb' ? '—' : row.balls}
-                  </td>
-                  <td className="px-2 py-1.5 text-right font-mono tabular-nums text-paper-muted dark:text-graphite-muted">
-                    {row.status === 'dnb' ? '—' : row.fours}
-                  </td>
-                  <td className="px-2 py-1.5 text-right font-mono tabular-nums text-paper-muted dark:text-graphite-muted">
-                    {row.status === 'dnb' ? '—' : row.sixes}
-                  </td>
-                  <td className="px-2.5 py-1.5 text-right font-mono tabular-nums text-paper-muted dark:text-graphite-muted">
-                    {row.status === 'dnb' ? '—' : sr}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-          <tfoot>
-            <tr
-              data-testid="cricket-scorecard-total"
-              className="border-t border-paper-border dark:border-graphite-border bg-paper-card/85 dark:bg-graphite-card/85 font-medium text-paper-ink dark:text-graphite-ink"
-            >
-              <td colSpan={2} className="px-2.5 py-2">
-                Total ({simState?.oversText || '0.0'} / {oversLimit} ov)
-              </td>
-              <td colSpan={5} className="px-2.5 py-2 text-right font-mono font-semibold tabular-nums">
-                {simState?.runs || 0}/{simState?.wickets || 0}
-                {simState?.targetRuns ? ` · Target ${simState.targetRuns}` : ''}
-              </td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-
-      {/* Partnership & Fall of Wickets */}
-      <div
-        data-testid="cricket-scorecard-fow"
-        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/60 dark:bg-graphite-surface/60 px-3 py-2 text-[11px]"
-      >
-        <span className="font-mono font-medium tabular-nums text-paper-ink dark:text-graphite-ink">
-          Partnership {partnership.runs} ({partnership.balls})
-        </span>
-        {fallOfWickets.length > 0 ? (
-          <span className="font-mono text-[10px] sm:text-[11px] tabular-nums text-paper-muted dark:text-graphite-muted">
-            FoW:{' '}
-            {fallOfWickets
-              .map((f) => `${f.wicket}-${f.runs} (${f.batterName}, ${f.oversText})`)
-              .join(' · ')}
+      <div className="overflow-hidden rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface/75 dark:bg-graphite-surface/75">
+        <div className="flex items-center justify-between gap-2 border-b border-paper-border dark:border-graphite-border bg-[#15803D]/10 dark:bg-[#52B788]/15 px-3 py-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              className="h-3.5 w-1.5 shrink-0 rounded-full"
+              style={{ backgroundColor: battingTeam.primaryHex || '#15803D' }}
+              aria-hidden="true"
+            />
+            <span className="truncate font-display text-xs sm:text-sm font-medium text-paper-ink dark:text-graphite-ink">
+              {battingTeam.name || battingTeam.code} Innings
+            </span>
+          </div>
+          <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[#15803D] dark:text-[#52B788]">
+            {totalRuns}/{simState?.wickets || 0} ({simState?.oversText || '0.0'} ov)
           </span>
-        ) : (
-          <span className="text-[10px] sm:text-[11px] text-paper-muted dark:text-graphite-muted">
-            No wickets fallen
-          </span>
-        )}
-      </div>
+        </div>
 
-      {/* Opponent Bowling Figures */}
-      {bowlingCard.length > 0 && (
-        <div
-          data-testid="cricket-bowling-card"
-          className="overflow-x-auto rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface/75 dark:bg-graphite-surface/75"
-        >
+        <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-[11px] sm:text-xs">
             <thead>
-              <tr className="border-b border-paper-border dark:border-graphite-border text-[10px] sm:text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                <th scope="col" className="px-2.5 py-1.5">
-                  {bowlingTeamCode} Bowling
+              <tr className="border-b border-paper-border dark:border-graphite-border bg-paper-card/70 dark:bg-graphite-card/70 text-[10px] sm:text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
+                <th scope="col" className="px-2.5 py-2">
+                  Batter
                 </th>
-                <th scope="col" className="px-2 py-1.5 text-right font-mono">
-                  O
+                <th scope="col" className="px-2 py-2">
+                  Status
                 </th>
-                <th scope="col" className="px-2 py-1.5 text-right font-mono">
+                <th scope="col" className="px-2 py-2 text-right font-mono">
                   R
                 </th>
-                <th scope="col" className="px-2 py-1.5 text-right font-mono">
-                  W
+                <th scope="col" className="px-2 py-2 text-right font-mono">
+                  B
                 </th>
-                <th scope="col" className="px-2.5 py-1.5 text-right font-mono">
-                  Econ
+                <th scope="col" className="px-2 py-2 text-right font-mono">
+                  4s
+                </th>
+                <th scope="col" className="px-2 py-2 text-right font-mono">
+                  6s
+                </th>
+                <th scope="col" className="px-2.5 py-2 text-right font-mono">
+                  SR
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-paper-border/70 dark:divide-graphite-border/70">
-              {bowlingCard.map((b, idx) => {
-                const isActive = activeBowlerId && b.playerId === activeBowlerId;
+              {scorecard.map((row, idx) => {
+                const isStriker = row.status === 'striker';
+                const isNotOut = row.status === 'striker' || row.status === 'non_striker';
+                const isOut = row.status === 'out';
+                const statusLabel = isStriker
+                  ? 'batting'
+                  : isNotOut
+                    ? 'not out'
+                    : isOut
+                      ? row.dismissalText || 'out'
+                      : 'Yet to bat';
+                const sr =
+                  row.balls > 0
+                    ? ((Number(row.runs) / Number(row.balls)) * 100).toFixed(1)
+                    : '0.0';
                 return (
                   <tr
-                    key={b.playerId || idx}
+                    key={row.playerId || idx}
+                    data-testid={`cricket-scorecard-batter-${idx}`}
                     className={
-                      isActive
-                        ? 'bg-sky-500/10 text-paper-ink dark:text-graphite-ink'
+                      isStriker
+                        ? 'bg-[#15803D]/10 text-paper-ink dark:bg-[#52B788]/15 dark:text-graphite-ink'
                         : 'text-paper-ink dark:text-graphite-ink'
                     }
                   >
                     <td className="px-2.5 py-1.5 font-medium whitespace-nowrap">
-                      {isActive ? '*' : ''}
-                      {b.shortName || b.name}
+                      <span className="inline-flex items-center gap-1">
+                        <span>
+                          {isStriker ? '*' : ''}
+                          {row.shortName || row.name}
+                        </span>
+                        {row.handedness === 'LHB' && (
+                          <span
+                            data-testid={`cricket-scorecard-hand-${idx}`}
+                            className="rounded border border-amber-500/40 bg-amber-500/15 px-1 py-0.5 font-mono text-[9px] font-medium text-amber-800 dark:text-amber-300"
+                          >
+                            LHB
+                          </span>
+                        )}
+                        {row.role && (
+                          <span className="rounded bg-paper-card/80 dark:bg-graphite-card/80 px-1 py-0.5 font-mono text-[9px] text-paper-muted dark:text-graphite-muted">
+                            {row.role}
+                          </span>
+                        )}
+                      </span>
+                    </td>
+                    <td
+                      className={`px-2 py-1.5 text-[10px] sm:text-[11px] ${
+                        isOut
+                          ? 'text-rose-700 dark:text-rose-300'
+                          : isNotOut
+                            ? 'text-[#15803D] dark:text-[#52B788]'
+                            : 'text-paper-muted dark:text-graphite-muted'
+                      }`}
+                    >
+                      {statusLabel}
+                    </td>
+                    <td className="px-2 py-1.5 text-right font-mono font-semibold tabular-nums">
+                      {row.status === 'dnb' ? '—' : row.runs}
                     </td>
                     <td className="px-2 py-1.5 text-right font-mono tabular-nums text-paper-muted dark:text-graphite-muted">
-                      {b.oversText || '0.0'}
+                      {row.status === 'dnb' ? '—' : row.balls}
                     </td>
-                    <td className="px-2 py-1.5 text-right font-mono tabular-nums">{b.runs || 0}</td>
-                    <td className="px-2 py-1.5 text-right font-mono font-semibold tabular-nums">
-                      {b.wickets || 0}
+                    <td className="px-2 py-1.5 text-right font-mono tabular-nums text-paper-muted dark:text-graphite-muted">
+                      {row.status === 'dnb' ? '—' : row.fours}
+                    </td>
+                    <td className="px-2 py-1.5 text-right font-mono tabular-nums text-paper-muted dark:text-graphite-muted">
+                      {row.status === 'dnb' ? '—' : row.sixes}
                     </td>
                     <td className="px-2.5 py-1.5 text-right font-mono tabular-nums text-paper-muted dark:text-graphite-muted">
-                      {formatEconomyRate(b.runs, b.balls)}
+                      {row.status === 'dnb' ? '—' : sr}
                     </td>
                   </tr>
                 );
               })}
             </tbody>
+            <tfoot>
+              <tr
+                data-testid="cricket-scorecard-extras"
+                className="border-t border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/80 dark:bg-graphite-surface/80 text-[11px] text-paper-muted dark:text-graphite-muted"
+              >
+                <td colSpan={2} className="px-2.5 py-1.5 font-medium">
+                  Extras
+                </td>
+                <td colSpan={5} className="px-2.5 py-1.5 text-right font-mono tabular-nums">
+                  {extrasTotal} (b {extrasByes}, lb {extrasLegByes}, w {extrasWides}, nb {extrasNoBalls})
+                </td>
+              </tr>
+              <tr
+                data-testid="cricket-scorecard-total"
+                className="border-t border-paper-border dark:border-graphite-border bg-paper-card/85 dark:bg-graphite-card/85 font-medium text-paper-ink dark:text-graphite-ink"
+              >
+                <td colSpan={2} className="px-2.5 py-2">
+                  Total ({simState?.oversText || '0.0'} / {oversLimit} ov · RR {crr})
+                </td>
+                <td colSpan={5} className="px-2.5 py-2 text-right font-mono font-semibold tabular-nums">
+                  {totalRuns}/{simState?.wickets || 0}
+                  {simState?.targetRuns ? ` · Target ${simState.targetRuns}` : ''}
+                </td>
+              </tr>
+            </tfoot>
           </table>
+        </div>
+      </div>
+
+      {/* Partnership & Fall of Wickets */}
+      <div
+        data-testid="cricket-scorecard-fow"
+        className="space-y-1.5 rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/60 dark:bg-graphite-surface/60 px-3 py-2 text-[11px]"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-medium text-paper-muted dark:text-graphite-muted">
+            Fall of Wickets
+          </span>
+          <span className="font-mono font-medium tabular-nums text-paper-ink dark:text-graphite-ink">
+            Partnership {partnership.runs} ({partnership.balls})
+          </span>
+        </div>
+        {fallOfWickets.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] sm:text-[11px] tabular-nums">
+            {fallOfWickets.map((f, fIdx) => (
+              <span
+                key={fIdx}
+                className="rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card/85 dark:bg-graphite-card/85 px-2 py-0.5 text-paper-ink dark:text-graphite-ink"
+              >
+                {f.wicket}-{f.runs} ({f.batterName}, {f.oversText})
+              </span>
+            ))}
+          </div>
+        ) : (
+          <span className="block text-[10px] sm:text-[11px] text-paper-muted dark:text-graphite-muted">
+            No wickets fallen
+          </span>
+        )}
+      </div>
+
+      {/* Opponent Bowling Figures (O, M, R, W, Econ) */}
+      {bowlingCard.length > 0 && (
+        <div
+          data-testid="cricket-bowling-card"
+          className="overflow-hidden rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface/75 dark:bg-graphite-surface/75"
+        >
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-[11px] sm:text-xs">
+              <thead>
+                <tr className="border-b border-paper-border dark:border-graphite-border bg-paper-card/70 dark:bg-graphite-card/70 text-[10px] sm:text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
+                  <th scope="col" className="px-2.5 py-2">
+                    {bowlingTeamCode} Bowling
+                  </th>
+                  <th scope="col" className="px-2 py-2 text-right font-mono">
+                    O
+                  </th>
+                  <th scope="col" className="px-2 py-2 text-right font-mono">
+                    M
+                  </th>
+                  <th scope="col" className="px-2 py-2 text-right font-mono">
+                    R
+                  </th>
+                  <th scope="col" className="px-2 py-2 text-right font-mono">
+                    W
+                  </th>
+                  <th scope="col" className="px-2.5 py-2 text-right font-mono">
+                    Econ
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-paper-border/70 dark:divide-graphite-border/70">
+                {bowlingCard.map((b, idx) => {
+                  const isActive = activeBowlerId && b.playerId === activeBowlerId;
+                  return (
+                    <tr
+                      key={b.playerId || idx}
+                      className={
+                        isActive
+                          ? 'bg-sky-500/10 text-paper-ink dark:text-graphite-ink'
+                          : 'text-paper-ink dark:text-graphite-ink'
+                      }
+                    >
+                      <td className="px-2.5 py-1.5 font-medium whitespace-nowrap">
+                        {isActive ? '*' : ''}
+                        {b.shortName || b.name}
+                      </td>
+                      <td className="px-2 py-1.5 text-right font-mono tabular-nums text-paper-muted dark:text-graphite-muted">
+                        {b.oversText || '0.0'}
+                      </td>
+                      <td className="px-2 py-1.5 text-right font-mono tabular-nums text-paper-muted dark:text-graphite-muted">
+                        {Math.max(0, Number(b.maidens) || 0)}
+                      </td>
+                      <td className="px-2 py-1.5 text-right font-mono tabular-nums">{b.runs || 0}</td>
+                      <td className="px-2 py-1.5 text-right font-mono font-semibold tabular-nums">
+                        {b.wickets || 0}
+                      </td>
+                      <td className="px-2.5 py-1.5 text-right font-mono tabular-nums text-paper-muted dark:text-graphite-muted">
+                        {formatEconomyRate(b.runs, b.balls)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>
@@ -3983,7 +4509,6 @@ function CricketScorecardModal({
   onClose,
 }) {
   const [activeTab, setActiveTab] = useState('scorecard');
-  const pitchCfg = simState?.pitchConfig || getCricketPitch(simState?.pitchId);
   const fallbackMeta = useMemo(() => extractCommentaryMeta(simState), [simState]);
   const resolvedCommentary = useMemo(
     () => buildBallByBallCommentaryLog(simState, commentaryEntries),
@@ -4000,28 +4525,16 @@ function CricketScorecardModal({
       onPointerDown={(e) => e.stopPropagation()}
       onTouchMove={(e) => e.stopPropagation()}
       style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
-      className={`${inFullscreen ? 'absolute' : 'fixed'} inset-0 z-[70] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-2.5 sm:p-5 overflow-y-auto overscroll-contain`}
+      className={`${inFullscreen ? 'absolute' : 'fixed'} inset-0 z-[70] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-2 sm:p-5 overflow-y-auto overscroll-contain`}
     >
-      <div className="sb-tile-pop my-auto w-full max-w-[660px] max-h-[90dvh] flex flex-col rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card shadow-xl overflow-hidden">
-        <div className="flex items-center justify-between gap-2 border-b border-paper-border dark:border-graphite-border px-3.5 sm:px-4 py-2.5 sm:py-3">
-          <div className="min-w-0">
-            <h2 className="font-display text-sm sm:text-base font-medium text-paper-ink dark:text-graphite-ink truncate">
-              {simState?.playerTeam?.name || 'Match'} Center
-            </h2>
-            <p className="text-[11px] sm:text-xs text-paper-muted dark:text-graphite-muted truncate tabular-nums">
-              {simState?.playerTeam?.code} {simState?.runs || 0}-{simState?.wickets || 0} ({simState?.oversText || '0.0'} ov) · {pitchCfg.label}
-            </p>
-          </div>
-          <button
-            type="button"
-            data-testid="cricket-scorecard-close-btn"
-            aria-label="Close live scorecard"
-            onClick={onClose}
-            className="inline-flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:opacity-85"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
+      <div className="sb-tile-pop my-auto w-full max-w-[680px] max-h-[90dvh] flex flex-col rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card shadow-xl overflow-hidden">
+        <CricketMatchCenterHeader
+          simState={simState}
+          variant="modal"
+          onClose={onClose}
+          closeTestId="cricket-scorecard-close-btn"
+          closeLabel="Close live scorecard"
+        />
 
         <CricketMatchCenterTabBar
           activeTab={activeTab}
@@ -4048,6 +4561,7 @@ function CricketScorecardModal({
               entries={resolvedCommentary}
               fallbackMeta={fallbackMeta}
               showFilters={true}
+              simState={simState}
             />
           )}
           {activeTab === 'teams' && <CricketPlayingXIPanel simState={simState} />}
@@ -4056,12 +4570,15 @@ function CricketScorecardModal({
           )}
         </div>
 
-        <div className="flex items-center justify-end border-t border-paper-border dark:border-graphite-border px-4 py-2.5">
+        <div className="flex items-center justify-between gap-2 border-t border-paper-border dark:border-graphite-border bg-paper-surface/60 dark:bg-graphite-surface/60 px-3.5 sm:px-4 py-2.5">
+          <span className="truncate font-mono text-[10px] sm:text-[11px] text-paper-muted dark:text-graphite-muted">
+            Match Center · Live Telemetry
+          </span>
           <button
             type="button"
             data-testid="cricket-scorecard-resume-btn"
             onClick={onClose}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#15803D] dark:bg-[#52B788] px-4 py-2 text-xs font-semibold text-white dark:text-[#0F1411] hover:opacity-90"
+            className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl bg-[#15803D] dark:bg-[#52B788] px-4 py-2 text-xs font-semibold text-white dark:text-[#0F1411] hover:opacity-90"
           >
             <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
             <span>Back to Match</span>
@@ -8342,21 +8859,37 @@ export function GameWorldCricketLeaguePage({
                     type="button"
                     data-testid="cricket-wicket-replay-pill"
                     data-dismissal={wicketReplayBadge.dismissalType}
+                    data-stage={wicketReplayBadge.stage}
                     aria-label={`Skip ${wicketReplayBadge.label}`}
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => {
                       e.stopPropagation();
                       handleSkipWicketReplay();
                     }}
-                    className="sb-tile-pop touch-manipulation pointer-events-auto absolute top-[calc(max(0.5rem,env(safe-area-inset-top))+52px)] left-2.5 md:left-3 z-20 inline-flex items-center gap-1.5 rounded-full border border-rose-400/70 bg-[#0F172A]/85 px-2.5 py-1 text-[10px] sm:text-[11px] font-medium text-white shadow-md backdrop-blur-sm hover:bg-[#0F172A]/95"
+                    className={`sb-tile-pop touch-manipulation pointer-events-auto absolute top-[calc(max(0.5rem,env(safe-area-inset-top))+52px)] left-2.5 md:left-3 z-20 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] sm:text-[11px] font-medium text-white shadow-md backdrop-blur-sm hover:bg-[#0F172A]/95 ${
+                      wicketReplayBadge.stage === 'bowler_celebration'
+                        ? 'border-amber-400/75 bg-[#0F172A]/90'
+                        : 'border-rose-400/70 bg-[#0F172A]/85'
+                    }`}
                   >
                     <span
-                      className="h-2 w-2 shrink-0 rounded-full bg-rose-500 animate-pulse"
+                      className={`h-2 w-2 shrink-0 rounded-full animate-pulse ${
+                        wicketReplayBadge.stage === 'bowler_celebration'
+                          ? 'bg-amber-400'
+                          : 'bg-rose-500'
+                      }`}
                       aria-hidden="true"
                     />
-                    <Video className="h-3 w-3 shrink-0 text-rose-300" aria-hidden="true" />
+                    <Video
+                      className={`h-3 w-3 shrink-0 ${
+                        wicketReplayBadge.stage === 'bowler_celebration'
+                          ? 'text-amber-300'
+                          : 'text-rose-300'
+                      }`}
+                      aria-hidden="true"
+                    />
                     <span className="whitespace-nowrap">{wicketReplayBadge.label}</span>
-                    {wicketReplayBadge.celebrationLabel && (
+                    {wicketReplayBadge.stage !== 'bowler_celebration' && wicketReplayBadge.celebrationLabel && (
                       <span className="hidden sm:inline whitespace-nowrap text-rose-200/90">
                         · {wicketReplayBadge.celebrationLabel}
                       </span>
@@ -8474,197 +9007,178 @@ export function GameWorldCricketLeaguePage({
                     onPointerDown={(e) => e.stopPropagation()}
                     onTouchMove={(e) => e.stopPropagation()}
                     style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
-                    className="sb-tile-pop relative my-auto w-full max-w-[620px] max-h-full overflow-y-auto overscroll-contain mx-auto flex flex-col items-center gap-3 rounded-2xl border border-[#15803D]/35 bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur-md p-4 sm:p-5 text-center shadow-xl"
+                    className="sb-tile-pop relative my-auto w-full max-w-[680px] max-h-full overflow-hidden mx-auto flex flex-col rounded-2xl border border-[#15803D]/35 bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur-md shadow-xl"
                   >
-                    <button
-                      type="button"
-                      data-testid="cricket-summary-close-btn"
-                      aria-label="Close match summary and exit"
-                      onClick={handleEndGame}
-                      className="touch-manipulation absolute top-3 right-3 inline-flex h-8 w-8 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:opacity-85"
-                    >
-                      <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                    <span
-                      data-testid="cricket-result-banner"
-                      className={`rounded-full px-3.5 py-1 font-mono text-xs font-semibold ${
-                        isVictory
-                          ? 'bg-[#15803D] text-white dark:bg-[#52B788] dark:text-[#0F1411]'
-                          : 'bg-rose-600 text-white'
-                      }`}
-                    >
-                      {summaryResultBanner}
-                    </span>
+                    <CricketMatchCenterHeader
+                      simState={simState}
+                      variant="summary"
+                      resultBanner={summaryResultBanner}
+                      summaryHeading={summaryHeading}
+                      isVictory={isVictory}
+                      onClose={handleEndGame}
+                      closeTestId="cricket-summary-close-btn"
+                      closeLabel="Close match summary and exit"
+                    />
 
-                    <div className="space-y-0.5">
-                      <h2
-                        data-testid="cricket-summary-heading"
-                        className="font-display text-xl sm:text-2xl font-medium text-balance text-paper-ink dark:text-graphite-ink"
-                      >
-                        {summaryHeading}
-                      </h2>
-                      <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                        {simState.playerTeam.name} vs {simState.opponentTeam.name} · {pitchCfg.label} ·{' '}
-                        {isVictory
-                          ? `Target ${simState.targetRuns} chased`
-                          : simState.inningsOverReason === 'all_out'
-                            ? 'All out'
-                            : 'Overs complete'}
-                      </p>
-                    </div>
-
-                    {/* Cricbuzz-style Multi-Tab Match Center */}
+                    {/* Cricbuzz-style Zero-Scrollbar Multi-Tab Match Center */}
                     <CricketMatchCenterTabBar
                       activeTab={summaryTab}
                       onTabChange={setSummaryTab}
                       variant="summary"
                     />
 
-                    {summaryTab === 'summary' && (
-                      <div className="w-full space-y-3">
-                        {/* Match Telemetry Summary Grid */}
-                        <div className="grid w-full grid-cols-3 gap-1.5 sm:gap-2">
-                          <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 px-2.5 py-1.5">
-                            <div className="text-[11px] text-paper-muted dark:text-graphite-muted">
-                              Total Runs
-                            </div>
-                            <div
-                              data-testid="cricket-summary-runs"
-                              className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink"
-                            >
-                              {simState.runs}/{simState.wickets}
-                            </div>
-                          </div>
-
-                          <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 px-2.5 py-1.5">
-                            <div className="text-[11px] text-paper-muted dark:text-graphite-muted">
-                              Overs
-                            </div>
-                            <div className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink">
-                              {simState.oversText} / {oversLimit}
-                            </div>
-                          </div>
-
-                          <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 px-2.5 py-1.5">
-                            <div className="text-[11px] text-paper-muted dark:text-graphite-muted">
-                              Strike Rate
-                            </div>
-                            <div className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink">
-                              {(Number(simState.strikeRate) || 0).toFixed(1)}
-                            </div>
-                          </div>
-
-                          <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 px-2.5 py-1.5">
-                            <div className="text-[11px] text-paper-muted dark:text-graphite-muted">
-                              4s / 6s
-                            </div>
-                            <div className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink">
-                              {simState.fours || 0} / {simState.sixes || 0}
-                            </div>
-                          </div>
-
-                          <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 px-2.5 py-1.5">
-                            <div
-                              data-testid="cricket-summary-longest-label"
-                              className="text-[11px] text-paper-muted dark:text-graphite-muted"
-                            >
-                              {longestLabel}
-                            </div>
-                            <div
-                              data-testid="cricket-summary-longest"
-                              className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink"
-                            >
-                              {longestValueM > 0 ? `${longestValueM}m` : '—'}
-                            </div>
-                          </div>
-
-                          <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 px-2.5 py-1.5">
-                            <div className="text-[11px] text-paper-muted dark:text-graphite-muted">
-                              Target
-                            </div>
-                            <div className="font-mono text-sm font-medium tabular-nums text-[#15803D] dark:text-[#52B788]">
-                              {simState.targetRuns ?? '—'}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Wagon Wheel + Over-by-Over Strip */}
-                        <div className="grid w-full grid-cols-1 sm:grid-cols-[132px_1fr] items-center gap-3 rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/75 dark:bg-graphite-surface/75 p-2.5">
-                          <CricketWagonWheel shotHistory={simState.shotHistory} isDark={isDark} />
-
-                          <div
-                            data-testid="cricket-summary-overs"
-                            className="flex flex-col gap-1.5 text-left min-w-0"
-                          >
-                            <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                              Over-by-Over
-                            </div>
-                            {summaryOvers.length > 0 ? (
-                              <div className="space-y-1 max-h-[112px] overflow-y-auto pr-1">
-                                {summaryOvers.map((ov) => (
-                                  <div
-                                    key={ov.overNumber}
-                                    data-testid={`cricket-summary-over-${ov.overNumber}`}
-                                    className="flex items-center gap-1.5"
-                                  >
-                                    <span className="w-9 shrink-0 font-mono text-[10px] font-medium text-paper-muted dark:text-graphite-muted tabular-nums">
-                                      Ov {ov.overNumber}
-                                    </span>
-                                    <div className="flex flex-wrap items-center gap-1">
-                                      {ov.balls.map((tok, bIdx) => (
-                                        <span
-                                          key={bIdx}
-                                          className={`inline-flex h-5 w-5 items-center justify-center rounded-full border font-mono text-[10px] font-medium tabular-nums ${getTokenBadgeClass(tok)}`}
-                                        >
-                                          {tok}
-                                        </span>
-                                      ))}
-                                    </div>
-                                  </div>
-                                ))}
+                    <div
+                      data-scrollable="true"
+                      style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
+                      className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-4 space-y-3"
+                    >
+                      {summaryTab === 'summary' && (
+                        <div className="w-full space-y-3">
+                          {/* Match Telemetry Summary Grid */}
+                          <div className="grid w-full grid-cols-3 gap-1.5 sm:gap-2 text-center">
+                            <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 px-2.5 py-1.5">
+                              <div className="text-[11px] text-paper-muted dark:text-graphite-muted">
+                                Total Runs
                               </div>
-                            ) : (
-                              <p className="text-[11px] text-paper-muted dark:text-graphite-muted">
-                                No deliveries recorded yet.
-                              </p>
-                            )}
+                              <div
+                                data-testid="cricket-summary-runs"
+                                className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink"
+                              >
+                                {simState.runs}/{simState.wickets}
+                              </div>
+                            </div>
+
+                            <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 px-2.5 py-1.5">
+                              <div className="text-[11px] text-paper-muted dark:text-graphite-muted">
+                                Overs
+                              </div>
+                              <div className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink">
+                                {simState.oversText} / {oversLimit}
+                              </div>
+                            </div>
+
+                            <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 px-2.5 py-1.5">
+                              <div className="text-[11px] text-paper-muted dark:text-graphite-muted">
+                                Strike Rate
+                              </div>
+                              <div className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink">
+                                {(Number(simState.strikeRate) || 0).toFixed(1)}
+                              </div>
+                            </div>
+
+                            <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 px-2.5 py-1.5">
+                              <div className="text-[11px] text-paper-muted dark:text-graphite-muted">
+                                4s / 6s
+                              </div>
+                              <div className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink">
+                                {simState.fours || 0} / {simState.sixes || 0}
+                              </div>
+                            </div>
+
+                            <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 px-2.5 py-1.5">
+                              <div
+                                data-testid="cricket-summary-longest-label"
+                                className="text-[11px] text-paper-muted dark:text-graphite-muted"
+                              >
+                                {longestLabel}
+                              </div>
+                              <div
+                                data-testid="cricket-summary-longest"
+                                className="font-mono text-sm font-medium tabular-nums text-paper-ink dark:text-graphite-ink"
+                              >
+                                {longestValueM > 0 ? `${longestValueM}m` : '—'}
+                              </div>
+                            </div>
+
+                            <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 px-2.5 py-1.5">
+                              <div className="text-[11px] text-paper-muted dark:text-graphite-muted">
+                                Target
+                              </div>
+                              <div className="font-mono text-sm font-medium tabular-nums text-[#15803D] dark:text-[#52B788]">
+                                {simState.targetRuns ?? '—'}
+                              </div>
+                            </div>
                           </div>
+
+                          {/* Wagon Wheel + Over-by-Over Strip */}
+                          <div className="grid w-full grid-cols-1 sm:grid-cols-[140px_1fr] items-center gap-3 rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/75 dark:bg-graphite-surface/75 p-2.5">
+                            <CricketWagonWheel shotHistory={simState.shotHistory} isDark={isDark} />
+
+                            <div
+                              data-testid="cricket-summary-overs"
+                              className="flex flex-col gap-1.5 text-left min-w-0"
+                            >
+                              <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
+                                Over-by-Over
+                              </div>
+                              {summaryOvers.length > 0 ? (
+                                <div className="space-y-1 max-h-[112px] overflow-y-auto pr-1">
+                                  {summaryOvers.map((ov) => (
+                                    <div
+                                      key={ov.overNumber}
+                                      data-testid={`cricket-summary-over-${ov.overNumber}`}
+                                      className="flex items-center gap-1.5"
+                                    >
+                                      <span className="w-9 shrink-0 font-mono text-[10px] font-medium text-paper-muted dark:text-graphite-muted tabular-nums">
+                                        Ov {ov.overNumber}
+                                      </span>
+                                      <div className="flex flex-wrap items-center gap-1">
+                                        {ov.balls.map((tok, bIdx) => (
+                                          <span
+                                            key={bIdx}
+                                            className={`inline-flex h-5 w-5 items-center justify-center rounded-full border font-mono text-[10px] font-medium tabular-nums ${getTokenBadgeClass(tok)}`}
+                                          >
+                                            {tok}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <p className="text-[11px] text-paper-muted dark:text-graphite-muted">
+                                  No deliveries recorded yet.
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Full Batting & Bowling Scorecard */}
+                          <CricketScorecardTable simState={simState} />
                         </div>
+                      )}
 
-                        {/* Full Batting & Bowling Scorecard */}
-                        <CricketScorecardTable simState={simState} />
-                      </div>
-                    )}
+                      {summaryTab === 'scorecard' && (
+                        <div className="w-full">
+                          <CricketScorecardTable simState={simState} />
+                        </div>
+                      )}
 
-                    {summaryTab === 'scorecard' && (
-                      <div className="w-full">
-                        <CricketScorecardTable simState={simState} />
-                      </div>
-                    )}
+                      {summaryTab === 'commentary' && (
+                        <div className="w-full">
+                          <CricketCommentaryFeed
+                            entries={resolvedCommentaryLog}
+                            fallbackMeta={liveCommentaryMeta}
+                            showFilters={true}
+                            simState={simState}
+                          />
+                        </div>
+                      )}
 
-                    {summaryTab === 'commentary' && (
-                      <div className="w-full">
-                        <CricketCommentaryFeed
-                          entries={resolvedCommentaryLog}
-                          fallbackMeta={liveCommentaryMeta}
-                          showFilters={true}
-                        />
-                      </div>
-                    )}
+                      {summaryTab === 'teams' && (
+                        <div className="w-full">
+                          <CricketPlayingXIPanel simState={simState} />
+                        </div>
+                      )}
 
-                    {summaryTab === 'teams' && (
-                      <div className="w-full">
-                        <CricketPlayingXIPanel simState={simState} />
-                      </div>
-                    )}
+                      {summaryTab === 'wagon' && (
+                        <div className="w-full">
+                          <CricketWagonBreakdownPanel simState={simState} isDark={isDark} />
+                        </div>
+                      )}
+                    </div>
 
-                    {summaryTab === 'wagon' && (
-                      <div className="w-full">
-                        <CricketWagonBreakdownPanel simState={simState} isDark={isDark} />
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
+                    <div className="flex flex-wrap items-center justify-center gap-2 border-t border-paper-border dark:border-graphite-border bg-paper-surface/60 dark:bg-graphite-surface/60 px-3 sm:px-4 py-2.5">
                       {canAdvanceMatch && (
                         <button
                           type="button"

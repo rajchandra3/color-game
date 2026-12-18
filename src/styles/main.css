@@ -69,7 +69,81 @@ body {
   color: var(--ink-primary);
   font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
+  caret-color: var(--accent-primary);
   overflow-x: clip;
+}
+
+::selection {
+  background-color: color-mix(in srgb, var(--accent-primary) 22%, transparent);
+  color: var(--ink-primary);
+}
+
+/* Suppress duplicate native WebKit search clear icon when custom clear button is rendered */
+.gh-hub-search-input::-webkit-search-cancel-button,
+.gh-hub-search-input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* Single-row scrollable category tablist with forced-colors-safe selected indicator */
+.gh-hub-tablist {
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.gh-hub-tablist::-webkit-scrollbar {
+  display: none;
+}
+
+.gh-hub-tab {
+  position: relative;
+}
+
+.gh-hub-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0.625rem;
+  inset-block-end: 0.2rem;
+  border-block-end: 2px solid currentColor;
+  border-radius: 999px;
+  opacity: 0.75;
+}
+
+/* Tactile mobile app-launcher squircle icon */
+.gh-app-icon {
+  box-shadow:
+    0 3px 8px -2px rgb(15 20 17 / 0.08),
+    inset 0 1px 0 color-mix(in srgb, var(--bg-card) 70%, transparent);
+  background-color: color-mix(in srgb, var(--app-tint, var(--bg-surface)) 9%, var(--bg-surface));
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.gh-app-icon--neutral {
+  background-color: var(--ct-stage-bg);
+}
+
+.gh-app-shortcut:hover .gh-app-icon {
+  border-color: color-mix(in srgb, var(--ink-muted) 45%, var(--border-hairline));
+  box-shadow:
+    0 6px 14px -4px rgb(15 20 17 / 0.14),
+    inset 0 1px 0 color-mix(in srgb, var(--bg-card) 80%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gh-app-icon {
+    transition:
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 160ms ease,
+      box-shadow 160ms ease;
+  }
+
+  .gh-app-shortcut:hover .gh-app-icon {
+    transform: translateY(-2px);
+  }
+
+  .gh-app-shortcut:active .gh-app-icon {
+    transform: scale(0.94);
+  }
 }
 
 body {

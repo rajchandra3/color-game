@@ -165,7 +165,7 @@ describe('UI components', () => {
     expect(screen.getByTestId('profile-drawer-skeleton')).toBeInTheDocument();
     const hubSkeleton = screen.getByTestId('hub-page-skeleton');
     expect(hubSkeleton).toBeInTheDocument();
-    expect(hubSkeleton.querySelector('.grid.grid-cols-1.sm\\:grid-cols-2.lg\\:grid-cols-3').children).toHaveLength(12);
+    expect(screen.getByTestId('hub-skeleton-app-grid').children).toHaveLength(12);
     expect(screen.getByTestId('mini-game-stage-skeleton')).toBeInTheDocument();
     expect(screen.getByTestId('profile-page-skeleton')).toBeInTheDocument();
     expect(screen.getByTestId('global-leaderboard-skeleton')).toBeInTheDocument();

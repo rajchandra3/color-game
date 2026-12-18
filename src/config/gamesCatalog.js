@@ -203,6 +203,32 @@ export function filterGamesByCategory(category = 'all') {
   return STUDY_BREAK_GAMES.filter((game) => game.category === category);
 }
 
+export function filterGames({ category = 'all', query = '' } = {}) {
+  const byCategory = filterGamesByCategory(category);
+  const normalized = typeof query === 'string' ? query.trim().toLowerCase() : '';
+  if (!normalized) return byCategory;
+  const tokens = normalized.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return byCategory;
+
+  return byCategory.filter((game) => {
+    const quickLabels = Array.isArray(game.quickLinks)
+      ? game.quickLinks.map((q) => q.label).join(' ')
+      : '';
+    const haystack = [
+      game.id.replace(/-/g, ' '),
+      game.title,
+      game.subtitle,
+      game.description,
+      game.category,
+      game.is3D ? '3d three dimensional' : '2d',
+      quickLabels,
+    ]
+      .join(' ')
+      .toLowerCase();
+    return tokens.every((tok) => haystack.includes(tok));
+  });
+}
+
 export function pickRandomGame({ excludeId = '', random = Math.random } = {}) {
   const pool = STUDY_BREAK_GAMES.filter((g) => g.id !== excludeId);
   const candidates = pool.length > 0 ? pool : STUDY_BREAK_GAMES;

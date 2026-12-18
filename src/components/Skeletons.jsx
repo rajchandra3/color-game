@@ -169,34 +169,45 @@ export function HubPageSkeleton() {
       aria-label="Loading Gaming Hub games"
       className="space-y-6"
     >
-      {/* Subtle unboxed header row + category filter pills + 12-card arcade grid */}
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="space-y-2 min-w-[200px]">
+      {/* Header row + Mobile App-Launcher Tray (search + category pills + 12-icon grid) */}
+      <div className="space-y-3.5 sm:space-y-4">
+        <div className="flex items-baseline justify-between gap-3">
+          <div className="space-y-1.5 min-w-0">
             <div className="ct-skeleton-block h-8 w-44 rounded-lg" />
-            <div className="ct-skeleton-block h-4 w-72 max-w-full rounded" />
+            <div className="ct-skeleton-block h-4 w-64 max-w-full rounded" />
           </div>
-          <div className="flex items-center gap-2">
-            {['all', '3d', 'puzzle', 'zen', 'reflex'].map((tab) => (
-              <div key={tab} className="ct-skeleton-block h-9 w-16 rounded-xl" />
+          <div className="ct-skeleton-block h-6 w-16 shrink-0 rounded-full" />
+        </div>
+
+        <div className="rounded-3xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3.5 sm:p-5 space-y-3.5 sm:space-y-4">
+          <div className="space-y-2.5">
+            <div className="ct-skeleton-block h-11 w-full rounded-2xl" />
+            <div className="flex items-center gap-1.5 overflow-hidden">
+              {['all', '3d', 'puzzle', 'zen', 'reflex'].map((tab) => (
+                <div key={tab} className="ct-skeleton-block h-[34px] w-16 shrink-0 rounded-xl" />
+              ))}
+            </div>
+          </div>
+
+          <div
+            data-testid="hub-skeleton-app-grid"
+            className="grid grid-cols-3 min-[360px]:grid-cols-4 md:grid-cols-6 gap-x-2 gap-y-3.5 sm:gap-x-4 sm:gap-y-5 pt-1"
+          >
+            {Array.from({ length: 12 }).map((_, idx) => (
+              <div key={idx} className="flex flex-col items-center space-y-1.5 py-1">
+                <div className="ct-skeleton-block h-[60px] w-[60px] sm:h-[68px] sm:w-[68px] md:h-[72px] md:w-[72px] rounded-[18px] sm:rounded-[20px]" />
+                <div className="ct-skeleton-block h-3 w-14 rounded" />
+              </div>
             ))}
           </div>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {Array.from({ length: 12 }).map((_, idx) => (
-            <div
-              key={idx}
-              className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 space-y-3"
-            >
-              <div className="ct-skeleton-block h-24 w-full rounded-xl" />
-              <div className="flex items-center justify-between">
-                <div className="ct-skeleton-block h-5 w-28 rounded" />
-                <div className="ct-skeleton-block h-5 w-14 rounded-full" />
-              </div>
-              <div className="ct-skeleton-block h-4 w-full rounded" />
-              <div className="ct-skeleton-block h-10 w-full rounded-xl" />
+
+          <div className="flex items-center justify-between gap-2 border-t border-paper-border dark:border-graphite-border pt-3">
+            <div className="ct-skeleton-block h-3.5 w-24 rounded" />
+            <div className="flex items-center gap-1.5">
+              <div className="ct-skeleton-block h-8 w-16 rounded-xl" />
+              <div className="ct-skeleton-block h-8 w-16 rounded-xl" />
             </div>
-          ))}
+          </div>
         </div>
       </div>
 

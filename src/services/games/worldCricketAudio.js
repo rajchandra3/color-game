@@ -1466,6 +1466,234 @@ export function playPracticeSuccessSound(
   }
 }
 
+const LED_PULSE_PROFILES = Object.freeze({
+  four: {
+    notes: [587.33, 880.0],
+    durations: [0.09, 0.14],
+    gains: [0.028, 0.032],
+    delays: [0, 0.085],
+    type: 'sine',
+    pulseNoiseFreq: 1450,
+    pulseNoiseEnd: 2100,
+    pulseNoiseGain: 0.02,
+  },
+  six: {
+    notes: [523.25, 783.99, 1046.5],
+    durations: [0.085, 0.1, 0.2],
+    gains: [0.032, 0.036, 0.04],
+    delays: [0, 0.075, 0.155],
+    type: 'triangle',
+    pulseNoiseFreq: 1200,
+    pulseNoiseEnd: 2450,
+    pulseNoiseGain: 0.026,
+  },
+  milestone: {
+    notes: [523.25, 659.25, 783.99, 1046.5],
+    durations: [0.09, 0.09, 0.11, 0.24],
+    gains: [0.03, 0.032, 0.036, 0.042],
+    delays: [0, 0.08, 0.16, 0.25],
+    type: 'sine',
+    pulseNoiseFreq: 1100,
+    pulseNoiseEnd: 2300,
+    pulseNoiseGain: 0.024,
+  },
+  wicket: {
+    notes: [261.63, 207.65, 196.0],
+    durations: [0.1, 0.11, 0.18],
+    gains: [0.038, 0.034, 0.042],
+    delays: [0, 0.12, 0.24],
+    type: 'triangle',
+    pulseNoiseFreq: 980,
+    pulseNoiseEnd: 460,
+    pulseNoiseGain: 0.028,
+  },
+  celebrate: {
+    notes: [440.0, 554.37, 659.25],
+    durations: [0.09, 0.1, 0.18],
+    gains: [0.028, 0.032, 0.036],
+    delays: [0, 0.08, 0.16],
+    type: 'triangle',
+    pulseNoiseFreq: 1320,
+    pulseNoiseEnd: 1980,
+    pulseNoiseGain: 0.022,
+  },
+});
+
+/**
+ * Subtle rhythmic LED stadium ribbon fanfare pulse layered on boundaries, wickets, and milestones.
+ */
+export function playLedFanfarePulseSound(
+  mood = 'four',
+  win = typeof window !== 'undefined' ? window : null
+) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+
+  const key = String(mood || 'four').toLowerCase();
+  const profile = LED_PULSE_PROFILES[key] || LED_PULSE_PROFILES.four;
+
+  try {
+    wakeContext(ctx);
+    for (let i = 0; i < profile.notes.length; i += 1) {
+      scheduleTone(ctx, {
+        freq: profile.notes[i],
+        duration: profile.durations[i],
+        type: profile.type,
+        gain: profile.gains[i],
+        delay: profile.delays[i],
+        attack: 0.008,
+      });
+    }
+    scheduleFilteredNoise(ctx, {
+      kind: 'white',
+      filterType: 'bandpass',
+      freq: profile.pulseNoiseFreq,
+      endFreq: profile.pulseNoiseEnd,
+      q: 2.2,
+      duration: 0.26,
+      attack: 0.02,
+      peakGain: profile.pulseNoiseGain,
+      delay: 0.02,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Erupting stadium crowd roar layer for wicket breakthroughs with deep reverberant body.
+ */
+export function playWicketCrowdRoarSound(win = typeof window !== 'undefined' ? window : null) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+
+  try {
+    wakeContext(ctx);
+    scheduleFilteredNoise(ctx, {
+      kind: 'pink',
+      filterType: 'bandpass',
+      freq: 620,
+      endFreq: 1260,
+      q: 0.85,
+      duration: 1.05,
+      attack: 0.08,
+      peakGain: 0.095,
+      delay: 0.02,
+    });
+    scheduleFilteredNoise(ctx, {
+      kind: 'pink',
+      filterType: 'bandpass',
+      freq: 1180,
+      endFreq: 680,
+      q: 1.25,
+      duration: 0.85,
+      attack: 0.14,
+      peakGain: 0.055,
+      delay: 0.12,
+    });
+    scheduleTone(ctx, {
+      freq: 155,
+      endFreq: 72,
+      duration: 0.2,
+      type: 'sine',
+      gain: 0.06,
+      delay: 0.02,
+      attack: 0.01,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Unique subtle bowler wicket celebration sting matching the 6 celebration poses.
+ */
+export function playBowlerCelebrationStingSound(
+  celebration = 'fist_pump',
+  win = typeof window !== 'undefined' ? window : null
+) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+
+  const key = String(celebration || 'fist_pump').toLowerCase();
+
+  try {
+    wakeContext(ctx);
+    switch (key) {
+      case 'airplane':
+        scheduleFilteredNoise(ctx, {
+          kind: 'white',
+          filterType: 'bandpass',
+          freq: 480,
+          endFreq: 2150,
+          q: 1.9,
+          duration: 0.28,
+          attack: 0.06,
+          peakGain: 0.045,
+        });
+        scheduleTone(ctx, { freq: 392.0, endFreq: 523.25, duration: 0.22, type: 'triangle', gain: 0.04, delay: 0.04 });
+        break;
+      case 'roar':
+        scheduleTone(ctx, { freq: 146.83, endFreq: 196.0, duration: 0.24, type: 'sawtooth', gain: 0.036, attack: 0.015 });
+        scheduleFilteredNoise(ctx, {
+          kind: 'pink',
+          filterType: 'bandpass',
+          freq: 540,
+          endFreq: 1120,
+          q: 1.1,
+          duration: 0.55,
+          attack: 0.08,
+          peakGain: 0.075,
+        });
+        break;
+      case 'shush':
+        scheduleFilteredNoise(ctx, {
+          kind: 'white',
+          filterType: 'bandpass',
+          freq: 2600,
+          endFreq: 1400,
+          q: 2.8,
+          duration: 0.22,
+          attack: 0.02,
+          peakGain: 0.035,
+        });
+        scheduleTone(ctx, { freq: 196.0, endFreq: 146.83, duration: 0.16, type: 'sine', gain: 0.038 });
+        break;
+      case 'salute':
+        scheduleTone(ctx, { freq: 523.25, duration: 0.08, type: 'triangle', gain: 0.04, delay: 0 });
+        scheduleTone(ctx, { freq: 783.99, duration: 0.18, type: 'sine', gain: 0.045, delay: 0.09 });
+        scheduleFilteredNoise(ctx, {
+          kind: 'white',
+          filterType: 'highpass',
+          freq: 1900,
+          q: 1.6,
+          duration: 0.04,
+          attack: 0.004,
+          peakGain: 0.038,
+        });
+        break;
+      case 'finger_point':
+        scheduleTone(ctx, { freq: 440.0, duration: 0.09, type: 'sine', gain: 0.04, delay: 0 });
+        scheduleTone(ctx, { freq: 880.0, duration: 0.18, type: 'triangle', gain: 0.046, delay: 0.075 });
+        break;
+      case 'fist_pump':
+      default:
+        scheduleTone(ctx, { freq: 128, endFreq: 56, duration: 0.12, type: 'sine', gain: 0.075, attack: 0.004 });
+        scheduleTone(ctx, { freq: 329.63, duration: 0.12, type: 'triangle', gain: 0.042, delay: 0.05 });
+        break;
+    }
+    triggerHaptic('confirm', win);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Dispatches any simulation event (or array of events) from stepCricketSimulation to physical foley audio.
  */
@@ -1505,6 +1733,7 @@ export function playCricketEventAudio(event, win = typeof window !== 'undefined'
     case 'boundary_4': {
       const cheer = playCrowdCheerSound({ kind: 'four', shotName: event.shotName || '' }, win);
       playBoundaryFanfareSound({ isSix: false, shotName: event.shotName || '' }, win);
+      playLedFanfarePulseSound('four', win);
       return cheer;
     }
     case 'boundary_6':
@@ -1512,26 +1741,47 @@ export function playCricketEventAudio(event, win = typeof window !== 'undefined'
       const cheer = playCrowdCheerSound({ kind: 'six', shotName: event.shotName || '' }, win);
       playBoundaryFanfareSound({ isSix: true, shotName: event.shotName || '' }, win);
       playStadiumHornFanfareSound('six', win);
+      playLedFanfarePulseSound('six', win);
       return cheer;
     }
     case 'wicket_bowled': {
       const timber = playStumpShatterSound(win);
       playCrowdCheerSound({ kind: 'wicket' }, win);
+      playWicketCrowdRoarSound(win);
       playWicketDullSound(win);
+      playLedFanfarePulseSound('wicket', win);
+      if (event.bowlerCelebration) {
+        playBowlerCelebrationStingSound(event.bowlerCelebration, win);
+      }
       return timber;
     }
     case 'wicket_caught': {
       const clap = playCatchClapSound(win);
       playCrowdCheerSound({ kind: 'wicket' }, win);
+      playWicketCrowdRoarSound(win);
       playWicketDullSound(win);
+      playLedFanfarePulseSound('wicket', win);
+      if (event.bowlerCelebration) {
+        playBowlerCelebrationStingSound(event.bowlerCelebration, win);
+      }
       return clap;
     }
     case 'wicket_lbw': {
       const gasp = playCrowdGaspSound(win);
       playCrowdCheerSound({ kind: 'wicket' }, win);
+      playWicketCrowdRoarSound(win);
       playWicketDullSound(win);
+      playLedFanfarePulseSound('wicket', win);
+      if (event.bowlerCelebration) {
+        playBowlerCelebrationStingSound(event.bowlerCelebration, win);
+      }
       return gasp;
     }
+    case 'bowler_celebration':
+      return playBowlerCelebrationStingSound(event.celebration || event.bowlerCelebration, win);
+    case 'led_pulse':
+    case 'led_fanfare':
+      return playLedFanfarePulseSound(event.mood || 'six', win);
     case 'over_complete':
       return playOverCompleteSound(win);
     case 'fielder_pickup':
@@ -1546,13 +1796,21 @@ export function playCricketEventAudio(event, win = typeof window !== 'undefined'
     case 'near_miss_gasp':
       return playNearMissGaspSound(win);
     case 'hat_trick_tension':
+    case 'hat_trick_ball':
       return playTensionPulseSound(0.85, win);
     case 'close_chase_tension':
+    case 'close_chase':
       return playTensionPulseSound(0.7, win);
-    case 'milestone_50':
-      return playMilestoneRoarSound(50, win);
-    case 'milestone_100':
-      return playMilestoneRoarSound(100, win);
+    case 'milestone_50': {
+      const roar = playMilestoneRoarSound(50, win);
+      playLedFanfarePulseSound('milestone', win);
+      return roar;
+    }
+    case 'milestone_100': {
+      const roar = playMilestoneRoarSound(100, win);
+      playLedFanfarePulseSound('milestone', win);
+      return roar;
+    }
     case 'practice_cue':
       return playPracticeCueSound(win);
     case 'practice_success':

@@ -8,6 +8,7 @@ import {
 import {
   playBoundaryFanfareSound,
   playBouncerWhooshSound,
+  playBowlerCelebrationStingSound,
   playCatchClapSound,
   playCricketEventAudio,
   playCrowdCheerSound,
@@ -16,6 +17,7 @@ import {
   playFielderPickupSound,
   playFielderThrowSound,
   playKeeperGatherSound,
+  playLedFanfarePulseSound,
   playMilestoneRoarSound,
   playNearMissGaspSound,
   playOverCompleteSound,
@@ -25,6 +27,7 @@ import {
   playStadiumHornFanfareSound,
   playStumpShatterSound,
   playTensionPulseSound,
+  playWicketCrowdRoarSound,
   playWicketDullSound,
   playWillowHitSound,
   resetCricketAudioForTest,
@@ -542,5 +545,49 @@ describe('worldCricketAudio', () => {
     expect(playWillowHitSound({ timingGrade: 'good', shotName: 'Backward Defense' }, win)).toBe(true);
     expect(oscCalls.length).toBeGreaterThanOrEqual(2);
     expect(noiseCalls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('plays subtle LED fanfare pulse, wicket crowd roar, and all 6 bowler celebration stings with mute/error safety', () => {
+    expect(playLedFanfarePulseSound('six', null)).toBe(false);
+    expect(playWicketCrowdRoarSound(null)).toBe(false);
+    expect(playBowlerCelebrationStingSound('roar', null)).toBe(false);
+    expect(playLedFanfarePulseSound()).toBe(false);
+    expect(playWicketCrowdRoarSound()).toBe(false);
+    expect(playBowlerCelebrationStingSound()).toBe(false);
+
+    const { win, oscCalls, noiseCalls } = createMockCricketAudioWin({ state: 'running' });
+    setSoundMuted(true, win);
+    expect(playLedFanfarePulseSound('four', win)).toBe(false);
+    expect(playWicketCrowdRoarSound(win)).toBe(false);
+    expect(playBowlerCelebrationStingSound('airplane', win)).toBe(false);
+
+    setSoundMuted(false, win);
+    for (const mood of ['four', 'six', 'milestone', 'wicket', 'celebrate', 'unknown', null]) {
+      expect(playLedFanfarePulseSound(mood, win)).toBe(true);
+    }
+    expect(playWicketCrowdRoarSound(win)).toBe(true);
+
+    for (const celeb of ['fist_pump', 'airplane', 'roar', 'shush', 'salute', 'finger_point', 'other', null]) {
+      expect(playBowlerCelebrationStingSound(celeb, win)).toBe(true);
+    }
+
+    expect(playCricketEventAudio({ type: 'bowler_celebration', celebration: 'salute' }, win)).toBe(true);
+    expect(playCricketEventAudio({ type: 'bowler_celebration', bowlerCelebration: 'shush' }, win)).toBe(true);
+    expect(playCricketEventAudio({ type: 'led_pulse', mood: 'six' }, win)).toBe(true);
+    expect(playCricketEventAudio({ type: 'led_fanfare' }, win)).toBe(true);
+    expect(playCricketEventAudio({ type: 'hat_trick_ball' }, win)).toBe(true);
+    expect(playCricketEventAudio({ type: 'close_chase' }, win)).toBe(true);
+    expect(playCricketEventAudio({ type: 'wicket_bowled', bowlerCelebration: 'fist_pump' }, win)).toBe(true);
+    expect(playCricketEventAudio({ type: 'wicket_caught', bowlerCelebration: 'airplane' }, win)).toBe(true);
+    expect(playCricketEventAudio({ type: 'wicket_lbw', bowlerCelebration: 'roar' }, win)).toBe(true);
+
+    expect(oscCalls.length).toBeGreaterThan(30);
+    expect(noiseCalls.length).toBeGreaterThan(10);
+
+    resetCricketAudioForTest();
+    const { win: throwWin } = createMockCricketAudioWin({ throwOnCreateOsc: true });
+    expect(playLedFanfarePulseSound('six', throwWin)).toBe(false);
+    expect(playWicketCrowdRoarSound(throwWin)).toBe(false);
+    expect(playBowlerCelebrationStingSound('roar', throwWin)).toBe(false);
   });
 });

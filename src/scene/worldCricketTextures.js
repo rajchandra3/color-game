@@ -1171,14 +1171,15 @@ export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null
   ctx.font = '600 21px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillText('games.rajchandra.me', 22, 23);
 
-  // Live indicator dot + label
-  ctx.fillStyle = bannerType === 'wicket' || bannerType === 'hat_trick' ? '#fda4af' : '#22c55e';
+  // Live indicator dot + label (or REPLAY badge during wicket replay window)
+  const isReplay = Boolean(jumboState?.isReplay);
+  ctx.fillStyle = isReplay ? '#fb7185' : bannerType === 'wicket' || bannerType === 'hat_trick' ? '#fda4af' : '#22c55e';
   ctx.beginPath();
-  ctx.arc(W - 86, 23, 6, 0, Math.PI * 2);
+  ctx.arc(isReplay ? W - 110 : W - 86, 23, 6, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#dcfce7';
+  ctx.fillStyle = isReplay ? '#ffe4e6' : '#dcfce7';
   ctx.font = '600 17px "IBM Plex Mono", monospace';
-  ctx.fillText('LIVE', W - 72, 23);
+  ctx.fillText(isReplay ? 'REPLAY' : 'LIVE', isReplay ? W - 96 : W - 72, 23);
 
   const isDramaBanner =
     bannerType === 'six' ||
@@ -1232,6 +1233,28 @@ export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null
                     ? 'BOUNDARY STREAK'
                     : 'FINAL OVER THRILLER');
 
+    // Celebratory side LED chevron bars & bright outer strobe frame so stadium screen pops unmistakably
+    const accentGlow =
+      bannerType === 'six' || bannerType === 'fifty' || bannerType === 'century'
+        ? '#f5b841'
+        : bannerType === 'four'
+          ? '#10b981'
+          : bannerType === 'on_fire'
+            ? '#f97316'
+            : bannerType === 'close_chase'
+              ? '#38bdf8'
+              : '#ff1e42';
+    ctx.strokeStyle = accentGlow;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 52, W - 16, H - 94);
+    ctx.fillStyle = accentGlow;
+    for (let s = 0; s < 3; s += 1) {
+      const lx = 22 + s * 16;
+      const rx = W - 22 - s * 16;
+      ctx.fillRect(lx, 62 + s * 6, 8, H - 114 - s * 12);
+      ctx.fillRect(rx - 8, 62 + s * 6, 8, H - 114 - s * 12);
+    }
+
     ctx.textAlign = 'center';
     ctx.fillStyle =
       bannerType === 'six' || bannerType === 'fifty' || bannerType === 'century'
@@ -1244,11 +1267,11 @@ export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null
               ? '#bae6fd'
               : '#fecdd3';
     ctx.font = '600 44px "IBM Plex Mono", monospace';
-    ctx.fillText(headline, W * 0.5, 96, W - 40);
+    ctx.fillText(headline, W * 0.5, 96, W - 120);
 
     ctx.fillStyle = '#f8fafc';
     ctx.font = '500 18px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText(subline, W * 0.5, 134, W - 40);
+    ctx.fillText(subline, W * 0.5, 134, W - 120);
   } else if (jumboState?.hasLiveScore) {
     // High-contrast prominent live match scoreboard cards (bold, easily legible from behind the bowler!)
     ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
@@ -1653,4 +1676,74 @@ export function createFabricWeaveTexture() {
     repeatY: 6,
     anisotropy: 4,
   });
+}
+
+/**
+ * Heritage Lord's Pavilion turret clock face texture (ivory dial, dark Roman ticks, brass ring & hands).
+ */
+export function createPavilionClockTexture(isDark = false) {
+  const pair = createCanvas2D(256, 256);
+  if (!pair) return null;
+  const { canvas, ctx } = pair;
+  const W = canvas.width;
+  const H = canvas.height;
+  const cx = W * 0.5;
+  const cy = H * 0.5;
+  const r = W * 0.44;
+
+  ctx.fillStyle = isDark ? '#1e293b' : '#164428';
+  ctx.fillRect(0, 0, W, H);
+
+  // Outer brass bezel ring
+  ctx.fillStyle = '#c8a24c';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 10, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Warm backlit ivory clock face
+  const dialGrad = ctx.createRadialGradient(cx, cy, 8, cx, cy, r);
+  dialGrad.addColorStop(0, isDark ? '#fef3c7' : '#fffdf5');
+  dialGrad.addColorStop(0.85, isDark ? '#fde68a' : '#f3ecd8');
+  dialGrad.addColorStop(1, isDark ? '#d9a441' : '#dfd4b6');
+  ctx.fillStyle = dialGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 12 crisp hour chapter ticks
+  ctx.strokeStyle = '#1e293b';
+  for (let i = 0; i < 12; i += 1) {
+    const ang = (i / 12) * Math.PI * 2 - Math.PI / 2;
+    const isCardinal = i % 3 === 0;
+    const inner = r * (isCardinal ? 0.68 : 0.78);
+    const outer = r * 0.9;
+    ctx.lineWidth = isCardinal ? 8 : 4;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(ang) * inner, cy + Math.sin(ang) * inner);
+    ctx.lineTo(cx + Math.cos(ang) * outer, cy + Math.sin(ang) * outer);
+    ctx.stroke();
+  }
+
+  // Classic cricket match clock hands (~14:35 afternoon Test session)
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + r * 0.44, cy + r * 0.16);
+  ctx.stroke();
+
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx - r * 0.24, cy + r * 0.62);
+  ctx.stroke();
+
+  // Center brass pin
+  ctx.fillStyle = '#b45309';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+  ctx.fill();
+
+  return toTexture(canvas, { srgb: true, anisotropy: 4 });
 }

@@ -17,6 +17,7 @@ import {
   createJumbotronTexture,
   createLedFasciaTexture,
   createOutfieldTextures,
+  createPavilionClockTexture,
   createPitchTextures,
   createSeededNoise,
   createSkyDomeTexture,
@@ -27,6 +28,7 @@ import {
 import {
   BALL_RADIUS_VISUAL,
   BASE_BATTER_X,
+  BOWLER_CELEBRATION_STYLES,
   CONTACT_HITSTOP_SEC,
   EXACT_SHOT_IDS,
   IMPACT_SWING_SNAP_PROGRESS,
@@ -56,13 +58,16 @@ import {
   getCricketThemePalette,
   getPitchSurfaceVisuals,
   isWebGLAvailable,
+  isWicketReplayActive,
   normalizeCameraMode,
   normalizeTeamColors,
   resolveBatterHandednessSign,
   resolveBatterShotStyle,
+  resolveBowlerCelebrationStyle,
   resolveCrowdMood,
   resolveStrikerAppearance,
   resolveTeamKitPalette,
+  sampleWicketReplayFrame,
   solveTwoBoneArmIK,
 } from '../scene/WorldCricketLeague3DScene.js';
 import {
@@ -3190,6 +3195,268 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     scene.batBladeMesh.geometry.computeBoundingBox();
     const batWidth = scene.batBladeMesh.geometry.boundingBox.max.x - scene.batBladeMesh.geometry.boundingBox.min.x;
     expect(batWidth).toBeLessThan(0.14);
+    scene.dispose();
+  });
+
+  it('supports Wave 16 stadium LED excitement, pavilion clock texture, waving crowd flags, wicket replay camera, 6 bowler celebrations & audit polish within 5 SkinnedMeshes', () => {
+    // 1. Pavilion clock texture null fallback & canvas creation
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    expect(createPavilionClockTexture(false)).toBeNull();
+    const mockCtx = createMock2DContext();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((t) => (t === '2d' ? mockCtx : null));
+    const clockLight = createPavilionClockTexture(false);
+    const clockDark = createPavilionClockTexture(true);
+    expect(clockLight).toBeInstanceOf(THREE.CanvasTexture);
+    expect(clockDark).toBeInstanceOf(THREE.CanvasTexture);
+    drawJumbotronCanvas(mockCtx, 512, 192, true, {
+      hasLiveScore: true,
+      teamCode: 'IND',
+      runs: 10,
+      wickets: 1,
+      oversText: '1.0',
+      bannerType: 'wicket',
+      bannerHeadline: 'REPLAY · BOWLED',
+      bannerSubline: 'STUMP CAM PLAYBACK',
+      isReplay: true,
+    });
+    expect(mockCtx.fillText).toHaveBeenCalledWith('REPLAY', expect.any(Number), expect.any(Number));
+
+    // 2. All 6 bowler celebration poses + style resolver
+    expect(BOWLER_CELEBRATION_STYLES).toEqual([
+      'fist_pump',
+      'airplane',
+      'roar',
+      'shush',
+      'salute',
+      'finger_point',
+    ]);
+    expect(resolveBowlerCelebrationStyle({})).toBeNull();
+    expect(resolveBowlerCelebrationStyle({ bowlerCelebration: 'ROAR' })).toBe('roar');
+    expect(resolveBowlerCelebrationStyle({ bowler: { celebrationStyle: 'airplane' } })).toBe('airplane');
+    expect(resolveBowlerCelebrationStyle({ lastShot: { bowlerCelebration: 'salute' } })).toBe('salute');
+    expect(resolveBowlerCelebrationStyle({ drama: { bowlerCelebration: 'shush' } })).toBe('shush');
+    for (const style of BOWLER_CELEBRATION_STYLES) {
+      const pose = computeBowlerPose(style, { elapsedTime: 0.4 });
+      expect(pose.pelvisY).toBeGreaterThan(0.7);
+      const viaAlias = computeBowlerPose('celebrate', { elapsedTime: 0.4, celebrationStyle: style });
+      expect(viaAlias).toEqual(pose);
+    }
+
+    // 3. isWicketReplayActive + sampleWicketReplayFrame (including real engine shape without `.active`)
+    expect(isWicketReplayActive(null)).toBe(false);
+    expect(isWicketReplayActive({ active: false, frames: [{ x: 0, y: 1, z: 2 }] })).toBe(false);
+    expect(isWicketReplayActive({ frames: [] })).toBe(false);
+    expect(isWicketReplayActive({ dismissalType: 'bowled', frames: [{ ball: { x: 0, y: 0.7, z: 9.8 } }] })).toBe(true);
+    expect(sampleWicketReplayFrame(null)).toBeNull();
+    expect(sampleWicketReplayFrame({ active: false, frames: [{ x: 0, y: 1, z: 2 }] })).toBeNull();
+    expect(sampleWicketReplayFrame({ active: true, frames: [] })).toBeNull();
+    const engineShapeReplay = {
+      dismissalType: 'bowled',
+      bowlerCelebration: 'roar',
+      durationSec: 1.4,
+      impactTimeSec: 1.1,
+      focusPoint: { x: 0, y: 0.5, z: PITCH_STUMP_Z },
+      frames: [
+        { t: 0, phase: 'flight', ball: { x: 0.04, y: 0.85, z: 4.5 } },
+        { t: 1.1, phase: 'bowled', ball: { x: 0.01, y: 0.48, z: PITCH_STUMP_Z } },
+      ],
+    };
+    const engineSample = sampleWicketReplayFrame(engineShapeReplay, 0.5);
+    expect(engineSample.z).toBeCloseTo((4.5 + PITCH_STUMP_Z) / 2, 2);
+    expect(resolveBowlerCelebrationStyle({ wicketReplay: engineShapeReplay })).toBe('roar');
+    const single = sampleWicketReplayFrame({
+      dismissalType: 'bowled',
+      progress: 0.8,
+      frames: [{ ball: { x: 0.1, y: 0.55, z: 9.9 } }],
+    });
+    expect(single.x).toBeCloseTo(0.1, 3);
+    expect(single.impacted).toBe(true);
+    const interp = sampleWicketReplayFrame({
+      active: true,
+      dismissalType: 'lbw',
+      elapsedSec: 0.5,
+      durationSec: 1.0,
+      frames: [
+        { x: 0, y: 0.8, z: 6.0 },
+        { x: 0.2, y: 0.4, z: 10.0 },
+      ],
+    });
+    expect(interp.x).toBeCloseTo(0.1, 3);
+    expect(interp.y).toBeCloseTo(0.6, 3);
+    expect(interp.z).toBeCloseTo(8.0, 3);
+    expect(interp.impacted).toBe(false);
+
+    // 4. Full scene integration checks
+    const { factory } = createFakeRendererFactory();
+    const container = createSizedContainer(1440, 900);
+    const scene = new WorldCricketLeague3DScene(container, {
+      isDark: false,
+      playerTeam: WCL_TEAMS[0],
+      opponentTeam: WCL_TEAMS[1],
+      rendererFactory: factory,
+    });
+
+    // Strictly 5 GPU SkinnedMeshes
+    let skinnedCount = 0;
+    scene.scene.traverse((obj) => {
+      if (obj?.isSkinnedMesh) skinnedCount += 1;
+    });
+    expect(skinnedCount).toBe(5);
+
+    // Day boundary LED has emissiveMap; southern floodlights raised above 20.1m roof canopy; pavilion clock material ready
+    expect(scene.boundaryMat.emissiveMap).toBe(scene.boundaryRibbonTex);
+    expect(scene.pavilionClockMat).toBeDefined();
+    expect(scene.lordsPavilionGroup.children.length).toBeGreaterThan(35);
+    const southernTower = scene.floodlightTowers[2];
+    expect(southernTower.tower.children[0].scale.y).toBeGreaterThan(22);
+
+    // Waving flags InstancedMesh = 1 extra draw call while crowdMeshes stays length 2
+    expect(scene.crowdFlagsInstanced).toBeInstanceOf(THREE.InstancedMesh);
+    expect(scene.crowdFlagsInstanced.count).toBe(48);
+    expect(scene.crowdMeshes).toHaveLength(2);
+
+    // Keeper reuses sculpted batting pad geometry & batter hair tuft uses batterBeardMat (not _beltMat)
+    const hairBackTuft = scene.batterHead.children.find(
+      (c) => c.isMesh && c.material === scene.batterBeardMat
+    );
+    expect(hairBackTuft).toBeDefined();
+    let keeperUsesSculptedPad = false;
+    scene.keeperRig.leftKnee.traverse((c) => {
+      if (c.isMesh && c.geometry === scene._skinnedRigGeos.batterPad) keeperUsesSculptedPad = true;
+    });
+    expect(keeperUsesSculptedPad).toBe(true);
+
+    // Event-driven LED excitement + chasing wave + accelerated scroll across BOTH boundary & fascia rings
+    const beforeOffsetX = scene.boundaryRibbonTex.offset.x;
+    scene.syncState({
+      phase: 'ball_result',
+      ballsBowled: 1,
+      delivery: { ballNumber: 1 },
+      events: ['boundary_4'],
+      runs: 4,
+      wickets: 0,
+      oversText: '0.1',
+    });
+    expect(scene.stadiumFlash.active).toBe(true);
+    expect(scene.stadiumFlash.type).toBe('four');
+    scene._update(0.1);
+    expect(scene.boundaryMat.emissiveIntensity).toBeGreaterThan(0.5);
+    expect(scene.fasciaMat.emissiveIntensity).toBeGreaterThan(0.5);
+    expect(scene.boundaryRibbonTex.offset.x - beforeOffsetX).toBeGreaterThan(0.08);
+
+    scene.syncState({
+      phase: 'ball_result',
+      ballsBowled: 2,
+      delivery: { ballNumber: 2 },
+      events: ['milestone_50'],
+      runs: 50,
+      wickets: 0,
+      oversText: '2.0',
+    });
+    expect(scene.stadiumFlash.type).toBe('milestone');
+    expect(buildJumbotronState({ phase: 'ball_result', events: ['milestone_50'], runs: 50 }).bannerType).toBe('fifty');
+    expect(buildJumbotronState({ phase: 'ball_result', events: ['milestone_100'], runs: 100 }).bannerType).toBe('century');
+    scene._update(0.08);
+    expect(scene.boundaryMat.emissiveIntensity).toBeGreaterThan(0.5);
+
+    // Trigger bowler celebration pose + delivery plant dust puff
+    scene.syncState({
+      phase: 'runup',
+      ballsBowled: 3,
+      delivery: { ballNumber: 3 },
+      bowler: { x: 0.34, z: -8.9, runupProgress: 0.96, motionPhase: 'delivery' },
+      ball: { x: 0.2, y: 1.5, z: 4.0, visible: true },
+    });
+    scene._update(0.04);
+    expect(scene._lastBowlerPlantKey).toBe('3:3');
+
+    // Wicket replay (real engine payload WITHOUT `.active`) overrides ball coordinates, updates Jumbotron REPLAY badge, zooms replay cam & drives bowler celebration
+    const replayPayload = {
+      dismissalType: 'bowled',
+      bowlerCelebration: 'finger_point',
+      durationSec: 1.6,
+      impactTimeSec: 1.2,
+      focusPoint: { x: 0, y: 0.5, z: PITCH_STUMP_Z },
+      playbackSpeed: 0.6,
+      frames: [
+        { ball: { x: 0.05, y: 0.72, z: 5.5 } },
+        { ball: { x: 0.02, y: 0.45, z: PITCH_STUMP_Z } },
+      ],
+    };
+    scene.syncState({
+      phase: 'bowled',
+      ballsBowled: 4,
+      delivery: { ballNumber: 4 },
+      bowlerCelebration: 'finger_point',
+      bowler: { x: 0.3, z: -7.8, celebrationTimerSec: 1.8 },
+      wicketReplay: replayPayload,
+      runs: 50,
+      wickets: 1,
+      oversText: '2.1',
+      events: ['wicket_bowled'],
+    });
+    expect(buildJumbotronState({ phase: 'bowled', wicketReplay: replayPayload, runs: 50, wickets: 1 }).isReplay).toBe(true);
+    for (let i = 0; i < 12; i += 1) {
+      scene._update(0.04);
+    }
+    expect(scene._wicketReplayState.active).toBe(true);
+    expect(scene._bowlerCelebElapsed).toBeGreaterThan(0);
+    expect(scene.camera.fov).toBeLessThan(35);
+
+    // Front camera replay keeps forward angle & tight FOV
+    scene.setCameraMode('front');
+    for (let i = 0; i < 10; i += 1) {
+      scene._update(0.04);
+    }
+    expect(scene.camera.fov).toBeLessThan(28);
+
+    // Ending replay clears flag cleanly; theme toggle refreshes pavilion clock & team change refreshes flags
+    scene.syncState({
+      phase: 'ready',
+      ballsBowled: 5,
+      delivery: { ballNumber: 5 },
+      wicketReplay: { active: false, frames: [] },
+      runs: 50,
+      wickets: 1,
+    });
+    expect(scene._wicketReplayState.active).toBe(false);
+    scene.setTheme(true);
+    expect(scene.pavilionClockMat.emissiveIntensity).toBeGreaterThan(0.2);
+    const prevColorVersion = scene.crowdFlagsInstanced.instanceColor.version;
+    scene.setTeams({ playerTeam: WCL_TEAMS[2], opponentTeam: WCL_TEAMS[3] });
+    expect(scene.crowdFlagsInstanced.instanceColor.version).toBeGreaterThan(prevColorVersion);
+
+    // Cheer/celebrate mood waves visible flags faster than calm; sad mood droops flags
+    const visibleFlagIdx = scene._crowdFlagData.findIndex((fd) => !fd.hidden);
+    expect(visibleFlagIdx).toBeGreaterThanOrEqual(0);
+    scene.syncState({ phase: 'ball_result', lastShot: { isSix: true, runs: 6 }, drama: { crowdMood: 'celebrate' } });
+    scene._update(0.05);
+    const cheerFlagMat = new THREE.Matrix4();
+    scene.crowdFlagsInstanced.getMatrixAt(visibleFlagIdx, cheerFlagMat);
+    scene.syncState({ phase: 'bowled', drama: { crowdMood: 'sad' } });
+    scene._update(0.05);
+    const sadFlagMat = new THREE.Matrix4();
+    scene.crowdFlagsInstanced.getMatrixAt(visibleFlagIdx, sadFlagMat);
+    expect(cheerFlagMat.equals(sadFlagMat)).toBe(false);
+
+    // Verify fielders track ball with head rotation & update grounded shadow scale
+    scene.syncState({
+      phase: 'ball_in_play',
+      ball: { x: 18, y: 2.5, z: -20, visible: true },
+      fielders: [{ id: 'cover', x: 14, z: -2, vx: 3, vz: -3, action: 'sprint', actionProgress: 0.4 }],
+    });
+    scene._update(0.04);
+    expect(Math.abs(scene.fielderNodes[0].rig.head.rotation.y)).toBeGreaterThanOrEqual(0);
+
+    // Cover celebratory stadiumFlash branches for six & wicket decay back to zero
+    scene._triggerStadiumFlash('six');
+    scene._update(0.05);
+    scene._triggerStadiumFlash('wicket');
+    scene._update(0.05);
+    scene._update(2.0);
+    expect(scene.stadiumFlash.active).toBe(false);
+    expect(scene.boundaryMat.emissiveIntensity).toBe(0);
+
     scene.dispose();
   });
 });

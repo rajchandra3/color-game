@@ -11,8 +11,10 @@ import {
   RADAR_BATTER_Y,
   RADAR_CENTER,
   WCL_TUTORIAL_STORAGE_KEY,
+  buildBallByBallCommentaryLog,
   buildCricketShareMoment,
   buildHudSyncKey,
+  buildStripOutcomePillClass,
   buildSwipeTrailGeometry,
   canSkipCricketPhase,
   classifySwipeGesture,
@@ -22,19 +24,24 @@ import {
   computeSwipeDirectionDeg,
   computeWinLossStats,
   draw2DCricketBroadcast,
+  extractCommentaryMeta,
   formatBallOutcomeCard,
+  formatCelebrationLabel,
   formatCompactBowlerStyle,
   formatCreaseGuardLabel,
   formatDramaBanner,
   formatEconomyRate,
+  formatOverBallFromBalls,
   formatPitchLengthBadge,
   formatShotCallout,
   formatTimingFeedback,
+  getCommentaryBadgeClass,
   getCricketModeLeaderboard,
   getDrsChipClass,
   getFieldPresetDisplay,
   getScreenCreaseStepDelta,
   getScreenDirectionDeg,
+  getWicketReplayBadge,
   groupOverHistory,
   hasCompletedCricketTutorial,
   isCoarsePointerDevice,
@@ -2129,27 +2136,32 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     });
     expect(screen.getByTestId('cricket-shot-callout')).toHaveTextContent('Out of reach · Missed');
 
-    // Frame 2: bold animated center-screen SIX outcome card + skip hint + CelebrationBurst
+    // Frame 2: dynamic SIX pill inside bottom broadcast strip (unobstructed center pitch!) + skip hint + CelebrationBurst
     await act(async () => {
       vi.advanceTimersByTime(16);
     });
-    const sixCard = screen.getByTestId('cricket-center-outcome');
-    expect(sixCard).toHaveAttribute('data-kind', 'six');
-    expect(sixCard).toHaveAttribute('data-token', '6');
-    expect(sixCard).toHaveTextContent('6');
-    expect(sixCard).toHaveTextContent('SIX');
-    expect(sixCard).toHaveTextContent('Helicopter Shot · 108m · Perfect');
-    expect(screen.getByTestId('cricket-skip-hint')).toHaveTextContent('Tap to continue');
+    expect(screen.queryByTestId('cricket-center-outcome-wrap')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cricket-center-outcome')).not.toBeInTheDocument();
+    const dynamicSlot = screen.getByTestId('cricket-strip-dynamic-slot');
+    const sixPill = within(dynamicSlot).getByTestId('cricket-strip-outcome');
+    expect(sixPill).toHaveAttribute('data-kind', 'six');
+    expect(sixPill).toHaveAttribute('data-token', '6');
+    expect(sixPill).toHaveTextContent('6');
+    expect(sixPill).toHaveTextContent('SIX');
+    expect(sixPill).toHaveTextContent('Helicopter Shot · 108m · Perfect');
+    expect(within(dynamicSlot).getByTestId('cricket-skip-hint')).toHaveTextContent('Tap to continue');
     expect(screen.queryByTestId('cricket-shot-callout')).not.toBeInTheDocument();
 
-    // Frame 3: dramatic center-screen OUT wicket card
+    // Frame 3: dramatic OUT pill inside bottom strip + compact Wicket Replay corner pill
     await act(async () => {
       vi.advanceTimersByTime(16);
     });
-    const wicketCard = screen.getByTestId('cricket-center-outcome');
-    expect(wicketCard).toHaveAttribute('data-kind', 'wicket');
-    expect(wicketCard).toHaveTextContent('OUT');
-    expect(wicketCard).toHaveTextContent('Bowled · Timber');
+    expect(screen.queryByTestId('cricket-center-outcome')).not.toBeInTheDocument();
+    const wicketPill = within(dynamicSlot).getByTestId('cricket-strip-outcome');
+    expect(wicketPill).toHaveAttribute('data-kind', 'wicket');
+    expect(wicketPill).toHaveTextContent('OUT');
+    expect(wicketPill).toHaveTextContent('Bowled · Timber');
+    expect(screen.getByTestId('cricket-wicket-replay-pill')).toHaveTextContent('Replay · Bowled');
   });
 
   it('never drops swipes started in runup/ready finishing in flight or crossing stage edge on pointerLeave', async () => {
@@ -4098,6 +4110,311 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
       'Sporting Track · IND vs AUS'
     );
     unmountCalm();
+  });
+
+  it('supports Wave 16 unobstructed strip outcomes, Wicket Replay pill skip, live speaker metadata, and Cricbuzz-style tabbed Match Center', () => {
+    // 1. Unit tests for Wave 16 exported helpers
+    expect(buildStripOutcomePillClass('six').wrap).toContain('bg-amber-500/90');
+    expect(buildStripOutcomePillClass('four').wrap).toContain('bg-emerald-600/90');
+    expect(buildStripOutcomePillClass('wicket').wrap).toContain('bg-rose-600/90');
+    expect(buildStripOutcomePillClass('runs').wrap).toContain('bg-sky-500/25');
+    expect(buildStripOutcomePillClass('dot').wrap).toContain('bg-white/10');
+
+    expect(formatOverBallFromBalls(0)).toBe('0.0');
+    expect(formatOverBallFromBalls(1)).toBe('0.1');
+    expect(formatOverBallFromBalls(6)).toBe('0.6');
+    expect(formatOverBallFromBalls(7)).toBe('1.1');
+
+    expect(formatCelebrationLabel('fist_pump')).toBe('Fist Pump');
+    expect(formatCelebrationLabel('airplane')).toBe('Airplane');
+    expect(formatCelebrationLabel({ style: 'roar' })).toBe('Roar');
+    expect(formatCelebrationLabel('shush')).toBe('Shush');
+    expect(formatCelebrationLabel('salute')).toBe('Salute');
+    expect(formatCelebrationLabel('finger_point')).toBe('Send-off');
+    expect(formatCelebrationLabel('unknown')).toBe('');
+
+    expect(getWicketReplayBadge(null)).toBeNull();
+    expect(getWicketReplayBadge({ phase: 'flight' })).toBeNull();
+    expect(
+      getWicketReplayBadge({
+        phase: 'bowled',
+        bowlerCelebration: 'roar',
+      })
+    ).toMatchObject({
+      label: 'Replay · Bowled',
+      dismissalType: 'bowled',
+      celebrationLabel: 'Roar',
+    });
+    expect(
+      getWicketReplayBadge({
+        phase: 'ball_result',
+        wicketReplay: { active: true, dismissalType: 'lbw' },
+      })
+    ).toMatchObject({ label: 'Replay · LBW', dismissalType: 'lbw' });
+    expect(
+      getWicketReplayBadge({
+        phase: 'ball_result',
+        lastShot: { isWicket: true, dismissalType: 'caught' },
+        wicketReplay: { frames: [{ x: 0, y: 1, z: 0 }] },
+      })
+    ).toMatchObject({ label: 'Replay · Caught', dismissalType: 'caught' });
+    expect(
+      getWicketReplayBadge({
+        phase: 'caught',
+      })
+    ).toMatchObject({ label: 'Replay · Caught', dismissalType: 'caught' });
+    expect(
+      getWicketReplayBadge({
+        phase: 'ball_result',
+        wicketReplay: { active: false, frames: [{ x: 0, y: 1, z: 0 }], dismissalType: 'bowled' },
+      })
+    ).toBeNull();
+    expect(
+      getWicketReplayBadge({
+        phase: 'ball_result',
+        wicketReplay: { isPlaying: true, dismissalType: 'run_out' },
+      })
+    ).toMatchObject({ label: 'Replay · Run Out' });
+    expect(
+      getWicketReplayBadge({
+        phase: 'ball_result',
+        wicketReplay: { playing: true, dismissalType: 'stumped' },
+      })
+    ).toMatchObject({ label: 'Replay · Stumped' });
+    expect(
+      getWicketReplayBadge({
+        phase: 'ball_result',
+        wicketReplay: { active: true, dismissalType: 'hit_wicket' },
+      })
+    ).toMatchObject({ label: 'Replay · Wicket' });
+
+    expect(extractCommentaryMeta({})).toEqual({
+      speakerId: '',
+      speakerName: '',
+      speakerRole: '',
+      text: '',
+    });
+    const explicitMeta = extractCommentaryMeta({
+      commentary: 'Launched over midwicket!',
+      commentaryMeta: {
+        speakerId: 'hype',
+        speakerName: 'Tariq Hassan',
+        speakerRole: 'Lead Call',
+      },
+    });
+    expect(explicitMeta).toEqual({
+      speakerId: 'hype',
+      speakerName: 'Tariq Hassan',
+      speakerRole: 'Lead Call',
+      text: 'Launched over midwicket',
+    });
+    const fallbackMeta = extractCommentaryMeta({
+      commentary: 'Driven neatly through extra cover.',
+      ballsBowled: 3,
+      lastShot: { runs: 4, isBoundary4: true },
+    });
+    expect(fallbackMeta.speakerName.length).toBeGreaterThan(0);
+    expect(fallbackMeta.text).toBe('Driven neatly through extra cover.');
+
+    expect(getCommentaryBadgeClass('W')).toContain('bg-rose-600');
+    expect(getCommentaryBadgeClass('6')).toContain('bg-amber-500');
+    expect(getCommentaryBadgeClass('4')).toContain('bg-emerald-600');
+    expect(getCommentaryBadgeClass('50', 'milestone')).toContain('bg-amber-500/20');
+    expect(getCommentaryBadgeClass('2')).toContain('bg-sky-500/15');
+    expect(getCommentaryBadgeClass('•')).toContain('bg-paper-surface');
+
+    const logFromEngine = buildBallByBallCommentaryLog({
+      commentaryLog: [
+        { overBall: '0.1', token: '•', runs: 0, text: 'Tight line outside off', speakerName: 'Vikram Rao' },
+        {
+          overBall: '0.2',
+          token: '6',
+          runs: 6,
+          isSix: true,
+          text: 'Sailed into the second tier',
+          speakerName: 'Tariq Hassan',
+          variationLabel: 'Yorker',
+        },
+        null,
+        { text: '' },
+      ],
+    });
+    expect(logFromEngine).toHaveLength(2);
+    expect(logFromEngine[0].overBall).toBe('0.2');
+    expect(logFromEngine[0].mood).toBe('six');
+    expect(logFromEngine[0].variationLabel).toBe('Yorker');
+    expect(buildBallByBallCommentaryLog({}, []).length).toBe(0);
+
+    // 2. Live Wicket Replay pill + unobstructed bottom strip + tap-to-skip
+    mock2DCanvasContext();
+    const base = engineModule.createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 916 });
+    const skipSpy = vi.spyOn(engineModule, 'skipBallResult').mockImplementation((curr) => ({
+      state: { ...curr, phase: 'runup', wicketReplay: null, ballBanner: null },
+      events: [],
+    }));
+    const replayState = {
+      ...base,
+      phase: 'bowled',
+      ballsBowled: 3,
+      commentary: 'Castled by an express yorker',
+      commentaryMeta: {
+        speakerId: 'hype',
+        speakerName: 'Tariq Hassan',
+        speakerRole: 'Lead Call',
+      },
+      wicketReplay: { active: true, dismissalType: 'bowled' },
+      bowlerCelebration: 'airplane',
+      ballBanner: {
+        kind: 'wicket',
+        token: 'W',
+        headline: 'Wicket',
+        dismissalType: 'bowled',
+      },
+      commentaryLog: [
+        {
+          id: 'c1',
+          overBall: '0.1',
+          token: '4',
+          runs: 4,
+          isFour: true,
+          speakerName: 'Vikram Rao',
+          speakerRole: 'Analyst',
+          text: 'Crisp cover drive through the gap',
+          shotName: 'Cover Drive',
+        },
+        {
+          id: 'c2',
+          overBall: '0.2',
+          token: '•',
+          runs: 0,
+          speakerName: 'Alistair Reid',
+          speakerRole: 'Storyteller',
+          text: 'Beaten outside off stump',
+        },
+        {
+          id: 'c3',
+          overBall: '0.3',
+          token: 'W',
+          runs: 0,
+          isWicket: true,
+          speakerName: 'Tariq Hassan',
+          speakerRole: 'Lead Call',
+          text: 'Castled by an express yorker',
+          variationLabel: 'Yorker',
+          bowlerCelebration: 'airplane',
+        },
+      ],
+      shotHistory: [
+        { dirDeg: 40, distanceM: 72, runs: 4, isBoundary4: true, isSix: false, isWicket: false },
+        { dirDeg: -30, distanceM: 22, runs: 2, isBoundary4: false, isSix: false, isWicket: false },
+        { dirDeg: 5, distanceM: 96, runs: 6, isBoundary4: false, isSix: true, isWicket: false },
+      ],
+    };
+
+    const { container, unmount } = render(
+      <GameWorldCricketLeaguePage initialState={replayState} force2DFallback={true} />
+    );
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+
+    // Zero center-screen popup; outcome + speaker live in bottom broadcast strip
+    expect(screen.queryByTestId('cricket-center-outcome-wrap')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cricket-center-outcome')).not.toBeInTheDocument();
+    const dynamicSlot = screen.getByTestId('cricket-strip-dynamic-slot');
+    expect(within(dynamicSlot).getByTestId('cricket-strip-outcome')).toHaveTextContent('Bowled · Timber');
+    expect(within(dynamicSlot).getByTestId('cricket-commentary-speaker')).toHaveTextContent('Tariq Hassan');
+    expect(within(dynamicSlot).getByTestId('cricket-commentary-ticker')).toHaveTextContent(
+      'Castled by an express yorker'
+    );
+
+    // Compact Wicket Replay pill skips immediately on tap
+    const replayPill = screen.getByTestId('cricket-wicket-replay-pill');
+    expect(replayPill).toHaveTextContent('Replay · Bowled');
+    expect(replayPill).toHaveTextContent('Airplane');
+    fireEvent.click(replayPill);
+    expect(skipSpy).toHaveBeenCalledTimes(1);
+
+    // 3. Cricbuzz-style Multi-Tab Match Center Modal
+    fireEvent.click(screen.getByTestId('cricket-scorecard-btn'));
+    const tabBar = screen.getByTestId('cricket-match-center-tabs');
+    expect(within(tabBar).getAllByRole('tab')).toHaveLength(5);
+    expect(screen.getByTestId('cricket-scorecard-table')).toBeInTheDocument();
+
+    // Switch to Live tab
+    fireEvent.click(screen.getByTestId('cricket-mc-tab-summary'));
+    expect(screen.getByTestId('cricket-live-overview-tab')).toHaveTextContent('CRR / RRR');
+
+    // Switch to Commentary tab & exercise filter pills
+    fireEvent.click(screen.getByTestId('cricket-mc-tab-commentary'));
+    const commFeed = screen.getByTestId('cricket-commentary-feed');
+    expect(commFeed).toHaveTextContent('Tariq Hassan');
+    expect(commFeed).toHaveTextContent('Yorker');
+    expect(commFeed).toHaveTextContent('Airplane');
+    fireEvent.click(screen.getByTestId('cricket-comm-filter-wickets'));
+    expect(screen.getByTestId('cricket-commentary-feed')).toHaveTextContent('Castled by an express yorker');
+    expect(screen.getByTestId('cricket-commentary-feed')).not.toHaveTextContent('Beaten outside off stump');
+    fireEvent.click(screen.getByTestId('cricket-comm-filter-boundaries'));
+    expect(screen.getByTestId('cricket-commentary-feed')).toHaveTextContent('Crisp cover drive');
+    fireEvent.click(screen.getByTestId('cricket-comm-filter-highlights'));
+    expect(screen.getByTestId('cricket-commentary-feed')).toHaveTextContent('Castled by an express yorker');
+    fireEvent.click(screen.getByTestId('cricket-comm-filter-all'));
+
+    // Switch to Teams tab
+    fireEvent.click(screen.getByTestId('cricket-mc-tab-teams'));
+    const teamsPanel = screen.getByTestId('cricket-teams-panel');
+    expect(within(teamsPanel).getByTestId('cricket-teams-user')).toHaveTextContent('India');
+    expect(within(teamsPanel).getByTestId('cricket-teams-opponent')).toHaveTextContent('Australia');
+
+    // Switch to Wagon Wheel tab
+    fireEvent.click(screen.getByTestId('cricket-mc-tab-wagon'));
+    expect(screen.getByTestId('cricket-wagon-panel')).toHaveTextContent('96m');
+    expect(screen.getByTestId('cricket-wagon-wheel')).toBeInTheDocument();
+
+    // Enforce repo UI rules across all rendered markup
+    expect(container.textContent).not.toContain('!');
+    expect(container.querySelector('.font-bold')).toBeNull();
+    expect(container.querySelector('.uppercase')).toBeNull();
+    expect(container.querySelector('.tracking-wider')).toBeNull();
+    const allClasses = Array.from(container.querySelectorAll('[class]'))
+      .map((el) => el.getAttribute('class') || '')
+      .join(' ');
+    for (const m of allClasses.matchAll(/(?:bg|border|text|ring)-[^\s"']+\/(\d+)/g)) {
+      expect(Number(m[1]) % 5).toBe(0);
+    }
+    unmount();
+
+    // 4. Empty XI & empty commentary show structured Match Center skeletons + post-match summary tabs
+    vi.useFakeTimers();
+    const endedSkeletonState = {
+      ...base,
+      status: 'victory',
+      matchOutcome: 'won',
+      userXI: [],
+      opponentXI: [],
+      commentary: '',
+      commentaryLog: [],
+    };
+    vi.spyOn(engineModule, 'stepCricketSimulation').mockImplementationOnce(() => ({
+      state: endedSkeletonState,
+      events: [],
+    }));
+    const { unmount: unmountSummary } = render(
+      <GameWorldCricketLeaguePage initialState={{ ...base, phase: 'runup', userXI: [], opponentXI: [], commentary: '' }} force2DFallback={true} />
+    );
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    act(() => {
+      vi.advanceTimersByTime(20);
+    });
+    expect(screen.getByTestId('cricket-summary-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('cricket-mc-tab-commentary'));
+    expect(screen.getByTestId('cricket-match-center-skeleton')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('cricket-mc-tab-teams'));
+    expect(screen.getAllByTestId('cricket-match-center-skeleton').length).toBeGreaterThanOrEqual(2);
+    fireEvent.click(screen.getByTestId('cricket-mc-tab-wagon'));
+    expect(screen.getByTestId('cricket-wagon-panel')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('cricket-mc-tab-scorecard'));
+    expect(screen.getByTestId('cricket-scorecard-table')).toBeInTheDocument();
+    unmountSummary();
+    vi.useRealTimers();
   });
 
   it('supports Wave 14 Defense (S/↓/down-swipe), Leave (X/Leave button), 360° unorthodox mode (C/toggle), and 5-category Shot Book (23)', () => {

@@ -8,6 +8,13 @@ import {
   BALL_RESULT_CELEBRATION_DURATION_SEC,
   BALL_RESULT_DURATION_SEC,
   BALL_RESULT_SNAPPY_DURATION_SEC,
+  BOWLER_CELEBRATION_DURATION_SEC,
+  WICKET_REPLAY_MAX_FRAMES,
+  WICKET_REPLAY_WINDOW_SEC,
+  WCL_BOWLER_CELEBRATIONS,
+  analyzeBatterTendencies,
+  computeMatchSituation,
+  selectBowlerCelebration,
   BATTER_CREASE_MAX_X,
   BATTER_CREASE_MIN_X,
   BATTER_CREASE_STEP_X,
@@ -1604,8 +1611,15 @@ describe('worldCricketLeagueEngine', () => {
     expect(fastSkip.events.some((e) => e.type === 'throw_caught' && e.targetEnd === 'batter')).toBe(true);
   });
 
-  it('exports all 4 WCL_FIELD_PRESETS and auto-selects attacking, balanced, spin_ring, and spread dynamically', () => {
-    expect(Object.keys(WCL_FIELD_PRESETS)).toEqual(['attacking', 'balanced', 'spread', 'spin_ring']);
+  it('exports all 6 WCL_FIELD_PRESETS and auto-selects attacking, balanced, spin_ring, off_side_pack, death_protect, and spread dynamically', () => {
+    expect(Object.keys(WCL_FIELD_PRESETS)).toEqual([
+      'attacking',
+      'balanced',
+      'spread',
+      'spin_ring',
+      'off_side_pack',
+      'death_protect',
+    ]);
     for (const preset of Object.values(WCL_FIELD_PRESETS)) {
       expect(preset.fielders).toHaveLength(9);
       for (const f of preset.fielders) {
@@ -2041,8 +2055,10 @@ describe('worldCricketLeagueEngine', () => {
     expect(BAT_REACH_EDGED_M).toBe(0.4);
     expect(BAT_AUTO_FOOTWORK_MAX_M).toBe(0.12);
     expect(BAT_DIRECTION_REACH_BIAS_M).toBe(0.08);
-    expect(BALL_RESULT_CELEBRATION_DURATION_SEC).toBe(1.65);
-    expect(BALL_RESULT_SNAPPY_DURATION_SEC).toBe(1.1);
+    expect(BALL_RESULT_CELEBRATION_DURATION_SEC).toBe(2.85);
+    expect(BALL_RESULT_SNAPPY_DURATION_SEC).toBe(1.75);
+    expect(BALL_RESULT_DURATION_SEC).toBe(2.2);
+    expect(READY_BEAT_SEC).toBe(0.85);
 
     // 2. All 24 exact shot IDs (23 playable shots + Edged) and legacy aliases
     expect(Object.keys(WCL_EXACT_SHOT_IDS)).toHaveLength(24);
@@ -2236,11 +2252,11 @@ describe('worldCricketLeagueEngine', () => {
     expect(wideTestingCount).toBeGreaterThan(2);
     expect(normalCount).toBeGreaterThan(150);
 
-    // 7. ballBanner cadence: 1.10s for dot/runs, 1.65s for six/four/wicket, and skipBallResult works at >= 0.35s
-    // Snappy dot auto-advances by 1.12s
-    const dotAt105 = stepUntil(dotResolved.state, (s) => s.phaseTimerSec >= 1.04, { dt: 0.04, maxSteps: 30 }).state;
-    expect(dotAt105.phase).toBe('ball_result');
-    const dotAdvanced = stepUntil(dotAt105, (s) => s.phase === 'ready', { dt: 0.04, maxSteps: 5 }).state;
+    // 7. ballBanner cadence: 1.75s for dot/runs, 2.85s for six/four/wicket, and skipBallResult works at >= 0.35s
+    // Snappy dot auto-advances by 1.80s
+    const dotAt165 = stepUntil(dotResolved.state, (s) => s.phaseTimerSec >= 1.64, { dt: 0.04, maxSteps: 45 }).state;
+    expect(dotAt165.phase).toBe('ball_result');
+    const dotAdvanced = stepUntil(dotAt165, (s) => s.phase === 'ready', { dt: 0.04, maxSteps: 6 }).state;
     expect(dotAdvanced.phase).toBe('ready');
     expect(dotAdvanced.ballBanner).toBeNull();
     expect(dotAdvanced.bat.creaseOffsetX).toBe(0);
@@ -2249,16 +2265,16 @@ describe('worldCricketLeagueEngine', () => {
     const skippedAt35 = skipBallResult({ ...dotResolved.state, phaseTimerSec: 0.35 });
     expect(skippedAt35.state.phase).toBe('ready');
 
-    // Celebration cadence (1.65s): still in ball_result at 1.45s, advances by 1.70s
+    // Celebration cadence (2.85s): still in ball_result at 2.60s, advances by 2.90s
     const sixBannerState = {
       ...dotResolved.state,
       phaseTimerSec: 0,
       ballBanner: { ...dotResolved.state.ballBanner, kind: 'six', token: '6', runs: 6, headline: 'MAXIMUM SIX!' },
       lastShot: { ...dotResolved.state.lastShot, isSix: true, runs: 6, token: '6' },
     };
-    const sixAt145 = stepUntil(sixBannerState, (s) => s.phaseTimerSec >= 1.44, { dt: 0.04, maxSteps: 40 }).state;
-    expect(sixAt145.phase).toBe('ball_result');
-    const sixAdvanced = stepUntil(sixAt145, (s) => s.phase === 'ready', { dt: 0.04, maxSteps: 10 }).state;
+    const sixAt260 = stepUntil(sixBannerState, (s) => s.phaseTimerSec >= 2.6, { dt: 0.04, maxSteps: 70 }).state;
+    expect(sixAt260.phase).toBe('ball_result');
+    const sixAdvanced = stepUntil(sixAt260, (s) => s.phase === 'ready', { dt: 0.04, maxSteps: 10 }).state;
     expect(sixAdvanced.phase).toBe('ready');
 
     // Verify ballBanner on 2+ runs & fielded dot ball
@@ -2977,7 +2993,12 @@ describe('worldCricketLeagueEngine', () => {
     expect(cueEnter.state.guidedPractice.inCueWindow).toBe(true);
     expect(cueEnter.state.guidedPractice.slowMoFactor).toBe(0.52);
     const cueEvts1 = cueEnter.events.filter((e) => e.type === 'practice_cue');
-    expect(cueEvts1).toEqual([{ type: 'practice_cue', ballIndex: 0 }]);
+    expect(cueEvts1).toHaveLength(1);
+    expect(cueEvts1[0]).toMatchObject({
+      type: 'practice_cue',
+      ballIndex: 0,
+      variationLabel: 'Full Length Practice',
+    });
 
     // Next step inside cue window advances flightElapsedSec by dt * 0.52 and does NOT re-emit practice_cue
     const elapsedBefore = cueEnter.state.delivery.flightElapsedSec;
@@ -3212,11 +3233,14 @@ describe('worldCricketLeagueEngine', () => {
     expect(closeChaseReady.drama.bannerLabel).toBe('Need 10 off 4');
 
     const closeChaseRunup = stepUntil(closeChaseReady, (s) => s.phase === 'runup', { dt: 0.05 });
-    expect(closeChaseRunup.events).toContainEqual({
-      type: 'close_chase_tension',
-      runsNeeded: 10,
-      ballsRemaining: 4,
-    });
+    expect(closeChaseRunup.events).toContainEqual(
+      expect.objectContaining({
+        type: 'close_chase_tension',
+        runsNeeded: 10,
+        ballsRemaining: 4,
+        matchSituation: 'final_over',
+      })
+    );
 
     // 4. Consecutive wickets -> wicketStreak = 2 -> hatTrickBall = true + hat_trick_tension event
     const fiveOverMatch = createCricketMatchState({ mode: 'world_cup', overs: 5, teamId: 'ind', seed: 55 });
@@ -4806,5 +4830,355 @@ describe('worldCricketLeagueEngine', () => {
     expect(evaluateBatBallReach(0.44, 0, 0).contactQuality).not.toBe('middled');
     expect(KEEPER_PACE_HOME_Z).toBeGreaterThan(16);
     expect(KEEPER_SPIN_HOME_Z).toBeLessThan(12.2);
+  });
+
+  it('implements Wave 16 ALWAYS-TRY-TO-WIN AI, match situation classification, tendency tracking, and tactical field presets', () => {
+    // 1. computeMatchSituation across every branch
+    expect(computeMatchSituation({ isSuperOver: true, targetRuns: 12, runs: 0, maxBalls: 6, ballsBowled: 0 }).matchSituation).toBe('super_over');
+    expect(computeMatchSituation({ drama: { hatTrickBall: true }, targetRuns: 20, runs: 0, maxBalls: 12, ballsBowled: 2 }).matchSituation).toBe('hat_trick_ball');
+    expect(computeMatchSituation({ targetRuns: 10, runs: 10, maxBalls: 12, ballsBowled: 5 }).matchSituation).toBe('chase_complete');
+    expect(computeMatchSituation({ targetRuns: 20, runs: 10, maxBalls: 12, ballsBowled: 8 })).toMatchObject({
+      matchSituation: 'final_over',
+      runsNeeded: 10,
+      ballsRemaining: 4,
+      requiredRunRate: 15,
+    });
+    expect(computeMatchSituation({ targetRuns: 45, runs: 5, maxBalls: 24, ballsBowled: 6 }).matchSituation).toBe('death_chase');
+    expect(computeMatchSituation({ targetRuns: 25, runs: 18, maxBalls: 24, ballsBowled: 12 }).matchSituation).toBe('death_overs');
+    expect(computeMatchSituation({ targetRuns: 40, runs: 10, maxBalls: 30, ballsBowled: 10 }).matchSituation).toBe('close_chase');
+    expect(computeMatchSituation({ targetRuns: 20, runs: 2, maxBalls: 30, ballsBowled: 3 }).matchSituation).toBe('powerplay');
+    expect(computeMatchSituation({ targetRuns: 20, runs: 5, maxBalls: 30, ballsBowled: 12 }).matchSituation).toBe('middle_overs');
+    expect(computeMatchSituation({ targetRuns: null, maxBalls: null })).toMatchObject({
+      matchSituation: 'powerplay',
+      runsNeeded: null,
+      ballsRemaining: null,
+      requiredRunRate: 0,
+    });
+    expect(computeMatchSituation({ targetRuns: null, maxBalls: null, ballsBowled: 10 }).matchSituation).toBe('middle_overs');
+
+    // 2. analyzeBatterTendencies for off, leg, straight, balanced, loftBias, predictableShot, consecutiveDots, weaknesses
+    const base = createCricketMatchState({ mode: 'world_cup', overs: 5, teamId: 'ind', seed: 123 });
+    const offBiasState = {
+      ...base,
+      ballsBowled: 10,
+      maxBalls: 60,
+      runs: 20,
+      targetRuns: 45,
+      scorecard: base.scorecard.map((r, i) => (i === 0 ? { ...r, balls: 5 } : r)),
+      shotHistory: [
+        { dirDeg: 35, runs: 4, shotName: 'Cover Drive', isBoundary4: true },
+        { dirDeg: 40, runs: 4, shotName: 'Cover Drive', isBoundary4: true },
+      ],
+      overHistory: ['4', '4', '•', '•'],
+    };
+    const offT = analyzeBatterTendencies(offBiasState);
+    expect(offT.dominantZone).toBe('off');
+    expect(offT.predictableShot).toBe(true);
+    expect(offT.consecutiveDots).toBe(2);
+    expect(offT.isNewBatter).toBe(false);
+    expect(offT.lastWasBoundary).toBe(true);
+
+    const offPackNext = prepareNextDelivery(offBiasState, () => 0.2);
+    expect(offPackNext.fieldPreset.id).toBe('off_side_pack');
+    expect(offPackNext.delivery.tacticReason).toBe('punish_off_bias');
+    expect(offPackNext.aiPlan).toMatchObject({
+      dominantZone: 'off',
+      predictableShot: true,
+      isNewBatter: false,
+    });
+
+    // LHB mirroring of off_side_pack field & off-stump channel
+    const lhbOffPack = prepareNextDelivery(
+      {
+        ...offBiasState,
+        activeBatterHandedness: 'LHB',
+        activeBatter: { ...offBiasState.activeBatter, handedness: 'LHB' },
+      },
+      () => 0.2
+    );
+    expect(lhbOffPack.fieldPreset.id).toBe('off_side_pack');
+    // Third Man in off_side_pack is +38 for RHB, mirrored to -38 for LHB
+    expect(lhbOffPack.fielders[0].homeX).toBe(-WCL_FIELD_PRESETS.off_side_pack.fielders[0].x);
+
+    const legBiasState = {
+      ...base,
+      ballsBowled: 10,
+      maxBalls: 60,
+      runs: 20,
+      targetRuns: 45,
+      scorecard: base.scorecard.map((r, i) => (i === 0 ? { ...r, balls: 5 } : r)),
+      shotHistory: [
+        { dirDeg: -36, runs: 4, shotName: 'Flick' },
+        { dirDeg: -42, runs: 2, shotName: 'On Drive' },
+      ],
+    };
+    expect(analyzeBatterTendencies(legBiasState).dominantZone).toBe('leg');
+    expect(prepareNextDelivery(legBiasState, () => 0.3).delivery.tacticReason).toBe('punish_leg_bias');
+
+    const straightBiasState = {
+      ...base,
+      shotHistory: [
+        { dirDeg: 0, runs: 4, shotName: 'Straight Drive' },
+        { dirDeg: 4, runs: 2, shotName: 'Straight Drive' },
+      ],
+    };
+    expect(analyzeBatterTendencies(straightBiasState).dominantZone).toBe('straight');
+
+    // Loft bias + close chase triggers death_protect field and counter_loft tactic
+    const loftBiasState = {
+      ...base,
+      ballsBowled: 10,
+      maxBalls: 30,
+      targetRuns: 45,
+      runs: 10,
+      scorecard: base.scorecard.map((r, i) => (i === 0 ? { ...r, balls: 5 } : r)),
+      shotHistory: [
+        { dirDeg: -30, runs: 6, shotName: 'Slog', isSix: true },
+        { dirDeg: 10, runs: 6, shotName: 'Lofted Drive', isSix: true },
+      ],
+    };
+    const loftT = analyzeBatterTendencies(loftBiasState);
+    expect(loftT.loftBias).toBe(true);
+    const loftNext = prepareNextDelivery(loftBiasState, () => 0.4);
+    expect(loftNext.fieldPreset.id).toBe('death_protect');
+    expect(['counter_loft', 'close_chase_squeeze']).toContain(loftNext.delivery.tacticReason);
+
+    // Pure counter_loft tactic when not close chase / death overs
+    const midLoftState = {
+      ...loftBiasState,
+      targetRuns: 20,
+      runs: 10,
+      maxBalls: 60,
+      ballsBowled: 10,
+    };
+    expect(prepareNextDelivery(midLoftState, () => 0.4).delivery.tacticReason).toBe('counter_loft');
+
+    // Hat-trick hunt tactic & death_lockdown tactic & exploit_weakness & probe_lhb_channel & discipline_channel
+    const hatTrickState = { ...base, drama: { ...base.drama, wicketStreak: 2, hatTrickBall: true } };
+    expect(prepareNextDelivery(hatTrickState, () => 0.25).delivery.tacticReason).toBe('hat_trick_hunt');
+
+    const deathState = { ...base, ballsBowled: 20, maxBalls: 30, runs: 10, targetRuns: 25 };
+    expect(prepareNextDelivery(deathState, () => 0.25).delivery.tacticReason).toBe('death_lockdown');
+
+    const weakPaceState = {
+      ...base,
+      ballsBowled: 8,
+      maxBalls: 60,
+      runs: 10,
+      targetRuns: 25,
+      scorecard: base.scorecard.map((r, i) => (i === 0 ? { ...r, balls: 6 } : r)),
+      activeBatter: { ...base.activeBatter, batting: { overall: 75, paceSkill: 62, spinSkill: 88 } },
+    };
+    expect(analyzeBatterTendencies(weakPaceState).weakAgainstPace).toBe(true);
+    expect(analyzeBatterTendencies(weakPaceState).weakAgainstShort).toBe(true);
+    expect(prepareNextDelivery(weakPaceState, () => 0.25).delivery.tacticReason).toBe('exploit_weakness');
+
+    const lhbDiscipline = {
+      ...base,
+      ballsBowled: 8,
+      maxBalls: 60,
+      runs: 10,
+      targetRuns: 25,
+      scorecard: base.scorecard.map((r, i) => (i === 0 ? { ...r, balls: 6 } : r)),
+      activeBatterHandedness: 'LHB',
+      activeBatter: { ...base.activeBatter, handedness: 'LHB', batting: { overall: 82, paceSkill: 82, spinSkill: 82 } },
+    };
+    expect(prepareNextDelivery(lhbDiscipline, () => 0.25).delivery.tacticReason).toBe('probe_lhb_channel');
+
+    const rhbDiscipline = {
+      ...lhbDiscipline,
+      activeBatterHandedness: 'RHB',
+      activeBatter: { ...lhbDiscipline.activeBatter, handedness: 'RHB' },
+    };
+    expect(prepareNextDelivery(rhbDiscipline, () => 0.25).delivery.tacticReason).toBe('discipline_channel');
+
+    // Also verify weakAgainstSpin & short-ball bad timing detection
+    const weakSpinT = analyzeBatterTendencies({
+      ...weakPaceState,
+      activeBatter: { ...base.activeBatter, batting: { overall: 80, paceSkill: 88, spinSkill: 70 } },
+      delivery: { ...base.delivery, pitchSpot: { ...base.delivery.pitchSpot, length: 'short' } },
+      lastTimingFeedback: { grade: 'miss' },
+    });
+    expect(weakSpinT.weakAgainstSpin).toBe(true);
+    expect(weakSpinT.weakAgainstShort).toBe(true);
+
+    // Wide yorker against settled batter packs off-side (over 1, bowlingCard[0] is express_pace)
+    const settledOffPack = prepareNextDelivery(
+      {
+        ...base,
+        ballsBowled: 4,
+        maxBalls: 60,
+        runs: 10,
+        targetRuns: 25,
+        scorecard: base.scorecard.map((r, i) => (i === 0 ? { ...r, balls: 6 } : r)),
+        bowlingCard: base.bowlingCard.map((b, i) => (i === 0 ? { ...b, style: 'express_pace', bowling: { style: 'express', overall: 90, pace: 92, variation: 85 } } : b)),
+      },
+      () => 0.16
+    );
+    expect(settledOffPack.delivery.variation).toBe('wide_yorker');
+    expect(settledOffPack.fieldPreset.id).toBe('off_side_pack');
+  });
+
+  it('captures compact wicketReplay frame buffer, deterministic bowlerCelebration styles, celebrationTimerSec, and enriched payloads', () => {
+    // 1. All 6 celebration styles deterministically reachable
+    expect(WCL_BOWLER_CELEBRATIONS).toEqual([
+      'fist_pump',
+      'airplane',
+      'roar',
+      'shush',
+      'salute',
+      'finger_point',
+    ]);
+    expect(selectBowlerCelebration({ dismissalType: 'bowled', bowlerStyle: 'express_pace', wicketStreak: 1 })).toBe('roar');
+    expect(selectBowlerCelebration({ dismissalType: 'bowled', bowlerStyle: 'express_pace', wicketStreak: 2 })).toBe('airplane');
+    expect(selectBowlerCelebration({ dismissalType: 'bowled', bowlerStyle: 'express_pace', wicketStreak: 3 })).toBe('roar');
+    expect(selectBowlerCelebration({ dismissalType: 'bowled', bowlerStyle: 'swing', wicketStreak: 1 })).toBe('fist_pump');
+    expect(selectBowlerCelebration({ dismissalType: 'bowled', bowlerStyle: 'swing', wicketStreak: 2 })).toBe('salute');
+    expect(selectBowlerCelebration({ dismissalType: 'bowled', bowlerStyle: 'swing', wicketStreak: 3 })).toBe('shush');
+    expect(selectBowlerCelebration({ dismissalType: 'bowled', bowlerStyle: 'leg_spin', wicketStreak: 1 })).toBe('airplane');
+    expect(selectBowlerCelebration({ dismissalType: 'bowled', bowlerStyle: 'off_spin', wicketStreak: 1 })).toBe('salute');
+    expect(selectBowlerCelebration({ dismissalType: 'lbw', bowlerStyle: 'express_pace', isCloseChase: true })).toBe('roar');
+    expect(selectBowlerCelebration({ dismissalType: 'lbw', bowlerStyle: 'swing', isCloseChase: false })).toBe('finger_point');
+    expect(selectBowlerCelebration({ dismissalType: 'lbw', bowlerStyle: 'leg_spin' })).toBe('finger_point');
+    expect(selectBowlerCelebration({ dismissalType: 'caught', isDivingCatch: true })).toBe('salute');
+    expect(selectBowlerCelebration({ dismissalType: 'caught', bowlerStyle: 'express_pace' })).toBe('fist_pump');
+    expect(selectBowlerCelebration({ dismissalType: 'caught', bowlerStyle: 'swing', ballsBowled: 2 })).toBe('fist_pump');
+    expect(selectBowlerCelebration({ dismissalType: 'caught', bowlerStyle: 'swing', ballsBowled: 3 })).toBe('airplane');
+    expect(selectBowlerCelebration({ dismissalType: 'caught', bowlerStyle: 'off_spin' })).toBe('shush');
+    expect(selectBowlerCelebration({ dismissalType: 'caught', bowlerStyle: 'leg_spin' })).toBe('shush');
+    expect(selectBowlerCelebration({ dismissalType: 'run_out', ballsBowled: 4 })).toBe('salute');
+
+    // 2. Full bowled dismissal captures compact wicketReplay buffer + bowler celebration + enriched event
+    const start = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 88 });
+    let { state: bowlState } = advanceToFlight(start);
+    // Run several flight steps to populate replayBuffer
+    for (let i = 0; i < 8; i += 1) {
+      bowlState = stepCricketSimulation(bowlState, 0.045).state;
+    }
+    expect(bowlState.replayBuffer.length).toBeGreaterThanOrEqual(4);
+    bowlState = {
+      ...bowlState,
+      delivery: {
+        ...bowlState.delivery,
+        hasBounced: true,
+        flightElapsedSec: bowlState.delivery.optimalContactTimeSec + 0.16,
+      },
+      ball: { ...bowlState.ball, x: 0.05, y: 0.4, z: BATTER_STUMPS_Z - 0.12, vx: 0, vy: -0.2, vz: 16 },
+    };
+    const bowledRes = stepCricketSimulation(bowlState, 0.02);
+    expect(bowledRes.state.phase).toBe('bowled');
+    expect(WCL_BOWLER_CELEBRATIONS).toContain(bowledRes.state.bowlerCelebration);
+    expect(bowledRes.state.bowler.motionPhase).toBe('celebrate');
+    expect(bowledRes.state.bowler.celebrationTimerSec).toBe(BOWLER_CELEBRATION_DURATION_SEC);
+    expect(bowledRes.state.bowler.celebrationStyle).toBe(bowledRes.state.bowlerCelebration);
+    expect(bowledRes.state.wicketReplay).toMatchObject({
+      dismissalType: 'bowled',
+      bowlerCelebration: bowledRes.state.bowlerCelebration,
+      focusPoint: expect.objectContaining({ z: BATTER_STUMPS_Z }),
+    });
+    expect(bowledRes.state.wicketReplay.frames.length).toBeGreaterThanOrEqual(5);
+    expect(bowledRes.state.wicketReplay.frames.length).toBeLessThanOrEqual(WICKET_REPLAY_MAX_FRAMES);
+    expect(bowledRes.state.wicketReplay.durationSec).toBeLessThanOrEqual(WICKET_REPLAY_WINDOW_SEC + 0.05);
+
+    const wktEvt = bowledRes.events.find((e) => e.type === 'wicket_bowled');
+    expect(wktEvt).toMatchObject({
+      bowlerCelebration: bowledRes.state.bowlerCelebration,
+      variationLabel: bowledRes.state.delivery.variationLabel,
+      matchSituation: expect.any(String),
+      runsNeeded: expect.any(Number),
+      ballsRemaining: expect.any(Number),
+      requiredRunRate: expect.any(Number),
+      wicketReplay: expect.objectContaining({ dismissalType: 'bowled' }),
+    });
+
+    // Stepping bowled shatter extends wicketReplay frames & decays celebrationTimerSec
+    const beforeFrames = bowledRes.state.wicketReplay.frames.length;
+    const midShatter = stepUntil(bowledRes.state, (s) => s.phaseTimerSec >= 0.16, { dt: 0.04, maxSteps: 10 });
+    expect(midShatter.state.wicketReplay.frames.length).toBeGreaterThanOrEqual(beforeFrames);
+    expect(midShatter.state.bowler.celebrationTimerSec).toBeLessThan(BOWLER_CELEBRATION_DURATION_SEC);
+
+    // After celebration expires in ball_result / next delivery, prepareNextDelivery resets replay & celebration
+    const expiredCeleb = stepCricketSimulation(
+      { ...midShatter.state, phase: 'ball_result', phaseTimerSec: 0, bowler: { ...midShatter.state.bowler, celebrationTimerSec: 0.01 } },
+      0.03
+    );
+    expect(expiredCeleb.state.bowler.celebrationTimerSec).toBe(0);
+    expect(expiredCeleb.state.bowler.motionPhase).toBe('followthrough');
+
+    const nextBall = prepareNextDelivery(midShatter.state);
+    expect(nextBall.wicketReplay).toBeNull();
+    expect(nextBall.replayBuffer).toEqual([]);
+    expect(nextBall.bowlerCelebration).toBeNull();
+    expect(nextBall.bowler.celebrationTimerSec).toBe(0);
+    expect(nextBall.bowler.celebrationStyle).toBeNull();
+
+    // 3. LBW DRS overturned (pitching outside leg at -0.145) clears wicketReplay & bowlerCelebration
+    let { state: drsState } = advanceToFlight(start);
+    drsState = {
+      ...drsState,
+      drs: { ...drsState.drs, reviewsLeft: 1 },
+      delivery: {
+        ...drsState.delivery,
+        hasBounced: true,
+        flightElapsedSec: drsState.delivery.optimalContactTimeSec + 0.16,
+        pitchSpot: { x: -0.145, z: 5.5, length: 'full', line: 'middle' },
+        projectedAtStumps: { x: 0.0, y: 0.35 },
+      },
+      ball: { ...drsState.ball, x: -0.05, y: 0.36, z: BATTER_CREASE_Z + 0.1, vx: 0, vy: 0, vz: 14 },
+    };
+    const lbwPrompt = stepCricketSimulation(drsState, 0.02);
+    expect(lbwPrompt.state.phase).toBe('drs_prompt');
+    expect(lbwPrompt.state.wicketReplay?.dismissalType).toBe('lbw');
+    const drsReq = requestDrsReview(lbwPrompt.state);
+    expect(drsReq.state.drs.activeReview.overturned).toBe(true);
+    const drsDone = skipBallResult(drsReq.state);
+    expect(drsDone.state.wicketReplay).toBeNull();
+    expect(drsDone.state.bowlerCelebration).toBeNull();
+    expect(drsDone.state.bowler.celebrationTimerSec).toBe(0);
+
+    // 4. Caught dismissal captures wicketReplay + bowlerCelebration & extends frames during catching
+    const catcherHome = start.fielders[2];
+    const forcedCatch = {
+      ...start,
+      phase: 'ball_in_play',
+      ballInPlayElapsedSec: 0.35,
+      fielding: { ...start.fielding, phase: 'chase' },
+      ball: {
+        ...start.ball,
+        x: catcherHome.x + 0.3,
+        y: 1.5,
+        z: catcherHome.z + 0.3,
+        vx: 0,
+        vy: -1.5,
+        vz: 0,
+        visible: true,
+        hasBouncedInPlay: false,
+        bounceCountInPlay: 0,
+        carryDistanceM: 0,
+        radialDistM: 25,
+        shotDistanceM: 30,
+      },
+      activeShotContext: {
+        shotName: 'Lofted Drive',
+        isEdge: false,
+        timingGrade: 'early',
+        timingDeltaMs: -175,
+        exitSpeedKmh: 72,
+        launchAngleDeg: 50,
+      },
+    };
+    const caughtStart = stepCricketSimulation(forcedCatch, 0.02);
+    expect(caughtStart.state.wicketReplay?.dismissalType).toBe('caught');
+    expect(WCL_BOWLER_CELEBRATIONS).toContain(caughtStart.state.bowlerCelebration);
+    expect(caughtStart.events.find((e) => e.type === 'wicket_caught')?.wicketReplay?.dismissalType).toBe('caught');
+    const caughtMid = stepUntil(caughtStart.state, (s) => s.fielding.phaseElapsedSec >= 0.12, { dt: 0.04, maxSteps: 6 });
+    expect(caughtMid.state.wicketReplay.frames.length).toBeGreaterThanOrEqual(2);
+    expect(caughtMid.state.bowler.motionPhase).toBe('celebrate');
+
+    // 5. skipBallResult remains instant after 0.35s even with extended BALL_RESULT_DURATION_SEC
+    const skipReady = { ...midShatter.state, phase: 'ball_result', phaseTimerSec: 0.36 };
+    const skipped = skipBallResult(skipReady);
+    expect(skipped.state.phase).toBe('ready');
+    expect(skipped.state.wicketReplay).toBeNull();
   });
 });

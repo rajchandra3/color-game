@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BOWLER_CELEBRATION_LINES,
+  COMMENTARY_SPEAKERS,
   DEFAULT_CHALLENGE_BASE_URL,
+  DELIVERY_VARIATION_NOTES,
   DRS_BOUNCE_Y,
   DRS_BOUNCE_Z,
   DRS_RELEASE_Y,
@@ -10,11 +13,18 @@ import {
   DRS_STUMP_TOP_Y,
   DRS_UMPIRE_CALL_MARGIN,
   buildChallengeShareUrl,
+  buildCommentaryLog,
+  buildCommentaryLogEntry,
   decodeChallengeParams,
   encodeChallengeParams,
   evaluateDrsReview,
+  formatOverBallLabel,
+  generateCricketBroadcastEntry,
   generateCricketCommentary,
   readChallengeFromSearch,
+  resolveCommentaryBadge,
+  resolveCommentaryMood,
+  selectCommentatorSpeaker,
 } from '../services/games/worldCricketBroadcast.js';
 
 function encodeRawAsciiToken(text) {
@@ -1004,5 +1014,338 @@ describe('worldCricketBroadcast — Shareable Match Challenge Link Codec', () =>
       expect(line).toContain(expectedPhrase);
       expect(line).not.toContain('!');
     }
+  });
+
+  it('exposes 3 distinct original commentator personas with deterministic speaker selection', () => {
+    expect(Object.keys(COMMENTARY_SPEAKERS)).toEqual(['tactician', 'storyteller', 'hype']);
+    const names = new Set(Object.values(COMMENTARY_SPEAKERS).map((s) => s.speakerName));
+    expect(names.size).toBe(3);
+
+    for (const s of Object.values(COMMENTARY_SPEAKERS)) {
+      expect(s.speakerId).toBeTruthy();
+      expect(s.speakerName).toBeTruthy();
+      expect(s.speakerRole).toBeTruthy();
+    }
+
+    // Explicit override
+    expect(selectCommentatorSpeaker({ speakerId: 'hype' }).speakerId).toBe('hype');
+    expect(selectCommentatorSpeaker({ speakerId: 'nonexistent' }).speakerId).toBe('storyteller');
+
+    // Contextual picks
+    expect(selectCommentatorSpeaker({ type: 'drs' }).speakerId).toBe('tactician');
+    expect(selectCommentatorSpeaker({ type: 'bowling_delivery' }).speakerId).toBe('tactician');
+    expect(selectCommentatorSpeaker({ type: 'shot', variationLabel: 'Googly' }).speakerId).toBe('tactician');
+    expect(selectCommentatorSpeaker({ type: 'milestone' }).speakerId).toBe('storyteller');
+    expect(selectCommentatorSpeaker({ type: 'innings_summary' }).speakerId).toBe('storyteller');
+    expect(selectCommentatorSpeaker({ type: 'match_end' }).speakerId).toBe('storyteller');
+    expect(selectCommentatorSpeaker({ type: 'shot', shotName: 'Cover Drive' }).speakerId).toBe('storyteller');
+    expect(selectCommentatorSpeaker({ type: 'wicket' }).speakerId).toBe('hype');
+    expect(selectCommentatorSpeaker({ type: 'shot', runs: 6 }).speakerId).toBe('hype');
+    expect(selectCommentatorSpeaker({ type: 'shot', runs: 4 }).speakerId).toBe('hype');
+    expect(selectCommentatorSpeaker({ type: 'hat_trick_ball' }).speakerId).toBe('hype');
+    expect(selectCommentatorSpeaker({ type: 'bowler_celebration' }).speakerId).toBe('hype');
+    expect(selectCommentatorSpeaker({ type: 'shot', shotName: 'Helicopter Shot' }).speakerId).toBe('hype');
+
+    // Deterministic rotation on ordinary balls
+    expect(selectCommentatorSpeaker({ type: 'shot', runs: 0, ballNumber: 1 }).speakerId).toBe('tactician');
+    expect(selectCommentatorSpeaker({ type: 'shot', runs: 0, ballNumber: 2 }).speakerId).toBe('hype');
+    expect(selectCommentatorSpeaker({ type: 'shot', runs: 0, ballNumber: 3 }).speakerId).toBe('storyteller');
+    expect(selectCommentatorSpeaker(null).speakerId).toBe('storyteller');
+  });
+
+  it('covers all delivery variations, all 23 shots, all 6 bowler celebrations, tension, hat-tricks, and innings summaries with zero exclamation marks', () => {
+    const variations = [
+      'yorker', 'wide_yorker', 'yorker_flat', 'good_seam', 'hard_length',
+      'outswinger', 'inswinger', 'off_cutter', 'leg_cutter', 'slower_ball',
+      'knuckle_slower', 'knuckle_ball', 'cutter', 'bouncer', 'short_surprise',
+      'half_volley_swing', 'wobble_seam', 'off_break', 'arm_ball', 'top_spinner',
+      'slider', 'doosra', 'flighted_loop', 'leg_break', 'googly', 'flipper',
+    ];
+    for (const variation of variations) {
+      expect(DELIVERY_VARIATION_NOTES[variation]).toBeTruthy();
+      const line = generateCricketCommentary({
+        type: 'bowling_delivery',
+        bowlerName: 'Jasprit Bumrah',
+        batterName: 'Steve Smith',
+        variation,
+        deliveryLabel: variation.replace(/_/g, ' '),
+        speedKmh: 138,
+        runs: 0,
+      });
+      expect(line).toContain(DELIVERY_VARIATION_NOTES[variation]);
+      expect(line).not.toContain('!');
+    }
+
+    // Alias resolution & underscored fallback
+    const aliasLine = generateCricketCommentary({
+      type: 'bowling_delivery',
+      deliveryLabel: 'Knuckle Ball',
+      runs: 1,
+    });
+    expect(aliasLine).toContain('knuckles');
+
+    const spacedLine = generateCricketCommentary({
+      type: 'shot',
+      runs: 0,
+      timingGrade: 'miss',
+      variationLabel: 'wide yorker',
+    });
+    expect(spacedLine).toContain('tramline');
+
+    const hyphenatedVar = generateCricketCommentary({
+      type: 'bowling_delivery',
+      deliveryLabel: 'yorker-flat',
+      runs: 0,
+    });
+    expect(hyphenatedVar).toContain('toe of the bat');
+
+    const genericShotDot = generateCricketCommentary({
+      type: 'shot',
+      shotName: 'Custom Push',
+      runs: 0,
+      timingGrade: 'good',
+    });
+    expect(genericShotDot).toContain('straight to the infielder for a dot ball');
+
+    const unknownVar = generateCricketCommentary({
+      type: 'bowling_delivery',
+      deliveryLabel: 'Mystery Ball',
+      runs: 0,
+    });
+    expect(unknownVar).toContain('Mystery Ball');
+
+    // All 23 shots from WCL_SHOT_CATALOG
+    const all23Shots = [
+      'Forward Defense', 'Backward Defense', 'Leave',
+      'Straight Drive', 'Cover Drive', 'On Drive', 'Off Drive', 'Square Drive', 'Lofted Drive',
+      'Square Cut', 'Late Cut', 'Pull Shot', 'Hook Shot', 'Slog',
+      'Flick', 'Sweep', 'Paddle Sweep', 'Slog Sweep',
+      'Reverse Sweep', 'Switch Hit', 'Dilscoop', 'Upper Cut', 'Helicopter Shot',
+    ];
+    for (const shotName of all23Shots) {
+      const line = generateCricketCommentary({
+        type: 'shot',
+        shotName,
+        runs: 0,
+        timingGrade: 'good',
+        strikerName: 'Virat Kohli',
+        bowlerName: 'Pat Cummins',
+      });
+      expect(line.length).toBeGreaterThan(20);
+      expect(line).not.toContain('!');
+    }
+
+    // All 6 bowler celebrations (standalone + embedded on wicket & bowling_delivery)
+    const celebrations = ['fist_pump', 'airplane', 'roar', 'shush', 'salute', 'finger_point'];
+    for (const celeb of celebrations) {
+      expect(BOWLER_CELEBRATION_LINES[celeb]).toBeTruthy();
+
+      const standalone = generateCricketCommentary({
+        type: 'bowler_celebration',
+        bowlerName: 'Mohammed Siraj',
+        bowlerCelebration: celeb,
+        bowlerAggression: celeb === 'roar' ? 'fierce' : 'calm',
+      });
+      expect(standalone).toContain(BOWLER_CELEBRATION_LINES[celeb]);
+      expect(standalone).not.toContain('!');
+
+      const wicketLine = generateCricketCommentary({
+        type: 'wicket',
+        dismissalType: 'bowled',
+        batterName: 'David Warner',
+        bowlerName: 'Jasprit Bumrah',
+        bowlerCelebration: celeb,
+      });
+      expect(wicketLine).toContain(BOWLER_CELEBRATION_LINES[celeb]);
+
+      const bowlWicket = generateCricketCommentary({
+        type: 'bowling_delivery',
+        isWicket: true,
+        dismissalType: 'lbw',
+        deliveryLabel: 'Yorker',
+        bowlerCelebration: celeb,
+      });
+      expect(bowlWicket).toContain(BOWLER_CELEBRATION_LINES[celeb]);
+    }
+    const fallbackCeleb = generateCricketCommentary({
+      type: 'bowler_celebration',
+      bowlerCelebration: 'unknown_pose',
+    });
+    expect(fallbackCeleb).toContain('fist pump');
+
+    // Close chase tension & hat-trick balls
+    const closeChase = generateCricketCommentary({
+      type: 'close_chase',
+      runsNeeded: 8,
+      ballsRemaining: 4,
+      requiredRunRate: 12,
+    });
+    expect(closeChase).toContain('8 needed from 4 balls');
+    expect(closeChase).toContain('12.0 per over');
+    expect(closeChase).not.toContain('!');
+
+    const closeChaseOneBall = generateCricketCommentary({
+      type: 'tension',
+      runsNeeded: 4,
+      ballsRemaining: 1,
+    });
+    expect(closeChaseOneBall).toContain('4 needed from 1 ball');
+
+    const shotWithTension = generateCricketCommentary({
+      type: 'shot',
+      runs: 1,
+      shotName: 'Cover Drive',
+      runsNeeded: 5,
+      ballsRemaining: 3,
+    });
+    expect(shotWithTension).toContain('5 off 3 balls');
+
+    const shotWithOneBallTension = generateCricketCommentary({
+      type: 'shot',
+      runs: 1,
+      shotName: 'Cover Drive',
+      runsNeeded: 2,
+      ballsRemaining: 1,
+    });
+    expect(shotWithOneBallTension).toContain('2 off 1 ball');
+
+    const hatTrickBall = generateCricketCommentary({
+      type: 'hat_trick_ball',
+      bowlerName: 'Mitchell Starc',
+    });
+    expect(hatTrickBall).toContain('hat-trick ball');
+
+    const hatTrickDone = generateCricketCommentary({
+      type: 'hat_trick',
+      bowlerName: 'Mitchell Starc',
+    });
+    expect(hatTrickDone).toContain('sensational hat-trick');
+
+    const shotOnHatTrick = generateCricketCommentary({
+      type: 'shot',
+      runs: 0,
+      isHatTrickBall: true,
+      shotName: 'Forward Defense',
+    });
+    expect(shotOnHatTrick).toContain('hat-trick delivery');
+
+    // Innings summary
+    const inningsFull = generateCricketCommentary({
+      type: 'innings_summary',
+      teamName: 'India',
+      runs: 42,
+      wickets: 2,
+      overs: '2.0',
+      topScorer: 'Virat Kohli (24)',
+      targetRuns: 43,
+    });
+    expect(inningsFull).toContain('India finish on 42/2 in 2.0 overs');
+    expect(inningsFull).toContain('led by Virat Kohli (24)');
+    expect(inningsFull).toContain('setting a target of 43');
+    expect(inningsFull).not.toContain('!');
+
+    const inningsMinimal = generateCricketCommentary({
+      type: 'innings_summary',
+      runs: 18,
+      wickets: 1,
+    });
+    expect(inningsMinimal).toContain('18/1');
+  });
+
+  it('builds structured broadcast entries and Cricbuzz-style ball-by-ball commentary logs with filters and badges', () => {
+    expect(formatOverBallLabel({ overBall: '2.4' })).toBe('2.4');
+    expect(formatOverBallLabel({ over: 1, ball: 3 })).toBe('1.3');
+    expect(formatOverBallLabel({ legalBalls: 7 })).toBe('1.1');
+    expect(formatOverBallLabel({ ballNumber: 6 })).toBe('0.6');
+    expect(formatOverBallLabel(null)).toBe('');
+    expect(formatOverBallLabel({})).toBe('');
+
+    expect(resolveCommentaryBadge({ badge: 'NB' })).toBe('NB');
+    expect(resolveCommentaryBadge({ isWicket: true })).toBe('W');
+    expect(resolveCommentaryBadge({ type: 'milestone', runs: 100 })).toBe('100');
+    expect(resolveCommentaryBadge({ type: 'milestone', runs: 50 })).toBe('50');
+    expect(resolveCommentaryBadge({ type: 'milestone', runs: 25 })).toBe('25');
+    expect(resolveCommentaryBadge({ type: 'drs' })).toBe('DRS');
+    expect(resolveCommentaryBadge({ type: 'super_over' })).toBe('SO');
+    expect(resolveCommentaryBadge({ type: 'hat_trick_ball' })).toBe('HT');
+    expect(resolveCommentaryBadge({ type: 'innings_summary' })).toBe('INN');
+    expect(resolveCommentaryBadge({ type: 'match_end' })).toBe('END');
+    expect(resolveCommentaryBadge({ isSix: true })).toBe('6');
+    expect(resolveCommentaryBadge({ isBoundary4: true })).toBe('4');
+    expect(resolveCommentaryBadge({ runs: 2 })).toBe('2');
+    expect(resolveCommentaryBadge({ runs: 0 })).toBe('•');
+    expect(resolveCommentaryBadge(null)).toBe('•');
+
+    expect(resolveCommentaryMood({ mood: 'six' })).toBe('six');
+    expect(resolveCommentaryMood({ isWicket: true })).toBe('wicket');
+    expect(resolveCommentaryMood({ type: 'milestone' })).toBe('milestone');
+    expect(resolveCommentaryMood({ type: 'close_chase' })).toBe('tension');
+    expect(resolveCommentaryMood({ type: 'bowler_celebration' })).toBe('celebrate');
+    expect(resolveCommentaryMood({ type: 'innings_summary' })).toBe('info');
+    expect(resolveCommentaryMood({ runs: 6 })).toBe('six');
+    expect(resolveCommentaryMood({ runs: 4 })).toBe('four');
+    expect(resolveCommentaryMood({ runs: 1 })).toBe('run');
+    expect(resolveCommentaryMood({ runs: 0 })).toBe('dot');
+    expect(resolveCommentaryMood(null)).toBe('dot');
+
+    const richEntry = generateCricketBroadcastEntry({
+      type: 'shot',
+      runs: 6,
+      isSix: true,
+      shotName: 'Lofted Drive',
+      strikerName: 'Rohit Sharma',
+      bowlerName: 'Pat Cummins',
+      legalBalls: 10,
+      variationLabel: 'Slower Ball',
+    });
+    expect(richEntry.speakerId).toBe('tactician');
+    expect(richEntry.speakerName).toBe('Vikram Rao');
+    expect(richEntry.badge).toBe('6');
+    expect(richEntry.mood).toBe('six');
+    expect(richEntry.overBall).toBe('1.4');
+    expect(richEntry.variationLabel).toBe('Slower Ball');
+    expect(richEntry.text).not.toContain('!');
+
+    expect(generateCricketBroadcastEntry(null).badge).toBe('•');
+
+    const explicitLog = buildCommentaryLogEntry({
+      text: 'Custom broadcast line!!',
+      overBall: '0.6',
+      runs: 4,
+      speakerId: 'storyteller',
+    }, 0);
+    expect(explicitLog.text).toBe('Custom broadcast line');
+    expect(explicitLog.speakerName).toBe('Alistair Reid');
+    expect(explicitLog.isOverBreak).toBe(true);
+    expect(explicitLog.isHighlight).toBe(true);
+    expect(buildCommentaryLogEntry({ speakerId: 'custom_id', speakerName: 'Guest', text: 'Hi' }, 1).speakerName).toBe('Guest');
+    expect(buildCommentaryLogEntry(null, 2).badge).toBe('•');
+
+    const sampleFeed = [
+      { type: 'shot', runs: 0, legalBalls: 1, shotName: 'Forward Defense' },
+      { type: 'shot', runs: 1, legalBalls: 2, shotName: 'Flick' },
+      { type: 'shot', runs: 4, legalBalls: 3, shotName: 'Cover Drive' },
+      { type: 'shot', runs: 6, legalBalls: 4, shotName: 'Slog Sweep' },
+      { type: 'wicket', legalBalls: 5, dismissalType: 'bowled', bowlerCelebration: 'airplane' },
+    ];
+    const log = buildCommentaryLog(sampleFeed);
+    expect(log.totalBalls).toBe(5);
+    expect(log.highlightsCount).toBe(3);
+    expect(log.latest.badge).toBe('W');
+    expect(log.items[0].badge).toBe('W');
+    expect(log.items[4].badge).toBe('•');
+
+    const oldestFirst = buildCommentaryLog(sampleFeed, { newestFirst: false });
+    expect(oldestFirst.items[0].overBall).toBe('0.1');
+
+    expect(buildCommentaryLog(sampleFeed, { filter: 'highlights' }).items).toHaveLength(3);
+    expect(buildCommentaryLog(sampleFeed, { filter: 'wickets' }).items).toHaveLength(1);
+    expect(buildCommentaryLog(sampleFeed, { filter: 'boundaries' }).items).toHaveLength(2);
+    expect(buildCommentaryLog(null)).toEqual({
+      items: [],
+      latest: null,
+      totalBalls: 0,
+      highlightsCount: 0,
+    });
   });
 });

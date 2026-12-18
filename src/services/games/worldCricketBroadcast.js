@@ -2,7 +2,12 @@
  * Broadcast Cinema & Shareable Challenge Link module for World Cricket League 3D.
  *
  * Provides:
- * - Authentic, exclamation-free 1-sentence TV play-by-play commentary
+ * - Multi-commentator authentic, exclamation-free TV play-by-play commentary
+ *   with 3 original broadcast personas (tactician, storyteller, hype)
+ * - Coverage for all delivery variations, all 23 shots, bowler aggression &
+ *   unique wicket celebrations, close-chase tension, hat-trick balls,
+ *   milestones, and innings summaries
+ * - Cricbuzz-style ball-by-ball commentary log builder/formatter helpers
  * - 3D Hawk-Eye DRS LBW Review evaluator (RHB & LHB compliant)
  * - Compact URL-safe deterministic match challenge link codec
  */
@@ -77,6 +82,239 @@ function sanitizeChallengerName(raw) {
   return cleaned || 'Player';
 }
 
+export const COMMENTARY_SPEAKERS = Object.freeze({
+  tactician: Object.freeze({
+    speakerId: 'tactician',
+    speakerName: 'Vikram Rao',
+    speakerRole: 'Tactical Analyst',
+  }),
+  storyteller: Object.freeze({
+    speakerId: 'storyteller',
+    speakerName: 'Alistair Reid',
+    speakerRole: 'Senior Broadcaster',
+  }),
+  hype: Object.freeze({
+    speakerId: 'hype',
+    speakerName: 'Tariq Hassan',
+    speakerRole: 'Lead Play-by-Play',
+  }),
+});
+
+export const DELIVERY_VARIATION_NOTES = Object.freeze({
+  yorker: 'full on the base of the stumps',
+  wide_yorker: 'wide outside the tramline, darting to the popping crease',
+  yorker_flat: 'fired flat right under the toe of the bat',
+  good_seam: 'hitting the seam on a testing good length',
+  hard_length: 'banging into the splice from a steep hard length',
+  outswinger: 'curving away late off the seam',
+  inswinger: 'tailing back sharply toward the front pad',
+  off_cutter: 'gripping on the surface and cutting back off the pitch',
+  leg_cutter: 'rolled off the fingers to bite away across the right-hander',
+  slower_ball: 'taking all the pace off to deceive the bat speed',
+  knuckle_slower: 'released from the knuckles with no seam spin',
+  knuckle_ball: 'released from the knuckles with no seam spin',
+  cutter: 'rolling off the fingers to grip and hold in the pitch',
+  bouncer: 'rearing steeply toward the helmet badge',
+  short_surprise: 'dug in short to rush the hook and pull',
+  half_volley_swing: 'pitched full and searching for swing',
+  wobble_seam: 'scrambled seam moving unpredictably off the deck',
+  off_break: 'turning briskly back into the pads',
+  arm_ball: 'skidding straight on with the arm',
+  top_spinner: 'dipping sharply and kicking extra bounce off a length',
+  slider: 'hurrying flat through the air to beat the back foot',
+  doosra: 'spinning the other way out of the front of the hand',
+  flighted_loop: 'tossed high with tempting loop above the eyeline',
+  leg_break: 'ripping across the crease from leg to off',
+  googly: 'disguised wrong-un breaking sharply back in',
+  flipper: 'squeezed low and quick off the fingertips',
+});
+
+export const BOWLER_CELEBRATION_LINES = Object.freeze({
+  fist_pump: 'punches the air with a fierce fist pump',
+  airplane: 'spreads both arms wide in an airplane sprint across the turf',
+  roar: 'lets out a thunderous roar toward the dressing room',
+  shush: 'lifts a calm finger to the lips to quiet the stands',
+  salute: 'snaps a crisp salute toward the pavilion balcony',
+  finger_point: 'points skyward in fierce celebration',
+});
+
+const SHOT_SPECIAL_PHRASES = Object.freeze({
+  'Leave': (s) => `${s} watches the line closely and shoulders arms cleanly outside off stump.`,
+  'Left Alone': (s) => `${s} watches the line closely and shoulders arms cleanly outside off stump.`,
+  'Forward Defense': (s, b) => `${s} defends ${b} with a dead-straight bat and soft hands for a solid dot ball.`,
+  'Backward Defense': (s, b) => `${s} defends ${b} from deep in the crease with a dead-straight bat for a solid dot ball.`,
+  'Defensive Push': (s, b) => `${s} defends ${b} softly into the infield for a composed dot ball.`,
+  'Straight Drive': (s, b) => `${s} presents the full face of the bat in a pure Straight Drive off ${b}.`,
+  'Cover Drive': (s, b) => `${s} leans into a silky Cover Drive off ${b} through the extra-cover pocket.`,
+  'On Drive': (s, b) => `${s} times an elegant On Drive off ${b} past the bowler down the ground.`,
+  'Off Drive': (s, b) => `${s} punches a crisp Off Drive off ${b} straight past mid-off.`,
+  'Square Drive': (s, b) => `${s} opens the face smoothly for a piercing Square Drive off ${b}.`,
+  'Lofted Drive': (s, b) => `${s} swings cleanly through the line with a commanding Lofted Drive off ${b}.`,
+  'Square Cut': (s, b) => `${s} rocks back to carve a stinging Square Cut off ${b} behind point.`,
+  'Late Cut': (s, b) => `${s} waits until the last instant to dab a delicate Late Cut off ${b} past slip.`,
+  'Pull Shot': (s, b) => `${s} swivels cleanly onto the back foot with a crisp Pull Shot off ${b}.`,
+  'Hook Shot': (s, b) => `${s} takes on the short ball boldly with a soaring Hook Shot off ${b}.`,
+  'Slog': (s, b) => `${s} clears the front leg and unleashes a heavy Slog off ${b} toward cow corner.`,
+  'Flick': (s, b) => `${s} rolls the wrists cleanly with a trademark Flick off ${b} through midwicket.`,
+  'Sweep': (s, b) => `${s} gets low on the knee to execute a crisp Sweep off ${b} toward the leg side.`,
+  'Paddle Sweep': (s, b) => `${s} gets low on the knee to execute a crisp Paddle Sweep off ${b} toward the leg side.`,
+  'Slog Sweep': (s, b) => `${s} gets low on the knee to execute a crisp Slog Sweep off ${b} toward the leg side.`,
+  'Reverse Sweep': (s, b) => `${s} reverses the hands cleanly to sweep ${b} square through the off side.`,
+  'Switch Hit': (s, b) => `${s} flips grip and stance mid-delivery to launch a bold Switch Hit off ${b}.`,
+  'Dilscoop': (s, b) => `${s} drops onto one knee and ramps ${b} directly over the keeper with an audacious Dilscoop.`,
+  'Upper Cut': (s, b) => `${s} arches back to glide ${b} with a deliberate Upper Cut over third man.`,
+  'Helicopter Shot': (s, b) => `${s} whips wrists through at the last split second with a trademark Helicopter Shot off ${b}.`,
+});
+
+const VARIATION_LABEL_ALIASES = Object.freeze({
+  'yorker': 'yorker',
+  'wide yorker': 'wide_yorker',
+  'toe-crusher yorker': 'yorker',
+  'flat yorker': 'yorker_flat',
+  'good length seam': 'good_seam',
+  'hard length': 'hard_length',
+  'back-of-a-length': 'hard_length',
+  'outswinger': 'outswinger',
+  'outswing': 'outswinger',
+  'inswinger': 'inswinger',
+  'inswing': 'inswinger',
+  'off-cutter': 'off_cutter',
+  'off cutter': 'off_cutter',
+  'leg-cutter': 'leg_cutter',
+  'leg cutter': 'leg_cutter',
+  'cutter': 'cutter',
+  'slower ball': 'slower_ball',
+  'knuckle slower ball': 'knuckle_slower',
+  'knuckle ball': 'knuckle_ball',
+  'bouncer': 'bouncer',
+  'short ball': 'short_surprise',
+  'half-volley swing': 'half_volley_swing',
+  'wobble seam': 'wobble_seam',
+  'off break': 'off_break',
+  'arm ball': 'arm_ball',
+  'top spinner': 'top_spinner',
+  'slider': 'slider',
+  'doosra': 'doosra',
+  'flighted loop': 'flighted_loop',
+  'leg break': 'leg_break',
+  'googly': 'googly',
+  'flipper': 'flipper',
+});
+
+const HIGHLIGHT_MOODS = new Set(['wicket', 'six', 'four', 'milestone', 'tension', 'celebrate']);
+
+function resolveVariationKey(raw) {
+  const normalized = cleanText(raw, '').toLowerCase();
+  if (!normalized) return '';
+  if (Object.prototype.hasOwnProperty.call(DELIVERY_VARIATION_NOTES, normalized)) {
+    return normalized;
+  }
+  if (Object.prototype.hasOwnProperty.call(VARIATION_LABEL_ALIASES, normalized)) {
+    return VARIATION_LABEL_ALIASES[normalized];
+  }
+  const underscored = normalized.replace(/[\s-]+/g, '_');
+  if (Object.prototype.hasOwnProperty.call(DELIVERY_VARIATION_NOTES, underscored)) {
+    return underscored;
+  }
+  return '';
+}
+
+function getVariationClause(event) {
+  const raw = event.variation || event.variationLabel || event.deliveryLabel || '';
+  const key = resolveVariationKey(raw);
+  if (!key) return '';
+  return DELIVERY_VARIATION_NOTES[key] || '';
+}
+
+function getCelebrationPhrase(celebrationKey) {
+  const key = cleanText(celebrationKey, '').toLowerCase();
+  return Object.prototype.hasOwnProperty.call(BOWLER_CELEBRATION_LINES, key)
+    ? BOWLER_CELEBRATION_LINES[key]
+    : '';
+}
+
+function getTensionSuffix(event) {
+  const runsNeeded = Number(event.runsNeeded);
+  const ballsRemaining = Number(event.ballsRemaining);
+  if (event.isHatTrickBall) {
+    return ' The entire field crowds in for a hat-trick delivery.';
+  }
+  if (
+    Number.isFinite(runsNeeded) &&
+    Number.isFinite(ballsRemaining) &&
+    runsNeeded > 0 &&
+    ballsRemaining > 0 &&
+    ballsRemaining <= 12
+  ) {
+    const ballWord = ballsRemaining === 1 ? 'ball' : 'balls';
+    return ` Equation tightened to ${Math.trunc(runsNeeded)} off ${Math.trunc(ballsRemaining)} ${ballWord}.`;
+  }
+  return '';
+}
+
+/**
+ * Deterministically picks one of the 3 original TV broadcast commentators
+ * so the box naturally trades tactical insight, storytelling, and high-energy play-by-play.
+ */
+export function selectCommentatorSpeaker(event = {}) {
+  const safeEvent = event && typeof event === 'object' ? event : {};
+  const explicit = cleanText(safeEvent.speakerId, '').toLowerCase();
+  if (explicit && Object.prototype.hasOwnProperty.call(COMMENTARY_SPEAKERS, explicit)) {
+    return COMMENTARY_SPEAKERS[explicit];
+  }
+
+  const type = cleanText(safeEvent.type, '').toLowerCase();
+  const runs = Math.max(0, Math.trunc(toFinite(safeEvent.runs, 0)));
+  const isSix = Boolean(safeEvent.isSix) || runs >= 6;
+  const isFour = !isSix && (Boolean(safeEvent.isBoundary4) || runs === 4);
+  const isWicket = Boolean(safeEvent.isWicket) || type === 'wicket';
+  const shot = cleanText(safeEvent.shotName, '');
+
+  if (type === 'drs' || type === 'bowling_delivery' || safeEvent.variation || safeEvent.variationLabel) {
+    return COMMENTARY_SPEAKERS.tactician;
+  }
+  if (
+    type === 'milestone' ||
+    type === 'match_end' ||
+    type === 'innings_summary' ||
+    shot === 'Leave' ||
+    shot === 'Left Alone' ||
+    shot === 'Forward Defense' ||
+    shot === 'Backward Defense' ||
+    shot === 'Cover Drive' ||
+    shot === 'Straight Drive'
+  ) {
+    return COMMENTARY_SPEAKERS.storyteller;
+  }
+  if (
+    isWicket ||
+    isSix ||
+    isFour ||
+    type === 'super_over' ||
+    type === 'bowler_celebration' ||
+    type === 'hat_trick_ball' ||
+    type === 'hat_trick' ||
+    type === 'close_chase' ||
+    type === 'tension' ||
+    safeEvent.isHatTrickBall ||
+    shot === 'Helicopter Shot' ||
+    shot === 'Dilscoop' ||
+    shot === 'Switch Hit'
+  ) {
+    return COMMENTARY_SPEAKERS.hype;
+  }
+
+  const seed = Math.abs(
+    Math.trunc(toFinite(safeEvent.ballNumber, toFinite(safeEvent.legalBalls, runs))),
+  );
+  const cycle = [
+    COMMENTARY_SPEAKERS.storyteller,
+    COMMENTARY_SPEAKERS.tactician,
+    COMMENTARY_SPEAKERS.hype,
+  ];
+  return cycle[seed % cycle.length];
+}
+
 function formatRunWord(runs) {
   if (runs === 1) return 'a single';
   if (runs === 2) return 'two runs';
@@ -101,122 +339,107 @@ function formatShotCommentary(event) {
   const isSix = Boolean(event.isSix) || runs >= 6;
   const isBoundary4 = !isSix && (Boolean(event.isBoundary4) || runs === 4);
   const isEdged = Boolean(event.isEdged);
+  const tension = getTensionSuffix(event);
 
   const distTag = distanceM > 0 ? ` ${distanceM}m` : '';
   const speedTag = exitSpeedKmh > 0 ? ` at ${exitSpeedKmh} km/h` : '';
 
   if (shot === 'Leave' || shot === 'Left Alone') {
     return cleanText(
-      `${striker} watches the line closely and shoulders arms cleanly outside off stump.`,
+      `${striker} watches the line closely and shoulders arms cleanly outside off stump.${tension}`,
     );
   }
 
   if (shot === 'Forward Defense' || shot === 'Backward Defense') {
     return cleanText(
-      `${striker} defends ${bowler} with a dead-straight bat and soft hands for a solid dot ball.`,
+      `${striker} defends ${bowler} with a dead-straight bat and soft hands for a solid dot ball.${tension}`,
     );
   }
 
   if (isSix) {
     if (distanceM >= 95) {
       return cleanText(
-        `${striker} launches a monstrous${distTag} ${shot} off ${bowler}${speedTag} deep into the upper tier for six.`,
+        `${striker} launches a monstrous${distTag} ${shot} off ${bowler}${speedTag} deep into the upper tier for six.${tension}`,
       );
     }
     return cleanText(
-      `${striker} lifts a crisp${distTag} ${shot} off ${bowler}${speedTag} cleanly over the rope for six.`,
+      `${striker} lifts a crisp${distTag} ${shot} off ${bowler}${speedTag} cleanly over the rope for six.${tension}`,
     );
   }
 
   if (isBoundary4) {
     if (isEdged) {
       return cleanText(
-        `${striker} gets a thick outside edge off ${bowler} that races past the slips to the fence for four.`,
+        `${striker} gets a thick outside edge off ${bowler} that races past the slips to the fence for four.${tension}`,
       );
     }
     if (timing === 'perfect') {
       const surface = pitch ? `across the ${pitch} surface` : 'across the outfield';
       return cleanText(
-        `${striker} threads a textbook ${shot} off ${bowler} ${surface}, beating the sweeper for four.`,
+        `${striker} threads a textbook ${shot} off ${bowler} ${surface}, beating the sweeper for four.${tension}`,
       );
     }
     return cleanText(
-      `${striker} punches a crisp ${shot} off ${bowler} through the gap and into the boundary rope for four.`,
+      `${striker} punches a crisp ${shot} off ${bowler} through the gap and into the boundary rope for four.${tension}`,
     );
   }
 
-  if (shot === 'Dilscoop') {
-    return cleanText(
-      `${striker} drops onto one knee and ramps ${bowler} directly over the keeper with an audacious Dilscoop.`,
-    );
-  }
-
-  if (shot === 'Switch Hit') {
-    return cleanText(
-      `${striker} flips grip and stance mid-delivery to launch a bold Switch Hit off ${bowler}.`,
-    );
-  }
-
-  if (shot === 'Reverse Sweep') {
-    return cleanText(
-      `${striker} reverses the hands cleanly to sweep ${bowler} square through the off side.`,
-    );
-  }
-
-  if (shot === 'Upper Cut') {
-    return cleanText(
-      `${striker} arches back to glide ${bowler} with a deliberate Upper Cut over third man.`,
-    );
-  }
-
-  if (shot === 'Helicopter Shot') {
-    return cleanText(
-      `${striker} whips wrists through at the last split second with a trademark Helicopter Shot off ${bowler}.`,
-    );
-  }
-
-  if (shot === 'Sweep' || shot === 'Paddle Sweep' || shot === 'Slog Sweep') {
-    return cleanText(
-      `${striker} gets low on the knee to execute a crisp ${shot} off ${bowler} toward the leg side.`,
-    );
+  const unorthodoxAndSweep = new Set([
+    'Dilscoop',
+    'Switch Hit',
+    'Reverse Sweep',
+    'Upper Cut',
+    'Helicopter Shot',
+    'Sweep',
+    'Paddle Sweep',
+    'Slog Sweep',
+  ]);
+  if (unorthodoxAndSweep.has(shot) && SHOT_SPECIAL_PHRASES[shot]) {
+    return cleanText(`${SHOT_SPECIAL_PHRASES[shot](striker, bowler)}${tension}`);
   }
 
   if (runs >= 1 && runs <= 3) {
     if (isEdged) {
       return cleanText(
-        `${striker} steers an outside edge off ${bowler} into open space to collect ${formatRunWord(runs)}.`,
+        `${striker} steers an outside edge off ${bowler} into open space to collect ${formatRunWord(runs)}.${tension}`,
       );
     }
     if (runs === 3) {
       return cleanText(
-        `${striker} places the ${shot} off ${bowler} into the deep outfield and sprints back for three.`,
+        `${striker} places the ${shot} off ${bowler} into the deep outfield and sprints back for three.${tension}`,
       );
     }
     if (runs === 2) {
       return cleanText(
-        `${striker} works the ${shot} off ${bowler} into the gap and returns comfortably for two.`,
+        `${striker} works the ${shot} off ${bowler} into the gap and returns comfortably for two.${tension}`,
       );
     }
     return cleanText(
-      `${striker} nudges the ${shot} off ${bowler} into the infield to rotate the strike for a single.`,
+      `${striker} nudges the ${shot} off ${bowler} into the infield to rotate the strike for a single.${tension}`,
     );
   }
 
   if (isEdged) {
     return cleanText(
-      `${striker} flashes an outside edge off ${bowler} that drops just short of the cordon for no run.`,
+      `${striker} flashes an outside edge off ${bowler} that drops just short of the cordon for no run.${tension}`,
     );
   }
 
   if (timing === 'miss' || timing === 'early' || timing === 'late') {
     const surface = pitch ? ` on this ${pitch}` : '';
+    const varNote = getVariationClause(event);
+    const varTag = varNote ? `, ${varNote}` : '';
     return cleanText(
-      `${bowler} beats ${striker} with sharp movement${surface}, sharp dot ball.`,
+      `${bowler} beats ${striker} with sharp movement${surface}${varTag}, sharp dot ball.${tension}`,
     );
   }
 
+  if (SHOT_SPECIAL_PHRASES[shot]) {
+    return cleanText(`${SHOT_SPECIAL_PHRASES[shot](striker, bowler)}${tension}`);
+  }
+
   return cleanText(
-    `${striker} defends the ${shot} off ${bowler} straight to the infielder for a dot ball.`,
+    `${striker} defends the ${shot} off ${bowler} straight to the infielder for a dot ball.${tension}`,
   );
 }
 
@@ -226,33 +449,35 @@ function formatWicketCommentary(event) {
   const bowler = cleanText(event.bowlerName, 'the bowler');
   const fielder = cleanText(event.fielderName, 'the fielder');
   const isDivingCatch = Boolean(event.isDivingCatch);
+  const celebPhrase = getCelebrationPhrase(event.bowlerCelebration);
+  const celebTag = celebPhrase ? ` ${bowler} ${celebPhrase}.` : '';
 
   if (isDivingCatch) {
     return cleanText(
-      `${fielder} flies full-stretch to hold a sensational diving catch, sending ${batter} back off ${bowler}.`,
+      `${fielder} flies full-stretch to hold a sensational diving catch, sending ${batter} back off ${bowler}.${celebTag}`,
     );
   }
 
   if (dismissalType === 'bowled') {
     return cleanText(
-      `${bowler} crashes right through the gate and shatters the stumps, dismissing ${batter}.`,
+      `${bowler} crashes right through the gate and shatters the stumps, dismissing ${batter}.${celebTag}`,
     );
   }
 
   if (dismissalType === 'lbw') {
     return cleanText(
-      `${bowler} traps ${batter} plumb in front of the stumps, and the finger goes up for LBW.`,
+      `${bowler} traps ${batter} plumb in front of the stumps, and the finger goes up for LBW.${celebTag}`,
     );
   }
 
   if (dismissalType === 'caught') {
     return cleanText(
-      `${batter} finds ${fielder} off ${bowler}, a timely breakthrough for the bowling side.`,
+      `${batter} finds ${fielder} off ${bowler}, a timely breakthrough for the bowling side.${celebTag}`,
     );
   }
 
   return cleanText(
-    `${bowler} strikes to remove ${batter} at a pivotal moment in the innings.`,
+    `${bowler} strikes to remove ${batter} at a pivotal moment in the innings.${celebTag}`,
   );
 }
 
@@ -315,7 +540,7 @@ function formatMilestoneCommentary(event) {
 
 function formatBowlingDeliveryCommentary(event) {
   const bowler = cleanText(event.bowlerName, 'The bowler');
-  const delivery = cleanText(event.deliveryLabel, 'delivery');
+  const delivery = cleanText(event.deliveryLabel || event.variationLabel, 'delivery');
   const batter = cleanText(event.batterName, 'the batter');
   const speedKmh = Math.round(toFinite(event.speedKmh, 0));
   const releaseQuality = cleanText(event.releaseQuality, 'controlled').toLowerCase();
@@ -323,20 +548,24 @@ function formatBowlingDeliveryCommentary(event) {
   const isWicket = Boolean(event.isWicket);
   const dismissalType = cleanText(event.dismissalType, 'caught').toLowerCase();
   const speedTag = speedKmh > 0 ? ` at ${speedKmh} km/h` : '';
+  const varNote = getVariationClause(event);
+  const varTag = varNote ? `, ${varNote}` : '';
+  const celebPhrase = isWicket ? getCelebrationPhrase(event.bowlerCelebration) : '';
+  const celebTag = celebPhrase ? ` ${bowler} ${celebPhrase}.` : '';
 
   if (isWicket) {
     if (dismissalType === 'bowled') {
       return cleanText(
-        `${bowler} fires a sharp ${delivery}${speedTag} right through ${batter} to rattle the timber.`,
+        `${bowler} fires a sharp ${delivery}${speedTag} right through ${batter} to rattle the timber.${celebTag}`,
       );
     }
     if (dismissalType === 'lbw') {
       return cleanText(
-        `${bowler} nails the ${delivery}${speedTag} to trap ${batter} plumb in front for LBW.`,
+        `${bowler} nails the ${delivery}${speedTag} to trap ${batter} plumb in front for LBW.${celebTag}`,
       );
     }
     return cleanText(
-      `${bowler} deceives ${batter} with a clever ${delivery}${speedTag} and draws the catch.`,
+      `${bowler} deceives ${batter} with a clever ${delivery}${speedTag} and draws the catch.${celebTag}`,
     );
   }
 
@@ -354,12 +583,60 @@ function formatBowlingDeliveryCommentary(event) {
 
   if (runs >= 1) {
     return cleanText(
-      `${bowler} lands a ${releaseQuality} ${delivery}${speedTag}, and ${batter} works it away for ${formatRunWord(runs)}.`,
+      `${bowler} lands a ${releaseQuality} ${delivery}${speedTag}${varTag}, and ${batter} works it away for ${formatRunWord(runs)}.`,
     );
   }
 
   return cleanText(
-    `${bowler} hits the spot with a ${releaseQuality} ${delivery}${speedTag}, keeping ${batter} quiet for a dot ball.`,
+    `${bowler} hits the spot with a ${releaseQuality} ${delivery}${speedTag}${varTag}, keeping ${batter} quiet for a dot ball.`,
+  );
+}
+
+function formatBowlerCelebrationCommentary(event) {
+  const bowler = cleanText(event.bowlerName, 'The bowler');
+  const celebKey = event.bowlerCelebration || event.celebration || 'fist_pump';
+  const phrase = getCelebrationPhrase(celebKey) || BOWLER_CELEBRATION_LINES.fist_pump;
+  const aggression = cleanText(event.bowlerAggression, '').toLowerCase();
+  const moodTag = aggression === 'fierce' || aggression === 'high' ? ' with raw intensity' : '';
+  return cleanText(`${bowler} ${phrase}${moodTag} as the stadium erupts.`);
+}
+
+function formatCloseChaseCommentary(event) {
+  const runsNeeded = Math.max(1, Math.trunc(toFinite(event.runsNeeded, 6)));
+  const ballsRemaining = Math.max(1, Math.trunc(toFinite(event.ballsRemaining, 6)));
+  const rrr = Number(event.requiredRunRate);
+  const ballWord = ballsRemaining === 1 ? 'ball' : 'balls';
+  const rrrTag = Number.isFinite(rrr) && rrr > 0 ? ` at ${rrr.toFixed(1)} per over` : '';
+  return cleanText(
+    `Tension tightens across the ground with ${runsNeeded} needed from ${ballsRemaining} ${ballWord}${rrrTag}.`,
+  );
+}
+
+function formatHatTrickCommentary(event) {
+  const bowler = cleanText(event.bowlerName, 'The bowler');
+  const completed = Boolean(event.completed || event.type === 'hat_trick');
+  if (completed) {
+    return cleanText(
+      `${bowler} completes a sensational hat-trick with three wickets in three consecutive deliveries.`,
+    );
+  }
+  return cleanText(
+    `The slips close in and the stadium holds its breath as ${bowler} runs in on a hat-trick ball.`,
+  );
+}
+
+function formatInningsSummaryCommentary(event) {
+  const team = cleanText(event.teamName || event.playerTeamName, 'The batting side');
+  const runs = Math.max(0, Math.trunc(toFinite(event.runs, 0)));
+  const wickets = Math.max(0, Math.trunc(toFinite(event.wickets, 0)));
+  const overs = cleanText(event.overs, '');
+  const target = Math.trunc(toFinite(event.targetRuns, 0));
+  const topScorer = cleanText(event.topScorer, '');
+  const oversTag = overs ? ` in ${overs} overs` : '';
+  const targetTag = target > 0 ? `, setting a target of ${target}` : '';
+  const scorerTag = topScorer ? ` led by ${topScorer}` : '';
+  return cleanText(
+    `${team} finish on ${runs}/${wickets}${oversTag}${scorerTag}${targetTag}.`,
   );
 }
 
@@ -380,7 +657,7 @@ function formatMatchEndCommentary(event) {
 }
 
 /**
- * Generates a concise 1-sentence TV broadcast commentary line with zero `!`.
+ * Generates a concise TV broadcast commentary line with zero `!`.
  */
 export function generateCricketCommentary(event = {}) {
   const safeEvent = event && typeof event === 'object' ? event : {};
@@ -399,6 +676,16 @@ export function generateCricketCommentary(event = {}) {
       return formatMilestoneCommentary(safeEvent);
     case 'bowling_delivery':
       return formatBowlingDeliveryCommentary(safeEvent);
+    case 'bowler_celebration':
+      return formatBowlerCelebrationCommentary(safeEvent);
+    case 'close_chase':
+    case 'tension':
+      return formatCloseChaseCommentary(safeEvent);
+    case 'hat_trick_ball':
+    case 'hat_trick':
+      return formatHatTrickCommentary(safeEvent);
+    case 'innings_summary':
+      return formatInningsSummaryCommentary(safeEvent);
     case 'match_end':
       return formatMatchEndCommentary(safeEvent);
     default:
@@ -786,4 +1073,197 @@ export function readChallengeFromSearch(search = '') {
     return null;
   }
   return decodeChallengeParams(token);
+}
+
+/**
+ * Formats an `over.ball` string (e.g. `1.4`) from explicit label, over/ball fields, or legal ball count.
+ */
+export function formatOverBallLabel(entry = {}) {
+  if (!entry || typeof entry !== 'object') return '';
+  const explicit = cleanText(entry.overBall, '');
+  if (/^\d+\.\d+$/.test(explicit)) return explicit;
+
+  const overNum = Number(entry.over);
+  const ballNum = Number(entry.ball);
+  if (Number.isFinite(overNum) && overNum >= 0 && Number.isFinite(ballNum) && ballNum >= 0) {
+    return `${Math.trunc(overNum)}.${Math.trunc(ballNum)}`;
+  }
+
+  const legalBalls = Number(entry.legalBalls ?? entry.ballNumber);
+  if (Number.isFinite(legalBalls) && legalBalls > 0) {
+    const count = Math.trunc(legalBalls);
+    const over = Math.floor((count - 1) / 6);
+    const ball = ((count - 1) % 6) + 1;
+    return `${over}.${ball}`;
+  }
+
+  return '';
+}
+
+/**
+ * Resolves a concise Cricbuzz-style ball badge (`W`, `6`, `4`, `•`, `1`-`3`, or event tag).
+ */
+export function resolveCommentaryBadge(entry = {}) {
+  if (!entry || typeof entry !== 'object') return '•';
+  const explicit = cleanText(entry.badge, '');
+  if (explicit) return explicit;
+
+  const type = cleanText(entry.type, '').toLowerCase();
+  const runs = Math.max(0, Math.trunc(toFinite(entry.runs, 0)));
+  const isWicket = Boolean(entry.isWicket) || type === 'wicket';
+  const isSix = Boolean(entry.isSix) || runs >= 6;
+  const isFour = !isSix && (Boolean(entry.isBoundary4) || runs === 4);
+
+  if (isWicket) return 'W';
+  if (type === 'milestone') return runs >= 100 ? '100' : runs >= 50 ? '50' : String(runs);
+  if (type === 'drs') return 'DRS';
+  if (type === 'super_over') return 'SO';
+  if (type === 'hat_trick' || type === 'hat_trick_ball') return 'HT';
+  if (type === 'innings_summary') return 'INN';
+  if (type === 'match_end') return 'END';
+  if (isSix) return '6';
+  if (isFour) return '4';
+  if (runs >= 1 && runs <= 3) return String(runs);
+  return '•';
+}
+
+/**
+ * Resolves a normalized highlight mood used by the broadcast strip & Commentary tab.
+ */
+export function resolveCommentaryMood(entry = {}) {
+  if (!entry || typeof entry !== 'object') return 'dot';
+  const explicit = cleanText(entry.mood, '').toLowerCase();
+  if (
+    explicit === 'wicket' ||
+    explicit === 'six' ||
+    explicit === 'four' ||
+    explicit === 'milestone' ||
+    explicit === 'tension' ||
+    explicit === 'celebrate' ||
+    explicit === 'run' ||
+    explicit === 'dot' ||
+    explicit === 'info'
+  ) {
+    return explicit;
+  }
+
+  const type = cleanText(entry.type, '').toLowerCase();
+  const runs = Math.max(0, Math.trunc(toFinite(entry.runs, 0)));
+  if (Boolean(entry.isWicket) || type === 'wicket') return 'wicket';
+  if (type === 'milestone') return 'milestone';
+  if (
+    type === 'hat_trick_ball' ||
+    type === 'hat_trick' ||
+    type === 'close_chase' ||
+    type === 'tension' ||
+    type === 'drs' ||
+    Boolean(entry.isHatTrickBall)
+  ) {
+    return 'tension';
+  }
+  if (type === 'bowler_celebration' || type === 'super_over' || type === 'match_end') {
+    return 'celebrate';
+  }
+  if (type === 'innings_summary') return 'info';
+  if (Boolean(entry.isSix) || runs >= 6) return 'six';
+  if (Boolean(entry.isBoundary4) || runs === 4) return 'four';
+  if (runs >= 1) return 'run';
+  return 'dot';
+}
+
+/**
+ * Generates a rich structured broadcast commentary entry with speaker metadata,
+ * badge, highlight mood, over.ball label, and zero-exclamation text.
+ */
+export function generateCricketBroadcastEntry(event = {}) {
+  const safeEvent = event && typeof event === 'object' ? event : {};
+  const speaker = selectCommentatorSpeaker(safeEvent);
+  const text = generateCricketCommentary(safeEvent);
+  const mood = resolveCommentaryMood(safeEvent);
+  const badge = resolveCommentaryBadge(safeEvent);
+  const overBall = formatOverBallLabel(safeEvent);
+  const variationLabel = cleanText(safeEvent.variationLabel || safeEvent.deliveryLabel, '');
+  const celebration = cleanText(safeEvent.bowlerCelebration || safeEvent.celebration, '').toLowerCase();
+
+  return {
+    speakerId: speaker.speakerId,
+    speakerName: speaker.speakerName,
+    speakerRole: speaker.speakerRole,
+    text,
+    mood,
+    badge,
+    overBall,
+    variationLabel,
+    celebration,
+  };
+}
+
+/**
+ * Normalizes a raw ball event or history record into a Cricbuzz-style Commentary tab entry.
+ */
+export function buildCommentaryLogEntry(rawEntry = {}, index = 0) {
+  const safe = rawEntry && typeof rawEntry === 'object' ? rawEntry : {};
+  const hasExplicitText = typeof safe.text === 'string' && safe.text.trim().length > 0;
+  const generated = hasExplicitText ? null : generateCricketBroadcastEntry(safe);
+  const speaker = selectCommentatorSpeaker(safe);
+  const text = hasExplicitText ? cleanText(safe.text) : generated.text;
+  const speakerId = cleanText(safe.speakerId, generated?.speakerId || speaker.speakerId).toLowerCase();
+  const speakerMeta = Object.prototype.hasOwnProperty.call(COMMENTARY_SPEAKERS, speakerId)
+    ? COMMENTARY_SPEAKERS[speakerId]
+    : speaker;
+  const speakerName = cleanText(safe.speakerName, speakerMeta.speakerName);
+  const speakerRole = cleanText(safe.speakerRole, speakerMeta.speakerRole);
+  const overBall = formatOverBallLabel(safe);
+  const badge = resolveCommentaryBadge(safe);
+  const mood = resolveCommentaryMood(safe);
+  const runs = Math.max(0, Math.trunc(toFinite(safe.runs, 0)));
+  const isWicket = Boolean(safe.isWicket) || badge === 'W' || cleanText(safe.type, '').toLowerCase() === 'wicket';
+  const ballPart = overBall ? Number(overBall.split('.')[1]) : 0;
+  const isOverBreak = Boolean(safe.isOverBreak) || ballPart === 6;
+
+  return {
+    id: cleanText(safe.id, overBall ? `ball-${overBall}-${index}` : `comm-${index}`),
+    overBall,
+    badge,
+    speakerId: speakerMeta.speakerId,
+    speakerName,
+    speakerRole,
+    text,
+    mood,
+    isHighlight: HIGHLIGHT_MOODS.has(mood),
+    isOverBreak,
+    runs,
+    isWicket,
+    shotName: cleanText(safe.shotName, ''),
+    variationLabel: cleanText(safe.variationLabel || safe.deliveryLabel, ''),
+    bowlerCelebration: cleanText(safe.bowlerCelebration || safe.celebration, '').toLowerCase(),
+  };
+}
+
+/**
+ * Builds a complete Cricbuzz-style ball-by-ball commentary log object for UI rendering.
+ */
+export function buildCommentaryLog(
+  entries = [],
+  { newestFirst = true, filter = 'all' } = {},
+) {
+  const rawList = Array.isArray(entries) ? entries : [];
+  const normalized = rawList.map((entry, idx) => buildCommentaryLogEntry(entry, idx));
+
+  const filterMode = cleanText(filter, 'all').toLowerCase();
+  const filtered = normalized.filter((item) => {
+    if (filterMode === 'highlights') return item.isHighlight;
+    if (filterMode === 'wickets') return item.isWicket;
+    if (filterMode === 'boundaries') return item.badge === '4' || item.badge === '6';
+    return true;
+  });
+
+  const ordered = newestFirst ? [...filtered].reverse() : filtered;
+
+  return {
+    items: ordered,
+    latest: normalized.length > 0 ? normalized[normalized.length - 1] : null,
+    totalBalls: normalized.length,
+    highlightsCount: normalized.filter((item) => item.isHighlight).length,
+  };
 }

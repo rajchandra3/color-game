@@ -69,23 +69,23 @@ export function createPitchTextures() {
   const H = aCanvas.height;
   const rand = createSeededNoise(202601);
 
-  // Base rolled clay gradient (warm sun-baked tan-ochre with richer dark-emerald grass verge)
+  // Base rolled clay gradient (authentic Lord's warm loam-tan with dark-emerald grass verge)
   const baseGrad = aCtx.createLinearGradient(0, 0, W, 0);
-  baseGrad.addColorStop(0, '#345d2a');
-  baseGrad.addColorStop(0.055, '#9d8c60');
-  baseGrad.addColorStop(0.13, '#c7a774');
-  baseGrad.addColorStop(0.5, '#d4ba8c');
-  baseGrad.addColorStop(0.87, '#c5a472');
-  baseGrad.addColorStop(0.945, '#98885c');
-  baseGrad.addColorStop(1, '#345d2a');
+  baseGrad.addColorStop(0, '#294c20');
+  baseGrad.addColorStop(0.055, '#7e724f');
+  baseGrad.addColorStop(0.13, '#ac8f62');
+  baseGrad.addColorStop(0.5, '#bc9f72');
+  baseGrad.addColorStop(0.87, '#aa8d60');
+  baseGrad.addColorStop(0.945, '#7a6e4c');
+  baseGrad.addColorStop(1, '#294c20');
   aCtx.fillStyle = baseGrad;
   aCtx.fillRect(0, 0, W, H);
 
   // Subtle sun-baked batting-crease dust highlight strictly along the popping crease corridor
   const batPopY = H * (0.5 + (10.06 - 1.22) / 23.2);
-  const dustGrad = aCtx.createRadialGradient(W * 0.5, batPopY, 6, W * 0.5, batPopY, W * 0.34);
-  dustGrad.addColorStop(0, 'rgba(246, 234, 208, 0.14)');
-  dustGrad.addColorStop(1, 'rgba(246, 234, 208, 0)');
+  const dustGrad = aCtx.createRadialGradient(W * 0.5, batPopY, 6, W * 0.5, batPopY, W * 0.32);
+  dustGrad.addColorStop(0, 'rgba(218, 198, 162, 0.08)');
+  dustGrad.addColorStop(1, 'rgba(218, 198, 162, 0)');
   aCtx.fillStyle = dustGrad;
   aCtx.fillRect(W * 0.14, batPopY - H * 0.035, W * 0.72, H * 0.07);
 
@@ -93,7 +93,7 @@ export function createPitchTextures() {
   for (let i = 0; i < 14; i += 1) {
     const x = W * (0.1 + (i / 14) * 0.8);
     const bandW = W * (0.03 + rand() * 0.04);
-    aCtx.fillStyle = i % 2 === 0 ? 'rgba(255, 245, 224, 0.06)' : 'rgba(128, 96, 56, 0.055)';
+    aCtx.fillStyle = i % 2 === 0 ? 'rgba(202, 178, 138, 0.04)' : 'rgba(92, 68, 38, 0.065)';
     aCtx.fillRect(x, 0, bandW, H);
   }
 
@@ -104,10 +104,10 @@ export function createPitchTextures() {
     const edgeFactor = Math.min(x / W, 1 - x / W);
     const endFactor = Math.min(y / H, 1 - y / H);
     if (edgeFactor < 0.14 || endFactor < 0.05) {
-      aCtx.fillStyle = rand() > 0.45 ? 'rgba(67, 114, 49, 0.24)' : 'rgba(138, 146, 78, 0.18)';
+      aCtx.fillStyle = rand() > 0.45 ? 'rgba(54, 96, 40, 0.28)' : 'rgba(110, 118, 60, 0.22)';
       aCtx.fillRect(x, y, 2 + rand() * 5, 2 + rand() * 8);
     } else {
-      aCtx.fillStyle = rand() > 0.5 ? 'rgba(145, 116, 74, 0.12)' : 'rgba(235, 220, 190, 0.11)';
+      aCtx.fillStyle = rand() > 0.5 ? 'rgba(112, 86, 52, 0.15)' : 'rgba(186, 162, 122, 0.09)';
       aCtx.fillRect(x, y, 2 + rand() * 4, 2 + rand() * 6);
     }
   }
@@ -320,12 +320,22 @@ export function createOutfieldTextures(isDark = false) {
   aCtx.fillStyle = vig;
   aCtx.fillRect(0, 0, W, H);
 
-  // Center turf square slightly lighter closely mown table
-  const metersToPx = W / 152;
+  // Center turf square slightly lighter closely mown table (scaled for 82m outfield radius = 164m diameter)
+  const metersToPx = W / 164;
   const sqW = 14 * metersToPx;
   const sqH = 26 * metersToPx;
-  aCtx.fillStyle = isDark ? 'rgba(84, 132, 72, 0.18)' : 'rgba(154, 188, 102, 0.2)';
+  aCtx.fillStyle = isDark ? 'rgba(84, 132, 72, 0.18)' : 'rgba(140, 174, 90, 0.18)';
   aCtx.fillRect(cx - sqW / 2, cy - sqH / 2, sqW, sqH);
+
+  // Subtle darker mowed apron ring outside the 68m boundary rope to separate rope from LED board & stands
+  const rBoundaryPx = 68 * metersToPx;
+  aCtx.save();
+  aCtx.strokeStyle = isDark ? 'rgba(6, 20, 12, 0.36)' : 'rgba(16, 44, 20, 0.24)';
+  aCtx.lineWidth = (82 - 68) * metersToPx;
+  aCtx.beginPath();
+  aCtx.arc(cx, cy, rBoundaryPx + ((82 - 68) * metersToPx) * 0.5, 0, Math.PI * 2);
+  aCtx.stroke();
+  aCtx.restore();
 
   // 30-yard dashed white fielding circle (27.43m semicircles around z = ±10.06m)
   const r30 = 27.43 * metersToPx;
@@ -391,28 +401,27 @@ export function createWillowBatTextures() {
   const H = bCanvas.height;
   const rand = createSeededNoise(90125);
 
-  // Rich honey-blonde English willow base with crisp darker heartwood & beveled edge contrast
+  // Warm natural English willow base with clean subtle edge shading (reads as ONE crisp wooden blade)
   const willowGrad = bCtx.createLinearGradient(0, 0, W, 0);
-  willowGrad.addColorStop(0, '#a67238');
-  willowGrad.addColorStop(0.07, '#edd49d');
-  willowGrad.addColorStop(0.52, '#f0d8a4');
-  willowGrad.addColorStop(0.8, '#dfb26f');
-  willowGrad.addColorStop(0.93, '#c48b48');
-  willowGrad.addColorStop(1, '#8c5c28');
+  willowGrad.addColorStop(0, '#c89b5d');
+  willowGrad.addColorStop(0.08, '#eed7a8');
+  willowGrad.addColorStop(0.5, '#f4e0b6');
+  willowGrad.addColorStop(0.92, '#e4c388');
+  willowGrad.addColorStop(1, '#b8884c');
   bCtx.fillStyle = willowGrad;
   bCtx.fillRect(0, 0, W, H);
 
-  // 12 straight vertical English willow growth grain lines
+  // 9 subtle vertical English willow growth grain lines (never thick dark slats)
   const grainPositions = [];
-  for (let i = 0; i < 12; i += 1) {
-    const gx = W * (0.08 + (i / 11) * 0.84) + (rand() - 0.5) * 7;
+  for (let i = 0; i < 9; i += 1) {
+    const gx = W * (0.11 + (i / 8) * 0.78) + (rand() - 0.5) * 5;
     grainPositions.push(gx);
-    bCtx.strokeStyle = i > 8 ? 'rgba(116, 72, 28, 0.46)' : 'rgba(142, 96, 44, 0.36)';
-    bCtx.lineWidth = 2.0 + rand() * 1.5;
+    bCtx.strokeStyle = i > 6 ? 'rgba(136, 94, 46, 0.22)' : 'rgba(152, 110, 58, 0.16)';
+    bCtx.lineWidth = 1.2 + rand() * 0.7;
     bCtx.beginPath();
     bCtx.moveTo(gx, 0);
     for (let y = 64; y <= H; y += 64) {
-      bCtx.lineTo(gx + Math.sin(y * 0.008 + i) * 3.5, y);
+      bCtx.lineTo(gx + Math.sin(y * 0.008 + i) * 2.5, y);
     }
     bCtx.stroke();
   }
@@ -758,8 +767,8 @@ export function createAshStumpTextures() {
  * so typography renders at 1:1 natural font aspect ratio (zero horizontal stretching or compression).
  */
 export function computeLedRibbonRepeatX(radius, height, canvasW = 1024, canvasH = 128) {
-  const r = Number(radius) || 68.3;
-  const h = Math.max(0.25, Number(height) || 1.75);
+  const r = Number(radius) || 73.5;
+  const h = Math.max(0.25, Number(height) || 1.65);
   const aspect = Math.max(1, (Number(canvasW) || 1024) / Math.max(1, Number(canvasH) || 128));
   return Math.max(12, Math.round((2 * Math.PI * r) / (h * aspect)));
 }
@@ -770,7 +779,7 @@ export function computeLedRibbonRepeatX(radius, height, canvasW = 1024, canvasH 
  */
 export function createBoundaryRibbonTexture(
   isDark = false,
-  repeatX = computeLedRibbonRepeatX(68.3, 1.75, 1024, 128)
+  repeatX = computeLedRibbonRepeatX(73.5, 1.65, 1024, 128)
 ) {
   const pair = createCanvas2D(1024, 128);
   if (!pair) return null;
@@ -1241,36 +1250,36 @@ export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null
     ctx.font = '500 18px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillText(subline, W * 0.5, 134, W - 40);
   } else if (jumboState?.hasLiveScore) {
-    // Live match scoreboard cards
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-    ctx.fillRect(18, 62, 224, 78);
-    ctx.fillRect(252, 62, 122, 78);
-    ctx.fillRect(384, 62, 110, 78);
+    // High-contrast prominent live match scoreboard cards (bold, easily legible from behind the bowler!)
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.fillRect(14, 56, 240, 92);
+    ctx.fillRect(262, 56, 118, 92);
+    ctx.fillRect(388, 56, 110, 92);
 
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#f3d27a';
-    ctx.font = '600 15px "IBM Plex Mono", monospace';
-    ctx.fillText(`${teamCode} VS ${oppCode}`, 30, 84);
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '600 28px "IBM Plex Mono", monospace';
-    ctx.fillText(`${teamCode} ${runs}/${wickets}`, 30, 116, 204);
+    ctx.fillStyle = '#fde68a';
+    ctx.font = '600 16px "IBM Plex Mono", monospace';
+    ctx.fillText(`${teamCode} VS ${oppCode}`, 26, 78);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '600 38px "IBM Plex Mono", monospace';
+    ctx.fillText(`${teamCode} ${runs}/${wickets}`, 24, 118, 222);
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#93c5fd';
-    ctx.font = '500 14px "IBM Plex Mono", monospace';
-    ctx.fillText('OVERS', 313, 84);
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '600 24px "IBM Plex Mono", monospace';
-    ctx.fillText(`${oversText} OV`, 313, 116);
+    ctx.font = '600 15px "IBM Plex Mono", monospace';
+    ctx.fillText('OVERS', 321, 78);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '600 30px "IBM Plex Mono", monospace';
+    ctx.fillText(`${oversText}`, 321, 118, 106);
 
     const hasTarget = Number.isFinite(Number(jumboState.targetRuns)) && Number(jumboState.targetRuns) > 0;
     const modeLabel = jumboState.modeLabel ? String(jumboState.modeLabel).toUpperCase() : '';
     ctx.fillStyle = '#86efac';
-    ctx.font = '500 14px "IBM Plex Mono", monospace';
-    ctx.fillText(hasTarget ? 'TARGET' : (modeLabel ? (isDark ? 'NIGHT' : 'MODE') : (isDark ? 'NIGHT' : 'TEST')), 439, 84);
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '600 22px "IBM Plex Mono", monospace';
-    ctx.fillText(hasTarget ? String(jumboState.targetRuns) : (modeLabel || (isDark ? 'T20' : 'DAY')), 439, 116);
+    ctx.font = '600 15px "IBM Plex Mono", monospace';
+    ctx.fillText(hasTarget ? 'TARGET' : (modeLabel ? (isDark ? 'NIGHT' : 'MODE') : (isDark ? 'NIGHT' : 'TEST')), 443, 78);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '600 30px "IBM Plex Mono", monospace';
+    ctx.fillText(hasTarget ? String(jumboState.targetRuns) : (modeLabel || (isDark ? 'T20' : 'DAY')), 443, 118, 98);
   } else {
     // Default stadium preview state before live match sync
     ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
@@ -1321,10 +1330,13 @@ export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null
  * Procedural LED stadium jumbotron scoreboard texture (replaces blank panel above far stand).
  */
 export function createJumbotronTexture(isDark = false, jumboState = null) {
-  const pair = createCanvas2D(512, 192);
+  const pair = createCanvas2D(768, 288);
   if (!pair) return null;
   const { canvas, ctx } = pair;
-  drawJumbotronCanvas(ctx, canvas.width, canvas.height, isDark, jumboState);
+  ctx.save();
+  ctx.scale(768 / 512, 288 / 192);
+  drawJumbotronCanvas(ctx, 512, 192, isDark, jumboState);
+  ctx.restore();
   return toTexture(canvas, { srgb: true, anisotropy: 4 });
 }
 

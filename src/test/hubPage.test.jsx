@@ -203,7 +203,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('hub-search-input')).toHaveAttribute('placeholder', 'Search games');
 
     // Standard non-repetitive footer & zero ad-dummy toggle
-    expect(screen.getByText('v5.36.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.37.0')).toBeInTheDocument();
     expect(screen.getByText('Free browser games')).toBeInTheDocument();
     expect(screen.getByText('games.rajchandra.me')).toBeInTheDocument();
     expect(screen.queryByTestId('ad-dummy-toggle-btn')).not.toBeInTheDocument();

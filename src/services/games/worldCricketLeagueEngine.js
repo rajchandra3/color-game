@@ -63,8 +63,8 @@ export const PICKUP_DURATION_SEC = 0.38;
 export const THROW_WINDUP_DURATION_SEC = 0.26;
 export const THROW_FLIGHT_DURATION_SEC = 0.52;
 export const MAX_BALL_IN_PLAY_SEC = 4.2;
-export const KEEPER_PACE_HOME_Z = 13.1;
-export const KEEPER_SPIN_HOME_Z = 11.55;
+export const KEEPER_PACE_HOME_Z = 17.6;
+export const KEEPER_SPIN_HOME_Z = 11.85;
 export const CONTACT_SHOWCASE_DURATION_SEC = 0.55;
 export const BOUNDARY_SHOWCASE_DURATION_SEC = 0.65;
 export const FOLLOW_HOLD_DURATION_SEC = 0.35;
@@ -73,12 +73,12 @@ export const BATTER_CREASE_MIN_X = -0.55;
 export const BATTER_CREASE_MAX_X = 0.55;
 export const BATTER_CREASE_STEP_X = 0.18;
 export const BATTER_SHUFFLE_DURATION_SEC = 0.22;
-export const BAT_REACH_MIDDLED_M = 0.42;
-export const BAT_REACH_EDGED_M = 0.66;
-export const BAT_DIRECTION_REACH_BIAS_M = 0.14;
-export const BAT_AUTO_FOOTWORK_MAX_M = 0.24;
+export const BAT_REACH_MIDDLED_M = 0.24;
+export const BAT_REACH_EDGED_M = 0.40;
+export const BAT_DIRECTION_REACH_BIAS_M = 0.08;
+export const BAT_AUTO_FOOTWORK_MAX_M = 0.12;
 
-const FLIGHT_PLAYABILITY_SCALE = 0.5;
+const FLIGHT_PLAYABILITY_SCALE = 0.66;
 const AIR_DRAG_COEFF = 0.14;
 const GRASS_ROLL_DRAG = 0.36;
 const FIELDER_SPRINT_MPS = 7.2;
@@ -87,9 +87,9 @@ const FIELDER_ACCEL_MPS2 = 13.0;
 const FIELDER_DECEL_MPS2 = 15.0;
 const FIELDER_MAX_TURN_RATE_RAD_S = 9.5;
 const FIELDER_MOVE_FACING_THRESHOLD_MPS = 0.35;
-const LATE_GOOD_GRACE_SEC = 0.145;
-const SWEET_SPOT_WINDOW_SEC = 0.065;
-const CONTACT_WINDOW_SEC = 0.24;
+const LATE_GOOD_GRACE_SEC = 0.09;
+const SWEET_SPOT_WINDOW_SEC = 0.048;
+const CONTACT_WINDOW_SEC = 0.165;
 const EARLY_CHECK_SWING_THRESHOLD_SEC = 0.3;
 const SKIP_BALL_RESULT_MIN_SEC = 0.35;
 const SKIP_THROW_FLIGHT_MIN_SEC = 0.35;
@@ -101,30 +101,30 @@ export const WCL_DIFFICULTIES = Object.freeze({
     id: 'easy',
     label: 'Easy',
     subtitle: 'Club',
-    timingScale: 1.32,
-    paceOffsetKmh: -14,
+    timingScale: 1.24,
+    paceOffsetKmh: -16,
     showTrajectoryHint: true,
-    autoFootworkMaxM: 0.30,
+    autoFootworkMaxM: 0.2,
     fielderSpeedScale: 0.86,
   }),
   medium: Object.freeze({
     id: 'medium',
     label: 'Medium',
     subtitle: 'International',
-    timingScale: 1.0,
+    timingScale: 0.94,
     paceOffsetKmh: 0,
     showTrajectoryHint: true,
-    autoFootworkMaxM: 0.24,
+    autoFootworkMaxM: 0.12,
     fielderSpeedScale: 1.0,
   }),
   hard: Object.freeze({
     id: 'hard',
     label: 'Hard',
     subtitle: 'Legend',
-    timingScale: 0.72,
-    paceOffsetKmh: 10,
+    timingScale: 0.68,
+    paceOffsetKmh: 8,
     showTrajectoryHint: false,
-    autoFootworkMaxM: 0.16,
+    autoFootworkMaxM: 0.07,
     fielderSpeedScale: 1.15,
   }),
 });
@@ -517,10 +517,63 @@ export const WCL_FIELD_PRESETS = Object.freeze({
 });
 
 const LENGTH_Z_RANGES = Object.freeze({
-  yorker: Object.freeze([6.8, 7.45]),
-  full: Object.freeze([4.6, 6.45]),
-  good: Object.freeze([1.8, 4.3]),
-  short: Object.freeze([-1.4, 1.35]),
+  yorker: Object.freeze([6.95, 7.65]),
+  full: Object.freeze([5.05, 6.6]),
+  half_volley: Object.freeze([4.1, 5.0]),
+  good: Object.freeze([2.1, 4.05]),
+  back_of_length: Object.freeze([0.45, 2.05]),
+  short: Object.freeze([-1.3, 0.4]),
+});
+
+const SUB_LENGTH_TO_CANONICAL = Object.freeze({
+  yorker: 'yorker',
+  full: 'full',
+  half_volley: 'full',
+  good: 'good',
+  back_of_length: 'good',
+  short: 'short',
+});
+
+export const WCL_DELIVERY_VARIATIONS = Object.freeze({
+  express_pace: Object.freeze([
+    Object.freeze({ id: 'yorker', label: 'Yorker', subLength: 'yorker', line: 'middle', speedDelta: 0, deathWeight: 4, closeWeight: 4 }),
+    Object.freeze({ id: 'wide_yorker', label: 'Wide Yorker', subLength: 'yorker', line: 'off', speedDelta: -2, wideTesting: true, deathWeight: 4, closeWeight: 3 }),
+    Object.freeze({ id: 'good_seam', label: 'Good Length Seam', subLength: 'good', line: 'off', speedDelta: 0, newBatterWeight: 4, deathWeight: 2, closeWeight: 3 }),
+    Object.freeze({ id: 'hard_length', label: 'Hard Length', subLength: 'back_of_length', line: 'off', speedDelta: 2, deathWeight: 2, closeWeight: 3 }),
+    Object.freeze({ id: 'outswinger', label: 'Outswinger', subLength: 'full', line: 'off', speedDelta: -2, swingDir: 1, newBatterWeight: 4 }),
+    Object.freeze({ id: 'inswinger', label: 'Inswinger', subLength: 'full', line: 'middle', speedDelta: -1, swingDir: -1, newBatterWeight: 3, deathWeight: 2 }),
+    Object.freeze({ id: 'off_cutter', label: 'Off-Cutter', subLength: 'good', line: 'off', speedDelta: -18, spinDir: -1, deathWeight: 4, closeWeight: 3 }),
+    Object.freeze({ id: 'slower_ball', label: 'Slower Ball', subLength: 'back_of_length', line: 'off', speedDelta: -26, deathWeight: 4, closeWeight: 3 }),
+    Object.freeze({ id: 'bouncer', label: 'Bouncer', subLength: 'short', line: 'middle', speedDelta: 3, isShort: true }),
+  ]),
+  swing: Object.freeze([
+    Object.freeze({ id: 'outswinger', label: 'Outswinger', subLength: 'full', line: 'off', speedDelta: 0, swingDir: 1, newBatterWeight: 5 }),
+    Object.freeze({ id: 'inswinger', label: 'Inswinger', subLength: 'full', line: 'middle', speedDelta: 0, swingDir: -1, newBatterWeight: 4, deathWeight: 2 }),
+    Object.freeze({ id: 'half_volley_swing', label: 'Half-Volley Swing', subLength: 'half_volley', line: 'off', speedDelta: -1, swingDir: 1 }),
+    Object.freeze({ id: 'wobble_seam', label: 'Wobble Seam', subLength: 'good', line: 'off', speedDelta: 1, newBatterWeight: 4, closeWeight: 3 }),
+    Object.freeze({ id: 'yorker', label: 'Toe-Crusher Yorker', subLength: 'yorker', line: 'middle', speedDelta: 2, deathWeight: 4, closeWeight: 4 }),
+    Object.freeze({ id: 'hard_length', label: 'Back-of-a-Length', subLength: 'back_of_length', line: 'off', speedDelta: -1, closeWeight: 3 }),
+    Object.freeze({ id: 'knuckle_slower', label: 'Knuckle Slower Ball', subLength: 'good', line: 'off', speedDelta: -24, deathWeight: 4, closeWeight: 3 }),
+    Object.freeze({ id: 'leg_cutter', label: 'Leg-Cutter', subLength: 'back_of_length', line: 'leg', speedDelta: -16, spinDir: 1, deathWeight: 3 }),
+    Object.freeze({ id: 'short_surprise', label: 'Short Ball', subLength: 'short', line: 'off', speedDelta: -2, isShort: true }),
+  ]),
+  off_spin: Object.freeze([
+    Object.freeze({ id: 'off_break', label: 'Off Break', subLength: 'good', line: 'off', speedDelta: 0, spinDir: -1, newBatterWeight: 3, closeWeight: 3 }),
+    Object.freeze({ id: 'arm_ball', label: 'Arm Ball', subLength: 'good', line: 'middle', speedDelta: 5, spinDir: 0, newBatterWeight: 4, deathWeight: 2 }),
+    Object.freeze({ id: 'top_spinner', label: 'Top Spinner', subLength: 'full', line: 'middle', speedDelta: 2, spinDir: 0, closeWeight: 2 }),
+    Object.freeze({ id: 'slider', label: 'Slider', subLength: 'back_of_length', line: 'off', speedDelta: 6, spinDir: -1, deathWeight: 3, closeWeight: 3 }),
+    Object.freeze({ id: 'doosra', label: 'Doosra', subLength: 'good', line: 'middle', speedDelta: -3, spinDir: 1, closeWeight: 3 }),
+    Object.freeze({ id: 'flighted_loop', label: 'Flighted Loop', subLength: 'full', line: 'off', speedDelta: -8, spinDir: -1 }),
+    Object.freeze({ id: 'yorker_flat', label: 'Flat Yorker', subLength: 'yorker', line: 'middle', speedDelta: 8, spinDir: 0, deathWeight: 4 }),
+  ]),
+  leg_spin: Object.freeze([
+    Object.freeze({ id: 'leg_break', label: 'Leg Break', subLength: 'good', line: 'middle', speedDelta: 0, spinDir: 1, newBatterWeight: 3, closeWeight: 3 }),
+    Object.freeze({ id: 'googly', label: 'Googly', subLength: 'good', line: 'off', speedDelta: -2, spinDir: -1, isGoogly: true, newBatterWeight: 4, deathWeight: 3, closeWeight: 4 }),
+    Object.freeze({ id: 'flipper', label: 'Flipper', subLength: 'full', line: 'middle', speedDelta: 8, spinDir: 0, deathWeight: 4, closeWeight: 3 }),
+    Object.freeze({ id: 'top_spinner', label: 'Top Spinner', subLength: 'good', line: 'middle', speedDelta: 3, spinDir: 0, closeWeight: 2 }),
+    Object.freeze({ id: 'slider', label: 'Slider', subLength: 'back_of_length', line: 'leg', speedDelta: 7, spinDir: 1, deathWeight: 2 }),
+    Object.freeze({ id: 'flighted_loop', label: 'Flighted Loop', subLength: 'half_volley', line: 'off', speedDelta: -8, spinDir: 1 }),
+  ]),
 });
 
 const LINE_X_RANGES = Object.freeze({
@@ -1703,47 +1756,89 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
   const pitchSpinMult = (pitchCfg.spinMult || 1) * testSpinBoost;
   const pitchBounceMult = pitchCfg.bounceMult || 1;
 
-  let length = pickFrom(style.lengths, rngCtx, customRng);
-  if (escalationFactor >= 0.35) {
-    const varRoll = drawRand(rngCtx, customRng);
-    if (varRoll < escalationFactor * 0.35) {
-      const attackingLengths = style.isSpin
-        ? ['full', 'short']
-        : ['yorker', 'short'];
-      length = attackingLengths[varRoll < escalationFactor * 0.18 ? 0 : 1];
+  const lastDelivery = state.delivery || null;
+  const lastWasShort = lastDelivery?.pitchSpot?.length === 'short' || lastDelivery?.variation === 'bouncer';
+  const lastVariation = lastDelivery?.variation || null;
+  const lastBall = Array.isArray(state.ballHistory) && state.ballHistory.length > 0
+    ? state.ballHistory[state.ballHistory.length - 1]
+    : null;
+  const lastWasBoundary = Boolean(lastBall && lastBall.runs >= 4);
+  const ballsRemaining = state.maxBalls > 0 ? Math.max(0, state.maxBalls - state.ballsBowled) : 99;
+  const runsNeeded = Number.isFinite(Number(state.targetRuns)) && Number(state.targetRuns) > 0
+    ? Math.max(0, Number(state.targetRuns) - (state.runs || 0))
+    : 0;
+  const isDeathOvers = state.maxBalls > 0 && ballsRemaining <= 12;
+  const isCloseChase = runsNeeded > 0 && ballsRemaining > 0 && (runsNeeded / ballsRemaining) >= 1.2;
+  const isNewBatter = (state.activeBatter?.balls || 0) <= 2;
+
+  const variations = WCL_DELIVERY_VARIATIONS[style.id] || WCL_DELIVERY_VARIATIONS.swing;
+  const weighted = [];
+  for (const v of variations) {
+    // Hard anti-repeat rule: never bowl back-to-back short balls or identical variation twice in a row
+    if (lastWasShort && v.isShort) continue;
+    let w = v.isShort ? 0.55 : 1.0;
+    if (v.id === lastVariation) w *= 0.2;
+    if (isDeathOvers) w += (v.deathWeight || 0) * 0.6;
+    if (isCloseChase || lastWasBoundary) w += (v.closeWeight || 0) * 0.5;
+    if (isNewBatter) w += (v.newBatterWeight || 0) * 0.45;
+    weighted.push({ v, w });
+  }
+  const poolToPick = weighted.length > 0 ? weighted : variations.map((v) => ({ v, w: 1 }));
+  const totalWeight = poolToPick.reduce((sum, item) => sum + item.w, 0);
+  let pickRoll = drawRand(rngCtx, customRng) * totalWeight;
+  let chosen = poolToPick[0].v;
+  for (const item of poolToPick) {
+    pickRoll -= item.w;
+    if (pickRoll <= 0) {
+      chosen = item.v;
+      break;
     }
   }
-  const lineRoll = drawRand(rngCtx, customRng);
-  const line = lineRoll < 0.42 ? 'off' : lineRoll < 0.8 ? 'middle' : 'leg';
 
-  const [minZ, maxZ] = LENGTH_Z_RANGES[length];
-  const canBowlWideTesting = style.isSpin || style.id === 'swing' || length === 'yorker';
-  const isWideTesting = canBowlWideTesting && (
-    (line === 'off' && lineRoll < 0.04)
-    || (line === 'leg' && lineRoll > 0.96)
-  );
+  const subLength = chosen.subLength || 'good';
+  const length = SUB_LENGTH_TO_CANONICAL[subLength] || 'good';
+  const lineRoll = drawRand(rngCtx, customRng);
+  // Mix tactical planned line with natural match variation
+  const line = lineRoll < 0.62 && chosen.line
+    ? chosen.line
+    : (lineRoll < 0.44 ? 'off' : lineRoll < 0.8 ? 'middle' : 'leg');
+
+  const [minZ, maxZ] = LENGTH_Z_RANGES[subLength] || LENGTH_Z_RANGES[length];
+  const canBowlWideTesting = Boolean(chosen.wideTesting) || style.isSpin || style.id === 'swing' || length === 'yorker';
+  const isWideTesting = Boolean(chosen.wideTesting) || (canBowlWideTesting && (
+    (line === 'off' && lineRoll < 0.06)
+    || (line === 'leg' && lineRoll > 0.95)
+  ));
   const [minX, maxX] = isWideTesting
-    ? (line === 'off' ? [0.34, 0.48] : [-0.48, -0.34])
+    ? (line === 'off' ? [0.32, 0.47] : [-0.47, -0.32])
     : LINE_X_RANGES[line];
   const pitchZ = round2(randRange(minZ, maxZ, rngCtx, customRng));
   const pitchX = round2(randRange(minX, maxX, rngCtx, customRng));
 
   const paceOffset = diffCfg.paceOffsetKmh || 0;
+  const variationSpeedDelta = Number(chosen.speedDelta) || 0;
   const rawSpeed = (
     randRange(style.minKmh, style.maxKmh, rngCtx, customRng)
+    + variationSpeedDelta
     + bowlerPaceAdj
     + paceOffset
     + speedBoostKmh
   ) * pitchPaceMult;
-  const minAllowedSpeed = Math.max(64, Math.round((style.minKmh + paceOffset) * pitchPaceMult));
-  const maxAllowedSpeed = Math.round((style.maxKmh + paceOffset + 10) * pitchPaceMult);
+  const minAllowedSpeed = Math.max(60, Math.round((style.minKmh + Math.min(0, variationSpeedDelta) + paceOffset) * pitchPaceMult));
+  const maxAllowedSpeed = Math.round((style.maxKmh + Math.max(0, variationSpeedDelta) + paceOffset + 10) * pitchPaceMult);
   const speedKmh = Math.round(clamp(rawSpeed, minAllowedSpeed, maxAllowedSpeed));
 
   let swingDir = 0;
   let spinDir = 0;
-  let isGoogly = false;
+  let isGoogly = Boolean(chosen.isGoogly);
 
-  if (style.id === 'swing') {
+  if (Number.isFinite(chosen.swingDir)) {
+    swingDir = chosen.swingDir;
+    spinDir = Number.isFinite(chosen.spinDir) ? chosen.spinDir : swingDir;
+  } else if (Number.isFinite(chosen.spinDir)) {
+    spinDir = chosen.spinDir;
+    swingDir = style.isSpin ? spinDir : (drawRand(rngCtx, customRng) < 0.5 ? -1 : 1);
+  } else if (style.id === 'swing') {
     swingDir = drawRand(rngCtx, customRng) < 0.5 ? -1 : 1;
     spinDir = swingDir;
   } else if (style.id === 'express_pace') {
@@ -1752,11 +1847,10 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
     spinDir = swingDir;
   } else if (style.id === 'off_spin') {
     swingDir = drawRand(rngCtx, customRng) < 0.5 ? -1 : 0;
-    spinDir = drawRand(rngCtx, customRng) < 0.82 ? -1 : 0; // inward off-break or arm ball
+    spinDir = drawRand(rngCtx, customRng) < 0.82 ? -1 : 0;
   } else {
-    // leg_spin: outward leg-break (+1) or surprise googly (-1)
     const googlyChance = clamp(0.28 + escalationFactor * 0.14 + (variationMult - 1) * 0.35, 0.2, 0.55);
-    isGoogly = drawRand(rngCtx, customRng) < googlyChance;
+    isGoogly = isGoogly || drawRand(rngCtx, customRng) < googlyChance;
     spinDir = isGoogly ? -1 : 1;
     swingDir = isGoogly ? -1 : 1;
   }
@@ -1825,7 +1919,9 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
   return {
     ballNumber: state.ballsBowled + 1,
     bowlerStyle: style.id,
-    bowlerLabel: isGoogly ? 'Leg Spin (Googly)' : style.label,
+    bowlerLabel: isGoogly ? 'Leg Spin (Googly)' : (chosen.label || style.label),
+    variation: chosen.id,
+    variationLabel: chosen.label,
     bowlerId: state.activeBowler?.playerId || null,
     bowlerName: state.activeBowler?.name || null,
     bowlerShortName: state.activeBowler?.shortName || null,
@@ -1842,6 +1938,7 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
       x: pitchX,
       z: pitchZ,
       length,
+      subLength,
       line,
       turnDir,
       turnMagnitudeM,
@@ -4515,7 +4612,7 @@ function stepFielderLocomotion(
     const brakeCap = isSprinting
       ? desiredSpeedMps
       : Math.sqrt(2 * FIELDER_DECEL_MPS2 * Math.max(0, dist - 0.1));
-    const targetSpeed = angleErr > 1.55
+    const targetSpeed = angleErr > 1.15
       ? 0
       : Math.min(desiredSpeedMps, Math.max(0.4, brakeCap))
         * clamp(Math.cos(angleErr * 0.45), 0.5, 1);

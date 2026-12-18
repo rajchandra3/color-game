@@ -146,7 +146,6 @@ describe('gamesCatalog & HubPage', () => {
 
     const grid = screen.getByTestId('hub-arcade-grid');
     expect(within(grid).getByRole('heading', { level: 1, name: 'Gaming Hub' })).toBeInTheDocument();
-    expect(grid).toHaveTextContent('Twelve free browser games — pick one and play instantly.');
     expect(grid.textContent).not.toContain('!');
 
     // Policy-safe mid-hub horizontal Google AdSense slot wrapped in .ad-section-wrap
@@ -183,31 +182,28 @@ describe('gamesCatalog & HubPage', () => {
       'game-card-memory-pulse',
       'game-card-reaction-tap',
     ]);
-    expect(screen.getByTestId('game-featured-badge-cube-runner-3d')).toHaveTextContent('Featured');
-
     for (const game of STUDY_BREAK_GAMES) {
       const card = screen.getByTestId(`game-card-${game.id}`);
-      expect(card).toHaveClass('sb-card-enter', 'sb-card-hover');
-      if (game.is3D) {
-        expect(screen.getByTestId(`game-3d-badge-${game.id}`)).toHaveTextContent('3D');
-      } else {
-        expect(screen.queryByTestId(`game-3d-badge-${game.id}`)).not.toBeInTheDocument();
-      }
+      const link = screen.getByTestId(`play-game-${game.id}`);
+      expect(link).toHaveAttribute('aria-label', game.title);
+      expect(card).toHaveTextContent(game.shortTitle);
+      const img = card.querySelector('img');
+      expect(img).not.toBeNull();
+      expect(img).toHaveAttribute('src', `/images/app-icons/${game.id}.webp`);
+      // Unslopped launcher: zero corner badge stickers and zero repeated trophy clutter under icons
+      expect(screen.queryByTestId(`game-3d-badge-${game.id}`)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(`game-featured-badge-${game.id}`)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(`game-best-${game.id}`)).not.toBeInTheDocument();
     }
 
-    // Color Tile quick modes live in the launcher bottom dock (/daily/ & /blitz/), while personal bests show only on played games
-    const quickDock = screen.getByTestId('hub-quick-modes-dock');
-    expect(within(quickDock).getByText('Daily 5').closest('a')).toHaveAttribute('href', '/daily/');
-    expect(within(quickDock).getByText('Blitz 60s').closest('a')).toHaveAttribute('href', '/blitz/');
-    expect(screen.getByTestId('game-best-color-tile')).toHaveTextContent('340 pts');
-    expect(screen.getByTestId('game-best-reaction-tap')).toHaveTextContent('212 ms');
-    expect(screen.queryByTestId('game-best-snake-zen')).not.toBeInTheDocument();
-    expect(screen.getByTestId('hub-match-count')).toHaveTextContent('12 apps');
+    expect(screen.queryByTestId('hub-match-count')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('hub-quick-modes-dock')).not.toBeInTheDocument();
     expect(screen.getByTestId('hub-app-launcher')).toBeInTheDocument();
     expect(screen.getByTestId('hub-search-input')).toHaveAttribute('type', 'search');
+    expect(screen.getByTestId('hub-search-input')).toHaveAttribute('placeholder', 'Search games');
 
     // Standard non-repetitive footer & zero ad-dummy toggle
-    expect(screen.getByText('v5.30.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.31.0')).toBeInTheDocument();
     expect(screen.getByText('Free browser games')).toBeInTheDocument();
     expect(screen.getByText('games.rajchandra.me')).toBeInTheDocument();
     expect(screen.queryByTestId('ad-dummy-toggle-btn')).not.toBeInTheDocument();
@@ -306,12 +302,6 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('game-card-snake-zen')).toBeInTheDocument();
     expect(screen.getByTestId('game-card-stack-tower-3d')).toBeInTheDocument();
 
-    // Live profile update via sb-profile-change event
-    act(() => {
-      recordGameResult({ gameId: '2048', score: 1024, label: '1,024 pts', xpEarned: 160 });
-    });
-    expect(screen.getByTestId('game-best-2048')).toHaveTextContent('1,024 pts');
-
     // Prevent jsdom anchor navigation while verifying GA4 tracking
     const playColorTile = screen.getByTestId('play-game-color-tile');
     const gridStackTower = screen.getByTestId('play-game-stack-tower-3d');
@@ -331,15 +321,6 @@ describe('gamesCatalog & HubPage', () => {
       source: 'arcade_grid',
       category: 'reflex',
     });
-
-    const dailyQuickLink = within(screen.getByTestId('hub-quick-modes-dock')).getByText('Daily 5').closest('a');
-    dailyQuickLink.addEventListener('click', (e) => e.preventDefault());
-    fireEvent.click(dailyQuickLink);
-    expect(trackSpy).toHaveBeenCalledWith('hub_game_selected', {
-      game_id: 'color-tile',
-      source: 'card_quick_daily_5',
-      category: 'puzzle',
-    });
   });
 
   it('filters app-launcher grid via instant search, handles IME-safe submit, clears query, and recovers from empty matches', async () => {
@@ -356,11 +337,9 @@ describe('gamesCatalog & HubPage', () => {
 
     // Filter down to World Cricket League
     fireEvent.change(searchInput, { target: { value: 'cricket' } });
-    expect(screen.getByTestId('hub-match-count')).toHaveTextContent('1 / 12');
     expect(screen.getByTestId('hub-filter-status')).toHaveTextContent('1 of 12 games shown');
     expect(screen.getByTestId('game-card-world-cricket-league')).toBeInTheDocument();
     expect(screen.queryByTestId('game-card-color-tile')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('hub-quick-modes-dock')).not.toBeInTheDocument();
 
     // IME composing submit is ignored
     const form = searchInput.closest('form');
@@ -390,21 +369,20 @@ describe('gamesCatalog & HubPage', () => {
     fireEvent.click(screen.getByTestId('hub-search-clear'));
     expect(usageSpy).toHaveBeenCalledWith('hub_search_cleared', { category: 'all' });
     expect(searchInput).toHaveValue('');
-    expect(screen.getByTestId('hub-match-count')).toHaveTextContent('12 apps');
-    expect(screen.getByTestId('hub-quick-modes-dock')).toBeInTheDocument();
+    expect(screen.getByTestId('hub-filter-status')).toHaveTextContent('12 of 12 games shown');
 
     // Empty state inside a specific category + 1-tap reset back to All 12 apps
     fireEvent.click(screen.getByTestId('category-tab-zen'));
     fireEvent.change(searchInput, { target: { value: 'spaceship' } });
-    expect(screen.getByTestId('hub-match-count')).toHaveTextContent('0 / 12');
+    expect(screen.getByTestId('hub-filter-status')).toHaveTextContent('0 of 12 games shown');
     const emptyState = screen.getByTestId('hub-empty-state');
-    expect(emptyState).toHaveTextContent('No games match "spaceship" in Zen.');
+    expect(emptyState).toHaveTextContent('No games match "spaceship" in Zen');
 
     fireEvent.click(screen.getByTestId('hub-search-reset'));
     expect(usageSpy).toHaveBeenCalledWith('hub_filters_reset');
     expect(searchInput).toHaveValue('');
     expect(screen.getByTestId('category-tab-all')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('hub-match-count')).toHaveTextContent('12 apps');
+    expect(screen.getByTestId('hub-filter-status')).toHaveTextContent('12 of 12 games shown');
   });
 
   it('renders CgpaWelcomeBanner for UTM arrival, tracks CTAs, persists dismissal, and keeps Sunlit Desk rules', async () => {

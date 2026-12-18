@@ -10,6 +10,8 @@ export const STUDY_BREAK_GAMES = Object.freeze([
   Object.freeze({
     id: 'cube-runner-3d',
     title: 'Cube Runner 3D',
+    shortTitle: 'Cube Runner',
+    iconSrc: '/images/app-icons/cube-runner-3d.webp',
     subtitle: 'Three-lane horizon glide',
     description:
       'Switch lanes and hop low sandstone hurdles along a calm sunlit 3D runway while collecting amber prisms.',
@@ -25,6 +27,8 @@ export const STUDY_BREAK_GAMES = Object.freeze([
   Object.freeze({
     id: 'snake-zen',
     title: 'Snake Zen',
+    shortTitle: 'Snake Zen',
+    iconSrc: '/images/app-icons/snake-zen.webp',
     subtitle: 'Smooth arcade glide',
     description:
       'Steer an emerald snake across a 16x16 board in wrap-around Zen or Classic wall mode.',
@@ -40,6 +44,8 @@ export const STUDY_BREAK_GAMES = Object.freeze([
   Object.freeze({
     id: '2048',
     title: '2048 Chill',
+    shortTitle: '2048',
+    iconSrc: '/images/app-icons/2048.webp',
     subtitle: 'Tactile number merge',
     description:
       'Slide numbered tiles on a calm 4x4 board with undo support and smooth keyboard or swipe play.',
@@ -55,6 +61,8 @@ export const STUDY_BREAK_GAMES = Object.freeze([
   Object.freeze({
     id: 'stack-tower-3d',
     title: 'Stack Tower 3D',
+    shortTitle: 'Stack Tower',
+    iconSrc: '/images/app-icons/stack-tower-3d.webp',
     subtitle: 'Isometric slab stacking',
     description:
       'Drop oscillating ceramic slabs in rhythm to trim overhangs cleanly and raise a quiet 3D tower.',
@@ -70,6 +78,8 @@ export const STUDY_BREAK_GAMES = Object.freeze([
   Object.freeze({
     id: 'word-sprint',
     title: 'Word Sprint',
+    shortTitle: 'Word Sprint',
+    iconSrc: '/images/app-icons/word-sprint.webp',
     subtitle: 'Five-letter deduction',
     description:
       'Solve Daily or Endless five-letter word puzzles in six tries with clean clue feedback.',
@@ -85,6 +95,8 @@ export const STUDY_BREAK_GAMES = Object.freeze([
   Object.freeze({
     id: 'color-tile',
     title: 'Color Tile',
+    shortTitle: 'Color Tile',
+    iconSrc: '/images/app-icons/color-tile.webp',
     subtitle: 'RGB studio matching',
     description:
       'Read Red, Green, and Blue light levels and pick the matching tile across studio, Daily 5, and Blitz.',
@@ -104,6 +116,8 @@ export const STUDY_BREAK_GAMES = Object.freeze([
   Object.freeze({
     id: 'marble-tilt-3d',
     title: 'Marble Tilt 3D',
+    shortTitle: 'Marble Tilt',
+    iconSrc: '/images/app-icons/marble-tilt-3d.webp',
     subtitle: 'Tabletop labyrinth balance',
     description:
       'Tilt a warm wooden maze board to guide a rolling brass marble past holes and stars to the goal.',
@@ -119,6 +133,8 @@ export const STUDY_BREAK_GAMES = Object.freeze([
   Object.freeze({
     id: 'world-cricket-league',
     title: 'World Cricket League',
+    shortTitle: 'World Cricket',
+    iconSrc: '/images/app-icons/world-cricket-league.webp',
     subtitle: 'Photorealistic 3D batting',
     description:
       'Face express pace, swing, and spin on a sunlit or floodlit 3D pitch across Blitz, World League, and Endless innings.',
@@ -134,6 +150,8 @@ export const STUDY_BREAK_GAMES = Object.freeze([
   Object.freeze({
     id: 'block-fit',
     title: 'Block Fit',
+    shortTitle: 'Block Fit',
+    iconSrc: '/images/app-icons/block-fit.webp',
     subtitle: '8x8 polyomino grid',
     description:
       'Place balanced shapes onto an 8x8 board to clear full rows and columns at your own pace.',
@@ -149,6 +167,8 @@ export const STUDY_BREAK_GAMES = Object.freeze([
   Object.freeze({
     id: 'tile-match',
     title: 'Tile Match',
+    shortTitle: 'Tile Match',
+    iconSrc: '/images/app-icons/tile-match.webp',
     subtitle: 'Quiet pair flipping',
     description:
       'Flip geometric icon cards to clear matching pairs in fewer moves and build steady combos.',
@@ -164,6 +184,8 @@ export const STUDY_BREAK_GAMES = Object.freeze([
   Object.freeze({
     id: 'memory-pulse',
     title: 'Memory Pulse',
+    shortTitle: 'Memory Pulse',
+    iconSrc: '/images/app-icons/memory-pulse.webp',
     subtitle: 'Pentatonic pattern recall',
     description:
       'Watch and repeat glowing 3x3 harmonic sequences with gentle notes and unhurried rounds.',
@@ -179,6 +201,8 @@ export const STUDY_BREAK_GAMES = Object.freeze([
   Object.freeze({
     id: 'reaction-tap',
     title: 'Reaction Tap',
+    shortTitle: 'Reaction Tap',
+    iconSrc: '/images/app-icons/reaction-tap.webp',
     subtitle: 'Reflex & pulse ring',
     description:
       'Measure millisecond response in five-round Green Light Reflex or tap along with Pulse Ring.',

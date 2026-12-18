@@ -167,53 +167,35 @@ export function HubPageSkeleton() {
       data-testid="hub-page-skeleton"
       aria-busy="true"
       aria-label="Loading Gaming Hub games"
-      className="space-y-6"
+      className="space-y-10 pt-1 sm:pt-2"
     >
-      {/* Header row + Mobile App-Launcher Tray (search + category pills + 12-icon grid) */}
-      <div className="space-y-3.5 sm:space-y-4">
-        <div className="flex items-baseline justify-between gap-3">
-          <div className="space-y-1.5 min-w-0">
-            <div className="ct-skeleton-block h-8 w-44 rounded-lg" />
-            <div className="ct-skeleton-block h-4 w-64 max-w-full rounded" />
-          </div>
-          <div className="ct-skeleton-block h-6 w-16 shrink-0 rounded-full" />
-        </div>
-
-        <div className="rounded-3xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3.5 sm:p-5 space-y-3.5 sm:space-y-4">
-          <div className="space-y-2.5">
-            <div className="ct-skeleton-block h-11 w-full rounded-2xl" />
-            <div className="flex items-center gap-1.5 overflow-hidden">
-              {['all', '3d', 'puzzle', 'zen', 'reflex'].map((tab) => (
-                <div key={tab} className="ct-skeleton-block h-[34px] w-16 shrink-0 rounded-xl" />
-              ))}
-            </div>
-          </div>
-
-          <div
-            data-testid="hub-skeleton-app-grid"
-            className="grid grid-cols-3 min-[360px]:grid-cols-4 md:grid-cols-6 gap-x-2 gap-y-3.5 sm:gap-x-4 sm:gap-y-5 pt-1"
-          >
-            {Array.from({ length: 12 }).map((_, idx) => (
-              <div key={idx} className="flex flex-col items-center space-y-1.5 py-1">
-                <div className="ct-skeleton-block h-[60px] w-[60px] sm:h-[68px] sm:w-[68px] md:h-[72px] md:w-[72px] rounded-[18px] sm:rounded-[20px]" />
-                <div className="ct-skeleton-block h-3 w-14 rounded" />
-              </div>
+      {/* Unboxed Home-Screen App Launcher Skeleton: Search + Filter Tabs + 12 Squircle App Icons */}
+      <div className="space-y-5">
+        <div className="space-y-3">
+          <div className="ct-skeleton-block h-11 w-full rounded-xl" />
+          <div className="flex items-center gap-1 overflow-hidden">
+            {['all', '3d', 'puzzle', 'zen', 'reflex'].map((tab) => (
+              <div key={tab} className="ct-skeleton-block h-8 w-14 shrink-0 rounded-lg" />
             ))}
           </div>
+        </div>
 
-          <div className="flex items-center justify-between gap-2 border-t border-paper-border dark:border-graphite-border pt-3">
-            <div className="ct-skeleton-block h-3.5 w-24 rounded" />
-            <div className="flex items-center gap-1.5">
-              <div className="ct-skeleton-block h-8 w-16 rounded-xl" />
-              <div className="ct-skeleton-block h-8 w-16 rounded-xl" />
+        <div
+          data-testid="hub-skeleton-app-grid"
+          className="grid grid-cols-3 min-[360px]:grid-cols-4 md:grid-cols-6 gap-x-3 gap-y-6 sm:gap-x-5 sm:gap-y-7 pt-1"
+        >
+          {Array.from({ length: 12 }).map((_, idx) => (
+            <div key={idx} className="flex flex-col items-center py-0.5">
+              <div className="ct-skeleton-block h-16 w-16 sm:h-[72px] sm:w-[72px] md:h-[76px] md:w-[76px] rounded-[16px] sm:rounded-[18px]" />
+              <div className="ct-skeleton-block mt-2 h-3 w-14 rounded" />
             </div>
-          </div>
+          ))}
         </div>
       </div>
 
-      {/* Common questions accordion placeholder */}
-      <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5 space-y-3">
-        <div className="ct-skeleton-block h-6 w-40 rounded-lg" />
+      {/* Common questions divider + rows */}
+      <div className="border-t border-paper-border dark:border-graphite-border pt-8 space-y-3">
+        <div className="ct-skeleton-block h-5 w-36 rounded" />
         {Array.from({ length: 4 }).map((_, idx) => (
           <div key={idx} className="ct-skeleton-block h-5 w-full rounded" />
         ))}

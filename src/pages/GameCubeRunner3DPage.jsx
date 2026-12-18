@@ -26,6 +26,7 @@ import {
   LANE_WIDTH,
   RUNNER_MODES,
   SPAWN_Z,
+  computeSpeedMultiplier,
   createRunnerState,
   getRunnerMode,
   stepRunnerSimulation,
@@ -144,7 +145,7 @@ function draw2DFallbackFrame(ctx, state, isDark, particles) {
   const nearLeft = projectRunner2D(-LANE_WIDTH * 1.65, 0, 2, w, h);
   const nearRight = projectRunner2D(LANE_WIDTH * 1.65, 0, 2, w, h);
 
-  ctx.fillStyle = isDark ? '#242824' : '#FBF9F5';
+  ctx.fillStyle = isDark ? '#2B312C' : '#FBF9F5';
   ctx.beginPath();
   ctx.moveTo(farLeft.x, farLeft.y);
   ctx.lineTo(farRight.x, farRight.y);
@@ -154,7 +155,7 @@ function draw2DFallbackFrame(ctx, state, isDark, particles) {
   ctx.fill();
 
   // Lane divider lines
-  ctx.strokeStyle = isDark ? '#3B443B' : '#D4CBB8';
+  ctx.strokeStyle = isDark ? '#556456' : '#D4CBB8';
   ctx.lineWidth = 1.5;
   for (const divX of [-LANE_WIDTH * 0.5, LANE_WIDTH * 0.5]) {
     const pFar = projectRunner2D(divX, 0, SPAWN_Z, w, h);
@@ -606,6 +607,11 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
 
   const modeCfg = getRunnerMode(gameState.mode);
   const roundedDist = Math.floor(gameState.distance || 0);
+  const liveSpeedMult =
+    typeof gameState.speedMultiplier === 'number'
+      ? gameState.speedMultiplier
+      : computeSpeedMultiplier(gameState.speed, gameState.mode);
+  const totalMultiplier = Math.round(modeCfg.scoreMultiplier * liveSpeedMult * 10) / 10;
 
   return (
     <AppShell
@@ -639,7 +645,11 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
             musicPlaying={isFullscreen && gameState.status === 'playing'}
             metrics={[
               { label: 'Dist', value: `${roundedDist}m` },
-              { label: 'Score', value: gameState.score, accent: true },
+              {
+                label: totalMultiplier > 1 ? `Score ${totalMultiplier.toFixed(1)}×` : 'Score',
+                value: gameState.score,
+                accent: true,
+              },
             ]}
             headerActions={
               isFullscreen ? (
@@ -854,8 +864,8 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
             { label: 'Pause / Restart', value: 'Tap Pause at the bottom, press P to pause, or press R to restart' },
           ]}
           tips={[
-            'Every wave leaves at least one open lane or jumpable low hurdle.',
-            'Collect amber prisms along open lanes and hurdle arcs for +25 bonus points.',
+            'Every wave leaves a fair jump-landing runway and at least one open lane or jumpable hurdle.',
+            'As your pace climbs, your score multiplier scales up to 2.5× (3.8× in Sprint) on both distance and amber prisms.',
           ]}
         />
       </div>

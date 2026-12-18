@@ -3,10 +3,13 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DESPAWN_Z,
+  JUMP_AIR_TIME_SEC,
   LANE_WIDTH,
   LOW_HURDLE_HEIGHT,
   PILLAR_HEIGHT,
   RUNNER_MODES,
+  computeSpeedMultiplier,
+  computeWaveSpacing,
   createRunnerState,
   generateObstacleWave,
   getRunnerMode,
@@ -48,16 +51,77 @@ describe('cubeRunner3DEngine', () => {
     expect(zen.obstacles.length).toBeGreaterThanOrEqual(0);
   });
 
-  it('fair wave generator strictly guarantees >= 1 passable lane or jumpable hurdle across all waves', () => {
+  it('fair wave generator strictly guarantees >= 1 passable lane, +-1 lane reachability, and breather ribbons', () => {
     const rolls = [0.0, 0.15, 0.35, 0.5, 0.72, 0.88, 0.99];
+    let prevSafeLane = 0;
     for (let waveIdx = 0; waveIdx < 40; waveIdx += 1) {
       let ptr = waveIdx;
       const rng = () => rolls[ptr++ % rolls.length];
-      const wave = generateObstacleWave(waveIdx, -62, rng);
+      const wave = generateObstacleWave(waveIdx, -74, rng, prevSafeLane);
       expect(wave.passableCount).toBeGreaterThanOrEqual(1);
+      expect(Math.abs(wave.safeLane - prevSafeLane)).toBeLessThanOrEqual(1);
       const pillarLanes = wave.obstacles.filter((o) => o.kind === 'pillar').map((o) => o.lane);
       expect(pillarLanes.length).toBeLessThan(3);
+      if (waveIdx > 0 && waveIdx % 6 === 0) {
+        expect(wave.isBreather).toBe(true);
+        expect(wave.collectibles.length).toBe(3);
+      }
+      prevSafeLane = wave.safeLane;
     }
+  });
+
+  it('scales wave spacing above jump air distance at all speeds and boosts score multiplier with speed', () => {
+    for (const mode of ['zen', 'sprint']) {
+      const cfg = RUNNER_MODES[mode];
+      expect(computeSpeedMultiplier(cfg.baseSpeed, mode)).toBe(1);
+      expect(computeSpeedMultiplier(cfg.baseSpeed - 5, mode)).toBe(1);
+      expect(computeSpeedMultiplier(cfg.maxSpeed, mode)).toBe(2.5);
+      expect(computeSpeedMultiplier(cfg.maxSpeed + 10, mode)).toBe(2.5);
+
+      const midSpeed = (cfg.baseSpeed + cfg.maxSpeed) / 2;
+      const midMult = computeSpeedMultiplier(midSpeed, mode);
+      expect(midMult).toBeGreaterThan(1.5);
+      expect(midMult).toBeLessThan(2.0);
+
+      for (let speed = cfg.baseSpeed; speed <= cfg.maxSpeed; speed += 2) {
+        const jumpAirDist = speed * JUMP_AIR_TIME_SEC;
+        const normalGap = computeWaveSpacing(speed, mode);
+        const breatherGap = computeWaveSpacing(speed, mode, { isBreather: true });
+        // Always leaves at least 8.5m of landing recovery runway beyond a full jump arc
+        expect(normalGap - jumpAirDist).toBeGreaterThanOrEqual(8.5);
+        expect(breatherGap).toBeGreaterThan(normalGap + 5);
+      }
+    }
+
+    // High-speed simulation awards higher distance and prism points than base-speed simulation
+    const baseRun = stepRunnerSimulation(
+      {
+        ...createRunnerState('zen'),
+        status: 'playing',
+        obstacles: [],
+        collectibles: [{ id: 'p-base', lane: 0, y: 0.72, z: -0.2, collected: false }],
+        nextWaveIn: 50,
+      },
+      0.05
+    );
+    const maxRun = stepRunnerSimulation(
+      {
+        ...createRunnerState('zen'),
+        status: 'playing',
+        distance: 3000,
+        distanceScore: 3000,
+        speed: RUNNER_MODES.zen.maxSpeed,
+        speedMultiplier: 2.5,
+        obstacles: [],
+        collectibles: [{ id: 'p-max', lane: 0, y: 0.72, z: -1.2, collected: false }],
+        nextWaveIn: 50,
+      },
+      0.05
+    );
+    expect(maxRun.state.speedMultiplier).toBe(2.5);
+    expect(maxRun.state.bonusScore).toBeGreaterThan(baseRun.state.bonusScore * 2);
+    expect(maxRun.state.distanceScore - 3000).toBeGreaterThan(baseRun.state.distanceScore * 3);
+    expect(maxRun.events.some((e) => e.type === 'near_miss')).toBe(false);
   });
 
   it('switchRunnerLane and triggerRunnerJump validate bounds and state', () => {
@@ -169,11 +233,17 @@ describe('cubeRunner3DEngine', () => {
 });
 
 describe('CubeRunner3DScene helpers', () => {
-  it('provides Sunlit Desk and Midnight Study fog/palette specs and camera banking', () => {
+  it('provides Sunlit Desk and brighter Midnight Study fog/palette specs and camera banking', () => {
     const light = getRunnerThemeSpec(false);
     const dark = getRunnerThemeSpec(true);
     expect(light.fogHex).toBe(0xf3efe6);
     expect(dark.fogHex).toBe(0x1e211e);
+    expect(dark.ambientIntensity).toBeGreaterThan(light.ambientIntensity);
+    expect(dark.hemiIntensity).toBeGreaterThan(0.4);
+    expect(dark.keyIntensity).toBeGreaterThan(1.3);
+    expect(dark.obstacleEmissiveIntensity).toBeGreaterThan(0.1);
+    expect(dark.prismEmissiveIntensity).toBeGreaterThan(0.2);
+    expect(dark.fogFar).toBeGreaterThanOrEqual(86);
 
     const tilt = computeCameraTilt(1.0, 1);
     expect(tilt.cameraX).toBeCloseTo(0.42, 2);
@@ -397,6 +467,11 @@ describe('GameCubeRunner3DPage interactive flows', () => {
     });
 
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+
+    // Sprint starts at 1.5x total multiplier so the Score HUD label shows 1.5× without 'Speed'
+    const sprintHeader = screen.getByTestId('arena-fullscreen-header');
+    expect(sprintHeader).toHaveTextContent('Score 1.5×');
+    expect(sprintHeader).not.toHaveTextContent('Speed');
 
     // Advance frames so 5th prism is collected -> combo CelebrationBurst
     for (let i = 0; i < 6; i += 1) {

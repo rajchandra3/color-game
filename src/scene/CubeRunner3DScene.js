@@ -9,13 +9,22 @@ export function getRunnerThemeSpec(isDark = false) {
     return {
       fogHex: 0x1e211e,
       bgHex: 0x1e211e,
-      trackHex: 0x242824,
-      dividerHex: 0x3b443b,
-      playerHex: 0x52b788,
-      pillarHex: 0xd97706,
-      hurdleHex: 0xe5484d,
-      prismHex: 0xf59e0b,
-      shadowOpacity: 0.42,
+      trackHex: 0x2b312c,
+      dividerHex: 0x556456,
+      playerHex: 0x5ec997,
+      pillarHex: 0xe5901d,
+      hurdleHex: 0xf05d62,
+      prismHex: 0xfbbf24,
+      ambientIntensity: 1.05,
+      hemiSkyHex: 0xd4ebe0,
+      hemiGroundHex: 0x2a312c,
+      hemiIntensity: 0.55,
+      keyIntensity: 1.45,
+      obstacleEmissiveIntensity: 0.16,
+      prismEmissiveIntensity: 0.32,
+      fogNear: 34,
+      fogFar: 88,
+      shadowOpacity: 0.36,
     };
   }
   return {
@@ -27,6 +36,15 @@ export function getRunnerThemeSpec(isDark = false) {
     pillarHex: 0xc28840,
     hurdleHex: 0xc85a32,
     prismHex: 0xd97706,
+    ambientIntensity: 0.78,
+    hemiSkyHex: 0xfffaf0,
+    hemiGroundHex: 0xe4ddd0,
+    hemiIntensity: 0.35,
+    keyIntensity: 1.15,
+    obstacleEmissiveIntensity: 0,
+    prismEmissiveIntensity: 0.08,
+    fogNear: 32,
+    fogFar: 86,
     shadowOpacity: 0.16,
   };
 }
@@ -112,17 +130,25 @@ export class CubeRunner3DScene {
   }
 
   _setupLighting() {
-    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.78);
+    const spec = getRunnerThemeSpec(this.isDark);
+    this.ambientLight = new THREE.AmbientLight(0xffffff, spec.ambientIntensity);
     this.scene.add(this.ambientLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
-    this.keyLight.position.set(6, 12, 8);
+    this.hemiLight = new THREE.HemisphereLight(
+      spec.hemiSkyHex,
+      spec.hemiGroundHex,
+      spec.hemiIntensity
+    );
+    this.scene.add(this.hemiLight);
+
+    this.keyLight = new THREE.DirectionalLight(0xffffff, spec.keyIntensity);
+    this.keyLight.position.set(6, 14, 10);
     this.keyLight.castShadow = true;
     const shadowSize = typeof window !== 'undefined' && window.innerWidth < 768 ? 512 : 1024;
     this.keyLight.shadow.mapSize.width = shadowSize;
     this.keyLight.shadow.mapSize.height = shadowSize;
     this.keyLight.shadow.camera.near = 1;
-    this.keyLight.shadow.camera.far = 45;
+    this.keyLight.shadow.camera.far = 52;
     this.keyLight.shadow.camera.left = -10;
     this.keyLight.shadow.camera.right = 10;
     this.keyLight.shadow.camera.top = 14;
@@ -132,22 +158,22 @@ export class CubeRunner3DScene {
 
   _setupEnvironment() {
     const spec = getRunnerThemeSpec(this.isDark);
-    const trackGeo = new THREE.PlaneGeometry(LANE_WIDTH * 3.5, 90);
+    const trackGeo = new THREE.PlaneGeometry(LANE_WIDTH * 3.5, 110);
     this.trackMat = new THREE.MeshStandardMaterial({
       color: spec.trackHex,
-      roughness: 0.9,
+      roughness: 0.88,
       metalness: 0.02,
     });
     this.trackMesh = new THREE.Mesh(trackGeo, this.trackMat);
     this.trackMesh.rotation.x = -Math.PI / 2;
-    this.trackMesh.position.set(0, 0, -28);
+    this.trackMesh.position.set(0, 0, -38);
     this.trackMesh.receiveShadow = true;
     this.scene.add(this.trackMesh);
 
     const dashGeo = new THREE.BoxGeometry(0.08, 0.02, 2.2);
     this.dashMat = new THREE.MeshBasicMaterial({ color: spec.dividerHex });
     for (const dividerX of [-LANE_WIDTH * 0.5, LANE_WIDTH * 0.5]) {
-      for (let i = 0; i < 12; i += 1) {
+      for (let i = 0; i < 14; i += 1) {
         const dash = new THREE.Mesh(dashGeo, this.dashMat);
         dash.position.set(dividerX, 0.015, 4 - i * 6);
         this.scene.add(dash);
@@ -162,16 +188,22 @@ export class CubeRunner3DScene {
 
     this.pillarMat = new THREE.MeshStandardMaterial({
       color: spec.pillarHex,
-      roughness: 0.65,
+      emissive: new THREE.Color(spec.pillarHex),
+      emissiveIntensity: spec.obstacleEmissiveIntensity,
+      roughness: 0.62,
       metalness: 0.08,
     });
     this.hurdleMat = new THREE.MeshStandardMaterial({
       color: spec.hurdleHex,
-      roughness: 0.58,
+      emissive: new THREE.Color(spec.hurdleHex),
+      emissiveIntensity: spec.obstacleEmissiveIntensity,
+      roughness: 0.56,
       metalness: 0.08,
     });
     this.prismMat = new THREE.MeshStandardMaterial({
       color: spec.prismHex,
+      emissive: new THREE.Color(spec.prismHex),
+      emissiveIntensity: spec.prismEmissiveIntensity,
       roughness: 0.25,
       metalness: 0.45,
     });
@@ -183,7 +215,9 @@ export class CubeRunner3DScene {
     const playerGeo = new THREE.BoxGeometry(size, size, size);
     this.playerMat = new THREE.MeshStandardMaterial({
       color: spec.playerHex,
-      roughness: 0.38,
+      emissive: new THREE.Color(spec.playerHex),
+      emissiveIntensity: spec.obstacleEmissiveIntensity * 0.8,
+      roughness: 0.36,
       metalness: 0.12,
     });
     this.playerMesh = new THREE.Mesh(playerGeo, this.playerMat);
@@ -214,13 +248,40 @@ export class CubeRunner3DScene {
   _applyTheme(isDark) {
     const spec = getRunnerThemeSpec(isDark);
     this.scene.background = new THREE.Color(spec.bgHex);
-    this.scene.fog = new THREE.Fog(spec.fogHex, 24, 68);
+    this.scene.fog = new THREE.Fog(spec.fogHex, spec.fogNear, spec.fogFar);
+    if (this.ambientLight) {
+      this.ambientLight.intensity = spec.ambientIntensity;
+    }
+    if (this.hemiLight) {
+      this.hemiLight.color.setHex(spec.hemiSkyHex);
+      this.hemiLight.groundColor.setHex(spec.hemiGroundHex);
+      this.hemiLight.intensity = spec.hemiIntensity;
+    }
+    if (this.keyLight) {
+      this.keyLight.intensity = spec.keyIntensity;
+    }
     this.trackMat?.color.setHex(spec.trackHex);
     this.dashMat?.color.setHex(spec.dividerHex);
-    this.playerMat?.color.setHex(spec.playerHex);
-    this.pillarMat?.color.setHex(spec.pillarHex);
-    this.hurdleMat?.color.setHex(spec.hurdleHex);
-    this.prismMat?.color.setHex(spec.prismHex);
+    if (this.playerMat) {
+      this.playerMat.color.setHex(spec.playerHex);
+      this.playerMat.emissive.setHex(spec.playerHex);
+      this.playerMat.emissiveIntensity = spec.obstacleEmissiveIntensity * 0.8;
+    }
+    if (this.pillarMat) {
+      this.pillarMat.color.setHex(spec.pillarHex);
+      this.pillarMat.emissive.setHex(spec.pillarHex);
+      this.pillarMat.emissiveIntensity = spec.obstacleEmissiveIntensity;
+    }
+    if (this.hurdleMat) {
+      this.hurdleMat.color.setHex(spec.hurdleHex);
+      this.hurdleMat.emissive.setHex(spec.hurdleHex);
+      this.hurdleMat.emissiveIntensity = spec.obstacleEmissiveIntensity;
+    }
+    if (this.prismMat) {
+      this.prismMat.color.setHex(spec.prismHex);
+      this.prismMat.emissive.setHex(spec.prismHex);
+      this.prismMat.emissiveIntensity = spec.prismEmissiveIntensity;
+    }
     if (this.shadowDiscMat) {
       this.shadowDiscMat.opacity = spec.shadowOpacity;
     }
@@ -291,7 +352,7 @@ export class CubeRunner3DScene {
     const dashOffset = (state.distance || 0) % 6;
     for (const d of this.dashMeshes) {
       let z = d.baseZ + dashOffset;
-      if (z > 6) z -= 72;
+      if (z > 6) z -= 84;
       d.mesh.position.z = z;
     }
 

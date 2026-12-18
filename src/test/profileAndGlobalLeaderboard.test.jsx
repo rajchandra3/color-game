@@ -233,9 +233,38 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
     });
   });
 
-  it('loads public profile via ?u=<userId>, copies share link, and handles 404 and retry errors', async () => {
+  it('gates peer profile ?u=<userId> behind sign-in when unauthenticated, and loads peer profile + handles 404/retry when authenticated', async () => {
     window.history.replaceState({}, '', '/profile/?u=player_99');
 
+    // 1) Unauthenticated visitor on ?u=player_99 sees sign-in gate card with zero profile leak
+    const guestFetchCalls = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url) => {
+        const s = String(url);
+        guestFetchCalls.push(s);
+        return jsonResponse(401, { error: true, code: 'NO_TOKEN' });
+      })
+    );
+    const guestGate = render(<ProfilePage />);
+    expect(screen.getByTestId('profile-page-skeleton')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-auth-required')).toHaveTextContent(
+        'Sign in to view player profiles'
+      );
+    });
+    expect(
+      guestFetchCalls.some((u) => u.includes('/color-tile/profiles/player_99'))
+    ).toBe(false);
+    expect(screen.getByTestId('profile-public-signin-btn')).toBeInTheDocument();
+    const consoleErrSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    fireEvent.click(screen.getByTestId('profile-public-signin-btn'));
+    consoleErrSpy.mockRestore();
+    expect(guestGate.container.innerHTML).not.toContain('font-bold');
+    expect(guestGate.container.textContent).not.toContain('!');
+    guestGate.unmount();
+
+    // 2) Authenticated viewer loads peer profile cleanly
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText },
@@ -246,8 +275,11 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
       'fetch',
       vi.fn().mockImplementation(async (url) => {
         const s = String(url);
-        if (s.includes('/identity/auth/')) {
-          return jsonResponse(401, { error: true, code: 'NO_TOKEN' });
+        if (s.endsWith('/identity/auth/me')) {
+          return jsonResponse(200, {
+            error: false,
+            data: { user: { id: 'u-viewer', name: 'Viewer User' } },
+          });
         }
         if (s.endsWith('/color-tile/profiles/player_99')) {
           return jsonResponse(200, {
@@ -312,13 +344,16 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
     });
     unmount();
 
-    // 404 Not Found
+    // 3) Authenticated 404 Not Found
     window.history.replaceState({}, '', '/profile/?u=missing_user');
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation(async (url) => {
-        if (String(url).includes('/identity/auth/')) {
-          return jsonResponse(401, { error: true, code: 'NO_TOKEN' });
+        if (String(url).endsWith('/identity/auth/me')) {
+          return jsonResponse(200, {
+            error: false,
+            data: { user: { id: 'u-viewer', name: 'Viewer User' } },
+          });
         }
         return jsonResponse(404, { error: true, code: 'PROFILE_NOT_FOUND', message: 'Not found' });
       })
@@ -330,13 +365,19 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
     });
     notFoundRender.unmount();
 
-    // Network error + retry recovery
+    // 4) Authenticated network error + retry recovery
     window.history.replaceState({}, '', '/profile/?u=flaky_user');
     let failCount = 0;
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation(async (url) => {
         const s = String(url);
+        if (s.endsWith('/identity/auth/me')) {
+          return jsonResponse(200, {
+            error: false,
+            data: { user: { id: 'u-viewer', name: 'Viewer User' } },
+          });
+        }
         if (s.includes('/color-tile/profiles/flaky_user')) {
           if (failCount === 0) {
             failCount += 1;
@@ -361,7 +402,7 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
       })
     );
 
-    render(<ProfilePage />);
+    const retryRender = render(<ProfilePage />);
     await waitFor(() => {
       expect(screen.getByTestId('profile-retry-btn')).toBeInTheDocument();
     });
@@ -369,6 +410,103 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
     await waitFor(() => {
       expect(screen.getByTestId('profile-hero')).toHaveTextContent('Recovered Player');
     });
+    retryRender.unmount();
+  });
+
+  it('renders masked ** player names without clickable profile links and shows privacy note for guests on GlobalLeaderboardPage and GameLeaderboard', async () => {
+    window.history.replaceState({}, '', '/leaderboard/');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url) => {
+        const s = String(url);
+        if (s.endsWith('/color-tile/leaderboards/global')) {
+          return jsonResponse(200, {
+            error: false,
+            data: {
+              viewerAuthenticated: false,
+              totalPlayers: 2,
+              currentUserRank: null,
+              currentUserEntry: null,
+              entries: [
+                {
+                  rank: 1,
+                  userId: null,
+                  displayName: 'R** C**',
+                  initials: '**',
+                  avatarColor: '#2D6A4F',
+                  avatarUrl: null,
+                  xp: 900,
+                  level: 7,
+                  tierTitle: 'Contender',
+                  totalGames: 12,
+                  totalWins: 9,
+                  dailyStreak: 4,
+                  isCurrentUser: false,
+                },
+              ],
+            },
+          });
+        }
+        return jsonResponse(401, { error: true, code: 'NO_TOKEN' });
+      })
+    );
+
+    const { container, unmount } = render(<GlobalLeaderboardPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId('global-leaderboard-table')).toHaveTextContent('R** C**');
+    });
+    expect(screen.queryByTestId('leaderboard-player-link')).not.toBeInTheDocument();
+    expect(screen.getByTestId('global-leaderboard-privacy-note')).toHaveTextContent('**');
+    expect(container.innerHTML).not.toContain('font-bold');
+    expect(container.textContent).not.toContain('!');
+    unmount();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse(200, {
+          error: false,
+          data: {
+            gameId: 'snake-zen',
+            gameName: 'Snake Zen',
+            unit: 'pts',
+            lowerIsBetter: false,
+            viewerAuthenticated: false,
+            totalPlayers: 1,
+            currentUserRank: null,
+            currentUserEntry: null,
+            entries: [
+              {
+                rank: 1,
+                displayName: 'A** G**',
+                initials: '**',
+                level: 5,
+                score: 370,
+                label: '370 pts',
+                gamesPlayed: 4,
+                isCurrentUser: false,
+              },
+            ],
+          },
+        })
+      )
+    );
+
+    const gameLbRender = render(
+      <GameLeaderboard
+        gameId="snake-zen"
+        gameName="Snake Zen"
+        auth={{ isAuthenticated: false, signIn: vi.fn() }}
+      />
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('game-leaderboard')).toHaveTextContent('A** G**');
+    });
+    expect(screen.queryByTestId('leaderboard-player-link')).not.toBeInTheDocument();
+    expect(screen.getByTestId('game-leaderboard-privacy-note')).toHaveTextContent('**');
+    expect(gameLbRender.container.innerHTML).not.toContain('font-bold');
+    expect(gameLbRender.container.textContent).not.toContain('!');
+    gameLbRender.unmount();
   });
 
   it('renders GlobalLeaderboardPage skeleton, spotlight, clickable player links, Lv badges, pinned row, and sign-in', async () => {

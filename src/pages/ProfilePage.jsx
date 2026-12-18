@@ -348,6 +348,16 @@ export function ProfilePage() {
 
   const loadPublic = useCallback(async () => {
     if (!targetUserId) return;
+    if (auth.loading) {
+      setLoading(true);
+      return;
+    }
+    if (!auth.isAuthenticated) {
+      setServerProfile(null);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -359,7 +369,7 @@ export function ProfilePage() {
     } finally {
       setLoading(false);
     }
-  }, [targetUserId]);
+  }, [targetUserId, auth.loading, auth.isAuthenticated]);
 
   const loadOwnProfile = useCallback(async () => {
     if (isPublicMode) return;
@@ -491,6 +501,10 @@ export function ProfilePage() {
   };
 
   const isGuestView = !isPublicMode && !auth.loading && !auth.isAuthenticated;
+  const isPublicAuthRequired =
+    isPublicMode &&
+    !auth.loading &&
+    (!auth.isAuthenticated || error?.status === 401);
   const totalCatalogGames = STUDY_BREAK_GAMES.length;
   const catalogGamesPlayed = useMemo(
     () => countDistinctCatalogGames(profile?.gameBests || []),
@@ -499,7 +513,15 @@ export function ProfilePage() {
   const profileViewedKeyRef = useRef('');
 
   useEffect(() => {
-    if (loading || !profile || (error && isPublicMode) || (!isPublicMode && auth.loading)) return;
+    if (
+      loading ||
+      !profile ||
+      isPublicAuthRequired ||
+      (error && isPublicMode) ||
+      (!isPublicMode && auth.loading)
+    ) {
+      return;
+    }
     const viewType = isPublicMode ? 'public' : auth.isAuthenticated ? 'own' : 'guest';
     const viewKey = `${viewType}:${targetUserId || 'self'}`;
     if (profileViewedKeyRef.current === viewKey) return;
@@ -528,8 +550,52 @@ export function ProfilePage() {
       auth={auth}
     >
       <div className="space-y-5">
-        {loading ? (
+        {loading || (isPublicMode && auth.loading) ? (
           <ProfilePageSkeleton />
+        ) : isPublicAuthRequired ? (
+          <section
+            data-testid="profile-auth-required"
+            className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-6 text-center space-y-3.5 shadow-sm"
+          >
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink">
+              <Lock className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div className="space-y-1">
+              <h1 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
+                Sign in to view player profiles
+              </h1>
+              <p className="text-xs sm:text-sm text-paper-muted dark:text-graphite-muted max-w-md mx-auto">
+                Player profiles, avatars, and match histories are restricted to signed-in Gaming Hub members.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                data-testid="profile-public-signin-btn"
+                onClick={() => {
+                  trackUsageAction('profile_public_signin_clicked');
+                  auth?.signIn?.();
+                }}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
+              >
+                <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Sign In</span>
+              </button>
+              <a
+                href="/leaderboard/"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-2 text-xs font-medium text-paper-ink dark:text-graphite-ink"
+              >
+                <Trophy className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                <span>Global Leaderboard</span>
+              </a>
+              <a
+                href="/"
+                className="inline-flex min-h-[38px] items-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-2 text-xs font-medium text-paper-ink dark:text-graphite-ink"
+              >
+                Browse Games
+              </a>
+            </div>
+          </section>
         ) : error && isPublicMode ? (
           <section
             data-testid="profile-error"

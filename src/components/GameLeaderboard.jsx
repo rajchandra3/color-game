@@ -556,6 +556,14 @@ export function GameLeaderboard({
               )}
             </tbody>
           </table>
+          {(!isAuthenticated || board?.viewerAuthenticated === false) && (
+            <div
+              data-testid="game-leaderboard-privacy-note"
+              className="border-t border-paper-border dark:border-graphite-border bg-paper-surface/60 dark:bg-graphite-surface/60 px-3 py-2 text-[11px] text-paper-muted dark:text-graphite-muted"
+            >
+              Player names and profile links are masked with ** while signed out.
+            </div>
+          )}
         </div>
       )}
     </section>

@@ -386,6 +386,14 @@ export function GlobalLeaderboardPage() {
                     )}
                   </tbody>
                 </table>
+                {(!auth.isAuthenticated || board?.viewerAuthenticated === false) && (
+                  <div
+                    data-testid="global-leaderboard-privacy-note"
+                    className="border-t border-paper-border dark:border-graphite-border bg-paper-surface/60 dark:bg-graphite-surface/60 px-3.5 py-2.5 text-[11px] text-paper-muted dark:text-graphite-muted"
+                  >
+                    Player names, avatars, and profile links are masked with ** while signed out.
+                  </div>
+                )}
               </div>
             )}
           </>

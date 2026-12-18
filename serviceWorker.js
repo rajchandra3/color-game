@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gaming-hub-v5.30.0';
+const CACHE_NAME = 'gaming-hub-v5.31.0';
 
 const PRECACHE_URLS = [
   '/',
@@ -24,6 +24,18 @@ const PRECACHE_URLS = [
   '/images/icons/icon-96x96.png',
   '/images/icons/icon-192x192.png',
   '/images/icons/icon-512x512.png',
+  '/images/app-icons/cube-runner-3d.webp',
+  '/images/app-icons/snake-zen.webp',
+  '/images/app-icons/2048.webp',
+  '/images/app-icons/stack-tower-3d.webp',
+  '/images/app-icons/word-sprint.webp',
+  '/images/app-icons/color-tile.webp',
+  '/images/app-icons/marble-tilt-3d.webp',
+  '/images/app-icons/world-cricket-league.webp',
+  '/images/app-icons/block-fit.webp',
+  '/images/app-icons/tile-match.webp',
+  '/images/app-icons/memory-pulse.webp',
+  '/images/app-icons/reaction-tap.webp',
 ];
 
 const BYPASS_HOSTS = new Set([

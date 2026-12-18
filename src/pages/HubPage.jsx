@@ -426,7 +426,7 @@ export function HubPage() {
                       name="q"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search games (Cricket, Snake, 2048, 3D…)"
+                      placeholder="Search 12 games…"
                       autoComplete="off"
                       autoCorrect="off"
                       autoCapitalize="none"

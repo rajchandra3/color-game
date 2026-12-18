@@ -62,6 +62,7 @@ import {
   WICKET_DRAMATIC_BEAT_SEC,
   advanceLeagueStage,
   classifyCricketShot,
+  computeGlorySlowMoFactor,
   computeStrikeRate,
   computeTeamRatings,
   createCricketMatchState,
@@ -622,11 +623,12 @@ describe('worldCricketLeagueEngine', () => {
     expect(bowledRes.state.stumpDebris.some((p) => p.id === 'leg_stump' && !p.hit)).toBe(true);
     expect(bowledRes.state.stumpDebris.filter((p) => p.kind === 'bail' && p.zingLit)).toHaveLength(2);
 
-    // Verify 0.55x slow-mo stump debris stepping during bowled dramatic beat (1.15s)
+    // Verify smoothstep slow-mo stump debris stepping during bowled dramatic beat (1.15s)
     const slowMoStep = stepCricketSimulation(bowledRes.state, 0.04);
     const bailBefore = bowledRes.state.stumpDebris.find((p) => p.id === 'off_bail');
     const bailAfter = slowMoStep.state.stumpDebris.find((p) => p.id === 'off_bail');
-    expect(bailAfter.z - bailBefore.z).toBeCloseTo(bailBefore.vz * 0.04 * 0.55, 3);
+    const expectedFactor = computeGlorySlowMoFactor(bowledRes.state.phaseTimerSec, 0.55, 0.24, 0.65);
+    expect(bailAfter.z - bailBefore.z).toBeCloseTo(bailBefore.vz * 0.04 * expectedFactor, 3);
     expect(slowMoStep.state.phase).toBe('bowled');
 
     // Step through full 1.15s bowled dramatic beat -> ball_result
@@ -4608,5 +4610,49 @@ describe('worldCricketLeagueEngine', () => {
     expect(lossRes.status).toBe('innings_over');
     expect(lossRes.matchOutcome).toBe('lost');
     expect(lossRes.drama.crowdMood).toBe('sad');
+  });
+
+  it('computes smoothstep glory slow-mo factor and applies it cleanly on towering six launches', () => {
+    expect(computeGlorySlowMoFactor(0, 0.52, 0.24, 1.0)).toBeCloseTo(0.24, 5);
+    expect(computeGlorySlowMoFactor(0.26, 0.52, 0.24, 1.0)).toBeCloseTo(0.62, 5);
+    expect(computeGlorySlowMoFactor(0.52, 0.52, 0.24, 1.0)).toBeCloseTo(1.0, 5);
+    expect(computeGlorySlowMoFactor(2.0, 0.52, 0.24, 1.0)).toBeCloseTo(1.0, 5);
+    expect(computeGlorySlowMoFactor(0.1, 0, 0.24, 1.0)).toBe(1.0);
+    expect(computeGlorySlowMoFactor(-1, 0.52, 0.24, 1.0)).toBeCloseTo(0.24, 5);
+
+    const base = createCricketMatchState({ seed: 9102 });
+    const toweringSixState = {
+      ...base,
+      status: 'playing',
+      phase: 'ball_in_play',
+      ballInPlayElapsedSec: 0,
+      activeShotContext: {
+        shotName: 'Lofted On-Drive',
+        timingGrade: 'perfect',
+        loft: true,
+        launchAngleDeg: 32,
+        exitSpeedKmh: 132,
+        vx: -2,
+        vy: 18,
+        vz: -30,
+      },
+      ball: {
+        x: 0,
+        y: 1.0,
+        z: BAT_CONTACT_Z,
+        vx: -2,
+        vy: 18,
+        vz: -30,
+        hasBouncedInPlay: false,
+        bounceCountInPlay: 0,
+        carryDistanceM: 0,
+        radialDistM: 0,
+        shotDistanceM: 0,
+        rotation: { x: 0, y: 0, z: 0 },
+        spinRate: { x: 5, y: 0, z: 2 },
+      },
+    };
+    const dilatedStep = stepCricketSimulation(toweringSixState, 0.04);
+    expect(dilatedStep.state.ballInPlayElapsedSec).toBeCloseTo(0.04 * 0.42, 4);
   });
 });

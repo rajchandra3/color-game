@@ -170,6 +170,24 @@ const GUIDED_PRACTICE_CUE_START = 0.56;
 const GUIDED_PRACTICE_CUE_END = 1.05;
 const GUIDED_PRACTICE_PACE_KMH = 112;
 
+/**
+ * Computes a smoothstep time-dilation factor for non-interactive glory moments
+ * (e.g., towering six launches and clean-bowled stump shatters).
+ */
+export function computeGlorySlowMoFactor(
+  elapsedSec = 0,
+  durationSec = 0.52,
+  minScale = 0.24,
+  endScale = 1.0
+) {
+  const dur = Number(durationSec);
+  if (!Number.isFinite(dur) || dur <= 0) return Number(endScale) || 1.0;
+  const elapsed = Math.max(0, Number(elapsedSec) || 0);
+  const u = Math.min(1, elapsed / dur);
+  const s = u * u * (3 - 2 * u);
+  return minScale + (endScale - minScale) * s;
+}
+
 export const WCL_MODES = Object.freeze({
   blitz: Object.freeze({
     id: 'blitz',
@@ -4778,7 +4796,9 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
     && preRawProgress <= GUIDED_PRACTICE_CUE_END;
   const dt = inPrePracticeCue ? rawDt * GUIDED_PRACTICE_SLOW_MO_FACTOR : rawDt;
 
-  const debrisDt = state.phase === 'bowled' ? dt * 0.55 : dt;
+  const debrisDt = state.phase === 'bowled'
+    ? dt * computeGlorySlowMoFactor(state.phaseTimerSec, 0.55, 0.24, 0.65)
+    : dt;
   const withReflex = (nextState) => ({
     state: syncBatReflexTelemetry(nextState, dt, prevBat),
     events,
@@ -5576,12 +5596,20 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
     }
 
     const shotCtx = cur.activeShotContext;
-    const elapsed = cur.ballInPlayElapsedSec + dt;
+    const isToweringSixLaunch =
+      Boolean(shotCtx) &&
+      Number(shotCtx.launchAngleDeg) >= 24 &&
+      Number(shotCtx.exitSpeedKmh) >= 112 &&
+      cur.ballInPlayElapsedSec < 0.3;
+    const playDt = isToweringSixLaunch
+      ? dt * computeGlorySlowMoFactor(cur.ballInPlayElapsedSec, 0.3, 0.42, 1.0)
+      : dt;
+    const elapsed = cur.ballInPlayElapsedSec + playDt;
     let { x, y, z, vx, vy, vz, hasBouncedInPlay, bounceCountInPlay, carryDistanceM } = cur.ball;
 
     const isRolling = hasBouncedInPlay && y <= BALL_RADIUS_M + 0.005 && Math.abs(vy) < 0.05;
     if (isRolling) {
-      const rollDamp = Math.exp(-GRASS_ROLL_DRAG * dt);
+      const rollDamp = Math.exp(-GRASS_ROLL_DRAG * playDt);
       vx *= rollDamp;
       vz *= rollDamp;
       if (Math.hypot(vx, vz) < 1.35) {
@@ -5590,16 +5618,16 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
       }
       vy = 0;
       y = BALL_RADIUS_M;
-      x += vx * dt;
-      z += vz * dt;
+      x += vx * playDt;
+      z += vz * playDt;
     } else {
-      const airDamp = Math.exp(-AIR_DRAG_COEFF * dt);
+      const airDamp = Math.exp(-AIR_DRAG_COEFF * playDt);
       vx *= airDamp;
       vz *= airDamp;
-      vy = (vy - GRAVITY_MPS2 * dt) * airDamp;
-      x += vx * dt;
-      y += vy * dt;
-      z += vz * dt;
+      vy = (vy - GRAVITY_MPS2 * playDt) * airDamp;
+      x += vx * playDt;
+      y += vy * playDt;
+      z += vz * playDt;
       if (y <= BALL_RADIUS_M) {
         y = BALL_RADIUS_M;
         if (!hasBouncedInPlay) {
@@ -5635,9 +5663,9 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
       radialDistM,
       shotDistanceM,
       rotation: {
-        x: cur.ball.rotation.x + cur.ball.spinRate.x * dt,
-        y: cur.ball.rotation.y + cur.ball.spinRate.y * dt,
-        z: cur.ball.rotation.z + cur.ball.spinRate.z * dt,
+        x: cur.ball.rotation.x + cur.ball.spinRate.x * playDt,
+        y: cur.ball.rotation.y + cur.ball.spinRate.y * playDt,
+        z: cur.ball.rotation.z + cur.ball.spinRate.z * playDt,
       },
     };
 
@@ -5647,14 +5675,14 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
     const chaseResult = updateFieldersChase(
       cur.fielders,
       nextBall,
-      dt,
+      playDt,
       (ballStoppedOnGrass ? 8.2 : FIELDER_SPRINT_MPS) * fielderSpeedScale
     );
     const nextFielders = chaseResult.fielders;
     const leadFielder = chaseResult.leadFielder;
-    const nextBowler = stepBowlerFollowthrough(cur.bowler, dt);
-    const nextKeeper = stepKeeperInPlay(cur.keeper, nextBall, cur.fielding, dt);
-    const nextSampleTimer = cur.hawkEyeSampleTimerSec + dt;
+    const nextBowler = stepBowlerFollowthrough(cur.bowler, playDt);
+    const nextKeeper = stepKeeperInPlay(cur.keeper, nextBall, cur.fielding, playDt);
+    const nextSampleTimer = cur.hawkEyeSampleTimerSec + playDt;
     const hawkEyeShot = nextSampleTimer >= 0.04
       ? [...cur.hawkEyeShot, { x: round2(x), y: round2(y), z: round2(z), t: round2(elapsed) }]
       : cur.hawkEyeShot;
@@ -5845,7 +5873,9 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
   // 5. BOWLED / LBW DRAMATIC SHATTER BEAT → BALL RESULT
   if (cur.phase === 'bowled' || cur.phase === 'lbw') {
     const timer = cur.phaseTimerSec + dt;
-    const ballDt = cur.phase === 'bowled' ? dt * 0.55 : dt;
+    const ballDt = cur.phase === 'bowled'
+      ? dt * computeGlorySlowMoFactor(cur.phaseTimerSec, 0.55, 0.24, 0.65)
+      : dt;
     // Let ball trickle slightly behind stumps (in slow-mo during bowled shatter)
     const ball = {
       ...cur.ball,

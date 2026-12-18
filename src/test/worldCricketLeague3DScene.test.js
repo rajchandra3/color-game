@@ -8,6 +8,7 @@ import {
   createBoundaryRibbonTexture,
   createCanvas2D,
   createCricketBallTextures,
+  createFabricWeaveTexture,
   createFasciaRibbonTexture,
   createFloodlightBeamTexture,
   createFloodlightGlowTexture,
@@ -37,6 +38,7 @@ import {
   TEST_WHITES_HEX,
   WorldCricketLeague3DScene,
   buildJumbotronState,
+  computeAdaptiveHitstopSec,
   computeAdaptivePixelRatio,
   computeBatterHeadLookRotation,
   computeBatterReflexPose,
@@ -198,6 +200,7 @@ describe('worldCricketTextures', () => {
     expect(createJumbotronTexture(false)).toBeNull();
     expect(createBatterJerseyTexture(0x1b5fd1, 0xf58220, '10')).toBeNull();
     expect(createBattingPadTexture(0xf58220)).toEqual({ map: null, bumpMap: null });
+    expect(createFabricWeaveTexture()).toBeNull();
 
     // Exception inside getContext is caught safely
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => {
@@ -223,6 +226,11 @@ describe('worldCricketTextures', () => {
     expect(outfieldLight.map).toBeInstanceOf(THREE.CanvasTexture);
     expect(outfieldLight.roughnessMap).toBeInstanceOf(THREE.CanvasTexture);
     expect(outfieldDark.map).toBeInstanceOf(THREE.CanvasTexture);
+
+    const fabricWeave = createFabricWeaveTexture();
+    expect(fabricWeave).toBeInstanceOf(THREE.CanvasTexture);
+    expect(fabricWeave.colorSpace).toBe(THREE.NoColorSpace);
+    expect(fabricWeave.repeat.x).toBe(6);
 
     const willow = createWillowBatTextures();
     expect(willow.map).toBeInstanceOf(THREE.CanvasTexture);
@@ -518,8 +526,8 @@ describe('WorldCricketLeague3DScene pure helpers', () => {
     const frontDesktop = computeCricketCameraFraming(1440 / 900, 'front');
     expect(frontDesktop.mode).toBe('front');
     expect(frontDesktop.fov).toBe(24.0);
-    expect(frontDesktop.position).toEqual([0.82, 4.15, -21.8]);
-    expect(frontDesktop.lookAt).toEqual([-0.08, 1.35, 6.2]);
+    expect(frontDesktop.position).toEqual([0.82, 4.3, -21.8]);
+    expect(frontDesktop.lookAt).toEqual([-0.08, 1.3, 6.0]);
 
     const frontAlias = computeCricketCameraFraming(1440 / 900, 'tv_front');
     expect(frontAlias).toEqual(frontDesktop);
@@ -528,33 +536,39 @@ describe('WorldCricketLeague3DScene pure helpers', () => {
     expect(frontMobile.mode).toBe('front');
     expect(frontMobile.fov).toBeGreaterThanOrEqual(26.5);
     expect(frontMobile.fov).toBeLessThanOrEqual(29.5);
-    expect(frontMobile.position[1]).toBeGreaterThanOrEqual(4.25);
+    expect(frontMobile.position[1]).toBeGreaterThanOrEqual(4.35);
     expect(frontMobile.position[2]).toBe(-21.8);
     expect(frontMobile.lookAt).toEqual([-0.06, 1.25, 5.8]);
 
-    // Classic behind-stumps Batter-Eye framing
+    // Elevated telephoto behind-stumps broadcast framing
     const behindDesktop = computeCricketCameraFraming(1440 / 900);
     expect(behindDesktop.mode).toBe('behind');
-    expect(behindDesktop.fov).toBe(45);
-    expect(behindDesktop.position).toEqual([0.16, 2.65, 16.4]);
+    expect(behindDesktop.fov).toBe(36);
+    expect(behindDesktop.position).toEqual([0.22, 4.25, 21.2]);
+    expect(behindDesktop.lookAt).toEqual([0, 0.72, 2.2]);
 
     const behindMobile = computeCricketCameraFraming(390 / 844, 'behind');
-    expect(behindMobile.fov).toBeGreaterThan(56);
-    expect(behindMobile.fov).toBeLessThanOrEqual(59);
+    expect(behindMobile.fov).toBeGreaterThan(44);
+    expect(behindMobile.fov).toBeLessThanOrEqual(45.5);
     expect(behindMobile.position[1]).toBeGreaterThan(behindDesktop.position[1]);
     expect(behindMobile.position[2]).toBeGreaterThan(behindDesktop.position[2]);
 
     const square = computeCricketCameraFraming(1, 'behind');
-    expect(square.fov).toBe(45);
+    expect(square.fov).toBe(36);
 
     const invalid = computeCricketCameraFraming(NaN);
     expect(invalid.mode).toBe('behind');
-    expect(invalid.fov).toBe(45);
+    expect(invalid.fov).toBe(36);
   });
 
   it('resolves shot styles, computes distinct swing/footwork poses, contracting timing ring state, and Jumbotron summaries', () => {
     expect(BALL_RADIUS_VISUAL).toBe(0.068);
-    expect(CONTACT_HITSTOP_SEC).toBe(0.055);
+    expect(CONTACT_HITSTOP_SEC).toBe(0.018);
+    expect(computeAdaptiveHitstopSec(1 / 60, false)).toBeGreaterThanOrEqual(0.008);
+    expect(computeAdaptiveHitstopSec(1 / 60, false)).toBeLessThanOrEqual(0.024);
+    expect(computeAdaptiveHitstopSec(1 / 60, true)).toBeGreaterThan(computeAdaptiveHitstopSec(1 / 60, false));
+    expect(computeAdaptiveHitstopSec(0.1, true)).toBe(0.024);
+    expect(computeAdaptiveHitstopSec(NaN, false)).toBe(0.015);
     expect(IMPACT_SWING_SNAP_PROGRESS).toBeGreaterThanOrEqual(0.32);
     expect(IMPACT_SWING_SNAP_PROGRESS).toBeLessThanOrEqual(0.42);
 
@@ -689,6 +703,14 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.batterHelmetGrilleBars).toHaveLength(5);
     expect(scene.grilleMat.color.getHex()).toBe(0xdce4ee); // crisp brushed silver-titanium grille contrast
     expect(scene.batterForearmGuard).toBeTruthy();
+    expect(scene.batterTorsoMesh.isSkinnedMesh).toBe(true);
+    expect(scene.batterTorsoMesh.skeleton.bones.length).toBeGreaterThanOrEqual(3);
+    expect(scene.batterFrontArm.isSkinnedMesh).toBe(true);
+    expect(scene.batterFrontArm.skeleton.bones).toHaveLength(2);
+    expect(scene.batterBackArm.isSkinnedMesh).toBe(true);
+    expect(scene.bowlerRig.torsoMesh.isSkinnedMesh).toBe(true);
+    expect(scene.keeperRig.torsoMesh.isSkinnedMesh).toBe(true);
+    expect(scene.fielderNodes.every((n) => n.rig.torsoMesh instanceof THREE.Mesh && n.rig.torsoMesh.castShadow === false)).toBe(true);
     expect(scene.batterPadMat.map).toBeInstanceOf(THREE.CanvasTexture);
     expect(scene.keeperGroup).toBeTruthy();
     expect(scene.keeperRig.leftHand).toBeTruthy();
@@ -718,21 +740,27 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(rightFarU).not.toBeNull();
     expect(rightFarU).toBeGreaterThan(leftFarU);
 
-    // Grounded Sachin/Kohli middle-leg guard (BASE_BATTER_X = -0.46), 100% opaque, open-ended torso capped by shoulderYoke, white forearm guard!
+    // Grounded Sachin/Kohli middle-leg guard (BASE_BATTER_X = -0.46), 100% opaque, GPU SkinnedMesh torso & arms, white forearm guard!
     expect(BASE_BATTER_X).toBe(-0.46);
     expect(scene.batterGroup.position.x).toBeCloseTo(-0.46, 2);
-    expect(scene.batterTorsoGeo.parameters.openEnded).toBe(true);
+    expect(scene.batterTorsoGeo.getAttribute('skinIndex')).toBeTruthy();
+    expect(scene.batterTorsoMesh.isSkinnedMesh).toBe(true);
     expect(scene.playerJerseyMat.transparent).toBe(false);
     expect(scene.playerTorsoMat.transparent).toBe(false);
     expect(scene.playerHelmetMat.transparent).toBe(false);
     expect(scene.batterSkinMat.transparent).toBe(false);
     expect(scene.forearmGuardMat.color.getHex()).toBe(0xf8fafc);
-    expect(scene.batterFrontArm.scale.y).toBeGreaterThan(0.08);
-    expect(scene.batterFrontForearm.scale.y).toBeGreaterThan(0.08);
-    expect(scene.batterBackArm.scale.y).toBeGreaterThan(0.08);
-    expect(scene.batterBackForearm.scale.y).toBeGreaterThan(0.08);
-    expect(scene.batterFrontElbow.position.x).toBeGreaterThan(scene.batterGroup.position.x);
-    expect(scene.batterBackElbow.position.x).toBeGreaterThan(scene.batterGroup.position.x);
+    expect(scene.batterFrontArm.isSkinnedMesh).toBe(true);
+    expect(scene.batterBackArm.isSkinnedMesh).toBe(true);
+    expect(scene.batterFrontForearm.children.length).toBeGreaterThanOrEqual(4);
+    expect(scene.batterBackForearm.children.length).toBeGreaterThanOrEqual(1);
+    scene.batterGroup.updateMatrixWorld(true);
+    const frontElbowW = new THREE.Vector3();
+    const backElbowW = new THREE.Vector3();
+    scene.batterFrontElbow.getWorldPosition(frontElbowW);
+    scene.batterBackElbow.getWorldPosition(backElbowW);
+    expect(frontElbowW.x).toBeGreaterThan(scene.batterGroup.position.x);
+    expect(backElbowW.x).toBeGreaterThan(scene.batterGroup.position.x);
     expect(scene.batterFrontWrist).toBeTruthy();
     expect(scene.batterBackWrist).toBeTruthy();
     expect(scene.playerTorsoMat.map).toBeInstanceOf(THREE.CanvasTexture);
@@ -764,6 +792,8 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     let frontCount = 0;
     for (let i = 0; i < tPos.count; i += 1) {
       const u = tUv.getX(i);
+      const v = tUv.getY(i);
+      if (v < 0.15 || v > 0.82) continue;
       if (Math.abs(u - 0.25) < 0.04) {
         backSumX += tPos.getX(i);
         backCount += 1;
@@ -775,8 +805,8 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     }
     expect(backCount).toBeGreaterThan(0);
     expect(frontCount).toBeGreaterThan(0);
-    expect(backSumX / backCount).toBeLessThan(-0.14);
-    expect(frontSumX / frontCount).toBeGreaterThan(0.14);
+    expect(backSumX / backCount).toBeLessThan(-0.13);
+    expect(frontSumX / frontCount).toBeGreaterThan(0.13);
 
     // Sachin Tendulkar / Virat Kohli textbook guard biomechanics:
     // ~0.46m shoulder-width stance, tall balanced pelvis (~0.875m), knees slightly flexed (~15-18 deg),
@@ -812,8 +842,12 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(headW.x).toBeGreaterThan(pelvisW.x + 0.08); // poised ~11-13 deg athletic torso tilt!
     expect(headW.x).toBeLessThan(pelvisW.x + 0.22);
     expect(batToeW.z).toBeGreaterThan(backFootW.z + 0.3); // bat angled backward behind back foot toward WK/1st slip!
-    expect(scene.batterFrontElbow.position.z).toBeLessThan(scene.batterGroup.position.z); // lead elbow points toward bowler (-Z)!
-    expect(scene.batterFrontElbow.position.y).toBeGreaterThan(scene.batterBackElbow.position.y); // high cocked lead elbow!
+    const stanceFrontElbowW = new THREE.Vector3();
+    const stanceBackElbowW = new THREE.Vector3();
+    scene.batterFrontElbow.getWorldPosition(stanceFrontElbowW);
+    scene.batterBackElbow.getWorldPosition(stanceBackElbowW);
+    expect(stanceFrontElbowW.z).toBeLessThan(scene.batterGroup.position.z); // lead elbow points toward bowler (-Z)!
+    expect(stanceFrontElbowW.y).toBeGreaterThan(stanceBackElbowW.y); // high cocked lead elbow!
     expect(Math.abs(scene.batTopGlove.position.y - scene.batBottomGlove.position.y)).toBeLessThanOrEqual(0.11);
 
     // Crisp ball halo sprite, delivery comet trail pool, night starfield (hidden in light), and bowler-end Umpire silhouette
@@ -880,7 +914,8 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     Object.defineProperty(container, 'clientWidth', { value: 390, configurable: true });
     Object.defineProperty(container, 'clientHeight', { value: 844, configurable: true });
     scene.resize();
-    expect(scene.camera.fov).toBeGreaterThan(55);
+    expect(scene.camera.fov).toBeGreaterThan(44);
+    expect(scene.camera.fov).toBeLessThanOrEqual(46);
     expect(spies.setSize).toHaveBeenCalledWith(390, 844);
     expect(spies.render.mock.calls.length).toBeGreaterThan(rendersBeforeResize);
 
@@ -890,6 +925,11 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.batterSightscreenGroup.visible).toBe(false);
     expect(scene.camera.fov).toBeGreaterThanOrEqual(26.5);
     expect(scene.camera.fov).toBeLessThanOrEqual(29.5);
+    // Regression guard: stepping _updateCamera in 'front' (+Z looking) mode must keep camera Y-axis upright (never flipped upside-down!)
+    scene._update(0.016);
+    scene.camera.updateMatrixWorld(true);
+    const camUpY = new THREE.Vector3(0, 1, 0).applyQuaternion(scene.camera.quaternion).y;
+    expect(camUpY).toBeGreaterThan(0.8);
     expect(scene.camera.position.z).toBeLessThan(-20);
     // Backward-compat alias 'tv_front' normalizes cleanly to 'front'
     scene.setCameraMode('tv_front');
@@ -1056,6 +1096,8 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
       scene._update(0.01);
     }
     expect(scene.timingOuterRingMat.color.getHex()).toBe(0xf59e0b);
+    expect(scene.timingContrastRing.visible).toBe(true);
+    expect(scene.timingSweetHaloRing.visible).toBe(true);
 
     state = triggerBatSwing(state, { directionDeg: 28, loft: true, timestamp: 1234 });
     scene.syncState(state);
@@ -1872,7 +1914,7 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
       rendererFactory: factory,
     });
     expect(behindScene.getCameraMode()).toBe('behind');
-    expect(behindScene.camera.position.z).toBeCloseTo(16.4, 1);
+    expect(behindScene.camera.position.z).toBeCloseTo(21.2, 1);
     behindScene.syncState({
       phase: 'bowled',
       ballsBowled: 1,
@@ -2197,10 +2239,15 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
       rendererFactory: factory,
     });
 
-    // Cached sculpted LatheGeometry profiles
+    // Cached sculpted SkinnedMesh + LatheGeometry profiles
     const g = scene._humanRigGeos;
-    expect(g.torsoLathe).toBeInstanceOf(THREE.LatheGeometry);
-    expect(g.umpireCoatLathe).toBeInstanceOf(THREE.LatheGeometry);
+    const sg = scene._skinnedRigGeos;
+    expect(sg.torso).toBeInstanceOf(THREE.BufferGeometry);
+    expect(sg.torso.getAttribute('skinIndex')).toBeTruthy();
+    expect(sg.torso.getAttribute('skinWeight')).toBeTruthy();
+    expect(sg.umpireTorso).toBeInstanceOf(THREE.BufferGeometry);
+    expect(sg.batterTorso).toBeInstanceOf(THREE.BufferGeometry);
+    expect(sg.batterArm).toBeInstanceOf(THREE.BufferGeometry);
     expect(g.thigh).toBeInstanceOf(THREE.LatheGeometry);
     expect(g.shin).toBeInstanceOf(THREE.LatheGeometry);
     expect(g.upperArm).toBeInstanceOf(THREE.LatheGeometry);

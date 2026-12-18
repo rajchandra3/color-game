@@ -2,7 +2,7 @@ import pkg from '../../package.json' with { type: 'json' };
 
 export const DEFAULT_GA_MEASUREMENT_ID = 'G-MCNWDRV68J';
 export const PRODUCTION_HOST = 'games.rajchandra.me';
-export const APP_VERSION = pkg.version || '5.31.0';
+export const APP_VERSION = pkg.version || '5.32.0';
 export const KEY_METRIC_EVENTS = Object.freeze(['game_started', 'game_completed']);
 
 const LAUNCH_SOURCE_STORAGE_KEY = 'color_tile_launch_source';

@@ -69,17 +69,25 @@ export function createPitchTextures() {
   const H = aCanvas.height;
   const rand = createSeededNoise(202601);
 
-  // Base rolled clay gradient (warm sun-baked tan-ochre with grassy verge)
+  // Base rolled clay gradient (warm sun-baked tan-ochre with richer dark-emerald grass verge)
   const baseGrad = aCtx.createLinearGradient(0, 0, W, 0);
-  baseGrad.addColorStop(0, '#3e6931');
+  baseGrad.addColorStop(0, '#345d2a');
   baseGrad.addColorStop(0.055, '#9d8c60');
-  baseGrad.addColorStop(0.13, '#c4a678');
-  baseGrad.addColorStop(0.5, '#ceb489');
-  baseGrad.addColorStop(0.87, '#c1a274');
-  baseGrad.addColorStop(0.945, '#99895d');
-  baseGrad.addColorStop(1, '#3e6931');
+  baseGrad.addColorStop(0.13, '#c7a774');
+  baseGrad.addColorStop(0.5, '#d4ba8c');
+  baseGrad.addColorStop(0.87, '#c5a472');
+  baseGrad.addColorStop(0.945, '#98885c');
+  baseGrad.addColorStop(1, '#345d2a');
   aCtx.fillStyle = baseGrad;
   aCtx.fillRect(0, 0, W, H);
+
+  // Subtle sun-baked batting-crease dust highlight strictly along the popping crease corridor
+  const batPopY = H * (0.5 + (10.06 - 1.22) / 23.2);
+  const dustGrad = aCtx.createRadialGradient(W * 0.5, batPopY, 6, W * 0.5, batPopY, W * 0.34);
+  dustGrad.addColorStop(0, 'rgba(246, 234, 208, 0.14)');
+  dustGrad.addColorStop(1, 'rgba(246, 234, 208, 0)');
+  aCtx.fillStyle = dustGrad;
+  aCtx.fillRect(W * 0.14, batPopY - H * 0.035, W * 0.72, H * 0.07);
 
   // Lengthwise heavy-roller sheen bands
   for (let i = 0; i < 14; i += 1) {
@@ -264,10 +272,10 @@ export function createOutfieldTextures(isDark = false) {
   const H = aCanvas.height;
   const rand = createSeededNoise(isDark ? 8842 : 4412);
 
-  // Two-tone natural turf mowing stripes (rich jewel-emerald floodlit T20 vs deep sunlit Lord's heritage emerald)
-  const lightStripe = isDark ? '#1b5e36' : '#317a34';
-  const darkStripe = isDark ? '#144a2a' : '#25642a';
-  const stripeCount = 26;
+  // Two-tone natural turf mowing stripes centered symmetrically on middle stump
+  const lightStripe = isDark ? '#1d653a' : '#388435';
+  const darkStripe = isDark ? '#134327' : '#286d2c';
+  const stripeCount = 25;
   const stripeW = W / stripeCount;
 
   for (let i = 0; i < stripeCount; i += 1) {
@@ -280,8 +288,8 @@ export function createOutfieldTextures(isDark = false) {
   const cy = H * 0.5;
   for (let r = 80; r < W * 0.5; r += 36) {
     aCtx.strokeStyle = r % 72 === 8
-      ? (isDark ? 'rgba(64, 152, 92, 0.07)' : 'rgba(154, 206, 98, 0.075)')
-      : 'rgba(10, 32, 14, 0.065)';
+      ? (isDark ? 'rgba(64, 152, 92, 0.08)' : 'rgba(164, 214, 102, 0.09)')
+      : 'rgba(10, 32, 14, 0.085)';
     aCtx.lineWidth = 18;
     aCtx.beginPath();
     aCtx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -298,15 +306,19 @@ export function createOutfieldTextures(isDark = false) {
     aCtx.fillRect(gx, gy, 2, 2 + rand() * 3);
   }
 
-  // Dramatic floodlit stadium radial focus vignette in Night T20 (bright central square, moody outer edge)
+  // Dramatic radial turf lighting vignette so the bright central pitch & athletes pop immediately
+  const vig = aCtx.createRadialGradient(cx, cy, W * 0.09, cx, cy, W * 0.52);
   if (isDark) {
-    const vig = aCtx.createRadialGradient(cx, cy, W * 0.1, cx, cy, W * 0.52);
-    vig.addColorStop(0, 'rgba(72, 168, 108, 0.12)');
-    vig.addColorStop(0.58, 'rgba(8, 28, 18, 0.08)');
-    vig.addColorStop(1, 'rgba(4, 14, 10, 0.48)');
-    aCtx.fillStyle = vig;
-    aCtx.fillRect(0, 0, W, H);
+    vig.addColorStop(0, 'rgba(72, 168, 108, 0.15)');
+    vig.addColorStop(0.58, 'rgba(8, 28, 18, 0.12)');
+    vig.addColorStop(1, 'rgba(4, 14, 10, 0.56)');
+  } else {
+    vig.addColorStop(0, 'rgba(255, 246, 206, 0.11)');
+    vig.addColorStop(0.56, 'rgba(18, 46, 24, 0.06)');
+    vig.addColorStop(1, 'rgba(16, 42, 24, 0.34)');
   }
+  aCtx.fillStyle = vig;
+  aCtx.fillRect(0, 0, W, H);
 
   // Center turf square slightly lighter closely mown table
   const metersToPx = W / 152;
@@ -338,13 +350,13 @@ export function createOutfieldTextures(isDark = false) {
   aCtx.stroke();
 
   // Outer warm dark warning-track apron outside boundary (r > 69m)
-  aCtx.strokeStyle = isDark ? 'rgba(16, 26, 20, 0.65)' : 'rgba(42, 74, 38, 0.35)';
+  aCtx.strokeStyle = isDark ? 'rgba(4, 14, 10, 0.56)' : 'rgba(16, 42, 24, 0.45)';
   aCtx.lineWidth = 8 * metersToPx;
   aCtx.beginPath();
   aCtx.arc(cx, cy, 73 * metersToPx, 0, Math.PI * 2);
   aCtx.stroke();
 
-  // Roughness map encoding alternating mowing-direction sheen
+  // Roughness map encoding alternating mowing-direction anisotropic lawn sheen
   let roughnessMap = null;
   if (roughPair) {
     const rCtx = roughPair.ctx;
@@ -352,7 +364,7 @@ export function createOutfieldTextures(isDark = false) {
     const rH = roughPair.canvas.height;
     const rStripeW = rW / stripeCount;
     for (let i = 0; i < stripeCount; i += 1) {
-      rCtx.fillStyle = i % 2 === 0 ? '#bababa' : '#dcdcdc';
+      rCtx.fillStyle = i % 2 === 0 ? '#9a9a9a' : '#e6e6e6';
       rCtx.fillRect(i * rStripeW, 0, rStripeW + 1, rH);
     }
     roughnessMap = toTexture(roughPair.canvas, { srgb: false, anisotropy: 4 });
@@ -811,8 +823,8 @@ export function createStadiumCrowdTexture(isDark = false) {
   const H = canvas.height;
   const rand = createSeededNoise(isDark ? 9921 : 6143);
 
-  // Concrete tier base (dramatically deeper shadow in Night T20 stands)
-  ctx.fillStyle = isDark ? '#0b121e' : '#323f4d';
+  // Concrete tier base (deep heritage green-slate in Day stands so sunlit turf & pitch pop)
+  ctx.fillStyle = isDark ? '#0b121e' : '#24312d';
   ctx.fillRect(0, 0, W, H);
 
   // Horizontal stepped seating rows
@@ -867,6 +879,14 @@ export function createStadiumCrowdTexture(isDark = false) {
       ctx.arc(fx, fy, 1.4 + rand() * 1.1, 0, Math.PI * 2);
       ctx.fill();
     }
+  } else {
+    // Cantilevered roof canopy architectural shadow gradient over upper stands in Daylight
+    const canopyGrad = ctx.createLinearGradient(0, 0, 0, H);
+    canopyGrad.addColorStop(0, 'rgba(10, 20, 16, 0.46)');
+    canopyGrad.addColorStop(0.55, 'rgba(10, 20, 16, 0.22)');
+    canopyGrad.addColorStop(1, 'rgba(10, 20, 16, 0.04)');
+    ctx.fillStyle = canopyGrad;
+    ctx.fillRect(0, 0, W, H);
   }
 
   // Upper tier concrete fascia divider line
@@ -1581,4 +1601,44 @@ export function createBattingPadTexture(accentHex = 0xf58220) {
 
   const map = toTexture(aCanvas, { srgb: true, anisotropy: 4 });
   return { map, bumpMap };
+}
+
+/**
+ * Lightweight 128x128 procedural athletic micro-mesh knit weave & vertical stitch bump map.
+ */
+export function createFabricWeaveTexture() {
+  const pair = createCanvas2D(128, 128);
+  if (!pair) return null;
+  const { canvas, ctx } = pair;
+  const W = canvas.width;
+  const H = canvas.height;
+  const rand = createSeededNoise(31337);
+
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, W, H);
+
+  for (let y = 0; y < H; y += 4) {
+    ctx.fillStyle = y % 8 === 0 ? 'rgba(218, 218, 218, 0.26)' : 'rgba(54, 54, 54, 0.24)';
+    ctx.fillRect(0, y, W, 2);
+  }
+  for (let x = 0; x < W; x += 4) {
+    ctx.fillStyle = x % 8 === 0 ? 'rgba(205, 205, 205, 0.22)' : 'rgba(58, 58, 58, 0.22)';
+    ctx.fillRect(x, 0, 2, H);
+  }
+  for (let i = 0; i < 420; i += 1) {
+    const px = rand() * W;
+    const py = rand() * H;
+    const v = Math.round(108 + rand() * 44);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(px, py, 2, 2);
+  }
+
+  return toTexture(canvas, {
+    srgb: false,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.RepeatWrapping,
+    repeatX: 6,
+    repeatY: 6,
+    anisotropy: 4,
+  });
 }

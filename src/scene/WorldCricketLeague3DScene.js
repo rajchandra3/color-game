@@ -8,6 +8,7 @@ import {
   createBattingPadTexture,
   createBoundaryRibbonTexture,
   createCricketBallTextures,
+  createFabricWeaveTexture,
   createFloodlightGlowTexture,
   createFloodlightHeadTexture,
   createHawkEyeFadeTexture,
@@ -27,6 +28,13 @@ import {
   disposeHumanTextureCache,
   getTeamPlayerAppearance,
 } from './worldCricketHumanTextures.js';
+import {
+  createSculptedHeadGeometry,
+  createSeamlessSkinnedLimbGeometry,
+  createSeamlessSkinnedTorsoGeometry,
+  disposeSkinnedRigGeometries,
+  orientSkinnedArmToIK,
+} from './worldCricketSkinnedRig.js';
 
 function hexNumberToCss(hexNum, fallback = '#1b5fd1') {
   if (!Number.isFinite(Number(hexNum))) return fallback;
@@ -40,11 +48,19 @@ export const POPPING_CREASE_Z = 8.84;
 export const STUMP_HEIGHT_VISUAL = 0.73;
 export const STUMP_HALF_WIDTH_VISUAL = 0.1143;
 export const BALL_RADIUS_VISUAL = 0.068; // Scaled for crisp readability across clay pitch & sightscreens
-export const CONTACT_HITSTOP_SEC = 0.055;
+export const CONTACT_HITSTOP_SEC = 0.018;
 export const IMPACT_SWING_SNAP_PROGRESS = 0.36;
 export const BASE_BATTER_X = -0.46;
 export const BATTER_CREASE_MIN_X = -0.55;
 export const BATTER_CREASE_MAX_X = 0.55;
+
+export function computeAdaptiveHitstopSec(frameDtSec = 1 / 60, isHeavyImpact = false) {
+  const safeDt = Number.isFinite(Number(frameDtSec)) && Number(frameDtSec) > 0
+    ? Number(frameDtSec)
+    : 1 / 60;
+  const base = safeDt * 0.9 + (isHeavyImpact ? 0.004 : 0);
+  return Math.min(0.024, Math.max(0.008, Math.round(base * 1000) / 1000));
+}
 
 const DEFAULT_FIELDER_SPOTS = Object.freeze([
   { id: 'f1', x: 7.5, z: 16.5 },
@@ -167,17 +183,17 @@ export function getCricketThemePalette(isDark = false) {
       background: 0x060d1c,
       fogColor: 0x081122,
       fogDensity: 0.0024,
-      exposure: 1.04,
-      envIntensity: 0.36,
-      keyLightColor: 0xeaf2ff,
-      keyLightIntensity: 2.15,
-      keyLightPos: [18, 36, 12],
+      exposure: 1.02,
+      envIntensity: 0.28,
+      keyLightColor: 0xedf4ff,
+      keyLightIntensity: 2.65,
+      keyLightPos: [20, 31, 11],
       rimLightColor: 0xdbeafe,
-      rimLightIntensity: 1.15,
+      rimLightIntensity: 0.88,
       rimLightPos: [-24, 28, -22],
       hemiSky: 0x1d345c,
       hemiGround: 0x0b1c12,
-      hemiIntensity: 0.36,
+      hemiIntensity: 0.24,
       ballColor: 0xf3f1ea,
       ballEmissive: 0x202730,
       ballEmissiveIntensity: 0.18,
@@ -204,19 +220,19 @@ export function getCricketThemePalette(isDark = false) {
   return {
     isDark: false,
     background: 0x5d9ee0,
-    fogColor: 0xe8ddc6,
-    fogDensity: 0.0014,
-    exposure: 1.04,
-    envIntensity: 0.64,
-    keyLightColor: 0xffdfaa,
-    keyLightIntensity: 2.85,
-    keyLightPos: [34, 19, 14],
-    rimLightColor: 0xfff3dc,
-    rimLightIntensity: 0.92,
-    rimLightPos: [-20, 14, -22],
-    hemiSky: 0x89bef0,
-    hemiGround: 0x3b5c2c,
-    hemiIntensity: 0.66,
+    fogColor: 0xd9cfb9,
+    fogDensity: 0.0012,
+    exposure: 0.98,
+    envIntensity: 0.34,
+    keyLightColor: 0xffd79b,
+    keyLightIntensity: 3.35,
+    keyLightPos: [38, 16.5, 13],
+    rimLightColor: 0xfff0d4,
+    rimLightIntensity: 0.56,
+    rimLightPos: [-22, 13, -24],
+    hemiSky: 0x7cb4eb,
+    hemiGround: 0x26441e,
+    hemiIntensity: 0.36,
     ballColor: 0x8b1419,
     ballEmissive: 0x120203,
     ballEmissiveIntensity: 0.05,
@@ -355,19 +371,19 @@ export function computeCricketCameraFraming(aspect = 1, cameraMode = 'behind') {
   if (mode === 'behind') {
     if (safeAspect < 1.0) {
       const t = Math.min(1, Math.max(0, (1.0 - safeAspect) / 0.56));
-      const fov = Math.round((49 + t * 9.5) * 10) / 10;
+      const fov = Math.round((40.5 + t * 5.0) * 10) / 10;
       return {
         mode: 'behind',
         fov,
-        position: [0.1, Number((2.68 + t * 0.18).toFixed(2)), Number((16.8 + t * 0.85).toFixed(2))],
-        lookAt: [0, 0.72, -3.5],
+        position: [0.14, Number((4.35 + t * 0.35).toFixed(2)), Number((21.6 + t * 1.0).toFixed(2))],
+        lookAt: [0, 0.72, 1.8],
       };
     }
     return {
       mode: 'behind',
-      fov: 45,
-      position: [0.16, 2.65, 16.4],
-      lookAt: [0, 0.72, -3.5],
+      fov: 36,
+      position: [0.22, 4.25, 21.2],
+      lookAt: [0, 0.72, 2.2],
     };
   }
 
@@ -381,7 +397,7 @@ export function computeCricketCameraFraming(aspect = 1, cameraMode = 'behind') {
       fov,
       position: [
         Number((0.76 - t * 0.06).toFixed(2)),
-        Number((4.25 + t * 0.12).toFixed(2)),
+        Number((4.35 + t * 0.13).toFixed(2)),
         -21.8,
       ],
       lookAt: [-0.06, 1.25, 5.8],
@@ -390,8 +406,8 @@ export function computeCricketCameraFraming(aspect = 1, cameraMode = 'behind') {
   return {
     mode: 'front',
     fov: 24.0,
-    position: [0.82, 4.15, -21.8],
-    lookAt: [-0.08, 1.35, 6.2],
+    position: [0.82, 4.3, -21.8],
+    lookAt: [-0.08, 1.3, 6.0],
   };
 }
 
@@ -2328,6 +2344,8 @@ export class WorldCricketLeague3DScene {
     this._prevEngineSwinging = false;
     this._prevSwingProgress = 0;
     this._needsDeliverySnap = false;
+    this._lastFrameDt = 1 / 60;
+    this._skinnedRigGeos = null;
 
     // Animation transient state
     this.swingAnim = {
@@ -2496,6 +2514,7 @@ export class WorldCricketLeague3DScene {
       ),
       batterPad: createBattingPadTexture(this.playerColors.accent),
       contactShadow: createSoftContactShadowTexture(),
+      fabricWeave: createFabricWeaveTexture(),
     };
   }
 
@@ -2532,13 +2551,13 @@ export class WorldCricketLeague3DScene {
     this.keyLight.shadow.mapSize.width = shadowSize;
     this.keyLight.shadow.mapSize.height = shadowSize;
     this.keyLight.shadow.camera.near = 4;
-    this.keyLight.shadow.camera.far = 90;
-    this.keyLight.shadow.camera.left = -16;
-    this.keyLight.shadow.camera.right = 16;
-    this.keyLight.shadow.camera.top = 20;
-    this.keyLight.shadow.camera.bottom = -20;
-    this.keyLight.shadow.bias = -0.0005;
-    this.keyLight.shadow.normalBias = 0.025;
+    this.keyLight.shadow.camera.far = 85;
+    this.keyLight.shadow.camera.left = -12;
+    this.keyLight.shadow.camera.right = 12;
+    this.keyLight.shadow.camera.top = 15;
+    this.keyLight.shadow.camera.bottom = -15;
+    this.keyLight.shadow.bias = -0.0004;
+    this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
 
     this.rimLight = new THREE.DirectionalLight(pal.rimLightColor, pal.rimLightIntensity);
@@ -3092,15 +3111,20 @@ export class WorldCricketLeague3DScene {
   }
 
   _buildHeroBat() {
-    // 100% opaque batter materials (batter at x = -0.66 already clears all 3 stumps -> zero ghost depth-sorting seams!)
+    // 100% opaque batter materials with subtle woven athletic knit bump map
+    const weaveBump = this._textures.fabricWeave || null;
     this.playerJerseyMat = new THREE.MeshStandardMaterial({
       color: this.playerColors.primary,
+      bumpMap: weaveBump,
+      bumpScale: 0.0045,
       roughness: 0.58,
       metalness: 0.05,
     });
     this.playerTorsoMat = new THREE.MeshStandardMaterial({
       color: this._textures.batterJersey ? 0xffffff : this.playerColors.primary,
       map: this._textures.batterJersey || null,
+      bumpMap: weaveBump,
+      bumpScale: 0.0045,
       roughness: 0.62,
       metalness: 0.04,
     });
@@ -3111,6 +3135,8 @@ export class WorldCricketLeague3DScene {
     });
     this.playerTrouserMat = new THREE.MeshStandardMaterial({
       color: this.playerColors.primary,
+      bumpMap: weaveBump,
+      bumpScale: 0.004,
       roughness: 0.68,
       metalness: 0.04,
     });
@@ -3192,15 +3218,16 @@ export class WorldCricketLeague3DScene {
     });
 
     // Grounded pro batter standing side-on in classic Sachin/Kohli middle-leg guard (x = BASE_BATTER_X = -0.46!)
-    // Full hierarchical articulated human skeleton:
-    // batterGroup -> batterPelvisGroup -> [batterSpinePivot -> batterTorsoPivot -> (batterNeck -> batterHead, shoulders),
+    // Seamless GPU SkinnedMesh hierarchical skeleton:
+    // batterGroup -> batterPelvisGroup -> [batterSpinePivot -> batterTorsoPivot -> (batterNeck -> batterHead, shoulder/elbow bones),
     //                                      batterFrontHip -> thigh -> batterFrontKnee -> contoured pad -> batterFrontFoot,
     //                                      batterBackHip  -> thigh -> batterBackKnee  -> contoured pad -> batterBackFoot]
+    const sg = this._getSharedSkinnedRigGeometries();
     this.batterGroup = new THREE.Group();
     this.batterGroup.position.set(BASE_BATTER_X, 0, POPPING_CREASE_Z + 0.04);
     this.scene.add(this.batterGroup);
 
-    this.batterPelvisGroup = new THREE.Group();
+    this.batterPelvisGroup = new THREE.Bone();
     this.batterPelvisGroup.position.set(0, 0.875, 0);
     this.batterGroup.add(this.batterPelvisGroup);
 
@@ -3347,54 +3374,53 @@ export class WorldCricketLeague3DScene {
     this.batterFrontLeg = this.batterFrontHip;
     this.batterBackLeg = this.batterBackHip;
 
-    // Articulated spine -> chest torso chain (hinges forward over +X ball, coils & uncoils explosively into shot!)
-    this.batterSpinePivot = new THREE.Group();
+    // Articulated spine -> chest torso bones (hinges forward over +X ball, coils & uncoils explosively into shot!)
+    this.batterSpinePivot = new THREE.Bone();
     this.batterSpinePivot.position.set(0, 0.05, 0);
     this.batterPelvisGroup.add(this.batterSpinePivot);
 
-    const waistOverlap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.144, 14, 10),
-      this.playerJerseyMat
-    );
-    waistOverlap.scale.set(0.84, 0.58, 1.1);
-    waistOverlap.position.y = 0.02;
-    this.batterSpinePivot.add(waistOverlap);
-
-    this.batterTorsoPivot = new THREE.Group();
+    this.batterTorsoPivot = new THREE.Bone();
     this.batterTorsoPivot.position.set(0, 0.02, 0);
     this.batterSpinePivot.add(this.batterTorsoPivot);
 
-    // Open-ended athletic V-tapered jersey torso rotated +1.06*PI around Y so:
-    //  - Front chest crest/team name (u=0.69) faces +X (off-side chest!)
-    //  - Back #10 & "WCL PRO" (u=0.25) faces -X (actual back toward leg-side!)
-    //  - Side seams align cleanly under left (-Z) and right (+Z) armpits!
-    const torsoGeo = new THREE.CylinderGeometry(0.184, 0.142, 0.51, 20, 1, true);
-    torsoGeo.rotateY(Math.PI * 1.06);
-    this.batterTorsoGeo = torsoGeo;
-    const torso = new THREE.Mesh(torsoGeo, this.playerTorsoMat);
-    torso.scale.set(0.82, 1, 1.16);
-    torso.position.y = 0.255;
-    torso.castShadow = true;
-    this.batterTorsoPivot.add(torso);
+    // Seamless GPU SkinnedMesh athletic V-tapered jersey torso bridging pelvis -> spine -> shoulders with zero gaps!
+    // Front chest crest/team name (u=0.69) faces +X; back #10 & "WCL PRO" (u=0.25) faces -X.
+    this.batterTorsoGeo = sg.batterTorso;
+    this.batterTorsoMesh = new THREE.SkinnedMesh(this.batterTorsoGeo, this.playerTorsoMat);
+    this.batterTorsoMesh.castShadow = true;
+    this.batterTorsoMesh.frustumCulled = false;
+    this.batterPelvisGroup.add(this.batterTorsoMesh);
 
-    // Opaque rounded trapezius/shoulder yoke dome capping the open-ended torso cleanly
-    const shoulderYoke = new THREE.Mesh(
-      new THREE.SphereGeometry(0.185, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
-      this.playerJerseyMat
-    );
-    shoulderYoke.scale.set(0.83, 0.45, 1.165);
-    shoulderYoke.position.y = 0.5;
-    this.batterTorsoPivot.add(shoulderYoke);
+    // Shoulder bone origins for 2-bone skinned IK arms
+    const shoulderCapGeo = new THREE.SphereGeometry(0.064, 14, 12);
+    this.batterFrontShoulderBone = new THREE.Bone();
+    this.batterFrontShoulderBone.position.set(0.032, 0.46, -0.195);
+    this.batterTorsoPivot.add(this.batterFrontShoulderBone);
+    this.batterFrontElbowBone = new THREE.Bone();
+    this.batterFrontElbowBone.position.set(0, -0.33, 0);
+    this.batterFrontShoulderBone.add(this.batterFrontElbowBone);
 
-    // Rounded deltoid shoulder sockets tucked smoothly into the shoulder yoke (zero boxy nubs or gaps!)
-    const shoulderCapGeo = new THREE.SphereGeometry(0.068, 14, 12);
     this.batterFrontShoulder = new THREE.Mesh(shoulderCapGeo, this.playerJerseyMat);
     this.batterFrontShoulder.position.set(0.032, 0.46, -0.195);
     this.batterTorsoPivot.add(this.batterFrontShoulder);
 
+    this.batterBackShoulderBone = new THREE.Bone();
+    this.batterBackShoulderBone.position.set(0.014, 0.46, 0.195);
+    this.batterTorsoPivot.add(this.batterBackShoulderBone);
+    this.batterBackElbowBone = new THREE.Bone();
+    this.batterBackElbowBone.position.set(0, -0.33, 0);
+    this.batterBackShoulderBone.add(this.batterBackElbowBone);
+
     this.batterBackShoulder = new THREE.Mesh(shoulderCapGeo, this.playerJerseyMat);
     this.batterBackShoulder.position.set(0.014, 0.46, 0.195);
     this.batterTorsoPivot.add(this.batterBackShoulder);
+
+    // Bind torso SkinnedMesh cleanly at rest pose
+    this.batterGroup.updateMatrixWorld(true);
+    this.batterTorsoMesh.bind(
+      new THREE.Skeleton([this.batterPelvisGroup, this.batterSpinePivot, this.batterTorsoPivot])
+    );
+    this.batterTorsoMesh.normalizeSkinWeights();
 
     // Articulated neck -> head + Matte Team Cricket Helmet with curved peak & metallic face grille
     this.batterNeck = new THREE.Group();
@@ -3411,10 +3437,9 @@ export class WorldCricketLeague3DScene {
     this.batterHead.position.set(0.008, 0.145, -0.01);
 
     // Sculpted front-facing international batsman head (u = 0.5 aligned to -Z straight toward bowler & TV Front Cam!)
-    const batterHeadGeo = new THREE.SphereGeometry(0.106, 20, 16, Math.PI / 2);
+    const batterHeadGeo = sg.batterHead;
     this.batterHeadGeo = batterHeadGeo;
     const face = new THREE.Mesh(batterHeadGeo, this.batterFaceMat);
-    face.scale.set(0.92, 1.07, 0.98);
     face.castShadow = true;
     this.batterHead.add(face);
     this.batterFaceMesh = face;
@@ -3501,86 +3526,69 @@ export class WorldCricketLeague3DScene {
     }
     this.batterNeck.add(this.batterHead);
 
-    // Organic 2-bone IK arms: seamless jersey short sleeves flowing smoothly out of deltoid caps
-    // -> overlapping muscular bicep -> continuous spherical elbow cap -> tapered forearm + armguard/sweatband -> wrist cap!
-    const sleeveShoulderCapGeo = new THREE.SphereGeometry(0.062, 14, 10);
-    const sleeveSegGeo = new THREE.CylinderGeometry(0.056, 0.064, 0.64, 14);
-    const sleeveCuffGeo = new THREE.CylinderGeometry(0.058, 0.058, 0.075, 14);
-    const bicepSegGeo = new THREE.CylinderGeometry(0.048, 0.054, 0.5, 14);
-    const elbowGeo = new THREE.SphereGeometry(0.05, 14, 12);
-    const forearmGeo = new THREE.CylinderGeometry(0.039, 0.05, 1.08, 14);
-    const forearmGuardGeo = new THREE.CylinderGeometry(0.054, 0.058, 0.66, 14, 1, false, -Math.PI * 0.55, Math.PI * 1.35);
-    const forearmStrapGeo = new THREE.CylinderGeometry(0.057, 0.057, 0.068, 14);
-    const sweatbandGeo = new THREE.CylinderGeometry(0.044, 0.044, 0.15, 14);
-    const wristCapGeo = new THREE.SphereGeometry(0.042, 12, 10);
+    // Seamless 2-bone SkinnedMesh IK arms: continuous jersey short sleeves + bare athletic arms
+    // bending organically at shoulder & elbow bones directly into batting gloves!
+    const forearmGuardGeo = new THREE.CylinderGeometry(0.036, 0.039, 0.198, 14, 1, false, -Math.PI * 0.55, Math.PI * 1.45);
+    const forearmStrapGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.02, 14);
+    const sweatbandGeo = new THREE.CylinderGeometry(0.034, 0.034, 0.045, 14);
+    const wristCapGeo = new THREE.SphereGeometry(0.036, 12, 10);
     this.forearmGuardMat = new THREE.MeshStandardMaterial({
       color: 0xf8fafc,
       roughness: 0.36,
       metalness: 0.04,
     });
 
-    const buildOrganicUpperArm = () => {
-      const grp = new THREE.Group();
-      const shoulderCap = new THREE.Mesh(sleeveShoulderCapGeo, this.playerJerseyMat);
-      shoulderCap.position.y = -0.48;
-      shoulderCap.scale.set(1, 0.9, 1);
-      grp.add(shoulderCap);
+    const batterArmMaterials = [this.playerJerseyMat, this.batterSkinMat];
 
-      const sleeve = new THREE.Mesh(sleeveSegGeo, this.playerJerseyMat);
-      sleeve.position.y = -0.22;
-      sleeve.castShadow = true;
-      grp.add(sleeve);
+    this.batterFrontArm = new THREE.SkinnedMesh(sg.batterArm, batterArmMaterials);
+    this.batterFrontArm.position.copy(this.batterFrontShoulderBone.position);
+    this.batterFrontArm.castShadow = true;
+    this.batterFrontArm.frustumCulled = false;
+    this.batterTorsoPivot.add(this.batterFrontArm);
 
-      const cuff = new THREE.Mesh(sleeveCuffGeo, this.playerAccentMat);
-      cuff.position.y = 0.095;
-      grp.add(cuff);
+    this.batterBackArm = new THREE.SkinnedMesh(sg.batterArm, batterArmMaterials);
+    this.batterBackArm.position.copy(this.batterBackShoulderBone.position);
+    this.batterBackArm.castShadow = true;
+    this.batterBackArm.frustumCulled = false;
+    this.batterTorsoPivot.add(this.batterBackArm);
 
-      const bicep = new THREE.Mesh(bicepSegGeo, this.batterSkinMat);
-      bicep.position.y = 0.29;
-      bicep.castShadow = true;
-      grp.add(bicep);
-      return grp;
-    };
+    this.batterGroup.updateMatrixWorld(true);
+    this.batterFrontArm.bind(
+      new THREE.Skeleton([this.batterFrontShoulderBone, this.batterFrontElbowBone])
+    );
+    this.batterFrontArm.normalizeSkinWeights();
+    this.batterBackArm.bind(
+      new THREE.Skeleton([this.batterBackShoulderBone, this.batterBackElbowBone])
+    );
+    this.batterBackArm.normalizeSkinWeights();
 
-    this.batterFrontArm = buildOrganicUpperArm();
-    this.scene.add(this.batterFrontArm);
-    this.batterFrontElbow = new THREE.Mesh(elbowGeo, this.batterSkinMat);
-    this.scene.add(this.batterFrontElbow);
+    // Backward-compatible elbow & forearm attachment groups mounted onto elbow bones
+    this.batterFrontElbow = this.batterFrontElbowBone;
+    this.batterBackElbow = this.batterBackElbowBone;
 
     // Leading (left) forearm carries crisp white padded cricket forearm guard + team-accent straps & wrist sweatband
     this.batterFrontForearm = new THREE.Group();
-    const frontForearmCore = new THREE.Mesh(forearmGeo, this.batterSkinMat);
-    frontForearmCore.castShadow = true;
-    this.batterFrontForearm.add(frontForearmCore);
     this.batterForearmGuard = new THREE.Mesh(forearmGuardGeo, this.forearmGuardMat);
-    this.batterForearmGuard.position.set(0.008, -0.02, 0);
+    this.batterForearmGuard.position.set(0.005, -0.155, 0);
     this.batterFrontForearm.add(this.batterForearmGuard);
-    for (const strapY of [-0.18, 0.14]) {
+    for (const strapY of [-0.204, -0.108]) {
       const guardStrap = new THREE.Mesh(forearmStrapGeo, this.playerAccentMat);
       guardStrap.position.y = strapY;
       this.batterFrontForearm.add(guardStrap);
     }
     const frontSweatband = new THREE.Mesh(sweatbandGeo, this.playerAccentMat);
-    frontSweatband.position.y = 0.38;
+    frontSweatband.position.y = -0.264;
     this.batterFrontForearm.add(frontSweatband);
-    this.scene.add(this.batterFrontForearm);
+    this.batterFrontElbowBone.add(this.batterFrontForearm);
 
-    this.batterBackArm = buildOrganicUpperArm();
-    this.scene.add(this.batterBackArm);
-    this.batterBackElbow = new THREE.Mesh(elbowGeo, this.batterSkinMat);
-    this.scene.add(this.batterBackElbow);
-
-    // Trailing (right) forearm with athletic tapered silhouette + team-accent wrist sweatband
+    // Trailing (right) forearm wrist sweatband
     this.batterBackForearm = new THREE.Group();
-    const backForearmCore = new THREE.Mesh(forearmGeo, this.batterSkinMat);
-    backForearmCore.castShadow = true;
-    this.batterBackForearm.add(backForearmCore);
     const backSweatband = new THREE.Mesh(sweatbandGeo, this.playerAccentMat);
-    backSweatband.position.y = 0.38;
+    backSweatband.position.y = -0.264;
     this.batterBackForearm.add(backSweatband);
-    this.scene.add(this.batterBackForearm);
+    this.batterBackElbowBone.add(this.batterBackForearm);
 
-    // Continuous wrist joint caps bridging forearms seamlessly into batting glove cuffs (zero gaps in any swing!)
+    // Continuous wrist joint caps bridging forearms seamlessly into batting glove cuffs
     this.batterFrontWrist = new THREE.Mesh(wristCapGeo, this.playerAccentMat);
     this.scene.add(this.batterFrontWrist);
     this.batterBackWrist = new THREE.Mesh(wristCapGeo, this.playerAccentMat);
@@ -3839,42 +3847,35 @@ export class WorldCricketLeague3DScene {
     this.scene.add(this.ballShadowMesh);
   }
 
+  _getSharedSkinnedRigGeometries() {
+    if (this._skinnedRigGeos) return this._skinnedRigGeos;
+    this._skinnedRigGeos = {
+      batterTorso: createSeamlessSkinnedTorsoGeometry({ isBatter: true }),
+      batterArm: createSeamlessSkinnedLimbGeometry({
+        upperLen: 0.33,
+        lowerLen: 0.3,
+        upperRadiusTop: 0.056,
+        upperRadiusMid: 0.05,
+        jointRadius: 0.042,
+        lowerRadiusMid: 0.04,
+        lowerRadiusEnd: 0.03,
+        sleeveSplitFrac: 0.36,
+      }),
+      batterHead: createSculptedHeadGeometry(0.104, Math.PI / 2),
+      torso: createSeamlessSkinnedTorsoGeometry({ isUmpire: false, isBatter: false }),
+      umpireTorso: createSeamlessSkinnedTorsoGeometry({ isUmpire: true, isBatter: false }),
+      head: createSculptedHeadGeometry(0.102, -Math.PI / 2),
+    };
+    return this._skinnedRigGeos;
+  }
+
   _getSharedHumanRigGeometries() {
     if (this._humanRigGeos) return this._humanRigGeos;
+    const sg = this._getSharedSkinnedRigGeometries();
     const shoeGeo = new THREE.CapsuleGeometry(0.041, 0.125, 4, 8);
     shoeGeo.rotateX(Math.PI / 2);
     const soleGeo = new THREE.BoxGeometry(0.074, 0.016, 0.19);
 
-    // Reusable sculpted anatomical THREE.LatheGeometry profiles (cached once per scene & disposed in dispose()!)
-    // phiStart = Math.PI aligns Lathe UV u = 0.5 squarely with local +Z forward (front chest/collar) & u = 0/1 with -Z back (squad number)!
-    const torsoLathe = new THREE.LatheGeometry(
-      [
-        new THREE.Vector2(0.124, 0.0),
-        new THREE.Vector2(0.136, 0.09),
-        new THREE.Vector2(0.156, 0.2),
-        new THREE.Vector2(0.184, 0.31),
-        new THREE.Vector2(0.17, 0.39),
-        new THREE.Vector2(0.122, 0.44),
-        new THREE.Vector2(0.064, 0.46),
-      ],
-      20,
-      Math.PI,
-      Math.PI * 2
-    );
-    const umpireCoatLathe = new THREE.LatheGeometry(
-      [
-        new THREE.Vector2(0.194, -0.16),
-        new THREE.Vector2(0.172, 0.02),
-        new THREE.Vector2(0.178, 0.2),
-        new THREE.Vector2(0.188, 0.34),
-        new THREE.Vector2(0.166, 0.42),
-        new THREE.Vector2(0.116, 0.45),
-        new THREE.Vector2(0.066, 0.46),
-      ],
-      20,
-      Math.PI,
-      Math.PI * 2
-    );
     const thighLathe = new THREE.LatheGeometry(
       [
         new THREE.Vector2(0.054, -0.42),
@@ -3883,7 +3884,7 @@ export class WorldCricketLeague3DScene {
         new THREE.Vector2(0.074, -0.04),
         new THREE.Vector2(0.066, 0.0),
       ],
-      16
+      14
     );
     const calfLathe = new THREE.LatheGeometry(
       [
@@ -3893,7 +3894,7 @@ export class WorldCricketLeague3DScene {
         new THREE.Vector2(0.053, -0.02),
         new THREE.Vector2(0.049, 0.0),
       ],
-      16
+      14
     );
     const upperArmLathe = new THREE.LatheGeometry(
       [
@@ -3902,7 +3903,7 @@ export class WorldCricketLeague3DScene {
         new THREE.Vector2(0.051, -0.02),
         new THREE.Vector2(0.047, 0.0),
       ],
-      14
+      12
     );
     const forearmLathe = new THREE.LatheGeometry(
       [
@@ -3911,7 +3912,7 @@ export class WorldCricketLeague3DScene {
         new THREE.Vector2(0.043, -0.05),
         new THREE.Vector2(0.039, 0.0),
       ],
-      14
+      12
     );
     const neckLathe = new THREE.LatheGeometry(
       [
@@ -3925,12 +3926,10 @@ export class WorldCricketLeague3DScene {
     this._humanRigGeos = {
       pelvis: new THREE.SphereGeometry(0.142, 16, 12),
       belt: new THREE.CylinderGeometry(0.132, 0.136, 0.044, 16),
-      torsoLathe,
-      umpireCoatLathe,
       collar: new THREE.TorusGeometry(0.062, 0.015, 8, 16),
       neck: neckLathe,
-      // phiStart = -Math.PI / 2 aligns human face texture u = 0.5 directly with local +Z forward!
-      head: new THREE.SphereGeometry(0.104, 20, 16, -Math.PI / 2),
+      // Sculpted anatomical head preserving u = 0.5 aligned directly with local +Z forward
+      head: sg.head,
       noseBridge: new THREE.CapsuleGeometry(0.0105, 0.024, 4, 8),
       ear: new THREE.SphereGeometry(0.018, 8, 8),
       hairCrown: new THREE.SphereGeometry(0.109, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.54),
@@ -3948,9 +3947,9 @@ export class WorldCricketLeague3DScene {
       sunglassesBridge: new THREE.BoxGeometry(0.146, 0.012, 0.022),
       sunglassesLens: new THREE.BoxGeometry(0.056, 0.032, 0.016),
       sunglassesTemple: new THREE.BoxGeometry(0.01, 0.012, 0.105),
-      shoulder: new THREE.SphereGeometry(0.06, 12, 10),
-      sleeve: new THREE.CylinderGeometry(0.056, 0.048, 0.16, 14),
-      sleeveCuff: new THREE.CylinderGeometry(0.049, 0.049, 0.022, 14),
+      shoulder: new THREE.SphereGeometry(0.058, 12, 10),
+      sleeve: new THREE.CylinderGeometry(0.056, 0.048, 0.16, 12),
+      sleeveCuff: new THREE.CylinderGeometry(0.049, 0.049, 0.02, 12),
       upperArm: upperArmLathe,
       elbow: new THREE.SphereGeometry(0.04, 10, 8),
       forearm: forearmLathe,
@@ -4024,6 +4023,8 @@ export class WorldCricketLeague3DScene {
     const torsoMat = new THREE.MeshStandardMaterial({
       color: jerseyTex ? 0xffffff : primaryHex,
       map: jerseyTex || null,
+      bumpMap: this._textures?.fabricWeave || null,
+      bumpScale: 0.0045,
       roughness: 0.62,
       metalness: 0.04,
     });
@@ -4102,6 +4103,7 @@ export class WorldCricketLeague3DScene {
     castShadow = true,
   }) {
     const g = this._getSharedHumanRigGeometries();
+    const sg = this._getSharedSkinnedRigGeometries();
     const resolvedTorsoMat = torsoMat || jerseyMat;
     const resolvedFaceMat = faceMat || skinMat;
     const resolvedHairMat = hairMat || this._beltMat;
@@ -4114,7 +4116,7 @@ export class WorldCricketLeague3DScene {
     shadow.position.y = 0.024;
     root.add(shadow);
 
-    const pelvis = new THREE.Group();
+    const pelvis = new THREE.Bone();
     pelvis.position.y = 0.88;
     root.add(pelvis);
 
@@ -4128,23 +4130,29 @@ export class WorldCricketLeague3DScene {
     belt.position.y = 0.05;
     pelvis.add(belt);
 
-    // Articulated spine -> chest hierarchy with sculpted LatheGeometry torso (natural waist -> ribcage -> broad chest -> shoulders!)
-    const spine = new THREE.Group();
+    // Articulated spine -> chest hierarchy; hero close-ups (bowler/keeper) get GPU SkinnedMesh torsos,
+    // while distant fielders & umpire reuse the exact sculpted torso geometry cleanly with zero bone-texture overhead!
+    const useSkinnedTorso = role === 'bowler' || role === 'keeper';
+    const spine = new THREE.Bone();
     spine.position.y = 0.05;
     pelvis.add(spine);
 
-    const chest = new THREE.Group();
+    const chest = new THREE.Bone();
     chest.position.y = 0.16;
     spine.add(chest);
 
-    const torsoMesh = new THREE.Mesh(
-      isUmpire ? g.umpireCoatLathe : g.torsoLathe,
-      resolvedTorsoMat
-    );
-    torsoMesh.scale.set(1.12, 1, 0.78);
-    torsoMesh.position.y = -0.1;
+    const torsoGeo = isUmpire ? sg.umpireTorso : sg.torso;
+    const torsoMesh = useSkinnedTorso
+      ? new THREE.SkinnedMesh(torsoGeo, resolvedTorsoMat)
+      : new THREE.Mesh(torsoGeo, resolvedTorsoMat);
     torsoMesh.castShadow = castShadow;
-    chest.add(torsoMesh);
+    torsoMesh.frustumCulled = false;
+    if (useSkinnedTorso) {
+      pelvis.add(torsoMesh);
+    } else {
+      torsoMesh.position.y = -0.05;
+      spine.add(torsoMesh);
+    }
 
     const collar = new THREE.Mesh(g.collar, isUmpire ? resolvedTorsoMat : accentMat);
     collar.rotation.x = Math.PI / 2;
@@ -4161,7 +4169,6 @@ export class WorldCricketLeague3DScene {
     const head = new THREE.Group();
     head.position.set(0, 0.145, 0.01);
     const headMesh = new THREE.Mesh(g.head, resolvedFaceMat);
-    headMesh.scale.set(0.92, 1.07, 0.98);
     headMesh.castShadow = castShadow;
     head.add(headMesh);
 
@@ -4274,7 +4281,7 @@ export class WorldCricketLeague3DScene {
 
     neck.add(head);
 
-    // Articulated 2-bone arms with sculpted Lathe biceps, tapered forearms & sculpted human hands (palm + thumb + fingers)
+    // Articulated 2-bone arms with sculpted Lathe biceps, tapered forearms & sculpted human hands (zero bone-texture overhead)
     const buildArm = (xOffset, isLeft) => {
       const shoulder = new THREE.Group();
       shoulder.position.set(xOffset, 0.3, 0);
@@ -4377,6 +4384,12 @@ export class WorldCricketLeague3DScene {
     const leftLegRig = buildLeg(0.102);
     const rightLegRig = buildLeg(-0.102);
 
+    if (useSkinnedTorso) {
+      root.updateMatrixWorld(true);
+      torsoMesh.bind(new THREE.Skeleton([pelvis, spine, chest]));
+      torsoMesh.normalizeSkinWeights();
+    }
+
     return {
       root,
       shadow,
@@ -4446,8 +4459,11 @@ export class WorldCricketLeague3DScene {
   }
 
   _buildBowler() {
+    const weaveBump = this._textures?.fabricWeave || null;
     this.opponentJerseyMat = new THREE.MeshStandardMaterial({
       color: this.opponentColors.primary,
+      bumpMap: weaveBump,
+      bumpScale: 0.0045,
       roughness: 0.62,
       metalness: 0.05,
     });
@@ -4458,6 +4474,8 @@ export class WorldCricketLeague3DScene {
     });
     this.opponentTrouserMat = new THREE.MeshStandardMaterial({
       color: this.opponentColors.primary,
+      bumpMap: weaveBump,
+      bumpScale: 0.004,
       roughness: 0.72,
       metalness: 0.03,
     });
@@ -4674,7 +4692,7 @@ export class WorldCricketLeague3DScene {
         appearance: fMats.appearance,
         role: 'fielder',
         playerIndex: i,
-        castShadow: true,
+        castShadow: false,
       });
 
       rig.root.position.set(spot.x, 0, spot.z);
@@ -4733,7 +4751,21 @@ export class WorldCricketLeague3DScene {
     inner.rotation.x = -Math.PI / 2;
     this.bounceMarkerGroup.add(inner);
 
-    // Contracting outer concentric timing ring (shrinks 3.1x -> 1.0x as delivery approaches BAT_CONTACT_Z)
+    // High-contrast dark slate backing halo + contracting outer concentric timing ring + gold-zone sweet-spot bloom
+    const contrastRingGeo = new THREE.RingGeometry(0.17, 0.27, 32);
+    this.timingContrastRingMat = new THREE.MeshBasicMaterial({
+      color: 0x0f172a,
+      transparent: true,
+      opacity: 0.56,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.timingContrastRing = new THREE.Mesh(contrastRingGeo, this.timingContrastRingMat);
+    this.timingContrastRing.rotation.x = -Math.PI / 2;
+    this.timingContrastRing.position.y = 0.002;
+    this.timingContrastRing.visible = false;
+    this.bounceMarkerGroup.add(this.timingContrastRing);
+
     const outerRingGeo = new THREE.RingGeometry(0.19, 0.25, 32);
     this.timingOuterRingMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -4747,6 +4779,21 @@ export class WorldCricketLeague3DScene {
     this.timingOuterRing.position.y = 0.004;
     this.timingOuterRing.visible = false;
     this.bounceMarkerGroup.add(this.timingOuterRing);
+
+    const sweetHaloGeo = new THREE.RingGeometry(0.16, 0.3, 32);
+    this.timingSweetHaloRingMat = new THREE.MeshBasicMaterial({
+      color: 0xffe066,
+      transparent: true,
+      opacity: 0.78,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.timingSweetHaloRing = new THREE.Mesh(sweetHaloGeo, this.timingSweetHaloRingMat);
+    this.timingSweetHaloRing.rotation.x = -Math.PI / 2;
+    this.timingSweetHaloRing.position.y = 0.006;
+    this.timingSweetHaloRing.visible = false;
+    this.bounceMarkerGroup.add(this.timingSweetHaloRing);
 
     // Directional swing/turn curve chevron indicator attached to pitch bounce ring (curves left/right by turnDir)
     this.pitchTurnArrowGroup = new THREE.Group();
@@ -6065,7 +6112,7 @@ export class WorldCricketLeague3DScene {
       this._spawnWillowSparks(kx, ky, kz - 0.35, false);
     }
 
-    // Detect willow bat impact: snap bat cleanly into 0.36 impact zone + 55ms crisp micro-hitstop freeze-frame!
+    // Detect willow bat impact: snap bat cleanly into 0.36 impact zone + 1-frame adaptive FeelKit micro-hitstop!
     const isSweet = hasEvent('bat_sweet');
     const isEdge = hasEvent('bat_edge');
     if ((isSweet || isEdge || (phase === 'ball_in_play' && prevPhase !== 'ball_in_play')) && this._lastImpactKey !== ballKey) {
@@ -6077,7 +6124,10 @@ export class WorldCricketLeague3DScene {
       this.swingAnim.duration = Math.max(0.42, Number(bat?.swingDurationSec) || 0.58);
       this.swingAnim.visualProgress = Math.max(IMPACT_SWING_SNAP_PROGRESS, this.swingAnim.visualProgress);
       this.swingAnim.timer = this.swingAnim.visualProgress * this.swingAnim.duration;
-      this.swingAnim.hitstopTimer = CONTACT_HITSTOP_SEC;
+      this.swingAnim.hitstopTimer = computeAdaptiveHitstopSec(
+        this._lastFrameDt,
+        Boolean(isSweet && !isEdge)
+      );
       this.swingAnim.shotStyle = resolvedStyle;
       if (resolvedExactShotId) this.swingAnim.exactShotId = resolvedExactShotId;
       this.swingAnim.creaseOffsetX = batCreaseOffsetX;
@@ -6200,6 +6250,8 @@ export class WorldCricketLeague3DScene {
     } else {
       this.bounceMarkerGroup.visible = false;
       this.timingOuterRing.visible = false;
+      if (this.timingContrastRing) this.timingContrastRing.visible = false;
+      if (this.timingSweetHaloRing) this.timingSweetHaloRing.visible = false;
     }
 
     // Dynamically redraw stadium Jumbotron whenever live score / overs / milestone / phase changes
@@ -6358,6 +6410,7 @@ export class WorldCricketLeague3DScene {
   }
 
   _update(dt) {
+    this._lastFrameDt = dt;
     this.elapsedTime += dt;
     const state = this.simState;
     const phase = state?.phase || 'ready';
@@ -6421,23 +6474,6 @@ export class WorldCricketLeague3DScene {
       ? Math.min(1, dt * 18)
       : Math.min(1, dt * 12);
     this._applyHumanPose(this.keeperRig, pose, poseAlpha);
-  }
-
-  _aimArmMesh(armMesh, fromPos, toPos) {
-    this._tmpArmMid.addVectors(fromPos, toPos).multiplyScalar(0.5);
-    this._tmpArmDir.subVectors(toPos, fromPos);
-    const len = Math.max(0.08, this._tmpArmDir.length());
-    armMesh.position.copy(this._tmpArmMid);
-    armMesh.scale.set(1, len, 1);
-    this._tmpArmDir.normalize();
-    armMesh.quaternion.setFromUnitVectors(this._upAxis, this._tmpArmDir);
-  }
-
-  _solveTwoBoneArm(upperMesh, elbowMesh, forearmMesh, shoulderPos, glovePos, upperLen, lowerLen, poleDir) {
-    solveTwoBoneArmIK(shoulderPos, glovePos, upperLen, lowerLen, poleDir, this._tmpElbow);
-    elbowMesh.position.copy(this._tmpElbow);
-    this._aimArmMesh(upperMesh, shoulderPos, this._tmpElbow);
-    this._aimArmMesh(forearmMesh, this._tmpElbow, glovePos);
   }
 
   _updateBowler(state, phase, dt) {
@@ -6939,29 +6975,41 @@ export class WorldCricketLeague3DScene {
 
     // Front (lead) arm forms classic high cocked Sachin/Kohli lead elbow pointing straight toward the bowler (-Z)
     this._tmpPoleA.set((0.72 * cosY + 0.32 * sinY) * handSign, 0.4, -0.82 * cosY + 0.25 * sinY);
-    this._solveTwoBoneArm(
-      this.batterFrontArm,
-      this.batterFrontElbow,
-      this.batterFrontForearm,
+    solveTwoBoneArmIK(
       this._tmpShoulderA,
       this._tmpGloveA,
       0.33,
       0.3,
-      this._tmpPoleA
+      this._tmpPoleA,
+      this._tmpElbow
+    );
+    orientSkinnedArmToIK(
+      this.batterTorsoPivot,
+      this.batterFrontShoulderBone,
+      this.batterFrontElbowBone,
+      this._tmpElbow,
+      this._tmpGloveA,
+      0.33
     );
     this.batterFrontWrist.position.copy(this._tmpGloveA);
 
     // Back (bottom) arm stays tucked comfortably low outside the back ribcage/hip
     this._tmpPoleB.set((0.55 * cosY - 0.25 * sinY) * handSign, -0.6, 0.85 * cosY + 0.22 * sinY);
-    this._solveTwoBoneArm(
-      this.batterBackArm,
-      this.batterBackElbow,
-      this.batterBackForearm,
+    solveTwoBoneArmIK(
       this._tmpShoulderB,
       this._tmpGloveB,
       0.33,
       0.3,
-      this._tmpPoleB
+      this._tmpPoleB,
+      this._tmpElbow
+    );
+    orientSkinnedArmToIK(
+      this.batterTorsoPivot,
+      this.batterBackShoulderBone,
+      this.batterBackElbowBone,
+      this._tmpElbow,
+      this._tmpGloveB,
+      0.33
     );
     this.batterBackWrist.position.copy(this._tmpGloveB);
 
@@ -7468,6 +7516,10 @@ export class WorldCricketLeague3DScene {
       const { flightProgress, outerScale, inSweetSpot } = computeTimingRingState(state.delivery);
       this.timingOuterRing.visible = true;
       this.timingOuterRing.scale.setScalar(outerScale);
+      if (this.timingContrastRing) {
+        this.timingContrastRing.visible = true;
+        this.timingContrastRing.scale.setScalar(outerScale * 1.04);
+      }
       if (inSweetSpot) {
         this.timingOuterRingMat.color.setHex(0xf59e0b);
         this.timingOuterRingMat.opacity = 0.96;
@@ -7476,6 +7528,12 @@ export class WorldCricketLeague3DScene {
         this.bounceInnerMat.color.setHex(0xf59e0b);
         this.bounceInnerMat.opacity = 0.36;
         this.bounceMarkerGroup.scale.setScalar(1.06);
+        if (this.timingSweetHaloRing) {
+          this.timingSweetHaloRing.visible = true;
+          const haloPulse = 1.12 + 0.08 * Math.sin(this.elapsedTime * 22);
+          this.timingSweetHaloRing.scale.setScalar(haloPulse);
+          this.timingSweetHaloRingMat.opacity = 0.84;
+        }
       } else {
         const lengthHex = getBounceMarkerHex(state.delivery?.pitchSpot?.length);
         this.timingOuterRingMat.color.setHex(0xf8fafc);
@@ -7485,10 +7543,15 @@ export class WorldCricketLeague3DScene {
         this.bounceInnerMat.color.setHex(lengthHex);
         this.bounceInnerMat.opacity = 0.24;
         this.bounceMarkerGroup.scale.setScalar(1);
+        if (this.timingSweetHaloRing) {
+          this.timingSweetHaloRing.visible = false;
+        }
       }
       return;
     }
     this.timingOuterRing.visible = false;
+    if (this.timingContrastRing) this.timingContrastRing.visible = false;
+    if (this.timingSweetHaloRing) this.timingSweetHaloRing.visible = false;
     const pulse = 1 + Math.sin(this.elapsedTime * 5.2) * 0.08;
     this.bounceMarkerGroup.scale.setScalar(pulse);
     this.bounceRingMat.opacity = 0.62 + Math.sin(this.elapsedTime * 5.2) * 0.16;
@@ -7639,14 +7702,20 @@ export class WorldCricketLeague3DScene {
       }
     }
     this.camera.position.copy(this.currentCamPos);
+    let shakeRollRad = 0;
     if (this.cameraShakeTimer > 0) {
       this.cameraShakeTimer = Math.max(0, this.cameraShakeTimer - dt);
       const decay = this.cameraShakeTimer / this.cameraShakeDuration;
-      const amp = this.cameraShakeIntensity * decay;
+      const quad = decay * decay;
+      const amp = this.cameraShakeIntensity * quad;
       this.camera.position.x += Math.sin(this.elapsedTime * 72) * amp;
       this.camera.position.y += Math.cos(this.elapsedTime * 88) * amp * 0.75;
+      shakeRollRad = Math.sin(this.elapsedTime * 54) * amp * 0.14;
     }
     this.camera.lookAt(this.currentCamLook);
+    if (shakeRollRad !== 0) {
+      this.camera.rotateZ(shakeRollRad);
+    }
   }
 
   dispose() {
@@ -7727,6 +7796,10 @@ export class WorldCricketLeague3DScene {
       }
       this._humanRigGeos = null;
     }
+    if (this._skinnedRigGeos) {
+      disposeSkinnedRigGeometries(this._skinnedRigGeos);
+      this._skinnedRigGeos = null;
+    }
     disposeHumanTextureCache();
 
     const disposeTex = (t) => {
@@ -7775,6 +7848,7 @@ export class WorldCricketLeague3DScene {
       disposeTex(tex.batterPad?.map);
       disposeTex(tex.batterPad?.bumpMap);
       disposeTex(tex.contactShadow);
+      disposeTex(tex.fabricWeave);
     }
 
     if (this.envRenderTarget) {

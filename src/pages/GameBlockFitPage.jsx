@@ -183,6 +183,8 @@ export function GameBlockFitPage() {
 
   const startedAtRef = useRef(Date.now());
   const gameOverRecordedRef = useRef(false);
+  const completionTrackedRef = useRef(false);
+  const newBestInSegmentRef = useRef(false);
   const timersRef = useRef([]);
   const gridRef = useRef(null);
   const lastPointerTypeRef = useRef('mouse');
@@ -237,6 +239,8 @@ export function GameBlockFitPage() {
     setShakeBoard(false);
     startedAtRef.current = Date.now();
     gameOverRecordedRef.current = false;
+    completionTrackedRef.current = false;
+    newBestInSegmentRef.current = false;
     trackGameStarted({ gameId: 'block-fit', mode: 'standard', restart: true });
   }, [enterFullscreen, resetExitPreference]);
 
@@ -248,6 +252,8 @@ export function GameBlockFitPage() {
     if (firstStart) {
       startedAtRef.current = Date.now();
       gameOverRecordedRef.current = false;
+      completionTrackedRef.current = false;
+      newBestInSegmentRef.current = false;
       trackGameStarted({ gameId: 'block-fit', mode: 'standard', restart: false });
     }
     enterFullscreen();
@@ -432,11 +438,12 @@ export function GameBlockFitPage() {
         }
       }
 
-      let beatBest = isNewBest;
+      let beatBest = newBestInSegmentRef.current;
       if (nextScore > bestScore) {
         setBestScore(nextScore);
         persistBestScore(nextScore);
         beatBest = true;
+        newBestInSegmentRef.current = true;
         setIsNewBest(true);
         recordGameResult({
           gameId: 'block-fit',
@@ -462,30 +469,35 @@ export function GameBlockFitPage() {
 
         if (!gameOverRecordedRef.current) {
           gameOverRecordedRef.current = true;
+          const firstCompletion = !completionTrackedRef.current;
           const rec = recordGameResult({
             gameId: 'block-fit',
             score: nextScore,
             label: `${nextScore} pts`,
-            xpEarned: 15,
-            incrementSession: true,
+            xpEarned: firstCompletion ? 15 : 0,
+            incrementSession: firstCompletion,
           });
           if (rec?.isNewBest) {
             beatBest = true;
+            newBestInSegmentRef.current = true;
             setIsNewBest(true);
             setBurstVariant('win');
             setBurstTick((t) => t + 1);
           }
-          const durationSec = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
-          trackGameCompleted({
-            gameId: 'block-fit',
-            mode: 'standard',
-            score: nextScore,
-            durationSec,
-            moves: nextMoves,
-            won: beatBest,
-            isNewBest: beatBest,
-            extra: { lines_cleared: nextLines },
-          });
+          if (firstCompletion) {
+            completionTrackedRef.current = true;
+            const durationSec = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
+            trackGameCompleted({
+              gameId: 'block-fit',
+              mode: 'standard',
+              score: nextScore,
+              durationSec,
+              moves: nextMoves,
+              won: beatBest,
+              isNewBest: beatBest,
+              extra: { lines_cleared: nextLines },
+            });
+          }
         }
       }
     },
@@ -610,6 +622,7 @@ export function GameBlockFitPage() {
       setSelectedTrayIndex(0);
       setGameOver(false);
       gameOverRecordedRef.current = false;
+      newBestInSegmentRef.current = false;
       setStatusNotice('Fresh 3-piece tray dealt.');
       trackUsageAction('block_fit_refresh_tray', { score });
     }
@@ -618,7 +631,7 @@ export function GameBlockFitPage() {
   return (
     <AppShell
       routeKey="game-block-fit"
-      contentGroup="study_break_block_fit"
+      contentGroup="gaming_hub_block_fit"
       gameId="block-fit"
       auth={auth}
       showVaultRail={false}

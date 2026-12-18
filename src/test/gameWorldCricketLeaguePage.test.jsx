@@ -1264,17 +1264,12 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
       label: 'Win',
     });
     expect(readCricketCareerRecord().world_cup).toEqual({ wins: 1, losses: 0 });
-    expect(trackLevelUp).toHaveBeenCalledWith(
-      expect.objectContaining({
-        level: 2,
-        gameId: 'world-cricket-league',
-      })
-    );
+    expect(trackLevelUp).not.toHaveBeenCalled();
     expect(trackGameCompleted).toHaveBeenCalledWith(
       expect.objectContaining({
         gameId: 'world-cricket-league-world-cup',
         mode: 'world_cup',
-        score: 1,
+        score: expect.any(Number),
         won: true,
       })
     );

@@ -131,6 +131,8 @@ export function GameMemoryPulsePage() {
   const timersRef = useRef([]);
   const tapGlowTimerRef = useRef(null);
   const runStartRef = useRef(Date.now());
+  const completionTrackedRef = useRef(false);
+  const xpAwardedRef = useRef(false);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const isPausedRef = useRef(isPaused);
@@ -232,6 +234,8 @@ export function GameMemoryPulsePage() {
       setBoardShake(false);
       setLevelUpBurst({ tick: 0, points: 0 });
       runStartRef.current = Date.now();
+      completionTrackedRef.current = false;
+      xpAwardedRef.current = false;
       resetExitPreference();
       enterFullscreen();
       trackGameStarted({ gameId: 'memory-pulse', mode: targetMode, restart: isRestart });
@@ -247,6 +251,8 @@ export function GameMemoryPulsePage() {
     phaseRef.current = 'idle';
     setIsPaused(false);
     isPausedRef.current = false;
+    completionTrackedRef.current = false;
+    xpAwardedRef.current = false;
     setSequence([]);
     setInputIndex(0);
     setLevel(0);
@@ -352,14 +358,17 @@ export function GameMemoryPulsePage() {
         unlockActionAds({ trigger: 'memory_pulse_over' });
         requestInterRunBreak();
 
-        let finalNewBest = isNewBest;
+        let finalNewBest = false;
+        const firstCompletion = !completionTrackedRef.current;
         if (completedLevels > 0) {
+          const shouldAwardXp = !xpAwardedRef.current;
+          xpAwardedRef.current = true;
           const rec = recordGameResult({
             gameId: 'memory-pulse',
             score: completedLevels,
             label: `Lvl ${completedLevels}`,
-            xpEarned: 15,
-            incrementSession: true,
+            xpEarned: shouldAwardXp ? 15 : 0,
+            incrementSession: shouldAwardXp,
           });
           if (completedLevels > bestLevel || rec?.isNewBest) {
             const nextBest = Math.max(bestLevel, completedLevels);
@@ -372,16 +381,19 @@ export function GameMemoryPulsePage() {
           }
         }
 
-        const durationSec = Math.max(1, Math.round((Date.now() - runStartRef.current) / 1000));
-        trackGameCompleted({
-          gameId: 'memory-pulse',
-          mode,
-          score,
-          durationSec,
-          level: completedLevels,
-          won: completedLevels > 0,
-          isNewBest: Boolean(finalNewBest && completedLevels > 0),
-        });
+        if (firstCompletion) {
+          completionTrackedRef.current = true;
+          const durationSec = Math.max(1, Math.round((Date.now() - runStartRef.current) / 1000));
+          trackGameCompleted({
+            gameId: 'memory-pulse',
+            mode,
+            score,
+            durationSec,
+            level: completedLevels,
+            won: completedLevels > 0,
+            isNewBest: Boolean(finalNewBest && completedLevels > 0),
+          });
+        }
         return;
       }
 
@@ -509,7 +521,7 @@ export function GameMemoryPulsePage() {
   return (
     <AppShell
       routeKey="game-memory-pulse"
-      contentGroup="study_break_memory_pulse"
+      contentGroup="gaming_hub_memory_pulse"
       gameId="memory-pulse"
       auth={auth}
       showVaultRail={false}

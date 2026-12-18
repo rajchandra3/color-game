@@ -497,7 +497,7 @@ export function GameStackTower3DPage({
   return (
     <AppShell
       routeKey="game-stack-tower-3d"
-      contentGroup="study_break_stack_tower_3d"
+      contentGroup="gaming_hub_stack_tower_3d"
       gameId="stack-tower-3d"
       auth={auth}
       showVaultRail={false}

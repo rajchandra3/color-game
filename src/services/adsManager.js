@@ -1,4 +1,9 @@
-import { trackEvent } from './analytics.js';
+import { isGaDebugEnabled, trackEvent } from './analytics.js';
+
+function trackAdDebugEvent(eventName, params, env = {}) {
+  if (!isGaDebugEnabled(env)) return false;
+  return trackEvent(eventName, params, env);
+}
 
 export const AD_CLIENT = 'ca-pub-8598751574376549';
 export const PRODUCTION_HOST = 'games.rajchandra.me';
@@ -176,7 +181,7 @@ function ensureAdSenseScript(doc, win, slotEl, meta, onStatusChange = null) {
       slotEl.hidden = true;
     }
     onStatusChange?.('blocked', { reason: 'script_blocked' });
-    trackEvent('ad_slot_unfilled', { ...meta, reason: 'script_blocked' }, { win, doc });
+    trackAdDebugEvent('ad_slot_unfilled', { ...meta, reason: 'script_blocked' }, { win, doc });
   };
 
   const existing = doc.querySelector?.(
@@ -221,7 +226,7 @@ function observeAdViewability(slotEl, meta, win, doc) {
           dwellTimer = win.setTimeout(() => {
             dwellTimer = null;
             observer.disconnect();
-            trackEvent('ad_slot_viewable', meta, { win, doc });
+            trackAdDebugEvent('ad_slot_viewable', meta, { win, doc });
           }, 1000);
         }
       } else {
@@ -306,7 +311,7 @@ function observeAdStatus(
       slotEl.classList?.add('is-filled');
       setDummyStatusText(slotEl, 'Live ad active');
       onStatusChange?.('filled', { reason: 'filled' });
-      trackEvent('ad_slot_filled', meta, { win, doc });
+      trackAdDebugEvent('ad_slot_filled', meta, { win, doc });
       startViewabilityOnce();
       return true;
     }
@@ -329,7 +334,7 @@ function observeAdStatus(
         slotEl.hidden = true;
       }
       onStatusChange?.('unfilled', { reason: unfilledReason });
-      trackEvent('ad_slot_unfilled', { ...meta, reason: unfilledReason }, { win, doc });
+      trackAdDebugEvent('ad_slot_unfilled', { ...meta, reason: unfilledReason }, { win, doc });
       return true;
     }
     return false;
@@ -454,7 +459,7 @@ export function mountAdSlot(
   const scriptStatus = ensureAdSenseScript(doc, win, slotEl, meta, onStatusChange);
 
   if (scriptStatus.blocked) {
-    trackEvent('ad_slot_requested', meta, { win, doc });
+    trackAdDebugEvent('ad_slot_requested', meta, { win, doc });
     scriptStatus.onBlocked();
     return { preview: false, activated: false, blocked: true, slot: slotId };
   }
@@ -482,7 +487,7 @@ export function mountAdSlot(
     // Ignore single-slot push errors
   }
 
-  trackEvent('ad_slot_requested', meta, { win, doc });
+  trackAdDebugEvent('ad_slot_requested', meta, { win, doc });
   observeAdStatus(ins, slotEl, meta, win, doc, { fillTimeoutMs, onStatusChange });
 
   return { preview: false, activated: true, slot: slotId };

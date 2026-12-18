@@ -14,8 +14,6 @@ import { useSwipeNextRound } from '../hooks/useSwipeNextRound.js';
 import { useTilePress } from '../hooks/useTilePress.js';
 import { unlockActionAds } from '../services/adsManager.js';
 import {
-  trackCgpaFunnelEngaged,
-  trackCgpaFunnelFirstRound,
   trackEvent,
   trackGameCompleted,
   trackGameStarted,
@@ -208,7 +206,6 @@ export function BlitzPage() {
     setPhase('playing');
     phaseRef.current = 'playing';
     setFocusMode(true);
-    trackEvent('blitz_started', { duration_sec: BLITZ_DURATION_SEC });
     trackGameStarted({ gameId: 'color-tile', mode: 'blitz', restart: roundsPlayed > 0 });
     try {
       await dealNextRound(0);
@@ -331,12 +328,6 @@ export function BlitzPage() {
           extra: { rounds_won: roundsWon, best_streak: bestStreak },
         });
       }
-      trackEvent('blitz_completed', {
-        score,
-        rounds_played: roundsPlayed,
-        rounds_won: roundsWon,
-        best_streak: bestStreak,
-      });
     }
   }, [phase, score, roundsPlayed, roundsWon, bestStreak]);
 
@@ -388,8 +379,6 @@ export function BlitzPage() {
 
       const nextCount = roundsPlayed + 1;
       setRoundsPlayed(nextCount);
-      if (nextCount === 1) trackCgpaFunnelFirstRound({ mode: 'blitz' });
-      if (nextCount >= 2) trackCgpaFunnelEngaged({ trigger: 'blitz_rounds' });
 
       if (!res.gameOver) {
         playMissSound();

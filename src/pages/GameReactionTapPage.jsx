@@ -638,7 +638,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
   return (
     <AppShell
       routeKey="game-reaction-tap"
-      contentGroup="study_break_reaction_tap"
+      contentGroup="gaming_hub_reaction_tap"
       gameId="reaction-tap"
       auth={auth}
       localSessionStats={{

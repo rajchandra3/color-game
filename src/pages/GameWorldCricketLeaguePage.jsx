@@ -39,9 +39,9 @@ import {
 } from '../scene/WorldCricketLeague3DScene.js';
 import { unlockActionAds } from '../services/adsManager.js';
 import {
+  trackEvent,
   trackGameCompleted,
   trackGameStarted,
-  trackLevelUp,
 } from '../services/analytics.js';
 import { playCricketEventAudio } from '../services/games/worldCricketAudio.js';
 import {
@@ -3967,6 +3967,20 @@ export function GameWorldCricketLeaguePage({
   });
   const [activeChallenge, setActiveChallenge] = useState(urlChallenge);
   const [challengeCopied, setChallengeCopied] = useState(false);
+  const [lastMatchNewBest, setLastMatchNewBest] = useState(false);
+  const bestRunsByModeRef = useRef({});
+  const challengeLandingTrackedRef = useRef(false);
+
+  useEffect(() => {
+    if (!urlChallenge || initialState || challengeLandingTrackedRef.current) return;
+    challengeLandingTrackedRef.current = true;
+    trackEvent('challenge_landing', {
+      game_id: 'world_cricket_league',
+      challenge_score: urlChallenge.targetRuns,
+      mode: urlChallenge.mode || 'blitz',
+      has_sender: Boolean(urlChallenge.challengerName),
+    });
+  }, [initialState, urlChallenge]);
   const [hasConfirmedMatchSetup, setHasConfirmedMatchSetup] = useState(() => Boolean(initialState));
   const [prematchOpen, setPrematchOpen] = useState(false);
   const [draftChallengeTarget, setDraftChallengeTarget] = useState('');
@@ -4364,17 +4378,16 @@ export function GameWorldCricketLeaguePage({
       xpEarned,
     });
 
+    const prevBestRuns = bestRunsByModeRef.current[modeKey] || 0;
+    const beatBestRuns = finalRuns > 0 && finalRuns > prevBestRuns;
+    if (beatBestRuns) {
+      bestRunsByModeRef.current[modeKey] = finalRuns;
+    }
+    setLastMatchNewBest(Boolean(isWin && beatBestRuns));
+
     if (isWin) {
       setBurstVariant('win');
       setBurstTick((t) => t + 1);
-      if (!rec?.leveledUp) {
-        trackLevelUp({
-          level: (endedState.stageIndex || 0) + 2,
-          xp: rec?.profile?.xp || 0,
-          gameId: 'world-cricket-league',
-          dailyStreak: rec?.profile?.dailyStreak || 0,
-        });
-      }
     }
 
     unlockActionAds({
@@ -4385,12 +4398,12 @@ export function GameWorldCricketLeaguePage({
     trackGameCompleted({
       gameId: lbCfg.gameId,
       mode: modeKey,
-      score: isWin ? 1 : 0,
+      score: finalRuns,
       durationSec,
       moves: endedState.ballsBowled,
       level: (endedState.stageIndex || 0) + 1,
       won: isWin,
-      isNewBest: isWin,
+      isNewBest: Boolean(isWin && beatBestRuns),
       extra: {
         runs: finalRuns,
         wickets: endedState.wickets,
@@ -5276,6 +5289,13 @@ export function GameWorldCricketLeaguePage({
         // Clipboard unavailable in insecure or test contexts
       }
       setChallengeCopied(true);
+      trackEvent('score_shared', {
+        game_id: 'world_cricket_league',
+        method: 'challenge_link',
+        score: currRuns,
+        target_runs: resolvedTarget,
+        source: inSetup ? 'setup_modal' : 'match_summary',
+      });
       if (challengeCopyTimerRef.current !== null) {
         clearTimeout(challengeCopyTimerRef.current);
       }
@@ -6188,7 +6208,7 @@ export function GameWorldCricketLeaguePage({
   return (
     <AppShell
       routeKey="game-world-cricket-league"
-      contentGroup="study_break_world_cricket_league"
+      contentGroup="gaming_hub_world_cricket_league"
       gameId="world-cricket-league"
       auth={auth}
       showVaultRail={false}
@@ -6229,6 +6249,7 @@ export function GameWorldCricketLeaguePage({
                 onClick={() => {
                   activeChallengeRef.current = null;
                   setActiveChallenge(null);
+                  trackEvent('challenge_dismissed', { game_id: 'world_cricket_league' });
                 }}
                 className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-paper-muted dark:text-graphite-muted hover:text-paper-ink dark:hover:text-graphite-ink"
               >
@@ -7382,7 +7403,7 @@ export function GameWorldCricketLeaguePage({
                         gameId="world-cricket-league"
                         score={simState.runs}
                         unit="runs"
-                        isNewBest={isVictory}
+                        isNewBest={lastMatchNewBest}
                         headline={cricketShareMoment.headline}
                         highlight={cricketShareMoment.highlight}
                         stats={cricketShareMoment.stats}

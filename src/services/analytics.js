@@ -2,7 +2,7 @@ import pkg from '../../package.json' with { type: 'json' };
 
 export const DEFAULT_GA_MEASUREMENT_ID = 'G-MCNWDRV68J';
 export const PRODUCTION_HOST = 'games.rajchandra.me';
-export const APP_VERSION = pkg.version || '5.28.1';
+export const APP_VERSION = pkg.version || '5.29.0';
 export const KEY_METRIC_EVENTS = Object.freeze(['game_started', 'game_completed']);
 
 const LAUNCH_SOURCE_STORAGE_KEY = 'color_tile_launch_source';
@@ -42,6 +42,7 @@ const BEACON_EVENTS = new Set([
   'outbound_link_clicked',
   'sign_in_clicked',
   'leaderboard_signin_clicked',
+  'leaderboard_player_clicked',
   'hub_game_selected',
   'quick_switch_game',
   'ps5_switcher_game',
@@ -54,6 +55,8 @@ const BEACON_EVENTS = new Set([
   'game_high_score',
   'nav_game_clicked',
   'cgpa_welcome_cta_clicked',
+  'challenge_landing',
+  'score_shared',
 ]);
 
 const CGPA_UNIVERSITY_LABELS = Object.freeze({
@@ -65,6 +68,8 @@ const CGPA_UNIVERSITY_LABELS = Object.freeze({
 
 const GAME_ID_ALIASES = {
   'color-tile': 'color_tile',
+  'color-tile-daily': 'color_tile',
+  'color-tile-blitz': 'color_tile',
   color_tile: 'color_tile',
   classic: 'color_tile',
   daily: 'color_tile',
@@ -78,6 +83,7 @@ const GAME_ID_ALIASES = {
   tile_match: 'tile_match',
   'game-tile-match': 'tile_match',
   'reaction-tap': 'reaction_tap',
+  'reaction-tap-pulse': 'reaction_tap',
   reaction_tap: 'reaction_tap',
   'game-reaction-tap': 'reaction_tap',
   'block-fit': 'block_fit',
@@ -99,9 +105,70 @@ const GAME_ID_ALIASES = {
   cube_runner_3d: 'cube_runner_3d',
   'game-cube-runner-3d': 'cube_runner_3d',
   'world-cricket-league': 'world_cricket_league',
+  'world-cricket-league-world-cup': 'world_cricket_league',
+  'world-cricket-league-test-series': 'world_cricket_league',
   world_cricket_league: 'world_cricket_league',
   'game-world-cricket-league': 'world_cricket_league',
 };
+
+const REDACTED_QUERY_KEYS = new Set([
+  'from',
+  'u',
+  'challenge',
+  'focus',
+  'category',
+  'pwa_launch',
+  'returnto',
+  'agent_bypass',
+  'login',
+  'token',
+  'email',
+  'q',
+  'v',
+]);
+
+let configuredRouteByWin = new WeakMap();
+
+export function sanitizePageLocation(win = typeof window !== 'undefined' ? window : null) {
+  const rawPath = String(win?.location?.pathname || '/').trim() || '/';
+  const rawSearch = String(win?.location?.search || '');
+  let redacted = false;
+  let isPublicProfile = false;
+  let cleanSearch = '';
+
+  if (rawSearch) {
+    try {
+      const qs = new URLSearchParams(rawSearch);
+      const kept = new URLSearchParams();
+      for (const [k, v] of qs.entries()) {
+        const lower = k.trim().toLowerCase();
+        if (lower === 'u' && v.trim()) {
+          isPublicProfile = true;
+        }
+        if (REDACTED_QUERY_KEYS.has(lower) || looksLikeEmailValue(v)) {
+          redacted = true;
+          continue;
+        }
+        kept.append(k, v);
+      }
+      const serialized = kept.toString();
+      cleanSearch = serialized ? `?${serialized}` : '';
+    } catch {
+      cleanSearch = '';
+      redacted = true;
+    }
+  }
+
+  const pagePath =
+    isPublicProfile && (rawPath === '/profile' || rawPath === '/profile/')
+      ? '/profile/public/'
+      : rawPath;
+  const host = String(win?.location?.hostname || PRODUCTION_HOST);
+  const protocol = String(win?.location?.protocol || 'https:');
+  const pageLocation = `${protocol}//${host}${pagePath}${cleanSearch}`;
+
+  return { pagePath, pageLocation, cleanSearch, redacted };
+}
 
 export function normalizeGameId(raw) {
   if (raw === null || raw === undefined) return '';
@@ -411,6 +478,9 @@ export function initAnalytics({
 
   if (suppressed) {
     win[`ga-disable-${measurementId}`] = true;
+    if (Array.isArray(win.dataLayer)) {
+      win.dataLayer.length = 0;
+    }
     return {
       suppressed: true,
       measurementId,
@@ -421,6 +491,38 @@ export function initAnalytics({
       contentGroup,
       gameId: normalizedGameId,
     };
+  }
+
+  const locationMeta = sanitizePageLocation(win);
+  const routeDedupKey = `${measurementId}|${contentGroup}|${normalizedGameId}|${locationMeta.pagePath}`;
+  if (configuredRouteByWin.get(win) === routeDedupKey) {
+    return {
+      suppressed: false,
+      deduplicated: true,
+      measurementId,
+      displayMode,
+      isPwa,
+      launchSource,
+      shortcutSlug,
+      contentGroup,
+      gameId: normalizedGameId,
+      funnel: getCgpaFunnelAttribution(win),
+    };
+  }
+
+  // Drain any child mount-time events pushed before parent AppShell initialized gtag('config')
+  const preInitEvents = [];
+  if (
+    Array.isArray(win.dataLayer) &&
+    !win.dataLayer.some((entry) => entry && entry[0] === 'config')
+  ) {
+    for (let i = win.dataLayer.length - 1; i >= 0; i -= 1) {
+      const item = win.dataLayer[i];
+      if (item && item[0] === 'event') {
+        preInitEvents.unshift(item);
+        win.dataLayer.splice(i, 1);
+      }
+    }
   }
 
   const gtag = ensureGtagStub(win);
@@ -442,12 +544,21 @@ export function initAnalytics({
   gtag('set', cleanDefaults);
 
   const cfg = { ...cleanDefaults };
+  if (locationMeta.redacted) {
+    cfg.page_path = locationMeta.pagePath;
+    cfg.page_location = locationMeta.pageLocation;
+  }
   if (isGaDebugEnabled({ win, doc, user })) {
     cfg.debug_mode = true;
     cfg.traffic_type = 'internal';
   }
   gtag('config', measurementId, cfg);
+  configuredRouteByWin.set(win, routeDedupKey);
   initialized = true;
+
+  for (const evArgs of preInitEvents) {
+    win.dataLayer.push(evArgs);
+  }
 
   const funnel = detectAndPersistCgpaFunnel({ win, doc, contentGroup });
 
@@ -766,7 +877,7 @@ export function trackLevelUp(
     'level_up',
     {
       level: Math.max(1, Math.floor(Number(level) || 1)),
-      character: normalizeGameId(gameId) || 'study_break',
+      character: normalizeGameId(gameId) || 'gaming_hub',
       xp: Math.max(0, Math.floor(Number(xp) || 0)),
       daily_streak: Math.max(0, Math.floor(Number(dailyStreak) || 0)),
     },
@@ -788,6 +899,7 @@ export function startGameUsageTracker(
   if (!win || !doc) return () => {};
 
   const normalizedGameId = normalizeGameId(gameId);
+  if (!normalizedGameId) return () => {};
   let activeMs = 0;
   let interactions = 0;
   let visibleSince = doc.visibilityState === 'hidden' ? null : Date.now();
@@ -858,6 +970,7 @@ export function startGameUsageTracker(
 
 export function resetAnalyticsForTest() {
   clearSessionMilestones();
+  configuredRouteByWin = new WeakMap();
   initialized = false;
   lastSuppressedState = false;
 }

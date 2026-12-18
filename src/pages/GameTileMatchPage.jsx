@@ -427,7 +427,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
   return (
     <AppShell
       routeKey="game-tile-match"
-      contentGroup="study_break_tile_match"
+      contentGroup="gaming_hub_tile_match"
       gameId="tile-match"
       auth={auth}
       localSessionStats={{ score: cumulativeScore || bestScore, streak: combo }}

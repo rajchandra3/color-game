@@ -436,7 +436,7 @@ export function Game2048Page() {
   return (
     <AppShell
       routeKey="game-2048"
-      contentGroup="study_break_2048"
+      contentGroup="gaming_hub_2048"
       gameId="2048"
       auth={auth}
       showVaultRail={false}

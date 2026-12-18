@@ -12,6 +12,7 @@ import {
   isAnalyticsSuppressed,
   normalizeGameId,
   resetAnalyticsForTest,
+  sanitizePageLocation,
   sanitizeParams,
   startGameUsageTracker,
   startSessionMilestones,
@@ -175,6 +176,8 @@ describe('analytics service', () => {
       launch_source: 'shortcut',
       content_group: 'color_tile_daily',
       app_version: '2.0.0',
+      page_path: '/daily/',
+      page_location: 'https://games.rajchandra.me/daily/?foo=bar',
     });
   });
 
@@ -327,6 +330,11 @@ describe('analytics service', () => {
     expect(normalizeGameId('game-marble-tilt-3d')).toBe('marble_tilt_3d');
     expect(normalizeGameId('game-cube-runner-3d')).toBe('cube_runner_3d');
     expect(normalizeGameId('world-cricket-league')).toBe('world_cricket_league');
+    expect(normalizeGameId('world-cricket-league-world-cup')).toBe('world_cricket_league');
+    expect(normalizeGameId('world-cricket-league-test-series')).toBe('world_cricket_league');
+    expect(normalizeGameId('reaction-tap-pulse')).toBe('reaction_tap');
+    expect(normalizeGameId('color-tile-daily')).toBe('color_tile');
+    expect(normalizeGameId('color-tile-blitz')).toBe('color_tile');
     expect(normalizeGameId('game-world-cricket-league')).toBe('world_cricket_league');
     expect(normalizeGameId('Custom Mini Game')).toBe('custom_mini_game');
     expect(KEY_METRIC_EVENTS).toEqual(['game_started', 'game_completed']);
@@ -405,8 +413,12 @@ describe('analytics service', () => {
     expect(events.find((e) => e[1] === 'game_high_score')[2].transport_type).toBe('beacon');
     expect(events.find((e) => e[1] === 'level_up')[2].transport_type).toBe('beacon');
 
-    // startGameUsageTracker with visibilitychange & pagehide
+    // startGameUsageTracker with visibilitychange & pagehide (skips non-game routes)
     expect(startGameUsageTracker({ routeKey: 'hub' }, { win: null, doc: null })).toBeTypeOf('function');
+    const hubEnv = createMockEnv();
+    const stopHubTracker = startGameUsageTracker({ routeKey: 'hub', gameId: '' }, hubEnv);
+    expect(stopHubTracker).toBeTypeOf('function');
+    stopHubTracker();
 
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-13T10:00:00Z'));
@@ -666,5 +678,66 @@ describe('analytics service', () => {
     expect(errInit.funnel).toBeNull();
     storageErrEnv.win.sessionStorage.getItem = () => JSON.stringify({ source: 'cgpa-calculator' });
     expect(trackCgpaFunnelFirstRound({}, { win: storageErrEnv.win, doc: storageErrEnv.doc })).toBe(true);
+  });
+
+  it('redacts PII and volatile query params, deduplicates same-route initAnalytics, and preserves pre-init child events after config', () => {
+    // 1. Pre-init child useEffect event (e.g. ChallengeBanner) pushed before AppShell initAnalytics
+    const challengeEnv = createMockEnv({
+      pathname: '/games/cube-runner-3d/',
+      search: '?challenge=6536&from=Raj&ref=share_card',
+    });
+    expect(
+      trackEvent(
+        'challenge_landing',
+        { game_id: 'cube-runner-3d', challenge_score: 6536, has_sender: true },
+        { win: challengeEnv.win, doc: challengeEnv.doc }
+      )
+    ).toBe(true);
+
+    const firstInit = initAnalytics({
+      contentGroup: 'gaming_hub_cube_runner_3d',
+      gameId: 'cube-runner-3d',
+      win: challengeEnv.win,
+      doc: challengeEnv.doc,
+    });
+    expect(firstInit.suppressed).toBe(false);
+
+    // Duplicate initAnalytics on the same window/route does not double-fire gtag('config')
+    const duplicateInit = initAnalytics({
+      contentGroup: 'gaming_hub_cube_runner_3d',
+      gameId: 'cube-runner-3d',
+      win: challengeEnv.win,
+      doc: challengeEnv.doc,
+    });
+    expect(duplicateInit.deduplicated).toBe(true);
+
+    const configCalls = challengeEnv.win.dataLayer.filter((args) => args[0] === 'config');
+    expect(configCalls).toHaveLength(1);
+    expect(configCalls[0][2].page_path).toBe('/games/cube-runner-3d/');
+    expect(configCalls[0][2].page_location).toBe(
+      'https://games.rajchandra.me/games/cube-runner-3d/?ref=share_card'
+    );
+    expect(configCalls[0][2].page_location).not.toContain('from=Raj');
+    expect(configCalls[0][2].page_location).not.toContain('challenge=');
+
+    const cmds = challengeEnv.win.dataLayer.map((args) => args[0]);
+    expect(cmds.indexOf('config')).toBeLessThan(cmds.indexOf('event'));
+    const landingEvents = challengeEnv.win.dataLayer.filter(
+      (args) => args[0] === 'event' && args[1] === 'challenge_landing'
+    );
+    expect(landingEvents).toHaveLength(1);
+    expect(landingEvents[0][2].transport_type).toBe('beacon');
+
+    // 2. Public profile ?u=<userId> redacts userId into /profile/public/
+    const pubProfileEnv = createMockEnv({
+      pathname: '/profile/',
+      search: '?u=6a093a3f7c6f120012c10c74&utm_source=cgpa-calculator',
+    });
+    const loc = sanitizePageLocation(pubProfileEnv.win);
+    expect(loc.redacted).toBe(true);
+    expect(loc.pagePath).toBe('/profile/public/');
+    expect(loc.pageLocation).toBe(
+      'https://games.rajchandra.me/profile/public/?utm_source=cgpa-calculator'
+    );
   });
 });

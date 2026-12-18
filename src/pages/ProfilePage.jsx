@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Calendar,
@@ -496,6 +496,29 @@ export function ProfilePage() {
     () => countDistinctCatalogGames(profile?.gameBests || []),
     [profile]
   );
+  const profileViewedKeyRef = useRef('');
+
+  useEffect(() => {
+    if (loading || !profile || (error && isPublicMode) || (!isPublicMode && auth.loading)) return;
+    const viewType = isPublicMode ? 'public' : auth.isAuthenticated ? 'own' : 'guest';
+    const viewKey = `${viewType}:${targetUserId || 'self'}`;
+    if (profileViewedKeyRef.current === viewKey) return;
+    profileViewedKeyRef.current = viewKey;
+    trackUsageAction('profile_viewed', {
+      view_type: viewType,
+      level: profile.level || 1,
+      achievements_unlocked: unlockedAchievementCount,
+    });
+  }, [
+    auth.isAuthenticated,
+    auth.loading,
+    error,
+    isPublicMode,
+    loading,
+    profile,
+    targetUserId,
+    unlockedAchievementCount,
+  ]);
 
   return (
     <AppShell

@@ -28,6 +28,12 @@ function renderPlayerCell(entry) {
           <a
             href={`/profile/?u=${encodeURIComponent(entry.userId)}`}
             data-testid="leaderboard-player-link"
+            onClick={() =>
+              trackUsageAction('leaderboard_player_clicked', {
+                source: 'global',
+                rank: entry.rank,
+              })
+            }
             className="truncate font-medium hover:underline hover:text-[var(--accent-primary)] transition-colors"
           >
             {entry.displayName}
@@ -59,6 +65,7 @@ export function GlobalLeaderboardPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const mountedRef = useRef(true);
+  const viewedTrackedRef = useRef(false);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -78,6 +85,13 @@ export function GlobalLeaderboardPage() {
       const data = await getGlobalLeaderboard();
       if (!mountedRef.current) return null;
       setBoard(data);
+      if (!viewedTrackedRef.current) {
+        viewedTrackedRef.current = true;
+        trackUsageAction('leaderboard_viewed', {
+          scope: 'global',
+          total_players: Number(data?.totalPlayers) || (data?.entries?.length ?? 0),
+        });
+      }
       return data;
     } catch (err) {
       if (!mountedRef.current) return null;
@@ -240,7 +254,10 @@ export function GlobalLeaderboardPage() {
                     type="button"
                     data-testid="global-leaderboard-signin-btn"
                     onClick={() => {
-                      trackUsageAction('global_leaderboard_signin_clicked', {});
+                      trackUsageAction('leaderboard_signin_clicked', {
+                        game_id: 'global',
+                        source: 'global_leaderboard',
+                      });
                       auth?.signIn?.();
                     }}
                     className="inline-flex shrink-0 min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"

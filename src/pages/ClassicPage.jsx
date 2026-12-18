@@ -28,8 +28,6 @@ import { useTheme } from '../hooks/useTheme.js';
 import { isWebGLAvailable } from '../scene/ColorStudioScene.js';
 import { unlockActionAds } from '../services/adsManager.js';
 import {
-  trackCgpaFunnelEngaged,
-  trackCgpaFunnelFirstRound,
   trackEvent,
   trackGameCompleted,
   trackGameStarted,
@@ -198,6 +196,7 @@ export function ClassicPage() {
   const autoNextTimerRef = useRef(null);
   const roundStartedAtRef = useRef(Date.now());
   const roundsSinceBreakRef = useRef(0);
+  const newBestEmittedInSessionRef = useRef(false);
   const userExitedFocusRef = useRef(false);
   const [coachVisible, setCoachVisible] = useState(() => !hasSeenOnboarding());
   const [coachRound, setCoachRound] = useState(1);
@@ -366,7 +365,6 @@ export function ClassicPage() {
         restart: false,
       });
     }
-    trackCgpaFunnelEngaged({ trigger: 'focus_mode' });
   }, [round]);
 
   const handleExitFocus = useCallback(() => {
@@ -394,6 +392,7 @@ export function ClassicPage() {
     setRoundsCompleted(0);
     setRoundsWon(0);
     setBestStreak(0);
+    newBestEmittedInSessionRef.current = false;
     startRound(difficultyRef.current, 0, { trackStart: false });
   }, [startRound]);
 
@@ -414,7 +413,6 @@ export function ClassicPage() {
             restart: false,
           });
         }
-        trackCgpaFunnelEngaged({ trigger: 'focus_mode' });
       } else if (sessionStartedRef.current) {
         setIsPaused(true);
       }
@@ -536,8 +534,6 @@ export function ClassicPage() {
         const nextCount = roundsCompleted + 1;
         setRoundsCompleted(nextCount);
         roundsSinceBreakRef.current += 1;
-        if (nextCount === 1) trackCgpaFunnelFirstRound({ mode: 'classic' });
-        if (nextCount >= 2) trackCgpaFunnelEngaged({ trigger: 'classic_rounds' });
 
         window.dispatchEvent(new CustomEvent('ct-round-completed', { detail: { mode: 'classic' } }));
 
@@ -588,6 +584,12 @@ export function ClassicPage() {
             setBurstTick((t) => t + 1);
           }
 
+          const shouldEmitHighScore = Boolean(
+            profileRes?.isNewBest && !newBestEmittedInSessionRef.current
+          );
+          if (shouldEmitHighScore) {
+            newBestEmittedInSessionRef.current = true;
+          }
           trackEvent('round_won', {
             mode: 'classic',
             difficulty: round.difficulty,
@@ -601,7 +603,7 @@ export function ClassicPage() {
             durationSec: Math.max(1, Math.round(elapsedMs / 1000)),
             moves: res.attemptsUsed || 1,
             won: true,
-            isNewBest: Boolean(profileRes?.isNewBest),
+            isNewBest: shouldEmitHighScore,
             extra: { difficulty: round.difficulty, streak: nextStreak },
           });
         } else {

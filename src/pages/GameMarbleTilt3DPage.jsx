@@ -586,7 +586,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
   return (
     <AppShell
       routeKey="game-marble-tilt-3d"
-      contentGroup="study_break_marble_tilt_3d"
+      contentGroup="gaming_hub_marble_tilt_3d"
       gameId="marble-tilt-3d"
       auth={auth}
       localSessionStats={{ score: bestScore || simSnapshot.score, streak: levelIndex + 1 }}

@@ -607,7 +607,7 @@ export function GameWordSprintPage({
   return (
     <AppShell
       routeKey="game-word-sprint"
-      contentGroup="study_break_word_sprint"
+      contentGroup="gaming_hub_word_sprint"
       gameId="word-sprint"
       auth={auth}
       showVaultRail={false}

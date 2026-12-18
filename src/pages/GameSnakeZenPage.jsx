@@ -175,6 +175,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
   const particlesRef = useRef([]);
   const startedAtRef = useRef(Date.now());
   const gameOverRecordedRef = useRef(false);
+  const completionTrackedRef = useRef(false);
   const isFullscreenRef = useRef(isFullscreen);
   isFullscreenRef.current = isFullscreen;
   const touchStartRef = useRef(null);
@@ -216,13 +217,15 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
 
     if (gameOverRecordedRef.current) return;
     gameOverRecordedRef.current = true;
+    const firstCompletion = !completionTrackedRef.current;
 
     const durationSec = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
     const rec = recordGameResult({
       gameId: 'snake-zen',
       score: endedState.score,
       label: `${endedState.score} pts`,
-      xpEarned: endedState.score > 0 ? 15 : 5,
+      xpEarned: firstCompletion ? (endedState.score > 0 ? 15 : 5) : 0,
+      incrementSession: firstCompletion,
     });
     const wonNewBest =
       Boolean(rec?.isNewBest) || (endedState.score > 0 && endedState.score > bestScoreRef.current);
@@ -237,19 +240,22 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
 
     unlockActionAds({ trigger: 'snake_zen_over' });
     requestInterRunBreak();
-    trackGameCompleted({
-      gameId: 'snake-zen',
-      mode: endedState.mode,
-      score: endedState.score,
-      durationSec,
-      moves: endedState.applesEaten,
-      won,
-      isNewBest: wonNewBest,
-      extra: {
-        bonus_eaten: endedState.bonusEaten || 0,
-        reason: endedState.reason || '',
-      },
-    });
+    if (firstCompletion) {
+      completionTrackedRef.current = true;
+      trackGameCompleted({
+        gameId: 'snake-zen',
+        mode: endedState.mode,
+        score: endedState.score,
+        durationSec,
+        moves: endedState.applesEaten,
+        won,
+        isNewBest: wonNewBest,
+        extra: {
+          bonus_eaten: endedState.bonusEaten || 0,
+          reason: endedState.reason || '',
+        },
+      });
+    }
   }, []);
 
   const drawFrame = useCallback((nowTs, alphaOverride = null) => {
@@ -568,6 +574,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     particlesRef.current = [];
     startedAtRef.current = Date.now();
     gameOverRecordedRef.current = false;
+    completionTrackedRef.current = false;
     setIsNewBest(false);
     setGameState((prev) => ({ ...prev, status: 'playing' }));
     enterFullscreen();
@@ -585,6 +592,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       particlesRef.current = [];
       startedAtRef.current = Date.now();
       gameOverRecordedRef.current = false;
+      completionTrackedRef.current = false;
       setIsNewBest(false);
       setGameState(fresh);
       enterFullscreen();
@@ -599,6 +607,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     prevSnakeRef.current = fresh.snake;
     particlesRef.current = [];
     gameOverRecordedRef.current = false;
+    completionTrackedRef.current = false;
     setIsNewBest(false);
     setGameState(fresh);
     exitFullscreen();
@@ -663,6 +672,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       if (curr.status === 'ready') {
         startedAtRef.current = Date.now();
         gameOverRecordedRef.current = false;
+        completionTrackedRef.current = false;
         const queued = queueDirection(curr, dir);
         setGameState({ ...queued, status: 'playing' });
         requestAutoFullscreen();
@@ -761,7 +771,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
   return (
     <AppShell
       routeKey="game-snake-zen"
-      contentGroup="study_break_snake_zen"
+      contentGroup="gaming_hub_snake_zen"
       gameId="snake-zen"
       auth={auth}
       showVaultRail={false}

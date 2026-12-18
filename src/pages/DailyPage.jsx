@@ -19,8 +19,6 @@ import { useTheme } from '../hooks/useTheme.js';
 import { isWebGLAvailable } from '../scene/ColorStudioScene.js';
 import { unlockActionAds } from '../services/adsManager.js';
 import {
-  trackCgpaFunnelEngaged,
-  trackCgpaFunnelFirstRound,
   trackEvent,
   trackGameCompleted,
   trackGameStarted,
@@ -286,9 +284,6 @@ export function DailyPage() {
     if (!dailyStartTrackedRef.current && !dailyMeta?.completed) {
       dailyStartTrackedRef.current = true;
       dailyStartedAtRef.current = Date.now();
-      trackEvent('daily_started', {
-        day_number: dailyMeta?.dayNumber || getDailyDayNumber(getIstDateKey()),
-      });
       trackGameStarted({ gameId: 'color-tile', mode: 'daily', restart: false });
     }
   };
@@ -325,9 +320,6 @@ export function DailyPage() {
             if (!dailyStartTrackedRef.current && !dailyMeta?.completed) {
               dailyStartTrackedRef.current = true;
               dailyStartedAtRef.current = Date.now();
-              trackEvent('daily_started', {
-                day_number: dailyMeta?.dayNumber || getDailyDayNumber(getIstDateKey()),
-              });
               trackGameStarted({ gameId: 'color-tile', mode: 'daily', restart: false });
             }
           } else if (sessionStartedRef.current) {
@@ -400,7 +392,6 @@ export function DailyPage() {
         correct: res.correct,
         points_awarded: res.pointsAwarded || 0,
       });
-      trackCgpaFunnelFirstRound({ mode: 'daily' });
       window.dispatchEvent(new CustomEvent('ct-round-completed', { detail: { mode: 'daily' } }));
 
       setDailyMeta((prev) => {
@@ -426,9 +417,6 @@ export function DailyPage() {
           completed: nextCompleted.length >= 5,
         };
         saveLocalDaily(prev.date, updated);
-        if (nextCompleted.length >= 2) {
-          trackCgpaFunnelEngaged({ trigger: 'daily_puzzles' });
-        }
         return updated;
       });
     } catch (err) {

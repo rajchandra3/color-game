@@ -475,6 +475,13 @@ export function GameLeaderboard({
                         <a
                           href={`/profile/?u=${encodeURIComponent(entry.userId)}`}
                           data-testid="leaderboard-player-link"
+                          onClick={() =>
+                            trackUsageAction('leaderboard_player_clicked', {
+                              source: 'game',
+                              game_id: gameId,
+                              rank: entry.rank,
+                            })
+                          }
                           className="truncate hover:underline hover:text-[var(--accent-primary)] transition-colors"
                         >
                           {entry.displayName}
@@ -517,6 +524,13 @@ export function GameLeaderboard({
                         <a
                           href={`/profile/?u=${encodeURIComponent(currentUserEntry.userId)}`}
                           data-testid="leaderboard-player-link"
+                          onClick={() =>
+                            trackUsageAction('leaderboard_player_clicked', {
+                              source: 'game',
+                              game_id: gameId,
+                              rank: currentUserEntry.rank,
+                            })
+                          }
                           className="truncate hover:underline hover:text-[var(--accent-primary)] transition-colors"
                         >
                           {currentUserEntry.displayName}

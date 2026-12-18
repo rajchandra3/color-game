@@ -610,7 +610,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
   return (
     <AppShell
       routeKey="game-cube-runner-3d"
-      contentGroup="study_break_cube_runner_3d"
+      contentGroup="gaming_hub_cube_runner_3d"
       gameId="cube-runner-3d"
       auth={auth}
       showVaultRail={false}

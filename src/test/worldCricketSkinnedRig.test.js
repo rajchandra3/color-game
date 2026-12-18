@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
+  createProCricketShoeGeometry,
+  createSculptedBattingPadGeometry,
   createSculptedHeadGeometry,
   createSeamlessSkinnedLimbGeometry,
   createSeamlessSkinnedTorsoGeometry,
@@ -150,5 +152,26 @@ describe('worldCricketSkinnedRig', () => {
     expect(() => disposeSkinnedRigGeometries(null)).not.toThrow();
     disposeSkinnedRigGeometries({ geoA, geoB, skip: null });
     expect(disposedCount).toBe(2);
+  });
+
+  it('creates anatomically contoured batting pads and athletic spiked cricket shoe geometries', () => {
+    const padGeo = createSculptedBattingPadGeometry();
+    const shoeGeo = createProCricketShoeGeometry();
+
+    for (const geo of [padGeo, shoeGeo]) {
+      const pos = geo.getAttribute('position');
+      const norm = geo.getAttribute('normal');
+      const uv = geo.getAttribute('uv');
+      expect(pos.count).toBeGreaterThan(80);
+      expect(norm.count).toBe(pos.count);
+      expect(uv.count).toBe(pos.count);
+      for (let i = 0; i < pos.count; i += 1) {
+        expect(Number.isFinite(pos.getX(i))).toBe(true);
+        expect(Number.isFinite(pos.getY(i))).toBe(true);
+        expect(Number.isFinite(pos.getZ(i))).toBe(true);
+      }
+      geo.dispose();
+    }
+    expect(padGeo.getIndex().count).toBeGreaterThan(100);
   });
 });

@@ -57,6 +57,8 @@ import {
   WCL_MODES,
   WCL_PITCH_LIST,
   WCL_PITCH_TYPES,
+  WCL_SHOT_CATALOG,
+  WCL_SHOT_INTENTS,
   WCL_TEAMS,
   WCL_TEST_STAGES,
   WICKET_DRAMATIC_BEAT_SEC,
@@ -91,11 +93,13 @@ import {
   resolvePlayingXI,
   setAimDirection,
   setBatterPosition,
+  setShotIntent,
   setShotMode,
   simulateFirstInningsTarget,
   skipBallResult,
   stepCricketSimulation,
   triggerBatSwing,
+  triggerLeaveBall,
 } from '../services/games/worldCricketLeagueEngine.js';
 
 function stepUntil(state, predicate, { dt = 0.02, maxSteps = 500, rng } = {}) {
@@ -237,23 +241,35 @@ describe('worldCricketLeagueEngine', () => {
     expect(getTimingEvaluation(Number.NaN).grade).toBe('miss');
   });
 
-  it('classifies all 14 authentic cricket shots cleanly', () => {
+  it('classifies all 23 authentic cricket shots cleanly', () => {
     expect(classifyCricketShot({ directionDeg: 35, loft: false, pitchLength: 'full', timingGrade: 'perfect' })).toBe('Cover Drive');
+    expect(classifyCricketShot({ directionDeg: 16, loft: false, pitchLength: 'full', timingGrade: 'perfect' })).toBe('Off Drive');
+    expect(classifyCricketShot({ directionDeg: 62, loft: false, pitchLength: 'full', timingGrade: 'perfect' })).toBe('Square Drive');
     expect(classifyCricketShot({ directionDeg: 0, loft: false, pitchLength: 'good', timingGrade: 'perfect' })).toBe('Straight Drive');
     expect(classifyCricketShot({ directionDeg: -24, loft: false, pitchLength: 'full', timingGrade: 'good' })).toBe('On Drive');
     expect(classifyCricketShot({ directionDeg: -52, loft: false, pitchLength: 'full', timingGrade: 'perfect' })).toBe('Flick');
+    expect(classifyCricketShot({ directionDeg: -45, loft: false, pitchLength: 'good', timingGrade: 'perfect', bowlerStyle: 'off_spin' })).toBe('Sweep');
+    expect(classifyCricketShot({ directionDeg: -65, loft: false, pitchLength: 'full', timingGrade: 'perfect', bowlerStyle: 'leg_spin' })).toBe('Paddle Sweep');
     expect(classifyCricketShot({ directionDeg: -30, loft: false, pitchLength: 'short', timingGrade: 'perfect' })).toBe('Pull Shot');
     expect(classifyCricketShot({ directionDeg: -40, loft: true, pitchLength: 'short', timingGrade: 'perfect' })).toBe('Hook Shot');
     expect(classifyCricketShot({ directionDeg: 35, loft: false, pitchLength: 'short', timingGrade: 'good' })).toBe('Square Cut');
     expect(classifyCricketShot({ directionDeg: 62, loft: false, pitchLength: 'short', timingGrade: 'good' })).toBe('Late Cut');
     expect(classifyCricketShot({ directionDeg: 60, loft: false, pitchLength: 'good', timingGrade: 'perfect' })).toBe('Late Cut');
     expect(classifyCricketShot({ directionDeg: 58, loft: false, pitchLength: 'good', timingGrade: 'late' })).toBe('Late Cut');
-    expect(classifyCricketShot({ directionDeg: 4, loft: true, pitchLength: 'good', timingGrade: 'perfect' })).toBe('Lofted Straight Drive');
-    expect(classifyCricketShot({ directionDeg: 38, loft: true, pitchLength: 'full', timingGrade: 'perfect' })).toBe('Inside-Out Loft');
-    expect(classifyCricketShot({ directionDeg: -45, loft: true, pitchLength: 'good', timingGrade: 'perfect' })).toBe('Slog Sweep');
+    expect(classifyCricketShot({ directionDeg: 4, loft: true, pitchLength: 'good', timingGrade: 'perfect' })).toBe('Lofted Drive');
+    expect(classifyCricketShot({ directionDeg: 38, loft: true, pitchLength: 'full', timingGrade: 'perfect' })).toBe('Lofted Drive');
+    expect(classifyCricketShot({ directionDeg: -45, loft: true, pitchLength: 'good', timingGrade: 'perfect', bowlerStyle: 'swing' })).toBe('Slog');
+    expect(classifyCricketShot({ directionDeg: -45, loft: true, pitchLength: 'good', timingGrade: 'perfect', bowlerStyle: 'off_spin' })).toBe('Slog Sweep');
     expect(classifyCricketShot({ directionDeg: -10, loft: true, pitchLength: 'yorker', timingGrade: 'perfect' })).toBe('Helicopter Shot');
-    expect(classifyCricketShot({ directionDeg: 0, loft: false, pitchLength: 'good', timingGrade: 'early' })).toBe('Defensive Push');
-    expect(classifyCricketShot({ directionDeg: 4, loft: false, pitchLength: 'short', timingGrade: 'good' })).toBe('Defensive Push');
+    expect(classifyCricketShot({ directionDeg: 0, shotIntent: 'defend', pitchLength: 'good', timingGrade: 'perfect' })).toBe('Forward Defense');
+    expect(classifyCricketShot({ directionDeg: 0, shotIntent: 'defend', pitchLength: 'short', timingGrade: 'perfect' })).toBe('Backward Defense');
+    expect(classifyCricketShot({ directionDeg: 0, shotIntent: 'leave', pitchLength: 'good', timingGrade: 'good' })).toBe('Leave');
+    expect(classifyCricketShot({ directionDeg: 0, shotIntent: 'unorthodox', pitchLength: 'good', timingGrade: 'perfect' })).toBe('Dilscoop');
+    expect(classifyCricketShot({ directionDeg: 35, shotIntent: 'unorthodox', pitchLength: 'good', timingGrade: 'perfect' })).toBe('Reverse Sweep');
+    expect(classifyCricketShot({ directionDeg: 64, shotIntent: 'unorthodox', pitchLength: 'good', timingGrade: 'perfect' })).toBe('Switch Hit');
+    expect(classifyCricketShot({ directionDeg: 40, shotIntent: 'unorthodox', pitchLength: 'short', timingGrade: 'perfect' })).toBe('Upper Cut');
+    expect(classifyCricketShot({ directionDeg: 0, loft: false, pitchLength: 'good', timingGrade: 'early' })).toBe('Forward Defense');
+    expect(classifyCricketShot({ directionDeg: 4, loft: false, pitchLength: 'short', timingGrade: 'good' })).toBe('Backward Defense');
     expect(classifyCricketShot({ directionDeg: 28, loft: false, pitchLength: 'good', timingGrade: 'late' })).toBe('Edged');
     expect(classifyCricketShot({ directionDeg: 20, loft: false, pitchLength: 'good', timingGrade: 'edge' })).toBe('Edged');
     expect(classifyCricketShot({ directionDeg: -30, loft: false, pitchLength: 'good', timingGrade: 'early' })).toBe('Flick');
@@ -460,7 +476,7 @@ describe('worldCricketLeagueEngine', () => {
       rng: () => 0.1,
     });
     expect(dotPlay.events.some((e) => e.type === 'bat_edge')).toBe(true);
-    expect(dotPlay.state.lastShot.shotName).toBe('Defensive Push');
+    expect(dotPlay.state.lastShot.shotName).toBe('Forward Defense');
     expect(dotPlay.state.runs).toBeLessThanOrEqual(1);
 
     // Good timing ground shot into mid-field for 1..3 runs + runs_scored event
@@ -947,7 +963,7 @@ describe('worldCricketLeagueEngine', () => {
     };
     s2 = triggerBatSwing(s2, { directionDeg: 35, loft: true });
     const skier = stepCricketSimulation(s2, 0.01, () => 0.5);
-    expect(skier.state.activeShotContext.shotName).toBe('Inside-Out Loft');
+    expect(skier.state.activeShotContext.shotName).toBe('Lofted Drive');
     expect(skier.state.activeShotContext.launchAngleDeg).toBeGreaterThanOrEqual(48);
 
     // Force short pitch + Pull Shot synergy + rolling grass friction stop
@@ -1017,7 +1033,7 @@ describe('worldCricketLeagueEngine', () => {
     s4 = triggerBatSwing(s4, { directionDeg: 28, loft: true });
     const goodLoft = stepCricketSimulation(s4, 0.01, () => 0.5);
     expect(goodLoft.state.activeShotContext.timingGrade).toBe('good');
-    expect(goodLoft.state.activeShotContext.shotName).toBe('Inside-Out Loft');
+    expect(goodLoft.state.activeShotContext.shotName).toBe('Lofted Drive');
 
     let { state: s5 } = advanceToFlight(base);
     s5 = {
@@ -1046,19 +1062,33 @@ describe('worldCricketLeagueEngine', () => {
   });
 
   it('tracks delivery flightProgress, inSweetSpotWindow, bat.shotStyle, shotHistory, longestSixM, over_complete, and skipBallResult', () => {
-    // 1. All 7 shotStyle mappings
+    // 1. All shotStyle mappings
     expect(getShotStyle('Cover Drive')).toBe('drive');
     expect(getShotStyle('Straight Drive')).toBe('drive');
+    expect(getShotStyle('Off Drive')).toBe('drive');
+    expect(getShotStyle('Square Drive')).toBe('drive');
     expect(getShotStyle('On Drive')).toBe('drive');
     expect(getShotStyle('Pull Shot')).toBe('pull');
     expect(getShotStyle('Hook Shot')).toBe('pull');
     expect(getShotStyle('Square Cut')).toBe('cut');
     expect(getShotStyle('Late Cut')).toBe('cut');
+    expect(getShotStyle('Upper Cut')).toBe('cut');
+    expect(getShotStyle('Lofted Drive')).toBe('loft');
     expect(getShotStyle('Lofted Straight Drive')).toBe('loft');
     expect(getShotStyle('Inside-Out Loft')).toBe('loft');
-    expect(getShotStyle('Slog Sweep')).toBe('loft');
+    expect(getShotStyle('Slog')).toBe('loft');
+    expect(getShotStyle('Sweep')).toBe('sweep');
+    expect(getShotStyle('Paddle Sweep')).toBe('sweep');
+    expect(getShotStyle('Slog Sweep')).toBe('sweep');
+    expect(getShotStyle('Reverse Sweep')).toBe('sweep');
+    expect(getShotStyle('Switch Hit')).toBe('unorthodox');
+    expect(getShotStyle('Dilscoop')).toBe('unorthodox');
     expect(getShotStyle('Helicopter Shot')).toBe('helicopter');
     expect(getShotStyle('Flick')).toBe('flick');
+    expect(getShotStyle('Leave')).toBe('leave');
+    expect(getShotStyle('Left Alone')).toBe('leave');
+    expect(getShotStyle('Forward Defense')).toBe('defend');
+    expect(getShotStyle('Backward Defense')).toBe('defend');
     expect(getShotStyle('Defensive Push')).toBe('defend');
     expect(getShotStyle('Edged')).toBe('defend');
     expect(getShotStyle('Play and Miss')).toBe('defend');
@@ -2018,26 +2048,39 @@ describe('worldCricketLeagueEngine', () => {
     expect(BALL_RESULT_CELEBRATION_DURATION_SEC).toBe(1.65);
     expect(BALL_RESULT_SNAPPY_DURATION_SEC).toBe(1.1);
 
-    // 2. All 14 exact shot IDs
-    expect(Object.keys(WCL_EXACT_SHOT_IDS)).toHaveLength(14);
+    // 2. All 24 exact shot IDs (23 playable shots + Edged) and legacy aliases
+    expect(Object.keys(WCL_EXACT_SHOT_IDS)).toHaveLength(24);
     expect(Object.values(WCL_EXACT_SHOT_IDS)).toEqual([
-      'cover_drive',
+      'forward_defense',
+      'backward_defense',
+      'leave',
       'straight_drive',
+      'cover_drive',
       'on_drive',
-      'flick',
-      'pull_shot',
-      'hook_shot',
+      'off_drive',
+      'square_drive',
+      'lofted_drive',
       'square_cut',
       'late_cut',
-      'lofted_straight_drive',
-      'inside_out_loft',
+      'pull_shot',
+      'hook_shot',
+      'slog',
+      'flick',
+      'sweep',
+      'paddle_sweep',
       'slog_sweep',
+      'reverse_sweep',
+      'switch_hit',
+      'dilscoop',
+      'upper_cut',
       'helicopter_shot',
-      'defensive_push',
       'edged',
     ]);
     expect(getExactShotId('Cover Drive')).toBe('cover_drive');
     expect(getExactShotId('Helicopter Shot')).toBe('helicopter_shot');
+    expect(getExactShotId('Dilscoop')).toBe('dilscoop');
+    expect(getExactShotId('Defensive Push')).toBe('forward_defense');
+    expect(getExactShotId('Lofted Straight Drive')).toBe('lofted_drive');
     expect(getExactShotId('Edged')).toBe('edged');
     expect(getExactShotId('Play and Miss')).toBeNull();
     expect(getExactShotId()).toBeNull();
@@ -2462,25 +2505,35 @@ describe('worldCricketLeagueEngine', () => {
     expect(lateCutHit.state.activeShotContext.shotName).toBe('Late Cut');
     expect(lateCutHit.state.activeShotContext.exactShotId).toBe('late_cut');
 
-    // 6. Verify all 14 exact shot IDs map cleanly across classifyCricketShot + getExactShotId + getShotStyle
-    const all14Shots = [
-      [{ directionDeg: 35, loft: false, pitchLength: 'full', timingGrade: 'perfect' }, 'Cover Drive', 'cover_drive', 'drive'],
+    // 6. Verify all 24 exact shot IDs map cleanly across classifyCricketShot + getExactShotId + getShotStyle
+    const all24Shots = [
+      [{ directionDeg: 0, shotIntent: 'defend', pitchLength: 'good', timingGrade: 'perfect' }, 'Forward Defense', 'forward_defense', 'defend'],
+      [{ directionDeg: 0, shotIntent: 'defend', pitchLength: 'short', timingGrade: 'perfect' }, 'Backward Defense', 'backward_defense', 'defend'],
+      [{ directionDeg: 0, shotIntent: 'leave', pitchLength: 'good', timingGrade: 'good' }, 'Leave', 'leave', 'leave'],
       [{ directionDeg: 0, loft: false, pitchLength: 'good', timingGrade: 'perfect' }, 'Straight Drive', 'straight_drive', 'drive'],
+      [{ directionDeg: 35, loft: false, pitchLength: 'full', timingGrade: 'perfect' }, 'Cover Drive', 'cover_drive', 'drive'],
       [{ directionDeg: -24, loft: false, pitchLength: 'full', timingGrade: 'good' }, 'On Drive', 'on_drive', 'drive'],
-      [{ directionDeg: -52, loft: false, pitchLength: 'full', timingGrade: 'perfect' }, 'Flick', 'flick', 'flick'],
-      [{ directionDeg: -30, loft: false, pitchLength: 'short', timingGrade: 'perfect' }, 'Pull Shot', 'pull_shot', 'pull'],
-      [{ directionDeg: -40, loft: true, pitchLength: 'short', timingGrade: 'perfect' }, 'Hook Shot', 'hook_shot', 'pull'],
+      [{ directionDeg: 16, loft: false, pitchLength: 'full', timingGrade: 'perfect' }, 'Off Drive', 'off_drive', 'drive'],
+      [{ directionDeg: 60, loft: false, pitchLength: 'full', timingGrade: 'perfect' }, 'Square Drive', 'square_drive', 'drive'],
+      [{ directionDeg: 4, loft: true, pitchLength: 'good', timingGrade: 'perfect' }, 'Lofted Drive', 'lofted_drive', 'loft'],
       [{ directionDeg: 35, loft: false, pitchLength: 'short', timingGrade: 'good' }, 'Square Cut', 'square_cut', 'cut'],
       [{ directionDeg: 62, loft: false, pitchLength: 'good', timingGrade: 'late' }, 'Late Cut', 'late_cut', 'cut'],
-      [{ directionDeg: 4, loft: true, pitchLength: 'good', timingGrade: 'perfect' }, 'Lofted Straight Drive', 'lofted_straight_drive', 'loft'],
-      [{ directionDeg: 38, loft: true, pitchLength: 'full', timingGrade: 'perfect' }, 'Inside-Out Loft', 'inside_out_loft', 'loft'],
-      [{ directionDeg: -45, loft: true, pitchLength: 'good', timingGrade: 'perfect' }, 'Slog Sweep', 'slog_sweep', 'loft'],
+      [{ directionDeg: -30, loft: false, pitchLength: 'short', timingGrade: 'perfect' }, 'Pull Shot', 'pull_shot', 'pull'],
+      [{ directionDeg: -40, loft: true, pitchLength: 'short', timingGrade: 'perfect' }, 'Hook Shot', 'hook_shot', 'pull'],
+      [{ directionDeg: -45, loft: true, pitchLength: 'good', timingGrade: 'perfect', bowlerStyle: 'swing' }, 'Slog', 'slog', 'loft'],
+      [{ directionDeg: -52, loft: false, pitchLength: 'full', timingGrade: 'perfect', bowlerStyle: 'swing' }, 'Flick', 'flick', 'flick'],
+      [{ directionDeg: -45, loft: false, pitchLength: 'good', timingGrade: 'perfect', bowlerStyle: 'off_spin' }, 'Sweep', 'sweep', 'sweep'],
+      [{ directionDeg: -65, loft: false, pitchLength: 'full', timingGrade: 'perfect', bowlerStyle: 'leg_spin' }, 'Paddle Sweep', 'paddle_sweep', 'sweep'],
+      [{ directionDeg: -45, loft: true, pitchLength: 'good', timingGrade: 'perfect', bowlerStyle: 'off_spin' }, 'Slog Sweep', 'slog_sweep', 'sweep'],
+      [{ directionDeg: 35, shotIntent: 'unorthodox', pitchLength: 'good', timingGrade: 'perfect' }, 'Reverse Sweep', 'reverse_sweep', 'sweep'],
+      [{ directionDeg: 62, shotIntent: 'unorthodox', pitchLength: 'good', timingGrade: 'perfect' }, 'Switch Hit', 'switch_hit', 'unorthodox'],
+      [{ directionDeg: 0, shotIntent: 'unorthodox', pitchLength: 'good', timingGrade: 'perfect' }, 'Dilscoop', 'dilscoop', 'unorthodox'],
+      [{ directionDeg: 40, shotIntent: 'unorthodox', pitchLength: 'short', timingGrade: 'perfect' }, 'Upper Cut', 'upper_cut', 'cut'],
       [{ directionDeg: -10, loft: true, pitchLength: 'yorker', timingGrade: 'perfect' }, 'Helicopter Shot', 'helicopter_shot', 'helicopter'],
-      [{ directionDeg: 0, loft: false, pitchLength: 'good', timingGrade: 'early' }, 'Defensive Push', 'defensive_push', 'defend'],
       [{ directionDeg: 28, loft: false, pitchLength: 'good', timingGrade: 'edge' }, 'Edged', 'edged', 'defend'],
     ];
-    expect(all14Shots).toHaveLength(Object.keys(WCL_EXACT_SHOT_IDS).length);
-    for (const [params, expectedName, expectedId, expectedStyle] of all14Shots) {
+    expect(all24Shots).toHaveLength(Object.keys(WCL_EXACT_SHOT_IDS).length);
+    for (const [params, expectedName, expectedId, expectedStyle] of all24Shots) {
       const name = classifyCricketShot(params);
       expect(name).toBe(expectedName);
       expect(getExactShotId(name)).toBe(expectedId);
@@ -4654,5 +4707,80 @@ describe('worldCricketLeagueEngine', () => {
     };
     const dilatedStep = stepCricketSimulation(toweringSixState, 0.04);
     expect(dilatedStep.state.ballInPlayElapsedSec).toBeCloseTo(0.04 * 0.42, 4);
+  });
+
+  it('supports WCL_SHOT_CATALOG, setShotIntent, safe Leave without beaten gasp, and behind-the-wicket shot launches', () => {
+    // 1. Complete 5-category 23-shot catalog
+    expect(WCL_SHOT_CATALOG).toHaveLength(5);
+    const totalCatalogShots = WCL_SHOT_CATALOG.reduce((sum, g) => sum + g.shots.length, 0);
+    expect(totalCatalogShots).toBe(23);
+    expect(WCL_SHOT_INTENTS).toEqual(['ground', 'loft', 'defend', 'unorthodox']);
+
+    // 2. setShotIntent + triggerLeaveBall in ready (shadow) and flight (safe Leave without beaten gasp)
+    const base = createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 777 });
+    const unorthodoxState = setShotIntent(base, 'unorthodox');
+    expect(unorthodoxState.shotIntent).toBe('unorthodox');
+    expect(setShotIntent(base, 'invalid_intent').shotIntent).toBe('ground');
+    expect(setShotIntent(null, 'loft')).toBeNull();
+
+    const previewLeave = triggerLeaveBall(base);
+    expect(previewLeave.bat.isLeaving).toBe(true);
+    expect(previewLeave.bat.reflexPose).toBe('leave');
+
+    let { state: wideFlight } = advanceToFlight(base);
+    wideFlight = {
+      ...wideFlight,
+      delivery: {
+        ...wideFlight.delivery,
+        pitchSpot: { x: 0.48, z: 3.5, length: 'good', line: 'off' },
+        projectedAtStumps: { x: 0.52, y: 0.55 },
+        hasBounced: true,
+      },
+      ball: { ...wideFlight.ball, x: 0.48, y: 0.52, z: BAT_CONTACT_Z, vx: 0, vy: 0.4, vz: 30 },
+    };
+    wideFlight = triggerLeaveBall(wideFlight);
+    expect(wideFlight.bat.isLeaving).toBe(true);
+    const keeperRes = stepUntil(wideFlight, (s) => s.phase === 'ball_result', { dt: 0.02, maxSteps: 120 });
+    expect(keeperRes.state.lastShot.shotName).toBe('Leave');
+    expect(keeperRes.state.wickets).toBe(0);
+    expect(keeperRes.events.some((e) => e.type === 'near_miss_gasp')).toBe(false);
+
+    // 3. Behind-the-wicket trajectories for Dilscoop, Upper Cut, and Paddle Sweep
+    let { state: scoopFlight } = advanceToFlight(setShotIntent(base, 'unorthodox'));
+    scoopFlight = {
+      ...scoopFlight,
+      delivery: {
+        ...scoopFlight.delivery,
+        pitchSpot: { x: 0.0, z: 5.5, length: 'full', line: 'middle' },
+        hasBounced: true,
+        flightElapsedSec: scoopFlight.delivery.optimalContactTimeSec,
+      },
+      ball: { ...scoopFlight.ball, x: 0, y: 0.52, z: BAT_CONTACT_Z },
+    };
+    scoopFlight = triggerBatSwing(scoopFlight, { directionDeg: 0, shotIntent: 'unorthodox' });
+    const scoopHit = stepCricketSimulation(scoopFlight, 0.01, () => 0.5);
+    expect(scoopHit.state.activeShotContext.shotName).toBe('Dilscoop');
+    expect(scoopHit.state.ball.vz).toBeGreaterThan(0);
+
+    let { state: rampFlight } = advanceToFlight(setShotIntent(base, 'unorthodox'));
+    rampFlight = {
+      ...rampFlight,
+      delivery: {
+        ...rampFlight.delivery,
+        pitchSpot: { x: 0.35, z: 0.8, length: 'short', line: 'off' },
+        hasBounced: true,
+        flightElapsedSec: rampFlight.delivery.optimalContactTimeSec,
+      },
+      ball: { ...rampFlight.ball, x: 0.35, y: 1.08, z: BAT_CONTACT_Z },
+    };
+    rampFlight = triggerBatSwing(rampFlight, { directionDeg: 40, shotIntent: 'unorthodox' });
+    const rampHit = stepCricketSimulation(rampFlight, 0.01, () => 0.5);
+    expect(rampHit.state.activeShotContext.shotName).toBe('Upper Cut');
+    expect(rampHit.state.ball.vz).toBeGreaterThan(0);
+
+    // 4. Matchup evaluation for explicit defense vs unorthodox vs sweeps
+    expect(evaluateShotSelectionMatchup({ shotIntent: 'defend', shotName: 'Forward Defense', pitchLength: 'good' }).shotQualityTag).toBe('textbook');
+    expect(evaluateShotSelectionMatchup({ shotName: 'Reverse Sweep', bowlerType: 'off_spin', pitchLength: 'full' }).shotQualityTag).toBe('textbook');
+    expect(evaluateShotSelectionMatchup({ shotName: 'Dilscoop', pitchLength: 'short' }).shotQualityTag).toBe('risky');
   });
 });

@@ -979,4 +979,30 @@ describe('worldCricketBroadcast — Shareable Match Challenge Link Codec', () =>
     expect(readChallengeFromSearch('?foo=bar')).toBeNull();
     expect(readChallengeFromSearch('?challenge=corrupted!!!')).toBeNull();
   });
+
+  it('generates dedicated zero-exclamation commentary for Leave, Backward Defense, Dilscoop, Switch Hit, Reverse Sweep, Upper Cut, Helicopter, and Sweeps', () => {
+    const shots = [
+      ['Leave', 0, 'shoulders arms'],
+      ['Backward Defense', 0, 'defends'],
+      ['Dilscoop', 2, 'Dilscoop'],
+      ['Switch Hit', 2, 'Switch Hit'],
+      ['Reverse Sweep', 2, 'reverses the hands'],
+      ['Upper Cut', 2, 'Upper Cut'],
+      ['Helicopter Shot', 2, 'Helicopter Shot'],
+      ['Sweep', 1, 'Sweep'],
+      ['Paddle Sweep', 2, 'Paddle Sweep'],
+      ['Slog Sweep', 2, 'Slog Sweep'],
+    ];
+    for (const [shotName, runs, expectedPhrase] of shots) {
+      const line = generateCricketCommentary({
+        type: 'shot',
+        runs,
+        shotName,
+        strikerName: 'Rishabh Pant',
+        bowlerName: 'Rashid Khan',
+      });
+      expect(line).toContain(expectedPhrase);
+      expect(line).not.toContain('!');
+    }
+  });
 });

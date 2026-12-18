@@ -1055,11 +1055,72 @@ export function getTimingEvaluation(deltaMs, timingScale = 1) {
   };
 }
 
+export const WCL_SHOT_INTENTS = Object.freeze(['ground', 'loft', 'defend', 'unorthodox']);
+const VALID_SHOT_INTENT_SET = new Set([...WCL_SHOT_INTENTS, 'leave']);
+
+export const WCL_SHOT_CATALOG = Object.freeze([
+  Object.freeze({
+    category: 'Defensive Shots',
+    description: 'Straight bat and soft hands to protect the wicket.',
+    shots: Object.freeze([
+      Object.freeze({ id: 'forward_defense', name: 'Forward Defense', intent: 'defend', hint: 'Down swipe / S on good or full balls' }),
+      Object.freeze({ id: 'backward_defense', name: 'Backward Defense', intent: 'defend', hint: 'Down swipe / S on short deliveries' }),
+      Object.freeze({ id: 'leave', name: 'Leave', intent: 'leave', hint: 'Tap Leave or press X to shoulder arms' }),
+    ]),
+  }),
+  Object.freeze({
+    category: 'Straight-Bat Attacking Shots',
+    description: 'Front-foot drives with a crisp vertical blade.',
+    shots: Object.freeze([
+      Object.freeze({ id: 'straight_drive', name: 'Straight Drive', intent: 'ground', hint: 'Straight swipe / W' }),
+      Object.freeze({ id: 'cover_drive', name: 'Cover Drive', intent: 'ground', hint: 'Off-side diagonal swipe / D' }),
+      Object.freeze({ id: 'on_drive', name: 'On Drive', intent: 'ground', hint: 'Leg-side mid-on swipe' }),
+      Object.freeze({ id: 'off_drive', name: 'Off Drive', intent: 'ground', hint: 'Slight off-straight swipe' }),
+      Object.freeze({ id: 'square_drive', name: 'Square Drive', intent: 'ground', hint: 'Wide square off swipe on full balls' }),
+      Object.freeze({ id: 'lofted_drive', name: 'Lofted Drive', intent: 'loft', hint: 'Toggle Loft / Space + drive' }),
+    ]),
+  }),
+  Object.freeze({
+    category: 'Cross-Bat Shots',
+    description: 'Horizontal bat power against shorter or wider deliveries.',
+    shots: Object.freeze([
+      Object.freeze({ id: 'square_cut', name: 'Square Cut', intent: 'ground', hint: 'Wide off swipe on short balls' }),
+      Object.freeze({ id: 'late_cut', name: 'Late Cut', intent: 'ground', hint: 'Fine third-man swipe or late cut' }),
+      Object.freeze({ id: 'pull_shot', name: 'Pull Shot', intent: 'ground', hint: 'Leg-side swipe on short deliveries' }),
+      Object.freeze({ id: 'hook_shot', name: 'Hook Shot', intent: 'loft', hint: 'Lofted leg-side swipe on short bouncers' }),
+      Object.freeze({ id: 'slog', name: 'Slog', intent: 'loft', hint: 'Lofted cow-corner swing vs pace' }),
+    ]),
+  }),
+  Object.freeze({
+    category: 'Flicks, Glances & Sweeps',
+    description: 'Using pace and wrists or kneeling across the line.',
+    shots: Object.freeze([
+      Object.freeze({ id: 'flick', name: 'Flick', intent: 'ground', hint: 'Wide leg-side swipe off the pads' }),
+      Object.freeze({ id: 'sweep', name: 'Sweep', intent: 'ground', hint: 'Leg-side swipe vs spin (or 360° mode)' }),
+      Object.freeze({ id: 'paddle_sweep', name: 'Paddle Sweep', intent: 'ground', hint: 'Fine leg swipe vs spin (or 360° mode)' }),
+      Object.freeze({ id: 'slog_sweep', name: 'Slog Sweep', intent: 'loft', hint: 'Lofted leg-side swipe vs spin' }),
+    ]),
+  }),
+  Object.freeze({
+    category: 'Unorthodox & Modern Shots',
+    description: '360-degree limited-overs innovations to break the field.',
+    shots: Object.freeze([
+      Object.freeze({ id: 'reverse_sweep', name: 'Reverse Sweep', intent: 'unorthodox', hint: '360° mode + off-side swipe / D' }),
+      Object.freeze({ id: 'switch_hit', name: 'Switch Hit', intent: 'unorthodox', hint: '360° mode + wide off-side swipe' }),
+      Object.freeze({ id: 'dilscoop', name: 'Dilscoop', intent: 'unorthodox', hint: '360° mode + straight or down swipe' }),
+      Object.freeze({ id: 'upper_cut', name: 'Upper Cut', intent: 'unorthodox', hint: '360° or Loft off-side on short balls' }),
+      Object.freeze({ id: 'helicopter_shot', name: 'Helicopter Shot', intent: 'loft', hint: 'Loft / 360° straight on full or yorker balls' }),
+    ]),
+  }),
+]);
+
 export function classifyCricketShot({
   directionDeg = 0,
   loft = false,
+  shotIntent = null,
   pitchLength = 'good',
   timingGrade = 'good',
+  bowlerStyle = 'swing',
 } = {}) {
   const dir = clamp(Number(directionDeg) || 0, -90, 90);
   if (timingGrade === 'miss') {
@@ -1069,29 +1130,65 @@ export function classifyCricketShot({
     return 'Edged';
   }
 
-  if (loft) {
+  const intent = VALID_SHOT_INTENT_SET.has(shotIntent) ? shotIntent : loft ? 'loft' : 'ground';
+  const isSpin = bowlerStyle === 'off_spin' || bowlerStyle === 'leg_spin';
+
+  if (intent === 'leave') {
+    return 'Leave';
+  }
+
+  if (intent === 'defend') {
+    return pitchLength === 'short' ? 'Backward Defense' : 'Forward Defense';
+  }
+
+  if (intent === 'unorthodox') {
+    if (pitchLength === 'yorker' && dir >= -36 && dir <= 18) {
+      return 'Helicopter Shot';
+    }
+    if (pitchLength === 'short' && dir >= 18) {
+      return 'Upper Cut';
+    }
+    if (pitchLength === 'short' && dir <= -18) {
+      return 'Hook Shot';
+    }
+    if (Math.abs(dir) < 18) {
+      return 'Dilscoop';
+    }
+    if (dir > 54) {
+      return 'Switch Hit';
+    }
+    if (dir >= 18) {
+      return 'Reverse Sweep';
+    }
+    if (dir < -54) {
+      return 'Paddle Sweep';
+    }
+    return loft ? 'Slog Sweep' : 'Sweep';
+  }
+
+  if (intent === 'loft' || loft) {
     if (pitchLength === 'yorker' && dir >= -50 && dir <= 15) {
       return 'Helicopter Shot';
     }
-    if (pitchLength === 'short' && dir < -20) {
+    if (pitchLength === 'short' && dir < -18) {
       return 'Hook Shot';
     }
-    if (dir < -22) {
-      return 'Slog Sweep';
+    if (pitchLength === 'short' && dir >= 48) {
+      return 'Upper Cut';
     }
-    if (dir > 18) {
-      return 'Inside-Out Loft';
+    if (dir < -20) {
+      return isSpin ? 'Slog Sweep' : 'Slog';
     }
-    return 'Lofted Straight Drive';
+    return 'Lofted Drive';
   }
 
-  // Ground shots
+  // Ground / textbook strokes
   if (timingGrade === 'late' && dir >= 52) {
     return 'Late Cut';
   }
   if (timingGrade === 'early' || timingGrade === 'late') {
     if (Math.abs(dir) <= 16) {
-      return 'Defensive Push';
+      return pitchLength === 'short' ? 'Backward Defense' : 'Forward Defense';
     }
     if (dir > 16) {
       return 'Edged';
@@ -1103,35 +1200,58 @@ export function classifyCricketShot({
     if (dir <= -18) return 'Pull Shot';
     if (dir >= 52) return 'Late Cut';
     if (dir >= 18) return 'Square Cut';
-    return 'Defensive Push';
+    return 'Backward Defense';
   }
 
-  if (dir >= 55) return 'Late Cut';
-  if (dir >= 18) return 'Cover Drive';
-  if (dir > -14) return 'Straight Drive';
+  if (dir >= 52) {
+    return pitchLength === 'full' || pitchLength === 'yorker' ? 'Square Drive' : 'Late Cut';
+  }
+  if (dir >= 22) return 'Cover Drive';
+  if (dir > 10) return 'Off Drive';
+  if (dir >= -12) return 'Straight Drive';
   if (dir >= -38) return 'On Drive';
+  if (isSpin) {
+    return dir < -56 ? 'Paddle Sweep' : 'Sweep';
+  }
   return 'Flick';
 }
 
 export const WCL_EXACT_SHOT_IDS = Object.freeze({
-  'Cover Drive': 'cover_drive',
+  'Forward Defense': 'forward_defense',
+  'Backward Defense': 'backward_defense',
+  Leave: 'leave',
   'Straight Drive': 'straight_drive',
+  'Cover Drive': 'cover_drive',
   'On Drive': 'on_drive',
-  Flick: 'flick',
-  'Pull Shot': 'pull_shot',
-  'Hook Shot': 'hook_shot',
+  'Off Drive': 'off_drive',
+  'Square Drive': 'square_drive',
+  'Lofted Drive': 'lofted_drive',
   'Square Cut': 'square_cut',
   'Late Cut': 'late_cut',
-  'Lofted Straight Drive': 'lofted_straight_drive',
-  'Inside-Out Loft': 'inside_out_loft',
+  'Pull Shot': 'pull_shot',
+  'Hook Shot': 'hook_shot',
+  Slog: 'slog',
+  Flick: 'flick',
+  Sweep: 'sweep',
+  'Paddle Sweep': 'paddle_sweep',
   'Slog Sweep': 'slog_sweep',
+  'Reverse Sweep': 'reverse_sweep',
+  'Switch Hit': 'switch_hit',
+  Dilscoop: 'dilscoop',
+  'Upper Cut': 'upper_cut',
   'Helicopter Shot': 'helicopter_shot',
-  'Defensive Push': 'defensive_push',
   Edged: 'edged',
 });
 
+const LEGACY_EXACT_SHOT_ALIASES = Object.freeze({
+  'Defensive Push': 'forward_defense',
+  'Lofted Straight Drive': 'lofted_drive',
+  'Inside-Out Loft': 'lofted_drive',
+  'Left Alone': 'leave',
+});
+
 export function getExactShotId(shotName = '') {
-  return WCL_EXACT_SHOT_IDS[shotName] || null;
+  return WCL_EXACT_SHOT_IDS[shotName] || LEGACY_EXACT_SHOT_ALIASES[shotName] || null;
 }
 
 export function evaluateShotSelectionMatchup({
@@ -1139,11 +1259,61 @@ export function evaluateShotSelectionMatchup({
   lineX = 0,
   directionDeg = 0,
   loft = false,
+  shotIntent = null,
+  shotName = '',
   bowlerType = 'swing',
 } = {}) {
   const safeLineX = Number.isFinite(Number(lineX)) ? Number(lineX) : 0;
   const dir = clamp(Number(directionDeg) || 0, -90, 90);
   const isLoft = Boolean(loft);
+  const intent = VALID_SHOT_INTENT_SET.has(shotIntent) ? shotIntent : isLoft ? 'loft' : 'ground';
+  const isSpin = bowlerType === 'off_spin' || bowlerType === 'leg_spin';
+
+  if (intent === 'defend') {
+    const lengthOk = (shotName === 'Backward Defense' && pitchLength === 'short')
+      || (shotName !== 'Backward Defense' && pitchLength !== 'short');
+    return {
+      multiplier: 0.72,
+      edgeRiskDelta: lengthOk ? -0.18 : -0.1,
+      shotQualityTag: lengthOk ? 'textbook' : 'neutral',
+    };
+  }
+
+  if (shotName === 'Dilscoop' || shotName === 'Helicopter Shot') {
+    if (pitchLength === 'yorker' || pitchLength === 'full') {
+      return { multiplier: 1.1, edgeRiskDelta: -0.02, shotQualityTag: 'textbook' };
+    }
+    if (pitchLength === 'short') {
+      return { multiplier: 0.84, edgeRiskDelta: 0.16, shotQualityTag: 'risky' };
+    }
+    return { multiplier: 1.0, edgeRiskDelta: 0.04, shotQualityTag: 'neutral' };
+  }
+
+  if (shotName === 'Upper Cut') {
+    if (pitchLength === 'short') {
+      return { multiplier: 1.12, edgeRiskDelta: -0.04, shotQualityTag: 'textbook' };
+    }
+    if (pitchLength === 'yorker') {
+      return { multiplier: 0.8, edgeRiskDelta: 0.18, shotQualityTag: 'risky' };
+    }
+    return { multiplier: 0.96, edgeRiskDelta: 0.06, shotQualityTag: 'neutral' };
+  }
+
+  if (
+    shotName === 'Sweep'
+    || shotName === 'Paddle Sweep'
+    || shotName === 'Slog Sweep'
+    || shotName === 'Reverse Sweep'
+    || shotName === 'Switch Hit'
+  ) {
+    if (isSpin && pitchLength !== 'short') {
+      return { multiplier: 1.1, edgeRiskDelta: -0.04, shotQualityTag: 'textbook' };
+    }
+    if (!isSpin && pitchLength === 'short') {
+      return { multiplier: 0.84, edgeRiskDelta: 0.16, shotQualityTag: 'risky' };
+    }
+    return { multiplier: 1.0, edgeRiskDelta: 0.04, shotQualityTag: 'neutral' };
+  }
 
   if (pitchLength === 'yorker') {
     if (Math.abs(dir) <= 24) {
@@ -1185,7 +1355,6 @@ export function evaluateShotSelectionMatchup({
   }
 
   // Good length: authentic line matching vs cross-line heaving (extra turn risk against spin)
-  const isSpin = bowlerType === 'off_spin' || bowlerType === 'leg_spin';
   if (safeLineX > 0.12) {
     if (dir >= 12) {
       return { multiplier: 1.06, edgeRiskDelta: -0.04, shotQualityTag: 'textbook' };
@@ -1265,13 +1434,28 @@ export function getShotStyle(shotName = '') {
       return 'pull';
     case 'Square Cut':
     case 'Late Cut':
+    case 'Upper Cut':
       return 'cut';
+    case 'Lofted Drive':
     case 'Lofted Straight Drive':
     case 'Inside-Out Loft':
-    case 'Slog Sweep':
+    case 'Slog':
       return 'loft';
+    case 'Sweep':
+    case 'Paddle Sweep':
+    case 'Slog Sweep':
+    case 'Reverse Sweep':
+      return 'sweep';
+    case 'Switch Hit':
+    case 'Dilscoop':
+      return 'unorthodox';
     case 'Flick':
       return 'flick';
+    case 'Leave':
+    case 'Left Alone':
+      return 'leave';
+    case 'Forward Defense':
+    case 'Backward Defense':
     case 'Defensive Push':
     case 'Play and Miss':
     case 'Edged':
@@ -1279,6 +1463,8 @@ export function getShotStyle(shotName = '') {
     case 'Cover Drive':
     case 'Straight Drive':
     case 'On Drive':
+    case 'Off Drive':
+    case 'Square Drive':
     default:
       return 'drive';
   }
@@ -1736,10 +1922,16 @@ function getStrokeFootworkTargets(shotStyle, isFrontFoot) {
       return { weight: 1, stride: 0.72 };
     case 'loft':
       return { weight: 0.92, stride: 0.66 };
+    case 'sweep':
+      return { weight: 0.84, stride: 0.6 };
+    case 'unorthodox':
+      return { weight: 0.75, stride: 0.48 };
     case 'helicopter':
       return { weight: 0.65, stride: 0.42 };
     case 'flick':
       return { weight: 0.78, stride: 0.54 };
+    case 'leave':
+      return { weight: 0.42, stride: 0.3 };
     case 'defend':
     default:
       return isFrontFoot ? { weight: 0.55, stride: 0.38 } : { weight: -0.5, stride: -0.2 };
@@ -1751,12 +1943,20 @@ function createFreshBatState(
   loft = false,
   pitchLength = 'good',
   bowler = null,
-  delivery = null
+  delivery = null,
+  shotIntent = null
 ) {
   const clampedDir = clamp(Number(aimDirectionDeg) || 0, -75, 75);
+  const resolvedIntent = WCL_SHOT_INTENTS.includes(shotIntent)
+    ? shotIntent
+    : loft
+      ? 'loft'
+      : 'ground';
   return {
     aimDirectionDeg: clampedDir,
-    loft: Boolean(loft),
+    loft: resolvedIntent === 'loft',
+    shotIntent: resolvedIntent,
+    isLeaving: false,
     isSwinging: false,
     hasSwungThisBall: false,
     isShadowSwing: false,
@@ -1768,8 +1968,8 @@ function createFreshBatState(
     backliftFactor: 0,
     isFrontFoot: pitchLength !== 'short',
     swingDirectionDeg: clampedDir,
-    swingLoft: Boolean(loft),
-    shotStyle: loft ? 'loft' : 'drive',
+    swingLoft: resolvedIntent === 'loft',
+    shotStyle: resolvedIntent === 'loft' ? 'loft' : resolvedIntent === 'defend' ? 'defend' : resolvedIntent === 'unorthodox' ? 'unorthodox' : 'drive',
     exactShotId: null,
     exactShotName: null,
     creaseOffsetX: 0,
@@ -1963,6 +2163,7 @@ export function createCricketMatchState({
     endlessTier: 1,
     aimDirectionDeg: 0,
     shotLoft: false,
+    shotIntent: 'ground',
     phaseTimerSec: 0,
     ballInPlayElapsedSec: 0,
     hawkEyeSampleTimerSec: 0,
@@ -2119,7 +2320,7 @@ export function prepareNextDelivery(state, rng) {
     delivery,
     bowler,
     ball: createInitialBallAtBowler(delivery),
-    bat: createFreshBatState(state.aimDirectionDeg, state.shotLoft, delivery.pitchSpot.length, bowler, delivery),
+    bat: createFreshBatState(state.aimDirectionDeg, state.shotLoft, delivery.pitchSpot.length, bowler, delivery, state.shotIntent),
     keeper: createInitialKeeperState(delivery),
     stumpDebris: createIntactStumpDebris(),
     fieldPreset: {
@@ -2226,15 +2427,34 @@ export function advanceLeagueStage(state, rng) {
   });
 }
 
-export function setShotMode(state, loft) {
+export function setShotIntent(state, intent = 'ground') {
   if (!state) return state;
-  const nextLoft = Boolean(loft);
+  const nextIntent = WCL_SHOT_INTENTS.includes(intent) ? intent : 'ground';
+  const nextLoft = nextIntent === 'loft';
   return {
     ...state,
+    shotIntent: nextIntent,
     shotLoft: nextLoft,
     bat: {
       ...state.bat,
+      shotIntent: nextIntent,
       loft: nextLoft,
+    },
+  };
+}
+
+export function setShotMode(state, loft) {
+  if (!state) return state;
+  const nextLoft = Boolean(loft);
+  const nextIntent = nextLoft ? 'loft' : 'ground';
+  return {
+    ...state,
+    shotLoft: nextLoft,
+    shotIntent: nextIntent,
+    bat: {
+      ...state.bat,
+      loft: nextLoft,
+      shotIntent: nextIntent,
     },
   };
 }
@@ -2283,13 +2503,88 @@ export function moveBatterPosition(state, deltaX) {
   return setBatterPosition(state, currentX + step);
 }
 
-export function triggerBatSwing(state, { directionDeg, loft, timestamp } = {}) {
+export function triggerLeaveBall(state, { timestamp } = {}) {
+  if (!state) return state;
+  const safeTimestamp = Number.isFinite(Number(timestamp)) ? Number(timestamp) : null;
+
+  if (state.phase === 'ready' || state.phase === 'runup') {
+    return {
+      ...state,
+      bat: {
+        ...state.bat,
+        isLeaving: true,
+        isSwinging: true,
+        isShadowSwing: true,
+        isCheckSwing: false,
+        hasSwungThisBall: false,
+        swingPhase: 'downswing',
+        swingProgress: 0,
+        swingElapsedSec: 0,
+        swingDurationSec: SHADOW_SWING_DURATION_SEC,
+        isFrontFoot: true,
+        shotStyle: 'leave',
+        exactShotId: 'leave',
+        exactShotName: 'Leave',
+        reflexPose: 'leave',
+        pendingContact: false,
+        missEventPending: false,
+        lastSwingTimestamp: safeTimestamp,
+      },
+    };
+  }
+
+  if (state.phase !== 'flight') {
+    return state;
+  }
+
+  if (state.bat?.hasSwungThisBall && !state.bat?.isCheckSwing) {
+    return state;
+  }
+
+  return {
+    ...state,
+    bat: {
+      ...state.bat,
+      isLeaving: true,
+      isSwinging: true,
+      isShadowSwing: false,
+      isCheckSwing: false,
+      hasSwungThisBall: true,
+      swingPhase: 'followthrough',
+      swingProgress: 0.45,
+      swingElapsedSec: BAT_SWING_DURATION_SEC * 0.45,
+      swingDurationSec: BAT_SWING_DURATION_SEC,
+      isFrontFoot: true,
+      shotStyle: 'leave',
+      exactShotId: 'leave',
+      exactShotName: 'Leave',
+      reflexPose: 'leave',
+      timingGrade: 'good',
+      timingDeltaMs: 0,
+      missReason: null,
+      pendingContact: false,
+      missEventPending: false,
+      lastSwingTimestamp: safeTimestamp,
+    },
+  };
+}
+
+export function triggerBatSwing(state, { directionDeg, loft, shotIntent, timestamp } = {}) {
   if (!state) return state;
   const nextDir = directionDeg !== undefined
     ? clamp(Number(directionDeg) || 0, -75, 75)
     : state.aimDirectionDeg;
-  const nextLoft = loft !== undefined ? Boolean(loft) : state.shotLoft;
+  const hasExplicitIntent = WCL_SHOT_INTENTS.includes(shotIntent);
+  const resolvedIntent = hasExplicitIntent
+    ? shotIntent
+    : loft !== undefined
+      ? (loft ? 'loft' : 'ground')
+      : (WCL_SHOT_INTENTS.includes(state.shotIntent) ? state.shotIntent : (state.shotLoft ? 'loft' : 'ground'));
+  const nextLoft = resolvedIntent === 'loft';
+  const nextStateShotLoft = !hasExplicitIntent && loft !== undefined ? Boolean(loft) : state.shotLoft;
+  const nextStateShotIntent = !hasExplicitIntent && loft !== undefined ? (loft ? 'loft' : 'ground') : (state.shotIntent || 'ground');
   const pitchLength = state.delivery?.pitchSpot?.length || 'good';
+  const bowlerStyle = state.delivery?.bowlerStyle || 'swing';
   const isFrontFoot = pitchLength !== 'short';
   const safeTimestamp = Number.isFinite(Number(timestamp)) ? Number(timestamp) : null;
 
@@ -2298,17 +2593,21 @@ export function triggerBatSwing(state, { directionDeg, loft, timestamp } = {}) {
     const previewShotName = classifyCricketShot({
       directionDeg: nextDir,
       loft: nextLoft,
+      shotIntent: resolvedIntent,
       pitchLength,
       timingGrade: 'perfect',
+      bowlerStyle,
     });
     return {
       ...state,
       aimDirectionDeg: nextDir,
-      shotLoft: nextLoft,
+      shotLoft: nextStateShotLoft,
+      shotIntent: nextStateShotIntent,
       bat: {
         ...state.bat,
         aimDirectionDeg: nextDir,
-        loft: nextLoft,
+        loft: nextStateShotLoft,
+        isLeaving: false,
         isSwinging: true,
         isShadowSwing: true,
         isCheckSwing: false,
@@ -2335,11 +2634,12 @@ export function triggerBatSwing(state, { directionDeg, loft, timestamp } = {}) {
     return {
       ...state,
       aimDirectionDeg: nextDir,
-      shotLoft: nextLoft,
+      shotLoft: nextStateShotLoft,
+      shotIntent: nextStateShotIntent,
       bat: {
         ...state.bat,
         aimDirectionDeg: nextDir,
-        loft: nextLoft,
+        loft: nextStateShotLoft,
       },
     };
   }
@@ -2354,11 +2654,12 @@ export function triggerBatSwing(state, { directionDeg, loft, timestamp } = {}) {
     return {
       ...state,
       aimDirectionDeg: nextDir,
-      shotLoft: nextLoft,
+      shotLoft: nextStateShotLoft,
+      shotIntent: nextStateShotIntent,
       bat: {
         ...state.bat,
         aimDirectionDeg: nextDir,
-        loft: nextLoft,
+        loft: nextStateShotLoft,
       },
     };
   }
@@ -2368,17 +2669,21 @@ export function triggerBatSwing(state, { directionDeg, loft, timestamp } = {}) {
     const checkShotName = classifyCricketShot({
       directionDeg: nextDir,
       loft: nextLoft,
+      shotIntent: resolvedIntent,
       pitchLength,
       timingGrade: 'perfect',
+      bowlerStyle,
     });
     return {
       ...state,
       aimDirectionDeg: nextDir,
-      shotLoft: nextLoft,
+      shotLoft: nextStateShotLoft,
+      shotIntent: nextStateShotIntent,
       bat: {
         ...state.bat,
         aimDirectionDeg: nextDir,
-        loft: nextLoft,
+        loft: nextStateShotLoft,
+        isLeaving: false,
         isSwinging: true,
         isShadowSwing: false,
         isCheckSwing: true,
@@ -2390,7 +2695,7 @@ export function triggerBatSwing(state, { directionDeg, loft, timestamp } = {}) {
         isFrontFoot,
         swingDirectionDeg: nextDir,
         swingLoft: nextLoft,
-        shotStyle: nextLoft ? 'loft' : 'drive',
+        shotStyle: getShotStyle(checkShotName),
         exactShotId: getExactShotId(checkShotName),
         exactShotName: checkShotName,
         reflexPose: 'stroke_play',
@@ -2408,15 +2713,19 @@ export function triggerBatSwing(state, { directionDeg, loft, timestamp } = {}) {
   const predictedShotName = classifyCricketShot({
     directionDeg: nextDir,
     loft: nextLoft,
+    shotIntent: resolvedIntent,
     pitchLength,
     timingGrade: evaluation.grade,
+    bowlerStyle,
   });
   const swingShotName = evaluation.grade === 'miss'
     ? classifyCricketShot({
       directionDeg: nextDir,
       loft: nextLoft,
+      shotIntent: resolvedIntent,
       pitchLength,
       timingGrade: 'perfect',
+      bowlerStyle,
     })
     : predictedShotName;
 
@@ -2437,13 +2746,16 @@ export function triggerBatSwing(state, { directionDeg, loft, timestamp } = {}) {
   return {
     ...state,
     aimDirectionDeg: nextDir,
-    shotLoft: nextLoft,
+    shotLoft: nextStateShotLoft,
+    shotIntent: nextStateShotIntent,
     guidedPractice: nextGuidedPractice,
     lastTimingFeedback,
     bat: {
       ...state.bat,
       aimDirectionDeg: nextDir,
+      shotIntent: resolvedIntent,
       loft: nextLoft,
+      isLeaving: false,
       isSwinging: true,
       isShadowSwing: false,
       isCheckSwing: false,
@@ -2934,7 +3246,9 @@ function computeHeadTrackTarget(state) {
   if (
     bat.reflexPose === 'beaten_flinch'
     || bat.reflexPose === 'bouncer_duck'
+    || bat.reflexPose === 'leave'
     || lastShot?.shotName === 'Left Alone'
+    || lastShot?.shotName === 'Leave'
     || lastShot?.shotName === 'Play and Miss'
   ) {
     return {
@@ -3002,6 +3316,8 @@ function syncBatReflexTelemetry(state, dt, prevBat) {
     || (bat.timingGrade === 'miss' && bat.hasSwungThisBall && !bat.isCheckSwing && !bat.isShadowSwing)
   ) {
     reflexPose = 'beaten_flinch';
+  } else if (bat.isLeaving && (phase === 'flight' || phase === 'ball_result' || bat.isSwinging)) {
+    reflexPose = 'leave';
   } else if (
     (bat.isCheckSwing && bat.swingPhase === 'recovery')
     || ((activeShotContext?.isEdge || lastShot?.shotName === 'Edged') && (!bat.isSwinging || bat.swingProgress >= 0.45))
@@ -3058,6 +3374,9 @@ function syncBatReflexTelemetry(state, dt, prevBat) {
   } else if (reflexPose === 'forward_press') {
     targetWeight = pitchLength === 'full' ? 0.72 : 0.46;
     targetStride = pitchLength === 'full' ? 0.52 : 0.32;
+  } else if (reflexPose === 'leave') {
+    targetWeight = 0.42;
+    targetStride = 0.3;
   } else if (reflexPose === 'trigger') {
     targetWeight = -0.18 * triggerProgress;
     targetStride = -0.06 * triggerProgress;
@@ -3149,17 +3468,29 @@ function computeShotLaunch(
   const length = delivery.pitchSpot.length;
   const line = delivery.pitchSpot.line || 'middle';
   const loft = bat.swingLoft;
+  const batIntent = VALID_SHOT_INTENT_SET.has(bat.shotIntent) ? bat.shotIntent : loft ? 'loft' : 'ground';
   let dirDeg = bat.swingDirectionDeg;
   const isReachEdged = reach?.contactQuality === 'edged';
 
   const isLineMatched = (line === 'off' && dirDeg >= -12) || (line === 'leg' && dirDeg <= 12);
   const isHardCrossLine = (line === 'off' && dirDeg < -28) || (line === 'leg' && dirDeg > 28);
 
+  const predictedForMatchup = classifyCricketShot({
+    directionDeg: dirDeg,
+    loft,
+    shotIntent: batIntent,
+    pitchLength: length,
+    timingGrade: evalObj.grade,
+    bowlerStyle: delivery.bowlerStyle,
+  });
+
   const matchup = evaluateShotSelectionMatchup({
     pitchLength: length,
     lineX: delivery.pitchSpot.x,
     directionDeg: dirDeg,
     loft,
+    shotIntent: batIntent,
+    shotName: predictedForMatchup,
     bowlerType: delivery.bowlerStyle,
   });
 
@@ -3169,8 +3500,10 @@ function computeShotLaunch(
     return Math.abs(dirDeg - fAngleDeg) <= 14;
   });
 
+  const isDefensiveStroke = predictedForMatchup === 'Forward Defense' || predictedForMatchup === 'Backward Defense';
   let isEdge = isReachEdged || (
-    (evalObj.grade === 'early' || evalObj.grade === 'late')
+    !isDefensiveStroke
+    && (evalObj.grade === 'early' || evalObj.grade === 'late')
     && !loft
     && (
       (dirDeg > 16 && !(evalObj.grade === 'late' && dirDeg >= 52))
@@ -3179,7 +3512,7 @@ function computeShotLaunch(
   );
 
   // Cross-line or risky matchup ground swings on 'good' timing carry real outside/leading-edge risk
-  if (!isEdge && !loft && evalObj.grade === 'good' && (isHardCrossLine || matchup.shotQualityTag === 'risky')) {
+  if (!isEdge && !isDefensiveStroke && !loft && evalObj.grade === 'good' && (isHardCrossLine || matchup.shotQualityTag === 'risky')) {
     const baseEdgeThreshold = (length === 'yorker' || length === 'short') ? 0.34 : 0.22;
     const edgeThreshold = clamp(
       baseEdgeThreshold + matchup.edgeRiskDelta + (batterMods?.edgeRiskDelta || 0),
@@ -3189,7 +3522,7 @@ function computeShotLaunch(
     if (drawRand(rngCtx, customRng) < edgeThreshold) {
       isEdge = true;
     }
-  } else if (!isEdge && evalObj.grade === 'good' && (batterMods?.edgeRiskDelta || 0) >= 0.08) {
+  } else if (!isEdge && !isDefensiveStroke && evalObj.grade === 'good' && (batterMods?.edgeRiskDelta || 0) >= 0.08) {
     // Low-batting tail-enders carry tangible edge risk even on routine good-timed swings
     if (drawRand(rngCtx, customRng) < batterMods.edgeRiskDelta) {
       isEdge = true;
@@ -3198,10 +3531,14 @@ function computeShotLaunch(
 
   // Hard cross-line or risky length/line mistimed lofts risk top-edging
   const isRiskyLoftLength = length === 'yorker' || length === 'short' || length === 'full';
+  const isUnorthodoxLoftShot = predictedForMatchup === 'Dilscoop'
+    || predictedForMatchup === 'Upper Cut'
+    || predictedForMatchup === 'Switch Hit'
+    || predictedForMatchup === 'Slog';
   const isHighCatchRisk = Boolean(
     isReachEdged
     || (
-      loft
+      (loft || isUnorthodoxLoftShot)
       && (
         (evalObj.grade === 'good' && (nearDeepFielder || ((isHardCrossLine || matchup.shotQualityTag === 'risky') && isRiskyLoftLength)))
         || ((isHardCrossLine || matchup.shotQualityTag === 'risky') && (evalObj.grade === 'early' || evalObj.grade === 'late'))
@@ -3213,8 +3550,10 @@ function computeShotLaunch(
   const shotName = classifyCricketShot({
     directionDeg: dirDeg,
     loft,
+    shotIntent: batIntent,
     pitchLength: length,
     timingGrade: effectiveTimingGrade,
+    bowlerStyle: delivery.bowlerStyle,
   });
 
   // Authentic line & length shot-selection matchup physics
@@ -3239,9 +3578,9 @@ function computeShotLaunch(
   let exitSpeedKmh;
   let launchAngleDeg;
 
-  if (shotName === 'Defensive Push') {
-    exitSpeedKmh = randRange(24, 40, rngCtx, customRng);
-    launchAngleDeg = randRange(2, 6, rngCtx, customRng);
+  if (shotName === 'Forward Defense' || shotName === 'Backward Defense' || shotName === 'Defensive Push') {
+    exitSpeedKmh = randRange(18, 36, rngCtx, customRng);
+    launchAngleDeg = randRange(1, 5, rngCtx, customRng);
   } else if (shotName === 'Edged') {
     const reachScale = isReachEdged ? 0.86 : 1.0;
     exitSpeedKmh = randRange(54, 78, rngCtx, customRng) * reachScale;
@@ -3253,9 +3592,35 @@ function computeShotLaunch(
     } else {
       dirDeg = clamp(dirDeg + randRange(26, 48, rngCtx, customRng), 32, 118);
     }
-  } else if (loft) {
+  } else if (shotName === 'Dilscoop') {
+    const signSide = dirDeg >= 0 ? 1 : -1;
+    dirDeg = signSide * randRange(166, 178, rngCtx, customRng);
+    exitSpeedKmh = (evalObj.grade === 'perfect' ? randRange(102, 122, rngCtx, customRng) : randRange(82, 102, rngCtx, customRng)) + paceTransfer * 0.7;
+    launchAngleDeg = randRange(31, 41, rngCtx, customRng);
+  } else if (shotName === 'Upper Cut') {
+    dirDeg = randRange(118, 146, rngCtx, customRng);
+    exitSpeedKmh = (evalObj.grade === 'perfect' ? randRange(106, 126, rngCtx, customRng) : randRange(86, 106, rngCtx, customRng)) + paceTransfer * 0.75;
+    launchAngleDeg = randRange(29, 39, rngCtx, customRng);
+  } else if (shotName === 'Paddle Sweep') {
+    dirDeg = -randRange(122, 146, rngCtx, customRng);
+    exitSpeedKmh = (evalObj.grade === 'perfect' ? randRange(82, 102, rngCtx, customRng) : randRange(64, 84, rngCtx, customRng)) * synergy;
+    launchAngleDeg = randRange(6, 14, rngCtx, customRng);
+  } else if (shotName === 'Late Cut' && (evalObj.grade === 'perfect' || evalObj.grade === 'good')) {
+    dirDeg = randRange(78, 112, rngCtx, customRng);
+    exitSpeedKmh = (evalObj.grade === 'perfect' ? randRange(102, 120, rngCtx, customRng) : randRange(86, 104, rngCtx, customRng)) * synergy;
+    launchAngleDeg = randRange(4, 10, rngCtx, customRng);
+  } else if (shotName === 'Reverse Sweep') {
+    dirDeg = clamp(Math.max(46, Math.abs(dirDeg)), 46, 92);
+    exitSpeedKmh = (evalObj.grade === 'perfect' ? randRange(108, 126, rngCtx, customRng) : randRange(88, 106, rngCtx, customRng)) * synergy;
+    launchAngleDeg = loft ? randRange(24, 34, rngCtx, customRng) : randRange(6, 14, rngCtx, customRng);
+  } else if (shotName === 'Switch Hit') {
+    dirDeg = clamp(Math.max(32, Math.abs(dirDeg)), 32, 74);
+    exitSpeedKmh = (evalObj.grade === 'perfect' ? randRange(122, 138, rngCtx, customRng) : randRange(96, 116, rngCtx, customRng)) * synergy;
+    launchAngleDeg = evalObj.grade === 'perfect' ? randRange(26, 35, rngCtx, customRng) : randRange(30, 42, rngCtx, customRng);
+  } else if (loft || shotName === 'Slog') {
+    const slogMult = shotName === 'Slog' && evalObj.grade === 'perfect' ? 1.06 : 1.0;
     if (evalObj.grade === 'perfect') {
-      exitSpeedKmh = (randRange(120, 138, rngCtx, customRng) + paceTransfer * 0.55) * synergy;
+      exitSpeedKmh = (randRange(120, 138, rngCtx, customRng) + paceTransfer * 0.55) * synergy * slogMult;
       launchAngleDeg = randRange(27, 36, rngCtx, customRng);
     } else if (evalObj.grade === 'good') {
       if (isHighCatchRisk) {
@@ -3282,7 +3647,7 @@ function computeShotLaunch(
   }
 
   const powerMult = Number.isFinite(Number(batterMods?.powerMult)) ? Number(batterMods.powerMult) : 1;
-  if (shotName !== 'Defensive Push' && shotName !== 'Edged') {
+  if (!isDefensiveStroke && shotName !== 'Defensive Push' && shotName !== 'Edged') {
     exitSpeedKmh *= powerMult;
   }
 
@@ -3376,6 +3741,9 @@ function buildBallBanner(state, outcome, runsScored, token, roundedDistM, exactS
     } else if (shotName === 'Left Alone') {
       headline = 'DOT BALL';
       subline = 'Cleanly taken by the keeper';
+    } else if (shotName === 'Leave') {
+      headline = 'LEAVE';
+      subline = 'Left well alone through to the keeper';
     } else if (shotName === 'Play and Miss') {
       headline = 'BEATEN!';
       subline = 'Swing and a miss';
@@ -5247,6 +5615,8 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         const nextSwingElapsed = Math.max(cur.bat.swingElapsedSec, impactMinElapsed);
         const nextSwingProgress = Math.max(cur.bat.swingProgress, 0.28);
         const isBoundaryLikely = !launch.isEdge
+          && launch.shotName !== 'Forward Defense'
+          && launch.shotName !== 'Backward Defense'
           && launch.shotName !== 'Defensive Push'
           && (launch.timingGrade === 'perfect' || launch.exitSpeedKmh >= 112);
         const showcaseDuration = isBoundaryLikely
@@ -5340,7 +5710,11 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         facingRad: Math.PI,
       };
       const lbwBall = { ...ball, vx: ball.vx * 0.2, vy: 0.4, vz: 0.5 };
-      const lbwShotName = cur.bat.hasSwungThisBall ? 'Play and Miss' : 'Trapped LBW';
+      const lbwShotName = cur.bat.isLeaving
+        ? 'Leave'
+        : cur.bat.hasSwungThisBall
+          ? 'Play and Miss'
+          : 'Trapped LBW';
 
       if (canOfferDrs) {
         const impactCoords = nextDelivery.lbwImpact || { x: round3(x), y: round3(y), z: round3(z) };
@@ -5446,7 +5820,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
             hawkEyeDelivery,
           },
           {
-            shotName: cur.bat.hasSwungThisBall ? 'Play and Miss' : 'Clean Bowled',
+            shotName: cur.bat.isLeaving ? 'Leave' : cur.bat.hasSwungThisBall ? 'Play and Miss' : 'Clean Bowled',
             timingGrade: cur.bat.timingGrade || 'miss',
             timingDeltaMs: cur.bat.timingDeltaMs,
             distanceM: 0,
@@ -5526,7 +5900,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         actionProgress: 1,
         facingRad: Math.PI,
       };
-      if (cur.bat.hasSwungThisBall && !nextDelivery.nearMissEmitted) {
+      if (cur.bat.hasSwungThisBall && !cur.bat.isLeaving && !nextDelivery.nearMissEmitted) {
         nextDelivery = { ...nextDelivery, nearMissEmitted: true };
         events.push({
           type: 'near_miss_gasp',
@@ -5555,7 +5929,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
           hawkEyeDelivery,
         },
         {
-          shotName: cur.bat.hasSwungThisBall ? 'Play and Miss' : 'Left Alone',
+          shotName: cur.bat.isLeaving ? 'Leave' : cur.bat.hasSwungThisBall ? 'Play and Miss' : 'Left Alone',
           timingGrade: cur.bat.timingGrade || 'miss',
           timingDeltaMs: cur.bat.timingDeltaMs,
           distanceM: 0,

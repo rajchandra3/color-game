@@ -105,6 +105,18 @@ function formatShotCommentary(event) {
   const distTag = distanceM > 0 ? ` ${distanceM}m` : '';
   const speedTag = exitSpeedKmh > 0 ? ` at ${exitSpeedKmh} km/h` : '';
 
+  if (shot === 'Leave' || shot === 'Left Alone') {
+    return cleanText(
+      `${striker} watches the line closely and shoulders arms cleanly outside off stump.`,
+    );
+  }
+
+  if (shot === 'Forward Defense' || shot === 'Backward Defense') {
+    return cleanText(
+      `${striker} defends ${bowler} with a dead-straight bat and soft hands for a solid dot ball.`,
+    );
+  }
+
   if (isSix) {
     if (distanceM >= 95) {
       return cleanText(
@@ -130,6 +142,42 @@ function formatShotCommentary(event) {
     }
     return cleanText(
       `${striker} punches a crisp ${shot} off ${bowler} through the gap and into the boundary rope for four.`,
+    );
+  }
+
+  if (shot === 'Dilscoop') {
+    return cleanText(
+      `${striker} drops onto one knee and ramps ${bowler} directly over the keeper with an audacious Dilscoop.`,
+    );
+  }
+
+  if (shot === 'Switch Hit') {
+    return cleanText(
+      `${striker} flips grip and stance mid-delivery to launch a bold Switch Hit off ${bowler}.`,
+    );
+  }
+
+  if (shot === 'Reverse Sweep') {
+    return cleanText(
+      `${striker} reverses the hands cleanly to sweep ${bowler} square through the off side.`,
+    );
+  }
+
+  if (shot === 'Upper Cut') {
+    return cleanText(
+      `${striker} arches back to glide ${bowler} with a deliberate Upper Cut over third man.`,
+    );
+  }
+
+  if (shot === 'Helicopter Shot') {
+    return cleanText(
+      `${striker} whips wrists through at the last split second with a trademark Helicopter Shot off ${bowler}.`,
+    );
+  }
+
+  if (shot === 'Sweep' || shot === 'Paddle Sweep' || shot === 'Slog Sweep') {
+    return cleanText(
+      `${striker} gets low on the knee to execute a crisp ${shot} off ${bowler} toward the leg side.`,
     );
   }
 

@@ -34,8 +34,8 @@ export function createSeamlessSkinnedTorsoGeometry({
 
   // Cross-section profile in pelvis bone local coordinates (y = 0 at pelvis center)
   // For batter (side-on facing +X), Z is broad shoulder-to-shoulder & X is chest-to-back.
-  const yStart = isUmpire ? -0.04 : -0.04;
-  const yEnd = isBatter ? 0.57 : 0.57;
+  const yStart = isUmpire ? -0.04 : isBatter ? -0.055 : -0.04;
+  const yEnd = isBatter ? 0.585 : 0.57;
 
   const sampleProfile = (t) => {
     // Broadened shoulder flare around t = 0.80, athletic tapered waist near t = 0.26
@@ -48,6 +48,26 @@ export function createSeamlessSkinnedTorsoGeometry({
           ? THREE.MathUtils.lerp(0.168, 0.188, (t - 0.22) / 0.56)
           : THREE.MathUtils.lerp(0.188, 0.068, smoothstep(0.78, 1.0, t));
       rz = rx * 0.78;
+    } else if (isBatter) {
+      // Pro batsman V-taper silhouette: subtle hip/jersey hem -> narrow oblique waist -> sculpted pec/chest -> broad deltoid bridge -> trapezius neck
+      if (t < 0.14) {
+        const u = t / 0.14;
+        rx = THREE.MathUtils.lerp(0.152, 0.142, u);
+        rz = THREE.MathUtils.lerp(0.126, 0.118, u);
+      } else if (t < 0.34) {
+        const u = (t - 0.14) / 0.20;
+        rx = THREE.MathUtils.lerp(0.142, 0.136, smoothstep(0, 1, u));
+        rz = THREE.MathUtils.lerp(0.118, 0.115, smoothstep(0, 1, u));
+      } else if (t < 0.78) {
+        const u = (t - 0.34) / 0.44;
+        rx = THREE.MathUtils.lerp(0.136, 0.214, smoothstep(0, 1, u));
+        rz = THREE.MathUtils.lerp(0.115, 0.150, smoothstep(0, 1, u));
+      } else {
+        const u = (t - 0.78) / 0.22;
+        rx = THREE.MathUtils.lerp(0.214, 0.068, smoothstep(0, 1, u));
+        rz = THREE.MathUtils.lerp(0.150, 0.065, smoothstep(0, 1, u));
+      }
+      return { rx: rz * 1.04, rz: rx * 1.02 };
     } else if (t < 0.24) {
       const u = t / 0.24;
       rx = THREE.MathUtils.lerp(0.148, 0.138, u);
@@ -61,9 +81,7 @@ export function createSeamlessSkinnedTorsoGeometry({
       rx = THREE.MathUtils.lerp(0.204, 0.068, smoothstep(0, 1, u));
       rz = THREE.MathUtils.lerp(0.152, 0.066, smoothstep(0, 1, u));
     }
-    return isBatter
-      ? { rx: rz * 1.06, rz: rx * 1.06 }
-      : { rx: rx * 1.06, rz: rz * 1.02 };
+    return { rx: rx * 1.06, rz: rz * 1.02 };
   };
 
   const cols = rSegs + 1;
@@ -112,7 +130,7 @@ export function createSeamlessSkinnedTorsoGeometry({
       const cosP = Math.cos(phi);
       const idx = r * cols + c;
 
-      const px = rx * sinP;
+      const px = rx * sinP + (isBatter && tv >= 0.44 && tv <= 0.78 && cosP > 0 ? 0.011 * Math.sin(((tv - 0.44) / 0.34) * Math.PI) * cosP : 0);
       const pz = rz * cosP;
       positions[idx * 3] = px;
       positions[idx * 3 + 1] = y;
@@ -388,6 +406,142 @@ export function orientSkinnedArmToIK(
     elbowBone.position.set(0, -upperLen, 0);
     elbowBone.quaternion.setFromUnitVectors(DOWN_AXIS, _tmpLowerDir);
   }
+}
+
+/**
+ * Generates an anatomically contoured pro cricket batting leg-pad BufferGeometry
+ * centered around `padGroup` local origin (`y = -0.215` ankle instep up to `y = +0.31` top-hat wing),
+ * with front-facing `+X` cane flutes and ~155 deg wrap shielding the shin & knee.
+ */
+export function createSculptedBattingPadGeometry({
+  radialSegments = 18,
+  verticalSegments = 14,
+} = {}) {
+  const rSegs = Math.max(10, Math.floor(radialSegments));
+  const vSegs = Math.max(8, Math.floor(verticalSegments));
+  const yMin = -0.215;
+  const yMax = 0.31;
+  const cols = rSegs + 1;
+  const rows = vSegs + 1;
+  const vertCount = cols * rows;
+  const positions = new Float32Array(vertCount * 3);
+  const normals = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
+
+  for (let r = 0; r < rows; r += 1) {
+    const tv = r / vSegs;
+    const baseY = THREE.MathUtils.lerp(yMin, yMax, tv);
+
+    // Shin taper at ankle -> sculpted knee bolster -> raised top-hat thigh wing
+    const frontR = tv < 0.2
+      ? THREE.MathUtils.lerp(0.072, 0.082, tv / 0.2)
+      : tv < 0.72
+        ? THREE.MathUtils.lerp(0.082, 0.094, (tv - 0.2) / 0.52)
+        : THREE.MathUtils.lerp(0.094, 0.074, smoothstep(0.72, 1.0, tv));
+    const widthR = tv < 0.22
+      ? THREE.MathUtils.lerp(0.070, 0.080, tv / 0.22)
+      : tv < 0.76
+        ? THREE.MathUtils.lerp(0.080, 0.092, (tv - 0.22) / 0.54)
+        : THREE.MathUtils.lerp(0.092, 0.068, smoothstep(0.76, 1.0, tv));
+
+    for (let c = 0; c < cols; c += 1) {
+      const tu = c / rSegs;
+      const idx = r * cols + c;
+      // Closed cross-section ring: front 0..0.62 sweeps -82 deg .. +82 deg on +X exterior;
+      // rear 0.62..1.0 wraps cleanly inward behind calf edge for a solid closed pad shell
+      let x;
+      let z;
+      let nx;
+      let nz;
+      if (tu <= 0.62) {
+        const s = tu / 0.62;
+        const theta = THREE.MathUtils.lerp(-Math.PI * 0.46, Math.PI * 0.46, s);
+        const caneFlute = 0.0055 * Math.cos(s * Math.PI * 3 * 2) * (1 - Math.abs(s - 0.5) * 0.65);
+        const radBoost = Math.max(0, caneFlute);
+        x = (frontR + radBoost) * Math.cos(theta) + 0.006;
+        z = widthR * Math.sin(theta);
+        nx = Math.cos(theta);
+        nz = Math.sin(theta);
+      } else {
+        const s = (tu - 0.62) / 0.38;
+        const theta = THREE.MathUtils.lerp(Math.PI * 0.46, -Math.PI * 0.46, s);
+        x = frontR * 0.48 * Math.cos(theta) + 0.002;
+        z = widthR * 0.88 * Math.sin(theta);
+        nx = -Math.cos(theta);
+        nz = -Math.sin(theta);
+      }
+
+      // Rounded top-hat arch above knee center & subtle ankle instep cutaway at bottom
+      const frontWeight = Math.max(0, Math.min(1, x / Math.max(0.02, frontR)));
+      const topArchLift = tv > 0.72 ? Math.sin(((tv - 0.72) / 0.28) * Math.PI * 0.5) * 0.018 * frontWeight : 0;
+      const instepLift = tv < 0.14 ? (1 - tv / 0.14) * 0.014 * frontWeight : 0;
+      const py = baseY + topArchLift + instepLift;
+
+      positions[idx * 3] = x;
+      positions[idx * 3 + 1] = py;
+      positions[idx * 3 + 2] = z;
+
+      normals[idx * 3] = nx;
+      normals[idx * 3 + 1] = 0;
+      normals[idx * 3 + 2] = nz;
+
+      uvs[idx * 2] = tu;
+      uvs[idx * 2 + 1] = tv;
+    }
+  }
+
+  const indices = [];
+  for (let r = 0; r < vSegs; r += 1) {
+    for (let c = 0; c < rSegs; c += 1) {
+      const a = r * cols + c;
+      const b = r * cols + c + 1;
+      const d = (r + 1) * cols + c;
+      const e = (r + 1) * cols + c + 1;
+      indices.push(a, d, b, b, d, e);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Generates an athletic cricket spike boot shell geometry pointing along +Z
+ * with tapered toe box, arch instep, and sculpted heel counter.
+ */
+export function createProCricketShoeGeometry() {
+  const geo = new THREE.CapsuleGeometry(0.044, 0.145, 5, 10);
+  geo.rotateX(Math.PI / 2);
+  const pos = geo.attributes.position;
+  if (!pos) return geo;
+  for (let i = 0; i < pos.count; i += 1) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    const z = pos.getZ(i);
+    const zNorm = THREE.MathUtils.clamp((z + 0.115) / 0.23, 0, 1);
+    // Narrow mid-arch slightly and taper sleek toe box at +Z
+    const widthScale = zNorm > 0.72
+      ? THREE.MathUtils.lerp(1.02, 0.76, (zNorm - 0.72) / 0.28)
+      : zNorm < 0.25
+        ? THREE.MathUtils.lerp(0.88, 0.98, zNorm / 0.25)
+        : 1.0;
+    x *= widthScale;
+    if (zNorm > 0.58 && y > 0) {
+      y *= THREE.MathUtils.lerp(1.0, 0.62, (zNorm - 0.58) / 0.42);
+    }
+    if (y < -0.025) {
+      y = -0.025;
+    }
+    pos.setXYZ(i, x, y, z);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /**

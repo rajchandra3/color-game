@@ -15,6 +15,7 @@ import {
   buildHudSyncKey,
   buildSwipeTrailGeometry,
   canSkipCricketPhase,
+  classifySwipeGesture,
   cleanCricketCopy,
   computeOverallCareerStats,
   computeRadarAimDeg,
@@ -4097,5 +4098,67 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
       'Sporting Track · IND vs AUS'
     );
     unmountCalm();
+  });
+
+  it('supports Wave 14 Defense (S/↓/down-swipe), Leave (X/Leave button), 360° unorthodox mode (C/toggle), and 5-category Shot Book (23)', () => {
+    // 1. classifySwipeGesture routes downward swipes to defend/leave/Dilscoop and preserves standard angles
+    expect(classifySwipeGesture(0, 48, 'behind', 'ground')).toEqual({ action: 'swing', directionDeg: 0, shotIntent: 'defend' });
+    expect(classifySwipeGesture(5, 52, 'behind', 'defend')).toEqual({ action: 'leave' });
+    expect(classifySwipeGesture(-4, 48, 'behind', 'unorthodox')).toEqual({ action: 'swing', directionDeg: 0, shotIntent: 'unorthodox' });
+    expect(classifySwipeGesture(45, -60, 'behind', 'ground')).toEqual({ action: 'swing', directionDeg: 37, shotIntent: 'ground' });
+
+    const leaveSpy = vi.spyOn(engineModule, 'triggerLeaveBall');
+    const swingSpy = vi.spyOn(engineModule, 'triggerBatSwing');
+    const intentSpy = vi.spyOn(engineModule, 'setShotIntent');
+
+    window.localStorage.setItem(WCL_TUTORIAL_STORAGE_KEY, '1');
+    const base = engineModule.createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 808 });
+    const flightState = { ...base, phase: 'flight' };
+    const { unmount } = render(
+      <GameWorldCricketLeaguePage
+        initialState={flightState}
+        force2DFallback={true}
+        initialPrematchConfirmed={true}
+      />
+    );
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+
+    // 2. Desktop Defend, Leave & 360° buttons + mobile 360° & Leave buttons
+    fireEvent.click(screen.getByTestId('cricket-btn-unorthodox'));
+    expect(intentSpy).toHaveBeenCalledWith(expect.any(Object), 'unorthodox');
+    fireEvent.click(screen.getByTestId('cricket-mobile-unorthodox-toggle'));
+
+    fireEvent.click(screen.getByTestId('cricket-btn-defend'));
+    expect(swingSpy).toHaveBeenCalledWith(expect.any(Object), expect.objectContaining({ shotIntent: 'defend' }));
+
+    fireEvent.click(screen.getByTestId('cricket-btn-leave'));
+    expect(leaveSpy).toHaveBeenCalled();
+
+    // 3. Keyboard shortcuts: S / ArrowDown (Defend), X (Leave), C (360°), V (Defend toggle)
+    fireEvent.keyDown(window, { key: 's' });
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    fireEvent.keyDown(window, { key: 'x' });
+    fireEvent.keyDown(window, { key: 'c' });
+    fireEvent.keyDown(window, { key: 'v' });
+    expect(intentSpy).toHaveBeenCalledWith(expect.any(Object), 'defend');
+
+    // 4. Open Help -> Shot Book (23) displays all 5 categories and 23 shots
+    fireEvent.click(screen.getByTestId('cricket-tutorial-replay-btn'));
+    const shotBookToggle = screen.getByTestId('cricket-tutorial-shotbook-btn');
+    expect(shotBookToggle).toHaveTextContent('Shot Book (23)');
+    fireEvent.click(shotBookToggle);
+    const shotBook = screen.getByTestId('cricket-shot-book');
+    expect(shotBook).toHaveTextContent('Defensive Shots');
+    expect(shotBook).toHaveTextContent('Straight-Bat Attacking Shots');
+    expect(shotBook).toHaveTextContent('Cross-Bat Shots');
+    expect(shotBook).toHaveTextContent('Flicks, Glances & Sweeps');
+    expect(shotBook).toHaveTextContent('Unorthodox & Modern Shots');
+    expect(shotBook).toHaveTextContent('Dilscoop');
+    expect(shotBook).toHaveTextContent('Switch Hit');
+
+    unmount();
+    leaveSpy.mockRestore();
+    swingSpy.mockRestore();
+    intentSpy.mockRestore();
   });
 });

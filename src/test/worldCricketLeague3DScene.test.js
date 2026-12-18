@@ -1935,9 +1935,9 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     behindScene.dispose();
   });
 
-  it('animates all 14 exact signature cricket shots, lateral crease shuffling, and physical bat-to-ball reach IK', () => {
-    // 1. All 14 canonical exact shot IDs produce distinct, valid biomechanics specs + fallback
-    expect(EXACT_SHOT_IDS).toHaveLength(14);
+  it('animates all 24 exact signature cricket shots, lateral crease shuffling, and physical bat-to-ball reach IK', () => {
+    // 1. All 24 canonical exact shot IDs produce distinct, valid biomechanics specs + legacy alias fallback
+    expect(EXACT_SHOT_IDS).toHaveLength(24);
     const seenIds = new Set();
     for (const id of EXACT_SHOT_IDS) {
       const spec = computeExactShotSwingSpec(id);
@@ -1951,15 +1951,48 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
       expect(impactPose.batPos.every(Number.isFinite)).toBe(true);
       expect(finishPose.batRot.every(Number.isFinite)).toBe(true);
     }
-    expect(seenIds.size).toBe(14);
+    expect(seenIds.size).toBe(24);
     expect(computeExactShotSwingSpec('unknown_shot').exactShotId).toBe('straight_drive');
+    expect(computeExactShotSwingSpec('defensive_push').exactShotId).toBe('forward_defense');
+    expect(computeExactShotSwingSpec('lofted_straight_drive').exactShotId).toBe('lofted_drive');
 
-    // Legacy shotStyle fallback branches cover inside_out_loft, slog_sweep, on_drive, helicopter_shot
-    expect(computeBatterSwingPose(0.36, { shotStyle: 'loft', directionDeg: 32 }).exactShotId).toBe('inside_out_loft');
-    expect(computeBatterSwingPose(0.36, { shotStyle: 'loft', directionDeg: -42 }).exactShotId).toBe('slog_sweep');
+    // Legacy & Wave 14 shotStyle fallback branches cover all new categories
+    expect(computeBatterSwingPose(0.36, { shotStyle: 'loft', directionDeg: 32 }).exactShotId).toBe('lofted_drive');
+    expect(computeBatterSwingPose(0.36, { shotStyle: 'loft', directionDeg: -42 }).exactShotId).toBe('slog');
+    expect(computeBatterSwingPose(0.36, { shotStyle: 'sweep', loft: true }).exactShotId).toBe('slog_sweep');
+    expect(computeBatterSwingPose(0.36, { shotStyle: 'sweep', directionDeg: -60 }).exactShotId).toBe('paddle_sweep');
+    expect(computeBatterSwingPose(0.36, { shotStyle: 'unorthodox', directionDeg: 65 }).exactShotId).toBe('switch_hit');
+    expect(computeBatterSwingPose(0.36, { shotStyle: 'unorthodox', directionDeg: 0 }).exactShotId).toBe('dilscoop');
+    expect(computeBatterSwingPose(0.36, { shotStyle: 'leave' }).exactShotId).toBe('leave');
     expect(computeBatterSwingPose(0.36, { shotStyle: 'loft', pitchLength: 'yorker' }).exactShotId).toBe('helicopter_shot');
     expect(computeBatterSwingPose(0.36, { shotStyle: 'drive', directionDeg: -26 }).exactShotId).toBe('on_drive');
     expect(computeBatterSwingPose(0.36, { shotStyle: 'drive', directionDeg: 0 }).exactShotId).toBe('straight_drive');
+
+    // Wave 14 signature biomechanics: switch hit torso flip, kneeling dilscoop, high leave, back-foot upper cut
+    const switchStart = computeBatterSwingPose(0.05, { exactShotId: 'switch_hit' });
+    const switchImpact = computeBatterSwingPose(0.45, { exactShotId: 'switch_hit' });
+    expect(switchImpact.pelvisRot[1] - switchStart.pelvisRot[1]).toBeGreaterThan(2.0);
+
+    const dilscoop = computeBatterSwingPose(0.45, { exactShotId: 'dilscoop' });
+    expect(dilscoop.pelvisDipY).toBeLessThan(-0.22);
+    expect(dilscoop.batRot[0]).toBeGreaterThan(1.1);
+
+    const upperCut = computeBatterSwingPose(0.45, { exactShotId: 'upper_cut' });
+    expect(upperCut.batPos[1]).toBeGreaterThan(1.25);
+
+    const leavePose = computeBatterSwingPose(0.45, {
+      exactShotId: 'leave',
+      contactPoint: { x: 0.4, y: 0.4, z: 8.4 },
+    });
+    expect(leavePose.batPos[1]).toBeGreaterThan(1.38);
+
+    const leaveReflex = computeBatterReflexPose('leave');
+    expect(leaveReflex.batPos[1]).toBeGreaterThan(1.38);
+    expect(leaveReflex.batRot[0]).toBeGreaterThan(1.4);
+
+    const defendStance = computeBatterReflexPose('guard', { triggerProgress: 1, shotIntent: 'defend' });
+    const unorthodoxStance = computeBatterReflexPose('guard', { triggerProgress: 1, shotIntent: 'unorthodox' });
+    expect(unorthodoxStance.batPos[1]).toBeGreaterThan(defendStance.batPos[1]);
 
     // Signature biomechanics verification across iconic shots
     const slogSweep = computeBatterSwingPose(0.42, { exactShotId: 'slog_sweep' });
@@ -3119,5 +3152,24 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     // Restore globals cleanly
     Object.defineProperty(window, 'devicePixelRatio', { value: origDpr, configurable: true });
     window.matchMedia = origMatchMedia;
+  });
+
+  it('keeps total GPU SkinnedMesh count at exactly 5 while building upgraded batsman pads, collar, and helmet', () => {
+    const { factory } = createFakeRendererFactory();
+    const container = createSizedContainer(1440, 900);
+    const scene = new WorldCricketLeague3DScene(container, {
+      isDark: false,
+      rendererFactory: factory,
+    });
+    let skinnedCount = 0;
+    scene.scene.traverse((obj) => {
+      if (obj?.isSkinnedMesh) {
+        skinnedCount += 1;
+      }
+    });
+    expect(skinnedCount).toBe(5);
+    expect(scene._skinnedRigGeos.batterPad).toBeDefined();
+    expect(scene._skinnedRigGeos.batterShoe).toBeDefined();
+    scene.dispose();
   });
 });

@@ -532,4 +532,15 @@ describe('worldCricketAudio', () => {
     };
     expect(playCricketEventAudio({ type: 'bowler_release' }, throwNoiseWin)).toBe(false);
   });
+
+  it('plays a soft dead-bat tap for defensive blocks and stays silent for Leave', () => {
+    const { win, oscCalls, noiseCalls } = createMockCricketAudioWin();
+    setSoundMuted(false, win);
+    expect(playWillowHitSound({ timingGrade: 'good', shotName: 'Leave' }, win)).toBe(false);
+    expect(playWillowHitSound({ timingGrade: 'perfect', shotName: 'Left Alone' }, win)).toBe(false);
+    expect(playWillowHitSound({ timingGrade: 'good', shotName: 'Forward Defense' }, win)).toBe(true);
+    expect(playWillowHitSound({ timingGrade: 'good', shotName: 'Backward Defense' }, win)).toBe(true);
+    expect(oscCalls.length).toBeGreaterThanOrEqual(2);
+    expect(noiseCalls.length).toBeGreaterThanOrEqual(2);
+  });
 });

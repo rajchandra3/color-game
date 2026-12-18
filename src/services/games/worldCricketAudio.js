@@ -197,9 +197,11 @@ export function playWillowHitSound(
   win = typeof window !== 'undefined' ? window : null
 ) {
   if (isSoundMuted(win)) return false;
+  if (shotName === 'Leave' || shotName === 'Left Alone') return false;
   const ctx = getCricketAudioContext(win);
   if (!ctx) return false;
 
+  const isDefense = shotName === 'Forward Defense' || shotName === 'Backward Defense' || shotName === 'Defensive Push';
   const isSweet = timingGrade === 'perfect' || timingGrade === 'good';
   const isPerfect = timingGrade === 'perfect';
   const isMiss = timingGrade === 'miss';
@@ -207,6 +209,28 @@ export function playWillowHitSound(
 
   try {
     wakeContext(ctx);
+    if (isDefense && !isMiss) {
+      scheduleTone(ctx, {
+        freq: 210,
+        endFreq: 95,
+        duration: 0.06,
+        type: 'triangle',
+        gain: 0.055,
+        attack: 0.002,
+      });
+      scheduleFilteredNoise(ctx, {
+        kind: 'white',
+        filterType: 'lowpass',
+        freq: 780,
+        endFreq: 320,
+        q: 1.2,
+        duration: 0.032,
+        attack: 0.002,
+        peakGain: 0.035,
+      });
+      triggerHaptic('tap', win);
+      return true;
+    }
     if (isMiss) {
       scheduleFilteredNoise(ctx, {
         kind: 'white',

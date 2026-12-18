@@ -78,6 +78,7 @@ import {
   WCL_LEAGUE_STAGES,
   WCL_MODES,
   WCL_PITCH_LIST,
+  WCL_SHOT_CATALOG,
   WCL_TEAMS,
   WCL_TEST_STAGES,
   advanceLeagueStage,
@@ -98,10 +99,12 @@ import {
   resolvePlayingXI,
   setAimDirection,
   setBatterPosition,
+  setShotIntent,
   setShotMode,
   skipBallResult,
   stepCricketSimulation,
   triggerBatSwing,
+  triggerLeaveBall,
 } from '../services/games/worldCricketLeagueEngine.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import { playClickSound } from '../services/sound.js';
@@ -210,6 +213,7 @@ export function buildHudSyncKey(state) {
     bowler?.wickets ?? 0,
     state.aimDirectionDeg ?? 0,
     state.shotLoft ? 1 : 0,
+    state.shotIntent ?? 'ground',
     Number.isFinite(creaseX) ? creaseX.toFixed(2) : '0.00',
     state.commentary ?? '',
     drs?.pending ? 1 : 0,
@@ -455,6 +459,28 @@ export function computeSwipeDirectionDeg(dx, dy, cameraMode = 'behind') {
   const orientedDeg = normalizeCricketCameraMode(cameraMode) === 'front' ? -rawDeg : rawDeg;
   const rounded = Math.round(Math.max(-75, Math.min(75, orientedDeg)));
   return rounded === 0 ? 0 : rounded;
+}
+
+/**
+ * Classifies a stage swipe gesture into swing or defensive/leave actions while preserving `computeSwipeDirectionDeg`.
+ */
+export function classifySwipeGesture(dx, dy, cameraMode = 'behind', shotIntent = 'ground') {
+  const safeDx = Number(dx) || 0;
+  const safeDy = Number(dy) || 0;
+  if (safeDy >= 28 && Math.abs(safeDx) <= safeDy * 0.45) {
+    if (shotIntent === 'defend') {
+      return { action: 'leave' };
+    }
+    if (shotIntent === 'unorthodox') {
+      return { action: 'swing', directionDeg: 0, shotIntent: 'unorthodox' };
+    }
+    return { action: 'swing', directionDeg: 0, shotIntent: 'defend' };
+  }
+  return {
+    action: 'swing',
+    directionDeg: computeSwipeDirectionDeg(safeDx, safeDy, cameraMode),
+    shotIntent,
+  };
 }
 
 /**
@@ -1821,9 +1847,9 @@ const WCL_TUTORIAL_STEPS = Object.freeze([
     id: 'play-shot',
     title: 'Play Your Shot',
     mobileCopy:
-      'Swipe Left (Leg), Up (Straight), or Right (Off) as the ball bounces — tap Loft for Sixes.',
+      'Swipe Left (Leg), Up (Straight), Right (Off), or Down (Defend) as the ball bounces — tap Loft for Sixes or 360° for Modern Shots.',
     desktopCopy:
-      'Click Leg / Straight / Off or press A / W / D as the ball bounces — press Space for Loft.',
+      'Click Leg / Straight / Off or press A / W / D as the ball bounces — press Space for Loft, S / ↓ to Defend, X to Leave, or C for 360°.',
   }),
   Object.freeze({
     id: 'step-gaps',
@@ -1836,6 +1862,7 @@ const WCL_TUTORIAL_STEPS = Object.freeze([
 ]);
 
 function CricketTutorialOverlay({ step, onBack, onNext, onSkip, onStartPractice }) {
+  const [shotBookOpen, setShotBookOpen] = useState(false);
   const safeStep = Math.max(0, Math.min(WCL_TUTORIAL_STEPS.length - 1, Number(step) || 0));
   const current = WCL_TUTORIAL_STEPS[safeStep];
   const isLastStep = safeStep === WCL_TUTORIAL_STEPS.length - 1;
@@ -1855,7 +1882,7 @@ function CricketTutorialOverlay({ step, onBack, onNext, onSkip, onStartPractice 
       style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/45 dark:bg-slate-950/60 backdrop-blur-sm p-3 sm:p-5 overflow-y-auto overscroll-contain"
     >
-      <div className="sb-tile-pop my-auto w-full max-w-[440px] rounded-2xl border border-[#15803D]/35 bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur-md p-4 sm:p-5 shadow-xl space-y-4">
+      <div className="sb-tile-pop my-auto w-full max-w-[460px] rounded-2xl border border-[#15803D]/35 bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur-md p-4 sm:p-5 shadow-xl space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1.5">
             {WCL_TUTORIAL_STEPS.map((item, idx) => (
@@ -1877,6 +1904,19 @@ function CricketTutorialOverlay({ step, onBack, onNext, onSkip, onStartPractice 
           </div>
 
           <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              data-testid="cricket-tutorial-shotbook-btn"
+              aria-expanded={shotBookOpen}
+              onClick={() => setShotBookOpen((v) => !v)}
+              className={`inline-flex min-h-[36px] items-center rounded-lg border px-2 py-1 font-mono text-[11px] font-medium transition-colors whitespace-nowrap ${
+                shotBookOpen
+                  ? 'border-sky-500/70 bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                  : 'border-paper-border dark:border-graphite-border text-paper-muted dark:text-graphite-muted hover:text-paper-ink dark:hover:text-graphite-ink'
+              }`}
+            >
+              {shotBookOpen ? 'Steps' : 'Shot Book (23)'}
+            </button>
             {!isLastStep && onStartPractice && (
               <button
                 type="button"
@@ -1898,6 +1938,46 @@ function CricketTutorialOverlay({ step, onBack, onNext, onSkip, onStartPractice 
           </div>
         </div>
 
+        {shotBookOpen ? (
+          <div
+            data-testid="cricket-shot-book"
+            data-scrollable="true"
+            style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
+            className="max-h-[300px] overflow-y-auto overscroll-contain space-y-2.5 pr-1 text-left"
+          >
+            {WCL_SHOT_CATALOG.map((group) => (
+              <div
+                key={group.category}
+                className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 p-2.5 space-y-1.5"
+              >
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="font-display text-xs font-semibold text-paper-ink dark:text-graphite-ink">
+                    {group.category}
+                  </span>
+                  <span className="font-mono text-[10px] text-paper-muted dark:text-graphite-muted">
+                    {group.shots.length} shots
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-1">
+                  {group.shots.map((shot) => (
+                    <div
+                      key={shot.id}
+                      className="flex items-center justify-between gap-2 text-[11px]"
+                    >
+                      <span className="font-medium text-paper-ink dark:text-graphite-ink whitespace-nowrap">
+                        {shot.name}
+                      </span>
+                      <span className="font-mono text-[10px] text-paper-muted dark:text-graphite-muted text-right truncate">
+                        {shot.hint}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+        <>
         {/* Visual Step Illustration */}
         <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/85 dark:bg-graphite-surface/85 p-3">
           {safeStep === 0 && (
@@ -2012,6 +2092,8 @@ function CricketTutorialOverlay({ step, onBack, onNext, onSkip, onStartPractice 
             {current.desktopCopy}
           </p>
         </div>
+        </>
+        )}
 
         {/* Footer Navigation */}
         <div className="flex items-center justify-between gap-2 pt-1">
@@ -5051,7 +5133,7 @@ export function GameWorldCricketLeaguePage({
     sceneRef.current?.syncState?.(aimed);
   }, []);
 
-  const applyShotSwing = useCallback((directionDeg, loftOverride) => {
+  const applyShotSwing = useCallback((directionDeg, loftOverride, shotIntentOverride) => {
     if (
       !isFullscreenRef.current ||
       isPausedRef.current ||
@@ -5066,11 +5148,15 @@ export function GameWorldCricketLeaguePage({
     if (curr.status !== 'playing') return;
 
     const loft = loftOverride !== undefined ? Boolean(loftOverride) : curr.shotLoft;
-    const next = triggerBatSwing(curr, {
+    const swingParams = {
       directionDeg,
       loft,
       timestamp: Date.now(),
-    });
+    };
+    if (typeof shotIntentOverride === 'string') {
+      swingParams.shotIntent = shotIntentOverride;
+    }
+    const next = triggerBatSwing(curr, swingParams);
     simRef.current = next;
     setSimState(next);
     sceneRef.current?.syncState?.(next);
@@ -5089,6 +5175,44 @@ export function GameWorldCricketLeaguePage({
     const curr = simRef.current;
     const nextLoft = typeof forcedValue === 'boolean' ? forcedValue : !curr.shotLoft;
     const next = setShotMode(curr, nextLoft);
+    simRef.current = next;
+    setSimState(next);
+    sceneRef.current?.syncState?.(next);
+  }, []);
+
+  const handleToggleShotIntent = useCallback((targetIntent) => {
+    if (
+      !isFullscreenRef.current ||
+      isPausedRef.current ||
+      setupOpenRef.current ||
+      scorecardOpenRef.current ||
+      tutorialOpenRef.current ||
+      prematchOpenRef.current
+    ) {
+      return;
+    }
+    const curr = simRef.current;
+    const nextIntent = curr.shotIntent === targetIntent ? 'ground' : targetIntent;
+    const next = setShotIntent(curr, nextIntent);
+    simRef.current = next;
+    setSimState(next);
+    sceneRef.current?.syncState?.(next);
+  }, []);
+
+  const handleLeaveBall = useCallback(() => {
+    if (
+      !isFullscreenRef.current ||
+      isPausedRef.current ||
+      setupOpenRef.current ||
+      scorecardOpenRef.current ||
+      tutorialOpenRef.current ||
+      prematchOpenRef.current
+    ) {
+      return;
+    }
+    const curr = simRef.current;
+    if (curr.status !== 'playing' || curr.isUserBowling) return;
+    const next = triggerLeaveBall(curr, { timestamp: Date.now() });
     simRef.current = next;
     setSimState(next);
     sceneRef.current?.syncState?.(next);
@@ -5636,6 +5760,18 @@ export function GameWorldCricketLeaguePage({
       } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
         e.preventDefault();
         applyShotSwing(getScreenDirectionDeg('right', cameraModeRef.current));
+      } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+        e.preventDefault();
+        applyShotSwing(0, undefined, 'defend');
+      } else if (e.key === 'x' || e.key === 'X') {
+        e.preventDefault();
+        handleLeaveBall();
+      } else if (e.key === 'c' || e.key === 'C') {
+        e.preventDefault();
+        handleToggleShotIntent('unorthodox');
+      } else if (e.key === 'v' || e.key === 'V') {
+        e.preventDefault();
+        handleToggleShotIntent('defend');
       } else if (e.key === 'Enter') {
         if (tag === 'BUTTON' || tag === 'A') return;
         e.preventDefault();
@@ -5696,10 +5832,12 @@ export function GameWorldCricketLeaguePage({
     clearSwipeState,
     handleBowlingPrimaryAction,
     handleConfirmPrematch,
+    handleLeaveBall,
     handleRestartMatch,
     handleSkipBallResult,
     handleStepCrease,
     handleToggleLoft,
+    handleToggleShotIntent,
   ]);
 
   // Direct canvas directional swipe (mobile touch & desktop mouse drag)
@@ -5868,7 +6006,12 @@ export function GameWorldCricketLeaguePage({
 
     if (canFlickSwing) {
       start.swung = true;
-      applyShotSwing(dirDeg);
+      const gesture = classifySwipeGesture(dx, dy, cameraModeRef.current, curr.shotIntent || 'ground');
+      if (gesture.action === 'leave') {
+        handleLeaveBall();
+      } else {
+        applyShotSwing(gesture.directionDeg, undefined, gesture.shotIntent);
+      }
     } else if (!start.swung) {
       const aimed = setAimDirection(curr, dirDeg);
       simRef.current = aimed;
@@ -5931,7 +6074,12 @@ export function GameWorldCricketLeaguePage({
     // Anytime in flight, ANY deliberate release swipe (>= SWIPE_RELEASE_MIN_PX) or clean flight tap swings immediately
     if (curr.phase === 'flight' && !curr.bat.hasSwungThisBall) {
       if (Number.isFinite(dist) && dist >= SWIPE_RELEASE_MIN_PX) {
-        applyShotSwing(computeSwipeDirectionDeg(dx, dy, cameraModeRef.current));
+        const gesture = classifySwipeGesture(dx, dy, cameraModeRef.current, curr.shotIntent || 'ground');
+        if (gesture.action === 'leave') {
+          handleLeaveBall();
+        } else {
+          applyShotSwing(gesture.directionDeg, undefined, gesture.shotIntent);
+        }
       } else if (start.startedPhase === 'flight') {
         applyShotSwing(curr.aimDirectionDeg || 0);
       } else if (Number.isFinite(dist) && dist >= 10) {
@@ -6526,6 +6674,47 @@ export function GameWorldCricketLeaguePage({
                                 {simState.shotLoft ? 'Loft' : 'Ground'}
                               </span>
                             </button>
+
+                            <button
+                              type="button"
+                              data-testid="cricket-btn-defend"
+                              aria-label="Play defensive block"
+                              onClick={() => applyShotSwing(0, undefined, 'defend')}
+                              className="inline-flex h-7 items-center justify-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 text-[11px] font-semibold text-white hover:bg-white/20 active:scale-95 transition-transform"
+                            >
+                              <Shield className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span className="whitespace-nowrap">Defend</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              data-testid="cricket-btn-leave"
+                              aria-label="Leave the ball alone"
+                              onClick={handleLeaveBall}
+                              className="inline-flex h-7 items-center justify-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 text-[11px] font-semibold text-white hover:bg-white/20 active:scale-95 transition-transform"
+                            >
+                              <span className="whitespace-nowrap">Leave</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              data-testid="cricket-btn-unorthodox"
+                              aria-pressed={simState.shotIntent === 'unorthodox'}
+                              aria-label={
+                                simState.shotIntent === 'unorthodox'
+                                  ? '360 unorthodox mode active, switch to normal'
+                                  : 'Enable 360 unorthodox shots'
+                              }
+                              onClick={() => handleToggleShotIntent('unorthodox')}
+                              className={`inline-flex h-7 items-center justify-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold active:scale-95 transition-colors ${
+                                simState.shotIntent === 'unorthodox'
+                                  ? 'border-sky-400 bg-sky-500 text-slate-950'
+                                  : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
+                              }`}
+                            >
+                              <Zap className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span className="whitespace-nowrap">360°</span>
+                            </button>
                           </div>
                         </div>
                       ) : (
@@ -6581,6 +6770,37 @@ export function GameWorldCricketLeaguePage({
                               <Target className="h-3 w-3 shrink-0" aria-hidden="true" />
                             )}
                             <span>{simState.shotLoft ? 'Loft' : 'Ground'}</span>
+                          </button>
+                        )}
+                        {!isUserBowling && (
+                          <button
+                            type="button"
+                            data-testid="cricket-mobile-unorthodox-toggle"
+                            aria-pressed={simState.shotIntent === 'unorthodox'}
+                            aria-label={
+                              simState.shotIntent === 'unorthodox'
+                                ? '360 unorthodox shots active, tap for normal'
+                                : 'Enable 360 unorthodox shots'
+                            }
+                            onClick={() => handleToggleShotIntent('unorthodox')}
+                            className={`touch-manipulation inline-flex md:hidden h-7 items-center gap-0.5 rounded-lg border border-b-2 px-1.5 font-mono text-[10px] font-medium active:translate-y-[1px] transition-colors whitespace-nowrap ${
+                              simState.shotIntent === 'unorthodox'
+                                ? 'border-sky-400 bg-sky-500 text-slate-950'
+                                : 'border-white/25 bg-white/10 text-slate-200 hover:bg-white/20'
+                            }`}
+                          >
+                            <span>360°</span>
+                          </button>
+                        )}
+                        {!isUserBowling && (
+                          <button
+                            type="button"
+                            data-testid="cricket-mobile-leave-btn"
+                            aria-label="Leave the delivery alone"
+                            onClick={handleLeaveBall}
+                            className="touch-manipulation inline-flex md:hidden h-7 items-center rounded-lg border border-b-2 border-white/25 bg-white/10 px-1.5 font-mono text-[10px] font-medium text-slate-200 hover:bg-white/20 active:translate-y-[1px] transition-colors whitespace-nowrap"
+                          >
+                            <span>Leave</span>
                           </button>
                         )}
                         <button

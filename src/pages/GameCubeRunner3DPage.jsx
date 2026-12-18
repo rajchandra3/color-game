@@ -26,7 +26,6 @@ import {
   LANE_WIDTH,
   RUNNER_MODES,
   SPAWN_Z,
-  computeSpeedMultiplier,
   createRunnerState,
   getRunnerMode,
   stepRunnerSimulation,
@@ -607,11 +606,6 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
 
   const modeCfg = getRunnerMode(gameState.mode);
   const roundedDist = Math.floor(gameState.distance || 0);
-  const liveSpeedMult =
-    typeof gameState.speedMultiplier === 'number'
-      ? gameState.speedMultiplier
-      : computeSpeedMultiplier(gameState.speed, gameState.mode);
-  const totalMultiplier = Math.round(modeCfg.scoreMultiplier * liveSpeedMult * 10) / 10;
 
   return (
     <AppShell
@@ -645,11 +639,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
             musicPlaying={isFullscreen && gameState.status === 'playing'}
             metrics={[
               { label: 'Dist', value: `${roundedDist}m` },
-              {
-                label: totalMultiplier > 1 ? `Score ${totalMultiplier.toFixed(1)}×` : 'Score',
-                value: gameState.score,
-                accent: true,
-              },
+              { label: 'Score', value: gameState.score, accent: true },
             ]}
             headerActions={
               isFullscreen ? (

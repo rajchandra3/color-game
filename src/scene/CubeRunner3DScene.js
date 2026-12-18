@@ -344,6 +344,12 @@ export class CubeRunner3DScene {
 
     const camTilt = computeCameraTilt(state.playerX, state.lane);
     const camSpec = this._camSpec || computePortraitCameraSpec(this.camera.aspect);
+    const speedRatio = Math.min(1, Math.max(0, ((state.speed || 14) - 14) / 22));
+    const targetFov = camSpec.fov + speedRatio * 5.5;
+    if (Math.abs(targetFov - this.camera.fov) > 0.08) {
+      this.camera.fov += (targetFov - this.camera.fov) * 0.14;
+      this.camera.updateProjectionMatrix();
+    }
     this.camera.position.set(camTilt.cameraX, camSpec.cameraY, camSpec.cameraZ);
     this.camera.lookAt(camTilt.cameraX * 0.5, camSpec.lookAtY, camSpec.lookAtZ);
     this.camera.rotation.z = camTilt.rollZ;

@@ -211,20 +211,52 @@ export function HubPageSkeleton() {
         </div>
       </div>
 
-      {/* Game of the Day Card Skeleton */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          <div className="ct-skeleton-block h-5 w-5 rounded-full" />
-          <div className="ct-skeleton-block h-5 w-36 rounded-lg" />
-        </div>
-        <div className="gh-card p-3.5 sm:p-5 flex items-center gap-3.5 sm:gap-5">
-          <div className="ct-skeleton-block h-24 w-24 sm:h-32 sm:w-32 shrink-0 rounded-[18px] sm:rounded-[20px]" />
-          <div className="space-y-2.5 flex-1 min-w-0">
-            <div className="ct-skeleton-block h-6 w-40 max-w-full rounded-lg" />
-            <div className="ct-skeleton-block h-3.5 w-full max-w-xs rounded" />
-            <div className="ct-skeleton-block h-9 w-28 rounded-full" />
+      {/* Game of the Day + Recently Played Side-by-Side Skeleton */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1.35fr_1fr] gap-5 items-start">
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <div className="ct-skeleton-block h-5 w-5 rounded-full" />
+            <div className="ct-skeleton-block h-5 w-36 rounded-lg" />
+          </div>
+          <div className="gh-card p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-4">
+            <div className="ct-skeleton-block h-24 w-24 sm:h-28 sm:w-32 shrink-0 rounded-[18px]" />
+            <div className="space-y-2.5 flex-1 min-w-0">
+              <div className="ct-skeleton-block h-6 w-40 max-w-full rounded-lg" />
+              <div className="ct-skeleton-block h-3.5 w-full max-w-xs rounded" />
+              <div className="ct-skeleton-block h-9 w-28 rounded-full" />
+            </div>
           </div>
         </div>
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="ct-skeleton-block h-5 w-36 rounded-lg" />
+            <div className="ct-skeleton-block h-3.5 w-14 rounded" />
+          </div>
+          <div className="space-y-2.5">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="gh-card p-2 sm:p-2.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="ct-skeleton-block h-11 w-11 rounded-xl" />
+                  <div className="ct-skeleton-block h-4 w-28 rounded" />
+                </div>
+                <div className="ct-skeleton-block h-8 w-8 rounded-full" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Mood Quick-Pick Cards Skeleton */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="rounded-2xl border border-[var(--gh-border)] bg-[var(--gh-surface-alt)] p-3.5 flex items-center gap-3">
+            <div className="ct-skeleton-block h-10 w-10 rounded-xl shrink-0" />
+            <div className="space-y-1.5 flex-1">
+              <div className="ct-skeleton-block h-4 w-28 rounded" />
+              <div className="ct-skeleton-block h-3 w-20 rounded" />
+            </div>
+          </div>
+        ))}
       </div>
 
       {/* Explore All Games 3-col mobile / 4-col tablet / 5-col desktop Grid Skeleton */}
@@ -337,76 +369,79 @@ export function ProfilePageSkeleton() {
         </div>
       </div>
 
-      {/* 2. 4-stat Career Overview grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {Array.from({ length: 4 }).map((_, idx) => (
-          <div key={idx} className="gh-card p-4 space-y-2">
-            <div className="ct-skeleton-block h-3.5 w-24 rounded" />
-            <div className="ct-skeleton-block h-7 w-16 rounded" />
-            <div className="ct-skeleton-block h-3 w-28 rounded" />
+      {/* 2. 5-stat Career Overview grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        {Array.from({ length: 5 }).map((_, idx) => (
+          <div key={idx} className={`gh-card p-3.5 sm:p-4 space-y-2 ${idx === 4 ? 'col-span-2 sm:col-span-1' : ''}`}>
+            <div className="ct-skeleton-block h-3.5 w-20 rounded" />
+            <div className="ct-skeleton-block h-7 w-14 rounded" />
+            <div className="ct-skeleton-block h-3 w-24 max-w-full rounded" />
           </div>
         ))}
       </div>
 
-      {/* 3. Achievements 6-badge shelf */}
-      <div className="gh-card p-5 space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="ct-skeleton-block h-5 w-36 rounded" />
-          <div className="ct-skeleton-block h-5 w-28 rounded-full" />
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {Array.from({ length: 6 }).map((_, idx) => (
-            <div
-              key={idx}
-              className="rounded-2xl border-[1.5px] border-[var(--gh-border)] bg-[var(--gh-surface-alt)] p-3.5 flex items-start gap-3"
-            >
-              <div className="ct-skeleton-block h-9 w-9 shrink-0 rounded-xl" />
-              <div className="flex-1 space-y-1.5">
-                <div className="ct-skeleton-block h-4 w-28 rounded" />
-                <div className="ct-skeleton-block h-3 w-40 max-w-full rounded" />
+      {/* Section filter tabs skeleton */}
+      <div className="flex items-center gap-2 overflow-hidden">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="ct-skeleton-block h-8 w-24 shrink-0 rounded-full" />
+        ))}
+      </div>
+
+      {/* 3. Achievements + Your Tier spotlight */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1.65fr_1fr] gap-4">
+        <div className="gh-card p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="ct-skeleton-block h-5 w-36 rounded" />
+            <div className="ct-skeleton-block h-5 w-28 rounded-full" />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="rounded-2xl border border-[var(--gh-border)] bg-[var(--gh-surface-alt)] p-3.5 flex items-start gap-3"
+              >
+                <div className="ct-skeleton-block h-9 w-9 shrink-0 rounded-xl" />
+                <div className="flex-1 space-y-1.5">
+                  <div className="ct-skeleton-block h-4 w-28 rounded" />
+                  <div className="ct-skeleton-block h-3 w-40 max-w-full rounded" />
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
+        </div>
+        <div className="gh-card p-5 flex flex-col items-center justify-center gap-3">
+          <div className="ct-skeleton-block h-14 w-14 rounded-2xl" />
+          <div className="ct-skeleton-block h-3.5 w-20 rounded" />
+          <div className="ct-skeleton-block h-6 w-32 rounded" />
         </div>
       </div>
 
-      {/* 4. Personal Bests section */}
-      <div className="gh-card p-5 space-y-4">
-        <div className="flex items-center justify-between gap-2">
+      {/* 4 & 5. Personal Bests + Match History 2-col split */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="gh-card p-5 space-y-3">
           <div className="ct-skeleton-block h-5 w-40 rounded" />
-          <div className="ct-skeleton-block h-4 w-24 rounded" />
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {Array.from({ length: 6 }).map((_, idx) => (
-            <div
-              key={idx}
-              className="rounded-2xl border-[1.5px] border-[var(--gh-border)] bg-[var(--gh-surface-alt)] p-3.5 space-y-2.5"
-            >
-              <div className="flex items-center justify-between gap-2">
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <div key={idx} className="rounded-2xl border border-[var(--gh-border)] bg-[var(--gh-surface-alt)] p-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="ct-skeleton-block h-9 w-9 rounded-xl" />
                 <div className="ct-skeleton-block h-4 w-28 rounded" />
-                <div className="ct-skeleton-block h-5 w-14 rounded-full" />
               </div>
-              <div className="flex items-center justify-between gap-2">
-                <div className="ct-skeleton-block h-5 w-20 rounded" />
-                <div className="ct-skeleton-block h-3 w-16 rounded" />
-              </div>
+              <div className="ct-skeleton-block h-4 w-16 rounded" />
             </div>
           ))}
         </div>
-      </div>
-
-      {/* 5. Match History section */}
-      <div className="gh-card p-5 space-y-3">
-        <div className="ct-skeleton-block h-5 w-36 rounded" />
-        {Array.from({ length: 3 }).map((_, idx) => (
-          <div
-            key={idx}
-            className="rounded-2xl border-[1.5px] border-[var(--gh-border)] bg-[var(--gh-surface-alt)] px-4 py-3 flex items-center justify-between gap-3"
-          >
-            <div className="ct-skeleton-block h-4 w-36 rounded" />
-            <div className="ct-skeleton-block h-4 w-24 rounded" />
-          </div>
-        ))}
+        <div className="gh-card p-5 space-y-3">
+          <div className="ct-skeleton-block h-5 w-36 rounded" />
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <div key={idx} className="rounded-2xl border border-[var(--gh-border)] bg-[var(--gh-surface-alt)] p-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="ct-skeleton-block h-9 w-9 rounded-xl" />
+                <div className="ct-skeleton-block h-4 w-28 rounded" />
+              </div>
+              <div className="ct-skeleton-block h-4 w-16 rounded" />
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -420,11 +455,14 @@ export function GlobalLeaderboardSkeleton({ rows = 8 }) {
       aria-label="Loading global leaderboard"
       className="space-y-6"
     >
-      {/* Header row */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-2">
-          <div className="ct-skeleton-block h-7 w-52 rounded-lg" />
-          <div className="ct-skeleton-block h-4 w-64 max-w-full rounded" />
+      {/* Sky-Cloud Trophy Hero Banner Skeleton */}
+      <div className="rounded-[22px] border border-[var(--gh-border)] bg-[var(--gh-surface-alt)] p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="ct-skeleton-block h-14 w-14 rounded-2xl shrink-0" />
+          <div className="space-y-2">
+            <div className="ct-skeleton-block h-7 w-52 rounded-lg" />
+            <div className="ct-skeleton-block h-4 w-64 max-w-full rounded" />
+          </div>
         </div>
         <div className="flex items-center gap-2">
           <div className="ct-skeleton-block h-9 w-24 rounded-full" />
@@ -432,41 +470,43 @@ export function GlobalLeaderboardSkeleton({ rows = 8 }) {
         </div>
       </div>
 
-      {/* Standing spotlight */}
-      <div className="gh-card p-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {Array.from({ length: 4 }).map((_, idx) => (
-          <div
-            key={idx}
-            className="rounded-2xl border-[1.5px] border-[var(--gh-border)] bg-[var(--gh-surface-alt)] p-3 space-y-2"
-          >
-            <div className="ct-skeleton-block h-3 w-16 rounded" />
-            <div className="ct-skeleton-block h-5 w-20 rounded" />
-          </div>
-        ))}
-      </div>
-
-      {/* Top 50 rankings table */}
-      <div className="gh-card overflow-hidden">
-        <div className="grid grid-cols-4 sm:grid-cols-5 gap-3 px-4 py-3 border-b border-[var(--gh-border)] bg-[var(--gh-surface-alt)]">
-          <div className="ct-skeleton-block h-3 w-10 rounded" />
-          <div className="ct-skeleton-block h-3 w-24 rounded" />
-          <div className="hidden sm:block ct-skeleton-block h-3 w-16 rounded ml-auto" />
-          <div className="ct-skeleton-block h-3 w-12 rounded ml-auto" />
-          <div className="ct-skeleton-block h-3 w-14 rounded ml-auto" />
-        </div>
-        <div className="divide-y divide-[var(--gh-border)]">
-          {Array.from({ length: rows }).map((_, idx) => (
-            <div key={idx} className="grid grid-cols-4 sm:grid-cols-5 gap-3 px-4 py-3 items-center">
-              <div className="ct-skeleton-block h-4 w-8 rounded" />
-              <div className="flex items-center gap-2">
-                <div className="ct-skeleton-block h-7 w-7 rounded-full shrink-0" />
-                <div className="ct-skeleton-block h-4 w-24 rounded" />
-              </div>
-              <div className="hidden sm:block ct-skeleton-block h-4 w-14 rounded ml-auto" />
-              <div className="ct-skeleton-block h-4 w-10 rounded ml-auto" />
-              <div className="ct-skeleton-block h-4 w-16 rounded ml-auto" />
+      {/* 2-col desktop split: Standing card + Table */}
+      <div className="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-5 items-start">
+        <div className="gh-card p-4 sm:p-5 space-y-3">
+          <div className="ct-skeleton-block h-4 w-24 rounded" />
+          <div className="flex items-center gap-3">
+            <div className="ct-skeleton-block h-12 w-12 rounded-full shrink-0" />
+            <div className="space-y-1.5 flex-1">
+              <div className="ct-skeleton-block h-4 w-28 rounded" />
+              <div className="ct-skeleton-block h-4 w-20 rounded-full" />
             </div>
-          ))}
+          </div>
+          <div className="ct-skeleton-block h-16 w-full rounded-2xl" />
+          <div className="ct-skeleton-block h-9 w-full rounded-full" />
+        </div>
+
+        <div className="gh-card overflow-hidden">
+          <div className="grid grid-cols-4 sm:grid-cols-5 gap-3 px-4 py-3 border-b border-[var(--gh-border)] bg-[var(--gh-surface-alt)]">
+            <div className="ct-skeleton-block h-3 w-10 rounded" />
+            <div className="ct-skeleton-block h-3 w-24 rounded" />
+            <div className="hidden sm:block ct-skeleton-block h-3 w-16 rounded ml-auto" />
+            <div className="ct-skeleton-block h-3 w-12 rounded ml-auto" />
+            <div className="ct-skeleton-block h-3 w-14 rounded ml-auto" />
+          </div>
+          <div className="divide-y divide-[var(--gh-border)]">
+            {Array.from({ length: rows }).map((_, idx) => (
+              <div key={idx} className="grid grid-cols-4 sm:grid-cols-5 gap-3 px-4 py-3 items-center">
+                <div className="ct-skeleton-block h-6 w-10 rounded-full" />
+                <div className="flex items-center gap-2">
+                  <div className="ct-skeleton-block h-7 w-7 rounded-full shrink-0" />
+                  <div className="ct-skeleton-block h-4 w-24 rounded" />
+                </div>
+                <div className="hidden sm:block ct-skeleton-block h-4 w-14 rounded ml-auto" />
+                <div className="ct-skeleton-block h-4 w-10 rounded ml-auto" />
+                <div className="ct-skeleton-block h-4 w-16 rounded ml-auto" />
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </div>

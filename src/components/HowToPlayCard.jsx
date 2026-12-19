@@ -118,13 +118,15 @@ export function HowToPlayCard({
               <div className="text-[11px] font-semibold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
                 Controls
               </div>
-              <div className="gh-tint-blue rounded-2xl border p-2.5 sm:p-3">
+              <div className="rounded-2xl border border-[#DCE9F8] dark:border-[#2A4063] bg-[#F4F8FD] dark:bg-[#19263F] p-2.5 sm:p-3">
                 <ul
                   data-testid="how-to-play-control-cards"
                   className={`grid gap-2.5 ${
-                    normalizedControls.length >= 3
-                      ? 'grid-cols-2 sm:grid-cols-3'
-                      : 'grid-cols-1 sm:grid-cols-2'
+                    normalizedControls.length >= 4
+                      ? 'grid-cols-2 lg:grid-cols-4'
+                      : normalizedControls.length >= 3
+                        ? 'grid-cols-2 sm:grid-cols-3'
+                        : 'grid-cols-1 sm:grid-cols-2'
                   }`}
                 >
                   {normalizedControls.map((ctrl, idx) => {
@@ -132,21 +134,28 @@ export function HowToPlayCard({
                     const label = isObj ? ctrl.label : null;
                     const value = isObj ? ctrl.value : String(ctrl);
                     const IconComp = (isObj && ctrl.icon) || resolveControlIcon(label, value);
+                    const iconTints = [
+                      'bg-[#FFE699] text-[#182B49] dark:bg-[#FFC943]/25 dark:text-[#FFE066]',
+                      'bg-[#CBEAF9] text-[#183B5B] dark:bg-[#72C9EC]/20 dark:text-[#9CE0FA]',
+                      'bg-[#C3E9D6] text-[#184E3A] dark:bg-[#A9DCC4]/20 dark:text-[#A9DCC4]',
+                      'bg-[#E5DCFA] text-[#3B2667] dark:bg-[#8B5CF6]/20 dark:text-[#C4B5FD]',
+                    ];
+                    const medallionClass = iconTints[idx % iconTints.length];
                     return (
                       <li
                         key={`${label || 'ctrl'}-${idx}`}
                         data-testid="how-to-play-control-card"
-                        className="flex flex-col items-center text-center gap-1.5 rounded-xl border border-paper-border/80 dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-3 shadow-sm"
+                        className="flex flex-col items-center text-center gap-2 rounded-2xl border border-[#DCE9F8] dark:border-[#2E4063] bg-paper-card dark:bg-[#1E2C47] px-3 py-3.5 shadow-[0_2px_8px_rgba(24,43,73,0.04)]"
                       >
-                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FFC943] text-[#182B49] shadow-sm">
+                        <span className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${medallionClass}`}>
                           <IconComp className="h-4 w-4" aria-hidden="true" />
                         </span>
                         {label ? (
                           <>
-                            <span className="text-xs sm:text-[13px] font-semibold leading-snug text-paper-ink dark:text-graphite-ink">
+                            <span className="text-xs sm:text-[13px] font-bold leading-snug text-paper-ink dark:text-graphite-ink">
                               {label}
                             </span>
-                            <span className="text-[11px] sm:text-xs leading-snug text-paper-muted dark:text-graphite-muted break-words">
+                            <span className="text-[11px] sm:text-xs leading-snug text-paper-muted dark:text-graphite-muted break-words line-clamp-2">
                               {value}
                             </span>
                           </>

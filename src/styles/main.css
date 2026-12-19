@@ -20,8 +20,8 @@
   --gh-danger: #DC2626;
   --gh-cta-border: #182B49;
   --gh-cta-shadow: #182B49;
-  --gh-pill-active-bg: #182B49;
-  --gh-pill-active-ink: #FFF9EC;
+  --gh-pill-active-bg: #FFC943;
+  --gh-pill-active-ink: #182B49;
 
   /* Semantic aliases for existing surfaces */
   --bg-canvas: var(--gh-bg);
@@ -272,20 +272,20 @@ body {
   justify-content: center;
   gap: 0.5rem;
   border-radius: 9999px;
-  background-color: var(--gh-accent-yellow);
+  background: linear-gradient(180deg, #FFD859 0%, #FFC32E 100%);
   color: #182B49;
-  border: 2px solid var(--gh-cta-border);
-  box-shadow: 0 3px 0 var(--gh-cta-shadow);
+  border: 1px solid #E5A91A;
+  box-shadow: 0 4px 12px rgba(245, 174, 15, 0.28), 0 2px 0 #D99B16;
   font-family: "Baloo 2", system-ui, sans-serif;
   font-weight: 700;
   line-height: 1.15;
   cursor: pointer;
   text-decoration: none;
-  transition: background-color 120ms ease, box-shadow 120ms ease;
+  transition: background 120ms ease, box-shadow 120ms ease;
 }
 
 .gh-btn-primary:hover:not(:disabled) {
-  background-color: #FFD35E;
+  background: linear-gradient(180deg, #FFE175 0%, #FFCB3E 100%);
 }
 
 .gh-btn-primary:focus-visible {
@@ -307,8 +307,8 @@ body {
   border-radius: 9999px;
   background-color: var(--gh-surface);
   color: var(--gh-ink);
-  border: 1.5px solid var(--gh-border);
-  box-shadow: 0 2px 0 color-mix(in srgb, var(--gh-ink) 10%, transparent);
+  border: 1px solid var(--gh-border);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--gh-ink) 6%, transparent), 0 1px 0 color-mix(in srgb, var(--gh-ink) 5%, transparent);
   font-weight: 600;
   line-height: 1.2;
   cursor: pointer;
@@ -334,11 +334,11 @@ body {
 
 @media (prefers-reduced-motion: no-preference) {
   .gh-btn-primary {
-    transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 120ms ease, background-color 120ms ease;
+    transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 120ms ease, background 120ms ease;
   }
   .gh-btn-primary:active:not(:disabled) {
-    transform: translateY(2px);
-    box-shadow: 0 1px 0 var(--gh-cta-shadow);
+    transform: translateY(1.5px);
+    box-shadow: 0 1px 0 #D99B16;
   }
   .gh-btn-secondary {
     transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 120ms ease, background-color 120ms ease, border-color 120ms ease;
@@ -352,18 +352,19 @@ body {
 .gh-card {
   border-radius: 1.125rem;
   background-color: var(--gh-surface);
-  border: 1.5px solid var(--gh-border);
+  border: 1px solid var(--gh-border);
   box-shadow:
-    0 2px 8px color-mix(in srgb, var(--gh-ink) 5%, transparent),
-    0 1px 0 color-mix(in srgb, var(--gh-ink) 4%, transparent);
+    0 4px 16px color-mix(in srgb, var(--gh-ink) 6%, transparent),
+    0 1px 2px color-mix(in srgb, var(--gh-ink) 4%, transparent);
 }
 
 .gh-pill-active {
   background-color: var(--gh-pill-active-bg);
   color: var(--gh-pill-active-ink);
-  border: 1.5px solid var(--gh-pill-active-bg);
+  border: 1px solid #E8B126;
   border-radius: 9999px;
   font-weight: 700;
+  box-shadow: 0 2px 8px rgba(245, 174, 15, 0.24);
 }
 
 .gh-pill-idle {
@@ -996,13 +997,20 @@ html:not([data-ad-dummy="on"]) .ad-section-wrap:has(> .ad-slot.is-awaiting-actio
   display: none !important;
 }
 
+/* Lift sticky bottom ad above the mobile 3-tab bottom nav bar (<1024px) */
+@media (max-width: 1023px) {
+  .sb-sticky-anchor {
+    bottom: calc(58px + env(safe-area-inset-bottom)) !important;
+  }
+}
+
 /* Only reserve bottom footer clearance when the sticky anchor is actually visible (filled or Dummy mode) */
 html[data-ad-dummy="on"] body:has(.sb-sticky-anchor) footer,
 body:has(.sb-sticky-anchor .ad-slot.is-filled) footer {
-  padding-bottom: 5rem;
+  padding-bottom: 8.75rem;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 1024px) {
   html[data-ad-dummy="on"] body:has(.sb-sticky-anchor) footer,
   body:has(.sb-sticky-anchor .ad-slot.is-filled) footer {
     padding-bottom: 7.5rem;
@@ -1653,7 +1661,17 @@ body:has(.sb-sticky-anchor .ad-slot.is-filled) footer {
   transition: bottom 180ms ease;
 }
 
-@media (max-width: 1279px) {
+@media (max-width: 1023px) {
+  .gh-floating-presence {
+    bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 3.85rem);
+  }
+  body:has(.sb-sticky-anchor .ad-slot.is-filled) .gh-floating-presence,
+  html[data-ad-dummy="on"] body:has(.sb-sticky-anchor) .gh-floating-presence {
+    bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 9rem);
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
   body:has(.sb-sticky-anchor .ad-slot.is-filled) .gh-floating-presence,
   html[data-ad-dummy="on"] body:has(.sb-sticky-anchor) .gh-floating-presence {
     bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 5.25rem);
@@ -1684,8 +1702,8 @@ body:has(.sb-sticky-anchor .ad-slot.is-filled) footer {
 /* Native <progress> level XP bar styled per modern-web-guidance */
 progress.gh-xp-progress {
   --progress-bar-radius: 1e5px;
-  --progress-bar-track: var(--bg-surface);
-  --progress-bar-fill: var(--accent-primary);
+  --progress-bar-track: var(--gh-surface-alt);
+  --progress-bar-fill: linear-gradient(90deg, #FFD659 0%, #FFA91C 100%);
   appearance: none;
   border: 0 solid;
   overflow: clip;

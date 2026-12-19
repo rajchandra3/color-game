@@ -1,11 +1,15 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  ChevronRight,
   Clock,
   Gamepad2,
   Play,
+  Puzzle,
   Search,
+  Sparkles,
   Star,
   X,
+  Zap,
 } from 'lucide-react';
 import { AdSlot } from '../components/AdSlot.jsx';
 import { AppShell } from '../components/AppShell.jsx';
@@ -209,37 +213,40 @@ export function HubPage() {
         <section
           data-testid="hub-hero-banner"
           aria-labelledby="hub-hero-heading"
-          className="relative overflow-hidden rounded-[22px] border-[1.5px] border-[#5BB9E0]/60 dark:border-[#2E4D7A] bg-gradient-to-br from-[#72C9EC] via-[#90D9F5] to-[#D4F2FC] dark:from-[#1B3358] dark:via-[#1E3B66] dark:to-[#172844] p-4 sm:p-6 shadow-[0_6px_18px_rgba(24,43,73,0.08)]"
+          className="relative overflow-hidden rounded-[22px] border border-[#77C7EB]/60 dark:border-[#2E4D7A] bg-gradient-to-br from-[#88D4F5] via-[#A8E1F8] to-[#DCF5FF] dark:from-[#1B3358] dark:via-[#1E3B66] dark:to-[#172844] p-4 sm:p-6 shadow-[0_8px_24px_rgba(24,43,73,0.08)]"
         >
-          {/* Soft decorative sky clouds */}
+          {/* Soft layered sky clouds */}
           <svg
-            viewBox="0 0 400 120"
+            viewBox="0 0 560 150"
             preserveAspectRatio="none"
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-14 sm:h-16 w-full opacity-55 dark:opacity-15"
+            className="pointer-events-none absolute inset-0 h-full w-full opacity-75 dark:opacity-15"
           >
+            <circle cx="490" cy="40" r="56" fill="#FFFFFF" fillOpacity="0.45" />
+            <circle cx="435" cy="54" r="38" fill="#FFFFFF" fillOpacity="0.4" />
             <path
-              d="M0 120V82C26 66 56 68 82 82C106 54 152 50 184 74C214 58 254 64 278 84C308 56 356 54 400 78V120H0Z"
+              d="M0 150V108C34 86 74 90 112 108C146 74 206 68 250 98C292 78 346 86 382 112C424 72 496 70 560 100V150H0Z"
               fill="#FFFFFF"
+              fillOpacity="0.65"
             />
           </svg>
 
           <div className="relative z-10 flex items-center justify-between gap-3 sm:gap-6">
             <div className="min-w-0 space-y-2 sm:space-y-2.5">
-              <span className="inline-flex items-center rounded-full bg-[#FFC943] px-3 py-0.5 text-[11px] font-extrabold tracking-wide uppercase text-[#182B49] border border-[#182B49]/20 shadow-[0_2px_0_rgba(24,43,73,0.16)]">
+              <span className="inline-flex items-center rounded-full bg-[#FFE066] px-3 py-0.5 text-[11px] font-extrabold tracking-wide uppercase text-[#182B49] border border-[#E5A91A]/50 shadow-[0_2px_0_rgba(24,43,73,0.12)]">
                 YOUR MINI ARCADE
               </span>
 
               <h1
                 id="hub-hero-heading"
-                className="font-display text-[26px] sm:text-4xl font-bold leading-[1.08] tracking-tight text-[#182B49] dark:text-[#F8FAFC]"
+                className="font-display text-[26px] sm:text-4xl font-bold leading-[1.06] tracking-tight text-[#182B49] dark:text-[#F8FAFC]"
               >
-                Take a break.
+                Take a two-minute
                 <br />
-                Play a little.
+                break.
               </h1>
 
-              <p className="max-w-[28ch] text-xs sm:text-sm font-semibold leading-snug text-[#182B49]/85 dark:text-[#CBD5E1]">
+              <p className="max-w-[30ch] text-xs sm:text-sm font-semibold leading-snug text-[#182B49]/85 dark:text-[#CBD5E1]">
                 Discover something fun. No downloads. Just play.
               </p>
             </div>
@@ -332,117 +339,186 @@ export function HubPage() {
             </div>
           </div>
 
-          {/* Game of the Day (hidden when searching or filtering by category) */}
-          {showGameOfDay && (
-            <div data-testid="hub-game-of-day" className="space-y-3">
-              <div className="flex items-center gap-2">
-                <Star
-                  className="h-5 w-5 shrink-0 fill-[#FFC943] text-[#182B49] dark:text-[#FFC943]"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-                <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-[var(--gh-ink)]">
-                  Game of the Day
-                </h2>
-              </div>
-
-              <article className="gh-card relative overflow-hidden p-3.5 sm:p-5 bg-gradient-to-br from-[#F3FAFE] via-[var(--gh-surface)] to-[#FFF9EC] dark:from-[#1B2D4A] dark:via-[#1B263E] dark:to-[#172236]">
-                <div className="flex flex-row items-center gap-3.5 sm:gap-5">
-                  <a
-                    href={featuredGame.href}
-                    aria-label={`Play ${featuredGame.title}`}
-                    onClick={() => handleLaunchGame(featuredGame, 'game_of_day')}
-                    className="gh-app-squircle h-24 w-24 sm:h-32 sm:w-32 shrink-0 rounded-[18px] sm:rounded-[20px] block focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring-focus)]"
-                  >
-                    <img
-                      src={featuredGame.iconSrc}
-                      alt=""
-                      width="128"
-                      height="128"
-                      decoding="async"
-                      draggable={false}
-                      className="block h-full w-full object-cover select-none"
+          {/* Game of the Day & Recently Played (side-by-side on lg+ when both visible) */}
+          {(showGameOfDay || showRecentlyPlayed) && (
+            <div
+              className={
+                showGameOfDay && showRecentlyPlayed
+                  ? 'grid grid-cols-1 lg:grid-cols-[1.35fr_1fr] gap-5 items-start'
+                  : 'space-y-5'
+              }
+            >
+              {showGameOfDay && (
+                <div data-testid="hub-game-of-day" className="space-y-3 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <Star
+                      className="h-5 w-5 shrink-0 fill-[#FFC943] text-[#D99B16] dark:text-[#FFC943]"
+                      strokeWidth={2}
+                      aria-hidden="true"
                     />
-                  </a>
+                    <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-[var(--gh-ink)]">
+                      Game of the Day
+                    </h2>
+                  </div>
 
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <div className="space-y-0.5">
-                      <h3 className="font-display text-lg sm:text-2xl font-bold leading-tight text-[var(--gh-ink)] truncate">
-                        {featuredGame.title}
-                      </h3>
-                      <p className="text-xs sm:text-sm leading-snug text-[var(--gh-muted)] line-clamp-2">
-                        {featuredGame.description}
-                      </p>
-                    </div>
-
-                    <div className="pt-0.5">
+                  <article className="gh-card relative overflow-hidden p-3.5 sm:p-4 bg-gradient-to-br from-[#F4FAFE] via-[var(--gh-surface)] to-[#FFF9EC] dark:from-[#1B2D4A] dark:via-[#1B263E] dark:to-[#172236]">
+                    <div className="flex flex-row items-center gap-3.5 sm:gap-4">
                       <a
                         href={featuredGame.href}
-                        data-testid="hub-featured-play-btn"
+                        aria-label={`Play ${featuredGame.title}`}
                         onClick={() => handleLaunchGame(featuredGame, 'game_of_day')}
-                        className="gh-btn-primary px-4 sm:px-5 py-2 text-sm sm:text-base"
+                        className="gh-app-squircle h-24 w-24 sm:h-28 sm:w-32 shrink-0 rounded-[18px] block focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring-focus)]"
                       >
-                        <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                        <span>Play Now</span>
+                        <img
+                          src={featuredGame.iconSrc}
+                          alt=""
+                          width="128"
+                          height="128"
+                          decoding="async"
+                          draggable={false}
+                          className="block h-full w-full object-cover select-none"
+                        />
                       </a>
+
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <div className="space-y-0.5">
+                          <h3 className="font-display text-lg sm:text-xl font-bold leading-tight text-[var(--gh-ink)] truncate">
+                            {featuredGame.title}
+                          </h3>
+                          <p className="text-xs sm:text-[13px] leading-snug text-[var(--gh-muted)] line-clamp-2">
+                            {featuredGame.description}
+                          </p>
+                        </div>
+
+                        <div className="pt-0.5">
+                          <a
+                            href={featuredGame.href}
+                            data-testid="hub-featured-play-btn"
+                            onClick={() => handleLaunchGame(featuredGame, 'game_of_day')}
+                            className="gh-btn-primary px-4 sm:px-5 py-2 text-sm"
+                          >
+                            <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                            <span>Play Now</span>
+                          </a>
+                        </div>
+                      </div>
                     </div>
+                  </article>
+                </div>
+              )}
+
+              {showRecentlyPlayed && (
+                <div data-testid="hub-recently-played" className="space-y-3 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Clock
+                        className="h-5 w-5 shrink-0 text-[var(--gh-ink)]"
+                        strokeWidth={2}
+                        aria-hidden="true"
+                      />
+                      <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-[var(--gh-ink)] truncate">
+                        Recently Played
+                      </h2>
+                    </div>
+
+                    <a
+                      href="#explore-all-games"
+                      className="shrink-0 text-xs font-bold text-[#2563EB] dark:text-[#72C9EC] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring-focus)] rounded"
+                    >
+                      See all →
+                    </a>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {recentGames.slice(0, showGameOfDay ? 3 : 6).map((game) => (
+                      <a
+                        key={game.id}
+                        href={game.href}
+                        data-testid={`recent-game-${game.id}`}
+                        onClick={() => handleLaunchGame(game, 'recently_played')}
+                        className="gh-card group flex items-center justify-between gap-3 rounded-2xl p-2 sm:p-2.5 transition-transform duration-150 sm:hover:-translate-y-0.5 active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring-focus)]"
+                      >
+                        <span className="flex items-center gap-3 min-w-0">
+                          <span className="gh-app-squircle h-11 w-11 shrink-0 rounded-xl block">
+                            <img
+                              src={game.iconSrc}
+                              alt=""
+                              width="44"
+                              height="44"
+                              decoding="async"
+                              draggable={false}
+                              className="block h-full w-full object-cover select-none"
+                            />
+                          </span>
+                          <span className="font-display text-sm sm:text-[15px] font-bold leading-tight text-[var(--gh-ink)] truncate">
+                            {game.shortTitle || game.title}
+                          </span>
+                        </span>
+                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FFD859] text-[#182B49] shadow-[0_2px_6px_rgba(245,174,15,0.28)] group-hover:bg-[#FFC943] transition-colors">
+                          <Play className="h-3.5 w-3.5 fill-current ml-0.5" aria-hidden="true" />
+                        </span>
+                      </a>
+                    ))}
                   </div>
                 </div>
-              </article>
+              )}
             </div>
           )}
 
-          {/* Recently Played Strip (only when >= 1 recent game & no active search) */}
-          {showRecentlyPlayed && (
-            <div data-testid="hub-recently-played" className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Clock
-                    className="h-5 w-5 shrink-0 text-[var(--gh-ink)]"
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                  <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-[var(--gh-ink)] truncate">
-                    Recently Played
-                  </h2>
-                </div>
-
-                <a
-                  href="#explore-all-games"
-                  className="shrink-0 text-xs sm:text-sm font-bold text-[#2563EB] dark:text-[#72C9EC] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring-focus)] rounded"
+          {/* Mood Quick-Pick Cards ("Your next break") */}
+          {!hasActiveSearch && activeCategory === 'all' && (
+            <div data-testid="hub-mood-picks" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {[
+                {
+                  key: 'zen',
+                  title: 'Need to focus?',
+                  cta: 'Try a Zen game',
+                  tint: 'gh-tint-mint',
+                  iconBg: 'bg-[#A9DCC4]/60 text-[#184E3A] dark:bg-[#2E6B55] dark:text-[#D5F5E7]',
+                  Icon: Sparkles,
+                },
+                {
+                  key: 'reflex',
+                  title: 'Want a challenge?',
+                  cta: 'Play a Reflex game',
+                  tint: 'gh-tint-blue',
+                  iconBg: 'bg-[#72C9EC]/45 text-[#183B5B] dark:bg-[#2A537A] dark:text-[#CBEAF9]',
+                  Icon: Zap,
+                },
+                {
+                  key: 'puzzle',
+                  title: 'Love puzzle games?',
+                  cta: 'Solve and relax',
+                  tint: 'gh-tint-peach',
+                  iconBg: 'bg-[#F5C5A8]/60 text-[#6B3219] dark:bg-[#5E3A2F] dark:text-[#FCE1D2]',
+                  Icon: Puzzle,
+                },
+              ].map(({ key, title, cta, tint, iconBg, Icon }) => (
+                <button
+                  key={key}
+                  type="button"
+                  data-testid={`mood-pick-${key}`}
+                  onClick={() => {
+                    playClickSound();
+                    setActiveCategory(key);
+                    trackUsageAction('hub_category_filtered', { category: key, source: 'mood_pick' });
+                  }}
+                  className={`${tint} flex items-center gap-3 rounded-2xl border p-3.5 text-left transition-transform duration-150 sm:hover:-translate-y-0.5 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring-focus)]`}
                 >
-                  See all →
-                </a>
-              </div>
-
-              <div className="gh-hub-tablist flex items-stretch gap-2.5 sm:gap-3 overflow-x-auto pb-1 snap-x snap-mandatory">
-                {recentGames.map((game) => (
-                  <a
-                    key={game.id}
-                    href={game.href}
-                    data-testid={`recent-game-${game.id}`}
-                    onClick={() => handleLaunchGame(game, 'recently_played')}
-                    className={`${
-                      game.cardTint || 'gh-tint-blue'
-                    } flex-none snap-start flex items-center gap-2.5 rounded-2xl border-[1.5px] p-2 sm:p-2.5 min-w-[144px] sm:min-w-[164px] max-w-[190px] transition-transform duration-150 sm:hover:-translate-y-0.5 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring-focus)]`}
-                  >
-                    <div className="gh-app-squircle h-11 w-11 sm:h-12 sm:w-12 shrink-0 rounded-xl">
-                      <img
-                        src={game.iconSrc}
-                        alt=""
-                        width="48"
-                        height="48"
-                        decoding="async"
-                        draggable={false}
-                        className="block h-full w-full object-cover select-none"
-                      />
-                    </div>
-                    <span className="font-display text-sm font-bold leading-tight text-[var(--gh-ink)] line-clamp-2 min-w-0">
-                      {game.shortTitle || game.title}
+                  <span className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${iconBg}`}>
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-display text-sm font-bold leading-tight text-[var(--gh-ink)]">
+                      {title}
                     </span>
-                  </a>
-                ))}
-              </div>
+                    <span className="mt-0.5 inline-flex items-center gap-0.5 text-xs font-semibold text-[var(--gh-muted)]">
+                      <span>{cta}</span>
+                      <ChevronRight className="h-3 w-3" aria-hidden="true" />
+                    </span>
+                  </span>
+                </button>
+              ))}
             </div>
           )}
 

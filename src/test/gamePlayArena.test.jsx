@@ -626,7 +626,7 @@ describe('GamePlayArena', () => {
       </GamePlayArena>
     );
 
-    expect(screen.getByTestId('arena-inline-gate')).toHaveTextContent('Tap Play to jump in.');
+    expect(screen.getByTestId('arena-inline-gate')).not.toHaveTextContent('Tap Play to jump in.');
     expect(screen.getByTestId('arena-stage')).toHaveClass('pointer-events-none', 'select-none');
     expect(screen.queryByTestId('arena-controls')).not.toBeInTheDocument();
     expect(screen.getByTestId('arena-start-fullscreen-btn')).toHaveTextContent('Play');
@@ -700,7 +700,7 @@ describe('GamePlayArena', () => {
       </>
     );
 
-    expect(screen.getByTestId('focus-inline-gate')).toHaveTextContent('Tap Play to jump in.');
+    expect(screen.getByTestId('focus-inline-gate')).not.toHaveTextContent('Tap Play to jump in.');
     expect(screen.getByTestId('focus-start-fullscreen-btn')).toHaveTextContent('Play');
     expect(screen.getByTestId('focus-start-fullscreen-btn')).not.toHaveTextContent('Full Screen');
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));

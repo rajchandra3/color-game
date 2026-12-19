@@ -5,6 +5,7 @@ import {
   Gift,
   HelpCircle,
   Layers,
+  Maximize2,
   Minimize2,
   MoreHorizontal,
   Music,
@@ -502,7 +503,7 @@ export function FocusInlineGate({
       data-testid={paused ? 'focus-paused-overlay' : 'focus-inline-gate'}
       role="region"
       aria-label={paused ? 'Game paused' : 'Full screen required'}
-      className="absolute inset-0 z-10 flex items-center justify-center overflow-hidden rounded-[20px] border border-paper-border dark:border-graphite-border bg-paper-bg/75 dark:bg-graphite-bg/80 backdrop-blur-sm p-4"
+      className="absolute inset-0 z-10 flex items-center justify-center overflow-hidden rounded-[20px] border border-paper-border dark:border-graphite-border bg-[#182B49] p-4"
     >
       {artworkSrc && (
         <>
@@ -510,13 +511,22 @@ export function FocusInlineGate({
             src={artworkSrc}
             alt=""
             aria-hidden="true"
-            className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover scale-110 blur-[6px] opacity-30 dark:opacity-25"
+            className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover scale-105 opacity-100"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-paper-bg/70 via-paper-bg/50 to-paper-bg/80 dark:from-graphite-bg/75 dark:via-graphite-bg/60 dark:to-graphite-bg/85"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#182B49]/15 via-[#182B49]/25 to-[#182B49]/55"
           />
         </>
+      )}
+
+      {!paused && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute right-3 top-3 z-20 inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#182B49]/65 text-white/95 backdrop-blur-sm border border-white/20"
+        >
+          <Maximize2 className="h-4 w-4" aria-hidden="true" />
+        </span>
       )}
 
       {paused ? (
@@ -553,19 +563,16 @@ export function FocusInlineGate({
           </div>
         </div>
       ) : (
-        <div className="relative z-10 flex flex-col items-center justify-center text-center gap-2.5 px-4 py-5">
+        <div className="relative z-10 flex flex-col items-center justify-center text-center px-4 py-5">
           <button
             type="button"
             data-testid="focus-start-fullscreen-btn"
             onClick={() => onStart?.()}
-            className="gh-btn-primary min-h-[48px] px-7 py-2.5 text-base tracking-tight"
+            className="gh-btn-primary min-h-[50px] px-8 py-3 text-base tracking-tight"
           >
             <Play className="h-4 w-4 fill-current" aria-hidden="true" />
             <span>Play Now</span>
           </button>
-          <p className="rounded-full bg-paper-card/85 dark:bg-graphite-card/85 border border-paper-border/80 dark:border-graphite-border/80 px-3 py-1 text-[11px] font-semibold text-paper-muted dark:text-graphite-muted backdrop-blur-sm">
-            Tap Play to jump in.
-          </p>
         </div>
       )}
     </div>

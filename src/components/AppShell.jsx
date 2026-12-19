@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Box,
   ChevronDown,
   Flame,
   Gamepad2,
@@ -303,22 +304,22 @@ export function AppShell({
             <StudyBreakLogo size={30} showWordmark={true} compact />
           </a>
 
-          {/* Mobile (< lg): minimal brand left, auth badge (if logged in) + hamburger right */}
+          {/* Mobile (< lg): minimal brand left, auth badge (or compact Sign In) + hamburger right */}
           <div className="flex lg:hidden items-center gap-2 shrink-0">
-            {isAuthenticated && (
+            {isAuthenticated ? (
               <>
                 <span
                   data-testid="mobile-header-level-pill"
-                  className="hidden min-[390px]:inline-flex items-center gap-1 rounded-full bg-[#182B49] px-2 py-0.5 font-mono text-[11px] font-bold text-[#FFC943] dark:bg-[#FFC943] dark:text-[#182B49]"
+                  className="hidden min-[390px]:inline-flex items-center gap-1 rounded-full bg-[#163A34] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#FFE066] dark:bg-[#FFC943] dark:text-[#182B49]"
                 >
-                  <Zap className="h-3 w-3" aria-hidden="true" />
+                  <Zap className="h-3 w-3 fill-current" aria-hidden="true" />
                   <span>Lv {displayLevel}</span>
                 </span>
                 <a
                   href="/profile/"
                   aria-label="View Profile"
                   data-testid="mobile-header-avatar-link"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full ring-2 ring-[#FFC943]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-focus)]"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full ring-2 ring-[#FFC943] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-focus)]"
                 >
                   <PlayerAvatar
                     src={userAvatarSrc}
@@ -327,6 +328,16 @@ export function AppShell({
                   />
                 </a>
               </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleSignIn('mobile_header')}
+                data-testid="mobile-header-signin-btn"
+                className="gh-btn-primary h-8 px-3 text-xs shrink-0 whitespace-nowrap"
+              >
+                <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Sign In</span>
+              </button>
             )}
             <button
               type="button"
@@ -366,7 +377,7 @@ export function AppShell({
                       }
                       className={`inline-flex min-h-[34px] items-center whitespace-nowrap rounded-full px-4 py-1.5 text-sm transition-colors ${
                         active
-                          ? 'bg-[#FFC943] text-[#182B49] font-bold border border-[#182B49]/80 shadow-[0_2px_0_#182B49]'
+                          ? 'bg-[#FFC943] text-[#182B49] font-bold shadow-[0_2px_8px_rgba(245,174,15,0.28)]'
                           : 'font-semibold text-paper-muted hover:bg-paper-surface hover:text-paper-ink dark:text-graphite-muted dark:hover:bg-graphite-surface dark:hover:text-graphite-ink'
                       }`}
                     >
@@ -384,9 +395,9 @@ export function AppShell({
               <div ref={accountMenuRef} className="relative flex items-center gap-2">
                 <span
                   data-testid="header-level-pill"
-                  className="inline-flex items-center gap-1 rounded-full bg-[#182B49] px-2.5 py-1 font-mono text-xs font-bold text-[#FFC943] dark:bg-[#FFC943] dark:text-[#182B49]"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#163A34] px-2.5 py-1 font-mono text-xs font-bold text-[#FFE066] dark:bg-[#FFC943] dark:text-[#182B49]"
                 >
-                  <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Zap className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                   <span>Lv {displayLevel}</span>
                 </span>
                 <button
@@ -579,7 +590,7 @@ export function AppShell({
         </div>
       </main>
 
-      <footer className="border-t border-paper-border dark:border-graphite-border bg-paper-surface/75 dark:bg-graphite-surface/75">
+      <footer className="border-t border-paper-border dark:border-graphite-border bg-paper-surface/75 dark:bg-graphite-surface/75 pb-20 lg:pb-0">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-paper-muted dark:text-graphite-muted sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-display font-bold text-paper-ink dark:text-graphite-ink">Two Minutes Break</span>
@@ -627,6 +638,50 @@ export function AppShell({
           </div>
         </div>
       )}
+
+      {/* Fixed Mobile Bottom Navigation Bar (< lg) — 3 primary destinations */}
+      <nav
+        data-testid="mobile-bottom-nav"
+        aria-label="Mobile navigation"
+        className="fixed inset-x-0 bottom-0 z-40 lg:hidden border-t border-paper-border/90 dark:border-graphite-border/90 bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(24,43,73,0.06)]"
+      >
+        <div className="mx-auto grid h-[58px] max-w-md grid-cols-3 items-center px-3">
+          {[
+            { key: 'hub', label: 'Games', href: '/', icon: Gamepad2 },
+            { key: 'hub-3d', label: '3D', href: '/?category=3d', icon: Box },
+            { key: 'leaderboard', label: 'Leaderboard', href: '/leaderboard/', icon: Trophy },
+          ].map((item) => {
+            const Icon = item.icon;
+            const active =
+              item.key === 'hub-3d'
+                ? is3dCategory
+                : item.key === 'hub'
+                  ? routeKey === 'hub' && !is3dCategory
+                  : item.key === routeKey;
+            return (
+              <a
+                key={item.key}
+                href={item.href}
+                aria-current={active ? 'page' : undefined}
+                onClick={() =>
+                  trackUsageAction('nav_game_clicked', {
+                    target_key: item.key,
+                    from_route: routeKey,
+                  })
+                }
+                className={`mx-auto flex min-w-[78px] flex-col items-center justify-center gap-0.5 rounded-2xl px-3 py-1.5 text-[11px] transition-colors ${
+                  active
+                    ? 'bg-[#FFE680]/85 dark:bg-[#FFC943]/20 text-[#182B49] dark:text-[#FFC943] font-bold'
+                    : 'font-semibold text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="leading-none">{item.label}</span>
+              </a>
+            );
+          })}
+        </div>
+      </nav>
 
       {/* Mobile Navigation Drawer — Simplified Guest & Authenticated States (no 12-game list) */}
       <StudioDrawer

@@ -153,7 +153,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(hero).toBeInTheDocument();
     expect(within(hero).getByText('YOUR MINI ARCADE')).toBeInTheDocument();
     expect(
-      within(hero).getByRole('heading', { level: 1, name: 'Take a break. Play a little.' })
+      within(hero).getByRole('heading', { level: 1, name: 'Take a two-minute break.' })
     ).toBeInTheDocument();
     expect(hero.textContent).not.toContain('!');
 
@@ -230,7 +230,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('hub-search-input')).toHaveAttribute('placeholder', 'Find your next game...');
 
     // Standard non-repetitive footer & zero ad-dummy toggle
-    expect(screen.getByText('v5.41.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.42.0')).toBeInTheDocument();
     expect(screen.getByText('Free browser games')).toBeInTheDocument();
     expect(screen.getByText('games.rajchandra.me')).toBeInTheDocument();
     expect(screen.queryByTestId('ad-dummy-toggle-btn')).not.toBeInTheDocument();
@@ -250,6 +250,13 @@ describe('gamesCatalog & HubPage', () => {
     expect(rightRailAd).toHaveAttribute('data-ad-permanent', 'true');
     expect(screen.queryByTestId('shell-footer-ad')).not.toBeInTheDocument();
     expect(screen.queryByTestId('shell-below-stage-ad')).not.toBeInTheDocument();
+
+    expect(screen.getByTestId('hub-mood-picks')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('mood-pick-zen'));
+    expect(screen.getByTestId('category-tab-zen')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByTestId('hub-mood-picks')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('category-tab-all'));
+    expect(screen.getByTestId('hub-mood-picks')).toBeInTheDocument();
 
     // Minimal 3-link primary desktop nav (Profile & How to Play live in account dropdown / mobile drawer / footer)
     expect(screen.queryByTestId('nav-more-btn')).not.toBeInTheDocument();

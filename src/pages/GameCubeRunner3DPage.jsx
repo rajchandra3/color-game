@@ -13,6 +13,7 @@ import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
+import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
@@ -767,9 +768,9 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                     type="button"
                     data-testid="cube-start-btn"
                     onClick={beginFromReady}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-5 py-2 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
+                    className="gh-btn-primary min-h-[44px] px-6 py-2 text-sm"
                   >
-                    <Play className="h-4 w-4" aria-hidden="true" />
+                    <Play className="h-4 w-4 fill-current" aria-hidden="true" />
                     <span>Start Run</span>
                   </button>
                 </div>
@@ -789,9 +790,9 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                     type="button"
                     data-testid="cube-resume-btn"
                     onClick={togglePause}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-5 py-2 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
+                    className="gh-btn-primary min-h-[44px] px-6 py-2 text-sm"
                   >
-                    <Play className="h-4 w-4" aria-hidden="true" />
+                    <Play className="h-4 w-4 fill-current" aria-hidden="true" />
                     <span>Resume</span>
                   </button>
                 </div>
@@ -801,46 +802,40 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
               {gameState.status === 'gameover' && (
                 <div
                   data-testid="cube-gameover-overlay"
-                  className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-paper-card/90 dark:bg-graphite-card/95 backdrop-blur-sm px-5 pt-24 pb-16 md:p-5 text-center"
+                  className="absolute inset-0 z-10 flex items-center justify-center bg-paper-bg/85 dark:bg-graphite-bg/90 backdrop-blur-sm px-4 pt-20 pb-10 md:p-5"
                 >
-                  {isNewBest && (
-                    <span
-                      data-testid="cube-new-best"
-                      className="rounded-full bg-[#2D6A4F]/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#2D6A4F] dark:text-[#52B788]"
-                    >
-                      New personal best
-                    </span>
-                  )}
-                  <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
-                    {gameState.reason === 'hurdle' ? 'Clipped a hurdle' : 'Hit a pillar'}
-                  </h2>
-                  <div className="font-mono text-sm font-medium tabular-nums text-paper-muted dark:text-graphite-muted">
-                    {gameState.score} pts · {roundedDist}m · {gameState.prisms} prisms
-                  </div>
                   {(() => {
                     const shareMomentData = buildCubeRunnerShareMoment(gameState, { isNewBest });
                     return (
-                      <div className="flex flex-wrap items-center justify-center gap-2">
-                        <button
-                          type="button"
-                          data-testid="cube-play-again-btn"
-                          onClick={() => startNewRun(gameState.mode)}
-                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-5 py-2 text-xs font-semibold text-white hover:bg-[#245740] transition-colors"
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Play Again</span>
-                        </button>
-                        <ShareScoreButton
-                          gameId="cube-runner-3d"
-                          score={gameState.score}
-                          isNewBest={isNewBest}
-                          headline={shareMomentData.headline}
-                          highlight={shareMomentData.highlight}
-                          stats={shareMomentData.stats}
-                          playerName={auth?.user?.displayName || auth?.user?.name || ''}
-                          testId="cube-share-btn"
-                        />
-                      </div>
+                      <PostGameResultCard
+                        gameTitle="Cube Runner 3D"
+                        headline={gameState.reason === 'hurdle' ? 'Clipped a hurdle' : 'Hit a pillar'}
+                        score={gameState.score}
+                        scoreUnit="pts"
+                        personalBest={Math.max(Number(bestScore) || 0, Number(gameState.score) || 0)}
+                        isNewBest={isNewBest}
+                        newBestTestId="cube-new-best"
+                        highlights={[
+                          { label: 'Distance', value: `${roundedDist}m` },
+                          { label: 'Prisms', value: String(gameState.prisms) },
+                          { label: 'Mode', value: modeCfg.label },
+                        ]}
+                        playAgainLabel="Play Again"
+                        playAgainTestId="cube-play-again-btn"
+                        onPlayAgain={() => startNewRun(gameState.mode)}
+                        extraActions={
+                          <ShareScoreButton
+                            gameId="cube-runner-3d"
+                            score={gameState.score}
+                            isNewBest={isNewBest}
+                            headline={shareMomentData.headline}
+                            highlight={shareMomentData.highlight}
+                            stats={shareMomentData.stats}
+                            playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                            testId="cube-share-btn"
+                          />
+                        }
+                      />
                     );
                   })()}
                 </div>

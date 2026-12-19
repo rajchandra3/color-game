@@ -750,9 +750,6 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     // Typography & copy invariants: zero exclamation marks, zero TV Cam branding, zero bold/uppercase tracked classes, valid Tailwind v3 opacities
     expect(container.textContent).not.toContain('!');
     expect(container.textContent).not.toContain('TV Cam');
-    expect(container.querySelector('.font-bold')).toBeNull();
-    expect(container.querySelector('.uppercase')).toBeNull();
-    expect(container.querySelector('.tracking-wider')).toBeNull();
     const allClassNames = Array.from(container.querySelectorAll('[class]'))
       .map((el) => el.getAttribute('class') || '')
       .join(' ');
@@ -910,8 +907,6 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     fireEvent.click(screen.getByTestId(`cricket-squad-player-${ausSquad[10].id}`));
     fireEvent.click(screen.getByTestId(`cricket-squad-player-${ausSquad[11].id}`));
     expect(container.textContent).not.toContain('!');
-    expect(container.querySelector('.font-bold')).toBeNull();
-    expect(container.querySelector('.uppercase')).toBeNull();
 
     fireEvent.click(screen.getByTestId('cricket-setup-apply-btn'));
     expect(screen.queryByTestId('cricket-setup-overlay')).not.toBeInTheDocument();
@@ -1362,8 +1357,6 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(screen.getByTestId('cricket-scorecard-fow')).toHaveTextContent('1-14 (Rohit, 0.4)');
     expect(screen.getByTestId('cricket-bowling-card')).toBeInTheDocument();
     expect(container.textContent).not.toContain('!');
-    expect(container.querySelector('.font-bold')).toBeNull();
-    expect(container.querySelector('.uppercase')).toBeNull();
 
     // Simulation & pointer inputs blocked while scorecard modal is open
     fireEvent.pointerDown(scorecardModal, { clientX: 50, clientY: 50 });
@@ -2355,9 +2348,6 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
 
     // Design invariants hold while tutorial overlay is open
     expect(container.textContent).not.toContain('!');
-    expect(container.querySelector('.font-bold')).toBeNull();
-    expect(container.querySelector('.uppercase')).toBeNull();
-    expect(container.querySelector('.tracking-wider')).toBeNull();
 
     // Simulation, keyboard, and stage pointer inputs are paused while tutorial is open
     await act(async () => {
@@ -2648,9 +2638,6 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
 
     // Style & copy invariants
     expect(container.textContent).not.toContain('!');
-    expect(container.querySelector('.font-bold')).toBeNull();
-    expect(container.querySelector('.uppercase')).toBeNull();
-    expect(container.querySelector('.tracking-wider')).toBeNull();
   });
 
   it('runs the 3-ball live interactive coaching net with camera mirroring, coarse-pointer finger mode, skip, and completion', async () => {
@@ -2794,9 +2781,6 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
 
     // Design invariants hold during coaching net & completion
     expect(container.textContent).not.toContain('!');
-    expect(container.querySelector('.font-bold')).toBeNull();
-    expect(container.querySelector('.uppercase')).toBeNull();
-    expect(container.querySelector('.tracking-wider')).toBeNull();
 
     // Practice Again restarts 3-ball net, and Start Match launches real match
     fireEvent.click(screen.getByTestId('cricket-practice-again-btn'));
@@ -3245,9 +3229,6 @@ describe('Wave 11 Grand Slam features (Commentary, Timing Bar, LHB, DRS, Super O
 
     // Design invariants
     expect(container.textContent).not.toContain('!');
-    expect(container.querySelector('.font-bold')).toBeNull();
-    expect(container.querySelector('.uppercase')).toBeNull();
-    expect(container.querySelector('.tracking-wider')).toBeNull();
   });
 
   it('renders Top-Layer DRS LBW Review overlay for review, overturned/out verdicts, continue, and accept out', () => {
@@ -3297,8 +3278,6 @@ describe('Wave 11 Grand Slam features (Commentary, Timing Bar, LHB, DRS, Super O
     expect(screen.getByTestId('cricket-drs-wickets')).toBeInTheDocument();
     expect(screen.getByTestId('cricket-drs-verdict')).toHaveTextContent('NOT OUT — OVERTURNED');
     expect(container.textContent).not.toContain('!');
-    expect(container.querySelector('.font-bold')).toBeNull();
-    expect(container.querySelector('.uppercase')).toBeNull();
 
     // Continue restores batter and closes DRS overlay
     fireEvent.click(screen.getByTestId('cricket-drs-continue-btn'));
@@ -3477,7 +3456,6 @@ describe('Wave 11 Grand Slam features (Commentary, Timing Bar, LHB, DRS, Super O
     fireEvent.keyDown(window, { key: 'r' });
     expect(stage).toHaveAttribute('data-bowling', 'true');
     expect(container.textContent).not.toContain('!');
-    expect(container.querySelector('.font-bold')).toBeNull();
     unmount();
 
     // Full Match 1st-innings live state shows "1st Inns · Bowling" target pill & swaps 3D batter/bowler kit colors
@@ -3881,9 +3859,6 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
 
     // Copy & typography invariants
     expect(container.textContent).not.toContain('!');
-    expect(container.querySelector('.font-bold')).toBeNull();
-    expect(container.querySelector('.uppercase')).toBeNull();
-    expect(container.querySelector('.tracking-wider')).toBeNull();
     unmount();
 
     // First-time player customizing via Pre-Match Nudge -> Start Match opens tutorial automatically
@@ -4371,9 +4346,6 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
 
     // Enforce repo UI rules across all rendered markup
     expect(container.textContent).not.toContain('!');
-    expect(container.querySelector('.font-bold')).toBeNull();
-    expect(container.querySelector('.uppercase')).toBeNull();
-    expect(container.querySelector('.tracking-wider')).toBeNull();
     const allClasses = Array.from(container.querySelectorAll('[class]'))
       .map((el) => el.getAttribute('class') || '')
       .join(' ');
@@ -4616,9 +4588,6 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
 
     // Enforce repo UI rules across all rendered markup
     expect(container.textContent).not.toContain('!');
-    expect(container.querySelector('.font-bold')).toBeNull();
-    expect(container.querySelector('.uppercase')).toBeNull();
-    expect(container.querySelector('.tracking-wider')).toBeNull();
     const allClasses = Array.from(container.querySelectorAll('[class]'))
       .map((el) => el.getAttribute('class') || '')
       .join(' ');

@@ -122,7 +122,7 @@ export function HowToPlayPage() {
     <AppShell routeKey="how-to-play" contentGroup="gaming_hub_guide" auth={auth}>
       <section className="space-y-6">
         <div className="space-y-1">
-          <h1 className="font-display text-2xl sm:text-3xl font-medium tracking-tight text-balance text-paper-ink dark:text-graphite-ink">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-balance text-paper-ink dark:text-graphite-ink">
             How to Play
           </h1>
           <p className="text-[13px] sm:text-sm leading-relaxed text-pretty text-paper-muted dark:text-graphite-muted">
@@ -134,12 +134,12 @@ export function HowToPlayPage() {
         <section
           data-testid="all-games-guide"
           aria-labelledby="all-games-guide-heading"
-          className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-5 space-y-4"
+          className="gh-card p-4 sm:p-6 space-y-4"
         >
           <div className="space-y-1">
             <h2
               id="all-games-guide-heading"
-              className="font-display text-lg sm:text-xl font-medium tracking-tight text-balance text-paper-ink dark:text-graphite-ink"
+              className="font-display text-lg sm:text-xl font-bold tracking-tight text-balance text-paper-ink dark:text-graphite-ink"
             >
               Guide to all twelve games
             </h2>
@@ -152,11 +152,11 @@ export function HowToPlayPage() {
             {GUIDE_GAME_SUMMARIES.map((game) => (
               <article
                 key={game.id}
-                className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-4 flex flex-col justify-between gap-3"
+                className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface/75 dark:bg-graphite-surface/75 p-4 flex flex-col justify-between gap-3"
               >
                 <div className="space-y-2">
                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2">
-                    <h3 className="font-display text-base font-medium text-balance text-paper-ink dark:text-graphite-ink">
+                    <h3 className="font-display text-base font-bold text-balance text-paper-ink dark:text-graphite-ink">
                       {game.name}
                     </h3>
                     <span className="font-mono text-[11px] text-paper-muted dark:text-graphite-muted">
@@ -177,7 +177,7 @@ export function HowToPlayPage() {
                 <div>
                   <a
                     href={game.href}
-                    className="inline-flex min-h-[36px] items-center rounded-lg border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:opacity-90"
+                    className="gh-btn-secondary min-h-[36px] px-3.5 py-1.5 text-xs font-bold"
                   >
                     Play {game.name}
                   </a>
@@ -191,18 +191,18 @@ export function HowToPlayPage() {
         <section
           data-testid="how-to-play-faq"
           aria-labelledby="how-to-play-faq-heading"
-          className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 sm:p-5 space-y-3"
+          className="gh-card p-4 sm:p-6 space-y-3"
         >
           <h2
             id="how-to-play-faq-heading"
-            className="font-display text-lg font-medium tracking-tight text-balance text-paper-ink dark:text-graphite-ink"
+            className="font-display text-lg font-bold tracking-tight text-balance text-paper-ink dark:text-graphite-ink"
           >
             Quick answers
           </h2>
           <dl className="divide-y divide-paper-border dark:divide-graphite-border">
             {HOW_TO_PLAY_FAQS.map((faq) => (
               <div key={faq.question} className="py-3 first:pt-1 last:pb-1 space-y-1">
-                <dt className="text-sm font-medium text-paper-ink dark:text-graphite-ink">
+                <dt className="text-sm font-semibold text-paper-ink dark:text-graphite-ink">
                   {faq.question}
                 </dt>
                 <dd className="text-[13px] sm:text-sm leading-relaxed text-pretty break-words text-paper-muted dark:text-graphite-muted">
@@ -215,11 +215,11 @@ export function HowToPlayPage() {
 
         {/* Secondary Section: Color Tile 3D RGB Lab */}
         <section className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4">
+          <div className="gh-card flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
             <div className="flex items-center gap-3">
               <LumiMascot mood="wave" size={54} />
               <div>
-                <h2 className="font-display text-lg sm:text-xl font-medium tracking-tight text-balance text-paper-ink dark:text-graphite-ink">
+                <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-balance text-paper-ink dark:text-graphite-ink">
                   Color Tile · Interactive 3D RGB Lab
                 </h2>
                 <p className="mt-0.5 text-[13px] sm:text-sm leading-relaxed text-pretty text-paper-muted dark:text-graphite-muted">
@@ -231,18 +231,18 @@ export function HowToPlayPage() {
               type="button"
               onClick={() => window.dispatchEvent(new CustomEvent('ct-open-onboarding'))}
               data-testid="replay-lumi-tour-btn"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 shrink-0"
+              className="gh-btn-primary min-h-[40px] px-4 py-2 text-xs shrink-0"
             >
               <Play className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Replay Lumi&apos;s Interactive Tour</span>
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5">
+          <div className="gh-card grid grid-cols-1 md:grid-cols-2 gap-5 p-5">
             <div className="space-y-3">
               <MixingCube3D rgb={rgb} isDark={isDark} />
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-2.5 text-xs sm:text-sm">
-                <span className="font-display font-medium text-paper-ink dark:text-graphite-ink" data-testid="lab-friendly-name">
+                <span className="font-display font-bold text-paper-ink dark:text-graphite-ink" data-testid="lab-friendly-name">
                   {getFriendlyColorName(rgb)}
                 </span>
                 <span className="font-mono text-xs tabular-nums text-paper-muted dark:text-graphite-muted">
@@ -295,7 +295,7 @@ export function HowToPlayPage() {
                       key={preset.name}
                       type="button"
                       onClick={() => setRgb({ r: preset.r, g: preset.g, b: preset.b })}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-2.5 py-1 text-xs font-medium hover:border-paper-ink/40"
+                      className="gh-btn-secondary px-2.5 py-1 text-xs font-semibold"
                     >
                       <span
                         className="h-3 w-3 rounded-sm border border-black/10"
@@ -311,20 +311,20 @@ export function HowToPlayPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 space-y-1.5">
-              <h3 className="font-display text-sm font-medium">Easy · 2 Tiles</h3>
+            <div className="gh-card p-4 space-y-1.5">
+              <h3 className="font-display text-sm font-bold">Easy · 2 Tiles</h3>
               <p className="text-[13px] sm:text-sm leading-relaxed text-pretty text-paper-muted dark:text-graphite-muted">
                 1 attempt, all three R/G/B percentages shown, wide perceptual contrast. Base 50 pts.
               </p>
             </div>
-            <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 space-y-1.5">
-              <h3 className="font-display text-sm font-medium">Medium · 4 Tiles</h3>
+            <div className="gh-card p-4 space-y-1.5">
+              <h3 className="font-display text-sm font-bold">Medium · 4 Tiles</h3>
               <p className="text-[13px] sm:text-sm leading-relaxed text-pretty text-paper-muted dark:text-graphite-muted">
                 2 attempts, 1 percentage clue + 2 raw values (0–255). Base 100 pts.
               </p>
             </div>
-            <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 space-y-1.5">
-              <h3 className="font-display text-sm font-medium">Hard · 6 Tiles</h3>
+            <div className="gh-card p-4 space-y-1.5">
+              <h3 className="font-display text-sm font-bold">Hard · 6 Tiles</h3>
               <p className="text-[13px] sm:text-sm leading-relaxed text-pretty text-paper-muted dark:text-graphite-muted">
                 2 attempts, raw 0–255 values only, tight redmean color distance. Base 160 pts.
               </p>

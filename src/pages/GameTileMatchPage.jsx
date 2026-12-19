@@ -433,11 +433,15 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
       localSessionStats={{ score: cumulativeScore || bestScore, streak: combo }}
       showVaultRail={false}
     >
-      <div className="space-y-4">
-        <section className="relative overflow-hidden rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
+      <div
+        data-testid="game-page-layout"
+        className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
+      >
+        <section className="gh-card relative min-w-0 overflow-hidden p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
           <CelebrationBurst trigger={burstTick} variant="win" />
 
           <GamePageHeader
+            gameId="tile-match"
             icon={Grid2x2}
             iconClassName="bg-blue-500/15 text-blue-600 dark:text-blue-400"
             title="Tile Match"
@@ -446,6 +450,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
 
           {/* 3D Perspective Card Grid + Win Celebration inside GamePlayArena */}
           <GamePlayArena
+            gameId="tile-match"
             active={isFullscreen}
             requireFullscreen={true}
             paused={isPaused && !won}
@@ -729,22 +734,26 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
           </GamePlayArena>
         </section>
 
-        <GameLeaderboard gameId="tile-match" gameName="Tile Match" auth={auth} localBest={bestScore} />
+        <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+          <GameLeaderboard gameId="tile-match" gameName="Tile Match" auth={auth} localBest={bestScore} />
+        </div>
 
         {/* How to play */}
-        <HowToPlayCard
-          storageKey="tile-match"
-          goal="Flip cards two at a time to clear all matching symbol pairs from the board in as few moves as possible."
-          controls={[
-            { label: 'Flip a tile', value: 'Click or tap any face-down card to reveal its symbol' },
-            { label: 'Board size', value: 'Switch between 4×3 Chill, 4×4 Classic, and 6×4 Flow inside the game' },
-            { label: '2s Peek', value: 'Reveal all unmatched cards for two seconds once per board' },
-          ]}
-          tips={[
-            'Matching pairs on consecutive turns builds your streak multiplier.',
-            'Solving the board in fewer moves earns up to three stars.',
-          ]}
-        />
+        <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+          <HowToPlayCard
+            storageKey="tile-match"
+            goal="Flip cards two at a time to clear all matching symbol pairs from the board in as few moves as possible."
+            controls={[
+              { label: 'Flip a tile', value: 'Click or tap any face-down card to reveal its symbol' },
+              { label: 'Board size', value: 'Switch between 4×3 Chill, 4×4 Classic, and 6×4 Flow inside the game' },
+              { label: '2s Peek', value: 'Reveal all unmatched cards for two seconds once per board' },
+            ]}
+            tips={[
+              'Matching pairs on consecutive turns builds your streak multiplier.',
+              'Solving the board in fewer moves earns up to three stars.',
+            ]}
+          />
+        </div>
       </div>
 
       <RewardedVideoModal

@@ -613,11 +613,15 @@ export function GameWordSprintPage({
       showVaultRail={false}
       localSessionStats={{ score: lastScore || bestScore, streak }}
     >
-      <div className="space-y-4">
-        <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
+      <div
+        data-testid="game-page-layout"
+        className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
+      >
+        <section className="gh-card relative min-w-0 p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
           <CelebrationBurst trigger={burstTick} variant="win" />
 
           <GamePageHeader
+            gameId="word-sprint"
             icon={Type}
             iconClassName="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
             title="Word Sprint"
@@ -625,6 +629,7 @@ export function GameWordSprintPage({
           />
 
           <GamePlayArena
+            gameId="word-sprint"
             active={isFullscreen}
             requireFullscreen={true}
             paused={isPaused && status === 'playing'}
@@ -933,22 +938,26 @@ export function GameWordSprintPage({
           </GamePlayArena>
         </section>
 
-        <GameLeaderboard gameId="word-sprint" gameName="Word Sprint" auth={auth} localBest={bestScore} />
+        <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+          <GameLeaderboard gameId="word-sprint" gameName="Word Sprint" auth={auth} localBest={bestScore} />
+        </div>
 
-        <HowToPlayCard
-          storageKey="word-sprint"
-          title="How to play"
-          goal="Find the hidden 5-letter word within 6 guesses using tile colors after each submitted word."
-          controls={[
-            { label: 'Enter letters', value: 'Type A-Z on your keyboard or tap the on-screen QWERTY keys' },
-            { label: 'Submit or delete', value: 'Enter to check your guess, Backspace to erase a letter' },
-            { label: 'Modes and hint', value: 'Toggle Daily Word vs Endless Chill, or reveal 1 unguessed letter' },
-          ]}
-          tips={[
-            'Green marks the exact spot, amber marks another spot in the word, and slate means absent.',
-            'Try common vowels and consonants early to rule out letters quickly.',
-          ]}
-        />
+        <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+          <HowToPlayCard
+            storageKey="word-sprint"
+            title="How to play"
+            goal="Find the hidden 5-letter word within 6 guesses using tile colors after each submitted word."
+            controls={[
+              { label: 'Enter letters', value: 'Type A-Z on your keyboard or tap the on-screen QWERTY keys' },
+              { label: 'Submit or delete', value: 'Enter to check your guess, Backspace to erase a letter' },
+              { label: 'Modes and hint', value: 'Toggle Daily Word vs Endless Chill, or reveal 1 unguessed letter' },
+            ]}
+            tips={[
+              'Green marks the exact spot, amber marks another spot in the word, and slate means absent.',
+              'Try common vowels and consonants early to rule out letters quickly.',
+            ]}
+          />
+        </div>
       </div>
 
       <RewardedVideoModal

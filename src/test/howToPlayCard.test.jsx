@@ -36,8 +36,11 @@ describe('HowToPlayCard', () => {
     expect(screen.getByText('Move tiles')).toBeInTheDocument();
     const ctrlValue = screen.getByText('Arrow keys or WASD');
     expect(ctrlValue).toBeInTheDocument();
-    expect(ctrlValue).toHaveClass('text-left', 'sm:text-right');
-    expect(ctrlValue.closest('li')).toHaveClass('flex-col', 'sm:flex-row', 'px-3.5', 'py-2.5');
+    const controlCardsList = screen.getByTestId('how-to-play-control-cards');
+    expect(controlCardsList).toHaveClass('grid', 'gap-2.5');
+    const controlCards = screen.getAllByTestId('how-to-play-control-card');
+    expect(controlCards).toHaveLength(2);
+    expect(controlCards[0]).toHaveClass('flex-col', 'items-center', 'text-center');
     expect(screen.getByText('Swipe anywhere on the board on touch screens')).toBeInTheDocument();
     const tipEl = screen.getByText('Keep your highest tile anchored in one corner.');
     expect(tipEl).toBeInTheDocument();
@@ -82,6 +85,27 @@ describe('HowToPlayCard', () => {
     getSpy.mockRestore();
     setSpy.mockRestore();
   });
+
+  it('renders 3+ control cards in responsive multi-column grid and resolves all icon categories', () => {
+    render(
+      <HowToPlayCard
+        storageKey="icons"
+        goal="Test all control icon resolvers."
+        controls={[
+          { label: 'Pause', value: 'Esc to pause' },
+          { label: 'Jump', value: 'Space to jump' },
+          { label: 'Undo', value: 'Undo last move' },
+          { label: 'Move', value: 'Arrow keys' },
+          { label: 'Type', value: 'Keyboard letters' },
+          { label: 'Tap', value: 'Tap to swing' },
+          { label: 'Misc', value: 'Special action' },
+        ]}
+      />
+    );
+    const list = screen.getByTestId('how-to-play-control-cards');
+    expect(list).toHaveClass('grid-cols-2', 'sm:grid-cols-3');
+    expect(screen.getAllByTestId('how-to-play-control-card')).toHaveLength(7);
+  });
 });
 
 describe('StudyBreakLogo and AppShell v5.7.0', () => {
@@ -96,7 +120,7 @@ describe('StudyBreakLogo and AppShell v5.7.0', () => {
     expect(screen.queryByText('Gaming Hub')).not.toBeInTheDocument();
   });
 
-  it('renders 5-link primary nav, Games rail on non-Color-Tile routes, gates Guide/Vault, and renders v5.39.1 footer', async () => {
+  it('renders 5-link primary nav, Games rail on non-Color-Tile routes, gates Guide/Vault, and renders v5.40.0 footer', async () => {
     const fetchMock = vi.fn().mockRejectedValue(new Error('offline'));
     vi.stubGlobal('fetch', fetchMock);
 
@@ -121,7 +145,7 @@ describe('StudyBreakLogo and AppShell v5.7.0', () => {
     const rails = screen.getAllByTestId('quick-switch-games-card');
     expect(rails.length).toBeGreaterThanOrEqual(1);
     expect(rails[0]).not.toHaveTextContent('Break XP');
-    expect(screen.getByText('v5.39.1')).toBeInTheDocument();
+    expect(screen.getByText('v5.40.0')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('sound-toggle-btn'));
     fireEvent.click(screen.getByTestId('theme-toggle-btn'));

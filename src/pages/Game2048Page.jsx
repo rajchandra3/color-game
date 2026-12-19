@@ -442,11 +442,15 @@ export function Game2048Page() {
       showVaultRail={false}
       localSessionStats={{ score, streak: maxTile }}
     >
-      <div className="space-y-4">
-        <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
+      <div
+        data-testid="game-page-layout"
+        className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
+      >
+        <section className="gh-card relative min-w-0 p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
           <CelebrationBurst trigger={burstTick} variant={burstVariant} />
 
           <GamePageHeader
+            gameId="2048"
             icon={Grid2x2}
             iconClassName="bg-amber-500/15 text-amber-700 dark:text-amber-300"
             title="2048 Chill"
@@ -454,6 +458,7 @@ export function Game2048Page() {
           />
 
         <GamePlayArena
+          gameId="2048"
           active={isFullscreen}
           requireFullscreen={true}
           paused={isPaused && !gameOver}
@@ -796,22 +801,26 @@ export function Game2048Page() {
         </GamePlayArena>
         </section>
 
-        <GameLeaderboard gameId="2048" gameName="2048 Chill" auth={auth} localBest={bestScore} />
+        <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+          <GameLeaderboard gameId="2048" gameName="2048 Chill" auth={auth} localBest={bestScore} />
+        </div>
 
-        <HowToPlayCard
-          storageKey="2048"
-          title="How to play"
-          goal="Slide the 4x4 grid to combine matching numbered tiles toward 2048 and beyond."
-          controls={[
-            { label: 'Slide tiles', value: 'Arrow keys, WASD, swipe on the grid, or tap the D-pad' },
-            { label: 'Undo move', value: 'One free undo per run, plus optional extra undos' },
-            { label: 'Restart', value: 'Use End or Play Again inside the arena to reset the board' },
-          ]}
-          tips={[
-            'Anchor your highest tile in one corner and build descending values beside it.',
-            'Keep the anchor edge filled so a random tile spawn cannot wedge your corner.',
-          ]}
-        />
+        <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+          <HowToPlayCard
+            storageKey="2048"
+            title="How to play"
+            goal="Slide the 4x4 grid to combine matching numbered tiles toward 2048 and beyond."
+            controls={[
+              { label: 'Slide tiles', value: 'Arrow keys, WASD, swipe on the grid, or tap the D-pad' },
+              { label: 'Undo move', value: 'One free undo per run, plus optional extra undos' },
+              { label: 'Restart', value: 'Use End or Play Again inside the arena to reset the board' },
+            ]}
+            tips={[
+              'Anchor your highest tile in one corner and build descending values beside it.',
+              'Keep the anchor edge filled so a random tile spawn cannot wedge your corner.',
+            ]}
+          />
+        </div>
       </div>
 
       <RewardedVideoModal

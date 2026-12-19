@@ -137,9 +137,11 @@ export function GlobalLeaderboardPage() {
             {/* Header */}
             <div className="flex flex-wrap items-start sm:items-center justify-between gap-3">
               <div className="space-y-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <Trophy className="h-5 w-5 text-amber-500 shrink-0" aria-hidden="true" />
-                  <h1 className="font-display text-2xl sm:text-3xl font-medium tracking-tight text-paper-ink dark:text-graphite-ink">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FFC943]/25 text-amber-600 dark:text-[#FFC943]">
+                    <Trophy className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
                     Global Leaderboard
                   </h1>
                 </div>
@@ -152,7 +154,7 @@ export function GlobalLeaderboardPage() {
                 <a
                   href="/profile/"
                   data-testid="global-leaderboard-my-profile-link"
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
+                  className="gh-btn-secondary min-h-[38px] px-3.5 py-1.5 text-xs font-bold"
                 >
                   <User className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>My Profile</span>
@@ -163,7 +165,7 @@ export function GlobalLeaderboardPage() {
                   onClick={() => loadGlobalLeaderboard({ silent: true })}
                   disabled={refreshing}
                   aria-label="Refresh Global Leaderboard"
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 py-1.5 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors disabled:opacity-60"
+                  className="gh-btn-secondary min-h-[38px] px-3.5 py-1.5 text-xs font-bold disabled:opacity-60"
                 >
                   <RefreshCw
                     className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}
@@ -178,47 +180,47 @@ export function GlobalLeaderboardPage() {
             <section
               data-testid="global-leaderboard-spotlight"
               aria-label="Your Global Standing"
-              className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 shadow-sm"
+              className="gh-card p-4 sm:p-5"
             >
               {auth.isAuthenticated && currentUserRank !== null ? (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface dark:bg-graphite-surface px-3.5 py-2.5">
-                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                      <Award className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
+                  <div className="gh-tint-yellow rounded-2xl border border-paper-border/70 dark:border-graphite-border/70 px-3.5 py-3">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-paper-muted dark:text-graphite-muted">
+                      <Award className="h-3.5 w-3.5 text-amber-600 dark:text-[#FFC943]" aria-hidden="true" />
                       <span>Your Global Standing</span>
                     </div>
-                    <div className="mt-1 font-mono text-lg font-medium tabular-nums text-paper-ink dark:text-graphite-ink">
+                    <div className="mt-1 font-display text-xl font-bold tabular-nums text-paper-ink dark:text-graphite-ink">
                       #{currentUserRank}{' '}
-                      <span className="text-xs text-paper-muted dark:text-graphite-muted">
+                      <span className="font-sans text-xs font-medium text-paper-muted dark:text-graphite-muted">
                         of {totalPlayers}
                       </span>
                     </div>
                   </div>
-                  <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface dark:bg-graphite-surface px-3.5 py-2.5">
-                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
-                      <Zap className="h-3.5 w-3.5 text-pigment-green" aria-hidden="true" />
+                  <div className="gh-tint-mint rounded-2xl border border-paper-border/70 dark:border-graphite-border/70 px-3.5 py-3">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-paper-muted dark:text-graphite-muted">
+                      <Zap className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                       <span>Level &amp; Tier</span>
                     </div>
-                    <div className="mt-1 font-mono text-base font-medium text-paper-ink dark:text-graphite-ink truncate">
+                    <div className="mt-1 font-display text-base font-bold text-paper-ink dark:text-graphite-ink truncate">
                       Lv {currentUserEntry?.level || 1} ·{' '}
                       {currentUserEntry?.tierTitle ||
                         getLevelTierTitle(currentUserEntry?.level || 1)}
                     </div>
                   </div>
-                  <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface dark:bg-graphite-surface px-3.5 py-2.5">
-                    <div className="text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
+                  <div className="gh-tint-blue rounded-2xl border border-paper-border/70 dark:border-graphite-border/70 px-3.5 py-3">
+                    <div className="text-[11px] font-semibold text-paper-muted dark:text-graphite-muted">
                       Total Break XP
                     </div>
-                    <div className="mt-1 font-mono text-lg font-medium tabular-nums text-[var(--accent-primary)]">
+                    <div className="mt-1 font-display text-xl font-bold tabular-nums text-paper-ink dark:text-graphite-ink">
                       {currentUserEntry?.xp ?? 0} XP
                     </div>
                   </div>
-                  <div className="rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface dark:bg-graphite-surface px-3.5 py-2.5">
-                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
+                  <div className="gh-tint-peach rounded-2xl border border-paper-border/70 dark:border-graphite-border/70 px-3.5 py-3">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-paper-muted dark:text-graphite-muted">
                       <Flame className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
                       <span>Streak &amp; Wins</span>
                     </div>
-                    <div className="mt-1 font-mono text-base font-medium tabular-nums text-paper-ink dark:text-graphite-ink">
+                    <div className="mt-1 font-display text-base font-bold tabular-nums text-paper-ink dark:text-graphite-ink">
                       {currentUserEntry?.dailyStreak ?? 0}d · {currentUserEntry?.totalWins ?? 0}W
                     </div>
                   </div>
@@ -226,16 +228,16 @@ export function GlobalLeaderboardPage() {
               ) : auth.isAuthenticated ? (
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <div className="space-y-0.5">
-                    <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                    <div className="text-xs font-semibold text-paper-muted dark:text-graphite-muted">
                       Your Global Standing
                     </div>
-                    <div className="text-sm font-medium text-paper-ink dark:text-graphite-ink">
+                    <div className="text-sm font-semibold text-paper-ink dark:text-graphite-ink">
                       Unranked — complete a game while signed in to enter the Top 50 standings.
                     </div>
                   </div>
                   <a
                     href="/"
-                    className="inline-flex shrink-0 min-h-[38px] items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)]"
+                    className="gh-btn-primary shrink-0 min-h-[38px] px-4 py-2 text-xs"
                   >
                     Play a Game
                   </a>
@@ -243,10 +245,10 @@ export function GlobalLeaderboardPage() {
               ) : (
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <div className="space-y-0.5">
-                    <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
+                    <div className="text-xs font-semibold text-paper-muted dark:text-graphite-muted">
                       Compete Globally
                     </div>
-                    <div className="text-sm font-medium text-paper-ink dark:text-graphite-ink">
+                    <div className="text-sm font-semibold text-paper-ink dark:text-graphite-ink">
                       Sign in to save your Break XP, claim your global rank, and share your profile.
                     </div>
                   </div>
@@ -260,7 +262,7 @@ export function GlobalLeaderboardPage() {
                       });
                       auth?.signIn?.();
                     }}
-                    className="inline-flex shrink-0 min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
+                    className="gh-btn-primary shrink-0 min-h-[38px] px-4 py-2 text-xs"
                   >
                     <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Sign In</span>
@@ -273,7 +275,7 @@ export function GlobalLeaderboardPage() {
             {error && !board ? (
               <div
                 data-testid="global-leaderboard-error"
-                className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-4 py-6 text-center space-y-3"
+                className="gh-card px-4 py-6 text-center space-y-3"
               >
                 <p className="text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
                   {error}
@@ -282,7 +284,7 @@ export function GlobalLeaderboardPage() {
                   type="button"
                   data-testid="global-leaderboard-retry-btn"
                   onClick={() => loadGlobalLeaderboard({ silent: false })}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-2 text-xs font-medium text-paper-ink dark:text-graphite-ink"
+                  className="gh-btn-secondary min-h-[38px] px-4 py-2 text-xs"
                 >
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Retry</span>
@@ -291,7 +293,7 @@ export function GlobalLeaderboardPage() {
             ) : entries.length === 0 ? (
               <div
                 data-testid="global-leaderboard-empty"
-                className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-4 py-6 text-center text-xs sm:text-sm text-paper-muted dark:text-graphite-muted"
+                className="gh-card px-4 py-6 text-center text-xs sm:text-sm text-paper-muted dark:text-graphite-muted"
               >
                 No ranked players yet. Finish a game while signed in to claim #1 on the Global Leaderboard.
               </div>
@@ -301,14 +303,14 @@ export function GlobalLeaderboardPage() {
                 tabIndex={0}
                 role="region"
                 aria-labelledby={captionId}
-                className="overflow-x-auto rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card shadow-sm"
+                className="gh-card overflow-x-auto"
               >
                 <table className="w-full text-left text-xs sm:text-sm border-collapse">
                   <caption id={captionId} className="sr-only">
                     Top 50 Gaming Hub players ranked by Break XP
                   </caption>
                   <thead>
-                    <tr className="border-b border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
+                    <tr className="border-b border-paper-border dark:border-graphite-border bg-paper-surface/80 dark:bg-graphite-surface/80 text-[11px] font-bold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">
                       <th scope="col" className="px-3 sm:px-4 py-3 w-14">
                         Rank
                       </th>
@@ -335,13 +337,13 @@ export function GlobalLeaderboardPage() {
                         }
                         className={
                           entry.isCurrentUser
-                            ? 'bg-[var(--accent-primary)]/10 text-paper-ink dark:text-graphite-ink'
-                            : 'text-paper-ink dark:text-graphite-ink'
+                            ? 'bg-[#FFF3C4]/80 dark:bg-amber-500/15 text-paper-ink dark:text-graphite-ink'
+                            : 'text-paper-ink dark:text-graphite-ink hover:bg-paper-surface/50 dark:hover:bg-graphite-surface/50 transition-colors'
                         }
                       >
                         <th
                           scope="row"
-                          className="px-3 sm:px-4 py-3 font-mono font-semibold tabular-nums whitespace-nowrap"
+                          className="px-3 sm:px-4 py-3 font-mono font-bold tabular-nums whitespace-nowrap"
                         >
                           #{entry.rank}
                         </th>
@@ -354,7 +356,7 @@ export function GlobalLeaderboardPage() {
                         <td className="px-3 sm:px-4 py-3 text-right font-mono tabular-nums text-paper-muted dark:text-graphite-muted whitespace-nowrap">
                           {entry.dailyStreak ?? 0}d
                         </td>
-                        <td className="px-3 sm:px-4 py-3 text-right font-mono font-semibold tabular-nums whitespace-nowrap text-[var(--accent-primary)]">
+                        <td className="px-3 sm:px-4 py-3 text-right font-mono font-bold tabular-nums whitespace-nowrap text-paper-ink dark:text-graphite-ink">
                           {entry.xp ?? 0} XP
                         </td>
                       </tr>
@@ -362,11 +364,11 @@ export function GlobalLeaderboardPage() {
                     {showPinnedRow && (
                       <tr
                         data-testid="global-leaderboard-pinned-user-row"
-                        className="border-t-2 border-paper-border dark:border-graphite-border bg-[var(--accent-primary)]/10 text-paper-ink dark:text-graphite-ink"
+                        className="border-t-2 border-paper-border dark:border-graphite-border bg-[#FFF3C4]/80 dark:bg-amber-500/15 text-paper-ink dark:text-graphite-ink"
                       >
                         <th
                           scope="row"
-                          className="px-3 sm:px-4 py-3 font-mono font-semibold tabular-nums whitespace-nowrap"
+                          className="px-3 sm:px-4 py-3 font-mono font-bold tabular-nums whitespace-nowrap"
                         >
                           #{currentUserEntry.rank}
                         </th>
@@ -379,7 +381,7 @@ export function GlobalLeaderboardPage() {
                         <td className="px-3 sm:px-4 py-3 text-right font-mono tabular-nums text-paper-muted dark:text-graphite-muted whitespace-nowrap">
                           {currentUserEntry.dailyStreak ?? 0}d
                         </td>
-                        <td className="px-3 sm:px-4 py-3 text-right font-mono font-semibold tabular-nums whitespace-nowrap text-[var(--accent-primary)]">
+                        <td className="px-3 sm:px-4 py-3 text-right font-mono font-bold tabular-nums whitespace-nowrap text-paper-ink dark:text-graphite-ink">
                           {currentUserEntry.xp ?? 0} XP
                         </td>
                       </tr>

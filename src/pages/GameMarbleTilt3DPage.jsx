@@ -592,11 +592,15 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
       localSessionStats={{ score: bestScore || simSnapshot.score, streak: levelIndex + 1 }}
       showVaultRail={false}
     >
-      <div className="space-y-4">
-        <section className="relative overflow-hidden rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
+      <div
+        data-testid="game-page-layout"
+        className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
+      >
+        <section className="gh-card relative min-w-0 overflow-hidden p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
           <CelebrationBurst trigger={burstTick} variant="win" />
 
           <GamePageHeader
+            gameId="marble-tilt-3d"
             icon={Compass}
             iconClassName="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
             title="Marble Tilt 3D"
@@ -605,6 +609,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
 
           {/* 3D Tabletop Stage + Directional Tilt Pad inside GamePlayArena */}
           <GamePlayArena
+            gameId="marble-tilt-3d"
             active={isFullscreen}
             requireFullscreen={true}
             paused={isPaused && simSnapshot.status === 'playing'}
@@ -868,23 +873,27 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
           </GamePlayArena>
         </section>
 
-        <GameLeaderboard gameId="marble-tilt-3d" gameName="Marble Tilt 3D" auth={auth} localBest={bestScore} />
+        <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+          <GameLeaderboard gameId="marble-tilt-3d" gameName="Marble Tilt 3D" auth={auth} localBest={bestScore} />
+        </div>
 
         {/* How to play */}
-        <HowToPlayCard
-          storageKey="marble-tilt-3d"
-          defaultOpen={true}
-          goal="Tilt the wooden tabletop labyrinth to roll the brass marble into the moss goal pocket while collecting golden stars and avoiding recessed holes."
-          controls={[
-            { label: 'Keyboard tilt', value: 'Arrow keys or W A S D' },
-            { label: 'Pointer or touch', value: 'Drag on the board or hold the tilt pad' },
-            { label: 'Switch stage', value: 'Select stages 1 to 50 plus Endless inside the game or press R to restart' },
-          ]}
-          tips={[
-            'Use gentle counter-tilts to slow momentum before steering around recessed holes.',
-            'Collecting all three golden stars and finishing under par time raises your clear score.',
-          ]}
-        />
+        <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+          <HowToPlayCard
+            storageKey="marble-tilt-3d"
+            defaultOpen={true}
+            goal="Tilt the wooden tabletop labyrinth to roll the brass marble into the moss goal pocket while collecting golden stars and avoiding recessed holes."
+            controls={[
+              { label: 'Keyboard tilt', value: 'Arrow keys or W A S D' },
+              { label: 'Pointer or touch', value: 'Drag on the board or hold the tilt pad' },
+              { label: 'Switch stage', value: 'Select stages 1 to 50 plus Endless inside the game or press R to restart' },
+            ]}
+            tips={[
+              'Use gentle counter-tilts to slow momentum before steering around recessed holes.',
+              'Collecting all three golden stars and finishing under par time raises your clear score.',
+            ]}
+          />
+        </div>
       </div>
     </AppShell>
   );

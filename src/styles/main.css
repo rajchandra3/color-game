@@ -4,29 +4,68 @@
 
 :root {
   color-scheme: light dark;
-  --bg-canvas: #FBF9F5;
-  --bg-surface: #F3EFE6;
-  --bg-card: #FFFFFF;
-  --border-hairline: #E4DDD0;
-  --ink-primary: #1F2421;
-  --ink-muted: #5C635E;
-  --accent-primary: #2D6A4F;
-  --accent-ink: #FFFFFF;
-  --ring-focus: #2D6A4F;
+  /* Playful Editorial Arcade — Light Palette */
+  --gh-bg: #FFF9EC;
+  --gh-ink: #182B49;
+  --gh-accent-yellow: #FFC943;
+  --gh-accent-yellow-shadow: #D99B16;
+  --gh-accent-blue: #72C9EC;
+  --gh-accent-mint: #A9DCC4;
+  --gh-muted: #64748B;
+  --gh-surface: #FFFFFF;
+  --gh-surface-alt: #F0EAD9;
+  --gh-border: #E6E0D2;
+  --gh-success: #22C55E;
+  --gh-warning: #D97706;
+  --gh-danger: #DC2626;
+  --gh-cta-border: #182B49;
+  --gh-cta-shadow: #182B49;
+  --gh-pill-active-bg: #182B49;
+  --gh-pill-active-ink: #FFF9EC;
+
+  /* Semantic aliases for existing surfaces */
+  --bg-canvas: var(--gh-bg);
+  --bg-surface: var(--gh-surface-alt);
+  --bg-card: var(--gh-surface);
+  --border-hairline: var(--gh-border);
+  --ink-primary: var(--gh-ink);
+  --ink-muted: var(--gh-muted);
+  --accent-primary: var(--gh-ink);
+  --accent-ink: #FFF9EC;
+  --ring-focus: #182B49;
   --ct-stage-bg: #f7f7f7;
 }
 
 :root:has(> head > meta[name="color-scheme"][content="dark"]) {
   color-scheme: dark;
-  --bg-canvas: #161816;
-  --bg-surface: #1E211E;
-  --bg-card: #242824;
-  --border-hairline: #323832;
-  --ink-primary: #ECEAE4;
-  --ink-muted: #A3A8A1;
-  --accent-primary: #52B788;
-  --accent-ink: #0F1411;
-  --ring-focus: #52B788;
+  /* Midnight Arcade — Dark Palette */
+  --gh-bg: #131B2E;
+  --gh-ink: #F8FAFC;
+  --gh-accent-yellow: #FFC943;
+  --gh-accent-yellow-shadow: #D99B16;
+  --gh-accent-blue: #72C9EC;
+  --gh-accent-mint: #A9DCC4;
+  --gh-muted: #94A3B8;
+  --gh-surface: #1B263E;
+  --gh-surface-alt: #23314E;
+  --gh-border: #2E3E60;
+  --gh-success: #22C55E;
+  --gh-warning: #F59E0B;
+  --gh-danger: #F87171;
+  --gh-cta-border: #0B1120;
+  --gh-cta-shadow: #0B1120;
+  --gh-pill-active-bg: #FFC943;
+  --gh-pill-active-ink: #182B49;
+
+  --bg-canvas: var(--gh-bg);
+  --bg-surface: var(--gh-surface-alt);
+  --bg-card: var(--gh-surface);
+  --border-hairline: var(--gh-border);
+  --ink-primary: var(--gh-ink);
+  --ink-muted: var(--gh-muted);
+  --accent-primary: var(--gh-accent-yellow);
+  --accent-ink: #182B49;
+  --ring-focus: var(--gh-accent-yellow);
   --ct-stage-bg: #161616;
 }
 
@@ -36,40 +75,77 @@
 
 @media (prefers-color-scheme: dark) {
   :root:has(> head > meta[name="color-scheme"][content="light dark"]) {
-    --bg-canvas: #161816;
-    --bg-surface: #1E211E;
-    --bg-card: #242824;
-    --border-hairline: #323832;
-    --ink-primary: #ECEAE4;
-    --ink-muted: #A3A8A1;
-    --accent-primary: #52B788;
-    --accent-ink: #0F1411;
-    --ring-focus: #52B788;
+    --gh-bg: #131B2E;
+    --gh-ink: #F8FAFC;
+    --gh-accent-yellow: #FFC943;
+    --gh-accent-yellow-shadow: #D99B16;
+    --gh-accent-blue: #72C9EC;
+    --gh-accent-mint: #A9DCC4;
+    --gh-muted: #94A3B8;
+    --gh-surface: #1B263E;
+    --gh-surface-alt: #23314E;
+    --gh-border: #2E3E60;
+    --gh-success: #22C55E;
+    --gh-warning: #F59E0B;
+    --gh-danger: #F87171;
+    --gh-cta-border: #0B1120;
+    --gh-cta-shadow: #0B1120;
+    --gh-pill-active-bg: #FFC943;
+    --gh-pill-active-ink: #182B49;
+
+    --bg-canvas: var(--gh-bg);
+    --bg-surface: var(--gh-surface-alt);
+    --bg-card: var(--gh-surface);
+    --border-hairline: var(--gh-border);
+    --ink-primary: var(--gh-ink);
+    --ink-muted: var(--gh-muted);
+    --accent-primary: var(--gh-accent-yellow);
+    --accent-ink: #182B49;
+    --ring-focus: var(--gh-accent-yellow);
     --ct-stage-bg: #161616;
   }
 }
 
-/* Fallback for browsers or jsdom without :has() */
-[data-theme="dark"] {
-  --bg-canvas: #161816;
-  --bg-surface: #1E211E;
-  --bg-card: #242824;
-  --border-hairline: #323832;
-  --ink-primary: #ECEAE4;
-  --ink-muted: #A3A8A1;
-  --accent-primary: #52B788;
-  --accent-ink: #0F1411;
-  --ring-focus: #52B788;
+/* Fallback for browsers, jsdom without :has(), or class-based .dark toggle */
+[data-theme="dark"],
+.dark {
+  --gh-bg: #131B2E;
+  --gh-ink: #F8FAFC;
+  --gh-accent-yellow: #FFC943;
+  --gh-accent-yellow-shadow: #D99B16;
+  --gh-accent-blue: #72C9EC;
+  --gh-accent-mint: #A9DCC4;
+  --gh-muted: #94A3B8;
+  --gh-surface: #1B263E;
+  --gh-surface-alt: #23314E;
+  --gh-border: #2E3E60;
+  --gh-success: #22C55E;
+  --gh-warning: #F59E0B;
+  --gh-danger: #F87171;
+  --gh-cta-border: #0B1120;
+  --gh-cta-shadow: #0B1120;
+  --gh-pill-active-bg: #FFC943;
+  --gh-pill-active-ink: #182B49;
+
+  --bg-canvas: var(--gh-bg);
+  --bg-surface: var(--gh-surface-alt);
+  --bg-card: var(--gh-surface);
+  --border-hairline: var(--gh-border);
+  --ink-primary: var(--gh-ink);
+  --ink-muted: var(--gh-muted);
+  --accent-primary: var(--gh-accent-yellow);
+  --accent-ink: #182B49;
+  --ring-focus: var(--gh-accent-yellow);
   --ct-stage-bg: #161616;
 }
 
 html,
 body {
-  background-color: var(--bg-canvas);
-  color: var(--ink-primary);
-  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  background-color: var(--gh-bg);
+  color: var(--gh-ink);
+  font-family: "Nunito Sans", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
-  caret-color: var(--accent-primary);
+  caret-color: var(--gh-ink);
   overflow-x: clip;
 }
 
@@ -169,14 +245,15 @@ body {
   background-image: none;
 }
 
-/* Sunlit Desk & Midnight Study semantic token harmonizers */
-.font-display {
-  font-family: "Fraunces", Georgia, serif;
-  font-weight: 500;
+/* Playful Editorial Arcade & Midnight Arcade typography & tactile primitives */
+.font-display,
+.font-serif {
+  font-family: "Baloo 2", system-ui, sans-serif;
+  font-weight: 700;
 }
 
 .font-sans {
-  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  font-family: "Nunito Sans", system-ui, -apple-system, sans-serif;
 }
 
 .font-mono {
@@ -185,7 +262,201 @@ body {
 }
 
 .font-bold {
+  font-weight: 700;
+}
+
+/* Tactile Arcade Buttons, Cards & Pills */
+.gh-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  background-color: var(--gh-accent-yellow);
+  color: #182B49;
+  border: 2px solid var(--gh-cta-border);
+  box-shadow: 0 3px 0 var(--gh-cta-shadow);
+  font-family: "Baloo 2", system-ui, sans-serif;
+  font-weight: 700;
+  line-height: 1.15;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.gh-btn-primary:hover:not(:disabled) {
+  background-color: #FFD35E;
+}
+
+.gh-btn-primary:focus-visible {
+  outline: 2px solid var(--ring-focus);
+  outline-offset: 2px;
+}
+
+.gh-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.gh-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border-radius: 9999px;
+  background-color: var(--gh-surface);
+  color: var(--gh-ink);
+  border: 1.5px solid var(--gh-border);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--gh-ink) 10%, transparent);
   font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.gh-btn-secondary:hover:not(:disabled) {
+  background-color: var(--gh-surface-alt);
+  border-color: color-mix(in srgb, var(--gh-ink) 26%, var(--gh-border));
+}
+
+.gh-btn-secondary:focus-visible {
+  outline: 2px solid var(--ring-focus);
+  outline-offset: 2px;
+}
+
+.gh-btn-secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gh-btn-primary {
+    transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 120ms ease, background-color 120ms ease;
+  }
+  .gh-btn-primary:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 var(--gh-cta-shadow);
+  }
+  .gh-btn-secondary {
+    transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 120ms ease, background-color 120ms ease, border-color 120ms ease;
+  }
+  .gh-btn-secondary:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--gh-ink) 8%, transparent);
+  }
+}
+
+.gh-card {
+  border-radius: 1.125rem;
+  background-color: var(--gh-surface);
+  border: 1.5px solid var(--gh-border);
+  box-shadow:
+    0 2px 8px color-mix(in srgb, var(--gh-ink) 5%, transparent),
+    0 1px 0 color-mix(in srgb, var(--gh-ink) 4%, transparent);
+}
+
+.gh-pill-active {
+  background-color: var(--gh-pill-active-bg);
+  color: var(--gh-pill-active-ink);
+  border: 1.5px solid var(--gh-pill-active-bg);
+  border-radius: 9999px;
+  font-weight: 700;
+}
+
+.gh-pill-idle {
+  background-color: var(--gh-surface);
+  color: var(--gh-ink);
+  border: 1.5px solid var(--gh-border);
+  border-radius: 9999px;
+  font-weight: 600;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.gh-pill-idle:hover {
+  background-color: var(--gh-surface-alt);
+  border-color: color-mix(in srgb, var(--gh-ink) 24%, var(--gh-border));
+}
+
+/* Soft pastel card tints for Recently Played & More Games cards */
+.gh-tint-blue {
+  background-color: #E7F6FD;
+  border-color: #CBEAF9;
+}
+
+.gh-tint-mint {
+  background-color: #E5F6EE;
+  border-color: #C3E9D6;
+}
+
+.gh-tint-yellow {
+  background-color: #FFF3D4;
+  border-color: #F6DF9F;
+}
+
+.gh-tint-lavender {
+  background-color: #F0EBFC;
+  border-color: #DDD2F7;
+}
+
+.gh-tint-peach {
+  background-color: #FCEEE6;
+  border-color: #F5D7C6;
+}
+
+[data-theme="dark"] .gh-tint-blue,
+.dark .gh-tint-blue,
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .gh-tint-blue {
+  background-color: #192A44;
+  border-color: #2A4369;
+}
+
+[data-theme="dark"] .gh-tint-mint,
+.dark .gh-tint-mint,
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .gh-tint-mint {
+  background-color: #182D35;
+  border-color: #264852;
+}
+
+[data-theme="dark"] .gh-tint-yellow,
+.dark .gh-tint-yellow,
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .gh-tint-yellow {
+  background-color: #2A2838;
+  border-color: #463F56;
+}
+
+[data-theme="dark"] .gh-tint-lavender,
+.dark .gh-tint-lavender,
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .gh-tint-lavender {
+  background-color: #242443;
+  border-color: #3A3866;
+}
+
+[data-theme="dark"] .gh-tint-peach,
+.dark .gh-tint-peach,
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .gh-tint-peach {
+  background-color: #2D253A;
+  border-color: #4A3A58;
+}
+
+/* Responsive Game Page Layout: full-width single column while AppShell side rails are active (1280px–1599px) */
+@media (min-width: 1280px) and (max-width: 1599px) {
+  [data-testid="game-page-layout"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: auto !important;
+  }
+
+  [data-testid="game-page-layout"] > * {
+    grid-column: 1 / -1 !important;
+    grid-row: auto !important;
+  }
+}
+
+/* Keep HowToPlay control cards spacious across all container widths */
+[data-testid="how-to-play-control-cards"] {
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
 }
 
 .bg-paper-bg {
@@ -375,10 +646,10 @@ body {
   display: block;
   width: 100%;
   min-width: 0;
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-hairline);
-  border-radius: 0.75rem;
-  padding: 0.375rem 0.5rem 0.5rem;
+  background-color: var(--gh-surface-alt);
+  border: 1.5px solid var(--gh-border);
+  border-radius: 1rem;
+  padding: 0.4375rem 0.5625rem 0.5625rem;
   overflow: clip;
 }
 

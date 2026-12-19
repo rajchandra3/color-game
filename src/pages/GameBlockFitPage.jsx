@@ -637,11 +637,15 @@ export function GameBlockFitPage() {
       showVaultRail={false}
       localSessionStats={{ score, streak: combo }}
     >
-      <div className="space-y-4">
-        <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
+      <div
+        data-testid="game-page-layout"
+        className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
+      >
+        <section className="gh-card relative min-w-0 p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
           <CelebrationBurst trigger={burstTick} variant={burstVariant} />
 
           <GamePageHeader
+            gameId="block-fit"
             icon={Grid3x3}
             iconClassName="bg-teal-500/15 text-teal-700 dark:text-teal-300"
             title="Block Fit"
@@ -650,6 +654,7 @@ export function GameBlockFitPage() {
 
           {/* 8x8 Interactive Board + 3-Piece Tray inside GamePlayArena */}
         <GamePlayArena
+          gameId="block-fit"
           active={isFullscreen}
           requireFullscreen={true}
           paused={isPaused && !gameOver}
@@ -962,22 +967,26 @@ export function GameBlockFitPage() {
         </GamePlayArena>
         </section>
 
-        <GameLeaderboard gameId="block-fit" gameName="Block Fit" auth={auth} localBest={bestScore} />
+        <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+          <GameLeaderboard gameId="block-fit" gameName="Block Fit" auth={auth} localBest={bestScore} />
+        </div>
 
         {/* How to play */}
-        <HowToPlayCard
-          storageKey="block-fit"
-          goal="Place polyomino pieces onto the 8×8 grid to complete full rows or columns. Completed lines clear to make space for the next tray."
-          controls={[
-            { label: 'Select piece', value: 'Click or tap a piece in the tray, or press keys 1, 2, or 3' },
-            { label: 'Place piece', value: 'Hover or focus a cell to preview the footprint, then click or tap to place' },
-            { label: 'Refresh tray', value: 'Use Refresh Tray if you want a fresh set of three pieces' },
-          ]}
-          tips={[
-            'Rows or columns highlighted in amber will clear as soon as you place the selected piece.',
-            'Clearing lines on consecutive placements increases your combo multiplier.',
-          ]}
-        />
+        <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+          <HowToPlayCard
+            storageKey="block-fit"
+            goal="Place polyomino pieces onto the 8×8 grid to complete full rows or columns. Completed lines clear to make space for the next tray."
+            controls={[
+              { label: 'Select piece', value: 'Click or tap a piece in the tray, or press keys 1, 2, or 3' },
+              { label: 'Place piece', value: 'Hover or focus a cell to preview the footprint, then click or tap to place' },
+              { label: 'Refresh tray', value: 'Use Refresh Tray if you want a fresh set of three pieces' },
+            ]}
+            tips={[
+              'Rows or columns highlighted in amber will clear as soon as you place the selected piece.',
+              'Clearing lines on consecutive placements increases your combo multiplier.',
+            ]}
+          />
+        </div>
       </div>
 
       <RewardedVideoModal

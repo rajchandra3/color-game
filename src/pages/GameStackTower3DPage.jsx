@@ -503,11 +503,15 @@ export function GameStackTower3DPage({
       showVaultRail={false}
       localSessionStats={{ score: gameState.score || bestScore, streak: gameState.maxPerfectStreak }}
     >
-      <div className="space-y-4">
-        <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
+      <div
+        data-testid="game-page-layout"
+        className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
+      >
+        <section className="gh-card relative min-w-0 p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
           <CelebrationBurst trigger={burstTick} variant={burstVariant} />
 
           <GamePageHeader
+            gameId="stack-tower-3d"
             icon={Layers}
             iconClassName="bg-amber-500/15 text-amber-800 dark:text-amber-300"
             title="Stack Tower 3D"
@@ -516,6 +520,7 @@ export function GameStackTower3DPage({
 
           {/* Interactive 3D / 2D Stage wrapped in non-remounting GamePlayArena */}
           <GamePlayArena
+            gameId="stack-tower-3d"
             active={isFullscreen}
             requireFullscreen={true}
             paused={isPaused && gameState.status === 'playing'}
@@ -703,22 +708,26 @@ export function GameStackTower3DPage({
           </GamePlayArena>
         </section>
 
-        <GameLeaderboard gameId="stack-tower-3d" gameName="Stack Tower 3D" auth={auth} localBest={bestScore} />
+        <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+          <GameLeaderboard gameId="stack-tower-3d" gameName="Stack Tower 3D" auth={auth} localBest={bestScore} />
+        </div>
 
-        <HowToPlayCard
-          storageKey="stack-tower-3d"
-          title="How to play"
-          goal="Time each moving block drop directly above the slab below to build as tall a tower as possible."
-          controls={[
-            { label: 'Drop block', value: 'Click or tap the stage, or press Space / Enter' },
-            { label: 'Modes', value: 'Zen (forgiving snap) or Precision (faster glide, 1.5x score)' },
-            { label: 'Restart', value: 'Press R anytime during play' },
-          ]}
-          tips={[
-            'Overhanging edges shear off and shrink your landing area for the next floor.',
-            'Chain 5 consecutive perfect snaps to slightly widen your current slab.',
-          ]}
-        />
+        <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+          <HowToPlayCard
+            storageKey="stack-tower-3d"
+            title="How to play"
+            goal="Time each moving block drop directly above the slab below to build as tall a tower as possible."
+            controls={[
+              { label: 'Drop block', value: 'Click or tap the stage, or press Space / Enter' },
+              { label: 'Modes', value: 'Zen (forgiving snap) or Precision (faster glide, 1.5x score)' },
+              { label: 'Restart', value: 'Press R anytime during play' },
+            ]}
+            tips={[
+              'Overhanging edges shear off and shrink your landing area for the next floor.',
+              'Chain 5 consecutive perfect snaps to slightly widen your current slab.',
+            ]}
+          />
+        </div>
       </div>
     </AppShell>
   );

@@ -7,8 +7,13 @@ import {
   filterGames,
   filterGamesByCategory,
   formatGameBestBadge,
+  getFeaturedGameOfDay,
   getGameById,
+  getRecentlyPlayed,
+  getRecentlyPlayedIds,
+  getRelatedGames,
   pickRandomGame,
+  recordRecentlyPlayed,
 } from '../config/gamesCatalog.js';
 import { CgpaWelcomeBanner, readCgpaArrivalContext } from '../components/CgpaWelcomeBanner.jsx';
 import { HubPage } from '../pages/HubPage.jsx';
@@ -144,9 +149,31 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.queryByTestId('onboarding-guide-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('header-vault-btn')).not.toBeInTheDocument();
 
+    const hero = screen.getByTestId('hub-hero-banner');
+    expect(hero).toBeInTheDocument();
+    expect(within(hero).getByText('YOUR MINI ARCADE')).toBeInTheDocument();
+    expect(
+      within(hero).getByRole('heading', { level: 1, name: 'Take a break. Play a little.' })
+    ).toBeInTheDocument();
+    expect(hero.textContent).not.toContain('!');
+
     const grid = screen.getByTestId('hub-arcade-grid');
-    expect(within(grid).getByRole('heading', { level: 1, name: 'Gaming Hub' })).toBeInTheDocument();
     expect(grid.textContent).not.toContain('!');
+    expect(screen.getByTestId('hub-app-grid')).toHaveClass('grid-cols-3', 'sm:grid-cols-4', 'xl:grid-cols-5');
+
+    // Category pill counts
+    expect(screen.getByTestId('category-count-all')).toHaveTextContent('12');
+    expect(screen.getByTestId('category-count-3d')).toHaveTextContent('5');
+    expect(screen.getByTestId('category-count-puzzle')).toHaveTextContent('4');
+    expect(screen.getByTestId('category-count-zen')).toHaveTextContent('3');
+    expect(screen.getByTestId('category-count-reflex')).toHaveTextContent('5');
+
+    // Game of the Day featured spotlight card
+    const gameOfDay = screen.getByTestId('hub-game-of-day');
+    expect(gameOfDay).toBeInTheDocument();
+    const featuredBtn = screen.getByTestId('hub-featured-play-btn');
+    expect(featuredBtn).toHaveTextContent('Play Now');
+    expect(featuredBtn).toHaveClass('gh-btn-primary');
 
     // Policy-safe mid-hub horizontal Google AdSense slot wrapped in .ad-section-wrap
     const midAd = document.querySelector('[data-ad-location="hub-mid-horizontal"]');
@@ -200,10 +227,10 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.queryByTestId('hub-quick-modes-dock')).not.toBeInTheDocument();
     expect(screen.getByTestId('hub-app-launcher')).toBeInTheDocument();
     expect(screen.getByTestId('hub-search-input')).toHaveAttribute('type', 'search');
-    expect(screen.getByTestId('hub-search-input')).toHaveAttribute('placeholder', 'Search games');
+    expect(screen.getByTestId('hub-search-input')).toHaveAttribute('placeholder', 'Find your next game...');
 
     // Standard non-repetitive footer & zero ad-dummy toggle
-    expect(screen.getByText('v5.39.1')).toBeInTheDocument();
+    expect(screen.getByText('v5.40.0')).toBeInTheDocument();
     expect(screen.getByText('Free browser games')).toBeInTheDocument();
     expect(screen.getByText('games.rajchandra.me')).toBeInTheDocument();
     expect(screen.queryByTestId('ad-dummy-toggle-btn')).not.toBeInTheDocument();
@@ -522,5 +549,62 @@ describe('gamesCatalog & HubPage', () => {
     );
     fireEvent.click(screen.getByTestId('cgpa-welcome-dismiss'));
     expect(screen.queryByTestId('cgpa-welcome-banner')).not.toBeInTheDocument();
+  });
+
+  it('covers Game of the Day determinism, Recently Played strip, and related games catalog helpers', async () => {
+    const trackSpy = vi.spyOn(analytics, 'trackEvent');
+    const featuredA = getFeaturedGameOfDay(new Date('2026-12-19T06:00:00Z'));
+    const featuredB = getFeaturedGameOfDay(new Date('2026-12-19T12:00:00Z'));
+    expect(featuredA.id).toBe(featuredB.id);
+    expect(STUDY_BREAK_GAMES.some((g) => g.id === featuredA.id)).toBe(true);
+
+    expect(getRelatedGames('cube-runner-3d', 4)).toHaveLength(4);
+    expect(getRelatedGames('cube-runner-3d', 4).some((g) => g.id === 'cube-runner-3d')).toBe(false);
+    expect(getRelatedGames('nonexistent', 4)).toEqual([]);
+
+    // Initially empty recently played
+    expect(getRecentlyPlayedIds()).toEqual([]);
+    expect(getRecentlyPlayed()).toEqual([]);
+
+    recordRecentlyPlayed('snake-zen');
+    recordRecentlyPlayed('2048');
+    recordRecentlyPlayed('snake-zen');
+    expect(getRecentlyPlayedIds()).toEqual(['snake-zen', '2048']);
+    expect(getRecentlyPlayed(2).map((g) => g.id)).toEqual(['snake-zen', '2048']);
+
+    render(<HubPage />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const recentSection = screen.getByTestId('hub-recently-played');
+    expect(recentSection).toBeInTheDocument();
+    const recentSnake = screen.getByTestId('recent-game-snake-zen');
+    expect(recentSnake).toHaveAttribute('href', '/games/snake-zen/');
+    recentSnake.addEventListener('click', (e) => e.preventDefault());
+    fireEvent.click(recentSnake);
+    expect(trackSpy).toHaveBeenCalledWith('hub_game_selected', {
+      game_id: 'snake-zen',
+      source: 'recently_played',
+      category: 'reflex',
+    });
+
+    const featuredPlay = screen.getByTestId('hub-featured-play-btn');
+    featuredPlay.addEventListener('click', (e) => e.preventDefault());
+    fireEvent.click(featuredPlay);
+    expect(trackSpy).toHaveBeenCalledWith(
+      'hub_game_selected',
+      expect.objectContaining({ source: 'game_of_day' })
+    );
+
+    // Game of the Day hides when a category filter is active
+    fireEvent.click(screen.getByTestId('category-tab-3d'));
+    expect(screen.queryByTestId('hub-game-of-day')).not.toBeInTheDocument();
+
+    // Recently Played hides during active search
+    fireEvent.click(screen.getByTestId('category-tab-all'));
+    fireEvent.change(screen.getByTestId('hub-search-input'), { target: { value: 'snake' } });
+    expect(screen.queryByTestId('hub-recently-played')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('hub-game-of-day')).not.toBeInTheDocument();
   });
 });

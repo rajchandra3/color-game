@@ -1147,21 +1147,27 @@ export function ClassicPage() {
       suppressShellRailAds={focusMode}
       localSessionStats={{ score, streak }}
     >
-      <div className="space-y-4">
+      <div
+        data-testid="game-page-layout"
+        className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
+      >
         {/* Stage */}
         {!round ? (
-          <StudioStageSkeleton
-            tileCount={DIFFICULTIES[resolveRoundDifficulty(difficulty, streak)]?.tileCount || 4}
-          />
+          <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+            <StudioStageSkeleton
+              tileCount={DIFFICULTIES[resolveRoundDifficulty(difficulty, streak)]?.tileCount || 4}
+            />
+          </div>
         ) : !focusMode ? (
           <section
             {...swipeNextHandlers}
             data-testid="classic-stage-card"
-            className={`relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4 ${
+            className={`gh-card relative min-w-0 p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1 ${
               streak >= 3 ? 'sb-fever-glow' : ''
             }`}
           >
             <GamePageHeader
+              gameId="color-tile"
               icon={Palette}
               iconClassName="bg-rose-500/15 text-rose-600 dark:text-rose-400"
               title="Color Tile Studio"
@@ -1173,6 +1179,7 @@ export function ClassicPage() {
                 {renderStageContent(false)}
               </div>
               <FocusInlineGate
+                gameId="color-tile"
                 paused={isPaused}
                 title="Color Tile Studio"
                 onStart={handleStartFocus}
@@ -1185,24 +1192,28 @@ export function ClassicPage() {
 
         {/* Per-Game Leaderboard & How to Play Guide */}
         {!focusMode && (
-          <GameLeaderboard gameId="color-tile" gameName="Color Tile" auth={auth} localBest={bestScore} />
+          <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+            <GameLeaderboard gameId="color-tile" gameName="Color Tile" auth={auth} localBest={bestScore} />
+          </div>
         )}
         {!focusMode && (
-          <HowToPlayCard
-            storageKey="color-tile"
-            goal="Read the Red, Green, and Blue channel levels and pick the tile that matches the blended target color."
-            controls={[
-              { label: 'Pick a tile', value: 'Click, tap, or press keys 1–6' },
-              { label: '50/50 hint', value: 'Press H or tap 50/50 Hint' },
-              { label: 'Next round', value: 'Auto-advances on win, or press N, Space, or Enter' },
-              { label: 'Difficulty & studio tools', value: 'Switch Easy, Med, Hard, Flow, 2D/3D, Auto-Next, Guide, and Vault from the in-game menu' },
-            ]}
-            tips={[
-              'Stronger Red, Green, or Blue bars mean higher pigment in that channel.',
-              'Switch to Flow mode to let difficulty ramp smoothly as your streak grows.',
-              'Misses show how close your pick was and which channel needed more or less.',
-            ]}
-          />
+          <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+            <HowToPlayCard
+              storageKey="color-tile"
+              goal="Read the Red, Green, and Blue channel levels and pick the tile that matches the blended target color."
+              controls={[
+                { label: 'Pick a tile', value: 'Click, tap, or press keys 1–6' },
+                { label: '50/50 hint', value: 'Press H or tap 50/50 Hint' },
+                { label: 'Next round', value: 'Auto-advances on win, or press N, Space, or Enter' },
+                { label: 'Difficulty & studio tools', value: 'Switch Easy, Med, Hard, Flow, 2D/3D, Auto-Next, Guide, and Vault from the in-game menu' },
+              ]}
+              tips={[
+                'Stronger Red, Green, or Blue bars mean higher pigment in that channel.',
+                'Switch to Flow mode to let difficulty ramp smoothly as your streak grows.',
+                'Misses show how close your pick was and which channel needed more or less.',
+              ]}
+            />
+          </div>
         )}
       </div>
 

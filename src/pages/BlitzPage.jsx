@@ -474,13 +474,19 @@ export function BlitzPage() {
       suppressShellRailAds={focusMode}
       localSessionStats={{ score, streak: bestStreak }}
     >
-      <div className="space-y-4">
+      <div
+        data-testid="game-page-layout"
+        className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
+      >
         {phase === 'playing' && !round ? (
-          <StudioStageSkeleton tileCount={2} />
+          <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+            <StudioStageSkeleton tileCount={2} />
+          </div>
         ) : !focusMode ? (
-          <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
+          <section className="gh-card relative min-w-0 p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
             <CelebrationBurst trigger={burstTick} variant={burstVariant} />
             <GamePageHeader
+              gameId="color-tile"
               icon={Timer}
               iconClassName="bg-amber-500/15 text-amber-700 dark:text-amber-300"
               title="60s Blitz Time Attack"
@@ -502,6 +508,7 @@ export function BlitzPage() {
                 />
               </div>
               <FocusInlineGate
+                gameId="color-tile"
                 paused={phase === 'playing' && isPaused}
                 title="60s Blitz Time Attack"
                 onStart={phase === 'playing' ? handleResumeFocus : startBlitz}
@@ -513,26 +520,30 @@ export function BlitzPage() {
         ) : null}
 
         {!focusMode && (
-          <GameLeaderboard
-            gameId="color-tile-blitz"
-            gameName="Color Tile Blitz 60s"
-            auth={auth}
-            localBest={bestScore}
-          />
+          <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+            <GameLeaderboard
+              gameId="color-tile-blitz"
+              gameName="Color Tile Blitz 60s"
+              auth={auth}
+              localBest={bestScore}
+            />
+          </div>
         )}
         {!focusMode && (
-          <HowToPlayCard
-            storageKey="blitz"
-            goal="Match as many colors as you can in 60 seconds; streaks of 2 or more add +2 seconds to the clock."
-            controls={[
-              { label: 'Pick a tile', value: 'Click, tap, or press keys 1–6' },
-              { label: 'Start or restart', value: 'Tap Play, or press N, Space, or Enter on the summary card' },
-            ]}
-            tips={[
-              'Accuracy builds your streak multiplier and adds +2s per consecutive match.',
-              'Difficulty scales from 2 tiles up to 6 tiles as your streak grows.',
-            ]}
-          />
+          <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+            <HowToPlayCard
+              storageKey="blitz"
+              goal="Match as many colors as you can in 60 seconds; streaks of 2 or more add +2 seconds to the clock."
+              controls={[
+                { label: 'Pick a tile', value: 'Click, tap, or press keys 1–6' },
+                { label: 'Start or restart', value: 'Tap Play, or press N, Space, or Enter on the summary card' },
+              ]}
+              tips={[
+                'Accuracy builds your streak multiplier and adds +2s per consecutive match.',
+                'Difficulty scales from 2 tiles up to 6 tiles as your streak grows.',
+              ]}
+            />
+          </div>
         )}
       </div>
 

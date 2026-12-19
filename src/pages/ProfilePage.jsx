@@ -555,13 +555,13 @@ export function ProfilePage() {
         ) : isPublicAuthRequired ? (
           <section
             data-testid="profile-auth-required"
-            className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-6 text-center space-y-3.5 shadow-sm"
+            className="gh-card p-6 text-center space-y-3.5"
           >
             <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink">
               <Lock className="h-5 w-5" aria-hidden="true" />
             </div>
             <div className="space-y-1">
-              <h1 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
+              <h1 className="font-display text-xl font-bold text-paper-ink dark:text-graphite-ink">
                 Sign in to view player profiles
               </h1>
               <p className="text-xs sm:text-sm text-paper-muted dark:text-graphite-muted max-w-md mx-auto">
@@ -576,21 +576,21 @@ export function ProfilePage() {
                   trackUsageAction('profile_public_signin_clicked');
                   auth?.signIn?.();
                 }}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
+                className="gh-btn-primary min-h-[38px] px-4 py-2 text-xs"
               >
                 <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Sign In</span>
               </button>
               <a
                 href="/leaderboard/"
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-2 text-xs font-medium text-paper-ink dark:text-graphite-ink"
+                className="gh-btn-secondary min-h-[38px] px-4 py-2 text-xs"
               >
                 <Trophy className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
                 <span>Global Leaderboard</span>
               </a>
               <a
                 href="/"
-                className="inline-flex min-h-[38px] items-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-2 text-xs font-medium text-paper-ink dark:text-graphite-ink"
+                className="gh-btn-secondary min-h-[38px] px-4 py-2 text-xs"
               >
                 Browse Games
               </a>
@@ -599,9 +599,9 @@ export function ProfilePage() {
         ) : error && isPublicMode ? (
           <section
             data-testid="profile-error"
-            className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-6 text-center space-y-3"
+            className="gh-card p-6 text-center space-y-3"
           >
-            <h1 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
+            <h1 className="font-display text-xl font-bold text-paper-ink dark:text-graphite-ink">
               {error?.status === 404 ? 'Player profile not found' : 'Unable to load player profile'}
             </h1>
             <p className="text-xs sm:text-sm text-paper-muted dark:text-graphite-muted max-w-md mx-auto">
@@ -615,7 +615,7 @@ export function ProfilePage() {
                   type="button"
                   data-testid="profile-retry-btn"
                   onClick={loadPublic}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-2 text-xs font-medium text-paper-ink dark:text-graphite-ink"
+                  className="gh-btn-secondary min-h-[38px] px-4 py-2 text-xs"
                 >
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Retry</span>
@@ -623,14 +623,14 @@ export function ProfilePage() {
               )}
               <a
                 href="/leaderboard/"
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)]"
+                className="gh-btn-primary min-h-[38px] px-4 py-2 text-xs"
               >
                 <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Global Leaderboard</span>
               </a>
               <a
                 href="/"
-                className="inline-flex min-h-[38px] items-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-2 text-xs font-medium text-paper-ink dark:text-graphite-ink"
+                className="gh-btn-secondary min-h-[38px] px-4 py-2 text-xs"
               >
                 Browse Games
               </a>
@@ -642,10 +642,10 @@ export function ProfilePage() {
               {isGuestView && (
                 <div
                   data-testid="profile-guest-banner"
-                  className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                  className="gh-card p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
                 >
                   <div className="space-y-0.5 min-w-0">
-                    <p className="text-sm font-medium text-paper-ink dark:text-graphite-ink">
+                    <p className="font-display text-base font-bold text-paper-ink dark:text-graphite-ink">
                       Viewing local Guest profile
                     </p>
                     <p className="text-xs text-paper-muted dark:text-graphite-muted">
@@ -656,7 +656,7 @@ export function ProfilePage() {
                     type="button"
                     data-testid="profile-signin-btn"
                     onClick={() => auth?.signIn?.()}
-                    className="inline-flex shrink-0 min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
+                    className="gh-btn-primary shrink-0 min-h-[38px] px-4 py-2 text-xs"
                   >
                     <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Sign In to Sync</span>
@@ -667,7 +667,7 @@ export function ProfilePage() {
               {/* 1. Standard Player Card Header + Level Progression */}
               <section
                 data-testid="profile-hero"
-                className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5 sm:p-6 space-y-5 shadow-sm"
+                className="gh-card p-5 sm:p-6 space-y-5"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="flex items-center gap-4 min-w-0">
@@ -692,7 +692,7 @@ export function ProfilePage() {
 
                     <div className="min-w-0 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h1 className="font-display text-xl sm:text-2xl font-medium tracking-tight truncate text-paper-ink dark:text-graphite-ink">
+                        <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight truncate text-paper-ink dark:text-graphite-ink">
                           {profile.displayName}
                         </h1>
                         {((!isPublicMode && auth.isAuthenticated) || profile.isCurrentUser) && (
@@ -747,7 +747,7 @@ export function ProfilePage() {
                     <a
                       href="/leaderboard/"
                       data-testid="profile-global-rank-link"
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-1.5 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
+                      className="gh-btn-secondary min-h-[38px] px-3.5 py-1.5 text-xs font-bold"
                     >
                       <Trophy className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
                       <span>
@@ -760,7 +760,7 @@ export function ProfilePage() {
                       type="button"
                       data-testid="profile-copy-link-btn"
                       onClick={handleCopyProfileLink}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-1.5 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
+                      className="gh-btn-secondary min-h-[38px] px-3.5 py-1.5 text-xs font-bold"
                     >
                       {copied ? (
                         <Check className="h-3.5 w-3.5 text-pigment-green" aria-hidden="true" />
@@ -801,12 +801,12 @@ export function ProfilePage() {
                 aria-label="Career statistics"
                 className="grid grid-cols-2 sm:grid-cols-4 gap-3"
               >
-                <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 space-y-1">
-                  <div className="flex items-center gap-1.5 text-xs text-paper-muted dark:text-graphite-muted">
+                <div className="gh-card p-4 space-y-1">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-paper-muted dark:text-graphite-muted">
                     <Gamepad2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
                     <span>Matches Played</span>
                   </div>
-                  <div className="font-mono text-2xl font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
+                  <div className="font-display text-2xl font-bold tabular-nums text-paper-ink dark:text-graphite-ink">
                     {profile.totalGames}
                   </div>
                   <div className="text-[11px] text-paper-muted dark:text-graphite-muted">
@@ -814,12 +814,12 @@ export function ProfilePage() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 space-y-1">
-                  <div className="flex items-center gap-1.5 text-xs text-paper-muted dark:text-graphite-muted">
+                <div className="gh-card p-4 space-y-1">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-paper-muted dark:text-graphite-muted">
                     <Award className="h-3.5 w-3.5 text-pigment-green" aria-hidden="true" />
                     <span>Wins</span>
                   </div>
-                  <div className="font-mono text-2xl font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
+                  <div className="font-display text-2xl font-bold tabular-nums text-paper-ink dark:text-graphite-ink">
                     {profile.totalWins}
                   </div>
                   <div className="font-mono text-[11px] tabular-nums text-paper-muted dark:text-graphite-muted">
@@ -827,12 +827,12 @@ export function ProfilePage() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 space-y-1">
-                  <div className="flex items-center gap-1.5 text-xs text-paper-muted dark:text-graphite-muted">
+                <div className="gh-card p-4 space-y-1">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-paper-muted dark:text-graphite-muted">
                     <Target className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
                     <span>Win Rate</span>
                   </div>
-                  <div className="font-mono text-2xl font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
+                  <div className="font-display text-2xl font-bold tabular-nums text-paper-ink dark:text-graphite-ink">
                     {profile.winRate}%
                   </div>
                   <div className="font-mono text-[11px] tabular-nums text-paper-muted dark:text-graphite-muted">
@@ -840,12 +840,12 @@ export function ProfilePage() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 space-y-1">
-                  <div className="flex items-center gap-1.5 text-xs text-paper-muted dark:text-graphite-muted">
+                <div className="gh-card p-4 space-y-1">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-paper-muted dark:text-graphite-muted">
                     <Flame className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
                     <span>Daily Streak</span>
                   </div>
-                  <div className="font-mono text-2xl font-semibold tabular-nums text-paper-ink dark:text-graphite-ink">
+                  <div className="font-display text-2xl font-bold tabular-nums text-paper-ink dark:text-graphite-ink">
                     {profile.dailyStreak}d
                   </div>
                   <div className="font-mono text-[11px] tabular-nums text-paper-muted dark:text-graphite-muted">
@@ -858,14 +858,14 @@ export function ProfilePage() {
               <section
                 data-testid="profile-achievements-section"
                 aria-labelledby="profile-achievements-heading"
-                className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5 space-y-4 shadow-sm"
+                className="gh-card p-5 space-y-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Medal className="h-4 w-4 text-amber-500" aria-hidden="true" />
                     <h2
                       id="profile-achievements-heading"
-                      className="font-display text-lg font-medium text-paper-ink dark:text-graphite-ink"
+                      className="font-display text-lg font-bold text-paper-ink dark:text-graphite-ink"
                     >
                       Achievements
                     </h2>
@@ -934,14 +934,14 @@ export function ProfilePage() {
               <section
                 data-testid="profile-game-bests"
                 aria-labelledby="profile-bests-heading"
-                className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5 space-y-4 shadow-sm"
+                className="gh-card p-5 space-y-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Trophy className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+                    <Trophy className="h-4 w-4 text-amber-500" aria-hidden="true" />
                     <h2
                       id="profile-bests-heading"
-                      className="font-display text-lg font-medium text-paper-ink dark:text-graphite-ink"
+                      className="font-display text-lg font-bold text-paper-ink dark:text-graphite-ink"
                     >
                       Personal Bests
                     </h2>
@@ -1018,14 +1018,14 @@ export function ProfilePage() {
               <section
                 data-testid="profile-recent-runs"
                 aria-labelledby="profile-history-heading"
-                className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5 space-y-4 shadow-sm"
+                className="gh-card p-5 space-y-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Clock className="h-4 w-4 text-paper-muted dark:text-graphite-muted" aria-hidden="true" />
                     <h2
                       id="profile-history-heading"
-                      className="font-display text-lg font-medium text-paper-ink dark:text-graphite-ink"
+                      className="font-display text-lg font-bold text-paper-ink dark:text-graphite-ink"
                     >
                       Match History
                     </h2>

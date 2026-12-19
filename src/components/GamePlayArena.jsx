@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Minimize2, Music, Play, Square, VolumeX } from 'lucide-react';
+import { getGameById } from '../config/gamesCatalog.js';
 import {
   AUDIO_CHANGE_EVENT,
   isMusicMuted,
@@ -15,6 +16,8 @@ export function GamePlayArena({
   ended = false,
   overlayControls = false,
   edgeToEdge = false,
+  gameId = '',
+  previewSrc = '',
   title = '',
   metrics = [],
   headerActions = null,
@@ -173,6 +176,8 @@ export function GamePlayArena({
   const visibleMetrics = Array.isArray(metrics) ? metrics.slice(0, 2) : [];
   const splitMobileHeaderRow = visibleMetrics.length > 0 && Boolean(headerActions);
   const lockedInline = !active && requireFullscreen;
+  const catalogGame = gameId ? getGameById(gameId) : null;
+  const artworkSrc = previewSrc || catalogGame?.iconSrc || '';
 
   return (
     <div
@@ -370,57 +375,73 @@ export function GamePlayArena({
               data-testid={paused ? 'arena-paused-overlay' : 'arena-inline-gate'}
               role="region"
               aria-label={paused ? 'Game paused' : 'Full screen required'}
-              className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-paper-bg/75 dark:bg-graphite-bg/80 backdrop-blur-sm p-4"
+              className="absolute inset-0 z-10 flex items-center justify-center overflow-hidden rounded-[20px] border border-paper-border dark:border-graphite-border bg-paper-bg/75 dark:bg-graphite-bg/80 backdrop-blur-sm p-4"
             >
-              <div className="w-full max-w-[340px] rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5 text-center shadow-lg space-y-3">
-                <div className="space-y-1">
-                  <div className="font-display text-lg font-medium text-paper-ink dark:text-graphite-ink">
-                    {paused ? 'Game paused' : title || 'Ready to play'}
-                  </div>
-                  <p className="text-xs leading-relaxed text-paper-muted dark:text-graphite-muted">
-                    {paused
-                      ? 'Resume to continue, or end this game.'
-                      : 'Tap Play to jump in.'}
-                  </p>
-                </div>
+              {artworkSrc && (
+                <>
+                  <img
+                    src={artworkSrc}
+                    alt=""
+                    aria-hidden="true"
+                    className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover scale-110 blur-[6px] opacity-35 dark:opacity-30"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-b from-paper-bg/65 via-paper-bg/45 to-paper-bg/80 dark:from-graphite-bg/70 dark:via-graphite-bg/55 dark:to-graphite-bg/85"
+                  />
+                </>
+              )}
 
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                  {paused ? (
-                    <>
-                      <button
-                        type="button"
-                        data-testid="arena-resume-btn"
-                        onClick={() => (onResume ? onResume() : onStartFullscreen?.())}
-                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:opacity-90 transition-opacity"
-                      >
-                        <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                        <span>Resume</span>
-                      </button>
-                      {onEndGame && (
-                        <button
-                          type="button"
-                          data-testid="arena-end-game-btn"
-                          onClick={() => onEndGame()}
-                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
-                        >
-                          <Square className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>End Game</span>
-                        </button>
-                      )}
-                    </>
-                  ) : (
+              {paused ? (
+                <div className="gh-card relative z-10 w-full max-w-[340px] p-5 text-center space-y-3.5">
+                  <div className="space-y-1">
+                    <div className="font-display text-lg sm:text-xl font-semibold text-paper-ink dark:text-graphite-ink">
+                      Game paused
+                    </div>
+                    <p className="text-xs leading-relaxed text-paper-muted dark:text-graphite-muted">
+                      Resume to continue, or end this game.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-center gap-2.5 pt-0.5">
                     <button
                       type="button"
-                      data-testid="arena-start-fullscreen-btn"
-                      onClick={() => onStartFullscreen?.()}
-                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:opacity-90 transition-opacity"
+                      data-testid="arena-resume-btn"
+                      onClick={() => (onResume ? onResume() : onStartFullscreen?.())}
+                      className="gh-btn-primary min-h-[42px] px-5 py-2 text-sm"
                     >
-                      <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                      <span>Play</span>
+                      <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+                      <span>Resume</span>
                     </button>
-                  )}
+                    {onEndGame && (
+                      <button
+                        type="button"
+                        data-testid="arena-end-game-btn"
+                        onClick={() => onEndGame()}
+                        className="gh-btn-secondary min-h-[42px] px-4 py-2 text-xs"
+                      >
+                        <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>End Game</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="relative z-10 flex flex-col items-center justify-center text-center gap-2.5 px-4 py-5">
+                  <button
+                    type="button"
+                    data-testid="arena-start-fullscreen-btn"
+                    onClick={() => onStartFullscreen?.()}
+                    className="gh-btn-primary min-h-[48px] px-7 py-2.5 text-base tracking-tight"
+                  >
+                    <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+                    <span>Play Now</span>
+                  </button>
+                  <p className="rounded-full bg-paper-card/85 dark:bg-graphite-card/85 border border-paper-border/80 dark:border-graphite-border/80 px-3 py-1 text-[11px] font-semibold text-paper-muted dark:text-graphite-muted backdrop-blur-sm">
+                    Tap Play to jump in.
+                  </p>
+                </div>
+              )}
             </div>
           )}
         </div>

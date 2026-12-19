@@ -6,6 +6,9 @@ export const GAME_CATEGORIES = Object.freeze([
   Object.freeze({ key: 'reflex', label: 'Reflex' }),
 ]);
 
+export const RECENTLY_PLAYED_STORAGE_KEY = 'gh_recently_played_v1';
+const MAX_RECENTLY_PLAYED = 12;
+
 export const STUDY_BREAK_GAMES = Object.freeze([
   Object.freeze({
     id: 'cube-runner-3d',
@@ -19,7 +22,10 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     featured: true,
     is3D: true,
     category: 'reflex',
-    duration: '2 min',
+    duration: '~2 min',
+    difficulty: 'Easy',
+    cardTint: 'gh-tint-blue',
+    relatedIds: Object.freeze(['snake-zen', '2048', 'stack-tower-3d', 'marble-tilt-3d']),
     accent: '#0D9488',
     bestUnit: 'pts',
     lowerIsBetter: false,
@@ -36,7 +42,10 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     featured: false,
     is3D: false,
     category: 'reflex',
-    duration: '2 min',
+    duration: '~2 min',
+    difficulty: 'Easy',
+    cardTint: 'gh-tint-mint',
+    relatedIds: Object.freeze(['cube-runner-3d', '2048', 'reaction-tap', 'tile-match']),
     accent: '#16A34A',
     bestUnit: 'pts',
     lowerIsBetter: false,
@@ -53,7 +62,10 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     featured: false,
     is3D: false,
     category: 'puzzle',
-    duration: '3 min',
+    duration: '~3 min',
+    difficulty: 'Easy',
+    cardTint: 'gh-tint-yellow',
+    relatedIds: Object.freeze(['block-fit', 'word-sprint', 'color-tile', 'snake-zen']),
     accent: '#F59E0B',
     bestUnit: 'pts',
     lowerIsBetter: false,
@@ -70,7 +82,10 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     featured: false,
     is3D: true,
     category: 'reflex',
-    duration: '2 min',
+    duration: '~2 min',
+    difficulty: 'Medium',
+    cardTint: 'gh-tint-peach',
+    relatedIds: Object.freeze(['cube-runner-3d', 'marble-tilt-3d', 'world-cricket-league', 'reaction-tap']),
     accent: '#D97706',
     bestUnit: 'pts',
     lowerIsBetter: false,
@@ -87,7 +102,10 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     featured: false,
     is3D: false,
     category: 'puzzle',
-    duration: '2 min',
+    duration: '~2 min',
+    difficulty: 'Medium',
+    cardTint: 'gh-tint-mint',
+    relatedIds: Object.freeze(['2048', 'block-fit', 'color-tile', 'memory-pulse']),
     accent: '#10B981',
     bestUnit: 'pts',
     lowerIsBetter: false,
@@ -104,7 +122,10 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     featured: false,
     is3D: true,
     category: 'puzzle',
-    duration: '2 min',
+    duration: '~2 min',
+    difficulty: 'Medium',
+    cardTint: 'gh-tint-peach',
+    relatedIds: Object.freeze(['2048', 'tile-match', 'memory-pulse', 'word-sprint']),
     accent: '#E5484D',
     bestUnit: 'pts',
     lowerIsBetter: false,
@@ -125,7 +146,10 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     featured: false,
     is3D: true,
     category: 'zen',
-    duration: '3 min',
+    duration: '~3 min',
+    difficulty: 'Relaxed',
+    cardTint: 'gh-tint-mint',
+    relatedIds: Object.freeze(['cube-runner-3d', 'stack-tower-3d', 'tile-match', 'memory-pulse']),
     accent: '#2D6A4F',
     bestUnit: 'pts',
     lowerIsBetter: false,
@@ -142,7 +166,10 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     featured: false,
     is3D: true,
     category: 'reflex',
-    duration: '2 min',
+    duration: '~2 min',
+    difficulty: 'Medium',
+    cardTint: 'gh-tint-blue',
+    relatedIds: Object.freeze(['cube-runner-3d', 'stack-tower-3d', 'reaction-tap', 'snake-zen']),
     accent: '#15803D',
     bestUnit: 'runs',
     lowerIsBetter: false,
@@ -159,7 +186,10 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     featured: false,
     is3D: false,
     category: 'puzzle',
-    duration: '3 min',
+    duration: '~3 min',
+    difficulty: 'Relaxed',
+    cardTint: 'gh-tint-blue',
+    relatedIds: Object.freeze(['2048', 'word-sprint', 'tile-match', 'color-tile']),
     accent: '#0D9488',
     bestUnit: 'pts',
     lowerIsBetter: false,
@@ -176,7 +206,10 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     featured: false,
     is3D: false,
     category: 'zen',
-    duration: '2 min',
+    duration: '~2 min',
+    difficulty: 'Relaxed',
+    cardTint: 'gh-tint-lavender',
+    relatedIds: Object.freeze(['memory-pulse', 'marble-tilt-3d', 'block-fit', 'color-tile']),
     accent: '#2563EB',
     bestUnit: 'pts',
     lowerIsBetter: false,
@@ -193,7 +226,10 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     featured: false,
     is3D: false,
     category: 'zen',
-    duration: '2 min',
+    duration: '~2 min',
+    difficulty: 'Relaxed',
+    cardTint: 'gh-tint-lavender',
+    relatedIds: Object.freeze(['tile-match', 'marble-tilt-3d', 'reaction-tap', 'color-tile']),
     accent: '#2F9E66',
     bestUnit: 'lvl',
     lowerIsBetter: false,
@@ -210,12 +246,17 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     featured: false,
     is3D: false,
     category: 'reflex',
-    duration: '1 min',
+    duration: '~1 min',
+    difficulty: 'Easy',
+    cardTint: 'gh-tint-yellow',
+    relatedIds: Object.freeze(['cube-runner-3d', 'snake-zen', 'world-cricket-league', 'memory-pulse']),
     accent: '#2D6A4F',
     bestUnit: 'ms',
     lowerIsBetter: true,
   }),
 ]);
+
+export const GAMES_CATALOG = STUDY_BREAK_GAMES;
 
 export function getGameById(gameId) {
   return STUDY_BREAK_GAMES.find((game) => game.id === gameId) || null;
@@ -264,4 +305,90 @@ export function formatGameBestBadge(game, bestEntry) {
   if (!game || !bestEntry || typeof bestEntry.score !== 'number') return 'New';
   if (bestEntry.label) return bestEntry.label;
   return `${bestEntry.score} ${game.bestUnit || 'pts'}`;
+}
+
+export function getRelatedGames(gameId, limit = 4) {
+  const game = getGameById(gameId);
+  const cap = Math.max(0, Number(limit) || 0);
+  if (!game || cap === 0) return [];
+  const ids = Array.isArray(game.relatedIds) ? game.relatedIds : [];
+  return ids
+    .map((id) => getGameById(id))
+    .filter((entry) => entry && entry.id !== game.id)
+    .slice(0, cap);
+}
+
+function formatIstDateKey(date) {
+  const target = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(target.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(target);
+  } catch {
+    return '';
+  }
+}
+
+export function getFeaturedGameOfDay(date = new Date()) {
+  const fallback = getGameById('cube-runner-3d') || STUDY_BREAK_GAMES[0];
+  const dateKey = formatIstDateKey(date);
+  if (!dateKey) return fallback;
+
+  let hash = 0;
+  for (let i = 0; i < dateKey.length; i += 1) {
+    hash = (hash * 31 + dateKey.charCodeAt(i)) >>> 0;
+  }
+  return STUDY_BREAK_GAMES[hash % STUDY_BREAK_GAMES.length] || fallback;
+}
+
+function readRecentlyPlayedRaw() {
+  if (typeof window === 'undefined' || !window.localStorage) return [];
+  try {
+    const raw = window.localStorage.getItem(RECENTLY_PLAYED_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set();
+    const valid = [];
+    for (const entry of parsed) {
+      if (typeof entry !== 'string' || seen.has(entry)) continue;
+      if (!getGameById(entry)) continue;
+      seen.add(entry);
+      valid.push(entry);
+      if (valid.length >= MAX_RECENTLY_PLAYED) break;
+    }
+    return valid;
+  } catch {
+    return [];
+  }
+}
+
+export function recordRecentlyPlayed(gameId) {
+  if (typeof gameId !== 'string' || !getGameById(gameId)) return readRecentlyPlayedRaw();
+  const existing = readRecentlyPlayedRaw().filter((id) => id !== gameId);
+  const next = [gameId, ...existing].slice(0, MAX_RECENTLY_PLAYED);
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.setItem(RECENTLY_PLAYED_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore quota/storage errors in private browsing or restricted contexts
+    }
+  }
+  return next;
+}
+
+export function getRecentlyPlayedIds(limit = 6) {
+  const cap = Math.max(0, Number(limit) || 0);
+  if (cap === 0) return [];
+  return readRecentlyPlayedRaw().slice(0, cap);
+}
+
+export function getRecentlyPlayed(limit = 6) {
+  return getRecentlyPlayedIds(limit)
+    .map((id) => getGameById(id))
+    .filter(Boolean);
 }

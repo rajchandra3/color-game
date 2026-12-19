@@ -66,11 +66,11 @@ function QuickSwitchGamesCard({ activeRouteKey }) {
     <section
       data-testid="quick-switch-games-card"
       aria-label="Gaming Hub Games"
-      className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-4 shadow-sm space-y-3"
+      className="gh-card p-4 space-y-3"
     >
       <div className="flex items-center gap-1.5">
-        <Gamepad2 className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
-        <h2 className="font-display text-sm font-medium text-paper-ink dark:text-graphite-ink">
+        <Gamepad2 className="h-4 w-4 text-paper-ink dark:text-gh-yellow" aria-hidden="true" />
+        <h2 className="font-display text-sm font-bold text-paper-ink dark:text-graphite-ink">
           Games
         </h2>
       </div>
@@ -91,8 +91,8 @@ function QuickSwitchGamesCard({ activeRouteKey }) {
               }
               className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
                 isCurrent
-                  ? 'border-paper-ink/40 bg-paper-ink text-paper-card dark:border-graphite-ink/40 dark:bg-graphite-ink dark:text-graphite-bg'
-                  : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:border-paper-ink/35 dark:hover:border-graphite-ink/35'
+                  ? 'border-[var(--gh-pill-active-bg)] bg-[var(--gh-pill-active-bg)] text-[var(--gh-pill-active-ink)]'
+                  : 'border-paper-border dark:border-graphite-border bg-paper-surface/70 dark:bg-graphite-surface/70 text-paper-ink dark:text-graphite-ink hover:bg-paper-surface dark:hover:bg-graphite-surface hover:border-paper-ink/30 dark:hover:border-graphite-ink/30'
               }`}
             >
               <span className="flex items-center gap-2 min-w-0">
@@ -106,7 +106,7 @@ function QuickSwitchGamesCard({ activeRouteKey }) {
               <span
                 className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] ${
                   isCurrent
-                    ? 'bg-white/15 text-current'
+                    ? 'bg-white/20 text-current dark:bg-black/15'
                     : 'bg-paper-card dark:bg-graphite-card text-paper-muted dark:text-graphite-muted'
                 }`}
               >
@@ -214,19 +214,19 @@ export function AppShell({
 
   return (
     <div className="min-h-dvh flex flex-col sb-desk-canvas text-paper-ink dark:text-graphite-ink">
-      {/* Studio Top Bar: slim 48px mobile bar [Logo | Score/Streak | Menu] + full desktop studio header */}
-      <header className="relative z-30 border-b border-paper-border dark:border-graphite-border bg-paper-surface/95 dark:bg-graphite-surface/95 backdrop-blur">
-        <div className="mx-auto flex h-12 lg:h-auto max-w-[1520px] items-center justify-between gap-2 px-3 lg:py-2.5 sm:px-6">
+      {/* Playful Editorial Arcade Top Bar */}
+      <header className="relative z-30 border-b border-paper-border dark:border-graphite-border bg-paper-bg/95 dark:bg-graphite-bg/95 backdrop-blur-md">
+        <div className="mx-auto flex h-14 lg:h-auto max-w-[1520px] items-center justify-between gap-3 px-3.5 lg:py-2.5 sm:px-6">
           <a
             href="/"
             onClick={() => trackUsageAction('nav_game_clicked', { target_key: 'hub', from_route: routeKey })}
-            className="flex items-center gap-2 shrink-0 whitespace-nowrap"
+            className="flex items-center gap-2 shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-focus)] rounded-xl"
             aria-label="Gaming Hub Home"
           >
-            <StudyBreakLogo size={28} showWordmark={true} compact />
+            <StudyBreakLogo size={30} showWordmark={true} compact />
           </a>
 
-          {/* Mobile (< lg) Menu button */}
+          {/* Mobile (< lg) Tactile Menu button */}
           <div className="flex lg:hidden items-center gap-2 shrink-0">
             <button
               type="button"
@@ -234,7 +234,7 @@ export function AppShell({
               data-testid="mobile-menu-btn"
               aria-label="Open Gaming Hub Menu"
               aria-expanded={mobileMenuOpen}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-ink dark:text-graphite-ink"
+              className="gh-btn-secondary h-9 w-9 !p-0 rounded-full"
             >
               <Menu className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -244,7 +244,7 @@ export function AppShell({
             aria-label="Primary navigation"
             className="hidden lg:block min-w-0"
           >
-            <ul className="flex flex-nowrap items-center gap-1">
+            <ul className="flex flex-nowrap items-center gap-1.5">
               {PRIMARY_NAV_ITEMS.map((item) => {
                 const active =
                   item.key === 'hub-3d'
@@ -263,10 +263,10 @@ export function AppShell({
                           from_route: routeKey,
                         })
                       }
-                      className={`inline-flex min-h-[34px] items-center whitespace-nowrap rounded-lg px-3 py-1.5 text-xs xl:text-sm font-medium transition-colors ${
+                      className={`inline-flex min-h-[34px] items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs xl:text-sm transition-colors ${
                         active
-                          ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                          : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
+                          ? 'gh-pill-active'
+                          : 'font-semibold text-paper-muted hover:bg-paper-surface hover:text-paper-ink dark:text-graphite-muted dark:hover:bg-graphite-surface dark:hover:text-graphite-ink'
                       }`}
                     >
                       {item.label}
@@ -277,14 +277,14 @@ export function AppShell({
             </ul>
           </nav>
 
-          <div className="hidden lg:flex items-center gap-1.5 shrink-0">
+          <div className="hidden lg:flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleToggleMute}
               aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
               aria-pressed={muted}
               data-testid="sound-toggle-btn"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink transition-colors"
+              className="gh-btn-secondary h-9 w-9 !p-0 rounded-full text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink"
             >
               {muted ? <VolumeX className="h-4 w-4" aria-hidden="true" /> : <Volume2 className="h-4 w-4" aria-hidden="true" />}
             </button>
@@ -292,9 +292,9 @@ export function AppShell({
             <button
               type="button"
               onClick={handleToggleTheme}
-              aria-label={isDark ? 'Switch to Warm Paper light theme' : 'Switch to Graphite dark theme'}
+              aria-label={isDark ? 'Switch to light theme' : 'Switch to Midnight Arcade dark theme'}
               data-testid="theme-toggle-btn"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink transition-colors"
+              className="gh-btn-secondary h-9 w-9 !p-0 rounded-full text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink"
             >
               {isDark ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
             </button>
@@ -303,7 +303,7 @@ export function AppShell({
               type="button"
               onClick={() => setProfileOpen(true)}
               data-testid="profile-drawer-btn"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors shrink-0 whitespace-nowrap"
+              className="gh-btn-secondary h-9 px-3.5 text-xs font-bold shrink-0 whitespace-nowrap"
             >
               {auth?.isAuthenticated && resolveUserAvatarUrl(auth.user) ? (
                 <PlayerAvatar
@@ -406,10 +406,10 @@ export function AppShell({
         </div>
       </main>
 
-      <footer className="border-t border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface">
+      <footer className="border-t border-paper-border dark:border-graphite-border bg-paper-surface/75 dark:bg-graphite-surface/75">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-paper-muted dark:text-graphite-muted sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-paper-ink dark:text-graphite-ink">Gaming Hub</span>
+            <span className="font-display font-bold text-paper-ink dark:text-graphite-ink">Gaming Hub</span>
             <span aria-hidden="true">·</span>
             <span>Free browser games</span>
             <span aria-hidden="true">·</span>
@@ -489,10 +489,10 @@ export function AppShell({
                             from_route: routeKey,
                           });
                         }}
-                        className={`flex min-h-[38px] items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold ${
+                        className={`flex min-h-[38px] items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
                           active
-                            ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                            : 'bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink'
+                            ? 'bg-[var(--gh-pill-active-bg)] text-[var(--gh-pill-active-ink)]'
+                            : 'bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:bg-paper-surface/80'
                         }`}
                       >
                         <span>{item.label}</span>
@@ -521,10 +521,10 @@ export function AppShell({
                             from_route: routeKey,
                           });
                         }}
-                        className={`flex min-h-[38px] items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold ${
+                        className={`flex min-h-[38px] items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
                           active
-                            ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                            : 'bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink'
+                            ? 'bg-[var(--gh-pill-active-bg)] text-[var(--gh-pill-active-ink)]'
+                            : 'bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:bg-paper-surface/80'
                         }`}
                       >
                         <span className="truncate">{item.label}</span>
@@ -586,9 +586,9 @@ export function AppShell({
                           next_theme: opt.key,
                         });
                       }}
-                      className={`min-h-[38px] rounded-xl border px-2 py-1.5 text-xs font-semibold ${
+                      className={`min-h-[38px] rounded-xl border px-2 py-1.5 text-xs font-semibold transition-colors ${
                         opt.active
-                          ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg border-transparent'
+                          ? 'bg-[var(--gh-pill-active-bg)] text-[var(--gh-pill-active-ink)] border-transparent'
                           : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface'
                       }`}
                     >

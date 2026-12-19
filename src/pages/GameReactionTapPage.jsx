@@ -647,9 +647,13 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
       }}
       showVaultRail={false}
     >
-      <div className="space-y-4">
-        <section className="relative overflow-hidden rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
+      <div
+        data-testid="game-page-layout"
+        className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
+      >
+        <section className="gh-card relative min-w-0 overflow-hidden p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
           <GamePageHeader
+            gameId="reaction-tap"
             icon={Zap}
             iconClassName="bg-[#2D6A4F]/15 text-[#2D6A4F] dark:text-[#52B788]"
             title="Reaction Tap"
@@ -659,6 +663,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
           {gameMode === 'reflex' ? (
             <div className="space-y-4">
               <GamePlayArena
+                gameId="reaction-tap"
                 active={isFullscreen}
                 requireFullscreen={true}
                 paused={isPaused && reflexPhase !== 'idle' && reflexPhase !== 'summary'}
@@ -888,6 +893,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
             /* Mode B: Pulse Ring (Endless Chill Tempo) */
             <div className="space-y-4">
               <GamePlayArena
+                gameId="reaction-tap"
                 active={isFullscreen}
                 requireFullscreen={true}
                 paused={isPaused && pulsePhase === 'playing'}
@@ -1104,12 +1110,12 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
           )}
         </section>
 
-        <div className="space-y-2.5">
+        <div className="min-w-0 space-y-3 lg:col-start-2 lg:row-start-1 lg:row-span-2">
           <div
             data-testid="reaction-leaderboard-tabs"
             role="tablist"
             aria-label="Reaction Tap leaderboard modes"
-            className="grid grid-cols-2 gap-1.5 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-1.5 shadow-sm"
+            className="gh-card grid grid-cols-2 gap-1.5 p-1.5"
           >
             <button
               type="button"
@@ -1120,9 +1126,9 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                 playClickSound();
                 setLeaderboardMode('reflex');
               }}
-              className={`min-h-[38px] rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors ${
+              className={`min-h-[38px] rounded-xl px-2.5 py-1.5 text-xs font-bold transition-colors ${
                 leaderboardMode === 'reflex'
-                  ? 'bg-[#2D6A4F] text-white dark:bg-[#52B788] dark:text-[#0F1411] shadow-sm'
+                  ? 'bg-[var(--gh-pill-active-bg)] text-[var(--gh-pill-active-ink)] shadow-sm'
                   : 'text-paper-muted dark:text-graphite-muted hover:text-paper-ink dark:hover:text-graphite-ink'
               }`}
             >
@@ -1137,9 +1143,9 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                 playClickSound();
                 setLeaderboardMode('pulse');
               }}
-              className={`min-h-[38px] rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors ${
+              className={`min-h-[38px] rounded-xl px-2.5 py-1.5 text-xs font-bold transition-colors ${
                 leaderboardMode === 'pulse'
-                  ? 'bg-[#2D6A4F] text-white dark:bg-[#52B788] dark:text-[#0F1411] shadow-sm'
+                  ? 'bg-[var(--gh-pill-active-bg)] text-[var(--gh-pill-active-ink)] shadow-sm'
                   : 'text-paper-muted dark:text-graphite-muted hover:text-paper-ink dark:hover:text-graphite-ink'
               }`}
             >
@@ -1155,19 +1161,21 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
           />
         </div>
 
-        <HowToPlayCard
-          storageKey="reaction"
-          goal="Wait for the cue and tap as fast as you can across 5 rounds to get your median reaction time, or time taps inside the shrinking Pulse Ring."
-          controls={[
-            { label: 'Click or tap', value: 'Hit the stage pad when green or inside the target band' },
-            { label: 'Keyboard', value: 'Press Space to start, tap, or advance between rounds' },
-            { label: 'Mode tabs', value: 'Switch between Green Light Reflex and Pulse Ring inside the game' },
-          ]}
-          tips={[
-            'Tapping while the Reflex pad is slate triggers a false start and retries the round.',
-            'In Pulse Ring, hitting near the dashed center line scores 100 base points plus streak bonus.',
-          ]}
-        />
+        <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+          <HowToPlayCard
+            storageKey="reaction"
+            goal="Wait for the cue and tap as fast as you can across 5 rounds to get your median reaction time, or time taps inside the shrinking Pulse Ring."
+            controls={[
+              { label: 'Click or tap', value: 'Hit the stage pad when green or inside the target band' },
+              { label: 'Keyboard', value: 'Press Space to start, tap, or advance between rounds' },
+              { label: 'Mode tabs', value: 'Switch between Green Light Reflex and Pulse Ring inside the game' },
+            ]}
+            tips={[
+              'Tapping while the Reflex pad is slate triggers a false start and retries the round.',
+              'In Pulse Ring, hitting near the dashed center line scores 100 base points plus streak bonus.',
+            ]}
+          />
+        </div>
       </div>
     </AppShell>
   );

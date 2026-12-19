@@ -14,6 +14,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { getGameById } from '../config/gamesCatalog.js';
 import { trackEvent } from '../services/analytics.js';
 import { DIFFICULTIES } from '../services/colorEngine.js';
 import {
@@ -486,66 +487,87 @@ export function FocusArenaOverlay({
 
 export function FocusInlineGate({
   paused = false,
+  gameId = 'color-tile',
+  previewSrc = '',
   title = 'Color Tile 3D',
   onStart,
   onResume,
   onEndGame,
 }) {
+  const catalogGame = gameId ? getGameById(gameId) : null;
+  const artworkSrc = previewSrc || catalogGame?.iconSrc || '';
+
   return (
     <div
       data-testid={paused ? 'focus-paused-overlay' : 'focus-inline-gate'}
       role="region"
       aria-label={paused ? 'Game paused' : 'Full screen required'}
-      className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-paper-bg/75 dark:bg-graphite-bg/80 backdrop-blur-sm p-4"
+      className="absolute inset-0 z-10 flex items-center justify-center overflow-hidden rounded-[20px] border border-paper-border dark:border-graphite-border bg-paper-bg/75 dark:bg-graphite-bg/80 backdrop-blur-sm p-4"
     >
-      <div className="w-full max-w-[340px] rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5 text-center shadow-lg space-y-3">
-        <div className="space-y-1">
-          <div className="font-display text-lg font-medium text-paper-ink dark:text-graphite-ink">
-            {paused ? 'Game paused' : title}
+      {artworkSrc && (
+        <>
+          <img
+            src={artworkSrc}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover scale-110 blur-[6px] opacity-30 dark:opacity-25"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-paper-bg/70 via-paper-bg/50 to-paper-bg/80 dark:from-graphite-bg/75 dark:via-graphite-bg/60 dark:to-graphite-bg/85"
+          />
+        </>
+      )}
+
+      {paused ? (
+        <div className="gh-card relative z-10 w-full max-w-[340px] p-5 text-center space-y-3.5">
+          <div className="space-y-1">
+            <div className="font-display text-lg sm:text-xl font-semibold text-paper-ink dark:text-graphite-ink">
+              Game paused
+            </div>
+            <p className="text-xs leading-relaxed text-paper-muted dark:text-graphite-muted">
+              Resume to continue, or end this game.
+            </p>
           </div>
-          <p className="text-xs leading-relaxed text-paper-muted dark:text-graphite-muted">
-            {paused
-              ? 'Resume to continue, or end this game.'
-              : 'Tap Play to jump in.'}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-          {paused ? (
-            <>
-              <button
-                type="button"
-                data-testid="focus-resume-btn"
-                onClick={() => (onResume ? onResume() : onStart?.())}
-                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:opacity-90 transition-opacity"
-              >
-                <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                <span>Resume</span>
-              </button>
-              {onEndGame && (
-                <button
-                  type="button"
-                  data-testid="focus-inline-end-btn"
-                  onClick={() => onEndGame()}
-                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
-                >
-                  <Square className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>End Game</span>
-                </button>
-              )}
-            </>
-          ) : (
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-0.5">
             <button
               type="button"
-              data-testid="focus-start-fullscreen-btn"
-              onClick={() => onStart?.()}
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:opacity-90 transition-opacity"
+              data-testid="focus-resume-btn"
+              onClick={() => (onResume ? onResume() : onStart?.())}
+              className="gh-btn-primary min-h-[42px] px-5 py-2 text-sm"
             >
-              <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-              <span>Play</span>
+              <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+              <span>Resume</span>
             </button>
-          )}
+            {onEndGame && (
+              <button
+                type="button"
+                data-testid="focus-inline-end-btn"
+                onClick={() => onEndGame()}
+                className="gh-btn-secondary min-h-[42px] px-4 py-2 text-xs"
+              >
+                <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>End Game</span>
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="relative z-10 flex flex-col items-center justify-center text-center gap-2.5 px-4 py-5">
+          <button
+            type="button"
+            data-testid="focus-start-fullscreen-btn"
+            onClick={() => onStart?.()}
+            className="gh-btn-primary min-h-[48px] px-7 py-2.5 text-base tracking-tight"
+          >
+            <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+            <span>Play Now</span>
+          </button>
+          <p className="rounded-full bg-paper-card/85 dark:bg-graphite-card/85 border border-paper-border/80 dark:border-graphite-border/80 px-3 py-1 text-[11px] font-semibold text-paper-muted dark:text-graphite-muted backdrop-blur-sm">
+            Tap Play to jump in.
+          </p>
+        </div>
+      )}
     </div>
   );
 }

@@ -823,17 +823,23 @@ export function DailyPage() {
         streak: dailyMeta?.completedIndices?.length || 0,
       }}
     >
-      <div className="space-y-4">
+      <div
+        data-testid="game-page-layout"
+        className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
+      >
         {loading && !focusMode ? (
-          <StudioStageSkeleton tileCount={activeIndex === 0 ? 2 : activeIndex <= 2 ? 4 : 6} />
+          <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+            <StudioStageSkeleton tileCount={activeIndex === 0 ? 2 : activeIndex <= 2 ? 4 : 6} />
+          </div>
         ) : !focusMode ? (
           <section
             {...swipeNextHandlers}
             data-testid="daily-stage-card"
-            className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4"
+            className="gh-card relative min-w-0 p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1"
           >
             <CelebrationBurst trigger={burstTick} variant={burstVariant} />
             <GamePageHeader
+              gameId="color-tile"
               icon={Calendar}
               iconClassName="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
               title="Daily Color Challenge"
@@ -849,6 +855,7 @@ export function DailyPage() {
                 )}
               </div>
               <FocusInlineGate
+                gameId="color-tile"
                 paused={isPaused}
                 title="Daily Color Challenge"
                 onStart={handleStartFocus}
@@ -860,28 +867,32 @@ export function DailyPage() {
         ) : null}
 
         {!focusMode && (
-          <GameLeaderboard
-            gameId="color-tile-daily"
-            gameName="Daily 5 Color Challenge"
-            auth={auth}
-            refreshKey={dailyMeta?.completedIndices?.length || 0}
-          />
+          <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+            <GameLeaderboard
+              gameId="color-tile-daily"
+              gameName="Daily 5 Color Challenge"
+              auth={auth}
+              refreshKey={dailyMeta?.completedIndices?.length || 0}
+            />
+          </div>
         )}
 
         {!focusMode && (
-          <HowToPlayCard
-            storageKey="daily"
-            goal="Solve all 5 daily color puzzles in order — everyone gets the same sequence each day."
-            controls={[
-              { label: 'Pick a tile', value: 'Click, tap, or press keys 1–6' },
-              { label: 'Next puzzle', value: 'Tap Next Puzzle, swipe, or press N, Space, or Enter' },
-              { label: 'Puzzle pips & 2D/3D', value: 'Jump across puzzles #1–#5 or toggle 2D/3D inside the game' },
-            ]}
-            tips={[
-              'Puzzle #1 starts with 2 tiles; puzzles #4 and #5 narrow down to 6 close shades.',
-              'Share your grid card inside the game after finishing all 5 puzzles.',
-            ]}
-          />
+          <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+            <HowToPlayCard
+              storageKey="daily"
+              goal="Solve all 5 daily color puzzles in order — everyone gets the same sequence each day."
+              controls={[
+                { label: 'Pick a tile', value: 'Click, tap, or press keys 1–6' },
+                { label: 'Next puzzle', value: 'Tap Next Puzzle, swipe, or press N, Space, or Enter' },
+                { label: 'Puzzle pips & 2D/3D', value: 'Jump across puzzles #1–#5 or toggle 2D/3D inside the game' },
+              ]}
+              tips={[
+                'Puzzle #1 starts with 2 tiles; puzzles #4 and #5 narrow down to 6 close shades.',
+                'Share your grid card inside the game after finishing all 5 puzzles.',
+              ]}
+            />
+          </div>
         )}
       </div>
 

@@ -616,11 +616,15 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
       showVaultRail={false}
       localSessionStats={{ score: gameState.score || bestScore, streak: gameState.prisms }}
     >
-      <div className="space-y-4">
-        <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
+      <div
+        data-testid="game-page-layout"
+        className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
+      >
+        <section className="gh-card relative min-w-0 p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
           <CelebrationBurst trigger={burstTick} variant={burstVariant} />
 
           <GamePageHeader
+            gameId="cube-runner-3d"
             icon={Box}
             iconClassName="bg-[#0D9488]/15 text-[#0D9488] dark:text-[#52B788]"
             title="Cube Runner 3D"
@@ -629,6 +633,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
 
           {/* 3D WebGL or 2D Perspective Canvas Stage inside Fullscreen Gameplay Arena */}
           <GamePlayArena
+            gameId="cube-runner-3d"
             active={isFullscreen}
             requireFullscreen={true}
             paused={gameState.status === 'paused'}
@@ -842,22 +847,26 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
           </GamePlayArena>
         </section>
 
-        <GameLeaderboard gameId="cube-runner-3d" gameName="Cube Runner 3D" auth={auth} localBest={bestScore} />
+        <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+          <GameLeaderboard gameId="cube-runner-3d" gameName="Cube Runner 3D" auth={auth} localBest={bestScore} />
+        </div>
 
-        <HowToPlayCard
-          storageKey="cube-runner-3d"
-          defaultOpen={true}
-          goal="Guide the emerald cube across three sunlit lanes, dodge tall sandstone pillars, leap over low hurdles, and collect amber prisms."
-          controls={[
-            { label: 'Switch lanes', value: 'Swipe left / right, ArrowLeft / ArrowRight, or A / D' },
-            { label: 'Jump', value: 'Swipe up, Space, ArrowUp, or W' },
-            { label: 'Pause / Restart', value: 'Tap Pause at the bottom, press P to pause, or press R to restart' },
-          ]}
-          tips={[
-            'Every wave leaves a fair jump-landing runway and at least one open lane or jumpable hurdle.',
-            'As your pace climbs, your score multiplier scales up to 2.5× (3.8× in Sprint) on both distance and amber prisms.',
-          ]}
-        />
+        <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+          <HowToPlayCard
+            storageKey="cube-runner-3d"
+            defaultOpen={true}
+            goal="Guide the emerald cube across three sunlit lanes, dodge tall sandstone pillars, leap over low hurdles, and collect amber prisms."
+            controls={[
+              { label: 'Switch lanes', value: 'Swipe left / right, ArrowLeft / ArrowRight, or A / D' },
+              { label: 'Jump', value: 'Swipe up, Space, ArrowUp, or W' },
+              { label: 'Pause / Restart', value: 'Tap Pause at the bottom, press P to pause, or press R to restart' },
+            ]}
+            tips={[
+              'Every wave leaves a fair jump-landing runway and at least one open lane or jumpable hurdle.',
+              'As your pace climbs, your score multiplier scales up to 2.5× (3.8× in Sprint) on both distance and amber prisms.',
+            ]}
+          />
+        </div>
       </div>
     </AppShell>
   );

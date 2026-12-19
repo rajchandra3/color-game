@@ -7868,11 +7868,15 @@ export function GameWorldCricketLeaguePage({
         streak: simState.bestBoundaryStreak || simState.streakBoundaries,
       }}
     >
-      <div className="space-y-4">
-        <section className="relative overflow-hidden rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
+      <div
+        data-testid="game-page-layout"
+        className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
+      >
+        <section className="gh-card relative min-w-0 overflow-hidden p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
           <CelebrationBurst trigger={burstTick} variant={burstVariant} />
 
           <GamePageHeader
+            gameId="world-cricket-league"
             icon={Trophy}
             iconClassName="bg-[#15803D]/15 text-[#15803D] dark:text-[#52B788]"
             title="World Cricket League"
@@ -7911,6 +7915,7 @@ export function GameWorldCricketLeaguePage({
 
           {/* 100% Edge-to-Edge Fullscreen Cricket Arena */}
           <GamePlayArena
+            gameId="world-cricket-league"
             active={isFullscreen}
             requireFullscreen={true}
             edgeToEdge={true}
@@ -9261,12 +9266,12 @@ export function GameWorldCricketLeaguePage({
         </section>
 
         {/* Win % Standings Tabs & Board */}
-        <div className="space-y-2.5">
+        <div className="min-w-0 space-y-3 lg:col-start-2 lg:row-start-1 lg:row-span-2">
           <div
             data-testid="cricket-leaderboard-tabs"
             role="tablist"
             aria-label="Cricket win percentage standings formats"
-            className="grid grid-cols-3 gap-1.5 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-1.5 shadow-sm"
+            className="gh-card grid grid-cols-3 gap-1.5 p-1.5"
           >
             {CRICKET_LEADERBOARD_TAB_LIST.map((tab) => {
               const active = leaderboardMode === tab.mode;
@@ -9281,9 +9286,9 @@ export function GameWorldCricketLeaguePage({
                     playClickSound();
                     setLeaderboardMode(tab.mode);
                   }}
-                  className={`min-h-[38px] rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  className={`min-h-[38px] rounded-xl px-2.5 py-1.5 text-xs font-bold transition-colors ${
                     active
-                      ? 'bg-[#15803D] text-white dark:bg-[#52B788] dark:text-[#0F1411] shadow-sm'
+                      ? 'bg-[var(--gh-pill-active-bg)] text-[var(--gh-pill-active-ink)] shadow-sm'
                       : 'text-paper-muted dark:text-graphite-muted hover:text-paper-ink dark:hover:text-graphite-ink'
                   }`}
                 >
@@ -9302,37 +9307,39 @@ export function GameWorldCricketLeaguePage({
           />
         </div>
 
-        <HowToPlayCard
-          storageKey="world-cricket-league"
-          defaultOpen={true}
-          goal="Read each delivery off the pitch, pick your 2021 World Cup Playing XI and pitch surface, and chase down realistic targets across Target Blitz, 2021 World Cup, and Test Series for Win % Standings."
-          controls={[
-            {
-              label: 'Mobile swipes',
-              value: 'Swipe Left (Leg), Up (Straight), or Right (Off) as the ball bounces; tap Ground / Loft in the retro action dock for sixes',
-            },
-            {
-              label: 'Crease guard',
-              value: 'Drag left or right across the lower pitch before release on mobile, or use Q / E and the desktop floating bar; tap Mid in the retro dock to reset',
-            },
-            {
-              label: 'Desktop controls',
-              value: 'Use the floating quick-shot bar, swipe the 100% canvas, or press A / W / D, Arrow keys, or Enter to swing; Space or hold Shift for Loft',
-            },
-            {
-              label: 'Scorecard, radar & camera',
-              value: 'Use the retro action dock above the broadcast strip for Card scorecard, Field radar toggle, and Behind or Front camera',
-            },
-            {
-              label: 'Overs, pitch & 2021 XI',
-              value: 'Open the setup button inside the game to pick overs, global pitch surfaces, 8 national teams, and customize your 11-player Playing XI',
-            },
-          ]}
-          tips={[
-            'Choose bowlers with high bowling and flat-track control in your Playing XI to restrict opponent 1st-innings targets on Flat Highway pitches.',
-            'Watch the color-coded pitch marker and shrinking timing ring to nail yorkers, full drives, and short pull shots, and toggle Loft to clear the 68m rope for six.',
-          ]}
-        />
+        <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+          <HowToPlayCard
+            storageKey="world-cricket-league"
+            defaultOpen={true}
+            goal="Read each delivery off the pitch, pick your 2021 World Cup Playing XI and pitch surface, and chase down realistic targets across Target Blitz, 2021 World Cup, and Test Series for Win % Standings."
+            controls={[
+              {
+                label: 'Mobile swipes',
+                value: 'Swipe Left (Leg), Up (Straight), or Right (Off) as the ball bounces; tap Ground / Loft in the retro action dock for sixes',
+              },
+              {
+                label: 'Crease guard',
+                value: 'Drag left or right across the lower pitch before release on mobile, or use Q / E and the desktop floating bar; tap Mid in the retro dock to reset',
+              },
+              {
+                label: 'Desktop controls',
+                value: 'Use the floating quick-shot bar, swipe the 100% canvas, or press A / W / D, Arrow keys, or Enter to swing; Space or hold Shift for Loft',
+              },
+              {
+                label: 'Scorecard, radar & camera',
+                value: 'Use the retro action dock above the broadcast strip for Card scorecard, Field radar toggle, and Behind or Front camera',
+              },
+              {
+                label: 'Overs, pitch & 2021 XI',
+                value: 'Open the setup button inside the game to pick overs, global pitch surfaces, 8 national teams, and customize your 11-player Playing XI',
+              },
+            ]}
+            tips={[
+              'Choose bowlers with high bowling and flat-track control in your Playing XI to restrict opponent 1st-innings targets on Flat Highway pitches.',
+              'Watch the color-coded pitch marker and shrinking timing ring to nail yorkers, full drives, and short pull shots, and toggle Loft to clear the 68m rope for six.',
+            ]}
+          />
+        </div>
       </div>
     </AppShell>
   );

@@ -777,11 +777,15 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       showVaultRail={false}
       localSessionStats={{ score: gameState.score || bestScore, streak: gameState.applesEaten }}
     >
-      <div className="space-y-4">
-        <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
+      <div
+        data-testid="game-page-layout"
+        className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
+      >
+        <section className="gh-card relative min-w-0 p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
           <CelebrationBurst trigger={burstTick} variant={burstVariant} />
 
           <GamePageHeader
+            gameId="snake-zen"
             icon={Leaf}
             iconClassName="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
             title="Snake Zen"
@@ -790,6 +794,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
 
           {/* 16x16 Smooth Canvas Stage inside GamePlayArena */}
           <GamePlayArena
+            gameId="snake-zen"
             active={isFullscreen}
             requireFullscreen={true}
             paused={gameState.status === 'paused'}
@@ -1062,22 +1067,26 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
           </GamePlayArena>
         </section>
 
-        <GameLeaderboard gameId="snake-zen" gameName="Snake Zen" auth={auth} localBest={bestScore} />
+        <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+          <GameLeaderboard gameId="snake-zen" gameName="Snake Zen" auth={auth} localBest={bestScore} />
+        </div>
 
-        <HowToPlayCard
-          storageKey="snake"
-          title="How to play"
-          goal="Guide the snake around the 16x16 board to eat red apples and golden bonus fruit without running into your own tail or the walls in Classic mode."
-          controls={[
-            { label: 'Steer', value: 'Arrow keys, WASD, swipe on the board, or tap the D-pad' },
-            { label: 'Pause or resume', value: 'Space, P, or the Pause button' },
-            { label: 'Modes', value: 'Zen Wrap edges loop around; Classic Walls add solid borders and 1.5x points' },
-          ]}
-          tips={[
-            'Every 5 apples spawns a temporary golden fruit worth extra points.',
-            'Quick two-key turns are buffered safely so you will not reverse into yourself.',
-          ]}
-        />
+        <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+          <HowToPlayCard
+            storageKey="snake"
+            title="How to play"
+            goal="Guide the snake around the 16x16 board to eat red apples and golden bonus fruit without running into your own tail or the walls in Classic mode."
+            controls={[
+              { label: 'Steer', value: 'Arrow keys, WASD, swipe on the board, or tap the D-pad' },
+              { label: 'Pause or resume', value: 'Space, P, or the Pause button' },
+              { label: 'Modes', value: 'Zen Wrap edges loop around; Classic Walls add solid borders and 1.5x points' },
+            ]}
+            tips={[
+              'Every 5 apples spawns a temporary golden fruit worth extra points.',
+              'Quick two-key turns are buffered safely so you will not reverse into yourself.',
+            ]}
+          />
+        </div>
       </div>
 
       <RewardedVideoModal

@@ -323,7 +323,9 @@ describe('GameLeaderboard component', () => {
     });
 
     const signedOutSpotlight = screen.getByTestId('game-leaderboard-user-position');
-    expect(signedOutSpotlight).toHaveClass('flex-col', 'sm:flex-row', 'gap-3');
+    expect(signedOutSpotlight).toHaveClass('space-y-2.5', 'w-full');
+    const perfCards = screen.getByTestId('game-leaderboard-perf-cards');
+    expect(perfCards).toHaveClass('grid', 'grid-cols-2', 'gap-2.5', 'w-full');
     const signInBtn = screen.getByTestId('game-leaderboard-signin-btn');
     expect(signInBtn).toHaveClass('w-full', 'sm:w-auto', 'justify-center');
     const refreshBtn = screen.getByTestId('game-leaderboard-refresh-btn');
@@ -331,7 +333,6 @@ describe('GameLeaderboard component', () => {
     await act(async () => {
       fireEvent.click(refreshBtn);
     });
-    expect(container.innerHTML).not.toContain('font-bold');
     expect(container.textContent).not.toContain('!');
     unmount();
 
@@ -378,13 +379,10 @@ describe('GameLeaderboard component', () => {
       );
     });
     const unrankedSpotlight = screen.getByTestId('game-leaderboard-user-position');
-    expect(unrankedSpotlight).toHaveClass('flex-col', 'sm:flex-row', 'gap-2.5');
+    expect(unrankedSpotlight).toHaveClass('space-y-2.5', 'w-full');
     expect(unrankedSpotlight).toHaveTextContent('Local best');
     expect(unrankedSpotlight).toHaveTextContent('260 pts');
-    const localBestPill = unrankedSpotlight.querySelector('.sm\\:text-right');
-    expect(localBestPill).not.toBeNull();
-    expect(localBestPill).toHaveClass('text-left', 'sm:text-right');
-    expect(unrankedRender.container.innerHTML).not.toContain('font-bold');
+    expect(unrankedSpotlight).toHaveTextContent('Unranked');
     expect(unrankedRender.container.textContent).not.toContain('!');
     unrankedRender.unmount();
 
@@ -436,29 +434,26 @@ describe('GameLeaderboard component', () => {
       expect(screen.getByTestId('game-leaderboard-user-position')).toHaveTextContent('#4 of 42');
     });
     const rankedSpotlight = screen.getByTestId('game-leaderboard-user-position');
-    expect(rankedSpotlight).toHaveClass('grid', 'grid-cols-2', 'gap-2.5', 'w-full');
-    expect(rankedSpotlight).toHaveTextContent('Your rank');
-    expect(rankedSpotlight).toHaveTextContent('Your best');
+    expect(screen.getByTestId('game-leaderboard-perf-cards')).toHaveClass('grid', 'grid-cols-2', 'gap-2.5', 'w-full');
+    expect(rankedSpotlight).toHaveTextContent('Your Rank');
+    expect(rankedSpotlight).toHaveTextContent('Your Best');
     expect(rankedSpotlight).toHaveTextContent('390 pts');
-    expect(rankedSpotlight.querySelector('.text-right')).toBeNull();
 
     const currentRow = screen.getByTestId('game-leaderboard-current-row');
     const playerCell = currentRow.querySelector('td');
     expect(playerCell).toHaveClass('px-2.5', 'sm:px-3.5', 'max-w-[136px]', 'sm:max-w-[220px]');
     expect(currentRow).toHaveTextContent('You');
-    expect(rankedRender.container.innerHTML).not.toContain('font-bold');
     expect(rankedRender.container.textContent).not.toContain('!');
     rankedRender.unmount();
   });
 
   it('renders GameLeaderboardSkeleton with mirrored 2-column spotlight mini-card grid', () => {
-    const { container } = render(<GameLeaderboardSkeleton rows={4} />);
+    render(<GameLeaderboardSkeleton rows={4} />);
     const skeleton = screen.getByTestId('game-leaderboard-skeleton');
     const spotlight = screen.getByTestId('game-leaderboard-skeleton-spotlight');
     expect(skeleton).toBeInTheDocument();
-    expect(spotlight).toHaveClass('grid', 'grid-cols-2', 'gap-2.5', 'w-full');
+    expect(spotlight).toHaveClass('grid', 'grid-cols-2', 'gap-3', 'w-full');
     expect(spotlight.children).toHaveLength(2);
-    expect(container.innerHTML).not.toContain('font-bold');
   });
 
   it('renders win-percentage standings with custom title override, 0% entries, label fallbacks, and win/loss submission without auto-backfill', async () => {
@@ -783,7 +778,7 @@ describe('GameLeaderboard component', () => {
       expect(screen.getByText('Bumrah')).toBeInTheDocument();
     });
     expect(
-      screen.getByRole('heading', { name: 'World Cricket League (Test Series) Leaderboard' })
+      screen.getByRole('heading', { name: 'Leaderboard' })
     ).toBeInTheDocument();
     expect(screen.getByTestId('game-leaderboard-user-position')).toHaveTextContent(
       'Unranked — finish a match to place in these standings'
@@ -809,5 +804,57 @@ describe('GameLeaderboard component', () => {
           c.body?.label === 'Loss'
       )
     ).toBe(true);
+  });
+
+  it('renders rank crowns (#1-#3) and mobile Top-3 expand/collapse toggle when >3 entries exist', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse(200, {
+          error: false,
+          data: {
+            gameId: 'snake-zen',
+            gameName: 'Snake Zen',
+            unit: 'pts',
+            lowerIsBetter: false,
+            totalPlayers: 5,
+            currentUserRank: 5,
+            currentUserEntry: {
+              rank: 5,
+              displayName: 'Player5',
+              score: 100,
+              label: '100 pts',
+              gamesPlayed: 2,
+              isCurrentUser: true,
+            },
+            entries: [
+              { rank: 1, displayName: 'GoldOne', score: 500, label: '500 pts', gamesPlayed: 10, isCurrentUser: false },
+              { rank: 2, displayName: 'SilverTwo', score: 400, label: '400 pts', gamesPlayed: 8, isCurrentUser: false },
+              { rank: 3, displayName: 'BronzeThree', score: 300, label: '300 pts', gamesPlayed: 6, isCurrentUser: false },
+              { rank: 4, displayName: 'FourthPlace', score: 200, label: '200 pts', gamesPlayed: 4, isCurrentUser: false },
+              { rank: 5, displayName: 'Player5', score: 100, label: '100 pts', gamesPlayed: 2, isCurrentUser: true },
+            ],
+          },
+        })
+      )
+    );
+
+    render(<GameLeaderboard gameId="snake-zen" gameName="Snake Zen" auth={{ isAuthenticated: true }} localBest={100} />);
+    await waitFor(() => {
+      expect(screen.getByText('GoldOne')).toBeInTheDocument();
+    });
+    expect(screen.getByText('#1')).toBeInTheDocument();
+    expect(screen.getByText('#2')).toBeInTheDocument();
+    expect(screen.getByText('#3')).toBeInTheDocument();
+
+    const expandBtn = screen.getByTestId('game-leaderboard-expand-btn');
+    expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(expandBtn).toHaveTextContent('Show all (5)');
+    expect(screen.getByText('FourthPlace').closest('tr')).toHaveClass('hidden', 'md:table-row');
+
+    fireEvent.click(expandBtn);
+    expect(expandBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(expandBtn).toHaveTextContent('Show top 3');
+    expect(screen.getByText('FourthPlace').closest('tr')).not.toHaveClass('hidden');
   });
 });

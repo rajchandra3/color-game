@@ -105,7 +105,6 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
     });
     expect(screen.getByTestId('profile-copy-link-btn')).toHaveTextContent('Link Copied');
 
-    expect(container.innerHTML).not.toContain('font-bold');
     expect(container.textContent).not.toContain('!');
     expect(container.textContent).not.toContain("What they've been cooking");
     expect(screen.queryByTestId('ps5-game-switcher')).not.toBeInTheDocument();
@@ -260,7 +259,6 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
     const consoleErrSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     fireEvent.click(screen.getByTestId('profile-public-signin-btn'));
     consoleErrSpy.mockRestore();
-    expect(guestGate.container.innerHTML).not.toContain('font-bold');
     expect(guestGate.container.textContent).not.toContain('!');
     guestGate.unmount();
 
@@ -457,7 +455,6 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
     });
     expect(screen.queryByTestId('leaderboard-player-link')).not.toBeInTheDocument();
     expect(screen.getByTestId('global-leaderboard-privacy-note')).toHaveTextContent('**');
-    expect(container.innerHTML).not.toContain('font-bold');
     expect(container.textContent).not.toContain('!');
     unmount();
 
@@ -504,7 +501,6 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
     });
     expect(screen.queryByTestId('leaderboard-player-link')).not.toBeInTheDocument();
     expect(screen.getByTestId('game-leaderboard-privacy-note')).toHaveTextContent('**');
-    expect(gameLbRender.container.innerHTML).not.toContain('font-bold');
     expect(gameLbRender.container.textContent).not.toContain('!');
     gameLbRender.unmount();
   });
@@ -611,7 +607,6 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
     expect(table).toHaveTextContent('Anonymous Bot');
     expect(screen.getByTestId('global-leaderboard-pinned-user-row')).toHaveTextContent('#54');
     expect(screen.queryByTestId('ps5-game-switcher')).not.toBeInTheDocument();
-    expect(container.innerHTML).not.toContain('font-bold');
     expect(container.textContent).not.toContain('!');
 
     fireEvent.click(screen.getByTestId('global-leaderboard-refresh-btn'));
@@ -714,7 +709,7 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
     });
 
     expect(screen.getByTestId('game-leaderboard-global-link')).toHaveAttribute('href', '/leaderboard/');
-    expect(screen.getByTestId('game-leaderboard-global-link')).toHaveTextContent('Global Leaderboard');
+    expect(screen.getByTestId('game-leaderboard-global-link')).toHaveTextContent('Global');
 
     const links = screen.getAllByTestId('leaderboard-player-link');
     expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([

@@ -42,7 +42,7 @@ export function AdSlot({
       data-ad-permanent={permanent ? 'true' : undefined}
     >
       <div className={`ad-slot-bar${headerAction ? ' ad-slot-bar--with-action' : ''}`}>
-        <span className="ad-label">Advertisement</span>
+        <span className="ad-label font-sans tracking-wide">Advertisement</span>
         {headerAction && <div className="ad-slot-bar-action">{headerAction}</div>}
       </div>
       <div className="ad-slot-stage">

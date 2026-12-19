@@ -527,9 +527,13 @@ export function GameMemoryPulsePage() {
       showVaultRail={false}
       localSessionStats={{ score, streak: level }}
     >
-    <div className="space-y-4">
-      <section className="relative rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-3 sm:p-5 space-y-4">
+    <div
+      data-testid="game-page-layout"
+      className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
+    >
+      <section className="gh-card relative min-w-0 p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
         <GamePageHeader
+          gameId="memory-pulse"
           icon={Sparkles}
           iconClassName="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
           title="Memory Pulse"
@@ -538,6 +542,7 @@ export function GameMemoryPulsePage() {
 
         {/* 3x3 Musical Studio Pad Grid inside Fullscreen Gameplay Arena */}
         <GamePlayArena
+          gameId="memory-pulse"
           active={isFullscreen}
           requireFullscreen={true}
           paused={isPaused && (phase === 'showing' || phase === 'input')}
@@ -806,21 +811,25 @@ export function GameMemoryPulsePage() {
         </GamePlayArena>
       </section>
 
-      <GameLeaderboard gameId="memory-pulse" gameName="Memory Pulse" auth={auth} localBest={bestLevel} />
+      <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+        <GameLeaderboard gameId="memory-pulse" gameName="Memory Pulse" auth={auth} localBest={bestLevel} />
+      </div>
 
-      <HowToPlayCard
-        storageKey="memory"
-        goal="Watch the lit 3x3 pad sequence and repeat it in order. Each cleared round extends the sequence by one note."
-        controls={[
-          { label: 'Click or tap', value: 'Press each colored pad in the same order' },
-          { label: 'Number keys', value: 'Press 1 through 9 to trigger pads from the keyboard' },
-          { label: 'Mode toggle', value: 'Choose Zen tempo or Speed 1.5x score multiplier inside the game' },
-        ]}
-        tips={[
-          'Play each note carefully at higher levels — speed increases in Speed mode.',
-          'Group longer patterns into short two- or three-note phrases.',
-        ]}
-      />
+      <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+        <HowToPlayCard
+          storageKey="memory"
+          goal="Watch the lit 3x3 pad sequence and repeat it in order. Each cleared round extends the sequence by one note."
+          controls={[
+            { label: 'Click or tap', value: 'Press each colored pad in the same order' },
+            { label: 'Number keys', value: 'Press 1 through 9 to trigger pads from the keyboard' },
+            { label: 'Mode toggle', value: 'Choose Zen tempo or Speed 1.5x score multiplier inside the game' },
+          ]}
+          tips={[
+            'Play each note carefully at higher levels — speed increases in Speed mode.',
+            'Group longer patterns into short two- or three-note phrases.',
+          ]}
+        />
+      </div>
     </div>
 
       <RewardedVideoModal

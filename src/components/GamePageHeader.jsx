@@ -99,9 +99,14 @@ export function GamePageHeader({
               {metaLine && (
                 <p
                   data-testid="game-page-meta"
-                  className="mt-0.5 text-xs font-semibold text-paper-muted dark:text-graphite-muted"
+                  className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold text-paper-muted dark:text-graphite-muted"
                 >
-                  {metaLine}
+                  <span>{metaLine}</span>
+                  {catalogGame?.subtitle && (
+                    <span className="text-paper-ink/80 dark:text-[#FFC943] font-bold">
+                      · {catalogGame.subtitle}
+                    </span>
+                  )}
                 </p>
               )}
             </div>

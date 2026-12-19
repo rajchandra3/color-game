@@ -405,7 +405,12 @@ describe('Game2048Page interactive flows', () => {
 
     // First move: 1024 + 1024 -> 2048
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
-    expect(screen.getByTestId('win-2048-overlay')).toBeInTheDocument();
+    const winOverlay = screen.getByTestId('win-2048-overlay');
+    expect(winOverlay).toBeInTheDocument();
+    expect(winOverlay).toHaveTextContent('2048 tile reached');
+    expect(winOverlay).toHaveTextContent('Studio milestone');
+    expect(winOverlay).toHaveTextContent('New Run');
+    expect(screen.getAllByTestId('game-identity-mark-2048').length).toBeGreaterThan(0);
     expect(screen.getByTestId('win-2048-share-btn')).toBeInTheDocument();
     expect(screen.getByTestId('celebration-burst')).toBeInTheDocument();
     expect(winSoundSpy).toHaveBeenCalled();
@@ -420,7 +425,12 @@ describe('Game2048Page interactive flows', () => {
 
     // Move right to force locked board -> Game Over
     fireEvent.keyDown(window, { key: 'ArrowRight' });
-    expect(screen.getByTestId('game-2048-over')).toBeInTheDocument();
+    const gameOverCard = screen.getByTestId('game-2048-over');
+    expect(gameOverCard).toBeInTheDocument();
+    expect(gameOverCard).toHaveTextContent('No moves left');
+    expect(gameOverCard).toHaveTextContent('High tile');
+    expect(gameOverCard).toHaveTextContent('Moves');
+    expect(gameOverCard).toHaveTextContent('Personal Best');
     expect(lossSoundSpy).toHaveBeenCalled();
     expect(unlockSpy).toHaveBeenCalledWith({ trigger: 'game_2048_over' });
     expect(interRunSpy).toHaveBeenCalled();
@@ -579,6 +589,22 @@ describe('Game2048Page interactive flows', () => {
     // Play button on inline gate re-enters cleanly
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
+
+    // In-fullscreen Pause button opens GamePauseOverlay, blocks moves, resumes, and supports Restart
+    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    expect(screen.getByTestId('game-2048-paused-overlay')).toBeInTheDocument();
+    const scoreWhilePaused = screen.getByTestId('arena-fullscreen-header').textContent;
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(screen.getByTestId('arena-fullscreen-header').textContent).toBe(scoreWhilePaused);
+
+    fireEvent.click(screen.getByTestId('game-2048-resume-btn'));
+    expect(screen.queryByTestId('game-2048-paused-overlay')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    fireEvent.click(screen.getByTestId('game-pause-restart-btn'));
+    expect(screen.queryByTestId('game-2048-paused-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score0');
+
     fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
   });

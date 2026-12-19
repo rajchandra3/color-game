@@ -16,6 +16,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { getGameById } from '../config/gamesCatalog.js';
+import { GameIdentityMark, getGameIdentitySpec } from './GameIdentityMark.jsx';
 import { trackEvent } from '../services/analytics.js';
 import { DIFFICULTIES } from '../services/colorEngine.js';
 import {
@@ -531,6 +532,9 @@ export function FocusInlineGate({
 
       {paused ? (
         <div className="gh-card relative z-10 w-full max-w-[340px] p-5 text-center space-y-3.5">
+          <div className="flex justify-center">
+            <GameIdentityMark gameId={gameId || 'color-tile'} variant="mark" size={40} />
+          </div>
           <div className="space-y-1">
             <div className="font-display text-lg sm:text-xl font-semibold text-paper-ink dark:text-graphite-ink">
               Game paused
@@ -563,12 +567,17 @@ export function FocusInlineGate({
           </div>
         </div>
       ) : (
-        <div className="relative z-10 flex flex-col items-center justify-center text-center px-4 py-5">
+        <div className="relative z-10 flex flex-col items-center justify-center gap-2.5 text-center px-4 py-5">
+          <div aria-hidden="true" className="pointer-events-none flex flex-col items-center">
+            <span className="inline-flex items-center rounded-full border border-white/20 bg-[#080F27]/75 px-3 py-0.5 text-[11px] font-bold tracking-wide text-[#FFE680] backdrop-blur-sm">
+              {getGameIdentitySpec(gameId || 'color-tile').tagline}
+            </span>
+          </div>
           <button
             type="button"
             data-testid="focus-start-fullscreen-btn"
             onClick={() => onStart?.()}
-            className="gh-btn-primary min-h-[50px] px-8 py-3 text-base tracking-tight"
+            className="gh-btn-primary min-h-[50px] px-8 py-3 text-base tracking-tight shadow-[0_4px_16px_rgba(245,174,15,0.38),0_2px_0_#D99B16]"
           >
             <Play className="h-4 w-4 fill-current" aria-hidden="true" />
             <span>Play Now</span>

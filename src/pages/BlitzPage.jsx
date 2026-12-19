@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { RotateCcw, Timer } from 'lucide-react';
+import { Timer } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
@@ -7,6 +7,7 @@ import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOver
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
+import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { StudioStageSkeleton } from '../components/Skeletons.jsx';
 import { useAuth } from '../hooks/useAuth.js';
@@ -579,96 +580,67 @@ export function BlitzPage() {
         }
       >
         <CelebrationBurst trigger={burstTick} variant={burstVariant} />
-        {phase === 'summary' ? (
-          <div
-            {...swipeNextHandlers}
-            data-testid="blitz-summary-card"
-            className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-6 space-y-5 my-auto"
-          >
-            <div className="text-center space-y-1.5">
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <h2 className="font-display text-2xl font-medium">Time&apos;s Up — Blitz Summary</h2>
-                {isNewBest && (
-                  <span
-                    data-testid="blitz-new-best-pill"
-                    className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 font-mono text-xs font-semibold text-amber-700 dark:text-amber-300"
-                  >
-                    New best
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                Instant-transition speed run results · Personal Best: {bestScore} pts
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-3 text-center">
-                <div className="text-xs text-paper-muted dark:text-graphite-muted">Final Score</div>
-                <div className="mt-1 font-mono text-2xl font-semibold tabular-nums">{score}</div>
-              </div>
-              <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-3 text-center">
-                <div className="text-xs text-paper-muted dark:text-graphite-muted">Rounds Won</div>
-                <div className="mt-1 font-mono text-2xl font-semibold tabular-nums">
-                  {roundsWon}/{roundsPlayed}
-                </div>
-              </div>
-              <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-3 text-center">
-                <div className="text-xs text-paper-muted dark:text-graphite-muted">Accuracy</div>
-                <div className="mt-1 font-mono text-2xl font-semibold tabular-nums">{accuracy}%</div>
-              </div>
-              <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-3 text-center">
-                <div className="text-xs text-paper-muted dark:text-graphite-muted">Best Streak</div>
-                <div className="mt-1 font-mono text-2xl font-semibold tabular-nums">{bestStreak}</div>
-              </div>
-            </div>
-
-            <div className="flex flex-col items-center gap-2">
-              <div className="flex flex-wrap items-center justify-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={startBlitz}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-paper-ink dark:bg-graphite-ink px-5 py-2.5 text-xs font-semibold text-paper-card dark:text-graphite-bg"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Play Blitz Again</span>
-                  <kbd className="hidden sm:inline-block rounded border border-current/25 px-1.5 py-0.5 font-mono text-[10px] leading-none">
-                    N
-                  </kbd>
-                </button>
-                {(() => {
-                  const blitzMoment = buildBlitzShareMoment({
-                    score,
-                    roundsWon,
-                    roundsPlayed,
-                    bestStreak,
-                    isNewBest,
-                  });
-                  return (
-                    <ShareScoreButton
-                      gameId="color-tile-blitz"
-                      score={score}
-                      unit="points"
-                      isNewBest={isNewBest}
-                      emphasize={isNewBest || roundsWon >= 15}
-                      headline={blitzMoment.headline}
-                      highlight={blitzMoment.highlight}
-                      stats={blitzMoment.stats}
-                      playerName={auth?.user?.displayName || auth?.user?.name || ''}
-                      testId="blitz-share-btn"
-                    />
-                  );
-                })()}
-              </div>
-              <span
-                data-testid="mobile-swipe-next-hint"
-                className="sm:hidden text-center text-[11px] font-medium text-paper-muted dark:text-graphite-muted"
+        {phase === 'summary' ? (() => {
+          const blitzMoment = buildBlitzShareMoment({
+            score,
+            roundsWon,
+            roundsPlayed,
+            bestStreak,
+            isNewBest,
+          });
+          return (
+            <div
+              {...swipeNextHandlers}
+              className="my-auto flex w-full justify-center py-2 px-3"
+            >
+              <PostGameResultCard
+                testId="blitz-summary-card"
+                variant="adaptive"
+                gameId="color-tile-blitz"
+                gameTitle="Color Tile Blitz 60s"
+                headline="Time's Up — Blitz Summary"
+                subheadline="60-second instant-transition speed run"
+                scoreLabel="Final Score"
+                score={score}
+                scoreUnit="pts"
+                personalBest={Math.max(bestScore, score)}
+                isNewBest={isNewBest}
+                newBestTestId="blitz-new-best-pill"
+                newBestLabel="New best"
+                xpEarned={18}
+                highlights={[
+                  { label: 'Rounds Won', value: `${roundsWon}/${roundsPlayed}` },
+                  { label: 'Accuracy', value: `${accuracy}%` },
+                  { label: 'Best Streak', value: String(bestStreak) },
+                ]}
+                playAgainLabel="Play Blitz Again"
+                playAgainTestId="blitz-play-again-btn"
+                onPlayAgain={startBlitz}
+                extraActions={
+                  <ShareScoreButton
+                    gameId="color-tile-blitz"
+                    score={score}
+                    unit="points"
+                    isNewBest={isNewBest}
+                    emphasize={isNewBest || roundsWon >= 15}
+                    headline={blitzMoment.headline}
+                    highlight={blitzMoment.highlight}
+                    stats={blitzMoment.stats}
+                    playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                    testId="blitz-share-btn"
+                  />
+                }
               >
-                Swipe ← or ↑ to play again
-              </span>
+                <span
+                  data-testid="mobile-swipe-next-hint"
+                  className="sm:hidden block text-center text-[11px] font-medium text-paper-muted dark:text-graphite-muted"
+                >
+                  Swipe ← or ↑ to play again
+                </span>
+              </PostGameResultCard>
             </div>
-          </div>
-        ) : round ? (
+          );
+        })() : round ? (
           <div className="sb-play-surface touch-none overscroll-none w-full flex-1 flex flex-col">
             <Board2DLite
               round={round}

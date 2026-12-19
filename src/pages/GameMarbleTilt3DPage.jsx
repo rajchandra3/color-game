@@ -11,10 +11,16 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import {
+  GameCountdownOverlay,
+  GamePauseOverlay,
+  useGameResumeCountdown,
+} from '../components/GameArcadeLifecycle.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
+import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
@@ -249,6 +255,25 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
   const isFullscreenRef = useRef(isFullscreen);
   isFullscreenRef.current = isFullscreen;
 
+  const {
+    isCountingDown,
+    countdownStep,
+    countdownProgress,
+    startCountdown,
+    cancelCountdown,
+  } = useGameResumeCountdown({
+    onComplete: () => {
+      lastTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    },
+    onTabHidden: () => {
+      if (isFullscreenRef.current && simRef.current.status === 'playing') {
+        setIsPaused(true);
+      }
+    },
+  });
+  const isCountingDownRef = useRef(isCountingDown);
+  isCountingDownRef.current = isCountingDown;
+
   const keysHeldRef = useRef(new Set());
   const padTiltRef = useRef({ x: 0, z: 0 });
   const dragAnchorRef = useRef(null);
@@ -298,45 +323,52 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
     return { tiltX: tx, tiltZ: tz };
   }, []);
 
-  const loadLevel = useCallback((nextIdx, { carryScore = 0, restart = false, trackStart = true } = {}) => {
-    const safeIdx = Math.max(0, Math.floor(Number(nextIdx) || 0));
-    const nextState = createMarbleState(safeIdx, { carryScore });
-    simRef.current = nextState;
-    setLevelIndex(safeIdx);
-    setSimSnapshot(nextState);
-    setStatusNotice('');
-    setIsNewBest(false);
-    padTiltRef.current = { x: 0, z: 0 };
-    dragTiltRef.current = { x: 0, z: 0 };
-    dragAnchorRef.current = null;
-    sceneRef.current?.setLevel(getMarbleLevel(safeIdx));
-    sceneRef.current?.syncState(nextState);
-    if (trackStart) {
-      trackGameStarted({
-        gameId: 'marble-tilt-3d',
-        mode: `level_${safeIdx + 1}`,
-        restart,
-      });
-    }
-  }, []);
+  const loadLevel = useCallback(
+    (nextIdx, { carryScore = 0, restart = false, trackStart = true } = {}) => {
+      cancelCountdown();
+      const safeIdx = Math.max(0, Math.floor(Number(nextIdx) || 0));
+      const nextState = createMarbleState(safeIdx, { carryScore });
+      simRef.current = nextState;
+      setLevelIndex(safeIdx);
+      setSimSnapshot(nextState);
+      setStatusNotice('');
+      setIsNewBest(false);
+      padTiltRef.current = { x: 0, z: 0 };
+      dragTiltRef.current = { x: 0, z: 0 };
+      dragAnchorRef.current = null;
+      sceneRef.current?.setLevel(getMarbleLevel(safeIdx));
+      sceneRef.current?.syncState(nextState);
+      if (trackStart) {
+        trackGameStarted({
+          gameId: 'marble-tilt-3d',
+          mode: `level_${safeIdx + 1}`,
+          restart,
+        });
+      }
+    },
+    [cancelCountdown]
+  );
 
   const handleSelectLevel = (idx) => {
     playClickSound();
+    setIsPaused(false);
     loadLevel(idx, { carryScore: 0, restart: false, trackStart: hasStartedRef.current });
   };
 
   const handleRestartLevel = useCallback(() => {
     playClickSound();
+    cancelCountdown();
     resetExitPreference();
     setHasStarted(true);
     setIsPaused(false);
     enterFullscreen();
     loadLevel(levelIndex, { carryScore: 0, restart: true });
-  }, [enterFullscreen, levelIndex, loadLevel, resetExitPreference]);
+  }, [cancelCountdown, enterFullscreen, levelIndex, loadLevel, resetExitPreference]);
 
   const handleStartFullscreen = useCallback(() => {
     const firstStart = !hasStartedRef.current;
     playClickSound();
+    cancelCountdown();
     setHasStarted(true);
     setIsPaused(false);
     lastTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -348,17 +380,19 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
       });
     }
     enterFullscreen();
-  }, [enterFullscreen, levelIndex]);
+  }, [cancelCountdown, enterFullscreen, levelIndex]);
 
   const handleEndGame = useCallback(() => {
     playClickSound();
+    cancelCountdown();
     loadLevel(levelIndex, { carryScore: 0, restart: false });
     setHasStarted(false);
     setIsPaused(false);
     exitFullscreen();
-  }, [exitFullscreen, levelIndex, loadLevel]);
+  }, [cancelCountdown, exitFullscreen, levelIndex, loadLevel]);
 
   const handleExitFullscreen = useCallback(() => {
+    cancelCountdown();
     keysHeldRef.current.clear();
     padTiltRef.current = { x: 0, z: 0 };
     dragTiltRef.current = { x: 0, z: 0 };
@@ -371,18 +405,20 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
       setIsPaused(true);
     }
     exitFullscreen();
-  }, [exitFullscreen, handleEndGame]);
+  }, [cancelCountdown, exitFullscreen, handleEndGame]);
 
   const handleResumeFullscreen = useCallback(() => {
     playClickSound();
+    cancelCountdown();
     setHasStarted(true);
     setIsPaused(false);
     lastTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
     enterFullscreen();
-  }, [enterFullscreen]);
+  }, [cancelCountdown, enterFullscreen]);
 
   const handleNextLevel = () => {
     playClickSound();
+    cancelCountdown();
     setHasStarted(true);
     setIsPaused(false);
     enterFullscreen();
@@ -401,7 +437,12 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
       lastTsRef.current = now;
 
       const curr = simRef.current;
-      if (curr.status === 'playing' && isFullscreenRef.current && !isPausedRef.current) {
+      if (
+        curr.status === 'playing' &&
+        isFullscreenRef.current &&
+        !isPausedRef.current &&
+        !isCountingDownRef.current
+      ) {
         const { tiltX, tiltZ } = computeTiltVector();
         const { state: nextState, events } = stepMarblePhysics(curr, { tiltX, tiltZ, dt });
         simRef.current = nextState;
@@ -504,7 +545,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
     ]);
 
     const onKeyDown = (e) => {
-      if (!isFullscreenRef.current || isPausedRef.current) return;
+      if (!isFullscreenRef.current || isPausedRef.current || isCountingDownRef.current) return;
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
@@ -540,13 +581,19 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
 
   // Stage pointer drag tilt
   const handleStagePointerDown = (e) => {
-    if (!isFullscreenRef.current || isPausedRef.current) return;
+    if (!isFullscreenRef.current || isPausedRef.current || isCountingDownRef.current) return;
     dragAnchorRef.current = { x: e.clientX, y: e.clientY };
     dragTiltRef.current = { x: 0, z: 0 };
   };
 
   const handleStagePointerMove = (e) => {
-    if (!isFullscreenRef.current || isPausedRef.current || !dragAnchorRef.current) return;
+    if (
+      !isFullscreenRef.current ||
+      isPausedRef.current ||
+      isCountingDownRef.current ||
+      !dragAnchorRef.current
+    )
+      return;
     const dx = e.clientX - dragAnchorRef.current.x;
     const dy = e.clientY - dragAnchorRef.current.y;
     dragTiltRef.current = {
@@ -561,7 +608,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
   };
 
   const setPadTilt = (x, z) => {
-    if (!isFullscreenRef.current || isPausedRef.current) return;
+    if (!isFullscreenRef.current || isPausedRef.current || isCountingDownRef.current) return;
     padTiltRef.current = { x, z };
   };
 
@@ -570,7 +617,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
   };
 
   const nudgeTilt = (tx, tz) => {
-    if (!isFullscreenRef.current || isPausedRef.current) return;
+    if (!isFullscreenRef.current || isPausedRef.current || isCountingDownRef.current) return;
     const curr = simRef.current;
     if (curr.status !== 'playing') return;
     const { state: nextState } = stepMarblePhysics(curr, { tiltX: tx, tiltZ: tz, dt: 0.04 });
@@ -627,6 +674,20 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
             ]}
             headerActions={null}
             onStartFullscreen={handleStartFullscreen}
+            onPause={
+              simSnapshot.status === 'playing' && !isCountingDown
+                ? () => {
+                    if (isFullscreen && !isPaused && !isCountingDown && simSnapshot.status === 'playing') {
+                      playClickSound();
+                      keysHeldRef.current.clear();
+                      padTiltRef.current = { x: 0, z: 0 };
+                      dragTiltRef.current = { x: 0, z: 0 };
+                      dragAnchorRef.current = null;
+                      setIsPaused(true);
+                    }
+                  }
+                : null
+            }
             onResume={handleResumeFullscreen}
             onEndGame={handleEndGame}
             onExit={handleExitFullscreen}
@@ -635,14 +696,14 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
             stageClassName={isFullscreen ? 'flex-col' : ''}
             controls={
               <div
-                className={`flex flex-col items-center gap-2 ${
-                  isFullscreen ? 'mx-auto w-full max-w-[440px]' : 'pt-1'
+                className={`flex flex-col items-center gap-2.5 ${
+                  isFullscreen ? 'mx-auto w-full max-w-[460px]' : 'pt-1'
                 }`}
               >
                 <div
                   className={`${
                     isFullscreen ? 'pointer-events-auto md:hidden ' : ''
-                  }sb-play-surface touch-none overscroll-none mx-auto grid grid-cols-3 gap-2 w-[172px]`}
+                  }sb-play-surface touch-none overscroll-none mx-auto grid grid-cols-3 gap-2 w-[186px] rounded-2xl border border-paper-border/70 dark:border-graphite-border/70 bg-paper-card/45 dark:bg-graphite-card/45 p-1.5 backdrop-blur-md`}
                   role="group"
                   aria-label="Directional board tilt controls"
                 >
@@ -655,11 +716,13 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                     onPointerUp={clearPadTilt}
                     onPointerLeave={clearPadTilt}
                     onClick={() => nudgeTilt(0, -1)}
-                    className={`inline-flex h-12 min-w-[52px] items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 hover:border-paper-ink/40 active:bg-paper-border/40 ${
-                      isFullscreen ? 'bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'bg-paper-surface dark:bg-graphite-surface'
+                    className={`inline-flex h-12 min-h-[48px] min-w-[54px] items-center justify-center rounded-2xl border border-amber-600/35 dark:border-amber-400/35 text-paper-ink dark:text-graphite-ink transition-all hover:border-amber-500/65 active:scale-95 active:bg-amber-500/20 ${
+                      isFullscreen
+                        ? 'bg-paper-card/85 dark:bg-graphite-card/85 shadow-md backdrop-blur-md'
+                        : 'bg-paper-surface dark:bg-graphite-surface'
                     }`}
                   >
-                    <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                    <ArrowUp className="h-5 w-5" aria-hidden="true" />
                   </button>
                   <span />
 
@@ -671,11 +734,13 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                     onPointerUp={clearPadTilt}
                     onPointerLeave={clearPadTilt}
                     onClick={() => nudgeTilt(-1, 0)}
-                    className={`inline-flex h-12 min-w-[52px] items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 hover:border-paper-ink/40 active:bg-paper-border/40 ${
-                      isFullscreen ? 'bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'bg-paper-surface dark:bg-graphite-surface'
+                    className={`inline-flex h-12 min-h-[48px] min-w-[54px] items-center justify-center rounded-2xl border border-amber-600/35 dark:border-amber-400/35 text-paper-ink dark:text-graphite-ink transition-all hover:border-amber-500/65 active:scale-95 active:bg-amber-500/20 ${
+                      isFullscreen
+                        ? 'bg-paper-card/85 dark:bg-graphite-card/85 shadow-md backdrop-blur-md'
+                        : 'bg-paper-surface dark:bg-graphite-surface'
                     }`}
                   >
-                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    <ArrowLeft className="h-5 w-5" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
@@ -685,11 +750,13 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                     onPointerUp={clearPadTilt}
                     onPointerLeave={clearPadTilt}
                     onClick={() => nudgeTilt(0, 1)}
-                    className={`inline-flex h-12 min-w-[52px] items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 hover:border-paper-ink/40 active:bg-paper-border/40 ${
-                      isFullscreen ? 'bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'bg-paper-surface dark:bg-graphite-surface'
+                    className={`inline-flex h-12 min-h-[48px] min-w-[54px] items-center justify-center rounded-2xl border border-amber-600/35 dark:border-amber-400/35 text-paper-ink dark:text-graphite-ink transition-all hover:border-amber-500/65 active:scale-95 active:bg-amber-500/20 ${
+                      isFullscreen
+                        ? 'bg-paper-card/85 dark:bg-graphite-card/85 shadow-md backdrop-blur-md'
+                        : 'bg-paper-surface dark:bg-graphite-surface'
                     }`}
                   >
-                    <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                    <ArrowDown className="h-5 w-5" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
@@ -699,17 +766,19 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                     onPointerUp={clearPadTilt}
                     onPointerLeave={clearPadTilt}
                     onClick={() => nudgeTilt(1, 0)}
-                    className={`inline-flex h-12 min-w-[52px] items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 hover:border-paper-ink/40 active:bg-paper-border/40 ${
-                      isFullscreen ? 'bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'bg-paper-surface dark:bg-graphite-surface'
+                    className={`inline-flex h-12 min-h-[48px] min-w-[54px] items-center justify-center rounded-2xl border border-amber-600/35 dark:border-amber-400/35 text-paper-ink dark:text-graphite-ink transition-all hover:border-amber-500/65 active:scale-95 active:bg-amber-500/20 ${
+                      isFullscreen
+                        ? 'bg-paper-card/85 dark:bg-graphite-card/85 shadow-md backdrop-blur-md'
+                        : 'bg-paper-surface dark:bg-graphite-surface'
                     }`}
                   >
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    <ArrowRight className="h-5 w-5" aria-hidden="true" />
                   </button>
                 </div>
 
                 {isFullscreen && (
                   <div
-                    className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 w-full px-1 pt-0.5"
+                    className="pointer-events-auto inline-flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/85 dark:bg-graphite-card/85 p-1.5 shadow-md backdrop-blur-md"
                     role="group"
                     aria-label="Labyrinth stages"
                   >
@@ -719,7 +788,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                       aria-label="Previous stage"
                       disabled={levelIndex <= 0}
                       onClick={() => handleSelectLevel(Math.max(0, levelIndex - 1))}
-                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full md:rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none text-paper-ink dark:text-graphite-ink disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="inline-flex h-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/90 dark:bg-graphite-surface/90 text-paper-ink dark:text-graphite-ink transition-colors hover:border-amber-500/55 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -728,7 +797,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                       aria-label="Select stage"
                       value={levelIndex}
                       onChange={(e) => handleSelectLevel(Number(e.target.value))}
-                      className="h-9 min-w-0 max-w-[170px] sm:max-w-[210px] rounded-full md:rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none px-2.5 py-1 font-mono text-xs font-medium text-paper-ink dark:text-graphite-ink focus:outline-none focus:ring-2 focus:ring-emerald-600/40"
+                      className="h-11 min-h-[44px] min-w-0 max-w-[172px] sm:max-w-[216px] rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/90 dark:bg-graphite-surface/90 px-3 py-1.5 font-mono text-xs font-semibold text-paper-ink dark:text-graphite-ink focus:outline-none focus:ring-2 focus:ring-emerald-600/40"
                     >
                       {MARBLE_LEVELS.map((lvl, idx) => (
                         <option key={lvl.id} value={idx}>
@@ -746,7 +815,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                       data-testid="marble-next-level-btn"
                       aria-label="Next stage"
                       onClick={() => handleSelectLevel(levelIndex + 1)}
-                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full md:rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none text-paper-ink dark:text-graphite-ink"
+                      className="inline-flex h-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/90 dark:bg-graphite-surface/90 text-paper-ink dark:text-graphite-ink transition-colors hover:border-amber-500/55 active:scale-95"
                     >
                       <ChevronRight className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -754,7 +823,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                       type="button"
                       data-testid="marble-arena-restart-btn"
                       onClick={handleRestartLevel}
-                      className="inline-flex h-9 items-center gap-1 rounded-full md:rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none px-3 py-1 text-xs font-medium text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
+                      className="inline-flex h-11 min-h-[44px] items-center gap-1.5 rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/90 dark:bg-graphite-surface/90 px-3.5 py-1.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink transition-colors hover:border-amber-500/55 active:scale-95"
                     >
                       <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Restart</span>
@@ -810,51 +879,76 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                   </span>
                 )}
 
-                {simSnapshot.status === 'cleared' && (
-                  <div
-                    data-testid="marble-clear-card"
-                    role="status"
-                    className="sb-tile-pop absolute inset-3 sm:inset-6 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl border border-emerald-600/35 bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur-sm p-5 text-center"
-                  >
-                    {isNewBest && (
-                      <span
-                        data-testid="marble-new-best"
-                        className="rounded-full bg-amber-600 px-2.5 py-0.5 font-mono text-[11px] font-medium text-white"
-                      >
-                        New personal best
-                      </span>
-                    )}
-                    <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
-                      Stage {level.id} cleared
-                    </h2>
-                    <p className="font-mono text-xs font-medium tabular-nums text-paper-muted dark:text-graphite-muted">
-                      {simSnapshot.score} pts · {starsCollected}/{totalStars} stars · {simSnapshot.elapsedSec.toFixed(1)}s · +15 XP
-                    </p>
-                    {(() => {
-                      const shareMomentData = buildMarbleTiltShareMoment({
-                        level,
-                        simSnapshot,
-                        totalStars,
-                        isNewBest,
-                      });
-                      return (
-                        <div className="flex flex-wrap items-center justify-center gap-2">
+                {isFullscreen && isPaused && simSnapshot.status === 'playing' && (
+                  <GamePauseOverlay
+                    gameId="marble-tilt-3d"
+                    testId="marble-paused-overlay"
+                    resumeTestId="marble-resume-btn"
+                    restartTestId="marble-pause-restart-btn"
+                    onResume={() => {
+                      setIsPaused(false);
+                      startCountdown();
+                    }}
+                    onRestart={() => {
+                      cancelCountdown();
+                      setIsPaused(false);
+                      handleRestartLevel();
+                    }}
+                    surface="dark"
+                  />
+                )}
+
+                {isFullscreen && isCountingDown && simSnapshot.status === 'playing' && (
+                  <GameCountdownOverlay
+                    step={countdownStep}
+                    progressFraction={countdownProgress}
+                    testId="marble-countdown-overlay"
+                    valueTestId="marble-countdown-value"
+                  />
+                )}
+
+                {simSnapshot.status === 'cleared' && (() => {
+                  const shareMomentData = buildMarbleTiltShareMoment({
+                    level,
+                    simSnapshot,
+                    totalStars,
+                    isNewBest,
+                  });
+                  return (
+                    <div className="sb-tile-pop absolute inset-0 z-20 flex items-center justify-center bg-[#060C22]/55 p-3 sm:p-5 backdrop-blur-sm">
+                      <PostGameResultCard
+                        testId="marble-clear-card"
+                        role="status"
+                        variant="adaptive"
+                        gameId="marble-tilt-3d"
+                        gameTitle="Marble Tilt 3D"
+                        headline={`Stage ${level.id} cleared`}
+                        subheadline={`${simSnapshot.score} pts · ${starsCollected}/${totalStars} stars · ${simSnapshot.elapsedSec.toFixed(1)}s · +15 XP`}
+                        score={simSnapshot.score}
+                        scoreUnit="pts"
+                        personalBest={Math.max(bestScore, simSnapshot.score)}
+                        isNewBest={isNewBest}
+                        newBestTestId="marble-new-best"
+                        xpEarned={15}
+                        highlights={[
+                          { label: 'Stars', value: `${starsCollected}/${totalStars} stars` },
+                          { label: 'Time', value: `${simSnapshot.elapsedSec.toFixed(1)}s` },
+                          { label: 'Falls', value: String(simSnapshot.falls || 0) },
+                        ]}
+                        primaryAction={
                           <button
                             type="button"
                             data-testid="marble-clear-next-btn"
                             onClick={handleNextLevel}
-                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-600 transition-colors"
+                            className="gh-btn-primary min-h-[46px] px-5 py-2.5 text-sm"
                           >
                             <span>Next stage</span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={handleRestartLevel}
-                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-medium"
-                          >
-                            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Replay stage</span>
-                          </button>
+                        }
+                        playAgainLabel="Replay stage"
+                        playAgainTestId="marble-replay-stage-btn"
+                        onPlayAgain={handleRestartLevel}
+                        extraActions={
                           <ShareScoreButton
                             gameId="marble-tilt-3d"
                             score={simSnapshot.score}
@@ -865,11 +959,11 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                             playerName={auth?.user?.displayName || auth?.user?.name || ''}
                             testId="marble-share-btn"
                           />
-                        </div>
-                      );
-                    })()}
-                  </div>
-                )}
+                        }
+                      />
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           </GamePlayArena>

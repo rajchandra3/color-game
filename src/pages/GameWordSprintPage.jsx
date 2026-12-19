@@ -10,10 +10,12 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { GamePauseOverlay } from '../components/GameArcadeLifecycle.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
+import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
@@ -96,34 +98,40 @@ function writeDailySavedState(dateKey, state) {
 
 function getTileClasses(status, hasLetter, isHinted) {
   if (status === 'correct') {
-    return 'border-emerald-600 bg-emerald-600 text-white dark:border-emerald-500 dark:bg-emerald-500';
+    return 'border-[#059669] bg-gradient-to-b from-[#10B981] to-[#059669] text-white shadow-[inset_0_1.5px_0_rgba(255,255,255,0.35),0_3px_0_#047857] dark:border-[#34D399] dark:from-[#10B981] dark:to-[#047857]';
   }
   if (status === 'present') {
-    return 'border-amber-500 bg-amber-500 text-white dark:border-amber-400 dark:bg-amber-500';
+    return 'border-[#D99B16] bg-gradient-to-b from-[#FFE680] to-[#FFC943] text-[#182B49] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.75),0_3px_0_#C48200] dark:border-[#F5B82E] dark:from-[#FFE066] dark:to-[#FFC943] dark:text-[#182B49]';
   }
   if (status === 'absent') {
-    return 'border-slate-500 bg-slate-500 text-white dark:border-slate-600 dark:bg-slate-700';
+    return 'border-[#475569] bg-gradient-to-b from-[#64748B] to-[#475569] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_2px_0_#334155] dark:border-[#334155] dark:from-[#334155] dark:to-[#1E293B] dark:text-[#CBD5E1]';
   }
   if (hasLetter) {
-    return 'border-paper-ink/60 bg-paper-card text-paper-ink dark:border-graphite-ink/60 dark:bg-graphite-card dark:text-graphite-ink sb-tile-pop';
+    return 'border-[#182B49]/75 dark:border-[#72C9EC]/80 bg-paper-card dark:bg-[#182246] text-paper-ink dark:text-[#F7F9FF] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.85),0_3px_0_rgba(24,43,73,0.18)] dark:shadow-[inset_0_1.5px_0_rgba(255,255,255,0.15),0_3px_0_rgba(4,8,22,0.75)] sb-tile-pop';
   }
   if (isHinted) {
-    return 'border-dashed border-emerald-500/70 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300';
+    return 'border-dashed border-[#0284C7] dark:border-[#38BDF8] bg-[#38BDF8]/15 dark:bg-[#38BDF8]/20 text-[#0369A1] dark:text-[#7DD3FC] shadow-[inset_0_0_10px_rgba(56,189,248,0.22)] ring-1 ring-[#38BDF8]/35';
   }
-  return 'border-paper-border bg-paper-surface text-paper-ink dark:border-graphite-border dark:bg-graphite-surface dark:text-graphite-ink';
+  return 'border-[#D4CBB9] dark:border-[#2A3558] bg-paper-surface/90 dark:bg-[#121931]/90 text-paper-ink dark:text-graphite-ink shadow-[inset_0_1.5px_3px_rgba(24,43,73,0.06)] dark:shadow-[inset_0_1.5px_4px_rgba(0,0,0,0.42)]';
 }
 
-function getKeyClasses(keyState) {
+function getKeyClasses(keyState, key = '') {
+  if (key === 'ENTER') {
+    return 'bg-gradient-to-b from-[#FFE680] to-[#FFC943] border-[#D99B16] text-[#182B49] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.8),0_3px_0_#C48200] hover:brightness-105';
+  }
+  if (key === 'BACKSPACE') {
+    return 'bg-gradient-to-b from-[#F8F5EE] to-[#EAE2D3] dark:from-[#28335C] dark:to-[#1D2647] border-[#C9BFA9] dark:border-[#3D4B7A] text-[#182B49] dark:text-[#F7F9FF] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.8),0_3px_0_#BBAE96] dark:shadow-[inset_0_1.5px_0_rgba(255,255,255,0.14),0_3px_0_#0D1226] hover:brightness-105';
+  }
   if (keyState === 'correct') {
-    return 'bg-emerald-600 text-white border-emerald-600 dark:bg-emerald-500 dark:border-emerald-500';
+    return 'bg-gradient-to-b from-[#10B981] to-[#059669] text-white border-[#047857] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.35),0_3px_0_#065F46]';
   }
   if (keyState === 'present') {
-    return 'bg-amber-500 text-white border-amber-500';
+    return 'bg-gradient-to-b from-[#FFE680] to-[#FFC943] text-[#182B49] border-[#D99B16] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.75),0_3px_0_#C48200]';
   }
   if (keyState === 'absent') {
-    return 'bg-slate-500/85 text-white border-slate-500/85 dark:bg-slate-700 dark:border-slate-700 opacity-85';
+    return 'bg-[#CBD5E1]/70 dark:bg-[#1A2138]/85 text-[#475569] dark:text-[#64748B] border-[#94A3B8]/65 dark:border-[#26304F]/80 shadow-none opacity-80';
   }
-  return 'bg-paper-surface dark:bg-graphite-surface border-paper-border dark:border-graphite-border text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 dark:hover:border-graphite-ink/40';
+  return 'bg-gradient-to-b from-[#FFFFFF] to-[#F2EDE2] dark:from-[#232D52] dark:to-[#1A2240] border-[#CFC6B4] dark:border-[#364370] text-[#182B49] dark:text-[#F7F9FF] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.85),0_3px_0_#C4B9A5] dark:shadow-[inset_0_1.5px_0_rgba(255,255,255,0.14),0_3px_0_#0D1226] hover:brightness-105';
 }
 
 export function buildWordSprintShareMoment({
@@ -355,6 +363,14 @@ export function GameWordSprintPage({
     setIsPaused(false);
     enterFullscreen();
   }, [enterFullscreen]);
+
+  const handleNewEndless = useCallback(() => {
+    playClickSound();
+    startEndlessWord('endless', targetWord);
+    setHasStarted(true);
+    setIsPaused(false);
+    enterFullscreen();
+  }, [enterFullscreen, startEndlessWord, targetWord]);
 
   const handleEndGame = useCallback(() => {
     playClickSound();
@@ -695,13 +711,7 @@ export function GameWordSprintPage({
                     <button
                       type="button"
                       data-testid="word-new-endless-btn"
-                      onClick={() => {
-                        playClickSound();
-                        startEndlessWord('endless', targetWord);
-                        setHasStarted(true);
-                        setIsPaused(false);
-                        enterFullscreen();
-                      }}
+                      onClick={handleNewEndless}
                       aria-label="New endless word"
                       className="sb-touch-hit inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 px-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none hover:border-paper-ink/40 transition-colors"
                     >
@@ -713,6 +723,9 @@ export function GameWordSprintPage({
               ) : null
             }
             onStartFullscreen={handleStartFullscreen}
+            onPause={() => {
+              if (isFullscreen && !isPaused && status === 'playing') setIsPaused(true);
+            }}
             onResume={handleResumeFullscreen}
             onEndGame={handleEndGame}
             onExit={handleExitFullscreen}
@@ -720,223 +733,232 @@ export function GameWordSprintPage({
             onSignIn={auth?.signIn}
             stageClassName={isFullscreen ? 'px-2 pt-[max(5.25rem,calc(env(safe-area-inset-top)+4.75rem))] pb-1 md:p-4 flex-col' : ''}
             controls={
-              <div
-                data-testid="word-sprint-keyboard"
-                aria-label="On-screen QWERTY keyboard"
-                className="sb-play-surface -mx-1.5 px-0.5 sm:mx-auto sm:px-0 w-[calc(100%+0.75rem)] sm:w-full max-w-[490px] space-y-1.5 pt-1 select-none"
-              >
-                {KEYBOARD_ROWS.map((rowKeys, rowIdx) => (
-                  <div key={rowIdx} className="flex items-center justify-center gap-1 sm:gap-1.5">
-                    {rowKeys.map((key) => {
-                      const isWide = key === 'ENTER' || key === 'BACKSPACE';
-                      const state = keyStates[key] || 'unused';
+              status === 'playing' ? (
+                <div
+                  data-testid="word-sprint-keyboard"
+                  aria-label="On-screen QWERTY keyboard"
+                  className="sb-play-surface -mx-1.5 px-0.5 sm:mx-auto sm:px-2 w-[calc(100%+0.75rem)] sm:w-full max-w-[500px] space-y-1.5 pt-1 pb-0.5 select-none"
+                >
+                  {KEYBOARD_ROWS.map((rowKeys, rowIdx) => (
+                    <div key={rowIdx} className="flex items-center justify-center gap-1 sm:gap-1.5">
+                      {rowKeys.map((key) => {
+                        const isWide = key === 'ENTER' || key === 'BACKSPACE';
+                        const state = keyStates[key] || 'unused';
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            data-testid={`word-key-${key}`}
+                            data-state={isWide ? 'action' : state}
+                            aria-label={key === 'BACKSPACE' ? 'Backspace' : key === 'ENTER' ? 'Submit guess' : key}
+                            onClick={() => {
+                              if (key === 'ENTER') handleSubmitGuess();
+                              else if (key === 'BACKSPACE') handleBackspace();
+                              else handleTypeLetter(key);
+                            }}
+                            className={`inline-flex h-11 sm:h-12 items-center justify-center rounded-xl border font-display text-xs sm:text-sm font-bold tracking-wide transition-all active:translate-y-[2px] active:scale-95 ${
+                              isWide ? 'px-2.5 sm:px-3.5 min-w-[56px] sm:min-w-[68px]' : 'flex-1 max-w-[44px]'
+                            } ${getKeyClasses(state, isWide ? key : '')}`}
+                          >
+                            {key === 'BACKSPACE' ? (
+                              <Delete className="h-4 w-4" aria-hidden="true" />
+                            ) : key === 'ENTER' ? (
+                              'ENTER'
+                            ) : (
+                              key
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              ) : null
+            }
+          >
+            {/* 6x5 Word Grid */}
+            <div
+              data-testid="word-sprint-board"
+              role="grid"
+              aria-label="Word Sprint 6 by 5 letter board"
+              className={`mx-auto rounded-2xl border-2 border-[#D4CBB9]/85 dark:border-[#2A3558] bg-[#EFE9DC]/85 dark:bg-[#0E1428]/90 p-2 sm:p-2.5 shadow-[inset_0_2px_6px_rgba(24,43,73,0.06),0_10px_24px_rgba(24,43,73,0.08)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.45),0_12px_28px_rgba(0,0,0,0.45)] select-none ${
+                isFullscreen
+                  ? 'w-full max-w-[min(92vw,48dvh)] sm:max-w-[360px] space-y-1.5 sm:space-y-2'
+                  : 'w-full max-w-[330px] space-y-2'
+              }`}
+            >
+              {Array.from({ length: MAX_ATTEMPTS }, (_, r) => {
+                const submitted = rows[r];
+                const isActive = status === 'playing' && r === activeRowIndex;
+                const isShaking = shakeRow === r;
+
+                return (
+                  <div
+                    key={r}
+                    role="row"
+                    data-testid={`word-row-${r}`}
+                    className={`grid grid-cols-5 gap-1.5 sm:gap-2 ${isShaking ? 'ct-loss-shake' : ''}`}
+                  >
+                    {Array.from({ length: WORD_LENGTH }, (_, c) => {
+                      const letter = submitted
+                        ? submitted.guess[c] || ''
+                        : isActive
+                          ? currentGuess[c] || ''
+                          : '';
+                      const tileStatus = submitted ? submitted.statuses[c] : '';
+                      const hintChar = isActive && !letter ? hintedLetters[c] || '' : '';
+                      const displayChar = letter || hintChar;
+
                       return (
-                        <button
-                          key={key}
-                          type="button"
-                          data-testid={`word-key-${key}`}
-                          data-state={isWide ? 'action' : state}
-                          aria-label={key === 'BACKSPACE' ? 'Backspace' : key === 'ENTER' ? 'Submit guess' : key}
-                          onClick={() => {
-                            if (key === 'ENTER') handleSubmitGuess();
-                            else if (key === 'BACKSPACE') handleBackspace();
-                            else handleTypeLetter(key);
-                          }}
-                          className={`inline-flex h-11 sm:h-12 items-center justify-center rounded-xl border font-display text-xs sm:text-sm font-medium transition-colors active:scale-95 ${
-                            isWide ? 'px-2.5 sm:px-3.5 min-w-[54px] sm:min-w-[64px]' : 'flex-1 max-w-[44px]'
-                          } ${isWide ? 'bg-paper-surface dark:bg-graphite-surface border-paper-border dark:border-graphite-border text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40' : getKeyClasses(state)}`}
+                        <div
+                          key={c}
+                          role="gridcell"
+                          data-testid={`word-tile-${r}-${c}`}
+                          data-status={tileStatus || (letter ? 'tbd' : hintChar ? 'hint' : 'empty')}
+                          style={
+                            submitted
+                              ? { animationDelay: `${c * 110}ms` }
+                              : undefined
+                          }
+                          className={`relative aspect-square flex items-center justify-center rounded-xl border-2 font-display text-xl sm:text-2xl font-bold tracking-wide tabular-nums transition-colors ${
+                            submitted ? 'sb-word-flip' : ''
+                          } ${getTileClasses(tileStatus, Boolean(letter), Boolean(hintChar))}`}
                         >
-                          {key === 'BACKSPACE' ? (
-                            <Delete className="h-4 w-4" aria-hidden="true" />
-                          ) : key === 'ENTER' ? (
-                            'ENTER'
-                          ) : (
-                            key
+                          {Boolean(hintChar) && !submitted && (
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#0284C7] dark:bg-[#38BDF8]"
+                            />
                           )}
-                        </button>
+                          {displayChar}
+                        </div>
                       );
                     })}
                   </div>
-                ))}
+                );
+              })}
+            </div>
+
+            {/* Status / Hint Pill */}
+            {statusNotice && (
+              <div
+                data-testid="word-sprint-status"
+                role="status"
+                className="mt-2 text-center text-xs font-semibold text-amber-700 dark:text-amber-300"
+              >
+                {statusNotice}
               </div>
-            }
-          >
-          {/* 6x5 Word Grid */}
-          <div
-            data-testid="word-sprint-board"
-            role="grid"
-            aria-label="Word Sprint 6 by 5 letter board"
-            className={`mx-auto select-none ${
-              isFullscreen
-                ? 'w-full max-w-[min(92vw,48dvh)] sm:max-w-[360px] space-y-1.5 sm:space-y-2'
-                : 'w-full max-w-[330px] space-y-2'
-            }`}
-          >
-            {Array.from({ length: MAX_ATTEMPTS }, (_, r) => {
-              const submitted = rows[r];
-              const isActive = status === 'playing' && r === activeRowIndex;
-              const isShaking = shakeRow === r;
+            )}
 
+            {/* In-Fullscreen Pause Overlay */}
+            {isFullscreen && isPaused && status === 'playing' && (
+              <GamePauseOverlay
+                gameId="word-sprint"
+                testId="word-sprint-paused-overlay"
+                resumeTestId="word-sprint-resume-btn"
+                onResume={() => setIsPaused(false)}
+                onRestart={mode === 'endless' ? handleNewEndless : null}
+                surface="adaptive"
+              />
+            )}
+
+            {/* Post-Game Result Card */}
+            {status !== 'playing' && (() => {
+              const shareMoment = buildWordSprintShareMoment({
+                status,
+                attempts: rows.length,
+                maxAttempts: MAX_ATTEMPTS,
+                mode,
+                dayNumber,
+                streak,
+              });
               return (
-                <div
-                  key={r}
-                  role="row"
-                  data-testid={`word-row-${r}`}
-                  className={`grid grid-cols-5 gap-1.5 sm:gap-2 ${isShaking ? 'ct-loss-shake' : ''}`}
-                >
-                  {Array.from({ length: WORD_LENGTH }, (_, c) => {
-                    const letter = submitted
-                      ? submitted.guess[c] || ''
-                      : isActive
-                        ? currentGuess[c] || ''
-                        : '';
-                    const tileStatus = submitted ? submitted.statuses[c] : '';
-                    const hintChar = isActive && !letter ? hintedLetters[c] || '' : '';
-                    const displayChar = letter || hintChar;
-
-                    return (
-                      <div
-                        key={c}
-                        role="gridcell"
-                        data-testid={`word-tile-${r}-${c}`}
-                        data-status={tileStatus || (letter ? 'tbd' : hintChar ? 'hint' : 'empty')}
-                        style={
-                          submitted
-                            ? { animationDelay: `${c * 110}ms` }
-                            : undefined
-                        }
-                        className={`aspect-square flex items-center justify-center rounded-xl border-2 font-display text-xl sm:text-2xl font-medium tabular-nums transition-colors ${
-                          submitted ? 'sb-word-flip' : ''
-                        } ${getTileClasses(tileStatus, Boolean(letter), Boolean(hintChar))}`}
-                      >
-                        {displayChar}
-                      </div>
-                    );
-                  })}
+                <div className="absolute inset-0 z-20 flex items-center justify-center bg-paper-bg/80 dark:bg-[#080F27]/80 backdrop-blur-sm p-3 sm:p-5">
+                  <PostGameResultCard
+                    testId="word-sprint-result"
+                    role="status"
+                    variant="adaptive"
+                    gameId="word-sprint"
+                    gameTitle="Word Sprint"
+                    headline={
+                      status === 'won'
+                        ? `Solved in ${rows.length}/${MAX_ATTEMPTS}`
+                        : `Word was ${targetWord}`
+                    }
+                    subheadline={
+                      status === 'won'
+                        ? `+${lastScore} pts · +15 XP`
+                        : 'Nice try · +5 XP · Play Endless Chill for another word'
+                    }
+                    score={lastScore}
+                    scoreUnit="pts"
+                    personalBest={Math.max(bestScore, lastScore)}
+                    isNewBest={isNewBest}
+                    newBestTestId="word-sprint-new-best"
+                    newBestLabel="New best"
+                    xpEarned={status === 'won' ? 15 : 5}
+                    highlights={[
+                      { label: 'Attempts', value: `${rows.length}/${MAX_ATTEMPTS}` },
+                      { label: 'Streak', value: String(streak) },
+                      { label: 'Mode', value: mode === 'daily' ? 'Daily' : 'Endless' },
+                    ]}
+                    primaryAction={
+                      mode === 'daily' ? (
+                        <button
+                          type="button"
+                          data-testid="word-play-endless-cta"
+                          onClick={handleNewEndless}
+                          className="gh-btn-primary min-h-[46px] flex-1 px-6 py-2.5 text-sm"
+                        >
+                          <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                          <span>Play Endless</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid="word-next-endless-btn"
+                          onClick={handleNewEndless}
+                          className="gh-btn-primary min-h-[46px] flex-1 px-6 py-2.5 text-sm"
+                        >
+                          <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                          <span>Next Word</span>
+                        </button>
+                      )
+                    }
+                    extraActions={
+                      <>
+                        {(status === 'won' || lastScore > 0) && (
+                          <ShareScoreButton
+                            gameId="word-sprint"
+                            score={lastScore}
+                            unit="points"
+                            isNewBest={isNewBest}
+                            headline={shareMoment.headline}
+                            highlight={shareMoment.highlight}
+                            stats={shareMoment.stats}
+                            playerName={auth?.user?.name || auth?.user?.displayName || ''}
+                            testId="word-sprint-share-btn"
+                          />
+                        )}
+                        <button
+                          type="button"
+                          data-testid="word-share-btn"
+                          onClick={handleShareGrid}
+                          className="gh-btn-secondary min-h-[42px] px-4 py-2 text-xs font-bold"
+                        >
+                          {copiedShare ? (
+                            <Check className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+                          ) : (
+                            <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          <span>{copiedShare ? 'Copied' : 'Share Grid'}</span>
+                        </button>
+                      </>
+                    }
+                  />
                 </div>
               );
-            })}
-          </div>
-
-          {/* Status / Hint Pill */}
-          {statusNotice && (
-            <div
-              data-testid="word-sprint-status"
-              role="status"
-              className="text-center text-xs font-semibold text-amber-700 dark:text-amber-300"
-            >
-              {statusNotice}
-            </div>
-          )}
-
-          {/* Post-Game Result Card */}
-          {status !== 'playing' && (() => {
-            const shareMoment = buildWordSprintShareMoment({
-              status,
-              attempts: rows.length,
-              maxAttempts: MAX_ATTEMPTS,
-              mode,
-              dayNumber,
-              streak,
-            });
-            return (
-            <div
-              data-testid="word-sprint-result"
-              role="status"
-              className={`sb-tile-pop rounded-2xl border p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 ${
-                status === 'won'
-                  ? 'border-emerald-500/40 bg-emerald-500/10'
-                  : 'border-pigment-red/40 bg-pigment-red/10'
-              }`}
-            >
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-display text-base font-medium text-paper-ink dark:text-graphite-ink">
-                    {status === 'won'
-                      ? `Solved in ${rows.length}/${MAX_ATTEMPTS}`
-                      : `Word was ${targetWord}`}
-                  </span>
-                  {isNewBest && (
-                    <span
-                      data-testid="word-sprint-new-best"
-                      className="rounded-full bg-amber-600 px-2 py-0.5 font-mono text-[10px] font-medium text-white"
-                    >
-                      New best
-                    </span>
-                  )}
-                </div>
-                <p className="font-mono text-xs text-paper-muted dark:text-graphite-muted tabular-nums">
-                  {status === 'won'
-                    ? `+${lastScore} pts · +15 XP`
-                    : 'Nice try · +5 XP · Play Endless Chill for another word'}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {(status === 'won' || lastScore > 0) && (
-                  <ShareScoreButton
-                    gameId="word-sprint"
-                    score={lastScore}
-                    unit="points"
-                    isNewBest={isNewBest}
-                    headline={shareMoment.headline}
-                    highlight={shareMoment.highlight}
-                    stats={shareMoment.stats}
-                    playerName={auth?.user?.name || auth?.user?.displayName || ''}
-                    testId="word-sprint-share-btn"
-                  />
-                )}
-                <button
-                  type="button"
-                  data-testid="word-share-btn"
-                  onClick={handleShareGrid}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3.5 py-1.5 text-xs font-semibold hover:border-paper-ink/40 transition-colors"
-                >
-                  {copiedShare ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-                  ) : (
-                    <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  <span>{copiedShare ? 'Copied' : 'Share Grid'}</span>
-                </button>
-
-                {mode === 'daily' ? (
-                  <button
-                    type="button"
-                    data-testid="word-play-endless-cta"
-                    onClick={() => {
-                      playClickSound();
-                      startEndlessWord('endless', targetWord);
-                      setHasStarted(true);
-                      setIsPaused(false);
-                      enterFullscreen();
-                    }}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Play Endless</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    data-testid="word-next-endless-btn"
-                    onClick={() => {
-                      playClickSound();
-                      startEndlessWord('endless', targetWord);
-                      setHasStarted(true);
-                      setIsPaused(false);
-                      enterFullscreen();
-                    }}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Next Word</span>
-                  </button>
-                )}
-              </div>
-            </div>
-            );
-          })()}
+            })()}
           </GamePlayArena>
         </section>
 

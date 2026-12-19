@@ -220,7 +220,8 @@ export function HubPageSkeleton() {
           </div>
           <div className="gh-card p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-4">
             <div className="ct-skeleton-block h-24 w-24 sm:h-28 sm:w-32 shrink-0 rounded-[18px]" />
-            <div className="space-y-2.5 flex-1 min-w-0">
+            <div className="space-y-2 flex-1 min-w-0">
+              <div className="ct-skeleton-block h-2.5 w-28 rounded" />
               <div className="ct-skeleton-block h-6 w-40 max-w-full rounded-lg" />
               <div className="ct-skeleton-block h-3.5 w-full max-w-xs rounded" />
               <div className="ct-skeleton-block h-9 w-28 rounded-full" />
@@ -237,7 +238,10 @@ export function HubPageSkeleton() {
               <div key={i} className="gh-card p-2 sm:p-2.5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="ct-skeleton-block h-11 w-11 rounded-xl" />
-                  <div className="ct-skeleton-block h-4 w-28 rounded" />
+                  <div className="space-y-1">
+                    <div className="ct-skeleton-block h-4 w-28 rounded" />
+                    <div className="ct-skeleton-block h-2.5 w-24 rounded" />
+                  </div>
                 </div>
                 <div className="ct-skeleton-block h-8 w-8 rounded-full" />
               </div>

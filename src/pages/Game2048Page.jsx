@@ -13,10 +13,13 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { GamePauseOverlay } from '../components/GameArcadeLifecycle.jsx';
+import { GameIdentityMark } from '../components/GameIdentityMark.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
+import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
@@ -30,7 +33,6 @@ import {
   createTileState,
   getBoardFromTiles,
   getHighestTile,
-  getTileClassName,
   getTileTier,
   hasMovesRemaining,
   moveTileState,
@@ -41,6 +43,26 @@ import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakP
 
 const BEST_SCORE_STORAGE_KEY = 'sb_2048_best';
 const MILESTONE_TILES = [256, 512, 1024, 2048];
+
+const ARCADE_2048_TILE_CLASSES = Object.freeze({
+  0: 'bg-[#E5DEC9]/85 dark:bg-[#151C32]/85 border-[#D2C7B0]/80 dark:border-[#273252]/80 shadow-[inset_0_2px_4px_rgba(24,43,73,0.10)] dark:shadow-[inset_0_2px_5px_rgba(0,0,0,0.45)] text-transparent',
+  2: 'bg-gradient-to-b from-[#FFFDF8] to-[#F3ECE0] dark:from-[#2B3350] dark:to-[#212842] border-[#D8CEBC] dark:border-[#3D4970] text-[#182B49] dark:text-[#F7F9FF] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.9),0_3px_0_#D1C5B0,0_5px_10px_rgba(24,43,73,0.08)] dark:shadow-[inset_0_1.5px_0_rgba(255,255,255,0.14),0_3px_0_#12172A,0_5px_10px_rgba(0,0,0,0.35)]',
+  4: 'bg-gradient-to-b from-[#FFF5DC] to-[#F5E2B8] dark:from-[#363E63] dark:to-[#29304F] border-[#E2C88F] dark:border-[#4D5888] text-[#182B49] dark:text-[#FFFBEB] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.85),0_3px_0_#D4B575,0_5px_10px_rgba(24,43,73,0.10)] dark:shadow-[inset_0_1.5px_0_rgba(255,255,255,0.16),0_3px_0_#161B31,0_5px_10px_rgba(0,0,0,0.38)]',
+  8: 'bg-gradient-to-b from-[#FFD29D] to-[#FBB068] border-[#E89242] text-[#182B49] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.65),0_3px_0_#D47B2A,0_6px_12px_rgba(217,119,6,0.18)]',
+  16: 'bg-gradient-to-b from-[#FF9E5E] to-[#F97316] border-[#EA580C] text-white shadow-[inset_0_1.5px_0_rgba(255,255,255,0.40),0_3px_0_#C2410C,0_6px_12px_rgba(234,88,12,0.24)]',
+  32: 'bg-gradient-to-b from-[#FF755B] to-[#EA4C3B] border-[#D13828] text-white shadow-[inset_0_1.5px_0_rgba(255,255,255,0.38),0_3px_0_#B4281A,0_6px_12px_rgba(225,29,72,0.24)]',
+  64: 'bg-gradient-to-b from-[#F43F5E] to-[#DC2626] border-[#B91C1C] text-white shadow-[inset_0_1.5px_0_rgba(255,255,255,0.38),0_3px_0_#991B1B,0_6px_14px_rgba(220,38,38,0.28)]',
+  128: 'bg-gradient-to-b from-[#FFE680] to-[#FFC943] border-[#E5A91A] text-[#182B49] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.75),0_3px_0_#C48200,0_6px_14px_rgba(245,158,11,0.28)]',
+  256: 'bg-gradient-to-b from-[#FFD24C] to-[#F59E0B] border-[#D97706] text-[#182B49] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.65),0_3px_0_#B45309,0_6px_16px_rgba(245,158,11,0.34)] ring-1 ring-[#FFE680]/60',
+  512: 'bg-gradient-to-b from-[#34D399] to-[#059669] border-[#047857] text-white shadow-[inset_0_1.5px_0_rgba(255,255,255,0.42),0_3px_0_#065F46,0_6px_16px_rgba(16,185,129,0.32)]',
+  1024: 'bg-gradient-to-b from-[#38BDF8] via-[#2563EB] to-[#1D4ED8] border-[#1E40AF] text-white shadow-[inset_0_1.5px_0_rgba(255,255,255,0.45),0_3px_0_#1E3A8A,0_8px_18px_rgba(37,99,235,0.36)] ring-1 ring-[#72C9EC]/50',
+  2048: 'bg-gradient-to-b from-[#1E293B] to-[#0F172A] dark:from-[#FFE680] dark:to-[#FFC943] border-[#FFC943] dark:border-[#FFFBEB] text-[#FFE066] dark:text-[#182B49] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.35),0_3px_0_#B45309,0_8px_22px_rgba(255,201,67,0.45)] ring-2 ring-[#FFC943]/85',
+});
+
+function getArcade2048TileClasses(value) {
+  if (ARCADE_2048_TILE_CLASSES[value]) return ARCADE_2048_TILE_CLASSES[value];
+  return 'bg-gradient-to-b from-[#8B5CF6] to-[#6D28D9] border-[#5B21B6] text-white shadow-[inset_0_1.5px_0_rgba(255,255,255,0.45),0_3px_0_#4C1D95,0_8px_22px_rgba(139,92,246,0.42)] ring-2 ring-[#C4B5FD]/75';
+}
 
 function readInitialBestScore() {
   let localBest = 0;
@@ -432,6 +454,8 @@ export function Game2048Page() {
   };
 
   const nudgeClass = nudgeDir ? `sb-nudge-${nudgeDir}` : '';
+  const moves = movesCountRef.current;
+  const handleUndo = freeUndoUsed ? handleRewardedUndo : handleFreeUndo;
 
   return (
     <AppShell
@@ -499,6 +523,9 @@ export function Game2048Page() {
             ) : null
           }
           onStartFullscreen={handleStartFullscreen}
+          onPause={() => {
+            if (isFullscreen && !isPaused && !gameOver) setIsPaused(true);
+          }}
           onResume={handleResumeFullscreen}
           onEndGame={handleEndGame}
           onExit={handleExitFullscreen}
@@ -507,20 +534,22 @@ export function Game2048Page() {
           controls={
             <div
               data-testid="2048-dpad-controls"
-              className={`flex flex-col items-center gap-2 pt-1 ${isFullscreen ? 'pointer-events-auto md:hidden' : ''}`}
+              className={`flex flex-col items-center gap-1.5 pt-1 ${isFullscreen ? 'pointer-events-auto md:hidden' : ''}`}
             >
-              <div className="grid grid-cols-3 gap-1.5 w-[156px]">
+              <div className="grid grid-cols-3 gap-2 w-[164px]">
                 <div />
                 <button
                   type="button"
                   onClick={() => applyMove('up')}
                   data-testid="dpad-up"
                   aria-label="Move tiles up"
-                  className={`inline-flex items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 text-paper-ink dark:text-graphite-ink active:scale-95 ${
-                    isFullscreen ? 'h-10 bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'h-11 bg-paper-surface dark:bg-graphite-surface'
+                  className={`inline-flex min-h-[48px] min-w-[48px] h-12 w-12 items-center justify-center rounded-2xl border-2 text-paper-ink dark:text-[#F7F9FF] transition-transform active:translate-y-[2px] active:scale-95 ${
+                    isFullscreen
+                      ? 'border-paper-border/85 dark:border-[#344069] bg-paper-card/90 dark:bg-[#172042]/90 shadow-[0_3px_0_rgba(24,43,73,0.16)] dark:shadow-[0_3px_0_rgba(4,8,22,0.7)] backdrop-blur-md'
+                      : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface'
                   }`}
                 >
-                  <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                  <ArrowUp className="h-5 w-5" aria-hidden="true" />
                 </button>
                 <div />
                 <button
@@ -528,33 +557,39 @@ export function Game2048Page() {
                   onClick={() => applyMove('left')}
                   data-testid="dpad-left"
                   aria-label="Move tiles left"
-                  className={`inline-flex items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 text-paper-ink dark:text-graphite-ink active:scale-95 ${
-                    isFullscreen ? 'h-10 bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'h-11 bg-paper-surface dark:bg-graphite-surface'
+                  className={`inline-flex min-h-[48px] min-w-[48px] h-12 w-12 items-center justify-center rounded-2xl border-2 text-paper-ink dark:text-[#F7F9FF] transition-transform active:translate-y-[2px] active:scale-95 ${
+                    isFullscreen
+                      ? 'border-paper-border/85 dark:border-[#344069] bg-paper-card/90 dark:bg-[#172042]/90 shadow-[0_3px_0_rgba(24,43,73,0.16)] dark:shadow-[0_3px_0_rgba(4,8,22,0.7)] backdrop-blur-md'
+                      : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface'
                   }`}
                 >
-                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                  <ArrowLeft className="h-5 w-5" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
                   onClick={() => applyMove('down')}
                   data-testid="dpad-down"
                   aria-label="Move tiles down"
-                  className={`inline-flex items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 text-paper-ink dark:text-graphite-ink active:scale-95 ${
-                    isFullscreen ? 'h-10 bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'h-11 bg-paper-surface dark:bg-graphite-surface'
+                  className={`inline-flex min-h-[48px] min-w-[48px] h-12 w-12 items-center justify-center rounded-2xl border-2 text-paper-ink dark:text-[#F7F9FF] transition-transform active:translate-y-[2px] active:scale-95 ${
+                    isFullscreen
+                      ? 'border-paper-border/85 dark:border-[#344069] bg-paper-card/90 dark:bg-[#172042]/90 shadow-[0_3px_0_rgba(24,43,73,0.16)] dark:shadow-[0_3px_0_rgba(4,8,22,0.7)] backdrop-blur-md'
+                      : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface'
                   }`}
                 >
-                  <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                  <ArrowDown className="h-5 w-5" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
                   onClick={() => applyMove('right')}
                   data-testid="dpad-right"
                   aria-label="Move tiles right"
-                  className={`inline-flex items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 text-paper-ink dark:text-graphite-ink active:scale-95 ${
-                    isFullscreen ? 'h-10 bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'h-11 bg-paper-surface dark:bg-graphite-surface'
+                  className={`inline-flex min-h-[48px] min-w-[48px] h-12 w-12 items-center justify-center rounded-2xl border-2 text-paper-ink dark:text-[#F7F9FF] transition-transform active:translate-y-[2px] active:scale-95 ${
+                    isFullscreen
+                      ? 'border-paper-border/85 dark:border-[#344069] bg-paper-card/90 dark:bg-[#172042]/90 shadow-[0_3px_0_rgba(24,43,73,0.16)] dark:shadow-[0_3px_0_rgba(4,8,22,0.7)] backdrop-blur-md'
+                      : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface'
                   }`}
                 >
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  <ArrowRight className="h-5 w-5" aria-hidden="true" />
                 </button>
               </div>
               <p className={isFullscreen ? 'sr-only' : 'text-[11px] text-paper-muted dark:text-graphite-muted text-center'}>
@@ -584,16 +619,16 @@ export function Game2048Page() {
             style={isFullscreen ? { touchAction: 'none' } : undefined}
             className={
               isFullscreen
-                ? 'relative w-full h-full flex items-center justify-center px-2 pt-[max(5.25rem,calc(env(safe-area-inset-top)+4.5rem))] pb-28 md:p-0 touch-none overscroll-none'
+                ? 'relative w-full h-full flex flex-col items-center justify-center px-2 pt-[max(5.25rem,calc(env(safe-area-inset-top)+4.5rem))] pb-32 md:p-0 touch-none overscroll-none'
                 : 'relative mx-auto w-full max-w-[380px]'
             }
           >
-            <div className={isFullscreen ? 'relative w-[min(95vw,60dvh)] md:w-[min(92vw,58dvh)] max-w-[520px]' : 'relative w-full'}>
+            <div className={isFullscreen ? 'relative w-[min(92vw,54dvh)] md:w-[min(92vw,58dvh)] max-w-[500px]' : 'relative w-full'}>
               {isFullscreen && deltaBurst.tick > 0 && (
                 <span
                   key={`delta-${deltaBurst.tick}`}
                   data-testid="score-delta-2048"
-                  className="pointer-events-none absolute -top-3 right-2 z-20 rounded-full bg-emerald-700 px-2 py-0.5 font-mono text-[11px] font-medium text-white sb-float-delta"
+                  className="pointer-events-none absolute -top-3.5 right-2.5 z-20 inline-flex items-center rounded-full border border-[#E5A91A] bg-gradient-to-b from-[#FFE680] to-[#FFC943] px-2.5 py-0.5 font-display text-xs font-extrabold tabular-nums text-[#182B49] shadow-[0_3px_10px_rgba(245,174,15,0.38)] sb-float-delta"
                 >
                   +{deltaBurst.value}
                 </span>
@@ -605,200 +640,206 @@ export function Game2048Page() {
                 style={{ touchAction: 'none' }}
                 role="grid"
                 aria-label="2048 4 by 4 tile board"
-                className={`sb-play-surface touch-none overscroll-none rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-bg dark:bg-graphite-bg p-1.5 sm:p-2 select-none ${nudgeClass}`}
+                className={`sb-play-surface touch-none overscroll-none rounded-[22px] border-2 border-[#D4C9B4] dark:border-[#2A3558] bg-[#EFE8DA] dark:bg-[#0E1428] p-2 sm:p-2.5 shadow-[inset_0_2px_6px_rgba(24,43,73,0.08),0_12px_28px_rgba(24,43,73,0.10)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.45),0_14px_32px_rgba(0,0,0,0.45)] select-none ${nudgeClass}`}
               >
-            <div className="relative aspect-square w-full">
-              {/* Background Slot Grid */}
-              <div className="grid grid-cols-4 grid-rows-4 w-full h-full">
-                {Array.from({ length: GRID_SIZE }).map((_, r) =>
-                  Array.from({ length: GRID_SIZE }).map((__, c) => {
-                    const isEmpty = board[r][c] === 0;
-                    return (
-                      <div key={`slot-${r}-${c}`} className="p-1">
-                        <div
-                          role={isEmpty ? 'gridcell' : undefined}
-                          data-testid={isEmpty ? `tile-2048-${r}-${c}` : undefined}
-                          data-value={isEmpty ? 0 : undefined}
-                          className={`h-full w-full rounded-xl border ${getTileClassName(0)}`}
-                        />
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-
-              {/* GPU-Translated Tile Entities */}
-              <div className="absolute inset-0 pointer-events-none">
-                {tileState.tiles.map((tile) => {
-                  const fontSize =
-                    tile.value >= 1024
-                      ? 'text-lg sm:text-xl'
-                      : tile.value >= 128
-                        ? 'text-xl sm:text-2xl'
-                        : 'text-2xl sm:text-3xl';
-                  const animClass = tile.mergedFrom
-                    ? 'sb-merge-spring'
-                    : tile.isNew
-                      ? 'sb-spawn-in'
-                      : '';
-                  return (
-                    <div
-                      key={tile.id}
-                      style={{
-                        position: 'absolute',
-                        top: 0,
-                        left: 0,
-                        width: '25%',
-                        height: '25%',
-                        padding: '4px',
-                        transform: `translate3d(${tile.col * 100}%, ${tile.row * 100}%, 0)`,
-                        transition: 'transform 130ms cubic-bezier(0.22, 1, 0.36, 1)',
-                      }}
-                    >
-                      <div
-                        role="gridcell"
-                        data-testid={`tile-2048-${tile.row}-${tile.col}`}
-                        data-value={tile.value}
-                        className={`h-full w-full flex items-center justify-center rounded-xl border font-display font-medium tabular-nums ${fontSize} ${getTileClassName(tile.value)} ${animClass}`}
-                      >
-                        {tile.value}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* 2048 Milestone Overlay */}
-          {won2048 && !keepPlaying && (() => {
-            const winShare = build2048ShareMoment({
-              maxTile,
-              moves: movesCountRef.current,
-              isNewBest: true,
-            });
-            return (
-            <div
-              data-testid="win-2048-overlay"
-              className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl bg-paper-card/90 dark:bg-graphite-card/95 backdrop-blur-sm p-5 text-center"
-            >
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-medium text-amber-800 dark:text-amber-300">
-                <Trophy className="h-4 w-4" aria-hidden="true" />
-                <span>2048 tile reached</span>
-              </div>
-              <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
-                Studio milestone
-              </h2>
-              <p className="text-xs text-paper-muted dark:text-graphite-muted max-w-[240px]">
-                Keep merging toward 4096+ or start a fresh Warm Paper run.
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    playClickSound();
-                    setKeepPlaying(true);
-                  }}
-                  data-testid="keep-playing-btn"
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors"
-                >
-                  <Compass className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Keep Playing</span>
-                </button>
-                <ShareScoreButton
-                  gameId="2048"
-                  score={score}
-                  isNewBest={isNewBest || maxTile >= 2048}
-                  headline={winShare.headline}
-                  highlight={winShare.highlight}
-                  stats={winShare.stats}
-                  playerName={auth?.user?.displayName || auth?.user?.name || ''}
-                  testId="win-2048-share-btn"
-                />
-                <button
-                  type="button"
-                  onClick={handleNewGame}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-4 py-2 text-xs font-semibold"
-                >
-                  <span>New Run</span>
-                </button>
-              </div>
-            </div>
-            );
-          })()}
-
-          {/* Game Over Overlay */}
-          {gameOver && (() => {
-            const gameOverShare = build2048ShareMoment({
-              maxTile,
-              moves: movesCountRef.current,
-              isNewBest,
-            });
-            return (
-            <div
-              data-testid="game-2048-over"
-              className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl bg-paper-card/90 dark:bg-graphite-card/95 backdrop-blur-sm p-5 text-center"
-            >
-              {isNewBest && (
-                <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-800 dark:text-emerald-300">
-                  New personal best
-                </span>
-              )}
-              <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
-                No moves left
-              </h2>
-              <div className="font-mono text-sm font-medium tabular-nums text-paper-muted dark:text-graphite-muted">
-                {score} pts · High tile {maxTile}
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                {history && (
-                  <button
-                    type="button"
-                    onClick={freeUndoUsed ? handleRewardedUndo : handleFreeUndo}
-                    data-testid="gameover-undo-2048-btn"
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
-                  >
-                    {freeUndoUsed ? (
-                      <Film className="h-3.5 w-3.5" aria-hidden="true" />
-                    ) : (
-                      <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <div className="relative aspect-square w-full">
+                  {/* Background Slot Grid */}
+                  <div className="grid grid-cols-4 grid-rows-4 w-full h-full">
+                    {Array.from({ length: GRID_SIZE }).map((_, r) =>
+                      Array.from({ length: GRID_SIZE }).map((__, c) => {
+                        const isEmpty = board[r][c] === 0;
+                        return (
+                          <div key={`slot-${r}-${c}`} className="p-1 sm:p-1.5">
+                            <div
+                              role={isEmpty ? 'gridcell' : undefined}
+                              data-testid={isEmpty ? `tile-2048-${r}-${c}` : undefined}
+                              data-value={isEmpty ? 0 : undefined}
+                              className={`h-full w-full rounded-xl border ${getArcade2048TileClasses(0)}`}
+                            />
+                          </div>
+                        );
+                      })
                     )}
-                    <span>{freeUndoUsed ? 'Extra Undo' : 'Free Undo'}</span>
-                  </button>
-                )}
-                <ShareScoreButton
-                  gameId="2048"
-                  score={score}
-                  isNewBest={isNewBest}
-                  headline={gameOverShare.headline}
-                  highlight={gameOverShare.highlight}
-                  stats={gameOverShare.stats}
-                  playerName={auth?.user?.displayName || auth?.user?.name || ''}
-                  testId="game2048-share-btn"
-                />
-                <button
-                  type="button"
-                  onClick={handleNewGame}
-                  data-testid="play-again-2048-btn"
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Play Again</span>
-                </button>
+                  </div>
+
+                  {/* GPU-Translated Tile Entities */}
+                  <div className="absolute inset-0 pointer-events-none">
+                    {tileState.tiles.map((tile) => {
+                      const fontSize =
+                        tile.value >= 1024
+                          ? 'text-lg sm:text-2xl'
+                          : tile.value >= 128
+                            ? 'text-xl sm:text-[26px]'
+                            : 'text-2xl sm:text-[32px]';
+                      const animClass = tile.mergedFrom
+                        ? 'sb-merge-spring'
+                        : tile.isNew
+                          ? 'sb-spawn-in'
+                          : '';
+                      return (
+                        <div
+                          key={tile.id}
+                          className="p-1 sm:p-1.5"
+                          style={{
+                            position: 'absolute',
+                            top: 0,
+                            left: 0,
+                            width: '25%',
+                            height: '25%',
+                            transform: `translate3d(${tile.col * 100}%, ${tile.row * 100}%, 0)`,
+                            transition: 'transform 130ms cubic-bezier(0.22, 1, 0.36, 1)',
+                          }}
+                        >
+                          <div
+                            role="gridcell"
+                            data-testid={`tile-2048-${tile.row}-${tile.col}`}
+                            data-value={tile.value}
+                            className={`h-full w-full flex items-center justify-center rounded-xl border font-display font-bold tracking-tight tabular-nums leading-none ${fontSize} ${getArcade2048TileClasses(tile.value)} ${animClass}`}
+                          >
+                            {tile.value}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
+
+              {/* 2048 Milestone Overlay */}
+              {won2048 && !keepPlaying && (() => {
+                const winShare = build2048ShareMoment({
+                  maxTile,
+                  moves,
+                  isNewBest: true,
+                });
+                return (
+                  <div
+                    data-testid="win-2048-overlay"
+                    className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 rounded-[22px] border-2 border-[#E5A91A] bg-paper-card/95 dark:bg-[#111936]/95 backdrop-blur-md p-5 text-center shadow-[0_18px_48px_rgba(24,43,73,0.28)]"
+                  >
+                    <div className="flex items-center justify-center gap-2">
+                      <GameIdentityMark gameId="2048" variant="mark" size={40} />
+                      <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-[#E5A91A] bg-gradient-to-b from-[#FFE680] to-[#FFC943] text-[#182B49] shadow-sm">
+                        <Trophy className="h-5 w-5" aria-hidden="true" />
+                      </span>
+                    </div>
+                    <div className="inline-flex items-center gap-1.5 rounded-full border border-[#E5A91A] bg-gradient-to-b from-[#FFE680] to-[#FFC943] px-3.5 py-1 text-xs font-extrabold tracking-wide text-[#182B49] shadow-sm">
+                      <span>2048 tile reached</span>
+                    </div>
+                    <div className="space-y-1">
+                      <h2 className="font-display text-2xl font-bold text-paper-ink dark:text-graphite-ink">
+                        Studio milestone
+                      </h2>
+                      <p className="text-xs text-paper-muted dark:text-graphite-muted max-w-[250px]">
+                        {score.toLocaleString()} pts in {moves} {moves === 1 ? 'move' : 'moves'}. Keep merging toward 4096+ or start a fresh run.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playClickSound();
+                          setKeepPlaying(true);
+                        }}
+                        data-testid="keep-playing-btn"
+                        className="gh-btn-primary min-h-[44px] px-5 py-2 text-xs sm:text-sm"
+                      >
+                        <Compass className="h-4 w-4" aria-hidden="true" />
+                        <span>Keep Playing</span>
+                      </button>
+                      <ShareScoreButton
+                        gameId="2048"
+                        score={score}
+                        isNewBest={isNewBest || maxTile >= 2048}
+                        headline={winShare.headline}
+                        highlight={winShare.highlight}
+                        stats={winShare.stats}
+                        playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                        testId="win-2048-share-btn"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleNewGame}
+                        className="gh-btn-secondary min-h-[44px] px-4 py-2 text-xs font-bold"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>New Run</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
-            );
-          })()}
-            </div>
+
             {statusNotice && (
               <p
                 data-testid="status-2048-notice"
                 role="status"
-                className="mt-2 text-center text-xs font-medium text-amber-700 dark:text-amber-300"
+                className="mt-2.5 text-center text-xs font-semibold text-amber-700 dark:text-amber-300"
               >
                 {statusNotice}
               </p>
             )}
+
+            {/* In-Fullscreen Pause Overlay */}
+            {isFullscreen && isPaused && !gameOver && (
+              <GamePauseOverlay
+                gameId="2048"
+                testId="game-2048-paused-overlay"
+                resumeTestId="game-2048-resume-btn"
+                onResume={() => setIsPaused(false)}
+                onRestart={handleNewGame}
+                surface="adaptive"
+              />
+            )}
+
+            {/* Post-Game Result Card */}
+            {gameOver && (() => {
+              const gameOverShare = build2048ShareMoment({
+                maxTile,
+                moves,
+                isNewBest,
+              });
+              return (
+                <div className="absolute inset-0 z-20 flex items-center justify-center bg-paper-bg/80 dark:bg-[#080F27]/80 backdrop-blur-sm p-3 sm:p-5">
+                  <PostGameResultCard
+                    testId="game-2048-over"
+                    variant="adaptive"
+                    gameId="2048"
+                    gameTitle="2048 Chill"
+                    headline="No moves left"
+                    subheadline={`High tile ${maxTile} · ${moves} ${moves === 1 ? 'move' : 'moves'}`}
+                    score={score}
+                    scoreUnit="pts"
+                    personalBest={Math.max(bestScore, score)}
+                    isNewBest={isNewBest}
+                    xpEarned={15}
+                    highlights={[
+                      { label: 'High tile', value: String(maxTile) },
+                      { label: 'Moves', value: String(moves) },
+                    ]}
+                    onRevive={history ? handleUndo : null}
+                    reviveTestId="gameover-undo-2048-btn"
+                    reviveLabel={freeUndoUsed ? 'Extra Undo' : 'Free Undo'}
+                    playAgainTestId="play-again-2048-btn"
+                    playAgainLabel="Play Again"
+                    onPlayAgain={handleNewGame}
+                    extraActions={
+                      <ShareScoreButton
+                        gameId="2048"
+                        score={score}
+                        isNewBest={isNewBest}
+                        headline={gameOverShare.headline}
+                        highlight={gameOverShare.highlight}
+                        stats={gameOverShare.stats}
+                        playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                        testId="game2048-share-btn"
+                      />
+                    }
+                  />
+                </div>
+              );
+            })()}
           </div>
         </GamePlayArena>
         </section>

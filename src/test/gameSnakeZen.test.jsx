@@ -224,6 +224,8 @@ describe('GameSnakeZenPage interactive flows', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ({
       fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
       globalAlpha: 1,
       fillRect: vi.fn(),
       beginPath: vi.fn(),
@@ -235,6 +237,8 @@ describe('GameSnakeZenPage interactive flows', () => {
       arc: vi.fn(),
       ellipse: vi.fn(),
       fill: vi.fn(),
+      stroke: vi.fn(),
+      createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
       save: vi.fn(),
       restore: vi.fn(),
     }));
@@ -270,6 +274,7 @@ describe('GameSnakeZenPage interactive flows', () => {
     const stage = screen.getByTestId('snake-stage');
     expect(stage.style.touchAction).toBe('none');
     expect(screen.getByTestId('snake-ready-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('game-identity-lockup-snake-zen')).toBeInTheDocument();
 
     // Launch via Play button on inline gate
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
@@ -406,6 +411,9 @@ describe('GameSnakeZenPage interactive flows', () => {
     });
 
     expect(screen.getByTestId('snake-gameover-overlay')).toHaveTextContent('Wall impact');
+    expect(screen.getByTestId('snake-gameover-overlay')).toHaveTextContent('3 apples');
+    expect(screen.getByTestId('snake-gameover-overlay')).toHaveTextContent('Length 6');
+    expect(screen.getByTestId('snake-gameover-overlay')).toHaveTextContent('Personal Best');
     expect(lossSpy).toHaveBeenCalled();
     expect(unlockSpy).toHaveBeenCalledWith({ trigger: 'snake_zen_over' });
     expect(interRunSpy).toHaveBeenCalled();
@@ -635,5 +643,65 @@ describe('GameSnakeZenPage interactive flows', () => {
     });
     expect(canvasBefore.width).toBeGreaterThanOrEqual(390);
     expect(canvasBefore.height).toBeGreaterThanOrEqual(844);
+  });
+
+  it('runs 3-2-1-GO countdown when resuming from GamePauseOverlay while freezing snake ticks, and supports pause Restart', async () => {
+    vi.useFakeTimers();
+    const initialState = {
+      ...createSnakeState('zen'),
+      food: { x: 8, y: 8 },
+      bonusFood: null,
+    };
+
+    await act(async () => {
+      render(<GameSnakeZenPage initialMode="zen" initialState={initialState} />);
+    });
+
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('snake-arena-pause-btn'));
+    expect(screen.getByTestId('snake-paused-overlay')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('snake-paused-overlay').querySelector('[data-testid="game-identity-mark-snake-zen"]')
+    ).not.toBeNull();
+
+    // Resume triggers 3 -> 2 -> 1 -> GO! countdown; snake does not eat apple at (8,8) until countdown finishes
+    fireEvent.click(screen.getByTestId('snake-resume-btn'));
+    expect(screen.queryByTestId('snake-paused-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('snake-countdown-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('snake-countdown-value')).toHaveTextContent('3');
+
+    await act(async () => {
+      vi.advanceTimersByTime(680);
+    });
+    expect(screen.getByTestId('snake-countdown-value')).toHaveTextContent('2');
+    expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-apples', '0');
+
+    await act(async () => {
+      vi.advanceTimersByTime(680);
+    });
+    expect(screen.getByTestId('snake-countdown-value')).toHaveTextContent('1');
+
+    await act(async () => {
+      vi.advanceTimersByTime(680);
+    });
+    expect(screen.getByTestId('snake-countdown-value')).toHaveTextContent('GO!');
+
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+    });
+    expect(screen.queryByTestId('snake-countdown-overlay')).not.toBeInTheDocument();
+
+    // Now simulation resumes and eats the apple on the next tick
+    await act(async () => {
+      vi.advanceTimersByTime(170);
+    });
+    expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-apples', '1');
+
+    // Pause again and restart from GamePauseOverlay
+    fireEvent.click(screen.getByTestId('snake-arena-pause-btn'));
+    expect(screen.getByTestId('snake-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('snake-pause-restart-btn'));
+    expect(screen.queryByTestId('snake-paused-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-apples', '0');
   });
 });

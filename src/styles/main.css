@@ -34,6 +34,15 @@
   --accent-ink: #FFF9EC;
   --ring-focus: #182B49;
   --ct-stage-bg: #f7f7f7;
+
+  /* Unified Immersive Arcade Gameplay Surface & HUD Tokens (v5.44.0) */
+  --gh-arcade-bg: #080F27;
+  --gh-arcade-surface: #111B3D;
+  --gh-arcade-border: rgba(152, 107, 255, 0.36);
+  --gh-arcade-cyan: #00E5FF;
+  --gh-arcade-gold: #FFC928;
+  --gh-arcade-ink: #F7F9FF;
+  --gh-arcade-muted: #A8B3CE;
 }
 
 :root:has(> head > meta[name="color-scheme"][content="dark"]) {
@@ -379,6 +388,32 @@ body {
 .gh-pill-idle:hover {
   background-color: var(--gh-surface-alt);
   border-color: color-mix(in srgb, var(--gh-ink) 24%, var(--gh-border));
+}
+
+/* Unified Tactile Mobile D-Pad & Gameplay Action Controls (v5.44.0) */
+.gh-dpad-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  min-width: 48px;
+  border-radius: 14px;
+  background-color: var(--gh-surface);
+  color: var(--gh-ink);
+  border: 1.5px solid var(--gh-border);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--gh-ink) 12%, transparent);
+  font-weight: 700;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.gh-dpad-btn:hover:not(:disabled) {
+  background-color: var(--gh-surface-alt);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gh-dpad-btn:active:not(:disabled) {
+    transform: translateY(1.5px) scale(0.96);
+  }
 }
 
 /* Soft pastel card tints for Recently Played & More Games cards */

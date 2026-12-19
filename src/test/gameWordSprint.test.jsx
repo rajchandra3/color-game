@@ -250,7 +250,12 @@ describe('GameWordSprintPage interactive flows', () => {
     fireEvent.keyDown(window, { key: 'Enter' });
 
     expect(winSoundSpy).toHaveBeenCalled();
-    expect(screen.getByTestId('word-sprint-result')).toHaveTextContent('Solved in 2/6');
+    const resultCard = screen.getByTestId('word-sprint-result');
+    expect(resultCard).toHaveTextContent('Solved in 2/6');
+    expect(resultCard).toHaveTextContent('Attempts');
+    expect(resultCard).toHaveTextContent('Streak');
+    expect(resultCard).toHaveTextContent('Mode');
+    expect(resultCard).toHaveTextContent('Personal Best');
     expect(screen.getByTestId('word-sprint-new-best')).toBeInTheDocument();
     expect(screen.getByTestId('celebration-burst')).toBeInTheDocument();
     expect(unlockSpy).toHaveBeenCalledWith({ trigger: 'word_sprint_over' });
@@ -361,6 +366,13 @@ describe('GameWordSprintPage interactive flows', () => {
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
 
     expect(screen.getByTestId('word-tile-0-2')).toHaveAttribute('data-status', 'present');
+    expect(screen.getByTestId('word-tile-0-2').className).toContain('text-[#182B49]');
+    // In Daily mode, Pause overlay hides Restart button so Daily progress cannot be wiped
+    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    expect(screen.getByTestId('word-sprint-paused-overlay')).toBeInTheDocument();
+    expect(screen.queryByTestId('game-pause-restart-btn')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('word-sprint-resume-btn'));
+    expect(screen.queryByTestId('word-sprint-paused-overlay')).not.toBeInTheDocument();
     for (const ch of ['M', 'U', 'S', 'I', 'C']) {
       fireEvent.keyDown(window, { key: ch });
     }
@@ -412,9 +424,22 @@ describe('GameWordSprintPage interactive flows', () => {
     fireEvent.click(screen.getByTestId('arena-resume-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
 
-    // QWERTY keys continue typing cleanly inside fullscreen controls, End exits cleanly
+    // QWERTY keys continue typing cleanly inside fullscreen controls, in-place Pause + Endless Restart work, and End exits cleanly
     fireEvent.click(screen.getByTestId('word-key-E'));
     expect(screen.getByTestId('word-tile-0-1')).toHaveTextContent('E');
+
+    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    expect(screen.getByTestId('word-sprint-paused-overlay')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'B' });
+    expect(screen.getByTestId('word-tile-0-2')).toHaveTextContent('');
+    fireEvent.click(screen.getByTestId('word-sprint-resume-btn'));
+    expect(screen.queryByTestId('word-sprint-paused-overlay')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    fireEvent.click(screen.getByTestId('game-pause-restart-btn'));
+    expect(screen.queryByTestId('word-sprint-paused-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('word-tile-0-0')).toHaveTextContent('');
+
     fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
   });

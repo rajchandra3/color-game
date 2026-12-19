@@ -397,6 +397,7 @@ describe('GameStackTower3DPage interactive flows', () => {
     expect(screen.queryByText('More quiet games:')).not.toBeInTheDocument();
     expect(screen.getByTestId('stack-2d-canvas')).toBeInTheDocument();
     expect(screen.getByTestId('stack-ready-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('game-identity-lockup-stack-tower-3d')).toBeInTheDocument();
 
     // Mode switcher is outside landing; Enter outside full screen stays ready
     expect(screen.queryByTestId('stack-mode-precision')).not.toBeInTheDocument();
@@ -567,6 +568,9 @@ describe('GameStackTower3DPage interactive flows', () => {
     fireEvent.click(screen.getByTestId('stack-stage'));
 
     expect(screen.getByTestId('stack-gameover-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('stack-gameover-overlay')).toHaveTextContent('Floor 3');
+    expect(screen.getByTestId('stack-gameover-overlay')).toHaveTextContent('2x');
+    expect(screen.getByTestId('stack-gameover-overlay')).toHaveTextContent('Personal Best');
     expect(screen.getByTestId('stack-new-best')).toBeInTheDocument();
     expect(lossSpy).toHaveBeenCalled();
     expect(unlockSpy).toHaveBeenCalledWith({ trigger: 'stack_tower_3d_over' });
@@ -764,5 +768,59 @@ describe('GameStackTower3DPage interactive flows', () => {
     });
     expect(screen.getByTestId('share-score-sheet')).toBeInTheDocument();
     expect(screen.getByTestId('share-score-text-fallback')).toBeInTheDocument();
+  });
+
+  it('supports in-fullscreen HUD Pause, GamePauseOverlay, 3-2-1-GO countdown freezing drops, and pause Restart', async () => {
+    vi.useFakeTimers();
+    await act(async () => {
+      render(<GameStackTower3DPage force2DFallback={true} />);
+    });
+
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-status', 'playing');
+    expect(screen.getByTestId('arena-pause-btn')).toBeInTheDocument();
+
+    // Pause in fullscreen opens GamePauseOverlay with bespoke emblem
+    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    expect(screen.getByTestId('stack-paused-overlay')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('stack-paused-overlay').querySelector('[data-testid="game-identity-mark-stack-tower-3d"]')
+    ).not.toBeNull();
+
+    // Resume runs 3 -> 2 -> 1 -> GO! countdown and freezes stage drops while counting down
+    fireEvent.click(screen.getByTestId('stack-resume-btn'));
+    expect(screen.queryByTestId('stack-paused-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('stack-countdown-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('stack-countdown-value')).toHaveTextContent('3');
+
+    fireEvent.click(screen.getByTestId('stack-stage'));
+    expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-floor', '0');
+
+    await act(async () => {
+      vi.advanceTimersByTime(680);
+    });
+    expect(screen.getByTestId('stack-countdown-value')).toHaveTextContent('2');
+
+    await act(async () => {
+      vi.advanceTimersByTime(680);
+    });
+    expect(screen.getByTestId('stack-countdown-value')).toHaveTextContent('1');
+
+    await act(async () => {
+      vi.advanceTimersByTime(680);
+    });
+    expect(screen.getByTestId('stack-countdown-value')).toHaveTextContent('GO!');
+
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+    });
+    expect(screen.queryByTestId('stack-countdown-overlay')).not.toBeInTheDocument();
+
+    // Pause again and trigger Restart from GamePauseOverlay
+    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    expect(screen.getByTestId('stack-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('stack-pause-restart-btn'));
+    expect(screen.queryByTestId('stack-paused-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-status', 'playing');
   });
 });

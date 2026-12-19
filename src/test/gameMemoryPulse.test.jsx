@@ -320,6 +320,40 @@ describe('GameMemoryPulsePage interactive flows', () => {
     fireEvent.click(screen.getByTestId('pulse-play-again-btn'));
     expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Level1');
   });
+
+  it('pauses in-fullscreen via arena-pause-btn during sequence or input and resumes via memory-pulse-resume-btn', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(pulseEngine, 'createSequence').mockReturnValue([4]);
+
+    await act(async () => {
+      render(<GameMemoryPulsePage />);
+    });
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+
+    // Pause while showing sequence -> shows memory-pulse-paused-overlay
+    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    expect(screen.getByTestId('memory-pulse-paused-overlay')).toBeInTheDocument();
+
+    // Resume replays sequence cleanly
+    fireEvent.click(screen.getByTestId('memory-pulse-resume-btn'));
+    expect(screen.queryByTestId('memory-pulse-paused-overlay')).not.toBeInTheDocument();
+
+    await act(async () => {
+      vi.advanceTimersByTime(1100);
+    });
+    expect(screen.getByTestId('memory-turn-pill')).toHaveTextContent('Your turn');
+
+    // Pause during input phase -> ignores taps while paused, then resumes
+    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    expect(screen.getByTestId('memory-pulse-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('pulse-pad-0'));
+    expect(screen.queryByTestId('pulse-gameover-card')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('memory-pulse-resume-btn'));
+    expect(screen.queryByTestId('memory-pulse-paused-overlay')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('pulse-pad-4'));
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Level2');
+  });
 });
 
 describe('buildMemoryPulseShareMoment', () => {

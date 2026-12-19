@@ -35,7 +35,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     title: 'Snake Zen',
     shortTitle: 'Snake Zen',
     iconSrc: '/images/app-icons/snake-zen.webp',
-    subtitle: 'Smooth arcade glide',
+    subtitle: 'Glide. Grow. Flow.',
     description:
       'Steer an emerald snake across a 16x16 board in wrap-around Zen or Classic wall mode.',
     href: '/games/snake-zen/',
@@ -55,7 +55,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     title: '2048 Chill',
     shortTitle: '2048',
     iconSrc: '/images/app-icons/2048.webp',
-    subtitle: 'Tactile number merge',
+    subtitle: 'Slide. Merge. Double.',
     description:
       'Slide numbered tiles on a calm 4x4 board with undo support and smooth keyboard or swipe play.',
     href: '/games/2048/',
@@ -75,7 +75,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     title: 'Stack Tower 3D',
     shortTitle: 'Stack Tower',
     iconSrc: '/images/app-icons/stack-tower-3d.webp',
-    subtitle: 'Isometric slab stacking',
+    subtitle: 'Time. Drop. Ascend.',
     description:
       'Drop oscillating ceramic slabs in rhythm to trim overhangs cleanly and raise a quiet 3D tower.',
     href: '/games/stack-tower-3d/',
@@ -95,7 +95,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     title: 'Word Sprint',
     shortTitle: 'Word Sprint',
     iconSrc: '/images/app-icons/word-sprint.webp',
-    subtitle: 'Five-letter deduction',
+    subtitle: 'Deduce. Spell. Solve.',
     description:
       'Solve Daily or Endless five-letter word puzzles in six tries with clean clue feedback.',
     href: '/games/word-sprint/',
@@ -115,7 +115,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     title: 'Color Tile',
     shortTitle: 'Color Tile',
     iconSrc: '/images/app-icons/color-tile.webp',
-    subtitle: 'RGB studio matching',
+    subtitle: 'Read. Mix. Match.',
     description:
       'Read Red, Green, and Blue light levels and pick the matching tile across studio, Daily 5, and Blitz.',
     href: '/color-tile/',
@@ -139,7 +139,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     title: 'Marble Tilt 3D',
     shortTitle: 'Marble Tilt',
     iconSrc: '/images/app-icons/marble-tilt-3d.webp',
-    subtitle: 'Tabletop labyrinth balance',
+    subtitle: 'Tilt. Balance. Roll.',
     description:
       'Tilt a warm wooden maze board to guide a rolling brass marble past holes and stars to the goal.',
     href: '/games/marble-tilt-3d/',
@@ -159,7 +159,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     title: 'World Cricket League',
     shortTitle: 'World Cricket',
     iconSrc: '/images/app-icons/world-cricket-league.webp',
-    subtitle: 'Photorealistic 3D batting',
+    subtitle: 'Read. Time. Six.',
     description:
       'Face express pace, swing, and spin on a sunlit or floodlit 3D pitch across Blitz, World League, and Endless innings.',
     href: '/games/world-cricket-league/',
@@ -179,7 +179,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     title: 'Block Fit',
     shortTitle: 'Block Fit',
     iconSrc: '/images/app-icons/block-fit.webp',
-    subtitle: '8x8 polyomino grid',
+    subtitle: 'Place. Align. Clear.',
     description:
       'Place balanced shapes onto an 8x8 board to clear full rows and columns at your own pace.',
     href: '/games/block-fit/',
@@ -199,7 +199,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     title: 'Tile Match',
     shortTitle: 'Tile Match',
     iconSrc: '/images/app-icons/tile-match.webp',
-    subtitle: 'Quiet pair flipping',
+    subtitle: 'Flip. Remember. Pair.',
     description:
       'Flip geometric icon cards to clear matching pairs in fewer moves and build steady combos.',
     href: '/games/tile-match/',
@@ -219,7 +219,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     title: 'Memory Pulse',
     shortTitle: 'Memory Pulse',
     iconSrc: '/images/app-icons/memory-pulse.webp',
-    subtitle: 'Pentatonic pattern recall',
+    subtitle: 'Listen. Watch. Echo.',
     description:
       'Watch and repeat glowing 3x3 harmonic sequences with gentle notes and unhurried rounds.',
     href: '/games/memory-pulse/',
@@ -239,7 +239,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     title: 'Reaction Tap',
     shortTitle: 'Reaction Tap',
     iconSrc: '/images/app-icons/reaction-tap.webp',
-    subtitle: 'Reflex & pulse ring',
+    subtitle: 'Wait. React. Strike.',
     description:
       'Measure millisecond response in five-round Green Light Reflex or tap along with Pulse Ring.',
     href: '/games/reaction-tap/',

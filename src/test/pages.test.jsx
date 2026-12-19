@@ -551,12 +551,12 @@ describe('Multi-page routes smoke & interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders Two Minutes Break v5.43.0 shell branding, guest header Sign In, simplified drawer, and suppresses personal promo cards across pages', async () => {
+  it('renders Two Minutes Break v5.44.0 shell branding, guest header Sign In, simplified drawer, and suppresses personal promo cards across pages', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<HowToPlayPage />);
 
     expect(screen.getByLabelText('Two Minutes Break Home')).toHaveAttribute('href', '/');
-    expect(screen.getByText('v5.43.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.44.0')).toBeInTheDocument();
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(document.querySelectorAll('a[href*="day20.rajchandra.me"]')).toHaveLength(0);
     expect(document.querySelectorAll('a[href*="forkfolio.rajchandra.me"]')).toHaveLength(0);

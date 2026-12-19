@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Maximize2, Minimize2, Music, Play, Square, VolumeX } from 'lucide-react';
+import { Maximize2, Minimize2, Music, Pause, Play, Square, VolumeX } from 'lucide-react';
+import { GameIdentityMark, getGameIdentitySpec } from './GameIdentityMark.jsx';
 import { getGameById } from '../config/gamesCatalog.js';
 import {
   AUDIO_CHANGE_EVENT,
@@ -26,6 +27,7 @@ export function GamePlayArena({
   controls = null,
   modals = null,
   onStartFullscreen,
+  onPause = null,
   onResume,
   onEndGame,
   onExit,
@@ -216,15 +218,22 @@ export function GamePlayArena({
             }`.trim()}
           >
             {title && (
-              <h2
-                className={
-                  edgeToEdge
-                    ? 'hidden md:inline-flex items-center rounded-full border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/75 backdrop-blur-md shadow-sm px-3 py-1 font-display text-xs font-medium text-paper-ink dark:text-graphite-ink truncate'
-                    : 'hidden md:inline font-display text-sm font-medium text-paper-ink dark:text-graphite-ink truncate'
-                }
-              >
-                {title}
-              </h2>
+              <>
+                {gameId ? (
+                  <span className="hidden md:inline-flex shrink-0">
+                    <GameIdentityMark gameId={gameId} variant="mark" size={20} />
+                  </span>
+                ) : null}
+                <h2
+                  className={
+                    edgeToEdge
+                      ? 'hidden md:inline-flex items-center rounded-full border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/75 dark:bg-graphite-card/75 backdrop-blur-md shadow-sm px-3 py-1 font-display text-xs font-semibold text-paper-ink dark:text-graphite-ink truncate'
+                      : 'hidden md:inline font-display text-sm font-semibold text-paper-ink dark:text-graphite-ink truncate'
+                  }
+                >
+                  {title}
+                </h2>
+              </>
             )}
             {visibleMetrics.length > 0 && (
               <div
@@ -269,6 +278,22 @@ export function GamePlayArena({
             }`.trim()}
           >
             {!splitMobileHeaderRow ? headerActions : null}
+            {onPause && !paused && !ended && (
+              <button
+                type="button"
+                onClick={() => onPause()}
+                data-testid="arena-pause-btn"
+                aria-label="Pause game"
+                className={
+                  edgeToEdge
+                    ? 'sb-touch-hit inline-flex h-8 w-8 md:w-auto items-center justify-center gap-1 whitespace-nowrap rounded-full border border-[#E5A91A] bg-[#FFC943] shadow-sm px-0 md:px-2.5 text-xs font-bold text-[#182B49] hover:brightness-105'
+                    : 'sb-touch-hit inline-flex h-8 w-8 md:w-auto items-center justify-center gap-1 whitespace-nowrap rounded-full md:rounded-lg border border-[#E5A91A] bg-[#FFC943] shadow-sm md:shadow-none px-0 md:px-2.5 text-xs font-bold text-[#182B49] hover:brightness-105'
+                }
+              >
+                <Pause className="h-3.5 w-3.5 shrink-0 fill-current" aria-hidden="true" />
+                <span className="hidden md:inline">Pause</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setMusicMutedState(toggleMusicMuted())}
@@ -428,6 +453,11 @@ export function GamePlayArena({
 
               {paused ? (
                 <div className="gh-card relative z-10 w-full max-w-[340px] p-5 text-center space-y-3.5">
+                  {gameId && (
+                    <div className="flex justify-center">
+                      <GameIdentityMark gameId={gameId} variant="mark" size={40} />
+                    </div>
+                  )}
                   <div className="space-y-1">
                     <div className="font-display text-lg sm:text-xl font-semibold text-paper-ink dark:text-graphite-ink">
                       Game paused
@@ -461,12 +491,22 @@ export function GamePlayArena({
                   </div>
                 </div>
               ) : (
-                <div className="relative z-10 flex flex-col items-center justify-center text-center px-4 py-5">
+                <div className="relative z-10 flex flex-col items-center justify-center gap-2.5 text-center px-4 py-5">
+                  {gameId && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none flex flex-col items-center gap-1"
+                    >
+                      <span className="inline-flex items-center rounded-full border border-white/20 bg-[#080F27]/75 px-3 py-0.5 text-[11px] font-bold tracking-wide text-[#FFE680] backdrop-blur-sm">
+                        {getGameIdentitySpec(gameId).tagline}
+                      </span>
+                    </div>
+                  )}
                   <button
                     type="button"
                     data-testid="arena-start-fullscreen-btn"
                     onClick={() => onStartFullscreen?.()}
-                    className="gh-btn-primary min-h-[50px] px-8 py-3 text-base tracking-tight"
+                    className="gh-btn-primary min-h-[50px] px-8 py-3 text-base tracking-tight shadow-[0_4px_16px_rgba(245,174,15,0.38),0_2px_0_#D99B16]"
                   >
                     <Play className="h-4 w-4 fill-current" aria-hidden="true" />
                     <span>Play Now</span>

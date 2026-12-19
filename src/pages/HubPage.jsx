@@ -382,6 +382,11 @@ export function HubPage() {
 
                       <div className="min-w-0 flex-1 space-y-2">
                         <div className="space-y-0.5">
+                          {featuredGame.subtitle && (
+                            <div className="text-[11px] font-bold tracking-wide text-[#B45309] dark:text-[#FFC943] truncate">
+                              {featuredGame.subtitle}
+                            </div>
+                          )}
                           <h3 className="font-display text-lg sm:text-xl font-bold leading-tight text-[var(--gh-ink)] truncate">
                             {featuredGame.title}
                           </h3>
@@ -450,8 +455,15 @@ export function HubPage() {
                               className="block h-full w-full object-cover select-none"
                             />
                           </span>
-                          <span className="font-display text-sm sm:text-[15px] font-bold leading-tight text-[var(--gh-ink)] truncate">
-                            {game.shortTitle || game.title}
+                          <span className="min-w-0">
+                            <span className="block font-display text-sm sm:text-[15px] font-bold leading-tight text-[var(--gh-ink)] truncate">
+                              {game.shortTitle || game.title}
+                            </span>
+                            {game.subtitle && (
+                              <span className="block text-[11px] font-medium text-[var(--gh-muted)] truncate">
+                                {game.subtitle}
+                              </span>
+                            )}
                           </span>
                         </span>
                         <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FFD859] text-[#182B49] shadow-[0_2px_6px_rgba(245,174,15,0.28)] group-hover:bg-[#FFC943] transition-colors">

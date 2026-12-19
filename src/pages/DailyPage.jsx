@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Calendar, Check, Copy, Film, Sparkles } from 'lucide-react';
+import { ArrowRight, Calendar, Check, Copy, Film, Sparkles } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
@@ -7,6 +7,7 @@ import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOver
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
+import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { StudioStageSkeleton } from '../components/Skeletons.jsx';
@@ -717,9 +718,9 @@ export function DailyPage() {
             type="button"
             disabled={hintUsed || submitting}
             onClick={() => handleHint('free')}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold disabled:opacity-45"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-bold text-paper-ink dark:text-graphite-ink shadow-sm disabled:opacity-45 hover:border-paper-ink/40 transition-colors"
           >
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            <Sparkles className="h-3.5 w-3.5 text-[#E5A91A] dark:text-[#FFC943]" aria-hidden="true" />
             <span>{hintUsed ? '50/50 Used' : '50/50 Hint'}</span>
           </button>
 
@@ -729,7 +730,7 @@ export function DailyPage() {
               disabled={submitting}
               onClick={() => handleHint('vault')}
               data-testid="daily-use-vault-hint-btn"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-emerald-500/45 bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 shadow-sm hover:bg-emerald-500/20 transition-colors"
             >
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Vault Hint ({vault.hints})</span>
@@ -742,7 +743,7 @@ export function DailyPage() {
               disabled={submitting}
               onClick={() => handleHint('rewarded_video')}
               data-testid="daily-rewarded-hint-btn"
-              className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
+              className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-amber-500/45 bg-amber-500/15 px-3.5 py-2 text-xs font-bold text-amber-800 dark:text-amber-300 shadow-sm hover:bg-amber-500/20 transition-colors"
             >
               <Film className="h-3.5 w-3.5" aria-hidden="true" />
               <span>0%-Penalty Hint</span>
@@ -759,12 +760,13 @@ export function DailyPage() {
                 type="button"
                 onClick={handleNextPuzzle}
                 data-testid="daily-next-puzzle-btn"
-                className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
+                className="gh-btn-primary min-h-[44px] w-full sm:w-auto px-5 py-2 text-xs sm:text-sm"
               >
                 <span>Next Puzzle (#{nextUnplayed + 1})</span>
-                <kbd className="hidden sm:inline-block rounded border border-current/25 px-1.5 py-0.5 font-mono text-[10px] leading-none">
+                <kbd className="hidden sm:inline-block rounded border border-[#182B49]/25 bg-white/35 px-1.5 py-0.5 font-mono text-[10px] leading-none">
                   N
                 </kbd>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
               <span
                 data-testid="mobile-swipe-next-hint"
@@ -798,7 +800,7 @@ export function DailyPage() {
                   type="button"
                   onClick={handleShare}
                   data-testid="daily-copy-grid-btn"
-                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink"
+                  className="gh-btn-secondary min-h-[42px] px-3.5 py-2 text-xs font-bold"
                 >
                   {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
                   <span>{copied ? 'Copied' : 'Copy result'}</span>
@@ -921,7 +923,7 @@ export function DailyPage() {
         onEndGame={handleEndGame}
         onExit={handleExitFocus}
         topBar={
-          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card/95 dark:bg-graphite-card/95 p-1.5 sm:p-2 shadow-sm">
             {[0, 1, 2, 3, 4].map((idx) => {
               const res = dailyMeta?.results?.[idx];
               const isPlayed = dailyMeta?.completedIndices?.includes(idx);
@@ -936,19 +938,33 @@ export function DailyPage() {
                   }}
                   data-testid={`daily-pip-${idx + 1}`}
                   aria-label={`Puzzle ${idx + 1}${isPlayed ? (res?.correct ? ' solved' : ' missed') : ' pending'}`}
-                  className={`flex-1 min-h-[38px] min-w-[44px] rounded-xl border px-2.5 py-1.5 text-xs font-semibold tabular-nums transition-colors ${
+                  className={`flex-1 min-h-[38px] min-w-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold tabular-nums transition-all ${
                     active
-                      ? 'border-paper-ink dark:border-graphite-ink ring-1 ring-paper-ink/20 dark:ring-graphite-ink/20'
-                      : 'border-paper-border dark:border-graphite-border'
+                      ? 'border-[#E5A91A] ring-2 ring-[#FFC943]/40 shadow-sm'
+                      : 'border-paper-border dark:border-graphite-border hover:border-paper-ink/35'
                   } ${
                     isPlayed
                       ? res?.correct
                         ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                         : 'bg-pigment-red/15 text-pigment-red'
-                      : 'bg-paper-surface dark:bg-graphite-surface'
+                      : active
+                        ? 'bg-[#FFF6D6] dark:bg-[#2A2416] text-[#182B49] dark:text-[#FFE066]'
+                        : 'bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink'
                   }`}
                 >
-                  #{idx + 1}
+                  <span
+                    aria-hidden="true"
+                    className={`h-2 w-2 rounded-full ${
+                      isPlayed
+                        ? res?.correct
+                          ? 'bg-emerald-500'
+                          : 'bg-pigment-red'
+                        : active
+                          ? 'bg-[#FFC943]'
+                          : 'bg-paper-border dark:bg-graphite-border'
+                    }`}
+                  />
+                  <span>#{idx + 1}</span>
                 </button>
               );
             })}
@@ -958,71 +974,80 @@ export function DailyPage() {
       >
         <div {...swipeNextHandlers} className="flex-1 min-h-0 flex flex-col touch-none overscroll-none">
           <CelebrationBurst trigger={burstTick} variant={burstVariant} />
-          {dailyMeta?.completed && !round ? (
-            <div
-              data-testid="daily-summary-card"
-              className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-6 text-center space-y-4 my-auto"
-            >
-              <h2 className="font-display text-xl font-medium">
-                Daily #{dailyMeta.dayNumber} Complete
-              </h2>
-              <p className="font-mono text-sm text-paper-muted dark:text-graphite-muted">
-                {buildDailyShareText({
-                  dayNumber: dailyMeta.dayNumber,
-                  results: dailyMeta.results,
-                  totalScore: dailyMeta.totalScore,
-                })
-                  .split('\n')[1]}
-              </p>
-              <div className="font-mono text-2xl font-semibold tabular-nums">
-                {dailyMeta.totalScore} pts
+          {dailyMeta?.completed && !round ? (() => {
+            const dailyMoment = buildDailyShareMoment({
+              dayNumber: dailyMeta.dayNumber,
+              results: dailyMeta.results,
+              totalScore: dailyMeta.totalScore || 0,
+              isNewBest,
+            });
+            const gridLine =
+              buildDailyShareText({
+                dayNumber: dailyMeta.dayNumber,
+                results: dailyMeta.results,
+                totalScore: dailyMeta.totalScore,
+              }).split('\n')[1] || '';
+            return (
+              <div className="my-auto flex w-full justify-center py-2 px-3">
+                <PostGameResultCard
+                  testId="daily-summary-card"
+                  variant="adaptive"
+                  gameId="color-tile-daily"
+                  gameTitle="Color Tile Daily 5"
+                  headline={`Daily #${dailyMeta.dayNumber} Complete`}
+                  subheadline={gridLine}
+                  scoreLabel="Daily Score"
+                  score={dailyMeta.totalScore || 0}
+                  scoreUnit="pts"
+                  isNewBest={isNewBest}
+                  newBestLabel="New best"
+                  xpEarned={25}
+                  highlights={[
+                    { label: 'Solved', value: `${dailyMoment.solved}/5` },
+                    { label: 'Accuracy', value: `${dailyMoment.accuracy}%` },
+                    { label: 'Day', value: `#${dailyMeta.dayNumber}` },
+                  ]}
+                  extraActions={
+                    <>
+                      <ShareScoreButton
+                        gameId="color-tile-daily"
+                        score={dailyMeta.totalScore || 0}
+                        unit="points"
+                        isNewBest={isNewBest}
+                        emphasize={isNewBest || dailyMoment.isPerfect}
+                        headline={dailyMoment.headline}
+                        highlight={dailyMoment.highlight}
+                        stats={dailyMoment.stats}
+                        playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                        testId="daily-share-btn"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleShare}
+                        data-testid="daily-copy-grid-btn"
+                        className="gh-btn-secondary min-h-[42px] px-3.5 py-2 text-xs font-bold"
+                      >
+                        {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                        <span>{copied ? 'Copied grid' : 'Copy result'}</span>
+                      </button>
+                    </>
+                  }
+                />
               </div>
-              {(() => {
-                const dailyMoment = buildDailyShareMoment({
-                  dayNumber: dailyMeta.dayNumber,
-                  results: dailyMeta.results,
-                  totalScore: dailyMeta.totalScore || 0,
-                  isNewBest,
-                });
-                return (
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    <ShareScoreButton
-                      gameId="color-tile-daily"
-                      score={dailyMeta.totalScore || 0}
-                      unit="points"
-                      isNewBest={isNewBest}
-                      emphasize={isNewBest || dailyMoment.isPerfect}
-                      headline={dailyMoment.headline}
-                      highlight={dailyMoment.highlight}
-                      stats={dailyMoment.stats}
-                      playerName={auth?.user?.displayName || auth?.user?.name || ''}
-                      testId="daily-share-btn"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleShare}
-                      data-testid="daily-copy-grid-btn"
-                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink"
-                    >
-                      {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
-                      <span>{copied ? 'Copied grid' : 'Copy result'}</span>
-                    </button>
-                  </div>
-                );
-              })()}
-            </div>
-          ) : round ? (
+            );
+          })() : round ? (
             renderStage(true)
           ) : (
-            <div className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-6 text-center space-y-3 my-auto">
+            <div className="gh-card p-6 text-center space-y-3 my-auto mx-auto max-w-md">
               <p className="text-sm font-semibold">Puzzle #{activeIndex + 1} already completed today.</p>
               {nextUnplayed !== undefined && (
                 <button
                   type="button"
                   onClick={handleNextPuzzle}
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg"
+                  className="gh-btn-primary min-h-[42px] px-5 py-2 text-xs"
                 >
                   <span>Next Unplayed (#{nextUnplayed + 1})</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               )}
             </div>

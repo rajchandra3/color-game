@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Film, Grid3x3, RotateCcw, Sparkles, Trophy, Zap } from 'lucide-react';
+import { Film, Grid3x3, Sparkles, Zap } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { GamePauseOverlay } from '../components/GameArcadeLifecycle.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
+import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
@@ -663,11 +665,19 @@ export function GameBlockFitPage() {
           musicPlaying={isFullscreen && !isPaused && !gameOver}
           title="Block Fit"
           metrics={[
-            { label: 'Score', value: score },
+            { label: 'Score', value: score, accent: true },
             { label: 'Best', value: bestScore },
           ]}
           headerActions={null}
           onStartFullscreen={handleStartFullscreen}
+          onPause={() => {
+            if (isFullscreen && !isPaused && !gameOver) {
+              dragSessionRef.current = null;
+              setDragGhost(null);
+              setPreviewAnchor(null);
+              setIsPaused(true);
+            }
+          }}
           onResume={handleResumeFullscreen}
           onEndGame={handleEndGame}
           onExit={handleExitFullscreen}
@@ -675,16 +685,16 @@ export function GameBlockFitPage() {
           onSignIn={auth?.signIn}
           stageClassName={isFullscreen ? 'px-2 md:px-4' : ''}
           controls={
-            <div className="mx-auto w-full max-w-[460px] space-y-2">
+            <div className="mx-auto w-full max-w-[468px] rounded-2xl border border-paper-border/85 dark:border-[#2A3558] bg-paper-card/90 dark:bg-[#111830]/90 px-3 py-2.5 shadow-sm backdrop-blur-md space-y-2">
               <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-paper-muted dark:text-graphite-muted">
-                <span className="inline-flex items-center gap-1">
+                <span className="inline-flex items-center gap-1 font-display text-xs font-bold text-paper-ink dark:text-graphite-ink">
                   <Zap className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" aria-hidden="true" />
                   <span>
-                    Piece Tray<span className="hidden md:inline"> (keys 1–3)</span>
+                    Piece Tray<span className="hidden md:inline font-mono text-[10px] font-normal text-paper-muted dark:text-graphite-muted"> (keys 1–3)</span>
                   </span>
                 </span>
                 <div className="flex items-center gap-2">
-                  <span className="truncate max-w-[160px] sm:max-w-none">
+                  <span className="truncate max-w-[150px] sm:max-w-none">
                     {selectedPiece ? `Selected: ${selectedPiece.label}` : 'Place pieces to deal'}
                   </span>
                   {isFullscreen && (
@@ -692,7 +702,7 @@ export function GameBlockFitPage() {
                       type="button"
                       onClick={handleRefreshTray}
                       data-testid="block-fit-arena-refresh-btn"
-                      className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-xl border border-[#E5A91A]/60 bg-[#FFC943]/20 px-2.5 py-0.5 text-[11px] font-bold text-[#8A5200] dark:text-[#FFE066] hover:bg-[#FFC943]/30 transition-colors"
                     >
                       <Film className="h-3 w-3" aria-hidden="true" />
                       <span>Refresh Tray</span>
@@ -723,15 +733,15 @@ export function GameBlockFitPage() {
                       data-testid={`tray-piece-${idx}`}
                       aria-pressed={active}
                       aria-label={piece ? `${piece.label} (Key ${idx + 1})` : `Placed piece slot ${idx + 1}`}
-                      className={`relative flex min-h-[78px] sm:min-h-[88px] flex-col items-center justify-center rounded-2xl border p-2 sm:p-2.5 transition-all select-none touch-none ${
+                      className={`relative flex min-h-[78px] sm:min-h-[88px] flex-col items-center justify-center rounded-2xl border-2 p-2 sm:p-2.5 transition-all select-none touch-none ${
                         !piece
-                          ? 'border-dashed border-paper-border/60 dark:border-graphite-border/60 bg-paper-surface/40 dark:bg-graphite-surface/40 opacity-45 cursor-not-allowed'
+                          ? 'border-dashed border-paper-border/60 dark:border-[#2A3558]/70 bg-paper-surface/40 dark:bg-[#0D1326]/50 opacity-45 cursor-not-allowed'
                           : active
-                            ? 'border-teal-600 dark:border-teal-400 bg-teal-500/10 ring-2 ring-teal-500/35 shadow-sm'
-                            : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface hover:border-paper-ink/40 dark:hover:border-graphite-ink/40'
+                            ? 'border-emerald-500 dark:border-emerald-400 bg-emerald-500/10 ring-2 ring-emerald-500/30 shadow-[0_4px_12px_rgba(16,185,129,0.18)] -translate-y-0.5'
+                            : 'border-paper-border dark:border-[#2D3960] bg-paper-surface dark:bg-[#17203D] shadow-[inset_0_1px_0_rgba(255,255,255,0.6)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:border-teal-500/50 dark:hover:border-teal-400/50'
                       }`}
                     >
-                      <kbd className="hidden md:inline-flex absolute right-2 top-1.5 rounded border border-paper-border dark:border-graphite-border px-1 py-0.5 font-mono text-[10px] leading-none text-paper-muted dark:text-graphite-muted">
+                      <kbd className="hidden md:inline-flex absolute right-2 top-1.5 rounded-md border border-paper-border dark:border-[#34426E] bg-paper-card/80 dark:bg-[#10172E]/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none text-paper-muted dark:text-graphite-muted">
                         {idx + 1}
                       </kbd>
 
@@ -749,18 +759,29 @@ export function GameBlockFitPage() {
                               return (
                                 <span
                                   key={`${pr}-${pc}`}
-                                  className="h-3.5 w-3.5 sm:h-4 sm:w-4 rounded-[3px]"
-                                  style={{
-                                    backgroundColor: filled ? piece.color : 'transparent',
-                                    border: filled ? '1px solid rgba(0,0,0,0.15)' : '1px solid transparent',
-                                  }}
+                                  className="h-3.5 w-3.5 sm:h-4 sm:w-4 rounded-[4px]"
+                                  style={
+                                    filled
+                                      ? {
+                                          backgroundColor: piece.color,
+                                          backgroundImage:
+                                            'linear-gradient(180deg, rgba(255,255,255,0.32) 0%, rgba(255,255,255,0.04) 45%, rgba(0,0,0,0.22) 100%)',
+                                          boxShadow:
+                                            'inset 0 1px 0 rgba(255,255,255,0.55), inset 0 -1.5px 0 rgba(0,0,0,0.26)',
+                                          border: '1px solid rgba(0,0,0,0.18)',
+                                        }
+                                      : {
+                                          backgroundColor: 'transparent',
+                                          border: '1px solid transparent',
+                                        }
+                                  }
                                 />
                               );
                             })
                           )}
                         </div>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-[11px] text-paper-muted dark:text-graphite-muted">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-paper-muted dark:text-graphite-muted">
                           <Sparkles className="h-3 w-3" aria-hidden="true" />
                           Placed
                         </span>
@@ -773,7 +794,7 @@ export function GameBlockFitPage() {
                 <p
                   data-testid="block-fit-status-notice"
                   role="status"
-                  className="text-center text-xs font-medium text-amber-700 dark:text-amber-300"
+                  className="text-center text-xs font-semibold text-amber-700 dark:text-amber-300"
                 >
                   {statusNotice}
                 </p>
@@ -782,127 +803,169 @@ export function GameBlockFitPage() {
           }
         >
           <div
-            className={`relative mx-auto ${
+            className={
               isFullscreen
-                ? 'w-[min(96vw,60dvh)] max-w-[520px] pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] md:pt-0'
-                : 'w-full max-w-[400px]'
-            }`}
+                ? 'relative w-full h-full flex items-center justify-center'
+                : 'relative w-full'
+            }
           >
-            {clearPopup && (
-              <div
-                key={clearPopup.id}
-                data-testid="block-fit-clear-popup"
-                className="sb-float-delta pointer-events-none absolute left-1/2 top-2 z-20 -translate-x-1/2 rounded-full bg-teal-700 px-3.5 py-1 font-mono text-xs font-medium text-white shadow-sm"
-              >
-                {clearPopup.text}
-              </div>
-            )}
-
             <div
-              ref={gridRef}
-              data-testid="block-fit-grid"
-              role="grid"
-              aria-label="Block Fit 8 by 8 puzzle grid"
-              onMouseLeave={() => setPreviewAnchor(null)}
-              onPointerLeave={() => setPreviewAnchor(null)}
-              className={`sb-play-surface touch-none overscroll-none grid grid-cols-8 gap-1 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-bg dark:bg-graphite-bg p-2 sm:p-2.5 select-none ${
-                shakeBoard ? 'ct-loss-shake' : ''
+              className={`relative mx-auto ${
+                isFullscreen
+                  ? 'w-[min(94vw,56dvh)] max-w-[500px] pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] md:pt-0'
+                  : 'w-full max-w-[400px]'
               }`}
             >
-              {grid.map((rowArr, r) =>
-                rowArr.map((cellColor, c) => {
-                  const key = `${r}:${c}`;
-                  const isPreview = previewMeta.cellKeys.has(key);
-                  const isLinePreview = previewMeta.clearRows.has(r) || previewMeta.clearCols.has(c);
-                  const isPlaced = placedKeys.has(key);
-                  const isClearing = clearingKeys.has(key);
+              {clearPopup && (
+                <div
+                  key={clearPopup.id}
+                  data-testid="block-fit-clear-popup"
+                  className="sb-float-delta pointer-events-none absolute left-1/2 top-2 z-20 -translate-x-1/2 rounded-full border border-[#E5A91A] bg-gradient-to-b from-[#FFE680] to-[#FFC943] px-3.5 py-1 font-display text-xs font-extrabold tracking-wide text-[#182B49] shadow-[0_4px_14px_rgba(245,174,15,0.40)]"
+                >
+                  {clearPopup.text}
+                </div>
+              )}
 
-                  let style = undefined;
-                  if (cellColor) {
-                    style = { backgroundColor: cellColor };
-                  } else if (isPreview && selectedPiece) {
-                    style = {
-                      backgroundColor: previewMeta.valid
-                        ? `${selectedPiece.color}88`
-                        : 'rgba(229, 72, 77, 0.35)',
-                    };
-                  }
+              <div
+                ref={gridRef}
+                data-testid="block-fit-grid"
+                role="grid"
+                aria-label="Block Fit 8 by 8 puzzle grid"
+                onMouseLeave={() => setPreviewAnchor(null)}
+                onPointerLeave={() => setPreviewAnchor(null)}
+                className={`sb-play-surface touch-none overscroll-none grid grid-cols-8 gap-1 sm:gap-1.5 rounded-[22px] border-2 border-[#D2C7B2] dark:border-[#2A3558] bg-[#EDE6D7] dark:bg-[#0E1428] p-2 sm:p-2.5 shadow-[inset_0_2px_6px_rgba(24,43,73,0.08),0_12px_28px_rgba(24,43,73,0.10)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.48),0_14px_32px_rgba(0,0,0,0.45)] select-none ${
+                  shakeBoard ? 'ct-loss-shake' : ''
+                }`}
+              >
+                {grid.map((rowArr, r) =>
+                  rowArr.map((cellColor, c) => {
+                    const key = `${r}:${c}`;
+                    const isPreview = previewMeta.cellKeys.has(key);
+                    const isLinePreview = previewMeta.clearRows.has(r) || previewMeta.clearCols.has(c);
+                    const isPlaced = placedKeys.has(key);
+                    const isClearing = clearingKeys.has(key);
 
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      role="gridcell"
-                      data-testid={`block-fit-cell-${r}-${c}`}
-                      data-filled={cellColor ? 'true' : 'false'}
-                      data-preview={isPreview ? (previewMeta.valid ? 'valid' : 'invalid') : 'none'}
-                      aria-label={`Row ${r + 1} Column ${c + 1}${cellColor ? ' filled' : ' empty'}`}
-                      onTouchStart={() => {
-                        lastPointerTypeRef.current = 'touch';
-                      }}
-                      onPointerDown={(e) => {
-                        if (e.pointerType) {
-                          lastPointerTypeRef.current = e.pointerType;
-                        }
-                      }}
-                      onMouseEnter={() => {
-                        if (lastPointerTypeRef.current !== 'touch') {
-                          setPreviewAnchor({ row: r, col: c });
-                        }
-                      }}
-                      onFocus={() => {
-                        if (lastPointerTypeRef.current !== 'touch') {
-                          setPreviewAnchor({ row: r, col: c });
-                        }
-                      }}
-                      onClick={() => handleCellClick(r, c)}
-                      style={style}
-                      className={`aspect-square rounded-md border transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                        cellColor
-                          ? 'border-black/15 shadow-sm'
-                          : isLinePreview
-                            ? 'border-amber-400 bg-amber-400/25 ring-1 ring-amber-400/60'
+                    let style = undefined;
+                    if (cellColor) {
+                      style = {
+                        backgroundColor: cellColor,
+                        backgroundImage:
+                          'linear-gradient(180deg, rgba(255,255,255,0.30) 0%, rgba(255,255,255,0.04) 44%, rgba(0,0,0,0.20) 100%)',
+                        boxShadow:
+                          'inset 0 1.5px 0 rgba(255,255,255,0.55), inset 0 -2px 0 rgba(0,0,0,0.26), 0 1px 2px rgba(15,23,42,0.20)',
+                      };
+                    } else if (isPreview && selectedPiece) {
+                      style = previewMeta.valid
+                        ? {
+                            backgroundColor: 'rgba(16, 185, 129, 0.34)',
+                            boxShadow:
+                              'inset 0 0 0 1.5px rgba(16, 185, 129, 0.90), 0 0 10px rgba(16, 185, 129, 0.24)',
+                          }
+                        : {
+                            backgroundColor: 'rgba(244, 63, 94, 0.32)',
+                            boxShadow: 'inset 0 0 0 1.5px rgba(244, 63, 94, 0.85)',
+                          };
+                    }
+
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        role="gridcell"
+                        data-testid={`block-fit-cell-${r}-${c}`}
+                        data-filled={cellColor ? 'true' : 'false'}
+                        data-preview={isPreview ? (previewMeta.valid ? 'valid' : 'invalid') : 'none'}
+                        aria-label={`Row ${r + 1} Column ${c + 1}${cellColor ? ' filled' : ' empty'}`}
+                        onTouchStart={() => {
+                          lastPointerTypeRef.current = 'touch';
+                        }}
+                        onPointerDown={(e) => {
+                          if (e.pointerType) {
+                            lastPointerTypeRef.current = e.pointerType;
+                          }
+                        }}
+                        onMouseEnter={() => {
+                          if (lastPointerTypeRef.current !== 'touch') {
+                            setPreviewAnchor({ row: r, col: c });
+                          }
+                        }}
+                        onFocus={() => {
+                          if (lastPointerTypeRef.current !== 'touch') {
+                            setPreviewAnchor({ row: r, col: c });
+                          }
+                        }}
+                        onClick={() => handleCellClick(r, c)}
+                        style={style}
+                        className={`aspect-square rounded-[7px] border transition-all duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                          cellColor
+                            ? isLinePreview
+                              ? 'border-amber-300 ring-2 ring-amber-400/80 brightness-110'
+                              : 'border-black/20 dark:border-white/15'
                             : isPreview
                               ? previewMeta.valid
-                                ? 'border-teal-500/60'
-                                : 'border-pigment-red/70'
-                              : 'border-paper-border/80 dark:border-graphite-border/80 bg-paper-card dark:bg-graphite-card hover:border-paper-ink/30 dark:hover:border-graphite-ink/30'
-                      } ${isPlaced ? 'sb-tile-pop' : ''} ${isClearing ? 'sb-row-clear-sweep' : ''}`}
-                    />
-                  );
-                })
+                                ? isLinePreview
+                                  ? 'border-emerald-500 dark:border-emerald-400 ring-2 ring-amber-400/80'
+                                  : 'border-emerald-500 dark:border-emerald-400 ring-1 ring-emerald-400/65'
+                                : 'border-rose-500 dark:border-rose-400 ring-1 ring-rose-400/60'
+                              : isLinePreview
+                                ? 'border-amber-400 bg-amber-400/25 ring-1 ring-amber-400/65'
+                                : 'border-[#D4CBB9]/85 dark:border-[#253050]/90 bg-[#FAF7F0] dark:bg-[#141C34] shadow-[inset_0_1.5px_3px_rgba(24,43,73,0.07)] dark:shadow-[inset_0_1.5px_4px_rgba(0,0,0,0.45)] hover:border-teal-500/50 dark:hover:border-teal-400/50'
+                        } ${isPlaced ? 'sb-tile-pop' : ''} ${isClearing ? 'sb-row-clear-sweep' : ''}`}
+                      />
+                    );
+                  })
+                )}
+              </div>
+
+              {dragGhost && (
+                <div
+                  data-testid="block-fit-drag-ghost"
+                  aria-hidden="true"
+                  className="pointer-events-none fixed z-[80] -translate-x-1/2 -translate-y-1/2 rounded-2xl border-2 border-emerald-500/55 bg-paper-card/90 dark:bg-[#111830]/90 p-2 shadow-lg backdrop-blur-sm"
+                  style={{ left: dragGhost.x, top: dragGhost.y }}
+                >
+                  <div
+                    className="grid gap-1"
+                    style={{
+                      gridTemplateColumns: `repeat(${dragGhost.piece.cols}, minmax(0, 1fr))`,
+                    }}
+                  >
+                    {Array.from({ length: dragGhost.piece.rows }).map((_, pr) =>
+                      Array.from({ length: dragGhost.piece.cols }).map((__, pc) => {
+                        const hasCell = dragGhost.piece.cells.some(([cr, cc]) => cr === pr && cc === pc);
+                        return (
+                          <span
+                            key={`${pr}-${pc}`}
+                            className="h-4 w-4 rounded-[4px]"
+                            style={
+                              hasCell
+                                ? {
+                                    backgroundColor: dragGhost.piece.color,
+                                    backgroundImage:
+                                      'linear-gradient(180deg, rgba(255,255,255,0.32) 0%, rgba(255,255,255,0.04) 45%, rgba(0,0,0,0.22) 100%)',
+                                    boxShadow:
+                                      'inset 0 1px 0 rgba(255,255,255,0.55), inset 0 -1.5px 0 rgba(0,0,0,0.26)',
+                                  }
+                                : { backgroundColor: 'transparent' }
+                            }
+                          />
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
               )}
             </div>
 
-            {dragGhost && (
-              <div
-                data-testid="block-fit-drag-ghost"
-                aria-hidden="true"
-                className="pointer-events-none fixed z-[80] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-teal-500/40 bg-paper-card/90 dark:bg-graphite-card/90 p-1.5 shadow-md"
-                style={{ left: dragGhost.x, top: dragGhost.y }}
-              >
-                <div
-                  className="grid gap-1"
-                  style={{
-                    gridTemplateColumns: `repeat(${dragGhost.piece.cols}, minmax(0, 1fr))`,
-                  }}
-                >
-                  {Array.from({ length: dragGhost.piece.rows }).map((_, pr) =>
-                    Array.from({ length: dragGhost.piece.cols }).map((__, pc) => {
-                      const hasCell = dragGhost.piece.cells.some(([cr, cc]) => cr === pr && cc === pc);
-                      return (
-                        <span
-                          key={`${pr}-${pc}`}
-                          className="h-4 w-4 rounded-[3px]"
-                          style={{
-                            backgroundColor: hasCell ? dragGhost.piece.color : 'transparent',
-                          }}
-                        />
-                      );
-                    })
-                  )}
-                </div>
-              </div>
+            {isFullscreen && isPaused && !gameOver && (
+              <GamePauseOverlay
+                gameId="block-fit"
+                testId="block-fit-paused-overlay"
+                resumeTestId="block-fit-resume-btn"
+                onResume={() => setIsPaused(false)}
+                onRestart={handleNewGame}
+                surface="adaptive"
+              />
             )}
 
             {gameOver && (() => {
@@ -914,55 +977,43 @@ export function GameBlockFitPage() {
                 isNewBest,
               });
               return (
-              <div
-                data-testid="game-block-fit-over"
-                className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-black/20 dark:bg-black/45 backdrop-blur-sm p-4"
-              >
-                <div className="w-full max-w-[300px] rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card p-5 shadow-md flex flex-col items-center gap-3 text-center">
-                  {isNewBest && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-3 py-0.5 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                      <Trophy className="h-3 w-3" aria-hidden="true" />
-                      New personal best
-                    </span>
-                  )}
-                  <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
-                    No valid placements left
-                  </h2>
-                  <div className="font-mono text-sm font-semibold tabular-nums text-paper-muted dark:text-graphite-muted">
-                    {score} pts · {linesCleared} lines cleared
-                  </div>
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleRefreshTray}
-                      data-testid="gameover-refresh-tray-btn"
-                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
-                    >
-                      <Film className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Refresh Tray</span>
-                    </button>
-                    <ShareScoreButton
-                      gameId="block-fit"
-                      score={score}
-                      isNewBest={isNewBest}
-                      headline={blockFitShare.headline}
-                      highlight={blockFitShare.highlight}
-                      stats={blockFitShare.stats}
-                      playerName={auth?.user?.displayName || auth?.user?.name || ''}
-                      testId="blockfit-share-btn"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleNewGame}
-                      data-testid="play-again-block-fit-btn"
-                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Play Again</span>
-                    </button>
-                  </div>
+                <div className="absolute inset-0 z-20 flex items-center justify-center bg-paper-bg/80 dark:bg-[#080F27]/80 backdrop-blur-sm p-3 sm:p-5">
+                  <PostGameResultCard
+                    testId="game-block-fit-over"
+                    variant="adaptive"
+                    gameId="block-fit"
+                    gameTitle="Block Fit"
+                    headline="No valid placements left"
+                    subheadline={`${score} pts · ${linesCleared} lines cleared`}
+                    score={score}
+                    scoreUnit="pts"
+                    personalBest={Math.max(bestScore, score)}
+                    isNewBest={isNewBest}
+                    xpEarned={15}
+                    highlights={[
+                      { label: 'Lines Cleared', value: String(linesCleared) },
+                      { label: 'Moves', value: String(moves) },
+                    ]}
+                    onRevive={handleRefreshTray}
+                    reviveTestId="gameover-refresh-tray-btn"
+                    reviveLabel="Refresh Tray"
+                    playAgainTestId="play-again-block-fit-btn"
+                    playAgainLabel="Play Again"
+                    onPlayAgain={handleNewGame}
+                    extraActions={
+                      <ShareScoreButton
+                        gameId="block-fit"
+                        score={score}
+                        isNewBest={isNewBest}
+                        headline={blockFitShare.headline}
+                        highlight={blockFitShare.highlight}
+                        stats={blockFitShare.stats}
+                        playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                        testId="blockfit-share-btn"
+                      />
+                    }
+                  />
                 </div>
-              </div>
               );
             })()}
           </div>

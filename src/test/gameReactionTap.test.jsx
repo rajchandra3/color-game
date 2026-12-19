@@ -341,6 +341,54 @@ describe('GameReactionTapPage', () => {
     expect(htpToggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByTestId('how-to-play-body-reaction')).not.toBeInTheDocument();
   });
+
+  it('pauses Pulse Ring in-fullscreen and runs 3-2-1-GO! resume countdown before continuing shrink', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+
+    render(<GameReactionTapPage initialMode="pulse" />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.getByTestId('pulse-tap-pad')).toHaveAttribute('data-phase', 'playing');
+
+    for (let i = 0; i < 15; i += 1) {
+      await act(async () => {
+        vi.advanceTimersByTime(16);
+      });
+    }
+
+    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    expect(screen.getByTestId('pulse-paused-overlay')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('pulse-resume-btn'));
+    expect(screen.queryByTestId('pulse-paused-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('pulse-countdown-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('pulse-countdown-value')).toHaveTextContent('3');
+
+    // Taps during countdown are ignored so run does not falsely miss
+    fireEvent.click(screen.getByTestId('pulse-tap-pad'));
+    expect(screen.getByTestId('pulse-tap-pad')).toHaveAttribute('data-phase', 'playing');
+
+    await act(async () => {
+      vi.advanceTimersByTime(700);
+    });
+    expect(screen.getByTestId('pulse-countdown-value')).toHaveTextContent('2');
+
+    await act(async () => {
+      vi.advanceTimersByTime(700);
+    });
+    expect(screen.getByTestId('pulse-countdown-value')).toHaveTextContent('1');
+
+    await act(async () => {
+      vi.advanceTimersByTime(700);
+    });
+    expect(screen.getByTestId('pulse-countdown-value')).toHaveTextContent('GO!');
+
+    await act(async () => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(screen.queryByTestId('pulse-countdown-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('pulse-tap-pad')).toHaveAttribute('data-phase', 'playing');
+  });
 });
 
 describe('Reaction Tap share moment helpers', () => {

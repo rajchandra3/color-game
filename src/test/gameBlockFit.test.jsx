@@ -213,6 +213,20 @@ describe('GameBlockFitPage', () => {
 
     // End exits cleanly and resets board & score
     expect(screen.getByTestId('block-fit-arena-refresh-btn')).toBeInTheDocument();
+
+    // In-fullscreen Pause button opens GamePauseOverlay, blocks cell placement, resumes, and supports Restart
+    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    expect(screen.getByTestId('block-fit-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('block-fit-cell-3-3'));
+    expect(screen.getByTestId('block-fit-cell-3-3')).toHaveAttribute('data-filled', 'false');
+    fireEvent.click(screen.getByTestId('block-fit-resume-btn'));
+    expect(screen.queryByTestId('block-fit-paused-overlay')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    fireEvent.click(screen.getByTestId('game-pause-restart-btn'));
+    expect(screen.queryByTestId('block-fit-paused-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score0');
+
     fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
@@ -317,6 +331,11 @@ describe('GameBlockFitPage', () => {
     await waitFor(() => {
       expect(screen.getByTestId('game-block-fit-over')).toBeInTheDocument();
     });
+    const overCard = screen.getByTestId('game-block-fit-over');
+    expect(overCard).toHaveTextContent('No valid placements left');
+    expect(overCard).toHaveTextContent('Lines Cleared');
+    expect(overCard).toHaveTextContent('Moves');
+    expect(overCard).toHaveTextContent('Personal Best');
     expect(breakSpy).toHaveBeenCalledTimes(1);
     expect(readStudyBreakProfile().totalSessions).toBe(1);
 

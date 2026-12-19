@@ -946,15 +946,15 @@ export function ClassicPage() {
             disabled={hintUsed || submitting}
             onClick={() => handleHint('free')}
             data-testid="hint-btn"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink disabled:opacity-45 disabled:cursor-not-allowed hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-bold text-paper-ink dark:text-graphite-ink shadow-sm disabled:opacity-45 disabled:cursor-not-allowed hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
           >
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            <Sparkles className="h-3.5 w-3.5 text-[#E5A91A] dark:text-[#FFC943]" aria-hidden="true" />
             <span>
               {hintUsed ? (
                 '50/50 Used'
               ) : (
                 <>
-                  50/50 Hint <span className="hidden sm:inline">(H)</span>
+                  50/50 Hint <span className="hidden sm:inline font-mono opacity-75">(H)</span>
                 </>
               )}
             </span>
@@ -966,7 +966,7 @@ export function ClassicPage() {
               disabled={submitting}
               onClick={() => handleHint('vault')}
               data-testid="use-vault-hint-btn"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-emerald-500/45 bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 shadow-sm hover:bg-emerald-500/20 transition-colors"
             >
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Vault Hint ({vault.hints})</span>
@@ -979,7 +979,7 @@ export function ClassicPage() {
               disabled={submitting}
               onClick={() => handleHint('rewarded_video')}
               data-testid="rewarded-hint-btn"
-              className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
+              className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-amber-500/45 bg-amber-500/15 px-3.5 py-2 text-xs font-bold text-amber-800 dark:text-amber-300 shadow-sm hover:bg-amber-500/20 transition-colors"
             >
               <Film className="h-3.5 w-3.5" aria-hidden="true" />
               <span>0%-Penalty Hint</span>
@@ -992,7 +992,7 @@ export function ClassicPage() {
               disabled={submitting}
               onClick={handleUseVaultBooster}
               data-testid="use-vault-2x-btn"
-              className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-blue-500/40 bg-blue-500/15 px-3 py-2 text-xs font-semibold text-blue-700 dark:text-blue-300"
+              className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-sky-500/45 bg-sky-500/15 px-3.5 py-2 text-xs font-bold text-sky-700 dark:text-sky-300 shadow-sm hover:bg-sky-500/20 transition-colors"
             >
               <Zap className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Vault 2x ({vault.boosters})</span>
@@ -1005,7 +1005,7 @@ export function ClassicPage() {
               disabled={submitting}
               onClick={handleRewardedDoublePoints}
               data-testid="rewarded-2x-btn"
-              className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-blue-500/40 bg-blue-500/10 px-3 py-2 text-xs font-semibold text-blue-700 dark:text-blue-300"
+              className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-sky-500/40 bg-sky-500/10 px-3.5 py-2 text-xs font-bold text-sky-700 dark:text-sky-300 shadow-sm hover:bg-sky-500/15 transition-colors"
             >
               <Zap className="h-3.5 w-3.5" aria-hidden="true" />
               <span>2x Points</span>
@@ -1013,8 +1013,9 @@ export function ClassicPage() {
           )}
 
           {doublePointsActive && (
-            <span className="rounded-full bg-blue-500/15 px-2.5 py-1 font-mono text-xs font-semibold text-blue-700 dark:text-blue-300">
-              2x Active
+            <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/45 bg-sky-500/15 px-3 py-1 font-mono text-xs font-bold text-sky-700 dark:text-sky-300">
+              <Zap className="h-3 w-3 fill-current" aria-hidden="true" />
+              <span>2x Active</span>
             </span>
           )}
         </div>
@@ -1025,15 +1026,15 @@ export function ClassicPage() {
           <div className="flex flex-wrap items-center gap-2">
             <div
               data-testid="round-result-banner"
-              className={`inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-semibold ${
+              className={`inline-flex items-center gap-2.5 rounded-full border px-3.5 py-1.5 text-xs font-bold shadow-sm ${
                 result.correct
-                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-pigment-red/15 text-pigment-red'
+                  ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                  : 'border-pigment-red/40 bg-pigment-red/15 text-pigment-red'
               }`}
             >
               {result.revealedAnswer?.rgb && (
                 <span
-                  className="h-3.5 w-3.5 rounded-full border border-black/15 shrink-0"
+                  className="h-4 w-4 rounded-full border border-black/20 ring-2 ring-white/75 dark:ring-black/35 shrink-0"
                   style={{
                     backgroundColor: `rgb(${result.revealedAnswer.rgb.r}, ${result.revealedAnswer.rgb.g}, ${result.revealedAnswer.rgb.b})`,
                   }}
@@ -1050,7 +1051,7 @@ export function ClassicPage() {
             {lastSpeedCallout && result.correct && (
               <span
                 data-testid="speed-callout"
-                className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 font-mono text-[11px] font-semibold text-amber-700 dark:text-amber-300"
+                className="rounded-full border border-[#E5A91A]/55 bg-[#FFF6D6] dark:bg-[#2A2416] px-3 py-1 font-mono text-[11px] font-bold text-[#975A16] dark:text-[#FFE066]"
               >
                 {lastSpeedCallout}
               </span>
@@ -1069,13 +1070,13 @@ export function ClassicPage() {
             )}
           </div>
 
-          <div className="flex w-full sm:w-auto flex-wrap items-center gap-2 sm:gap-3">
+          <div className="flex w-full sm:w-auto flex-wrap items-center gap-2 sm:gap-2.5">
             {!result.correct && streak >= 3 && !reviveUsedForRound && (
               <button
                 type="button"
                 onClick={handleRewardedRevive}
                 data-testid="rewarded-revive-btn"
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-amber-500/45 bg-amber-500/15 px-4 py-2 text-xs font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 transition-colors"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Revive Streak</span>
@@ -1086,10 +1087,10 @@ export function ClassicPage() {
               type="button"
               onClick={handleNextRound}
               data-testid="next-round-btn"
-              className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
+              className="gh-btn-primary min-h-[44px] w-full sm:w-auto px-5 py-2 text-xs sm:text-sm"
             >
               <span>Next Round</span>
-              <kbd className="hidden sm:inline-block rounded border border-current/25 px-1.5 py-0.5 font-mono text-[10px] leading-none">
+              <kbd className="hidden sm:inline-block rounded border border-[#182B49]/25 bg-white/35 px-1.5 py-0.5 font-mono text-[10px] leading-none">
                 N
               </kbd>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

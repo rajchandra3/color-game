@@ -4,18 +4,22 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
-  Film,
   Leaf,
-  Play,
-  RotateCcw,
   Zap,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import {
+  GameCountdownOverlay,
+  GameIntroOverlay,
+  GamePauseOverlay,
+  useGameResumeCountdown,
+} from '../components/GameArcadeLifecycle.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
+import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
@@ -178,6 +182,24 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
   const completionTrackedRef = useRef(false);
   const isFullscreenRef = useRef(isFullscreen);
   isFullscreenRef.current = isFullscreen;
+  const {
+    isCountingDown,
+    countdownStep,
+    countdownProgress,
+    startCountdown,
+    cancelCountdown,
+  } = useGameResumeCountdown({
+    onComplete: () => {
+      lastStepAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    },
+    onTabHidden: () => {
+      if (isFullscreenRef.current && stateRef.current.status === 'playing') {
+        setGameState((prev) => ({ ...prev, status: 'paused' }));
+      }
+    },
+  });
+  const isCountingDownRef = useRef(isCountingDown);
+  isCountingDownRef.current = isCountingDown;
   const touchStartRef = useRef(null);
   const bestScoreRef = useRef(bestScore);
   bestScoreRef.current = bestScore;
@@ -282,106 +304,207 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     ctx.setTransform?.(dpr, 0, 0, dpr, 0, 0);
 
     const dark = isDarkThemeActive();
-    ctx.fillStyle = dark ? '#191B20' : '#FCFBF8';
+    ctx.fillStyle = dark ? '#081514' : '#F2F7F4';
     ctx.fillRect(0, 0, m.cssW, m.cssH);
 
-    // Subtle playfield frame when canvas fills edge-to-edge screen
-    if (m.cssW !== m.boardSize || m.cssH !== m.boardSize) {
-      ctx.strokeStyle =
-        curr.mode === 'classic'
-          ? dark
-            ? 'rgba(82, 183, 136, 0.42)'
-            : 'rgba(45, 106, 79, 0.35)'
-          : dark
-            ? 'rgba(255, 255, 255, 0.14)'
-            : 'rgba(31, 36, 33, 0.14)';
-      ctx.lineWidth = 1.5;
-      drawRoundedRect(ctx, m.boardX - 2, m.boardY - 2, m.boardSize + 4, m.boardSize + 4, 14);
-      ctx.stroke?.();
-    }
-
-    // Subtle studio dot grid
-    ctx.fillStyle = dark ? 'rgba(156, 161, 174, 0.14)' : 'rgba(93, 96, 107, 0.14)';
+    // Cohesive modern arcade 16x16 checkerboard playfield
+    const cellEven = dark ? '#0D221E' : '#ECF5EF';
+    const cellOdd = dark ? '#112A25' : '#E2EFE7';
     for (let gy = 0; gy < SNAKE_GRID_SIZE; gy += 1) {
       for (let gx = 0; gx < SNAKE_GRID_SIZE; gx += 1) {
-        ctx.beginPath();
-        ctx.arc(m.boardX + (gx + 0.5) * cellPx, m.boardY + (gy + 0.5) * cellPx, 1.2 * cellScale, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillStyle = (gx + gy) % 2 === 0 ? cellEven : cellOdd;
+        ctx.fillRect(m.boardX + gx * cellPx, m.boardY + gy * cellPx, cellPx, cellPx);
       }
     }
 
+    // Crisp arcade board border frame (brighter emerald rim in Classic solid-wall mode)
+    ctx.strokeStyle =
+      curr.mode === 'classic'
+        ? dark
+          ? 'rgba(52, 211, 153, 0.55)'
+          : 'rgba(16, 185, 129, 0.48)'
+        : dark
+          ? 'rgba(167, 243, 208, 0.22)'
+          : 'rgba(16, 185, 129, 0.24)';
+    ctx.lineWidth = curr.mode === 'classic' ? 2.2 : 1.4;
+    drawRoundedRect(ctx, m.boardX - 1, m.boardY - 1, m.boardSize + 2, m.boardSize + 2, 12);
+    ctx.stroke?.();
+
     const pulsePhase = (nowTs || 0) * 0.006;
 
-    // Regular pulsing apple
+    // Radiant pulsing crimson-coral apple with soft glow & leaf
     if (curr.food) {
       const fx = m.boardX + (curr.food.x + 0.5) * cellPx;
       const fy = m.boardY + (curr.food.y + 0.5) * cellPx;
-      const pulseR = cellPx * 0.34 + Math.sin(pulsePhase) * 1.3 * cellScale;
-      ctx.fillStyle = 'rgba(229, 72, 77, 0.18)';
+      const pulseR = cellPx * 0.35 + Math.sin(pulsePhase) * 1.3 * cellScale;
+
+      ctx.fillStyle = dark ? 'rgba(255, 77, 94, 0.26)' : 'rgba(229, 72, 77, 0.2)';
       ctx.beginPath();
-      ctx.arc(fx, fy, pulseR + 3.5 * cellScale, 0, Math.PI * 2);
+      ctx.arc(fx, fy, pulseR + 4.2 * cellScale, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = '#E5484D';
+      if (typeof ctx.createRadialGradient === 'function') {
+        const appleGrad = ctx.createRadialGradient(
+          fx - pulseR * 0.3,
+          fy - pulseR * 0.3,
+          pulseR * 0.12,
+          fx,
+          fy,
+          pulseR
+        );
+        appleGrad.addColorStop(0, '#FF8FA3');
+        appleGrad.addColorStop(0.55, '#FF4D5E');
+        appleGrad.addColorStop(1, '#DC2626');
+        ctx.fillStyle = appleGrad;
+      } else {
+        ctx.fillStyle = '#FF4D5E';
+      }
       ctx.beginPath();
       ctx.arc(fx, fy, pulseR, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = '#2F9E66';
+      // Specular shine + emerald leaf
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
       ctx.beginPath();
-      ctx.ellipse(fx + 2 * cellScale, fy - pulseR + 1 * cellScale, 3.2 * cellScale, 1.8 * cellScale, -0.5, 0, Math.PI * 2);
+      ctx.arc(fx - pulseR * 0.32, fy - pulseR * 0.32, 1.7 * cellScale, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#34D399';
+      ctx.beginPath();
+      ctx.ellipse(
+        fx + 2.2 * cellScale,
+        fy - pulseR + 0.8 * cellScale,
+        3.4 * cellScale,
+        1.9 * cellScale,
+        -0.5,
+        0,
+        Math.PI * 2
+      );
       ctx.fill();
     }
 
-    // Golden bonus fruit every 5 apples
+    // Golden bonus orb every 5 apples with dual aura halo
     if (curr.bonusFood) {
       const bx = m.boardX + (curr.bonusFood.x + 0.5) * cellPx;
       const by = m.boardY + (curr.bonusFood.y + 0.5) * cellPx;
-      const bonusR = cellPx * 0.38 + Math.sin(pulsePhase * 1.6) * 1.8 * cellScale;
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.24)';
+      const bonusR = cellPx * 0.39 + Math.sin(pulsePhase * 1.6) * 1.8 * cellScale;
+
+      ctx.fillStyle = 'rgba(255, 201, 40, 0.16)';
       ctx.beginPath();
-      ctx.arc(bx, by, bonusR + 4.5 * cellScale, 0, Math.PI * 2);
+      ctx.arc(bx, by, bonusR + 7 * cellScale, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = '#F59E0B';
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.3)';
+      ctx.beginPath();
+      ctx.arc(bx, by, bonusR + 3.8 * cellScale, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (typeof ctx.createRadialGradient === 'function') {
+        const bonusGrad = ctx.createRadialGradient(
+          bx - bonusR * 0.28,
+          by - bonusR * 0.28,
+          bonusR * 0.1,
+          bx,
+          by,
+          bonusR
+        );
+        bonusGrad.addColorStop(0, '#FFF6B3');
+        bonusGrad.addColorStop(0.5, '#FFC928');
+        bonusGrad.addColorStop(1, '#D97706');
+        ctx.fillStyle = bonusGrad;
+      } else {
+        ctx.fillStyle = '#FFC928';
+      }
       ctx.beginPath();
       ctx.arc(bx, by, bonusR, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = '#FEF3C7';
+      ctx.fillStyle = '#FFFBEB';
       ctx.beginPath();
-      ctx.arc(bx - 2.2 * cellScale, by - 2.2 * cellScale, 2.1 * cellScale, 0, Math.PI * 2);
+      ctx.arc(bx - 2.3 * cellScale, by - 2.3 * cellScale, 2.2 * cellScale, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Interpolated emerald snake segments (tail -> head so head renders on top)
-    for (let i = curr.snake.length - 1; i >= 0; i -= 1) {
-      const seg = curr.snake[i];
-      const prevSeg = prevSnake[i] || seg;
+    // Compute interpolated segment coordinates once per frame
+    const segCoords = curr.snake.map((seg, idx) => {
+      const prevSeg = prevSnake[idx] || seg;
       const wrapped = Math.abs(seg.x - prevSeg.x) > 1 || Math.abs(seg.y - prevSeg.y) > 1;
-      const ix = wrapped ? seg.x : prevSeg.x + (seg.x - prevSeg.x) * alpha;
-      const iy = wrapped ? seg.y : prevSeg.y + (seg.y - prevSeg.y) * alpha;
+      return {
+        ix: wrapped ? seg.x : prevSeg.x + (seg.x - prevSeg.x) * alpha,
+        iy: wrapped ? seg.y : prevSeg.y + (seg.y - prevSeg.y) * alpha,
+      };
+    });
 
+    // Smooth emerald body bridges between adjacent non-wrapped segments
+    for (let i = segCoords.length - 1; i >= 1; i -= 1) {
+      const a = segCoords[i];
+      const b = segCoords[i - 1];
+      if (Math.abs(a.ix - b.ix) <= 1.2 && Math.abs(a.iy - b.iy) <= 1.2) {
+        const t = segCoords.length > 1 ? i / (segCoords.length - 1) : 0;
+        const pad = 3.1 * cellScale;
+        const minX = m.boardX + Math.min(a.ix, b.ix) * cellPx + pad;
+        const minY = m.boardY + Math.min(a.iy, b.iy) * cellPx + pad;
+        const spanW = Math.abs(a.ix - b.ix) * cellPx + (cellPx - pad * 2);
+        const spanH = Math.abs(a.iy - b.iy) * cellPx + (cellPx - pad * 2);
+        ctx.fillStyle = t < 0.45 ? '#10B981' : '#059669';
+        drawRoundedRect(ctx, minX, minY, spanW, spanH, 6 * cellScale);
+        ctx.fill();
+      }
+    }
+
+    // Glowing emerald serpent segments (tail -> head so head renders on top)
+    for (let i = segCoords.length - 1; i >= 0; i -= 1) {
+      const { ix, iy } = segCoords[i];
       const isHead = i === 0;
-      const pad = (isHead ? 1.5 : 2.5) * cellScale;
+      const pad = (isHead ? 1.4 : 2.4) * cellScale;
       const size = cellPx - pad * 2;
       const px = m.boardX + ix * cellPx + pad;
       const py = m.boardY + iy * cellPx + pad;
 
-      const t = curr.snake.length > 1 ? i / (curr.snake.length - 1) : 0;
+      if (isHead) {
+        ctx.fillStyle = dark ? 'rgba(52, 211, 153, 0.24)' : 'rgba(16, 185, 129, 0.2)';
+        ctx.beginPath();
+        ctx.arc(
+          m.boardX + (ix + 0.5) * cellPx,
+          m.boardY + (iy + 0.5) * cellPx,
+          cellPx * 0.58,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      }
+
+      const t = segCoords.length > 1 ? i / (segCoords.length - 1) : 0;
       ctx.fillStyle = isHead
-        ? '#10B981'
-        : t < 0.5
-          ? '#16A34A'
-          : '#15803D';
-      drawRoundedRect(ctx, px, py, size, size, (isHead ? 7 : 6) * cellScale);
+        ? '#34D399'
+        : t < 0.4
+          ? '#10B981'
+          : t < 0.75
+            ? '#059669'
+            : '#047857';
+      drawRoundedRect(ctx, px, py, size, size, (isHead ? 8 : 6.5) * cellScale);
       ctx.fill();
+
+      // Subtle mint dorsal sheen on head & upper segments
+      if (i < Math.min(8, segCoords.length)) {
+        ctx.fillStyle = isHead ? 'rgba(209, 250, 229, 0.34)' : 'rgba(167, 243, 208, 0.18)';
+        const sheenInset = 3.2 * cellScale;
+        drawRoundedRect(
+          ctx,
+          px + sheenInset,
+          py + sheenInset * 0.75,
+          Math.max(2, size - sheenInset * 2),
+          Math.max(2, size * 0.34),
+          3 * cellScale
+        );
+        ctx.fill();
+      }
 
       if (isHead) {
         const cx = m.boardX + ix * cellPx + cellPx / 2;
         const cy = m.boardY + iy * cellPx + cellPx / 2;
-        const eyeOffset = 4.2 * cellScale;
-        const eyeSide = 3 * cellScale;
+        const eyeOffset = 4.3 * cellScale;
+        const eyeSide = 3.2 * cellScale;
         let e1x = cx + eyeSide;
         let e1y = cy - eyeOffset;
         let e2x = cx + eyeSide;
@@ -402,14 +525,20 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
         }
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
-        ctx.arc(e1x, e1y, 2.4 * cellScale, 0, Math.PI * 2);
-        ctx.arc(e2x, e2y, 2.4 * cellScale, 0, Math.PI * 2);
+        ctx.arc(e1x, e1y, 2.6 * cellScale, 0, Math.PI * 2);
+        ctx.arc(e2x, e2y, 2.6 * cellScale, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = '#18191D';
+        ctx.fillStyle = '#071A14';
         ctx.beginPath();
-        ctx.arc(e1x, e1y, 1.15 * cellScale, 0, Math.PI * 2);
-        ctx.arc(e2x, e2y, 1.15 * cellScale, 0, Math.PI * 2);
+        ctx.arc(e1x, e1y, 1.3 * cellScale, 0, Math.PI * 2);
+        ctx.arc(e2x, e2y, 1.3 * cellScale, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ECFDF5';
+        ctx.beginPath();
+        ctx.arc(e1x - 0.5 * cellScale, e1y - 0.5 * cellScale, 0.55 * cellScale, 0, Math.PI * 2);
+        ctx.arc(e2x - 0.5 * cellScale, e2y - 0.5 * cellScale, 0.55 * cellScale, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -510,7 +639,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
   }, [drawFrame, gameState]);
 
   useEffect(() => {
-    if (gameState.status !== 'playing' || !isFullscreen) {
+    if (gameState.status !== 'playing' || isCountingDown || !isFullscreen) {
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -523,7 +652,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     const loop = (ts) => {
       const now = typeof ts === 'number' ? ts : Date.now();
       const curr = stateRef.current;
-      if (curr.status !== 'playing' || !isFullscreenRef.current) return;
+      if (curr.status !== 'playing' || isCountingDownRef.current || !isFullscreenRef.current) return;
 
       const tickMs = getTickIntervalMs(curr);
       if (now - lastStepAtRef.current >= tickMs) {
@@ -565,11 +694,12 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
         rafRef.current = null;
       }
     };
-  }, [drawFrame, gameState.status, handleFinishRun, isFullscreen, spawnEatParticles]);
+  }, [drawFrame, gameState.status, handleFinishRun, isCountingDown, isFullscreen, spawnEatParticles]);
 
   const beginFromReady = useCallback(() => {
     const curr = stateRef.current;
     playClickSound();
+    cancelCountdown();
     prevSnakeRef.current = curr.snake;
     particlesRef.current = [];
     startedAtRef.current = Date.now();
@@ -579,11 +709,12 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     setGameState((prev) => ({ ...prev, status: 'playing' }));
     enterFullscreen();
     trackGameStarted({ gameId: 'snake-zen', mode: curr.mode, restart: false });
-  }, [enterFullscreen]);
+  }, [cancelCountdown, enterFullscreen]);
 
   const startRun = useCallback(
     (targetMode = stateRef.current.mode) => {
       playClickSound();
+      cancelCountdown();
       const fresh = {
         ...createSnakeState(targetMode),
         status: 'playing',
@@ -598,11 +729,12 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       enterFullscreen();
       trackGameStarted({ gameId: 'snake-zen', mode: targetMode, restart: true });
     },
-    [enterFullscreen]
+    [cancelCountdown, enterFullscreen]
   );
 
   const handleEndGame = useCallback(() => {
     playClickSound();
+    cancelCountdown();
     const fresh = createSnakeState(stateRef.current.mode);
     prevSnakeRef.current = fresh.snake;
     particlesRef.current = [];
@@ -611,9 +743,10 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     setIsNewBest(false);
     setGameState(fresh);
     exitFullscreen();
-  }, [exitFullscreen]);
+  }, [cancelCountdown, exitFullscreen]);
 
   const handleExitFullscreen = useCallback(() => {
+    cancelCountdown();
     const st = stateRef.current.status;
     if (st === 'gameover' || st === 'won') {
       handleEndGame();
@@ -623,10 +756,11 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       setGameState((prev) => ({ ...prev, status: 'paused' }));
     }
     exitFullscreen();
-  }, [exitFullscreen, handleEndGame]);
+  }, [cancelCountdown, exitFullscreen, handleEndGame]);
 
   const handleResumeFullscreen = useCallback(() => {
     playClickSound();
+    cancelCountdown();
     const curr = stateRef.current;
     if (curr.status === 'ready') {
       beginFromReady();
@@ -635,33 +769,45 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     lastStepAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
     setGameState((prev) => (prev.status === 'paused' ? { ...prev, status: 'playing' } : prev));
     enterFullscreen();
-  }, [beginFromReady, enterFullscreen]);
+  }, [beginFromReady, cancelCountdown, enterFullscreen]);
 
-  const handleModeSwitch = useCallback((nextMode) => {
-    if (nextMode === stateRef.current.mode && stateRef.current.status === 'ready') return;
-    playClickSound();
-    const fresh = createSnakeState(nextMode);
-    prevSnakeRef.current = fresh.snake;
-    particlesRef.current = [];
-    gameOverRecordedRef.current = false;
-    setIsNewBest(false);
-    setGameState(fresh);
-  }, []);
+  const handleModeSwitch = useCallback(
+    (nextMode) => {
+      if (nextMode === stateRef.current.mode && stateRef.current.status === 'ready') return;
+      playClickSound();
+      cancelCountdown();
+      const fresh = createSnakeState(nextMode);
+      prevSnakeRef.current = fresh.snake;
+      particlesRef.current = [];
+      gameOverRecordedRef.current = false;
+      setIsNewBest(false);
+      setGameState(fresh);
+    },
+    [cancelCountdown]
+  );
+
+  const handleResumeFromPauseOverlay = useCallback(() => {
+    lastStepAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    setGameState((prev) => (prev.status === 'paused' ? { ...prev, status: 'playing' } : prev));
+    startCountdown();
+  }, [startCountdown]);
 
   const togglePause = useCallback(() => {
     const curr = stateRef.current;
     if (!isFullscreenRef.current && curr.status !== 'playing') return;
     if (curr.status === 'playing') {
       playClickSound();
+      cancelCountdown();
       setGameState((prev) => ({ ...prev, status: 'paused' }));
     } else if (curr.status === 'paused') {
       playClickSound();
       lastStepAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
       setGameState((prev) => ({ ...prev, status: 'playing' }));
+      startCountdown();
     } else if (curr.status === 'ready') {
       beginFromReady();
     }
-  }, [beginFromReady]);
+  }, [beginFromReady, cancelCountdown, startCountdown]);
 
   const handleDirectionInput = useCallback(
     (dir) => {
@@ -759,12 +905,13 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     if (!res?.granted) return;
 
     const revived = reviveSnakeState(stateRef.current);
+    cancelCountdown();
     prevSnakeRef.current = revived.snake;
     gameOverRecordedRef.current = false;
     lastStepAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
     setGameState(revived);
     trackUsageAction('snake_zen_revived', { mode: revived.mode, score: revived.score });
-  }, [rewarded]);
+  }, [cancelCountdown, rewarded]);
 
   const modeCfg = getSnakeMode(gameState.mode);
 
@@ -865,18 +1012,20 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                   isFullscreen ? 'pointer-events-auto md:hidden' : ''
                 }`}
               >
-                <div className="grid grid-cols-3 gap-2 w-full max-w-[180px]">
+                <div className="grid grid-cols-3 gap-2 w-[186px] rounded-2xl border border-emerald-500/25 dark:border-emerald-400/25 bg-paper-card/45 dark:bg-[#0B1E1B]/55 p-1.5 backdrop-blur-md">
                   <div />
                   <button
                     type="button"
                     onClick={() => handleDirectionInput('up')}
                     data-testid="snake-dpad-up"
                     aria-label="Steer snake up"
-                    className={`inline-flex h-12 items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 text-paper-ink dark:text-graphite-ink active:scale-95 ${
-                      isFullscreen ? 'bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'bg-paper-surface dark:bg-graphite-surface'
+                    className={`inline-flex h-12 min-h-[48px] min-w-[54px] items-center justify-center rounded-2xl border border-emerald-600/35 dark:border-emerald-400/35 text-paper-ink dark:text-emerald-100 transition-all hover:border-emerald-500/65 active:scale-95 active:bg-emerald-500/20 ${
+                      isFullscreen
+                        ? 'bg-paper-card/85 dark:bg-[#102924]/85 shadow-md backdrop-blur-md'
+                        : 'bg-paper-surface dark:bg-graphite-surface'
                     }`}
                   >
-                    <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                    <ArrowUp className="h-5 w-5" aria-hidden="true" />
                   </button>
                   <div />
                   <button
@@ -884,33 +1033,39 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                     onClick={() => handleDirectionInput('left')}
                     data-testid="snake-dpad-left"
                     aria-label="Steer snake left"
-                    className={`inline-flex h-12 items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 text-paper-ink dark:text-graphite-ink active:scale-95 ${
-                      isFullscreen ? 'bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'bg-paper-surface dark:bg-graphite-surface'
+                    className={`inline-flex h-12 min-h-[48px] min-w-[54px] items-center justify-center rounded-2xl border border-emerald-600/35 dark:border-emerald-400/35 text-paper-ink dark:text-emerald-100 transition-all hover:border-emerald-500/65 active:scale-95 active:bg-emerald-500/20 ${
+                      isFullscreen
+                        ? 'bg-paper-card/85 dark:bg-[#102924]/85 shadow-md backdrop-blur-md'
+                        : 'bg-paper-surface dark:bg-graphite-surface'
                     }`}
                   >
-                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    <ArrowLeft className="h-5 w-5" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDirectionInput('down')}
                     data-testid="snake-dpad-down"
                     aria-label="Steer snake down"
-                    className={`inline-flex h-12 items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 text-paper-ink dark:text-graphite-ink active:scale-95 ${
-                      isFullscreen ? 'bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'bg-paper-surface dark:bg-graphite-surface'
+                    className={`inline-flex h-12 min-h-[48px] min-w-[54px] items-center justify-center rounded-2xl border border-emerald-600/35 dark:border-emerald-400/35 text-paper-ink dark:text-emerald-100 transition-all hover:border-emerald-500/65 active:scale-95 active:bg-emerald-500/20 ${
+                      isFullscreen
+                        ? 'bg-paper-card/85 dark:bg-[#102924]/85 shadow-md backdrop-blur-md'
+                        : 'bg-paper-surface dark:bg-graphite-surface'
                     }`}
                   >
-                    <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                    <ArrowDown className="h-5 w-5" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDirectionInput('right')}
                     data-testid="snake-dpad-right"
                     aria-label="Steer snake right"
-                    className={`inline-flex h-12 items-center justify-center rounded-xl border border-paper-border/80 dark:border-graphite-border/80 text-paper-ink dark:text-graphite-ink active:scale-95 ${
-                      isFullscreen ? 'bg-paper-card/55 dark:bg-graphite-card/60 backdrop-blur-md shadow-sm' : 'bg-paper-surface dark:bg-graphite-surface'
+                    className={`inline-flex h-12 min-h-[48px] min-w-[54px] items-center justify-center rounded-2xl border border-emerald-600/35 dark:border-emerald-400/35 text-paper-ink dark:text-emerald-100 transition-all hover:border-emerald-500/65 active:scale-95 active:bg-emerald-500/20 ${
+                      isFullscreen
+                        ? 'bg-paper-card/85 dark:bg-[#102924]/85 shadow-md backdrop-blur-md'
+                        : 'bg-paper-surface dark:bg-graphite-surface'
                     }`}
                   >
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    <ArrowRight className="h-5 w-5" aria-hidden="true" />
                   </button>
                 </div>
                 {!isFullscreen && (
@@ -952,117 +1107,100 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
               className="block w-full h-full"
             />
 
-            {/* Ready Overlay */}
+            {/* Ready Intro Overlay */}
             {gameState.status === 'ready' && (
-              <div
-                data-testid="snake-ready-overlay"
-                className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-paper-card/75 dark:bg-graphite-card/80 backdrop-blur-[2px] p-5 text-center"
-              >
-                <span className="rounded-full bg-emerald-500/15 px-3 py-1 font-mono text-[11px] font-medium text-emerald-800 dark:text-emerald-300">
-                  {modeCfg.label} · 16×16
-                </span>
-                <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
-                  Ready to glide
-                </h2>
-                <p className="text-xs text-paper-muted dark:text-graphite-muted max-w-[240px]">
-                  Press Arrow keys or WASD, swipe, or tap Start Run. Golden fruit spawns every 5 apples.
-                </p>
-                <button
-                  type="button"
-                  data-testid="snake-start-btn"
-                  onClick={beginFromReady}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-700 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors"
-                >
-                  <Play className="h-4 w-4" aria-hidden="true" />
-                  <span>Start Run</span>
-                </button>
-              </div>
+              <GameIntroOverlay
+                gameId="snake-zen"
+                testId="snake-ready-overlay"
+                startTestId="snake-start-btn"
+                startLabel="Start Run"
+                heading="Ready to glide"
+                objective="Guide the emerald snake across the 16x16 board to collect apples and bonus orbs."
+                controlsHint="Swipe or use D-pad on mobile · Arrow keys or WASD on desktop · P to pause"
+                surface="dark"
+                onStart={beginFromReady}
+              />
             )}
 
             {/* Paused Overlay */}
             {gameState.status === 'paused' && (
-              <div
-                data-testid="snake-paused-overlay"
-                className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-paper-card/85 dark:bg-graphite-card/90 backdrop-blur-sm p-5 text-center"
-              >
-                <h2 className="font-display text-xl font-medium">Paused</h2>
-                <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                  Press Space, P, or Resume to continue
-                </p>
-                <button
-                  type="button"
-                  data-testid="snake-resume-btn"
-                  onClick={togglePause}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-700 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors"
-                >
-                  <Play className="h-4 w-4" aria-hidden="true" />
-                  <span>Resume</span>
-                </button>
-              </div>
+              <GamePauseOverlay
+                gameId="snake-zen"
+                testId="snake-paused-overlay"
+                resumeTestId="snake-resume-btn"
+                restartTestId="snake-pause-restart-btn"
+                onResume={handleResumeFromPauseOverlay}
+                onRestart={() => {
+                  cancelCountdown();
+                  startRun(gameState.mode);
+                }}
+                surface="dark"
+              />
+            )}
+
+            {/* 3 -> 2 -> 1 -> GO! Resume Countdown Overlay */}
+            {isFullscreen && isCountingDown && gameState.status === 'playing' && (
+              <GameCountdownOverlay
+                step={countdownStep}
+                progressFraction={countdownProgress}
+                testId="snake-countdown-overlay"
+                valueTestId="snake-countdown-value"
+              />
             )}
 
             {/* Game Over / Board Full Win Overlay */}
             {(gameState.status === 'gameover' || gameState.status === 'won') && (() => {
               const snakeShare = buildSnakeShareMoment(gameState, { isNewBest });
+              const headline =
+                gameState.status === 'won'
+                  ? 'Board cleared'
+                  : gameState.reason === 'wall'
+                    ? 'Wall impact'
+                    : 'Tangled tail';
               return (
-              <div
-                data-testid="snake-gameover-overlay"
-                className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-paper-card/90 dark:bg-graphite-card/95 backdrop-blur-sm p-5 text-center"
-              >
-                {isNewBest && (
-                  <span
-                    data-testid="snake-new-best"
-                    className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-800 dark:text-emerald-300"
-                  >
-                    New personal best
-                  </span>
-                )}
-                <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
-                  {gameState.status === 'won'
-                    ? 'Board cleared'
-                    : gameState.reason === 'wall'
-                      ? 'Wall impact'
-                      : 'Tangled tail'}
-                </h2>
-                <div className="font-mono text-sm font-medium tabular-nums text-paper-muted dark:text-graphite-muted">
-                  {gameState.score} pts · {gameState.applesEaten} apples · Length {gameState.snake.length}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  {gameState.status === 'gameover' && !gameState.revivedUsed && (
-                    <button
-                      type="button"
-                      data-testid="snake-revive-btn"
-                      onClick={handleReviveRun}
-                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition-colors"
-                    >
-                      <Film className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Revive Run</span>
-                    </button>
-                  )}
-
-                  <ShareScoreButton
+                <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#060C22]/75 p-4 backdrop-blur-sm">
+                  <PostGameResultCard
+                    variant="dark"
+                    testId="snake-gameover-overlay"
                     gameId="snake-zen"
+                    gameTitle="Snake Zen"
+                    headline={headline}
                     score={gameState.score}
+                    scoreUnit="pts"
+                    personalBest={Math.max(bestScore, gameState.score)}
                     isNewBest={isNewBest}
-                    headline={snakeShare.headline}
-                    highlight={snakeShare.highlight}
-                    stats={snakeShare.stats}
-                    playerName={auth?.user?.displayName || auth?.user?.name || ''}
-                    testId="snake-share-btn"
+                    newBestTestId="snake-new-best"
+                    xpEarned={gameState.score > 0 ? 15 : 5}
+                    highlights={[
+                      { label: 'Apples', value: `${gameState.applesEaten} apples` },
+                      { label: 'Length', value: `Length ${gameState.snake.length}` },
+                      { label: 'Mode', value: modeCfg.label },
+                    ]}
+                    onRevive={
+                      gameState.status === 'gameover' && !gameState.revivedUsed ? handleReviveRun : null
+                    }
+                    reviveTestId="snake-revive-btn"
+                    reviveLabel="Revive Run"
+                    playAgainTestId="snake-play-again-btn"
+                    playAgainLabel="Play Again"
+                    onPlayAgain={() => {
+                      cancelCountdown();
+                      startRun(gameState.mode);
+                    }}
+                    extraActions={
+                      <ShareScoreButton
+                        gameId="snake-zen"
+                        score={gameState.score}
+                        isNewBest={isNewBest}
+                        headline={snakeShare.headline}
+                        highlight={snakeShare.highlight}
+                        stats={snakeShare.stats}
+                        playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                        testId="snake-share-btn"
+                      />
+                    }
                   />
-
-                  <button
-                    type="button"
-                    data-testid="snake-play-again-btn"
-                    onClick={() => startRun(gameState.mode)}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90 transition-opacity"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Play Again</span>
-                  </button>
                 </div>
-              </div>
               );
             })()}
             </div>

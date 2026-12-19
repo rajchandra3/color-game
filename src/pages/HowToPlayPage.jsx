@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Play } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { LumiMascot } from '../components/LumiMascot.jsx';
+import { getGameById } from '../config/gamesCatalog.js';
 import { useAuth } from '../hooks/useAuth.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { isWebGLAvailable } from '../scene/ColorStudioScene.js';
@@ -149,41 +150,59 @@ export function HowToPlayPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {GUIDE_GAME_SUMMARIES.map((game) => (
-              <article
-                key={game.id}
-                className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface/75 dark:bg-graphite-surface/75 p-4 flex flex-col justify-between gap-3"
-              >
-                <div className="space-y-2">
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2">
-                    <h3 className="font-display text-base font-bold text-balance text-paper-ink dark:text-graphite-ink">
-                      {game.name}
-                    </h3>
-                    <span className="font-mono text-[11px] text-paper-muted dark:text-graphite-muted">
-                      {game.category} · {game.duration}
-                    </span>
+            {GUIDE_GAME_SUMMARIES.map((game) => {
+              const catEntry = getGameById(game.id);
+              return (
+                <article
+                  key={game.id}
+                  className="rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-surface/75 dark:bg-graphite-surface/75 p-4 flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-3">
+                      {catEntry?.iconSrc && (
+                        <span className="gh-app-squircle h-11 w-11 shrink-0 rounded-xl overflow-hidden">
+                          <img
+                            src={catEntry.iconSrc}
+                            alt=""
+                            aria-hidden="true"
+                            width="44"
+                            height="44"
+                            loading="lazy"
+                            className="h-full w-full object-cover"
+                          />
+                        </span>
+                      )}
+                      <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-2">
+                        <h3 className="font-display text-base font-bold text-balance text-paper-ink dark:text-graphite-ink">
+                          {game.name}
+                        </h3>
+                        <span className="font-mono text-[11px] text-paper-muted dark:text-graphite-muted">
+                          {game.category} · {game.duration}
+                        </span>
+                      </div>
+                    </div>
+                    <p className="text-[13px] sm:text-sm leading-relaxed text-pretty break-words text-paper-muted dark:text-graphite-muted">
+                      {game.summary}
+                    </p>
+                    <p className="text-[13px] sm:text-sm leading-relaxed text-pretty break-words text-paper-ink dark:text-graphite-ink">
+                      <span className="font-semibold">Controls:</span> {game.controls}
+                    </p>
+                    <p className="text-[13px] sm:text-sm leading-relaxed text-pretty break-words text-paper-muted dark:text-graphite-muted">
+                      <span className="font-semibold text-paper-ink dark:text-graphite-ink">Tip:</span>{' '}
+                      {game.tip}
+                    </p>
                   </div>
-                  <p className="text-[13px] sm:text-sm leading-relaxed text-pretty break-words text-paper-muted dark:text-graphite-muted">
-                    {game.summary}
-                  </p>
-                  <p className="text-[13px] sm:text-sm leading-relaxed text-pretty break-words text-paper-ink dark:text-graphite-ink">
-                    <span className="font-semibold">Controls:</span> {game.controls}
-                  </p>
-                  <p className="text-[13px] sm:text-sm leading-relaxed text-pretty break-words text-paper-muted dark:text-graphite-muted">
-                    <span className="font-semibold text-paper-ink dark:text-graphite-ink">Tip:</span>{' '}
-                    {game.tip}
-                  </p>
-                </div>
-                <div>
-                  <a
-                    href={game.href}
-                    className="gh-btn-secondary min-h-[36px] px-3.5 py-1.5 text-xs font-bold"
-                  >
-                    Play {game.name}
-                  </a>
-                </div>
-              </article>
-            ))}
+                  <div>
+                    <a
+                      href={game.href}
+                      className="gh-btn-secondary min-h-[36px] px-3.5 py-1.5 text-xs font-bold"
+                    >
+                      Play {game.name}
+                    </a>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </section>
 

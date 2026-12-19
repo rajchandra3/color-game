@@ -421,6 +421,31 @@ describe('GameTileMatchPage', () => {
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
     expect(window.localStorage.getItem('sb_htp_tile-match')).toBe('1');
   });
+
+  it('pauses in-fullscreen via arena-pause-btn and resumes or restarts from tile-match-paused-overlay', () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    render(<GameTileMatchPage initialMode="relaxed" />);
+
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('tile-match-card-0'));
+    expect(screen.getByTestId('tile-match-card-0')).toHaveAttribute('data-revealed', 'true');
+
+    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    expect(screen.getByTestId('tile-match-paused-overlay')).toBeInTheDocument();
+
+    // Card clicks are ignored while paused
+    fireEvent.click(screen.getByTestId('tile-match-card-1'));
+    expect(screen.getByTestId('tile-match-card-1')).toHaveAttribute('data-revealed', 'false');
+
+    fireEvent.click(screen.getByTestId('tile-match-resume-btn'));
+    expect(screen.queryByTestId('tile-match-paused-overlay')).not.toBeInTheDocument();
+
+    // Pause again and restart from pause overlay
+    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    fireEvent.click(screen.getByTestId('game-pause-restart-btn'));
+    expect(screen.queryByTestId('tile-match-paused-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('tile-match-card-0')).toHaveAttribute('data-revealed', 'false');
+  });
 });
 
 describe('buildTileMatchShareMoment', () => {

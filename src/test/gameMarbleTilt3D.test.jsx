@@ -595,6 +595,9 @@ describe('GameMarbleTilt3DPage', () => {
 
     // Advance to Stage 2 carrying score
     expect(screen.getByTestId('marble-clear-card')).toHaveTextContent('500 pts');
+    expect(screen.getByTestId('marble-clear-card')).toHaveTextContent('1/3 stars');
+    expect(screen.getByTestId('marble-clear-card')).toHaveTextContent('Personal Best');
+    expect(screen.getByTestId('marble-replay-stage-btn')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('marble-clear-next-btn'));
     expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('2/50');
     expect(screen.getByTestId('marble-level-select')).toHaveValue('1');
@@ -732,5 +735,58 @@ describe('GameMarbleTilt3DPage', () => {
     });
     expect(screen.getByTestId('share-score-sheet')).toBeInTheDocument();
     expect(screen.getByTestId('share-score-text-fallback')).toBeInTheDocument();
+  });
+
+  it('supports in-fullscreen HUD Pause, GamePauseOverlay, 3-2-1-GO countdown freezing physics, and pause Restart', async () => {
+    mock2DCanvasContext();
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+
+    const engine = await import('../services/games/marbleTilt3DEngine.js');
+    const physicsSpy = vi.spyOn(engine, 'stepMarblePhysics');
+
+    render(<GameMarbleTilt3DPage />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.getByTestId('arena-pause-btn')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    expect(screen.getByTestId('marble-paused-overlay')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('marble-paused-overlay').querySelector('[data-testid="game-identity-mark-marble-tilt-3d"]')
+    ).not.toBeNull();
+
+    fireEvent.click(screen.getByTestId('marble-resume-btn'));
+    expect(screen.queryByTestId('marble-paused-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('marble-countdown-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('marble-countdown-value')).toHaveTextContent('3');
+
+    physicsSpy.mockClear();
+    fireEvent.click(screen.getByTestId('marble-tilt-right'));
+    await act(async () => {
+      vi.advanceTimersByTime(680);
+    });
+    expect(screen.getByTestId('marble-countdown-value')).toHaveTextContent('2');
+    expect(physicsSpy).not.toHaveBeenCalled();
+
+    await act(async () => {
+      vi.advanceTimersByTime(680);
+    });
+    expect(screen.getByTestId('marble-countdown-value')).toHaveTextContent('1');
+
+    await act(async () => {
+      vi.advanceTimersByTime(680);
+    });
+    expect(screen.getByTestId('marble-countdown-value')).toHaveTextContent('GO!');
+
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+    });
+    expect(screen.queryByTestId('marble-countdown-overlay')).not.toBeInTheDocument();
+
+    // Pause again and restart stage from GamePauseOverlay
+    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    expect(screen.getByTestId('marble-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('marble-pause-restart-btn'));
+    expect(screen.queryByTestId('marble-paused-overlay')).not.toBeInTheDocument();
   });
 });

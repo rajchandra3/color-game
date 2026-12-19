@@ -63,7 +63,7 @@ const DRAWER_NAV_ITEMS = [
 ];
 
 const QUICK_SWITCH_GAMES = [
-  { href: '/games/cube-runner-3d/', key: 'game-cube-runner-3d', label: 'Cube Runner 3D', tag: '3D', dot: '#0D9488' },
+  { href: '/games/cube-runner-3d/', key: 'game-cube-runner-3d', label: 'Prism Rush', tag: '3D', dot: '#00E5FF' },
   { href: '/games/snake-zen/', key: 'game-snake-zen', label: 'Snake Zen', tag: 'Reflex', dot: '#16A34A' },
   { href: '/games/2048/', key: 'game-2048', label: '2048 Chill', tag: 'Puzzle', dot: '#F59E0B' },
   { href: '/games/stack-tower-3d/', key: 'game-stack-tower-3d', label: 'Stack Tower 3D', tag: '3D', dot: '#D97706' },

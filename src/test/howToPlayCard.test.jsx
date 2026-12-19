@@ -109,7 +109,7 @@ describe('HowToPlayCard', () => {
   });
 });
 
-describe('StudyBreakLogo and AppShell v5.42.0', () => {
+describe('StudyBreakLogo and AppShell v5.43.0', () => {
   it('renders StudyBreakLogo with Two Minutes Break wordmark, compact 2MB monogram, and icon variants', () => {
     const { rerender } = render(<StudyBreakLogo size={36} showWordmark={true} />);
     const svg = screen.getByTestId('study-break-logo-svg');
@@ -132,7 +132,7 @@ describe('StudyBreakLogo and AppShell v5.42.0', () => {
     expect(url.searchParams.get('returnTo')).toBe('https://games.rajchandra.me/games/cube-runner-3d/');
   });
 
-  it('renders 3-link guest nav, header Sign In CTA, mobile bottom nav, simplified guest drawer, and v5.42.0 footer', async () => {
+  it('renders 3-link guest nav, header Sign In CTA, mobile bottom nav, simplified guest drawer, and v5.43.0 footer', async () => {
     const fetchMock = vi.fn().mockRejectedValue(new Error('offline'));
     vi.stubGlobal('fetch', fetchMock);
 
@@ -166,7 +166,7 @@ describe('StudyBreakLogo and AppShell v5.42.0', () => {
     const rails = screen.getAllByTestId('quick-switch-games-card');
     expect(rails.length).toBeGreaterThanOrEqual(1);
     expect(rails[0]).not.toHaveTextContent('Break XP');
-    expect(screen.getByText('v5.42.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.43.0')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('mobile-menu-btn'));
     const drawer = screen.getByTestId('mobile-menu-drawer');
@@ -175,7 +175,7 @@ describe('StudyBreakLogo and AppShell v5.42.0', () => {
     expect(screen.getByTestId('mobile-drawer-guest')).toHaveTextContent('Make your play count');
     expect(screen.getByTestId('drawer-signin-btn')).toBeInTheDocument();
     expect(screen.getByTestId('drawer-signup-btn')).toBeInTheDocument();
-    expect(drawer).not.toHaveTextContent('Cube Runner 3D');
+    expect(drawer).not.toHaveTextContent('Prism Rush');
     expect(drawer).not.toHaveTextContent('World Cricket League');
     fireEvent.click(screen.getByTestId('drawer-sound-toggle'));
     fireEvent.click(screen.getByTestId('mobile-theme-dark'));

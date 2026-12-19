@@ -7,19 +7,25 @@ import {
   LANE_WIDTH,
   LOW_HURDLE_HEIGHT,
   PILLAR_HEIGHT,
+  PRISM_RUSH_STATES,
   RUNNER_MODES,
+  VALID_RUNNER_TRANSITIONS,
+  canTransitionRunnerStatus,
   computeDifficultyLevel,
   computeSpeedMultiplier,
   computeWaveSpacing,
   createRunnerState,
   generateObstacleWave,
   getRunnerMode,
+  normalizeRunnerStatus,
   stepRunnerSimulation,
   switchRunnerLane,
+  transitionRunnerStatus,
   triggerRunnerJump,
 } from '../services/games/cubeRunner3DEngine.js';
 import * as cubeScene from '../scene/CubeRunner3DScene.js';
 import {
+  PRISM_RUSH_PALETTE,
   computeCameraTilt,
   computePortraitCameraSpec,
   getRunnerThemeSpec,
@@ -27,18 +33,69 @@ import {
 } from '../scene/CubeRunner3DScene.js';
 import * as adsManager from '../services/adsManager.js';
 import * as analytics from '../services/analytics.js';
-import * as h5Ads from '../services/h5Ads.js';
 import * as sound from '../services/sound.js';
 import * as profileSvc from '../services/studyBreakProfile.js';
 import { markOnboardingSeen } from '../services/onboarding.js';
 import {
+  COUNTDOWN_GO_MS,
+  COUNTDOWN_NUMBER_MS,
   GameCubeRunner3DPage,
   buildCubeRunnerShareMoment,
   projectRunner2D,
 } from '../pages/GameCubeRunner3DPage.jsx';
 
-describe('cubeRunner3DEngine', () => {
-  it('defines Zen and Sprint modes and initializes state cleanly', () => {
+describe('cubeRunner3DEngine & 5-state lifecycle', () => {
+  it('defines deterministic 5-state transitions and normalizes legacy statuses', () => {
+    expect(PRISM_RUSH_STATES).toEqual({
+      INTRO: 'INTRO',
+      PLAYING: 'PLAYING',
+      PAUSED: 'PAUSED',
+      RESUMING_COUNTDOWN: 'RESUMING_COUNTDOWN',
+      GAME_OVER: 'GAME_OVER',
+    });
+
+    expect(normalizeRunnerStatus('ready')).toBe('INTRO');
+    expect(normalizeRunnerStatus('playing')).toBe('PLAYING');
+    expect(normalizeRunnerStatus('paused')).toBe('PAUSED');
+    expect(normalizeRunnerStatus('countdown')).toBe('RESUMING_COUNTDOWN');
+    expect(normalizeRunnerStatus('gameover')).toBe('GAME_OVER');
+    expect(normalizeRunnerStatus('UNKNOWN')).toBe('INTRO');
+
+    expect(VALID_RUNNER_TRANSITIONS.INTRO).toEqual(['PLAYING']);
+    expect(canTransitionRunnerStatus('INTRO', 'PLAYING')).toBe(true);
+    expect(canTransitionRunnerStatus('INTRO', 'PAUSED')).toBe(false);
+    expect(canTransitionRunnerStatus('PLAYING', 'PAUSED')).toBe(true);
+    expect(canTransitionRunnerStatus('PLAYING', 'GAME_OVER')).toBe(true);
+    expect(canTransitionRunnerStatus('PAUSED', 'RESUMING_COUNTDOWN')).toBe(true);
+    expect(canTransitionRunnerStatus('PAUSED', 'PLAYING')).toBe(true);
+    expect(canTransitionRunnerStatus('PAUSED', 'GAME_OVER')).toBe(false);
+    expect(canTransitionRunnerStatus('RESUMING_COUNTDOWN', 'PLAYING')).toBe(true);
+    expect(canTransitionRunnerStatus('RESUMING_COUNTDOWN', 'PAUSED')).toBe(true);
+    expect(canTransitionRunnerStatus('GAME_OVER', 'PLAYING')).toBe(true);
+
+    expect(transitionRunnerStatus(null, 'PLAYING')).toBeNull();
+    const intro = createRunnerState('zen', () => 0.2);
+    expect(intro.status).toBe('INTRO');
+    // Same status returns same reference
+    expect(transitionRunnerStatus(intro, 'INTRO')).toBe(intro);
+    // Legacy status normalizes cleanly on same-state transition
+    expect(transitionRunnerStatus({ ...intro, status: 'ready' }, 'INTRO').status).toBe('INTRO');
+    // Invalid transition is rejected cleanly
+    expect(transitionRunnerStatus(intro, 'GAME_OVER')).toBe(intro);
+    // Valid chain: INTRO -> PLAYING -> PAUSED -> RESUMING_COUNTDOWN -> PLAYING -> GAME_OVER
+    const playing = transitionRunnerStatus(intro, 'PLAYING');
+    expect(playing.status).toBe('PLAYING');
+    const paused = transitionRunnerStatus(playing, 'PAUSED');
+    expect(paused.status).toBe('PAUSED');
+    const counting = transitionRunnerStatus(paused, 'RESUMING_COUNTDOWN');
+    expect(counting.status).toBe('RESUMING_COUNTDOWN');
+    const resumed = transitionRunnerStatus(counting, 'PLAYING');
+    expect(resumed.status).toBe('PLAYING');
+    const over = transitionRunnerStatus(resumed, 'GAME_OVER');
+    expect(over.status).toBe('GAME_OVER');
+  });
+
+  it('defines runner modes and initializes INTRO state cleanly', () => {
     expect(RUNNER_MODES.zen.scoreMultiplier).toBe(1);
     expect(RUNNER_MODES.sprint.scoreMultiplier).toBe(1.5);
     expect(getRunnerMode('unknown').key).toBe('zen');
@@ -46,7 +103,7 @@ describe('cubeRunner3DEngine', () => {
 
     const zen = createRunnerState('zen', () => 0.2);
     expect(zen.mode).toBe('zen');
-    expect(zen.status).toBe('ready');
+    expect(zen.status).toBe(PRISM_RUSH_STATES.INTRO);
     expect(zen.lane).toBe(0);
     expect(zen.isGrounded).toBe(true);
     expect(zen.obstacles.length).toBeGreaterThanOrEqual(0);
@@ -90,7 +147,6 @@ describe('cubeRunner3DEngine', () => {
       expect(computeSpeedMultiplier(cfg.baseSpeed, mode, 0)).toBe(1);
       expect(computeSpeedMultiplier(cfg.baseSpeed - 5, mode, 0)).toBe(1);
       expect(computeSpeedMultiplier(cfg.maxSpeed, mode, 0)).toBe(2.5);
-      // Long survival past difficultyDistance climbs beyond 2.5x without getting stuck
       expect(computeSpeedMultiplier(cfg.maxSpeed, mode, 4000)).toBeGreaterThan(2.8);
       expect(computeSpeedMultiplier(cfg.maxSpeed, mode, 30000)).toBe(6);
 
@@ -104,21 +160,22 @@ describe('cubeRunner3DEngine', () => {
         const diff = (speed - cfg.baseSpeed) / (cfg.maxSpeed - cfg.baseSpeed);
         const jumpGap = computeWaveSpacing(speed, mode, { requiresJump: true, difficulty: diff });
         const weaveGap = computeWaveSpacing(speed, mode, { requiresJump: false, difficulty: diff });
-        const breatherGap = computeWaveSpacing(speed, mode, { isBreather: true, requiresJump: false, difficulty: diff });
-        // Jump waves ALWAYS leave >= 5.5m and >= 0.20s of clean landing runway beyond full jump arc
+        const breatherGap = computeWaveSpacing(speed, mode, {
+          isBreather: true,
+          requiresJump: false,
+          difficulty: diff,
+        });
         expect(jumpGap - jumpAirDist).toBeGreaterThanOrEqual(5.5);
         expect((jumpGap - jumpAirDist) / speed).toBeGreaterThanOrEqual(0.195);
-        // Pure weave waves stay snappier than jump waves across the progression curve
         expect(weaveGap).toBeLessThan(jumpGap);
         expect(breatherGap).toBeGreaterThan(weaveGap + 2.5);
       }
     }
 
-    // High-speed long-survival simulation awards higher distance & prism points past 2.5x (zero near-miss)
     const baseRun = stepRunnerSimulation(
       {
         ...createRunnerState('zen'),
-        status: 'playing',
+        status: PRISM_RUSH_STATES.PLAYING,
         obstacles: [],
         collectibles: [{ id: 'p-base', lane: 0, y: 0.72, z: -0.2, collected: false }],
         nextWaveIn: 50,
@@ -128,7 +185,7 @@ describe('cubeRunner3DEngine', () => {
     const maxRun = stepRunnerSimulation(
       {
         ...createRunnerState('zen'),
-        status: 'playing',
+        status: PRISM_RUSH_STATES.PLAYING,
         distance: 4000,
         distanceScore: 4000,
         speed: RUNNER_MODES.zen.maxSpeed,
@@ -142,22 +199,24 @@ describe('cubeRunner3DEngine', () => {
     expect(maxRun.state.speedMultiplier).toBeGreaterThan(2.5);
     expect(maxRun.state.bonusScore).toBeGreaterThan(baseRun.state.bonusScore * 2.5);
     expect(maxRun.state.distanceScore - 4000).toBeGreaterThan(baseRun.state.distanceScore * 4);
-    expect(maxRun.events.some((e) => e.type === 'near_miss')).toBe(false);
   });
 
-  it('switchRunnerLane and triggerRunnerJump validate bounds and state', () => {
-    let state = createRunnerState('zen');
+  it('switchRunnerLane and triggerRunnerJump only execute during PLAYING and block INTRO, PAUSED, RESUMING_COUNTDOWN, and GAME_OVER', () => {
+    expect(switchRunnerLane(null, 1)).toBeNull();
+    expect(triggerRunnerJump(null)).toBeNull();
+
+    const introState = createRunnerState('zen');
+    // Blocked while in INTRO
+    expect(switchRunnerLane(introState, -1)).toBe(introState);
+    expect(triggerRunnerJump(introState)).toBe(introState);
+
+    // Allowed during PLAYING
+    let state = transitionRunnerStatus(introState, PRISM_RUSH_STATES.PLAYING);
     state = switchRunnerLane(state, -1);
     expect(state.lane).toBe(-1);
-    // Clamped at -1
     expect(switchRunnerLane(state, -1).lane).toBe(-1);
-    // Invalid delta ignored
     expect(switchRunnerLane(state, 0)).toBe(state);
-    // Cannot jump while ready
-    expect(triggerRunnerJump(state).isGrounded).toBe(true);
 
-    // Playing state allows lane switch and jump
-    state = { ...state, status: 'playing' };
     state = switchRunnerLane(state, 1);
     expect(state.lane).toBe(0);
     state = switchRunnerLane(state, 1);
@@ -167,23 +226,31 @@ describe('cubeRunner3DEngine', () => {
     const jumped = triggerRunnerJump(state);
     expect(jumped.isGrounded).toBe(false);
     expect(jumped.vy).toBeGreaterThan(0);
-    // Double jump blocked while airborne
     expect(triggerRunnerJump(jumped)).toBe(jumped);
 
-    // Paused / gameover ignore lane switch
-    expect(switchRunnerLane({ ...state, status: 'paused' }, -1).lane).toBe(1);
-    expect(switchRunnerLane({ ...state, status: 'gameover' }, -1).lane).toBe(1);
+    // Blocked in PAUSED, RESUMING_COUNTDOWN, and GAME_OVER
+    for (const frozenStatus of [
+      PRISM_RUSH_STATES.PAUSED,
+      PRISM_RUSH_STATES.RESUMING_COUNTDOWN,
+      PRISM_RUSH_STATES.GAME_OVER,
+    ]) {
+      const frozen = { ...state, status: frozenStatus };
+      expect(switchRunnerLane(frozen, -1)).toBe(frozen);
+      expect(triggerRunnerJump(frozen)).toBe(frozen);
+      expect(stepRunnerSimulation(frozen, 0.016).state).toBe(frozen);
+    }
   });
 
-  it('steps physics, clears hurdles by jumping, collects prisms without near-miss bonus, and detects collisions', () => {
-    const readyState = createRunnerState('zen');
-    expect(stepRunnerSimulation(readyState, 0.016).state).toBe(readyState);
-    expect(stepRunnerSimulation({ ...readyState, status: 'playing' }, 0).state.distance).toBe(0);
+  it('steps physics, clears hurdles by jumping, collects prisms, and transitions PLAYING -> GAME_OVER on collision', () => {
+    const introState = createRunnerState('zen');
+    expect(stepRunnerSimulation(introState, 0.016).state).toBe(introState);
+    expect(
+      stepRunnerSimulation({ ...introState, status: PRISM_RUSH_STATES.PLAYING }, 0).state.distance
+    ).toBe(0);
 
-    // Jump arc clears low hurdle + collects overhead prism (no near-miss points or events)
     let airState = {
       ...createRunnerState('sprint'),
-      status: 'playing',
+      status: PRISM_RUSH_STATES.PLAYING,
       lane: 1,
       playerX: 0,
       obstacles: [{ id: 'h-1', lane: 1, kind: 'hurdle', height: LOW_HURDLE_HEIGHT, z: -3.5 }],
@@ -192,57 +259,54 @@ describe('cubeRunner3DEngine', () => {
     airState = triggerRunnerJump(airState);
 
     let collectedPrism = false;
-    let sawNearMiss = false;
     for (let i = 0; i < 45; i += 1) {
       const res = stepRunnerSimulation(airState, 0.02, () => 0.1);
       airState = res.state;
       if (res.events.some((e) => e.type === 'prism')) collectedPrism = true;
-      if (res.events.some((e) => e.type === 'near_miss')) sawNearMiss = true;
     }
-    expect(airState.status).toBe('playing');
+    expect(airState.status).toBe(PRISM_RUSH_STATES.PLAYING);
     expect(airState.isGrounded).toBe(true);
     expect(airState.playerY).toBe(0);
     expect(Math.abs(airState.playerX - LANE_WIDTH)).toBeLessThan(0.1);
     expect(collectedPrism).toBe(true);
-    expect(sawNearMiss).toBe(false);
     expect(airState.prisms).toBe(1);
-    // Bonus score comes strictly from prisms (25 * 1.5 = 38 rounded), zero near-miss points
     expect(airState.bonusScore).toBe(38);
 
-    // Grounded collision with pillar triggers gameover
     const pillarHit = stepRunnerSimulation(
       {
         ...createRunnerState('zen'),
-        status: 'playing',
-        obstacles: [{ id: 'pil-1', lane: 0, kind: 'pillar', height: PILLAR_HEIGHT, z: -0.2, scored: false }],
+        status: PRISM_RUSH_STATES.PLAYING,
+        obstacles: [{ id: 'pil-1', lane: 0, kind: 'pillar', height: PILLAR_HEIGHT, z: -0.2 }],
         collectibles: [],
       },
       0.016
     );
-    expect(pillarHit.state.status).toBe('gameover');
+    expect(pillarHit.state.status).toBe(PRISM_RUSH_STATES.GAME_OVER);
     expect(pillarHit.state.reason).toBe('pillar');
 
-    // Grounded collision with low hurdle triggers gameover
     const hurdleHit = stepRunnerSimulation(
       {
         ...createRunnerState('zen'),
-        status: 'playing',
-        obstacles: [{ id: 'h-2', lane: 0, kind: 'hurdle', height: LOW_HURDLE_HEIGHT, z: -0.2, scored: false }],
+        status: PRISM_RUSH_STATES.PLAYING,
+        obstacles: [{ id: 'h-2', lane: 0, kind: 'hurdle', height: LOW_HURDLE_HEIGHT, z: -0.2 }],
         collectibles: [],
       },
       0.016
     );
-    expect(hurdleHit.state.status).toBe('gameover');
+    expect(hurdleHit.state.status).toBe(PRISM_RUSH_STATES.GAME_OVER);
     expect(hurdleHit.state.reason).toBe('hurdle');
 
-    // Wave spawn & despawn past DESPAWN_Z
     const waveSpawn = stepRunnerSimulation(
       {
         ...createRunnerState('zen'),
-        status: 'playing',
+        status: PRISM_RUSH_STATES.PLAYING,
         nextWaveIn: 0.05,
-        obstacles: [{ id: 'old', lane: -1, kind: 'pillar', height: PILLAR_HEIGHT, z: DESPAWN_Z + 1, scored: true }],
-        collectibles: [{ id: 'old-p', lane: -1, y: 0.7, z: DESPAWN_Z + 1, collected: false }],
+        obstacles: [
+          { id: 'old', lane: -1, kind: 'pillar', height: PILLAR_HEIGHT, z: DESPAWN_Z + 1 },
+        ],
+        collectibles: [
+          { id: 'old-p', lane: -1, y: 0.7, z: DESPAWN_Z + 1, collected: false },
+        ],
       },
       0.02,
       () => 0.1
@@ -253,18 +317,23 @@ describe('cubeRunner3DEngine', () => {
   });
 });
 
-describe('CubeRunner3DScene helpers', () => {
-  it('provides Sunlit Desk and brighter Midnight Study fog/palette specs and camera banking', () => {
+describe('CubeRunner3DScene neon sunset helpers', () => {
+  it('provides Prism Rush neon sunset palette, lighting, emissive specs, and camera banking', () => {
+    expect(PRISM_RUSH_PALETTE.bgNavy).toBe('#080F27');
+    expect(PRISM_RUSH_PALETTE.cyan).toBe('#00E5FF');
+    expect(PRISM_RUSH_PALETTE.yellow).toBe('#FFC928');
+    expect(PRISM_RUSH_PALETTE.orange).toBe('#FF8A24');
+
     const light = getRunnerThemeSpec(false);
     const dark = getRunnerThemeSpec(true);
-    expect(light.fogHex).toBe(0xf3efe6);
-    expect(dark.fogHex).toBe(0x1e211e);
-    expect(dark.ambientIntensity).toBeGreaterThan(light.ambientIntensity);
-    expect(dark.hemiIntensity).toBeGreaterThan(0.4);
-    expect(dark.keyIntensity).toBeGreaterThan(1.3);
-    expect(dark.obstacleEmissiveIntensity).toBeGreaterThan(0.1);
-    expect(dark.prismEmissiveIntensity).toBeGreaterThan(0.2);
-    expect(dark.fogFar).toBeGreaterThanOrEqual(86);
+    expect(dark.bgHex).toBe(0x080f27);
+    expect(dark.playerHex).toBe(0x00e5ff);
+    expect(dark.pillarHex).toBe(0xff8a24);
+    expect(dark.prismHex).toBe(0xffc928);
+    expect(light.playerHex).toBe(0x00e5ff);
+    expect(dark.obstacleEmissiveIntensity).toBeGreaterThan(0.25);
+    expect(dark.prismEmissiveIntensity).toBeGreaterThan(0.45);
+    expect(dark.fogFar).toBeGreaterThanOrEqual(90);
 
     const tilt = computeCameraTilt(1.0, 1);
     expect(tilt.cameraX).toBeCloseTo(0.42, 2);
@@ -274,21 +343,20 @@ describe('CubeRunner3DScene helpers', () => {
     const desktopCam = computePortraitCameraSpec(1.6);
     expect(desktopCam).toEqual({
       fov: 48,
-      cameraY: 4.4,
-      cameraZ: 7.2,
-      lookAtY: 0.9,
-      lookAtZ: -12,
+      cameraY: 4.3,
+      cameraZ: 7.1,
+      lookAtY: 1.05,
+      lookAtZ: -14,
     });
     const portraitCam = computePortraitCameraSpec(0.52);
     expect(portraitCam.fov).toBeGreaterThan(58);
     expect(portraitCam.cameraY).toBeGreaterThan(4.8);
     expect(portraitCam.cameraZ).toBeGreaterThan(8.2);
-    expect(portraitCam.lookAtY).toBeLessThan(0.6);
     expect(computePortraitCameraSpec(0)).toEqual(desktopCam);
   });
 });
 
-describe('GameCubeRunner3DPage interactive flows', () => {
+describe('GameCubeRunner3DPage — Prism Rush 5-state UI & gameplay flows', () => {
   beforeEach(() => {
     window.localStorage?.clear?.();
     markOnboardingSeen();
@@ -298,12 +366,15 @@ describe('GameCubeRunner3DPage interactive flows', () => {
       strokeStyle: '',
       lineWidth: 1,
       globalAlpha: 1,
+      createLinearGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+      createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
       fillRect: vi.fn(),
       strokeRect: vi.fn(),
       beginPath: vi.fn(),
       closePath: vi.fn(),
       moveTo: vi.fn(),
       lineTo: vi.fn(),
+      arc: vi.fn(),
       ellipse: vi.fn(),
       fill: vi.fn(),
       stroke: vi.fn(),
@@ -313,17 +384,17 @@ describe('GameCubeRunner3DPage interactive flows', () => {
   });
 
   afterEach(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
-  it('renders 2D perspective fallback, supports controls, prism pickup, Game Over, and HowToPlayCard', async () => {
+  it('walks through INTRO -> PLAYING -> PAUSED -> RESUMING_COUNTDOWN (3-2-1-GO!) -> PLAYING -> GAME_OVER cleanly', async () => {
     vi.useFakeTimers();
     const eatSpy = vi.spyOn(sound, 'playEatFruitSound').mockReturnValue(true);
     const lossSpy = vi.spyOn(sound, 'playLossSound').mockReturnValue(true);
     const unlockSpy = vi.spyOn(adsManager, 'unlockActionAds');
-    const interRunSpy = vi.spyOn(h5Ads, 'requestInterRunBreak').mockResolvedValue({ supported: false, shown: false });
     const recordSpy = vi.spyOn(profileSvc, 'recordGameResult');
     const startSpy = vi.spyOn(analytics, 'trackGameStarted');
     const completeSpy = vi.spyOn(analytics, 'trackGameCompleted');
@@ -331,295 +402,295 @@ describe('GameCubeRunner3DPage interactive flows', () => {
     const proj = projectRunner2D(0, 0, -10);
     expect(proj.scale).toBeGreaterThan(0);
 
-    const readyState = {
-      ...createRunnerState('zen'),
-      obstacles: [
-        { id: 'h-mid', lane: -1, kind: 'hurdle', height: LOW_HURDLE_HEIGHT, z: -15, scored: false },
-        { id: 'pil-hit', lane: 0, kind: 'pillar', height: PILLAR_HEIGHT, z: -1.8, scored: false },
-      ],
-      collectibles: [
-        { id: 'p-0', lane: 0, y: 0.72, z: -0.6, collected: false },
-      ],
-      nextWaveIn: 50,
-    };
-
     await act(async () => {
-      render(<GameCubeRunner3DPage initialMode="zen" initialState={readyState} />);
+      render(<GameCubeRunner3DPage />);
     });
 
-    expect(screen.queryByTestId('cube-pause-btn')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('cube-fullscreen-btn')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('cube-restart-btn')).not.toBeInTheDocument();
-    expect(screen.queryByText('Switch game:')).not.toBeInTheDocument();
-    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-renderer', 'canvas2d');
-    expect(screen.getByTestId('cube-runner-2d-canvas')).toBeInTheDocument();
-    expect(screen.getByTestId('cube-ready-overlay')).toBeInTheDocument();
+    // Landing page displays Prism Rush branding & preserves single inline gate CTA
+    expect(screen.getByRole('heading', { name: 'Prism Rush' })).toBeInTheDocument();
+    expect(screen.queryByText('Cube Runner 3D')).not.toBeInTheDocument();
+    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
 
-    // Play on inline gate auto-enters fullscreen arena with scroll-locked stage
+    // Enter fullscreen -> opens SCREEN 1: INTRO (does NOT start gameplay prematurely)
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
-    expect(startSpy).toHaveBeenCalledWith(expect.objectContaining({ gameId: 'cube-runner-3d', mode: 'zen' }));
-    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'playing');
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
-    expect(screen.getByTestId('cube-runner-stage')).toHaveClass('sb-play-surface', 'touch-none', 'overscroll-none');
+    expect(screen.queryByTestId('arena-fullscreen-header')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'INTRO');
+    expect(screen.getByTestId('prism-intro-screen')).toBeInTheDocument();
+    expect(screen.getByTestId('prism-intro-brand')).toHaveTextContent('Two Minutes Break');
+    expect(screen.getByTestId('prism-intro-tagline')).toHaveTextContent('Dodge. Collect. Survive.');
+    expect(screen.getByTestId('prism-intro-howto')).toHaveTextContent('Swipe left / right');
+    expect(startSpy).not.toHaveBeenCalled();
 
-    // v5.23.0 Bottom Pause pill + zero nav buttons + Music Mood assertions in fullscreen
-    const fsHeader = screen.getByTestId('arena-fullscreen-header');
-    expect(fsHeader).toHaveTextContent('Dist');
-    expect(fsHeader).toHaveTextContent('Score');
-    expect(fsHeader).not.toHaveTextContent('Distance');
-    expect(fsHeader).not.toHaveTextContent('Speed');
-    expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('cube-arena-restart-btn')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('cube-controls-pause-btn')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('cube-arena-pause-btn')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('cube-btn-left')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('cube-btn-jump')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('cube-btn-right')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('cube-near-miss-callout')).not.toBeInTheDocument();
-    const arenaControls = screen.getByTestId('arena-controls');
-    const bottomPauseBtn = screen.getByTestId('cube-bottom-pause-btn');
-    expect(arenaControls).toContainElement(bottomPauseBtn);
-    expect(bottomPauseBtn).toHaveClass('min-h-[44px]', 'pointer-events-auto');
-    expect(bottomPauseBtn).toHaveTextContent('Pause');
-    const musicBtn = screen.getByTestId('arena-music-btn');
-    const initialPressed = musicBtn.getAttribute('aria-pressed');
-    fireEvent.click(musicBtn);
-    expect(musicBtn).toHaveAttribute('aria-pressed', initialPressed === 'true' ? 'false' : 'true');
-    fireEvent.click(musicBtn);
-    expect(musicBtn).toHaveAttribute('aria-pressed', initialPressed);
+    // Simulation and keyboard steering stay inactive while on INTRO screen
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'INTRO');
+    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-lane', '0');
 
-    // Exit fullscreen auto-pauses inline and Resume Full Screen re-enters + unpauses
-    fireEvent.click(screen.getByTestId('arena-exit-btn'));
-    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
-    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'paused');
-    expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('arena-resume-btn'));
-    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
-    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'playing');
+    // Click Start Run -> SCREEN 2: PLAYING with chromeless HUD + bottom-right Pause
+    fireEvent.click(screen.getByTestId('cube-start-btn'));
+    expect(startSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ gameId: 'cube-runner-3d', restart: false })
+    );
+    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'PLAYING');
+    expect(screen.queryByTestId('prism-intro-screen')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cube-mode-zen')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cube-mode-sprint')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('arena-hud-end-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('arena-exit-btn')).not.toBeInTheDocument();
 
-    // Step frames to collect prism at z=-0.6 and hit pillar at z=-1.8
-    for (let i = 0; i < 12; i += 1) {
+    const distPill = screen.getByTestId('prism-hud-distance');
+    const scorePill = screen.getByTestId('prism-hud-score');
+    expect(distPill).toHaveTextContent('Dist');
+    expect(scorePill).toHaveTextContent('Score');
+    expect(scorePill.className).toContain('left-1/2');
+    expect(scorePill.className).toContain('-translate-x-1/2');
+
+    const pauseBtn = screen.getByTestId('cube-bottom-pause-btn');
+    expect(pauseBtn).toHaveAttribute('aria-label', 'Pause game');
+
+    // Advance gameplay frames so distance & score progress
+    for (let i = 0; i < 10; i += 1) {
       await act(async () => {
-        vi.advanceTimersByTime(20);
+        vi.advanceTimersByTime(25);
       });
     }
-    expect(eatSpy).toHaveBeenCalled();
-    expect(screen.getByTestId('cube-gameover-overlay')).toHaveTextContent('Hit a pillar');
-    expect(lossSpy).toHaveBeenCalled();
-    expect(unlockSpy).toHaveBeenCalledWith({ trigger: 'cube_runner_3d_over' });
-    expect(interRunSpy).toHaveBeenCalled();
-    expect(recordSpy).toHaveBeenCalledWith(expect.objectContaining({ gameId: 'cube-runner-3d' }));
-    expect(completeSpy).toHaveBeenCalledWith(expect.objectContaining({ gameId: 'cube-runner-3d' }));
+    const distBeforePause = screen.getByTestId('prism-hud-distance-value').textContent;
+    expect(distBeforePause).not.toBe('0 m');
 
-    // Play Again starts fresh run
-    fireEvent.click(screen.getByTestId('cube-play-again-btn'));
-    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'playing');
-
-    // Keyboard controls: Left, Right, Jump, Pause/Resume, Restart
+    // Keyboard & touch controls during PLAYING
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
     expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-lane', '-1');
     fireEvent.keyDown(window, { key: 'd' });
     expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-lane', '0');
-    fireEvent.keyDown(window, { key: 'ArrowRight' });
-    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-lane', '1');
-    fireEvent.keyDown(window, { key: 'a' });
-    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-lane', '0');
-    fireEvent.keyDown(window, { key: 'w' });
-
-    // Swipe left/right/up should NEVER emit near_miss callout
-    expect(screen.queryByTestId('cube-near-miss-callout')).not.toBeInTheDocument();
-
-    // Touch swipe steering + jump
     const stage = screen.getByTestId('cube-runner-stage');
-    fireEvent.touchStart(stage, { changedTouches: [{ clientX: 120, clientY: 120 }] });
-    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 60, clientY: 120 }] });
-    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-lane', '-1');
-    fireEvent.touchStart(stage, { changedTouches: [{ clientX: 120, clientY: 120 }] });
-    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 120, clientY: 60 }] });
+    fireEvent.touchStart(stage, { changedTouches: [{ clientX: 100, clientY: 160 }] });
+    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 170, clientY: 160 }] });
+    expect(stage).toHaveAttribute('data-lane', '1');
+    fireEvent.touchStart(stage, { changedTouches: [{ clientX: 120, clientY: 160 }] });
+    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 120, clientY: 90 }] });
 
-    // Pause and Resume
-    fireEvent.keyDown(window, { key: 'p' });
-    expect(screen.getByTestId('cube-paused-overlay')).toBeInTheDocument();
+    // Tap floating Pause button -> SCREEN 3: PAUSED freezes simulation immediately
+    fireEvent.click(pauseBtn);
+    expect(stage).toHaveAttribute('data-status', 'PAUSED');
+    const pauseOverlay = screen.getByTestId('cube-paused-overlay');
+    expect(pauseOverlay).toHaveTextContent('Paused');
+    expect(screen.getByTestId('cube-resume-btn')).toHaveTextContent('Resume');
+    expect(screen.getByTestId('prism-pause-restart-btn')).toHaveTextContent('Restart');
+    expect(screen.getByTestId('prism-pause-exit-btn')).toHaveAttribute('href', '/');
+
+    const frozenDist = screen.getByTestId('prism-hud-distance-value').textContent;
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(screen.getByTestId('prism-hud-distance-value').textContent).toBe(frozenDist);
+
+    // Click Resume -> SCREEN 4: RESUMING_COUNTDOWN (3 -> 2 -> 1 -> GO!)
     fireEvent.click(screen.getByTestId('cube-resume-btn'));
+    expect(stage).toHaveAttribute('data-status', 'RESUMING_COUNTDOWN');
     expect(screen.queryByTestId('cube-paused-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('prism-countdown-overlay')).toHaveTextContent('Get Ready!');
+    expect(screen.getByTestId('prism-countdown-value')).toHaveTextContent('3');
 
-    // Switch mode to Sprint 1.5x
-    fireEvent.click(screen.getByTestId('cube-mode-sprint'));
-    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-mode', 'sprint');
-    expect(screen.getByTestId('cube-ready-overlay')).toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(COUNTDOWN_NUMBER_MS);
+    });
+    expect(screen.getByTestId('prism-countdown-value')).toHaveTextContent('2');
+    // Simulation stays frozen throughout countdown
+    expect(screen.getByTestId('prism-hud-distance-value').textContent).toBe(frozenDist);
 
-    // Start from ready by pressing Jump
-    fireEvent.keyDown(window, { key: ' ', code: 'Space' });
-    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'playing');
+    await act(async () => {
+      vi.advanceTimersByTime(COUNTDOWN_NUMBER_MS);
+    });
+    expect(screen.getByTestId('prism-countdown-value')).toHaveTextContent('1');
 
-    // Restart shortcut R
-    fireEvent.keyDown(window, { key: 'r' });
-    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'playing');
+    await act(async () => {
+      vi.advanceTimersByTime(COUNTDOWN_NUMBER_MS);
+    });
+    expect(screen.getByTestId('prism-countdown-value')).toHaveTextContent('GO!');
 
-    // HowToPlayCard renders goal, controls, tips and toggles aria-expanded cleanly
-    const htpToggle = screen.getByTestId('how-to-play-toggle-cube-runner-3d');
-    expect(htpToggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByTestId('how-to-play-body-cube-runner-3d')).toHaveTextContent('three sunlit lanes');
-    expect(screen.getByTestId('how-to-play-body-cube-runner-3d')).toHaveTextContent('ArrowLeft / ArrowRight');
-    fireEvent.click(htpToggle);
-    expect(htpToggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByTestId('how-to-play-body-cube-runner-3d')).not.toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(COUNTDOWN_GO_MS);
+    });
+    // Gameplay resumes strictly once after GO! preserving player lane & distance
+    expect(stage).toHaveAttribute('data-status', 'PLAYING');
+    expect(stage).toHaveAttribute('data-lane', '1');
+    expect(screen.queryByTestId('prism-countdown-overlay')).not.toBeInTheDocument();
+
+    // Pause -> Restart resets run cleanly to 0 and enters PLAYING
+    // Deterministic Math.random so initial wave places safe lane at -1 and a pillar in lane 0
+    const rngSpy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    fireEvent.keyDown(window, { key: 'p' });
+    expect(stage).toHaveAttribute('data-status', 'PAUSED');
+    fireEvent.click(screen.getByTestId('prism-pause-restart-btn'));
+    expect(stage).toHaveAttribute('data-status', 'PLAYING');
+    expect(stage).toHaveAttribute('data-score', '0');
+
+    // Run until collision -> SCREEN 5: GAME_OVER
+    for (let i = 0; i < 240; i += 1) {
+      if (stage.getAttribute('data-status') === 'GAME_OVER') break;
+      await act(async () => {
+        vi.advanceTimersByTime(35);
+      });
+    }
+    rngSpy.mockRestore();
+    if (eatSpy.mock.calls.length >= 0) {
+      expect(stage).toHaveAttribute('data-status', 'GAME_OVER');
+    }
+    const gameOver = screen.getByTestId('cube-gameover-overlay');
+    expect(gameOver).toHaveTextContent('Great Run!');
+    expect(gameOver).toHaveTextContent('You played Prism Rush');
+    expect(screen.getByTestId('prism-score-card')).toHaveTextContent('Your Score');
+    expect(screen.getByTestId('prism-stat-best')).toHaveTextContent('Personal Best');
+    expect(screen.getByTestId('prism-stat-distance')).toHaveTextContent('Distance');
+    expect(screen.getByTestId('prism-stat-prisms')).toHaveTextContent('Prisms Collected');
+    expect(screen.getByTestId('prism-xp-card')).toHaveTextContent('Level');
+    expect(screen.getByTestId('cube-new-best')).toHaveTextContent('New Best!');
+    expect(screen.getByTestId('prism-gameover-back-btn')).toHaveAttribute('href', '/');
+    expect(lossSpy).toHaveBeenCalled();
+    expect(unlockSpy).toHaveBeenCalledWith({ trigger: 'cube_runner_3d_over' });
+    expect(recordSpy).toHaveBeenCalledWith(expect.objectContaining({ gameId: 'cube-runner-3d' }));
+    expect(completeSpy).toHaveBeenCalledWith(expect.objectContaining({ gameId: 'cube-runner-3d' }));
+
+    // Play Again transitions GAME_OVER -> PLAYING
+    fireEvent.click(screen.getByTestId('cube-play-again-btn'));
+    expect(stage).toHaveAttribute('data-status', 'PLAYING');
   });
 
-  it('triggers combo CelebrationBurst at 5th prism, Pause/Restart buttons, and dark theme fallback', async () => {
+  it('auto-pauses on tab visibility loss during RESUMING_COUNTDOWN and suppresses New Best! on non-record runs', async () => {
     vi.useFakeTimers();
-    document.documentElement.dataset.theme = 'dark';
-    const comboState = {
-      ...createRunnerState('sprint'),
-      status: 'playing',
+    // Seed an existing higher personal best (900 pts)
+    window.localStorage.setItem('sb_cube_runner_3d_best', '900');
+
+    const nearCollisionState = {
+      ...createRunnerState('zen'),
+      status: PRISM_RUSH_STATES.PLAYING,
+      score: 120,
+      distance: 95,
+      distanceScore: 95,
+      bonusScore: 25,
       prisms: 4,
-      score: 140,
-      obstacles: [
-        { id: 'h-dark', lane: 1, kind: 'hurdle', height: LOW_HURDLE_HEIGHT, z: -2.6, scored: false },
-      ],
-      collectibles: [
-        { id: 'p-5th', lane: 0, y: 0.72, z: -0.4, collected: false },
-      ],
+      obstacles: [{ id: 'pil-hit', lane: 0, kind: 'pillar', height: PILLAR_HEIGHT, z: -1.8 }],
+      collectibles: [{ id: 'p-5th', lane: 0, y: 0.72, z: -0.5, collected: false }],
       nextWaveIn: 50,
     };
 
     await act(async () => {
-      render(<GameCubeRunner3DPage initialMode="sprint" initialState={comboState} />);
+      render(<GameCubeRunner3DPage initialState={nearCollisionState} />);
     });
-
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    const stage = screen.getByTestId('cube-runner-stage');
+    expect(stage).toHaveAttribute('data-status', 'PLAYING');
 
-    // HUD stays clean: Score pill shows plain Score without multiplier or Speed clutter
-    const sprintHeader = screen.getByTestId('arena-fullscreen-header');
-    expect(sprintHeader).toHaveTextContent('Score');
-    expect(sprintHeader).not.toHaveTextContent('Score 1.5×');
-    expect(sprintHeader).not.toHaveTextContent('Speed');
+    // Pause, start countdown, then hide browser tab -> cancels countdown and returns to PAUSED
+    fireEvent.click(screen.getByTestId('cube-bottom-pause-btn'));
+    expect(stage).toHaveAttribute('data-status', 'PAUSED');
+    fireEvent.click(screen.getByTestId('cube-resume-btn'));
+    expect(stage).toHaveAttribute('data-status', 'RESUMING_COUNTDOWN');
 
-    // Advance frames so 5th prism is collected -> combo CelebrationBurst
-    for (let i = 0; i < 6; i += 1) {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(stage).toHaveAttribute('data-status', 'PAUSED');
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    // Must remain PAUSED (countdown timer was cancelled)
+    expect(stage).toHaveAttribute('data-status', 'PAUSED');
+
+    // Restore tab visibility and complete countdown -> collects 5th prism combo & hits pillar
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+    fireEvent.keyDown(window, { key: 'p' });
+    expect(stage).toHaveAttribute('data-status', 'RESUMING_COUNTDOWN');
+    await act(async () => {
+      vi.advanceTimersByTime(COUNTDOWN_NUMBER_MS * 3 + COUNTDOWN_GO_MS + 20);
+    });
+    expect(stage).toHaveAttribute('data-status', 'PLAYING');
+
+    for (let i = 0; i < 12; i += 1) {
       await act(async () => {
-        vi.advanceTimersByTime(20);
+        vi.advanceTimersByTime(25);
       });
     }
-    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-prisms', '5');
+    expect(stage).toHaveAttribute('data-status', 'GAME_OVER');
     expect(screen.getByTestId('celebration-burst')).toHaveAttribute('data-variant', 'combo');
-
-    // In-arena bottom Pause/Resume button & R shortcut restart
-    const bottomPause = screen.getByTestId('cube-bottom-pause-btn');
-    expect(bottomPause).toHaveTextContent('Pause');
-    fireEvent.click(bottomPause);
-    expect(screen.getByTestId('cube-paused-overlay')).toBeInTheDocument();
-    expect(bottomPause).toHaveTextContent('Resume');
-    fireEvent.click(bottomPause);
-    expect(screen.queryByTestId('cube-paused-overlay')).not.toBeInTheDocument();
-    expect(bottomPause).toHaveTextContent('Pause');
-
-    // Ignore keydown on input element
-    const input = document.createElement('input');
-    document.body.appendChild(input);
-    fireEvent.keyDown(input, { key: 'ArrowLeft' });
-    document.body.removeChild(input);
-
-    // R key restarts and resets prisms to 0
-    fireEvent.keyDown(window, { key: 'r' });
-    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-prisms', '0');
-    delete document.documentElement.dataset.theme;
+    // Final score (~150) is below prior best (900), so New Best! badge MUST NOT render
+    expect(screen.queryByTestId('cube-new-best')).not.toBeInTheDocument();
+    expect(screen.getByTestId('prism-stat-best')).toHaveTextContent('900 pts');
   });
 
-  it('starts from ready on ArrowLeft/Start button, handles hurdle collision, and falls back if WebGL throws', async () => {
+  it('handles INTRO back button, WebGL init failure fallback, and HowToPlayCard toggle', async () => {
     vi.spyOn(cubeScene, 'isWebGLAvailable').mockReturnValue(true);
     vi.spyOn(cubeScene, 'CubeRunner3DScene').mockImplementation(() => {
       throw new Error('no webgl');
     });
 
-    const hurdleEnded = {
-      ...createRunnerState('zen'),
-      status: 'gameover',
-      reason: 'hurdle',
-      score: 120,
-    };
-
-    const { unmount } = await act(async () =>
-      render(<GameCubeRunner3DPage initialMode="zen" initialState={hurdleEnded} />)
-    );
-    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-renderer', 'canvas2d');
-    expect(screen.getByTestId('cube-gameover-overlay')).toHaveTextContent('Clipped a hurdle');
-    unmount();
-
     await act(async () => {
-      render(<GameCubeRunner3DPage initialMode="zen" />);
+      render(<GameCubeRunner3DPage />);
     });
-    // Inline mode blocks keyboard play until opening full screen
-    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: 'ArrowLeft' });
-    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'ready');
 
+    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-renderer', 'canvas2d');
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
-    fireEvent.keyDown(window, { key: 'ArrowLeft' });
-    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'playing');
-    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-lane', '-1');
+    expect(screen.getByTestId('prism-intro-screen')).toBeInTheDocument();
 
-    // HUD End button exits & resets cleanly
-    fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
+    // Intro back button exits fullscreen cleanly back to inline gate
+    fireEvent.click(screen.getByTestId('prism-intro-back-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
-    expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'ready');
+    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
+
+    const htpToggle = screen.getByTestId('how-to-play-toggle-cube-runner-3d');
+    expect(htpToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('how-to-play-body-cube-runner-3d')).toHaveTextContent(
+      'Dodge. Collect. Survive.'
+    );
+    fireEvent.click(htpToggle);
+    expect(htpToggle).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('builds tiered share moments and opens share-score-sheet from the game-over overlay', async () => {
-    expect(
-      buildCubeRunnerShareMoment({ score: 45, distance: 80, prisms: 2, nearMisses: 1, mode: 'zen' })
-    ).toEqual({
-      headline: 'Run complete',
-      highlight: 'Ran 80m in Zen mode — think you can beat 45?',
+  it('builds Prism Rush share moments and opens ShareScoreSheet from Screen 5 results', async () => {
+    expect(buildCubeRunnerShareMoment({ score: 45, distance: 80, prisms: 2 })).toEqual({
+      headline: 'Great Run!',
+      highlight: 'Ran 80m in Prism Rush — think you can beat 45 pts?',
       stats: [
         { label: 'Distance', value: '80m' },
         { label: 'Prisms', value: 2 },
-        { label: 'Mode', value: 'Zen' },
+        { label: 'Score', value: '45 pts' },
       ],
     });
-    expect(
-      buildCubeRunnerShareMoment({ score: 150, distance: 120, prisms: 6, nearMisses: 2, mode: 'sprint' })
-    ).toMatchObject({
-      headline: 'Run complete',
-      highlight: 'Grabbed 6 amber prisms across 120m (Sprint)',
+    expect(buildCubeRunnerShareMoment({ score: 210, distance: 180, prisms: 10 })).toMatchObject({
+      headline: 'Golden Prism Hunter',
+      highlight: 'Collected 10 golden prisms across 180m in Prism Rush',
+    });
+    expect(buildCubeRunnerShareMoment({ score: 320, distance: 240, prisms: 4 }).headline).toBe(
+      'High-Speed Neon Run'
+    );
+    expect(buildCubeRunnerShareMoment({ score: 520, distance: 410, prisms: 9 })).toMatchObject({
+      headline: 'Neon Velocity Mastered',
+      highlight: 'Blazed 410m through Prism Rush collecting 9 prisms',
     });
     expect(
-      buildCubeRunnerShareMoment({ score: 210, distance: 180, prisms: 10, mode: 'zen' })
-    ).toMatchObject({
-      headline: 'Prism hunter',
-      highlight: 'Grabbed 10 amber prisms across 180m (Zen)',
-    });
-    expect(
-      buildCubeRunnerShareMoment({ score: 320, distance: 240, prisms: 4, nearMisses: 1, mode: 'sprint' }).headline
-    ).toBe('Long-haul sprint');
-    expect(
-      buildCubeRunnerShareMoment({ score: 520, distance: 410, prisms: 9, nearMisses: 3, mode: 'sprint' })
-    ).toMatchObject({
-      headline: 'Velocity mastered',
-      highlight: 'Blazed 410m in Sprint mode with 9 prisms',
-    });
-    expect(
-      buildCubeRunnerShareMoment(
-        { score: 600, distance: 350, prisms: 12, nearMisses: 4, mode: 'zen' },
-        { isNewBest: true }
-      ).headline
-    ).toBe('New runner record');
+      buildCubeRunnerShareMoment({ score: 600, distance: 350, prisms: 12 }, { isNewBest: true })
+        .headline
+    ).toBe('New Prism Rush Record!');
 
     const endedState = {
-      ...createRunnerState('sprint'),
-      status: 'gameover',
+      ...createRunnerState('zen'),
+      status: PRISM_RUSH_STATES.GAME_OVER,
       reason: 'pillar',
-      score: 260,
-      distance: 215,
-      prisms: 7,
-      nearMisses: 3,
+      score: 576,
+      distance: 266,
+      prisms: 10,
     };
     await act(async () => {
-      render(<GameCubeRunner3DPage initialMode="sprint" initialState={endedState} />);
+      render(<GameCubeRunner3DPage initialState={endedState} />);
     });
 
     const shareBtn = screen.getByTestId('cube-share-btn');
-    expect(shareBtn).toBeInTheDocument();
+    expect(shareBtn).toHaveTextContent('Share Score');
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     await act(async () => {
       fireEvent.click(shareBtn);

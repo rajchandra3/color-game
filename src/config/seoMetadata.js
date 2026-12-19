@@ -60,7 +60,7 @@ export const HUB_FAQS = Object.freeze([
   Object.freeze({
     question: 'Which games are included on Two Minutes Break?',
     answer:
-      'Two Minutes Break includes Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile (Classic, Daily 5, and Blitz 60s), Marble Tilt 3D, Cube Runner 3D, World Cricket League, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.',
+      'Two Minutes Break includes Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile (Classic, Daily 5, and Blitz 60s), Marble Tilt 3D, Prism Rush, World Cricket League, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.',
   }),
   Object.freeze({
     question: 'Do I need an account to play or save scores?',
@@ -105,12 +105,12 @@ export const HOW_TO_PLAY_FAQS = Object.freeze([
 export const GUIDE_GAME_SUMMARIES = Object.freeze([
   Object.freeze({
     id: 'cube-runner-3d',
-    name: 'Cube Runner 3D',
+    name: 'Prism Rush',
     href: '/games/cube-runner-3d/',
     category: '3D · Reflex',
     duration: '2 min',
-    summary: 'Glide along a sunlit three-lane 3D runway, switch lanes, hop low sandstone hurdles, and collect amber prisms in Zen or Sprint mode.',
-    controls: 'ArrowLeft/ArrowRight or A/D to switch lanes; Space, ArrowUp, or W to jump; swipe on touch.',
+    summary: 'Dodge. Collect. Survive. Weave across three neon lanes, leap glowing obstacles, and collect radiant prisms on a futuristic 3D track.',
+    controls: 'Swipe left/right to switch lanes and swipe up to jump on touch; ArrowLeft/ArrowRight or A/D and Space, ArrowUp, or W on desktop.',
     tip: 'Time jumps right in front of low hurdles so you land cleanly before the next lane wave.',
   }),
   Object.freeze({
@@ -476,30 +476,30 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'games/cube-runner-3d/index.html': Object.freeze({
     path: '/games/cube-runner-3d/',
-    title: 'Play Cube Runner 3D Free Online — Two Minutes Break',
+    title: 'Play Prism Rush Free Online — Two Minutes Break',
     description:
-      'Glide down a calm three-lane 3D runway, switch lanes, jump low sandstone hurdles, and collect amber prisms in Zen or Sprint mode without an account.',
-    ogAlt: 'Cube Runner 3D on Two Minutes Break — sunlit three-lane 3D obstacle runner',
-    h1: 'Cube Runner 3D — Three-Lane Horizon Runner',
+      'Dodge. Collect. Survive. Weave across three neon lanes, jump glowing obstacles, and collect radiant prisms in Prism Rush on Two Minutes Break.',
+    ogAlt: 'Prism Rush on Two Minutes Break — futuristic 3D neon endless runner',
+    h1: 'Prism Rush — Futuristic 3D Endless Runner',
     leadAnswer:
-      'Steer an emerald cube down a minimalist sunlit three-lane 3D runway, dodging sandstone pillars, hopping low hurdles, and grabbing amber prisms in Zen or Sprint mode.',
+      'Dodge. Collect. Survive. Steer a glowing cyan cube down a futuristic three-lane neon track, dodging illuminated obstacles, leaping low barriers, and collecting radiant golden prisms.',
     changefreq: 'weekly',
     priority: '0.9',
     breadcrumbs: [
       { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
-      { name: 'Cube Runner 3D', url: `${SITE_ORIGIN}/games/cube-runner-3d/` },
+      { name: 'Prism Rush', url: `${SITE_ORIGIN}/games/cube-runner-3d/` },
     ],
     kind: 'game',
     game: {
-      name: 'Cube Runner 3D',
+      name: 'Prism Rush',
       genre: '3D Endless Runner',
-      modes: ['Zen Cruise', 'Sprint Mode'],
-      controls: 'Swipe left/right/up on touch, or press ArrowLeft/ArrowRight, A/D, Space, and W.',
+      modes: ['Endless Run'],
+      controls: 'Swipe left/right/up on touch, or press ArrowLeft/ArrowRight, A/D, Space, ArrowUp, and W.',
       sessionLength: 'PT2M',
       howToSteps: [
-        { name: 'Switch lanes smoothly', text: 'Move left or right across the three runway lanes to avoid tall sandstone pillars.' },
-        { name: 'Jump low hurdles', text: 'Swipe up or press Space, Up, or W to leap over low barriers and collect overhead amber prisms.' },
-        { name: 'Collect amber prisms', text: 'Pick up floating amber prisms along safe lanes to boost your run score.' },
+        { name: 'Switch lanes smoothly', text: 'Swipe left or right or use ArrowLeft/ArrowRight or A/D to weave across the three neon lanes.' },
+        { name: 'Jump low obstacles', text: 'Swipe up or press Space, ArrowUp, or W to leap over low barriers and grab overhead prisms.' },
+        { name: 'Collect golden prisms', text: 'Pick up glowing yellow prisms along safe lanes to boost your run score and beat your personal best.' },
       ],
     },
   }),
@@ -907,7 +907,7 @@ export function buildRouteJsonLd(routeKey) {
           '@type': 'HowToStep',
           position: 3,
           name: 'Pick any of the twelve Two Minutes Break games',
-          text: 'Launch Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile, Marble Tilt 3D, Cube Runner 3D, World Cricket League, Block Fit, Tile Match, Memory Pulse, or Reaction Tap straight from the guide.',
+          text: 'Launch Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile, Marble Tilt 3D, Prism Rush, World Cricket League, Block Fit, Tile Match, Memory Pulse, or Reaction Tap straight from the guide.',
         },
       ],
     });

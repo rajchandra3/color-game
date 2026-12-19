@@ -1,4 +1,4 @@
-# Two Minutes Break (`v5.42.0`)
+# Two Minutes Break (`v5.43.0`)
 
 Twelve quiet browser games (five in 3D) built with **Vite 6 + React 18 + Tailwind CSS + Three.js**, deployed on GitHub Pages at [games.rajchandra.me](https://games.rajchandra.me).
 
@@ -12,7 +12,7 @@ Twelve quiet browser games (five in 3D) built with **Vite 6 + React 18 + Tailwin
 - `/daily/` — Daily Color Challenge (5 deterministic IST puzzles + shareable grid)
 - `/blitz/` — 60s Blitz Time Attack (+2s streak bonus)
 - `/games/marble-tilt-3d/` — Marble Tilt 3D (6-level Three.js tabletop labyrinth balance)
-- `/games/cube-runner-3d/` — Cube Runner 3D (Three.js three-lane horizon runner)
+- `/games/cube-runner-3d/` — Prism Rush (Three.js futuristic neon three-lane endless runner)
 - `/games/world-cricket-league/` — World Cricket League (Three.js 3D stadium batting across Target Blitz, 2021 World Cup, and Test Series with configurable overs, global pitches, 2021 squads, live scorecard, and Win % Standings)
 - `/games/block-fit/` — Block Fit (8x8 polyomino grid)
 - `/games/tile-match/` — Tile Match (3D flip pairs)

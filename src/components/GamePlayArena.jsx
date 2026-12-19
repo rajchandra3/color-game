@@ -16,6 +16,8 @@ export function GamePlayArena({
   ended = false,
   overlayControls = false,
   edgeToEdge = false,
+  hideFullscreenHeader = false,
+  hideGuestSaveNudge = false,
   gameId = '',
   previewSrc = '',
   title = '',
@@ -195,7 +197,7 @@ export function GamePlayArena({
           : 'relative space-y-3'
       }
     >
-      {active ? (
+      {active && !hideFullscreenHeader ? (
         <header
           data-testid="arena-fullscreen-header"
           className={`${
@@ -372,7 +374,7 @@ export function GamePlayArena({
             </div>
           ) : null}
 
-          {active && ended && !paused && isAuthenticated === false && (
+          {active && !hideGuestSaveNudge && ended && !paused && isAuthenticated === false && (
             <div
               data-testid="arena-guest-save-nudge"
               className="shrink-0 mx-auto mb-[max(0.75rem,env(safe-area-inset-bottom))] mt-1 flex max-w-md flex-wrap items-center justify-center gap-2 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card/95 dark:bg-graphite-card/95 px-3.5 py-2 text-center shadow-sm"
@@ -398,7 +400,7 @@ export function GamePlayArena({
               data-testid={paused ? 'arena-paused-overlay' : 'arena-inline-gate'}
               role="region"
               aria-label={paused ? 'Game paused' : 'Full screen required'}
-              className="absolute inset-0 z-10 flex items-center justify-center overflow-hidden rounded-[20px] border border-paper-border dark:border-graphite-border bg-[#182B49] p-4"
+              className="!m-0 absolute inset-0 z-10 flex items-center justify-center overflow-hidden rounded-[20px] border border-paper-border dark:border-graphite-border bg-[#182B49] p-4"
             >
               {artworkSrc && (
                 <>

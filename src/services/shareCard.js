@@ -30,7 +30,7 @@ export const SHARE_GAMES = Object.freeze({
   'color-tile-daily': Object.freeze({ name: 'Color Tile Daily 5', path: '/daily/', accent: '#2D6A4F', unit: 'points', motif: 'orbs', lowerIsBetter: false }),
   'color-tile-blitz': Object.freeze({ name: 'Color Tile Blitz 60s', path: '/blitz/', accent: '#B45309', unit: 'points', motif: 'orbs', lowerIsBetter: false }),
   'marble-tilt-3d': Object.freeze({ name: 'Marble Tilt 3D', path: '/games/marble-tilt-3d/', accent: '#B45309', unit: 'points', motif: 'marble', lowerIsBetter: false }),
-  'cube-runner-3d': Object.freeze({ name: 'Cube Runner 3D', path: '/games/cube-runner-3d/', accent: '#0284C7', unit: 'points', motif: 'runner', lowerIsBetter: false }),
+  'cube-runner-3d': Object.freeze({ name: 'Prism Rush', path: '/games/cube-runner-3d/', accent: '#00E5FF', unit: 'points', motif: 'runner', lowerIsBetter: false }),
   'world-cricket-league': Object.freeze({ name: 'World Cricket League', path: '/games/world-cricket-league/', accent: '#15803D', unit: 'runs', motif: 'cricket', lowerIsBetter: false }),
   'block-fit': Object.freeze({ name: 'Block Fit', path: '/games/block-fit/', accent: '#4F46E5', unit: 'points', motif: 'blocks', lowerIsBetter: false }),
   'tile-match': Object.freeze({ name: 'Tile Match', path: '/games/tile-match/', accent: '#0284C7', unit: 'points', motif: 'cards', lowerIsBetter: false }),

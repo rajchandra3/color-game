@@ -1,20 +1,26 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  BarChart3,
   Box,
+  Crown,
+  Home,
   Pause,
   Play,
   RotateCcw,
-  Sparkles,
-  Zap,
+  TrendingUp,
+  Trophy,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
-import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
+import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
-import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
+import { StudyBreakLogo } from '../components/StudyBreakLogo.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
 import { useTheme } from '../hooks/useTheme.js';
@@ -25,16 +31,16 @@ import {
 } from '../services/analytics.js';
 import {
   LANE_WIDTH,
-  RUNNER_MODES,
+  PRISM_RUSH_STATES,
   SPAWN_Z,
   createRunnerState,
-  getRunnerMode,
+  normalizeRunnerStatus,
   stepRunnerSimulation,
   switchRunnerLane,
+  transitionRunnerStatus,
   triggerRunnerJump,
 } from '../services/games/cubeRunner3DEngine.js';
 import { CubeRunner3DScene, isWebGLAvailable } from '../scene/CubeRunner3DScene.js';
-import { requestInterRunBreak } from '../services/h5Ads.js';
 import {
   playClickSound,
   playEatFruitSound,
@@ -42,36 +48,43 @@ import {
   playTilePressSound,
   playWinSound,
 } from '../services/sound.js';
-import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
+import {
+  getLevelProgress,
+  readStudyBreakProfile,
+  recordGameResult,
+} from '../services/studyBreakProfile.js';
 
 const BEST_SCORE_STORAGE_KEY = 'sb_cube_runner_3d_best';
 const FALLBACK_WIDTH = 520;
 const FALLBACK_HEIGHT = 340;
+export const COUNTDOWN_NUMBER_MS = 780;
+export const COUNTDOWN_GO_MS = 420;
+const COUNTDOWN_SEQUENCE = Object.freeze(['3', '2', '1', 'GO!']);
+const HUD_REACT_SYNC_INTERVAL_MS = 140;
 
 export function buildCubeRunnerShareMoment(state, { isNewBest = false } = {}) {
   const score = Math.max(0, Number(state?.score || 0));
   const distance = Math.max(0, Math.round(Number(state?.distance || 0)));
   const prisms = Math.max(0, Number(state?.prisms || 0));
-  const modeLabel = state?.mode === 'sprint' ? 'Sprint' : 'Zen';
 
-  let headline = 'Run complete';
+  let headline = 'Great Run!';
   if (isNewBest) {
-    headline = 'New runner record';
+    headline = 'New Prism Rush Record!';
   } else if (distance >= 400) {
-    headline = 'Velocity mastered';
+    headline = 'Neon Velocity Mastered';
   } else if (distance >= 200) {
-    headline = 'Long-haul sprint';
+    headline = 'High-Speed Neon Run';
   } else if (prisms >= 10) {
-    headline = 'Prism hunter';
+    headline = 'Golden Prism Hunter';
   }
 
   let highlight;
   if (distance >= 300) {
-    highlight = `Blazed ${distance}m in ${modeLabel} mode with ${prisms} prisms`;
+    highlight = `Blazed ${distance}m through Prism Rush collecting ${prisms} prisms`;
   } else if (prisms >= 5) {
-    highlight = `Grabbed ${prisms} amber prisms across ${distance}m (${modeLabel})`;
+    highlight = `Collected ${prisms} golden prisms across ${distance}m in Prism Rush`;
   } else {
-    highlight = `Ran ${distance}m in ${modeLabel} mode — think you can beat ${score}?`;
+    highlight = `Ran ${distance}m in Prism Rush — think you can beat ${score} pts?`;
   }
 
   return {
@@ -80,7 +93,7 @@ export function buildCubeRunnerShareMoment(state, { isNewBest = false } = {}) {
     stats: [
       { label: 'Distance', value: `${distance}m` },
       { label: 'Prisms', value: prisms },
-      { label: 'Mode', value: modeLabel },
+      { label: 'Score', value: `${score} pts` },
     ],
   };
 }
@@ -111,10 +124,27 @@ function persistBestScore(score) {
   }
 }
 
-export function projectRunner2D(worldX, worldY, worldZ, width = FALLBACK_WIDTH, height = FALLBACK_HEIGHT) {
+function hydrateInitialRunnerState(initialState, initialMode) {
+  const modeKey = initialMode === 'sprint' ? 'sprint' : 'zen';
+  if (!initialState) {
+    return createRunnerState(modeKey);
+  }
+  return {
+    ...initialState,
+    status: normalizeRunnerStatus(initialState.status),
+  };
+}
+
+export function projectRunner2D(
+  worldX,
+  worldY,
+  worldZ,
+  width = FALLBACK_WIDTH,
+  height = FALLBACK_HEIGHT
+) {
   const depth = Math.max(2.5, 6 - worldZ);
   const scale = 6 / depth;
-  const horizonY = height * 0.28;
+  const horizonY = height * 0.3;
   const floorSpan = height * 0.62;
   const screenX = width / 2 + worldX * 42 * scale;
   const baseScreenY = horizonY + floorSpan * scale;
@@ -122,30 +152,43 @@ export function projectRunner2D(worldX, worldY, worldZ, width = FALLBACK_WIDTH, 
   return { x: screenX, y: screenY, baseY: baseScreenY, scale };
 }
 
-function draw2DFallbackFrame(ctx, state, isDark, particles) {
+function draw2DFallbackFrame(ctx, state, _isDark, particles) {
   const w = FALLBACK_WIDTH;
   const h = FALLBACK_HEIGHT;
-  const horizonY = h * 0.28;
+  const horizonY = h * 0.3;
 
-  // Sky / backdrop
-  ctx.fillStyle = isDark ? '#1E211E' : '#F3EFE6';
-  ctx.fillRect(0, 0, w, h);
+  // Futuristic neon twilight sky gradient
+  if (typeof ctx.createLinearGradient === 'function') {
+    const sky = ctx.createLinearGradient(0, 0, 0, horizonY + 24);
+    sky.addColorStop(0, '#080F27');
+    sky.addColorStop(0.52, '#341C68');
+    sky.addColorStop(0.84, '#A8427D');
+    sky.addColorStop(1, '#FFB44C');
+    ctx.fillStyle = sky;
+  } else {
+    ctx.fillStyle = '#080F27';
+  }
+  ctx.fillRect(0, 0, w, horizonY + 2);
 
-  // Horizon hairline
-  ctx.strokeStyle = isDark ? '#323832' : '#E4DDD0';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(0, horizonY);
-  ctx.lineTo(w, horizonY);
-  ctx.stroke();
+  // Sunset horizon disc
+  if (typeof ctx.arc === 'function') {
+    ctx.fillStyle = '#FFE47A';
+    ctx.beginPath();
+    ctx.arc(w / 2, horizonY - 4, 22, Math.PI, Math.PI * 2);
+    ctx.fill();
+  }
 
-  // Perspective 3-lane runway trapezoid
-  const farLeft = projectRunner2D(-LANE_WIDTH * 1.65, 0, SPAWN_Z, w, h);
-  const farRight = projectRunner2D(LANE_WIDTH * 1.65, 0, SPAWN_Z, w, h);
-  const nearLeft = projectRunner2D(-LANE_WIDTH * 1.65, 0, 2, w, h);
-  const nearRight = projectRunner2D(LANE_WIDTH * 1.65, 0, 2, w, h);
+  // Deep midnight valley ground below horizon
+  ctx.fillStyle = '#080F27';
+  ctx.fillRect(0, horizonY, w, h - horizonY);
 
-  ctx.fillStyle = isDark ? '#2B312C' : '#FBF9F5';
+  // Perspective 3-lane neon runway trapezoid
+  const farLeft = projectRunner2D(-LANE_WIDTH * 1.62, 0, SPAWN_Z, w, h);
+  const farRight = projectRunner2D(LANE_WIDTH * 1.62, 0, SPAWN_Z, w, h);
+  const nearLeft = projectRunner2D(-LANE_WIDTH * 1.62, 0, 2, w, h);
+  const nearRight = projectRunner2D(LANE_WIDTH * 1.62, 0, 2, w, h);
+
+  ctx.fillStyle = '#0D1738';
   ctx.beginPath();
   ctx.moveTo(farLeft.x, farLeft.y);
   ctx.lineTo(farRight.x, farRight.y);
@@ -154,8 +197,18 @@ function draw2DFallbackFrame(ctx, state, isDark, particles) {
   ctx.closePath();
   ctx.fill();
 
-  // Lane divider lines
-  ctx.strokeStyle = isDark ? '#556456' : '#D4CBB8';
+  // Glowing cyan outer rails
+  ctx.strokeStyle = '#00E5FF';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(farLeft.x, farLeft.y);
+  ctx.lineTo(nearLeft.x, nearLeft.y);
+  ctx.moveTo(farRight.x, farRight.y);
+  ctx.lineTo(nearRight.x, nearRight.y);
+  ctx.stroke();
+
+  // Cyan lane divider lines
+  ctx.strokeStyle = 'rgba(0, 229, 255, 0.72)';
   ctx.lineWidth = 1.5;
   for (const divX of [-LANE_WIDTH * 0.5, LANE_WIDTH * 0.5]) {
     const pFar = projectRunner2D(divX, 0, SPAWN_Z, w, h);
@@ -181,14 +234,15 @@ function draw2DFallbackFrame(ctx, state, isDark, particles) {
       const p = projectRunner2D(x, 0, item.z, w, h);
       const boxW = (item.kind === 'hurdle' ? 1.65 : 1.3) * 42 * p.scale;
       const boxH = item.height * 44 * p.scale;
-      ctx.fillStyle = item.kind === 'hurdle'
-        ? (isDark ? '#E5484D' : '#C85A32')
-        : (isDark ? '#D97706' : '#C28840');
+      ctx.fillStyle = item.kind === 'hurdle' ? '#FF6B1A' : '#FF8A24';
       ctx.fillRect(p.x - boxW / 2, p.y - boxH, boxW, boxH);
+      ctx.strokeStyle = '#FFD28E';
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(p.x - boxW / 2, p.y - boxH, boxW, boxH);
     } else {
       const p = projectRunner2D(x, item.y, item.z, w, h);
-      const r = Math.max(4, 15 * p.scale);
-      ctx.fillStyle = '#F59E0B';
+      const r = Math.max(4, 16 * p.scale);
+      ctx.fillStyle = '#FFC928';
       ctx.beginPath();
       ctx.moveTo(p.x, p.y - r);
       ctx.lineTo(p.x + r * 0.78, p.y);
@@ -199,29 +253,72 @@ function draw2DFallbackFrame(ctx, state, isDark, particles) {
     }
   }
 
-  // Player shadow & emerald cube
+  // Player cyan halo & electric cyan cube
   const pPlayer = projectRunner2D(state.playerX, state.playerY, 0, w, h);
   const shadowScale = Math.max(0.45, 1 - state.playerY * 0.22);
-  ctx.fillStyle = isDark ? 'rgba(0,0,0,0.45)' : 'rgba(31,36,33,0.18)';
+  ctx.fillStyle = 'rgba(0, 229, 255, 0.34)';
   ctx.beginPath();
-  ctx.ellipse(pPlayer.x, pPlayer.baseY, 19 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
+  ctx.ellipse(pPlayer.x, pPlayer.baseY, 20 * shadowScale, 6.5 * shadowScale, 0, 0, Math.PI * 2);
   ctx.fill();
 
   const cubeSize = 34 * pPlayer.scale;
-  ctx.fillStyle = isDark ? '#52B788' : '#2D6A4F';
+  ctx.fillStyle = '#00E5FF';
   ctx.fillRect(pPlayer.x - cubeSize / 2, pPlayer.y - cubeSize, cubeSize, cubeSize);
-  ctx.strokeStyle = isDark ? '#A3E635' : '#1F2421';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#B8FCFF';
+  ctx.lineWidth = 1.6;
   ctx.strokeRect(pPlayer.x - cubeSize / 2, pPlayer.y - cubeSize, cubeSize, cubeSize);
 
-  // 2D fallback pickup particles
   for (const pt of particles) {
     ctx.save();
     ctx.globalAlpha = Math.max(0, pt.alpha);
-    ctx.fillStyle = '#F59E0B';
+    ctx.fillStyle = '#FFC928';
     ctx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
     ctx.restore();
   }
+}
+
+function PrismDiamondEmblem({ size = 44, className = '' }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 48 48"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      className={className}
+    >
+      <defs>
+        <linearGradient id="prismTopLeft" x1="12" y1="6" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#FFF5B8" />
+          <stop offset="1" stopColor="#FFD23F" />
+        </linearGradient>
+        <linearGradient id="prismTopRight" x1="24" y1="6" x2="38" y2="24" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#FFE066" />
+          <stop offset="1" stopColor="#FF9E1B" />
+        </linearGradient>
+        <linearGradient id="prismBottomLeft" x1="12" y1="24" x2="24" y2="42" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#FFC928" />
+          <stop offset="1" stopColor="#E67E00" />
+        </linearGradient>
+        <linearGradient id="prismBottomRight" x1="24" y1="24" x2="38" y2="42" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#FFA726" />
+          <stop offset="1" stopColor="#C75B00" />
+        </linearGradient>
+      </defs>
+      <polygon points="24,4 9,24 24,24" fill="url(#prismTopLeft)" />
+      <polygon points="24,4 39,24 24,24" fill="url(#prismTopRight)" />
+      <polygon points="9,24 24,44 24,24" fill="url(#prismBottomLeft)" />
+      <polygon points="39,24 24,44 24,24" fill="url(#prismBottomRight)" />
+      <polygon
+        points="24,4 39,24 24,44 9,24"
+        stroke="#FFF3B0"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+        fill="none"
+      />
+    </svg>
+  );
 }
 
 export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null }) {
@@ -231,19 +328,25 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
     isFullscreen,
     enterFullscreen,
     exitFullscreen,
-    requestAutoFullscreen,
     resetExitPreference,
   } = useGameFullscreen(false);
 
   const [webglSupported, setWebglSupported] = useState(() => isWebGLAvailable());
   const [gameState, setGameState] = useState(() =>
-    initialState || createRunnerState(initialMode === 'sprint' ? 'sprint' : 'zen')
+    hydrateInitialRunnerState(initialState, initialMode)
   );
+  const [countdownStep, setCountdownStep] = useState('3');
+  const [countdownStepIdx, setCountdownStepIdx] = useState(0);
   const [bestScore, setBestScore] = useState(() => readInitialBestScore());
   const [isNewBest, setIsNewBest] = useState(false);
+  const [lastXpEarned, setLastXpEarned] = useState(0);
+  const [profileSnapshot, setProfileSnapshot] = useState(() => readStudyBreakProfile());
   const [burstTick, setBurstTick] = useState(0);
   const [burstVariant, setBurstVariant] = useState('win');
 
+  const stageDomRef = useRef(null);
+  const distTextRef = useRef(null);
+  const scoreTextRef = useRef(null);
   const webglContainerRef = useRef(null);
   const sceneRef = useRef(null);
   const canvas2DRef = useRef(null);
@@ -256,9 +359,38 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
   const gameOverRecordedRef = useRef(false);
   const rafRef = useRef(null);
   const lastFrameTsRef = useRef(0);
+  const lastHudCommitTsRef = useRef(0);
+  const countdownTimerRef = useRef(null);
+  const countdownTokenRef = useRef(0);
   const touchStartRef = useRef(null);
   const isFullscreenRef = useRef(isFullscreen);
   isFullscreenRef.current = isFullscreen;
+
+  const status = normalizeRunnerStatus(gameState.status);
+
+  const clearCountdownTimer = useCallback(() => {
+    countdownTokenRef.current += 1;
+    if (countdownTimerRef.current !== null) {
+      clearTimeout(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+    }
+  }, []);
+
+  const syncDomHudFast = useCallback((nextState) => {
+    const roundedDistance = Math.floor(nextState.distance || 0);
+    if (distTextRef.current) {
+      distTextRef.current.textContent = `${roundedDistance} m`;
+    }
+    if (scoreTextRef.current) {
+      scoreTextRef.current.textContent = String(nextState.score || 0);
+    }
+    if (stageDomRef.current) {
+      stageDomRef.current.setAttribute('data-status', nextState.status);
+      stageDomRef.current.setAttribute('data-lane', String(nextState.lane));
+      stageDomRef.current.setAttribute('data-score', String(nextState.score || 0));
+      stageDomRef.current.setAttribute('data-prisms', String(nextState.prisms || 0));
+    }
+  }, []);
 
   // Mount Three.js scene when WebGL is available
   useEffect(() => {
@@ -267,6 +399,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
       const scene = new CubeRunner3DScene(webglContainerRef.current, { isDark });
       sceneRef.current = scene;
       scene.syncState(stateRef.current);
+      scene.setPaused(normalizeRunnerStatus(stateRef.current.status) !== PRISM_RUSH_STATES.PLAYING);
       return () => {
         scene.dispose();
         sceneRef.current = null;
@@ -281,43 +414,65 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
     sceneRef.current?.setTheme(isDark);
   }, [isDark]);
 
-  // Render 2D fallback canvas whenever state or theme changes
+  // Freeze / unfreeze passive 3D scene animations to match active gameplay state
+  useEffect(() => {
+    const shouldFreezeScene =
+      status === PRISM_RUSH_STATES.PAUSED ||
+      status === PRISM_RUSH_STATES.RESUMING_COUNTDOWN ||
+      status === PRISM_RUSH_STATES.GAME_OVER;
+    sceneRef.current?.setPaused?.(shouldFreezeScene);
+  }, [status]);
+
+  // Sync 3D / 2D fallback canvas whenever React state updates
   useEffect(() => {
     sceneRef.current?.syncState(gameState);
+    syncDomHudFast(gameState);
     if (webglSupported) return;
     const canvas = canvas2DRef.current;
     const ctx = canvas?.getContext?.('2d');
     if (ctx) {
       draw2DFallbackFrame(ctx, gameState, isDark, particles2DRef.current);
     }
-  }, [gameState, isDark, webglSupported]);
+  }, [gameState, isDark, syncDomHudFast, webglSupported]);
 
   const finishRun = useCallback((endedState) => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    sceneRef.current?.setPaused?.(true);
     playLossSound();
+
     if (gameOverRecordedRef.current) return;
     gameOverRecordedRef.current = true;
 
+    const priorBest = bestScoreRef.current;
     const durationSec = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
+    const earnedXp = endedState.score > 0 ? 15 : 5;
     const rec = recordGameResult({
       gameId: 'cube-runner-3d',
       score: endedState.score,
       label: `${endedState.score} pts`,
-      xpEarned: endedState.score > 0 ? 15 : 5,
+      xpEarned: earnedXp,
     });
-    const wonNewBest =
-      Boolean(rec?.isNewBest) || (endedState.score > 0 && endedState.score > bestScoreRef.current);
-    if (wonNewBest) {
-      const nextBest = Math.max(bestScoreRef.current, endedState.score);
+    setLastXpEarned(earnedXp);
+    setProfileSnapshot(rec?.profile || readStudyBreakProfile());
+
+    const beatPersonalBest = endedState.score > 0 && endedState.score > priorBest;
+    if (beatPersonalBest) {
+      const nextBest = Math.max(priorBest, endedState.score);
+      bestScoreRef.current = nextBest;
       setBestScore(nextBest);
       persistBestScore(nextBest);
       setIsNewBest(true);
       setBurstVariant('milestone');
       setBurstTick((t) => t + 1);
       playWinSound(3);
+    } else {
+      setIsNewBest(false);
     }
 
     unlockActionAds({ trigger: 'cube_runner_3d_over' });
-    requestInterRunBreak();
     trackGameCompleted({
       gameId: 'cube-runner-3d',
       mode: endedState.mode,
@@ -325,19 +480,18 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
       durationSec,
       moves: endedState.prisms,
       won: endedState.score >= 100,
-      isNewBest: wonNewBest,
+      isNewBest: beatPersonalBest,
       extra: {
         distance_m: Math.round(endedState.distance),
         prisms: endedState.prisms,
-        near_misses: endedState.nearMisses,
         reason: endedState.reason || '',
       },
     });
   }, []);
 
-  // Main 60fps simulation loop while playing
+  // Main 60fps simulation loop strictly during PLAYING in fullscreen
   useEffect(() => {
-    if (gameState.status !== 'playing' || !isFullscreen) {
+    if (status !== PRISM_RUSH_STATES.PLAYING || !isFullscreen) {
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -345,7 +499,9 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
       return undefined;
     }
 
-    lastFrameTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const nowInit = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    lastFrameTsRef.current = nowInit;
+    lastHudCommitTsRef.current = nowInit;
 
     const loop = (ts) => {
       const now = typeof ts === 'number' ? ts : Date.now();
@@ -353,15 +509,17 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
       lastFrameTsRef.current = now;
 
       const curr = stateRef.current;
-      if (curr.status !== 'playing') return;
+      if (normalizeRunnerStatus(curr.status) !== PRISM_RUSH_STATES.PLAYING) return;
 
       const { state: nextState, events } = stepRunnerSimulation(curr, dt);
       stateRef.current = nextState;
-      setGameState(nextState);
       sceneRef.current?.syncState(nextState);
+      syncDomHudFast(nextState);
 
+      let sawImportantEvent = false;
       for (const ev of events) {
         if (ev.type === 'prism') {
+          sawImportantEvent = true;
           playEatFruitSound(false, nextState.prisms);
           sceneRef.current?.triggerPickupBurst(ev.x, ev.y, ev.z);
           if (!webglSupported) {
@@ -386,20 +544,30 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
         }
       }
 
-      if (!webglSupported && particles2DRef.current.length > 0) {
-        particles2DRef.current = particles2DRef.current
-          .map((pt) => ({ ...pt, x: pt.x + pt.vx, y: pt.y + pt.vy, alpha: pt.alpha - 0.06 }))
-          .filter((pt) => pt.alpha > 0.05);
+      if (!webglSupported) {
+        if (particles2DRef.current.length > 0) {
+          particles2DRef.current = particles2DRef.current
+            .map((pt) => ({ ...pt, x: pt.x + pt.vx, y: pt.y + pt.vy, alpha: pt.alpha - 0.06 }))
+            .filter((pt) => pt.alpha > 0.05);
+        }
+        const ctx = canvas2DRef.current?.getContext?.('2d');
+        if (ctx) {
+          draw2DFallbackFrame(ctx, nextState, isDark, particles2DRef.current);
+        }
       }
 
-      if (nextState.score > bestScoreRef.current) {
-        setBestScore(nextState.score);
-        persistBestScore(nextState.score);
-      }
-
-      if (nextState.status === 'gameover') {
+      if (normalizeRunnerStatus(nextState.status) === PRISM_RUSH_STATES.GAME_OVER) {
+        // Stop simulation loop first, record score/XP, then commit GAME_OVER screen
+        rafRef.current = null;
         finishRun(nextState);
+        setGameState(nextState);
         return;
+      }
+
+      // Throttle React state commits during active 60fps gameplay to avoid React re-render overhead
+      if (sawImportantEvent || now - lastHudCommitTsRef.current >= HUD_REACT_SYNC_INTERVAL_MS) {
+        lastHudCommitTsRef.current = now;
+        setGameState(nextState);
       }
 
       rafRef.current = requestAnimationFrame(loop);
@@ -412,147 +580,241 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
         rafRef.current = null;
       }
     };
-  }, [finishRun, gameState.status, isFullscreen, webglSupported]);
+  }, [finishRun, isDark, isFullscreen, status, syncDomHudFast, webglSupported]);
 
-  const beginFromReady = useCallback(() => {
-    const curr = stateRef.current;
+  // Dedicated RESUMING_COUNTDOWN state machine: 3 -> 2 -> 1 -> GO! -> PLAYING (strictly once)
+  useEffect(() => {
+    if (status !== PRISM_RUSH_STATES.RESUMING_COUNTDOWN || !isFullscreen) {
+      return undefined;
+    }
+
+    clearCountdownTimer();
+    const activeToken = countdownTokenRef.current;
+    setCountdownStepIdx(0);
+    setCountdownStep(COUNTDOWN_SEQUENCE[0]);
+
+    const scheduleStep = (index) => {
+      const delay = index < 3 ? COUNTDOWN_NUMBER_MS : COUNTDOWN_GO_MS;
+      countdownTimerRef.current = setTimeout(() => {
+        if (countdownTokenRef.current !== activeToken) return;
+        const currStatus = normalizeRunnerStatus(stateRef.current.status);
+        if (currStatus !== PRISM_RUSH_STATES.RESUMING_COUNTDOWN) return;
+
+        const nextIdx = index + 1;
+        if (nextIdx < COUNTDOWN_SEQUENCE.length) {
+          setCountdownStepIdx(nextIdx);
+          setCountdownStep(COUNTDOWN_SEQUENCE[nextIdx]);
+          playTilePressSound(nextIdx === 3 ? 4 : 1);
+          scheduleStep(nextIdx);
+        } else {
+          countdownTimerRef.current = null;
+          lastFrameTsRef.current =
+            typeof performance !== 'undefined' ? performance.now() : Date.now();
+          const resumed = transitionRunnerStatus(stateRef.current, PRISM_RUSH_STATES.PLAYING);
+          stateRef.current = resumed;
+          setGameState(resumed);
+        }
+      }, delay);
+    };
+
+    scheduleStep(0);
+
+    return () => {
+      clearCountdownTimer();
+    };
+  }, [clearCountdownTimer, isFullscreen, status]);
+
+  // Clean up countdown timer on unmount
+  useEffect(() => () => clearCountdownTimer(), [clearCountdownTimer]);
+
+  // Auto-pause on tab visibility loss during PLAYING or RESUMING_COUNTDOWN
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (!document.hidden) return;
+      const currStatus = normalizeRunnerStatus(stateRef.current.status);
+      if (
+        currStatus === PRISM_RUSH_STATES.PLAYING ||
+        currStatus === PRISM_RUSH_STATES.RESUMING_COUNTDOWN
+      ) {
+        clearCountdownTimer();
+        const paused = transitionRunnerStatus(stateRef.current, PRISM_RUSH_STATES.PAUSED);
+        stateRef.current = paused;
+        setGameState(paused);
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, [clearCountdownTimer]);
+
+  const startFreshRun = useCallback(
+    ({ isRestart = false } = {}) => {
+      clearCountdownTimer();
+      playClickSound();
+      const base = createRunnerState(stateRef.current.mode);
+      const playingState = transitionRunnerStatus(base, PRISM_RUSH_STATES.PLAYING);
+      particles2DRef.current = [];
+      startedAtRef.current = Date.now();
+      gameOverRecordedRef.current = false;
+      setIsNewBest(false);
+      setLastXpEarned(0);
+      stateRef.current = playingState;
+      setGameState(playingState);
+      syncDomHudFast(playingState);
+      resetExitPreference();
+      enterFullscreen();
+      trackGameStarted({
+        gameId: 'cube-runner-3d',
+        mode: playingState.mode,
+        restart: isRestart,
+      });
+    },
+    [clearCountdownTimer, enterFullscreen, resetExitPreference, syncDomHudFast]
+  );
+
+  const handleStartFromIntro = useCallback(() => {
+    startFreshRun({ isRestart: false });
+  }, [startFreshRun]);
+
+  const handlePauseGame = useCallback(() => {
+    const currStatus = normalizeRunnerStatus(stateRef.current.status);
+    if (currStatus !== PRISM_RUSH_STATES.PLAYING) return;
+    clearCountdownTimer();
     playClickSound();
-    startedAtRef.current = Date.now();
-    gameOverRecordedRef.current = false;
-    particles2DRef.current = [];
-    setIsNewBest(false);
-    setGameState((prev) => ({ ...prev, status: 'playing' }));
+    const paused = transitionRunnerStatus(stateRef.current, PRISM_RUSH_STATES.PAUSED);
+    stateRef.current = paused;
+    setGameState(paused);
+  }, [clearCountdownTimer]);
+
+  const handleBeginResumeCountdown = useCallback(() => {
+    const currStatus = normalizeRunnerStatus(stateRef.current.status);
+    if (currStatus !== PRISM_RUSH_STATES.PAUSED) return;
+    playClickSound();
+    const countingDown = transitionRunnerStatus(
+      stateRef.current,
+      PRISM_RUSH_STATES.RESUMING_COUNTDOWN
+    );
+    stateRef.current = countingDown;
+    setGameState(countingDown);
     enterFullscreen();
-    trackGameStarted({ gameId: 'cube-runner-3d', mode: curr.mode, restart: false });
   }, [enterFullscreen]);
 
-  const startNewRun = useCallback((targetMode = stateRef.current.mode) => {
+  const handleOpenArenaFullscreen = useCallback(() => {
     playClickSound();
-    const fresh = {
-      ...createRunnerState(targetMode),
-      status: 'playing',
-    };
-    particles2DRef.current = [];
-    startedAtRef.current = Date.now();
-    gameOverRecordedRef.current = false;
-    setIsNewBest(false);
-    setGameState(fresh);
     resetExitPreference();
+    const currStatus = normalizeRunnerStatus(stateRef.current.status);
+    if (currStatus === PRISM_RUSH_STATES.PAUSED) {
+      const countingDown = transitionRunnerStatus(
+        stateRef.current,
+        PRISM_RUSH_STATES.RESUMING_COUNTDOWN
+      );
+      stateRef.current = countingDown;
+      setGameState(countingDown);
+    }
     enterFullscreen();
-    trackGameStarted({ gameId: 'cube-runner-3d', mode: targetMode, restart: true });
   }, [enterFullscreen, resetExitPreference]);
 
   const handleEndGame = useCallback(() => {
+    clearCountdownTimer();
     playClickSound();
     const fresh = createRunnerState(stateRef.current.mode);
     particles2DRef.current = [];
     gameOverRecordedRef.current = false;
     setIsNewBest(false);
+    stateRef.current = fresh;
     setGameState(fresh);
     exitFullscreen();
-  }, [exitFullscreen]);
+  }, [clearCountdownTimer, exitFullscreen]);
 
   const handleExitFullscreen = useCallback(() => {
-    if (stateRef.current.status === 'gameover') {
+    clearCountdownTimer();
+    const currStatus = normalizeRunnerStatus(stateRef.current.status);
+    if (currStatus === PRISM_RUSH_STATES.GAME_OVER || currStatus === PRISM_RUSH_STATES.INTRO) {
       handleEndGame();
       return;
     }
-    if (stateRef.current.status === 'playing') {
-      setGameState((prev) => ({ ...prev, status: 'paused' }));
+    if (
+      currStatus === PRISM_RUSH_STATES.PLAYING ||
+      currStatus === PRISM_RUSH_STATES.RESUMING_COUNTDOWN
+    ) {
+      const paused = transitionRunnerStatus(stateRef.current, PRISM_RUSH_STATES.PAUSED);
+      stateRef.current = paused;
+      setGameState(paused);
     }
     exitFullscreen();
-  }, [exitFullscreen, handleEndGame]);
+  }, [clearCountdownTimer, exitFullscreen, handleEndGame]);
 
-  const handleResumeFullscreen = useCallback(() => {
-    playClickSound();
-    const curr = stateRef.current;
-    if (curr.status === 'ready') {
-      beginFromReady();
-      return;
-    }
-    lastFrameTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    setGameState((prev) => (prev.status === 'paused' ? { ...prev, status: 'playing' } : prev));
-    enterFullscreen();
-  }, [beginFromReady, enterFullscreen]);
-
-  const handleModeSwitch = useCallback((nextMode) => {
-    if (nextMode === stateRef.current.mode && stateRef.current.status === 'ready') return;
-    playClickSound();
-    const fresh = createRunnerState(nextMode);
-    particles2DRef.current = [];
-    gameOverRecordedRef.current = false;
-    setIsNewBest(false);
-    setGameState(fresh);
-  }, []);
-
-  const togglePause = useCallback(() => {
-    const curr = stateRef.current;
-    if (!isFullscreenRef.current && curr.status !== 'playing') return;
-    if (curr.status === 'playing') {
-      playClickSound();
-      setGameState((prev) => ({ ...prev, status: 'paused' }));
-    } else if (curr.status === 'paused') {
-      playClickSound();
-      lastFrameTsRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      setGameState((prev) => ({ ...prev, status: 'playing' }));
-    } else if (curr.status === 'ready') {
-      beginFromReady();
-    }
-  }, [beginFromReady]);
-
-  const handleLaneInput = useCallback((delta) => {
+  const handlePauseShortcut = useCallback(() => {
     if (!isFullscreenRef.current) return;
-    const curr = stateRef.current;
-    if (curr.status === 'gameover' || curr.status === 'paused') return;
-    playTilePressSound(delta > 0 ? 2 : 0);
-    if (curr.status === 'ready') {
-      startedAtRef.current = Date.now();
-      gameOverRecordedRef.current = false;
-      const moved = switchRunnerLane(curr, delta);
-      setGameState({ ...moved, status: 'playing' });
-      requestAutoFullscreen();
-      trackGameStarted({ gameId: 'cube-runner-3d', mode: curr.mode, restart: false });
-      return;
+    const currStatus = normalizeRunnerStatus(stateRef.current.status);
+    if (currStatus === PRISM_RUSH_STATES.PLAYING) {
+      handlePauseGame();
+    } else if (currStatus === PRISM_RUSH_STATES.PAUSED) {
+      handleBeginResumeCountdown();
     }
-    setGameState((prev) => switchRunnerLane(prev, delta));
-  }, [requestAutoFullscreen]);
+  }, [handleBeginResumeCountdown, handlePauseGame]);
+
+  const handleLaneInput = useCallback(
+    (delta) => {
+      if (!isFullscreenRef.current) return;
+      const curr = stateRef.current;
+      if (normalizeRunnerStatus(curr.status) !== PRISM_RUSH_STATES.PLAYING) return;
+      const moved = switchRunnerLane(curr, delta);
+      if (moved === curr) return;
+      playTilePressSound(delta > 0 ? 2 : 0);
+      stateRef.current = moved;
+      sceneRef.current?.syncState(moved);
+      syncDomHudFast(moved);
+      setGameState(moved);
+    },
+    [syncDomHudFast]
+  );
 
   const handleJumpInput = useCallback(() => {
     if (!isFullscreenRef.current) return;
     const curr = stateRef.current;
-    if (curr.status === 'gameover' || curr.status === 'paused') return;
-    if (curr.status === 'ready') {
-      startedAtRef.current = Date.now();
-      gameOverRecordedRef.current = false;
-      const started = triggerRunnerJump({ ...curr, status: 'playing' });
-      playTilePressSound(4);
-      setGameState(started);
-      requestAutoFullscreen();
-      trackGameStarted({ gameId: 'cube-runner-3d', mode: curr.mode, restart: false });
+    if (normalizeRunnerStatus(curr.status) !== PRISM_RUSH_STATES.PLAYING || !curr.isGrounded) {
       return;
     }
-    if (curr.isGrounded) {
-      playTilePressSound(4);
-      sceneRef.current?.triggerJumpStretch?.();
-      setGameState((prev) => triggerRunnerJump(prev));
-    }
-  }, [requestAutoFullscreen]);
+    const jumped = triggerRunnerJump(curr);
+    if (jumped === curr) return;
+    playTilePressSound(4);
+    sceneRef.current?.triggerJumpStretch?.();
+    stateRef.current = jumped;
+    sceneRef.current?.syncState(jumped);
+    syncDomHudFast(jumped);
+    setGameState(jumped);
+  }, [syncDomHudFast]);
 
   const laneInputRef = useRef(null);
   const jumpInputRef = useRef(null);
-  const pauseRef = useRef(null);
+  const pauseShortcutRef = useRef(null);
   const restartRef = useRef(null);
   laneInputRef.current = handleLaneInput;
   jumpInputRef.current = handleJumpInput;
-  pauseRef.current = togglePause;
-  restartRef.current = () => startNewRun(stateRef.current.mode);
+  pauseShortcutRef.current = handlePauseShortcut;
+  restartRef.current = () => {
+    const currStatus = normalizeRunnerStatus(stateRef.current.status);
+    if (
+      currStatus === PRISM_RUSH_STATES.PAUSED ||
+      currStatus === PRISM_RUSH_STATES.GAME_OVER
+    ) {
+      startFreshRun({ isRestart: true });
+    }
+  };
 
   useEffect(() => {
     const onKeyDown = (e) => {
       if (!isFullscreenRef.current) return;
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (document.querySelector('[role="dialog"], dialog[open]')) return;
+      if (
+        document.querySelector(
+          '[role="dialog"]:not([data-testid="cube-paused-overlay"]), dialog[open]'
+        )
+      ) {
+        return;
+      }
 
       if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
         e.preventDefault();
@@ -560,13 +822,19 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
       } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
         e.preventDefault();
         laneInputRef.current?.(1);
-      } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === ' ' || e.code === 'Space') {
+      } else if (
+        e.key === 'ArrowUp' ||
+        e.key === 'w' ||
+        e.key === 'W' ||
+        e.key === ' ' ||
+        e.code === 'Space'
+      ) {
         if ((tag === 'BUTTON' || tag === 'A') && (e.key === ' ' || e.code === 'Space')) return;
         e.preventDefault();
         jumpInputRef.current?.();
       } else if (e.key === 'p' || e.key === 'P') {
         e.preventDefault();
-        pauseRef.current?.();
+        pauseShortcutRef.current?.();
       } else if (e.key === 'r' || e.key === 'R') {
         e.preventDefault();
         restartRef.current?.();
@@ -579,6 +847,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
 
   const handleTouchStart = (e) => {
     if (!isFullscreenRef.current) return;
+    if (normalizeRunnerStatus(stateRef.current.status) !== PRISM_RUSH_STATES.PLAYING) return;
     const touch = e.changedTouches?.[0] || e.touches?.[0];
     if (!touch) return;
     touchStartRef.current = { x: touch.clientX, y: touch.clientY };
@@ -589,6 +858,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
     const start = touchStartRef.current;
     touchStartRef.current = null;
     if (!start) return;
+    if (normalizeRunnerStatus(stateRef.current.status) !== PRISM_RUSH_STATES.PLAYING) return;
     const touch = e.changedTouches?.[0];
     if (!touch) return;
 
@@ -605,8 +875,18 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
     }
   };
 
-  const modeCfg = getRunnerMode(gameState.mode);
   const roundedDist = Math.floor(gameState.distance || 0);
+  const displayBest = Math.max(Number(bestScore) || 0, Number(gameState.score) || 0);
+  const levelProgress = getLevelProgress(profileSnapshot?.xp || 0);
+  const ringRadius = 56;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringProgressFraction = (countdownStepIdx + 1) / COUNTDOWN_SEQUENCE.length;
+  const ringDashOffset = ringCircumference * (1 - ringProgressFraction);
+  const showHud =
+    isFullscreen &&
+    (status === PRISM_RUSH_STATES.PLAYING ||
+      status === PRISM_RUSH_STATES.PAUSED ||
+      status === PRISM_RUSH_STATES.RESUMING_COUNTDOWN);
 
   return (
     <AppShell
@@ -627,97 +907,35 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
           <GamePageHeader
             gameId="cube-runner-3d"
             icon={Box}
-            iconClassName="bg-[#0D9488]/15 text-[#0D9488] dark:text-[#52B788]"
-            title="Cube Runner 3D"
-            description="Weave across three sunlit lanes, dodge pillars, leap hurdles, and collect amber prisms."
+            iconClassName="bg-[#00E5FF]/15 text-[#0891B2] dark:text-[#00E5FF]"
+            title="Prism Rush"
+            description="Dodge. Collect. Survive. Weave across three neon lanes, leap glowing obstacles, and collect radiant prisms."
           />
 
-          {/* 3D WebGL or 2D Perspective Canvas Stage inside Fullscreen Gameplay Arena */}
           <GamePlayArena
             gameId="cube-runner-3d"
             active={isFullscreen}
             requireFullscreen={true}
-            paused={gameState.status === 'paused'}
-            ended={gameState.status === 'gameover'}
-            overlayControls={true}
-            title="Cube Runner 3D"
+            edgeToEdge={true}
+            hideFullscreenHeader={true}
+            hideGuestSaveNudge={true}
+            paused={status === PRISM_RUSH_STATES.PAUSED}
+            ended={status === PRISM_RUSH_STATES.GAME_OVER}
+            title="Prism Rush"
             musicMood="arcade"
-            musicPlaying={isFullscreen && gameState.status === 'playing'}
-            metrics={[
-              { label: 'Dist', value: `${roundedDist}m` },
-              { label: 'Score', value: gameState.score, accent: true },
-            ]}
-            headerActions={
-              isFullscreen ? (
-                <div
-                  className="inline-flex items-center gap-0.5 rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none p-0.5"
-                  role="tablist"
-                  aria-label="Cube Runner 3D modes"
-                >
-                  {Object.values(RUNNER_MODES).map((m) => {
-                    const active = gameState.mode === m.key;
-                    return (
-                      <button
-                        key={m.key}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        data-testid={`cube-mode-${m.key}`}
-                        onClick={() => handleModeSwitch(m.key)}
-                        className={`inline-flex h-7 items-center gap-1 rounded-full md:rounded-md px-2 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                          active
-                            ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                            : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
-                        }`}
-                      >
-                        {m.key === 'sprint' ? (
-                          <Zap className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        ) : (
-                          <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        )}
-                        <span>{m.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : null
-            }
-            onStartFullscreen={handleResumeFullscreen}
-            onResume={handleResumeFullscreen}
+            musicPlaying={isFullscreen && status === PRISM_RUSH_STATES.PLAYING}
+            onStartFullscreen={handleOpenArenaFullscreen}
+            onResume={handleBeginResumeCountdown}
             onEndGame={handleEndGame}
             onExit={handleExitFullscreen}
             isAuthenticated={auth?.isAuthenticated}
             onSignIn={auth?.signIn}
-            stageClassName={isFullscreen ? 'w-full h-full' : ''}
-            controls={
-              isFullscreen && (gameState.status === 'playing' || gameState.status === 'paused') ? (
-                <div className="flex items-center justify-center pb-1">
-                  <button
-                    type="button"
-                    data-testid="cube-bottom-pause-btn"
-                    aria-label={gameState.status === 'paused' ? 'Resume run' : 'Pause run'}
-                    onClick={togglePause}
-                    className="pointer-events-auto inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/85 dark:bg-graphite-card/85 px-5 py-2.5 text-xs font-semibold text-paper-ink dark:text-graphite-ink backdrop-blur-md shadow-sm active:scale-95 transition-transform"
-                  >
-                    {gameState.status === 'paused' ? (
-                      <>
-                        <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Resume</span>
-                      </>
-                    ) : (
-                      <>
-                        <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Pause</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              ) : null
-            }
+            stageClassName={isFullscreen ? 'w-full h-full bg-[#080F27]' : ''}
           >
             <div
+              ref={stageDomRef}
               data-testid="cube-runner-stage"
-              data-status={gameState.status}
+              data-status={status}
               data-mode={gameState.mode}
               data-lane={gameState.lane}
               data-score={gameState.score}
@@ -725,10 +943,12 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
               data-renderer={webglSupported ? 'webgl' : 'canvas2d'}
               onTouchStart={handleTouchStart}
               onTouchEnd={handleTouchEnd}
-              style={{ touchAction: 'none' }}
-              className={`sb-play-surface touch-none overscroll-none relative mx-auto overflow-hidden bg-paper-surface dark:bg-graphite-surface select-none ${
+              style={{
+                touchAction: status === PRISM_RUSH_STATES.GAME_OVER ? 'pan-y' : 'none',
+              }}
+              className={`sb-play-surface overscroll-none relative mx-auto overflow-hidden bg-[#080F27] text-[#F7F9FF] select-none ${
                 isFullscreen
-                  ? 'w-full h-full rounded-none border-0 md:rounded-2xl md:border md:border-paper-border md:dark:border-graphite-border md:max-w-[1200px]'
+                  ? 'w-full h-full rounded-none border-0'
                   : 'w-full max-w-[540px] h-[300px] sm:h-[340px] rounded-2xl border border-paper-border dark:border-graphite-border'
               }`}
             >
@@ -744,98 +964,482 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                   width={FALLBACK_WIDTH}
                   height={FALLBACK_HEIGHT}
                   data-testid="cube-runner-2d-canvas"
-                  aria-label="Cube Runner 3D runway board"
+                  aria-label="Prism Rush neon runway board"
                   className="block w-full h-full"
                 />
               )}
 
-              {/* Ready Overlay */}
-              {gameState.status === 'ready' && (
+              {/* SCREEN 2 HUD: Left Distance Pill + Genuinely Horizontally Centred Score Pill */}
+              {showHud && (
                 <div
-                  data-testid="cube-ready-overlay"
-                  className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-paper-card/75 dark:bg-graphite-card/80 backdrop-blur-[2px] px-5 pt-24 pb-16 md:p-5 text-center"
+                  data-testid="prism-playing-hud"
+                  aria-hidden={status !== PRISM_RUSH_STATES.PLAYING ? 'true' : undefined}
+                  className={`pointer-events-none absolute inset-x-0 top-0 z-20 h-20 transition-opacity duration-200 ${
+                    status === PRISM_RUSH_STATES.PLAYING ? 'opacity-100' : 'opacity-45 blur-[1.5px]'
+                  }`}
                 >
-                  <span className="rounded-full bg-[#2D6A4F]/15 px-3 py-1 font-mono text-[11px] font-medium text-[#2D6A4F] dark:text-[#52B788]">
-                    {modeCfg.label} · 3 lanes
-                  </span>
-                  <h2 className="font-display text-xl font-medium text-paper-ink dark:text-graphite-ink">
-                    Ready on the runway
-                  </h2>
-                  <p className="text-xs text-paper-muted dark:text-graphite-muted max-w-[270px]">
-                    Swipe left or right to switch lanes, swipe up to jump. Keys: A/D, Arrows & Space.
-                  </p>
-                  <button
-                    type="button"
-                    data-testid="cube-start-btn"
-                    onClick={beginFromReady}
-                    className="gh-btn-primary min-h-[44px] px-6 py-2 text-sm"
+                  {/* Distance — positioned independently on the top-left */}
+                  <div
+                    data-testid="prism-hud-distance"
+                    className="absolute left-[max(0.875rem,env(safe-area-inset-left))] top-[max(0.75rem,env(safe-area-inset-top))] inline-flex items-center gap-2 rounded-full border border-[#00E5FF]/45 bg-[#091330]/85 px-3.5 py-1.5 backdrop-blur-md shadow-[0_0_18px_rgba(0,229,255,0.2)]"
                   >
-                    <Play className="h-4 w-4 fill-current" aria-hidden="true" />
-                    <span>Start Run</span>
-                  </button>
+                    <span className="flex flex-col leading-tight">
+                      <span className="text-[10px] font-semibold tracking-wide text-[#A8B3CE]">
+                        Dist
+                      </span>
+                      <span
+                        ref={distTextRef}
+                        data-testid="prism-hud-distance-value"
+                        className="min-w-[46px] font-sans text-xs sm:text-sm font-bold tabular-nums text-[#F7F9FF]"
+                      >
+                        {roundedDist} m
+                      </span>
+                    </span>
+                  </div>
+
+                  {/* Score — genuinely centre-aligned relative to the gameplay viewport */}
+                  <div
+                    data-testid="prism-hud-score"
+                    className="absolute left-1/2 -translate-x-1/2 top-[max(0.75rem,env(safe-area-inset-top))] inline-flex min-w-[128px] sm:min-w-[144px] items-center justify-center gap-2.5 rounded-full border border-[#00E5FF]/70 bg-[#091330]/90 px-4 sm:px-5 py-1.5 sm:py-2 backdrop-blur-md shadow-[0_0_26px_rgba(0,229,255,0.3)]"
+                  >
+                    <Trophy
+                      className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-[#FFC928] drop-shadow-[0_0_6px_rgba(255,201,40,0.55)]"
+                      aria-hidden="true"
+                    />
+                    <span className="flex flex-col items-start leading-none">
+                      <span className="text-[10px] font-semibold tracking-wide text-[#A8B3CE]">
+                        Score
+                      </span>
+                      <span
+                        ref={scoreTextRef}
+                        data-testid="prism-hud-score-value"
+                        className="font-display text-xl sm:text-2xl font-bold leading-tight tabular-nums text-[#00F0FF] drop-shadow-[0_0_10px_rgba(0,240,255,0.45)]"
+                      >
+                        {gameState.score}
+                      </span>
+                    </span>
+                  </div>
                 </div>
               )}
 
-              {/* Paused Overlay */}
-              {gameState.status === 'paused' && (
+              {/* SCREEN 2 Floating Bottom-Right Thumb-Zone Pause Button */}
+              {isFullscreen && status === PRISM_RUSH_STATES.PLAYING && (
+                <button
+                  type="button"
+                  data-testid="cube-bottom-pause-btn"
+                  aria-label="Pause game"
+                  onClick={handlePauseGame}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onTouchStart={(e) => e.stopPropagation()}
+                  className="absolute right-[max(1.125rem,env(safe-area-inset-right))] bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-20 inline-flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#FFF1A8]/85 bg-gradient-to-b from-[#FFE055] to-[#FFB81C] text-[#080F27] shadow-[0_4px_0_#C48200,0_0_24px_rgba(255,201,40,0.52)] transition-transform duration-150 hover:brightness-105 active:translate-y-0.5 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00E5FF]"
+                >
+                  <Pause className="h-6 w-6 fill-current stroke-[2.4]" aria-hidden="true" />
+                </button>
+              )}
+
+              {/* SCREEN 1: Game Introduction */}
+              {isFullscreen && status === PRISM_RUSH_STATES.INTRO && (
+                <div
+                  data-testid="prism-intro-screen"
+                  className="absolute inset-0 z-20 flex flex-col justify-between bg-gradient-to-b from-[#080F27]/75 via-transparent to-[#080F27]/90 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+                >
+                  {/* Top Header + Upper Prism Rush Hero Block */}
+                  <div className="space-y-3 sm:space-y-4">
+                    <div className="mx-auto flex w-full max-w-md items-center justify-between">
+                      <button
+                        type="button"
+                        data-testid="prism-intro-back-btn"
+                        aria-label="Back to game page"
+                        onClick={handleEndGame}
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-[#0D1738]/75 text-[#F7F9FF] backdrop-blur-md transition-colors hover:bg-[#162454]"
+                      >
+                        <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+                      </button>
+
+                      <div
+                        data-testid="prism-intro-brand"
+                        className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#0D1738]/75 px-3.5 py-1.5 backdrop-blur-md"
+                      >
+                        <StudyBreakLogo size={22} showWordmark={false} />
+                        <span className="font-display text-sm font-bold tracking-tight text-[#F7F9FF]">
+                          Two Minutes Break
+                        </span>
+                      </div>
+
+                      <span aria-hidden="true" className="h-11 w-11" />
+                    </div>
+
+                    {/* Prominent Prism Rush Logo & Tagline in Upper Band */}
+                    <div className="mx-auto flex max-w-md flex-col items-center text-center pt-1">
+                      <PrismDiamondEmblem
+                        size={44}
+                        className="mb-1 drop-shadow-[0_0_18px_rgba(255,201,40,0.8)]"
+                      />
+                      <h2 className="font-display select-none leading-[0.88] tracking-tight">
+                        <span
+                          className="block text-[44px] sm:text-[56px] font-extrabold italic bg-gradient-to-b from-[#8AF9FF] via-[#00E5FF] to-[#0099FF] bg-clip-text text-transparent"
+                          style={{
+                            filter:
+                              'drop-shadow(0 4px 0 #09204F) drop-shadow(0 0 22px rgba(0,229,255,0.45))',
+                          }}
+                        >
+                          PRISM
+                        </span>
+                        <span
+                          className="block text-[46px] sm:text-[58px] font-extrabold italic bg-gradient-to-b from-[#FFF099] via-[#FFC928] to-[#FF7B1C] bg-clip-text text-transparent"
+                          style={{
+                            filter:
+                              'drop-shadow(0 4px 0 #3B1806) drop-shadow(0 0 22px rgba(255,168,36,0.42))',
+                          }}
+                        >
+                          RUSH
+                        </span>
+                      </h2>
+                      <p
+                        data-testid="prism-intro-tagline"
+                        className="mt-2 rounded-full bg-[#080F27]/65 px-3.5 py-0.5 text-sm sm:text-base font-semibold tracking-wide text-[#F7F9FF] backdrop-blur-sm"
+                      >
+                        Dodge. Collect. Survive.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Bottom How to Play Panel + Prominent Start Run CTA */}
+                  <div className="mx-auto w-full max-w-[380px] space-y-3.5">
+                    <div
+                      data-testid="prism-intro-howto"
+                      className="rounded-[20px] border border-[#986BFF]/40 bg-[#0D1638]/90 px-4 py-3.5 text-center backdrop-blur-md shadow-[0_14px_34px_rgba(4,8,22,0.68)]"
+                    >
+                      <div className="text-xs font-bold tracking-wide text-[#F7F9FF] mb-2.5">
+                        How to Play
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 text-center">
+                        <div className="flex flex-col items-center gap-1.5">
+                          <div className="inline-flex items-center gap-1.5">
+                            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#986BFF]/50 bg-[#182352] text-[#00E5FF]">
+                              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                            </span>
+                            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#986BFF]/50 bg-[#182352] text-[#00E5FF]">
+                              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                            </span>
+                          </div>
+                          <span className="text-[11px] leading-snug text-[#D7E0F8]">
+                            Swipe left / right
+                            <br />
+                            to switch lanes
+                          </span>
+                        </div>
+
+                        <div className="flex flex-col items-center gap-1.5">
+                          <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#986BFF]/50 bg-[#182352] text-[#00E5FF]">
+                            <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          </span>
+                          <span className="text-[11px] leading-snug text-[#D7E0F8]">
+                            Swipe up
+                            <br />
+                            to jump
+                          </span>
+                        </div>
+                      </div>
+                      <p className="mt-2.5 border-t border-white/10 pt-2 text-[11px] text-[#A8B3CE]">
+                        Desktop: Arrow keys or A / D · Space or Up to jump
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      data-testid="cube-start-btn"
+                      onClick={handleStartFromIntro}
+                      className="inline-flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-full border-2 border-[#FFF1A8]/85 bg-gradient-to-b from-[#FFE259] to-[#FFB81C] px-8 py-3 font-display text-lg font-bold text-[#080F27] shadow-[0_4px_0_#C48200,0_10px_28px_rgba(255,201,40,0.42)] transition-transform duration-150 hover:brightness-105 active:translate-y-0.5 active:scale-[0.99]"
+                    >
+                      <Play className="h-5 w-5 fill-current" aria-hidden="true" />
+                      <span>Start Run</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* SCREEN 3: Pause Menu Overlay */}
+              {isFullscreen && status === PRISM_RUSH_STATES.PAUSED && (
                 <div
                   data-testid="cube-paused-overlay"
-                  className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-paper-card/85 dark:bg-graphite-card/90 backdrop-blur-sm px-5 pt-24 pb-16 md:p-5 text-center"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Game paused"
+                  className="absolute inset-0 z-30 flex items-center justify-center bg-[#060C22]/70 px-5 backdrop-blur-md"
                 >
-                  <h2 className="font-display text-xl font-medium">Paused</h2>
-                  <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                    Press P or Resume to continue
-                  </p>
-                  <button
-                    type="button"
-                    data-testid="cube-resume-btn"
-                    onClick={togglePause}
-                    className="gh-btn-primary min-h-[44px] px-6 py-2 text-sm"
-                  >
-                    <Play className="h-4 w-4 fill-current" aria-hidden="true" />
-                    <span>Resume</span>
-                  </button>
+                  <div className="w-full max-w-[312px] rounded-[26px] border border-[#00E5FF]/45 bg-gradient-to-b from-[#17214C]/95 to-[#0D1433]/95 p-6 text-center shadow-[0_0_36px_rgba(0,229,255,0.2),0_24px_56px_rgba(3,7,20,0.82)]">
+                    <div className="mx-auto mb-3 inline-flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#986BFF]/80 bg-[#1B2252] text-[#F7F9FF] shadow-[0_0_20px_rgba(152,107,255,0.4)]">
+                      <Pause className="h-6 w-6 fill-current" aria-hidden="true" />
+                    </div>
+
+                    <h2 className="font-display text-2xl font-bold text-[#F7F9FF] mb-5">
+                      Paused
+                    </h2>
+
+                    <div className="space-y-2.5">
+                      <button
+                        type="button"
+                        data-testid="cube-resume-btn"
+                        onClick={handleBeginResumeCountdown}
+                        className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border-2 border-[#FFF1A8]/85 bg-gradient-to-b from-[#FFE259] to-[#FFB81C] px-6 py-2.5 font-display text-base font-bold text-[#080F27] shadow-[0_3px_0_#C48200,0_8px_20px_rgba(255,201,40,0.36)] transition-transform duration-150 hover:brightness-105 active:translate-y-0.5"
+                      >
+                        <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+                        <span>Resume</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid="prism-pause-restart-btn"
+                        onClick={() => startFreshRun({ isRestart: true })}
+                        className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full border border-[#986BFF]/45 bg-[#121A3F]/90 px-5 py-2.5 text-sm font-semibold text-[#F7F9FF] transition-colors hover:border-[#00E5FF]/60 hover:bg-[#1A2454]"
+                      >
+                        <RotateCcw className="h-4 w-4 text-[#A8B3CE]" aria-hidden="true" />
+                        <span>Restart</span>
+                      </button>
+
+                      <a
+                        href="/"
+                        data-testid="prism-pause-exit-btn"
+                        onClick={() => playClickSound()}
+                        className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full border border-[#986BFF]/35 bg-[#101737]/85 px-5 py-2.5 text-sm font-semibold text-[#D6E0FA] transition-colors hover:border-[#00E5FF]/55 hover:bg-[#18224E] hover:text-white"
+                      >
+                        <Home className="h-4 w-4 text-[#A8B3CE]" aria-hidden="true" />
+                        <span>Exit to Games</span>
+                      </a>
+                    </div>
+                  </div>
                 </div>
               )}
 
-              {/* Game Over Overlay */}
-              {gameState.status === 'gameover' && (
+              {/* SCREEN 4: Dedicated Resume Countdown (3 -> 2 -> 1 -> GO!) */}
+              {isFullscreen && status === PRISM_RUSH_STATES.RESUMING_COUNTDOWN && (
+                <div
+                  data-testid="prism-countdown-overlay"
+                  role="status"
+                  aria-live="assertive"
+                  className="pointer-events-auto absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#060C22]/55 px-5 backdrop-blur-[4px]"
+                >
+                  <div className="mb-4 font-display text-2xl sm:text-3xl font-bold italic tracking-tight text-[#F7F9FF] drop-shadow-[0_2px_12px_rgba(0,0,0,0.65)]">
+                    Get Ready!
+                  </div>
+
+                  <div className="relative flex h-36 w-36 items-center justify-center">
+                    <svg
+                      width="144"
+                      height="144"
+                      viewBox="0 0 144 144"
+                      aria-hidden="true"
+                      className="-rotate-90 drop-shadow-[0_0_20px_rgba(255,201,40,0.65)]"
+                    >
+                      <circle
+                        cx="72"
+                        cy="72"
+                        r={ringRadius}
+                        fill="rgba(8, 15, 39, 0.72)"
+                        stroke="rgba(255, 201, 40, 0.22)"
+                        strokeWidth="7"
+                      />
+                      <circle
+                        cx="72"
+                        cy="72"
+                        r={ringRadius}
+                        fill="none"
+                        stroke="#FFC928"
+                        strokeWidth="7"
+                        strokeLinecap="round"
+                        strokeDasharray={ringCircumference}
+                        strokeDashoffset={ringDashOffset}
+                        className="transition-[stroke-dashoffset] duration-300 ease-out"
+                      />
+                    </svg>
+                    <span
+                      key={countdownStep}
+                      data-testid="prism-countdown-value"
+                      className={`absolute font-display font-extrabold text-[#F7F9FF] drop-shadow-[0_0_16px_rgba(255,224,102,0.6)] ${
+                        countdownStep === 'GO!' ? 'text-4xl text-[#FFE055]' : 'text-5xl'
+                      }`}
+                    >
+                      {countdownStep}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* SCREEN 5: Game End / Results */}
+              {status === PRISM_RUSH_STATES.GAME_OVER && (
                 <div
                   data-testid="cube-gameover-overlay"
-                  className="absolute inset-0 z-10 flex items-center justify-center bg-paper-bg/85 dark:bg-graphite-bg/90 backdrop-blur-sm px-4 pt-20 pb-10 md:p-5"
+                  className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-gradient-to-b from-[#080F27]/95 via-[#0C1435]/95 to-[#080F27]/95 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] backdrop-blur-md"
                 >
                   {(() => {
                     const shareMomentData = buildCubeRunnerShareMoment(gameState, { isNewBest });
                     return (
-                      <PostGameResultCard
-                        gameTitle="Cube Runner 3D"
-                        headline={gameState.reason === 'hurdle' ? 'Clipped a hurdle' : 'Hit a pillar'}
-                        score={gameState.score}
-                        scoreUnit="pts"
-                        personalBest={Math.max(Number(bestScore) || 0, Number(gameState.score) || 0)}
-                        isNewBest={isNewBest}
-                        newBestTestId="cube-new-best"
-                        highlights={[
-                          { label: 'Distance', value: `${roundedDist}m` },
-                          { label: 'Prisms', value: String(gameState.prisms) },
-                          { label: 'Mode', value: modeCfg.label },
-                        ]}
-                        playAgainLabel="Play Again"
-                        playAgainTestId="cube-play-again-btn"
-                        onPlayAgain={() => startNewRun(gameState.mode)}
-                        extraActions={
-                          <ShareScoreButton
-                            gameId="cube-runner-3d"
-                            score={gameState.score}
-                            isNewBest={isNewBest}
-                            headline={shareMomentData.headline}
-                            highlight={shareMomentData.highlight}
-                            stats={shareMomentData.stats}
-                            playerName={auth?.user?.displayName || auth?.user?.name || ''}
-                            testId="cube-share-btn"
-                          />
-                        }
-                      />
+                      <div className="my-auto w-full max-w-[368px] space-y-3 text-center">
+                        {/* A. Celebration Header */}
+                        <div className="flex flex-col items-center">
+                          <div className="mb-1.5 inline-flex h-14 w-14 items-center justify-center rounded-full border border-[#FFC928]/45 bg-gradient-to-b from-[#FFC928]/25 to-[#FF8A24]/10 text-[#FFC928] shadow-[0_0_28px_rgba(255,201,40,0.38)]">
+                            <Trophy className="h-7 w-7" aria-hidden="true" />
+                          </div>
+                          <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-[#F7F9FF]">
+                            Great Run!
+                          </h2>
+                          <p className="text-xs sm:text-sm text-[#A8B3CE]">
+                            You played <span className="font-semibold text-[#F7F9FF]">Prism Rush</span>
+                          </p>
+                        </div>
+
+                        {/* B. Hero Score Card */}
+                        <div
+                          data-testid="prism-score-card"
+                          className="rounded-[22px] border border-[#986BFF]/55 bg-gradient-to-b from-[#2C1E66]/90 to-[#191544]/95 px-5 py-4 shadow-[0_0_32px_rgba(152,107,255,0.25)]"
+                        >
+                          <div className="text-xs font-bold tracking-wide text-[#FFC928]">
+                            Your Score
+                          </div>
+                          <div
+                            data-testid="prism-final-score"
+                            className="mt-0.5 font-display text-4xl font-extrabold tabular-nums text-[#F7F9FF]"
+                          >
+                            {Number(gameState.score || 0).toLocaleString()}{' '}
+                            <span className="text-xl font-bold text-[#D9E2FF]">pts</span>
+                          </div>
+                          {isNewBest && (
+                            <div className="mt-2 flex justify-center">
+                              <span
+                                data-testid="cube-new-best"
+                                className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#10B981] to-[#34D399] px-3 py-0.5 text-xs font-bold text-[#042419] shadow-[0_0_16px_rgba(16,185,129,0.45)]"
+                              >
+                                <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>New Best!</span>
+                              </span>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* C. Performance Statistics */}
+                        <div className="grid grid-cols-2 gap-2.5 text-left">
+                          <div
+                            data-testid="prism-stat-best"
+                            className="flex items-center gap-2.5 rounded-2xl border border-[#986BFF]/30 bg-[#111B3D]/90 px-3.5 py-2.5"
+                          >
+                            <Crown className="h-5 w-5 shrink-0 text-[#FFC928]" aria-hidden="true" />
+                            <div className="min-w-0">
+                              <div className="text-[11px] text-[#A8B3CE]">Personal Best</div>
+                              <div className="truncate font-display text-sm sm:text-base font-bold tabular-nums text-[#F7F9FF]">
+                                {displayBest.toLocaleString()} pts
+                              </div>
+                            </div>
+                          </div>
+
+                          <div
+                            data-testid="prism-stat-distance"
+                            className="flex items-center gap-2.5 rounded-2xl border border-[#986BFF]/30 bg-[#111B3D]/90 px-3.5 py-2.5"
+                          >
+                            <BarChart3
+                              className="h-5 w-5 shrink-0 text-[#FF9F2E]"
+                              aria-hidden="true"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-[11px] text-[#A8B3CE]">Distance</div>
+                              <div className="truncate font-display text-sm sm:text-base font-bold tabular-nums text-[#F7F9FF]">
+                                {roundedDist} m
+                              </div>
+                            </div>
+                          </div>
+
+                          <div
+                            data-testid="prism-stat-prisms"
+                            className="col-span-2 flex items-center gap-3 rounded-2xl border border-[#986BFF]/30 bg-[#111B3D]/90 px-3.5 py-2.5"
+                          >
+                            <PrismDiamondEmblem size={22} className="shrink-0" />
+                            <div className="flex flex-1 items-center justify-between gap-2">
+                              <span className="text-xs text-[#A8B3CE]">Prisms Collected</span>
+                              <span className="font-display text-base font-bold tabular-nums text-[#F7F9FF]">
+                                {gameState.prisms}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* D. Real XP Progression */}
+                        <div
+                          data-testid="prism-xp-card"
+                          className="rounded-2xl border border-[#986BFF]/30 bg-[#111B3D]/90 px-4 py-3 text-left"
+                        >
+                          <div className="mb-1.5 flex items-center justify-between text-xs">
+                            <span className="font-bold text-[#F7F9FF]">
+                              Level {levelProgress.level}
+                            </span>
+                            <span className="tabular-nums text-[#A8B3CE]">
+                              {lastXpEarned > 0 ? `+${lastXpEarned} XP · ` : ''}
+                              {levelProgress.currentLevelXp} / {levelProgress.nextLevelXp} XP
+                            </span>
+                          </div>
+                          <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#091029]">
+                            <div
+                              data-testid="prism-xp-bar"
+                              style={{ width: `${Math.max(6, levelProgress.pct)}%` }}
+                              className="h-full rounded-full bg-gradient-to-r from-[#FFAE19] via-[#FFD03B] to-[#FFE97D] shadow-[0_0_12px_rgba(255,201,40,0.55)] transition-[width] duration-300"
+                            />
+                          </div>
+                        </div>
+
+                        {auth?.isAuthenticated === false && typeof auth?.signIn === 'function' && (
+                          <p
+                            data-testid="prism-guest-save-hint"
+                            className="text-[11px] text-[#A8B3CE]"
+                          >
+                            Playing as guest ·{' '}
+                            <button
+                              type="button"
+                              onClick={auth.signIn}
+                              className="font-semibold text-[#00E5FF] underline underline-offset-2 hover:text-[#7AF4FF]"
+                            >
+                              Sign in to sync leaderboard
+                            </button>
+                          </p>
+                        )}
+
+                        {/* E. Primary & Secondary Actions */}
+                        <div className="space-y-2.5 pt-0.5">
+                          <button
+                            type="button"
+                            data-testid="cube-play-again-btn"
+                            onClick={() => startFreshRun({ isRestart: true })}
+                            className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full border-2 border-[#FFF1A8]/85 bg-gradient-to-b from-[#FFE259] to-[#FFB81C] px-7 py-3 font-display text-base sm:text-lg font-bold text-[#080F27] shadow-[0_4px_0_#C48200,0_10px_26px_rgba(255,201,40,0.4)] transition-transform duration-150 hover:brightness-105 active:translate-y-0.5"
+                          >
+                            <RotateCcw className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
+                            <span>Play Again</span>
+                          </button>
+
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <ShareScoreButton
+                              gameId="cube-runner-3d"
+                              score={gameState.score}
+                              isNewBest={isNewBest}
+                              emphasize={false}
+                              label="Share Score"
+                              headline={shareMomentData.headline}
+                              highlight={shareMomentData.highlight}
+                              stats={shareMomentData.stats}
+                              playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                              testId="cube-share-btn"
+                              className="!min-h-[44px] !w-full !justify-center !rounded-full !border-[#986BFF]/40 !bg-[#121A3D]/90 !text-[#F7F9FF] hover:!border-[#00E5FF]/55 hover:!bg-[#1A2554]"
+                            />
+
+                            <a
+                              href="/"
+                              data-testid="prism-gameover-back-btn"
+                              onClick={() => playClickSound()}
+                              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full border border-[#986BFF]/40 bg-[#121A3D]/90 px-3.5 py-2 text-xs font-semibold text-[#F7F9FF] transition-colors hover:border-[#00E5FF]/55 hover:bg-[#1A2554]"
+                            >
+                              <Home className="h-3.5 w-3.5 text-[#A8B3CE]" aria-hidden="true" />
+                              <span>Back to Games</span>
+                            </a>
+                          </div>
+                        </div>
+                      </div>
                     );
                   })()}
                 </div>
@@ -845,22 +1449,36 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
         </section>
 
         <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2">
-          <GameLeaderboard gameId="cube-runner-3d" gameName="Cube Runner 3D" auth={auth} localBest={bestScore} />
+          <GameLeaderboard
+            gameId="cube-runner-3d"
+            gameName="Prism Rush"
+            auth={auth}
+            localBest={bestScore}
+          />
         </div>
 
         <div className="min-w-0 lg:col-start-1 lg:row-start-2">
           <HowToPlayCard
             storageKey="cube-runner-3d"
             defaultOpen={true}
-            goal="Guide the emerald cube across three sunlit lanes, dodge tall sandstone pillars, leap over low hurdles, and collect amber prisms."
+            goal="Dodge. Collect. Survive. Guide the glowing cyan cube across three futuristic neon lanes, leap over illuminated hurdles, and collect golden prisms."
             controls={[
-              { label: 'Switch lanes', value: 'Swipe left / right, ArrowLeft / ArrowRight, or A / D' },
-              { label: 'Jump', value: 'Swipe up, Space, ArrowUp, or W' },
-              { label: 'Pause / Restart', value: 'Tap Pause at the bottom, press P to pause, or press R to restart' },
+              {
+                label: 'Switch lanes',
+                value: 'Swipe left / right, ArrowLeft / ArrowRight, or A / D',
+              },
+              {
+                label: 'Jump',
+                value: 'Swipe up, Space, ArrowUp, or W',
+              },
+              {
+                label: 'Pause / Resume',
+                value: 'Tap the bottom-right Pause button or press P (resumes with 3-2-1-GO!)',
+              },
             ]}
             tips={[
-              'Every wave leaves a fair jump-landing runway and at least one open lane or jumpable hurdle.',
-              'Speed and difficulty ramp up gradually, and survival score multipliers keep climbing past 2.5×.',
+              'Every wave guarantees a fair landing runway and at least one open lane or jumpable barrier.',
+              'Speed and score multipliers climb smoothly the longer you survive.',
             ]}
           />
         </div>

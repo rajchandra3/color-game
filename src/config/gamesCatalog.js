@@ -12,12 +12,12 @@ const MAX_RECENTLY_PLAYED = 12;
 export const STUDY_BREAK_GAMES = Object.freeze([
   Object.freeze({
     id: 'cube-runner-3d',
-    title: 'Cube Runner 3D',
-    shortTitle: 'Cube Runner',
+    title: 'Prism Rush',
+    shortTitle: 'Prism Rush',
     iconSrc: '/images/app-icons/cube-runner-3d.webp',
-    subtitle: 'Three-lane horizon glide',
+    subtitle: 'Dodge. Collect. Survive.',
     description:
-      'Switch lanes and hop low sandstone hurdles along a calm sunlit 3D runway while collecting amber prisms.',
+      'Weave across three neon lanes, dodge glowing obstacles, and collect radiant prisms.',
     href: '/games/cube-runner-3d/',
     featured: true,
     is3D: true,
@@ -26,7 +26,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     difficulty: 'Easy',
     cardTint: 'gh-tint-blue',
     relatedIds: Object.freeze(['snake-zen', '2048', 'stack-tower-3d', 'marble-tilt-3d']),
-    accent: '#0D9488',
+    accent: '#00E5FF',
     bestUnit: 'pts',
     lowerIsBetter: false,
   }),

@@ -10,6 +10,73 @@ export const SPAWN_Z = -74;
 export const DESPAWN_Z = 7;
 export const PRISM_POINTS = 25;
 
+export const PRISM_RUSH_STATES = Object.freeze({
+  INTRO: 'INTRO',
+  PLAYING: 'PLAYING',
+  PAUSED: 'PAUSED',
+  RESUMING_COUNTDOWN: 'RESUMING_COUNTDOWN',
+  GAME_OVER: 'GAME_OVER',
+});
+
+const LEGACY_STATUS_MAP = Object.freeze({
+  INTRO: PRISM_RUSH_STATES.INTRO,
+  ready: PRISM_RUSH_STATES.INTRO,
+  PLAYING: PRISM_RUSH_STATES.PLAYING,
+  playing: PRISM_RUSH_STATES.PLAYING,
+  PAUSED: PRISM_RUSH_STATES.PAUSED,
+  paused: PRISM_RUSH_STATES.PAUSED,
+  RESUMING_COUNTDOWN: PRISM_RUSH_STATES.RESUMING_COUNTDOWN,
+  countdown: PRISM_RUSH_STATES.RESUMING_COUNTDOWN,
+  GAME_OVER: PRISM_RUSH_STATES.GAME_OVER,
+  gameover: PRISM_RUSH_STATES.GAME_OVER,
+});
+
+export function normalizeRunnerStatus(status) {
+  return LEGACY_STATUS_MAP[status] || PRISM_RUSH_STATES.INTRO;
+}
+
+export const VALID_RUNNER_TRANSITIONS = Object.freeze({
+  [PRISM_RUSH_STATES.INTRO]: Object.freeze([PRISM_RUSH_STATES.PLAYING]),
+  [PRISM_RUSH_STATES.PLAYING]: Object.freeze([
+    PRISM_RUSH_STATES.PAUSED,
+    PRISM_RUSH_STATES.GAME_OVER,
+  ]),
+  [PRISM_RUSH_STATES.PAUSED]: Object.freeze([
+    PRISM_RUSH_STATES.RESUMING_COUNTDOWN,
+    PRISM_RUSH_STATES.PLAYING,
+  ]),
+  [PRISM_RUSH_STATES.RESUMING_COUNTDOWN]: Object.freeze([
+    PRISM_RUSH_STATES.PLAYING,
+    PRISM_RUSH_STATES.PAUSED,
+  ]),
+  [PRISM_RUSH_STATES.GAME_OVER]: Object.freeze([
+    PRISM_RUSH_STATES.PLAYING,
+    PRISM_RUSH_STATES.INTRO,
+  ]),
+});
+
+export function canTransitionRunnerStatus(fromStatus, toStatus) {
+  const from = normalizeRunnerStatus(fromStatus);
+  const to = normalizeRunnerStatus(toStatus);
+  return Boolean(VALID_RUNNER_TRANSITIONS[from]?.includes(to));
+}
+
+export function transitionRunnerStatus(state, toStatus) {
+  if (!state) return state;
+  const from = normalizeRunnerStatus(state.status);
+  const to = normalizeRunnerStatus(toStatus);
+  if (from === to) {
+    return state.status === to ? state : { ...state, status: to };
+  }
+  if (!canTransitionRunnerStatus(from, to)) {
+    return state;
+  }
+  return {
+    ...state,
+    status: to,
+  };
+}
+
 export const RUNNER_MODES = Object.freeze({
   zen: Object.freeze({
     key: 'zen',
@@ -254,7 +321,7 @@ export function createRunnerState(mode = 'zen', rng = Math.random) {
 
   return {
     mode: cfg.key,
-    status: 'ready', // 'ready' | 'playing' | 'paused' | 'gameover'
+    status: PRISM_RUSH_STATES.INTRO,
     lane: 0,
     playerX: 0,
     playerY: 0,
@@ -279,28 +346,34 @@ export function createRunnerState(mode = 'zen', rng = Math.random) {
 }
 
 export function switchRunnerLane(state, delta) {
-  if (!state || state.status === 'gameover' || state.status === 'paused') return state;
+  if (!state) return state;
+  const status = normalizeRunnerStatus(state.status);
+  if (status !== PRISM_RUSH_STATES.PLAYING) return state;
   const dir = Number(delta);
   if (dir !== -1 && dir !== 1) return state;
   const nextLane = Math.max(-1, Math.min(1, state.lane + dir));
   if (nextLane === state.lane) return state;
   return {
     ...state,
+    status,
     lane: nextLane,
   };
 }
 
 export function triggerRunnerJump(state) {
-  if (!state || state.status !== 'playing' || !state.isGrounded) return state;
+  if (!state) return state;
+  const status = normalizeRunnerStatus(state.status);
+  if (status !== PRISM_RUSH_STATES.PLAYING || !state.isGrounded) return state;
   return {
     ...state,
+    status,
     vy: JUMP_VELOCITY,
     isGrounded: false,
   };
 }
 
 export function stepRunnerSimulation(state, dtSec, rng = Math.random) {
-  if (!state || state.status !== 'playing') {
+  if (!state || normalizeRunnerStatus(state.status) !== PRISM_RUSH_STATES.PLAYING) {
     return { state, events: [] };
   }
 
@@ -421,7 +494,9 @@ export function stepRunnerSimulation(state, dtSec, rng = Math.random) {
   }
 
   const nextScore = Math.floor(nextDistanceScore) + nextBonusScore;
-  const nextStatus = collisionReason ? 'gameover' : 'playing';
+  const nextStatus = collisionReason
+    ? PRISM_RUSH_STATES.GAME_OVER
+    : PRISM_RUSH_STATES.PLAYING;
   if (collisionReason) {
     events.push({ type: 'collision', reason: collisionReason });
   }

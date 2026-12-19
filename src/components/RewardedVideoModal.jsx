@@ -78,7 +78,7 @@ const PLACEMENT_TIPS = {
   mystery_crate: 'Tip: Opening crates advances your daily quest toward bonus power-ups.',
   extra_undo: 'Tip: Keep your highest tile anchored in one corner while sliding.',
   peek_replay: 'Tip: Say each pad position rhythmically as you watch the sequence.',
-  second_chance: 'Tip: Watch ahead two lanes on Cube Runner 3D to spot prism chains early.',
+  second_chance: 'Tip: Watch ahead two lanes in Prism Rush to spot prism chains early.',
   tile_peek: 'Tip: Scan pairs from top-left to bottom-right during the 2-second peek.',
   refresh_tray: 'Tip: Save 3x3 pockets on the board before dropping large tray shapes.',
   word_hint: 'Tip: Common consonants like R, S, T, L, N narrow candidate words quickly.',

@@ -2193,11 +2193,11 @@ const COMMENTARY_FILTER_OPTIONS = Object.freeze([
 ]);
 
 const MATCH_CENTER_TABS = Object.freeze([
-  Object.freeze({ id: 'summary', modalLabel: 'Live', summaryLabel: 'Live' }),
-  Object.freeze({ id: 'scorecard', modalLabel: 'Scorecard', summaryLabel: 'Scorecard' }),
-  Object.freeze({ id: 'commentary', modalLabel: 'Commentary', summaryLabel: 'Commentary' }),
-  Object.freeze({ id: 'teams', modalLabel: 'Squads', summaryLabel: 'Squads' }),
-  Object.freeze({ id: 'wagon', modalLabel: 'Wagon Wheel', summaryLabel: 'Wagon Wheel' }),
+  Object.freeze({ id: 'summary', modalLabel: 'Live', summaryLabel: 'Live', shortLabel: 'Live' }),
+  Object.freeze({ id: 'scorecard', modalLabel: 'Scorecard', summaryLabel: 'Scorecard', shortLabel: 'Score' }),
+  Object.freeze({ id: 'commentary', modalLabel: 'Commentary', summaryLabel: 'Commentary', shortLabel: 'Comm' }),
+  Object.freeze({ id: 'teams', modalLabel: 'Squads', summaryLabel: 'Squads', shortLabel: 'Squads' }),
+  Object.freeze({ id: 'wagon', modalLabel: 'Wagon Wheel', summaryLabel: 'Wagon Wheel', shortLabel: 'Wagon' }),
 ]);
 
 const WCL_CAPTAIN_IDS = new Set([
@@ -2279,7 +2279,7 @@ function CricketMatchCenterHeader({
   return (
     <div
       data-testid="cricket-match-center-header"
-      className="w-full border-b border-paper-border dark:border-graphite-border bg-gradient-to-b from-[#15803D]/10 via-paper-card to-paper-card dark:from-[#52B788]/10 dark:via-graphite-card dark:to-graphite-card px-3 sm:px-4 pt-2.5 sm:pt-3 pb-2.5 text-left"
+      className="shrink-0 w-full border-b border-paper-border dark:border-graphite-border bg-gradient-to-b from-[#15803D]/10 via-paper-card to-paper-card dark:from-[#52B788]/10 dark:via-graphite-card dark:to-graphite-card px-3 sm:px-4 pt-2.5 sm:pt-3 pb-2.5 text-left"
     >
       {/* Top Broadcast Meta Row */}
       <div className="flex items-start justify-between gap-2">
@@ -3095,11 +3095,12 @@ function CricketMatchCenterTabBar({ activeTab, onTabChange, variant = 'modal' })
       data-testid="cricket-match-center-tabs"
       role="tablist"
       aria-label="Match center sections"
-      className="flex w-full items-stretch justify-between gap-0.5 sm:gap-1 border-b border-paper-border dark:border-graphite-border bg-paper-surface/60 dark:bg-graphite-surface/60 px-1.5 sm:px-3 overflow-hidden"
+      className="flex shrink-0 min-h-[42px] w-full items-stretch justify-between gap-0.5 sm:gap-1 border-b border-paper-border dark:border-graphite-border bg-paper-surface/60 dark:bg-graphite-surface/60 px-1.5 sm:px-3 overflow-hidden"
     >
       {MATCH_CENTER_TABS.map((tab) => {
         const isActive = activeTab === tab.id;
         const label = variant === 'modal' ? tab.modalLabel : tab.summaryLabel;
+        const shortLabel = tab.shortLabel || label;
         return (
           <button
             key={tab.id}
@@ -3107,14 +3108,16 @@ function CricketMatchCenterTabBar({ activeTab, onTabChange, variant = 'modal' })
             role="tab"
             data-testid={`cricket-mc-tab-${tab.id}`}
             aria-selected={isActive}
+            aria-label={label}
             onClick={() => onTabChange(tab.id)}
-            className={`touch-manipulation relative flex min-w-0 flex-1 items-center justify-center whitespace-nowrap border-b-2 px-1 sm:px-2.5 py-2 text-[10px] sm:text-xs font-medium transition-colors ${
+            className={`touch-manipulation relative flex min-w-0 flex-1 items-center justify-center whitespace-nowrap border-b-2 px-1 sm:px-2.5 py-2.5 text-[11px] sm:text-xs font-medium transition-colors ${
               isActive
                 ? 'border-[#15803D] bg-[#15803D]/10 text-[#15803D] dark:border-[#52B788] dark:bg-[#52B788]/15 dark:text-[#52B788]'
                 : 'border-transparent bg-transparent text-paper-muted dark:text-graphite-muted hover:bg-paper-card/70 dark:hover:bg-graphite-card/70 hover:text-paper-ink dark:hover:text-graphite-ink'
             }`}
           >
-            <span className="truncate">{label}</span>
+            <span aria-hidden="true" className="sm:hidden">{shortLabel}</span>
+            <span className="hidden sm:inline">{label}</span>
           </button>
         );
       })}
@@ -4570,7 +4573,7 @@ function CricketScorecardModal({
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-paper-border dark:border-graphite-border bg-paper-surface/60 dark:bg-graphite-surface/60 px-3.5 sm:px-4 py-2.5">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-paper-border dark:border-graphite-border bg-paper-surface/60 dark:bg-graphite-surface/60 px-3.5 sm:px-4 py-2.5">
           <span className="truncate font-mono text-[10px] sm:text-[11px] text-paper-muted dark:text-graphite-muted">
             Match Center · Live Telemetry
           </span>
@@ -9178,13 +9181,13 @@ export function GameWorldCricketLeaguePage({
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-center gap-2 border-t border-paper-border dark:border-graphite-border bg-paper-surface/60 dark:bg-graphite-surface/60 px-3 sm:px-4 py-2.5">
+                    <div className="flex shrink-0 flex-wrap items-center justify-center gap-1.5 sm:gap-2 border-t border-paper-border dark:border-graphite-border bg-paper-surface/60 dark:bg-graphite-surface/60 px-2.5 sm:px-4 py-2 sm:py-2.5">
                       {canAdvanceMatch && (
                         <button
                           type="button"
                           data-testid="cricket-next-stage-btn"
                           onClick={handleNextLeagueStage}
-                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#15803D] dark:bg-[#52B788] px-4 py-2 text-xs font-semibold text-white dark:text-[#0F1411] hover:opacity-90"
+                          className="inline-flex min-h-[38px] sm:min-h-[42px] items-center gap-1.5 rounded-xl bg-[#15803D] dark:bg-[#52B788] px-4 py-2 text-xs font-semibold text-white dark:text-[#0F1411] hover:opacity-90"
                         >
                           <span>Next Match</span>
                           <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -9195,7 +9198,7 @@ export function GameWorldCricketLeaguePage({
                         type="button"
                         data-testid="cricket-play-again-btn"
                         onClick={handleRestartMatch}
-                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90"
+                        className="inline-flex min-h-[38px] sm:min-h-[42px] items-center gap-1.5 rounded-xl bg-paper-ink dark:bg-graphite-ink px-4 py-2 text-xs font-semibold text-paper-card dark:text-graphite-bg hover:opacity-90"
                       >
                         <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Play Again</span>

@@ -4570,9 +4570,13 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
     expect(within(modal).getByTestId('cricket-mc-equation')).toHaveTextContent('Target 56 · Need 14 off 6');
     expect(within(modal).getByTestId('cricket-mc-matchup-strip')).toHaveTextContent('Cummins');
 
-    // Zero-scrollbar horizontal tab bar with Squads label
+    // Zero-scrollbar horizontal tab bar with Squads label and shrink-0 vertical-collapse guard
+    const headerEl = within(modal).getByTestId('cricket-match-center-header');
+    expect(headerEl.className).toContain('shrink-0');
     const tabBar = within(modal).getByTestId('cricket-match-center-tabs');
     expect(tabBar.className).not.toContain('overflow-x-auto');
+    expect(tabBar.className).toContain('shrink-0');
+    expect(tabBar.className).toContain('min-h-[42px]');
     expect(within(tabBar).getByTestId('cricket-mc-tab-summary')).toHaveTextContent('Live');
     expect(within(tabBar).getByTestId('cricket-mc-tab-scorecard')).toHaveTextContent('Scorecard');
     expect(within(tabBar).getByTestId('cricket-mc-tab-commentary')).toHaveTextContent('Commentary');

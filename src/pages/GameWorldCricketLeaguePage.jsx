@@ -7969,6 +7969,8 @@ export function GameWorldCricketLeaguePage({
             onResume={handleResumeFullscreen}
             onEndGame={handleEndGame}
             onExit={handleExitFullscreen}
+            isAuthenticated={auth?.isAuthenticated}
+            onSignIn={auth?.signIn}
             stageClassName={isFullscreen ? 'w-full h-full' : ''}
             modals={
               isFullscreen ? (

@@ -1187,4 +1187,57 @@ describe('GamePlayArena', () => {
 
     unmount();
   });
+
+  it('shows non-blocking post-game guest nudge only when active, ended, not paused, and unauthenticated', () => {
+    const onSignIn = vi.fn();
+    const { rerender } = render(
+      <GamePlayArena
+        active={true}
+        ended={true}
+        paused={false}
+        isAuthenticated={false}
+        onSignIn={onSignIn}
+        title="Cube Runner 3D"
+        onExit={vi.fn()}
+      >
+        <div>Run ended</div>
+      </GamePlayArena>
+    );
+
+    expect(screen.getByTestId('arena-guest-save-nudge')).toHaveTextContent(
+      'Sign in to save your progress and compete on the leaderboard.'
+    );
+    fireEvent.click(screen.getByTestId('arena-guest-signin-btn'));
+    expect(onSignIn).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <GamePlayArena
+        active={true}
+        ended={true}
+        paused={false}
+        isAuthenticated={true}
+        onSignIn={onSignIn}
+        title="Cube Runner 3D"
+        onExit={vi.fn()}
+      >
+        <div>Run ended</div>
+      </GamePlayArena>
+    );
+    expect(screen.queryByTestId('arena-guest-save-nudge')).not.toBeInTheDocument();
+
+    rerender(
+      <GamePlayArena
+        active={true}
+        ended={true}
+        paused={true}
+        isAuthenticated={false}
+        onSignIn={onSignIn}
+        title="Cube Runner 3D"
+        onExit={vi.fn()}
+      >
+        <div>Run paused</div>
+      </GamePlayArena>
+    );
+    expect(screen.queryByTestId('arena-guest-save-nudge')).not.toBeInTheDocument();
+  });
 });

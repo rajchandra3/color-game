@@ -1,13 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  ChevronDown,
+  Flame,
   Gamepad2,
+  HelpCircle,
+  LogIn,
+  LogOut,
   Menu,
   Moon,
   Sun,
+  Trophy,
   User,
+  UserPlus,
   Volume2,
   VolumeX,
   X,
+  Zap,
 } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme.js';
 import { AD_SLOTS, initAds } from '../services/adsManager.js';
@@ -23,6 +31,11 @@ import { configureH5Ads, initH5AdsPlacement } from '../services/h5Ads.js';
 import { PERSONAL_PROMOS_ENABLED } from '../services/promos.js';
 import { loadVault } from '../services/rewardsVault.js';
 import { isSoundMuted, setSoundMuted } from '../services/sound.js';
+import {
+  STUDY_BREAK_PROFILE_EVENT,
+  getLevelProgress,
+  readStudyBreakProfile,
+} from '../services/studyBreakProfile.js';
 import { AdSlot } from './AdSlot.jsx';
 import { ChallengeBanner } from './ChallengeBanner.jsx';
 import { GameSwitcherPS5 } from './GameSwitcherPS5.jsx';
@@ -40,8 +53,12 @@ const PRIMARY_NAV_ITEMS = [
   { href: '/', key: 'hub', label: 'Games' },
   { href: '/?category=3d', key: 'hub-3d', label: '3D' },
   { href: '/leaderboard/', key: 'leaderboard', label: 'Leaderboard' },
-  { href: '/profile/', key: 'profile', label: 'Profile' },
-  { href: '/how-to-play/', key: 'how-to-play', label: 'How to Play' },
+];
+
+const DRAWER_NAV_ITEMS = [
+  { href: '/', key: 'hub', label: 'All Games', icon: Gamepad2 },
+  { href: '/leaderboard/', key: 'leaderboard', label: 'Global Leaderboard', icon: Trophy },
+  { href: '/how-to-play/', key: 'how-to-play', label: 'How to Play', icon: HelpCircle },
 ];
 
 const QUICK_SWITCH_GAMES = [
@@ -65,7 +82,7 @@ function QuickSwitchGamesCard({ activeRouteKey }) {
   return (
     <section
       data-testid="quick-switch-games-card"
-      aria-label="Gaming Hub Games"
+      aria-label="Two Minutes Break Games"
       className="gh-card p-4 space-y-3"
     >
       <div className="flex items-center gap-1.5">
@@ -145,9 +162,53 @@ export function AppShell({
   const [profileOpen, setProfileOpen] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingSource, setOnboardingSource] = useState('manual');
   const [stickyAnchorDismissed, setStickyAnchorDismissed] = useState(false);
+  const [localProfile, setLocalProfile] = useState(() => readStudyBreakProfile());
+  const accountMenuRef = useRef(null);
+
+  const isAuthenticated = Boolean(auth?.isAuthenticated);
+  const userFullName =
+    auth?.user?.name?.fullName ||
+    auth?.user?.name?.firstName ||
+    (typeof auth?.user?.name === 'string' ? auth.user.name : '') ||
+    auth?.user?.displayName ||
+    'Player';
+  const userShortName = String(userFullName).trim().split(/\s+/)[0] || 'Player';
+  const userAvatarSrc = isAuthenticated ? resolveUserAvatarUrl(auth?.user) : '';
+  const localLevelProgress = getLevelProgress(localProfile?.xp || 0);
+  const displayLevel =
+    Number(auth?.user?.level) > 0 ? Number(auth.user.level) : localLevelProgress.level;
+  const displayStreak =
+    Number(localSessionStats?.streak) > 0
+      ? Number(localSessionStats.streak)
+      : Number(localProfile?.dailyStreak || 0);
+
+  useEffect(() => {
+    const syncLocal = () => setLocalProfile(readStudyBreakProfile());
+    window.addEventListener(STUDY_BREAK_PROFILE_EVENT, syncLocal);
+    return () => window.removeEventListener(STUDY_BREAK_PROFILE_EVENT, syncLocal);
+  }, []);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return undefined;
+    const onDocClick = (e) => {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target)) {
+        setAccountMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setAccountMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [accountMenuOpen]);
 
   const is3dCategory =
     routeKey === 'hub' &&
@@ -204,35 +265,74 @@ export function AppShell({
 
   const handleOpenMobileMenu = () => {
     setMobileMenuOpen(true);
-    trackUsageAction('mobile_menu_opened', { route: routeKey });
+    trackUsageAction('mobile_menu_opened', { route: routeKey, viewer: isAuthenticated ? 'auth' : 'guest' });
   };
 
-  const handleSignIn = () => {
-    trackEvent('sign_in_clicked', { route: routeKey });
+  const handleSignIn = (source = 'header') => {
+    trackEvent('sign_in_clicked', { route: routeKey, source });
     auth?.signIn?.();
+  };
+
+  const handleCreateAccount = (source = 'drawer') => {
+    trackEvent('sign_up_clicked', { route: routeKey, source });
+    if (typeof auth?.createAccount === 'function') {
+      auth.createAccount();
+    } else {
+      auth?.signIn?.();
+    }
+  };
+
+  const handleSignOut = async () => {
+    setAccountMenuOpen(false);
+    setMobileMenuOpen(false);
+    trackUsageAction('account_signout_clicked', { route: routeKey });
+    await auth?.signOut?.();
   };
 
   return (
     <div className="min-h-dvh flex flex-col sb-desk-canvas text-paper-ink dark:text-graphite-ink">
-      {/* Playful Editorial Arcade Top Bar */}
+      {/* Two Minutes Break — Minimal Header (Guest vs Authenticated) */}
       <header className="relative z-30 border-b border-paper-border dark:border-graphite-border bg-paper-bg/95 dark:bg-graphite-bg/95 backdrop-blur-md">
-        <div className="mx-auto flex h-14 lg:h-auto max-w-[1520px] items-center justify-between gap-3 px-3.5 lg:py-2.5 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-[1520px] items-center justify-between gap-3 px-3.5 sm:px-6">
           <a
             href="/"
             onClick={() => trackUsageAction('nav_game_clicked', { target_key: 'hub', from_route: routeKey })}
             className="flex items-center gap-2 shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-focus)] rounded-xl"
-            aria-label="Gaming Hub Home"
+            aria-label="Two Minutes Break Home"
           >
             <StudyBreakLogo size={30} showWordmark={true} compact />
           </a>
 
-          {/* Mobile (< lg) Tactile Menu button */}
+          {/* Mobile (< lg): minimal brand left, auth badge (if logged in) + hamburger right */}
           <div className="flex lg:hidden items-center gap-2 shrink-0">
+            {isAuthenticated && (
+              <>
+                <span
+                  data-testid="mobile-header-level-pill"
+                  className="hidden min-[390px]:inline-flex items-center gap-1 rounded-full bg-[#182B49] px-2 py-0.5 font-mono text-[11px] font-bold text-[#FFC943] dark:bg-[#FFC943] dark:text-[#182B49]"
+                >
+                  <Zap className="h-3 w-3" aria-hidden="true" />
+                  <span>Lv {displayLevel}</span>
+                </span>
+                <a
+                  href="/profile/"
+                  aria-label="View Profile"
+                  data-testid="mobile-header-avatar-link"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full ring-2 ring-[#FFC943]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-focus)]"
+                >
+                  <PlayerAvatar
+                    src={userAvatarSrc}
+                    name={userFullName}
+                    sizeClass="h-8 w-8 text-[11px]"
+                  />
+                </a>
+              </>
+            )}
             <button
               type="button"
               onClick={handleOpenMobileMenu}
               data-testid="mobile-menu-btn"
-              aria-label="Open Gaming Hub Menu"
+              aria-label="Open Two Minutes Break Menu"
               aria-expanded={mobileMenuOpen}
               className="gh-btn-secondary h-9 w-9 !p-0 rounded-full"
             >
@@ -240,6 +340,7 @@ export function AppShell({
             </button>
           </div>
 
+          {/* Desktop Center Navigation (Games · 3D · Leaderboard only) */}
           <nav
             aria-label="Primary navigation"
             className="hidden lg:block min-w-0"
@@ -263,9 +364,9 @@ export function AppShell({
                           from_route: routeKey,
                         })
                       }
-                      className={`inline-flex min-h-[34px] items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs xl:text-sm transition-colors ${
+                      className={`inline-flex min-h-[34px] items-center whitespace-nowrap rounded-full px-4 py-1.5 text-sm transition-colors ${
                         active
-                          ? 'gh-pill-active'
+                          ? 'bg-[#FFC943] text-[#182B49] font-bold border border-[#182B49]/80 shadow-[0_2px_0_#182B49]'
                           : 'font-semibold text-paper-muted hover:bg-paper-surface hover:text-paper-ink dark:text-graphite-muted dark:hover:bg-graphite-surface dark:hover:text-graphite-ink'
                       }`}
                     >
@@ -277,45 +378,117 @@ export function AppShell({
             </ul>
           </nav>
 
+          {/* Desktop Right Account Area (Guest: yellow Sign In ONLY; Authed: Lv + Avatar Dropdown) */}
           <div className="hidden lg:flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleToggleMute}
-              aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
-              aria-pressed={muted}
-              data-testid="sound-toggle-btn"
-              className="gh-btn-secondary h-9 w-9 !p-0 rounded-full text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink"
-            >
-              {muted ? <VolumeX className="h-4 w-4" aria-hidden="true" /> : <Volume2 className="h-4 w-4" aria-hidden="true" />}
-            </button>
+            {isAuthenticated ? (
+              <div ref={accountMenuRef} className="relative flex items-center gap-2">
+                <span
+                  data-testid="header-level-pill"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#182B49] px-2.5 py-1 font-mono text-xs font-bold text-[#FFC943] dark:bg-[#FFC943] dark:text-[#182B49]"
+                >
+                  <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Lv {displayLevel}</span>
+                </span>
+                <button
+                  type="button"
+                  data-testid="account-dropdown-btn"
+                  aria-expanded={accountMenuOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setAccountMenuOpen((prev) => !prev)}
+                  className="gh-btn-secondary h-9 pl-1.5 pr-3 text-xs font-bold shrink-0 whitespace-nowrap"
+                >
+                  <PlayerAvatar
+                    src={userAvatarSrc}
+                    name={userFullName}
+                    sizeClass="h-6 w-6 text-[10px]"
+                  />
+                  <span className="max-w-[100px] truncate">{userShortName}</span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform ${accountMenuOpen ? 'rotate-180' : ''}`}
+                    aria-hidden="true"
+                  />
+                </button>
 
-            <button
-              type="button"
-              onClick={handleToggleTheme}
-              aria-label={isDark ? 'Switch to light theme' : 'Switch to Midnight Arcade dark theme'}
-              data-testid="theme-toggle-btn"
-              className="gh-btn-secondary h-9 w-9 !p-0 rounded-full text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink"
-            >
-              {isDark ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setProfileOpen(true)}
-              data-testid="profile-drawer-btn"
-              className="gh-btn-secondary h-9 px-3.5 text-xs font-bold shrink-0 whitespace-nowrap"
-            >
-              {auth?.isAuthenticated && resolveUserAvatarUrl(auth.user) ? (
-                <PlayerAvatar
-                  src={resolveUserAvatarUrl(auth.user)}
-                  name={auth.user?.name?.fullName || auth.user?.name || 'Profile'}
-                  sizeClass="h-5 w-5 text-[9px]"
-                />
-              ) : (
+                {accountMenuOpen && (
+                  <div
+                    role="menu"
+                    data-testid="account-dropdown-menu"
+                    className="gh-card absolute right-0 top-full mt-2 w-56 p-1.5 z-50"
+                  >
+                    <a
+                      role="menuitem"
+                      href="/profile/"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="flex min-h-[38px] items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:bg-paper-surface dark:hover:bg-graphite-surface"
+                    >
+                      <User className="h-4 w-4 text-paper-muted dark:text-graphite-muted" aria-hidden="true" />
+                      <span>View Profile</span>
+                    </a>
+                    <a
+                      role="menuitem"
+                      href="/leaderboard/"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="flex min-h-[38px] items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:bg-paper-surface dark:hover:bg-graphite-surface"
+                    >
+                      <Trophy className="h-4 w-4 text-amber-500" aria-hidden="true" />
+                      <span>Global Leaderboard</span>
+                    </a>
+                    <div className="my-1 border-t border-paper-border dark:border-graphite-border" />
+                    <button
+                      role="menuitem"
+                      type="button"
+                      data-testid="sound-toggle-btn"
+                      onClick={handleToggleMute}
+                      className="flex w-full min-h-[38px] items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:bg-paper-surface dark:hover:bg-graphite-surface"
+                    >
+                      <span className="inline-flex items-center gap-2.5">
+                        {muted ? <VolumeX className="h-4 w-4" aria-hidden="true" /> : <Volume2 className="h-4 w-4" aria-hidden="true" />}
+                        <span>Sound</span>
+                      </span>
+                      <span className="font-mono text-[11px] text-paper-muted dark:text-graphite-muted">
+                        {muted ? 'Off' : 'On'}
+                      </span>
+                    </button>
+                    <button
+                      role="menuitem"
+                      type="button"
+                      data-testid="theme-toggle-btn"
+                      onClick={handleToggleTheme}
+                      className="flex w-full min-h-[38px] items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:bg-paper-surface dark:hover:bg-graphite-surface"
+                    >
+                      <span className="inline-flex items-center gap-2.5">
+                        {isDark ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+                        <span>Theme</span>
+                      </span>
+                      <span className="font-mono text-[11px] text-paper-muted dark:text-graphite-muted">
+                        {isDark ? 'Dark' : 'Light'}
+                      </span>
+                    </button>
+                    <div className="my-1 border-t border-paper-border dark:border-graphite-border" />
+                    <button
+                      role="menuitem"
+                      type="button"
+                      data-testid="account-signout-btn"
+                      onClick={handleSignOut}
+                      className="flex w-full min-h-[38px] items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                    >
+                      <LogOut className="h-4 w-4" aria-hidden="true" />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleSignIn('desktop_header')}
+                data-testid="header-signin-btn"
+                className="gh-btn-primary h-9 px-4 text-xs shrink-0 whitespace-nowrap"
+              >
                 <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              )}
-              <span>{auth?.isAuthenticated ? 'Profile' : 'Sign In'}</span>
-            </button>
+                <span>Sign In</span>
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -409,13 +582,14 @@ export function AppShell({
       <footer className="border-t border-paper-border dark:border-graphite-border bg-paper-surface/75 dark:bg-graphite-surface/75">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-paper-muted dark:text-graphite-muted sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-display font-bold text-paper-ink dark:text-graphite-ink">Gaming Hub</span>
+            <span className="font-display font-bold text-paper-ink dark:text-graphite-ink">Two Minutes Break</span>
             <span aria-hidden="true">·</span>
             <span>Free browser games</span>
             <span aria-hidden="true">·</span>
             <span>© 2026</span>
           </div>
           <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
+            <a href="/how-to-play/" className="font-sans hover:underline">How to Play</a>
             <span>games.rajchandra.me</span>
             <a href="/llms.txt" className="hover:underline">llms.txt</a>
             <span>{`v${APP_VERSION}`}</span>
@@ -454,149 +628,198 @@ export function AppShell({
         </div>
       )}
 
-      {/* Mobile Menu Drawer (StudioDrawer bottom sheet on mobile) */}
+      {/* Mobile Navigation Drawer — Simplified Guest & Authenticated States (no 12-game list) */}
       <StudioDrawer
         open={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
-        title="Gaming Hub"
+        title="Two Minutes Break"
         titleId="mobile-menu-drawer-title"
         testId="mobile-menu-drawer"
         closeButtonTestId="mobile-menu-close-btn"
-        maxWidthClass="md:w-[min(86vw,340px)]"
+        maxWidthClass="md:w-[min(86vw,360px)]"
       >
         <div className="space-y-5">
-              {/* Primary portal links */}
-              <div className="space-y-1.5">
-                <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
-                  Explore
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {PRIMARY_NAV_ITEMS.map((item) => {
-                    const active =
-                      item.key === 'hub-3d'
-                        ? is3dCategory
-                        : item.key === 'hub'
-                          ? routeKey === 'hub' && !is3dCategory
-                          : item.key === routeKey;
-                    return (
-                      <a
-                        key={item.key}
-                        href={item.href}
-                        onClick={() => {
-                          setMobileMenuOpen(false);
-                          trackUsageAction('nav_game_clicked', {
-                            target_key: item.key,
-                            from_route: routeKey,
-                          });
-                        }}
-                        className={`flex min-h-[38px] items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
-                          active
-                            ? 'bg-[var(--gh-pill-active-bg)] text-[var(--gh-pill-active-ink)]'
-                            : 'bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:bg-paper-surface/80'
-                        }`}
-                      >
-                        <span>{item.label}</span>
-                      </a>
-                    );
-                  })}
+          {isAuthenticated ? (
+            <section
+              data-testid="mobile-drawer-authed"
+              className="gh-card gh-tint-yellow p-4 space-y-3"
+            >
+              <div className="flex items-center gap-3">
+                <PlayerAvatar
+                  src={userAvatarSrc}
+                  name={userFullName}
+                  sizeClass="h-12 w-12 text-sm ring-2 ring-[#FFC943]"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="font-display text-base font-bold text-paper-ink dark:text-graphite-ink truncate">
+                    {userFullName}
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-paper-muted dark:text-graphite-muted">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#182B49] px-2 py-0.5 font-mono text-[11px] font-bold text-[#FFC943] dark:bg-[#FFC943] dark:text-[#182B49]">
+                      <Zap className="h-3 w-3" aria-hidden="true" />
+                      Lv {displayLevel}
+                    </span>
+                    {displayStreak > 0 && (
+                      <span className="inline-flex items-center gap-0.5 font-mono text-[11px] font-semibold">
+                        <Flame className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                        {displayStreak}d streak
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
-
-              {/* All 12 Games (equal weight) */}
-              <div className="space-y-1.5">
-                <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
-                  All games
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {QUICK_SWITCH_GAMES.map((item) => {
-                    const active = item.key === routeKey;
-                    return (
-                      <a
-                        key={item.key}
-                        href={item.href}
-                        onClick={() => {
-                          setMobileMenuOpen(false);
-                          trackUsageAction('nav_game_clicked', {
-                            target_key: item.key,
-                            from_route: routeKey,
-                          });
-                        }}
-                        className={`flex min-h-[38px] items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
-                          active
-                            ? 'bg-[var(--gh-pill-active-bg)] text-[var(--gh-pill-active-ink)]'
-                            : 'bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink hover:bg-paper-surface/80'
-                        }`}
-                      >
-                        <span className="truncate">{item.label}</span>
-                      </a>
-                    );
-                  })}
-                </div>
+              <a
+                href="/profile/"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  trackUsageAction('drawer_nav_clicked', { target_key: 'profile', from_route: routeKey });
+                }}
+                data-testid="drawer-view-profile-btn"
+                className="gh-btn-primary w-full min-h-[42px] px-4 py-2 text-xs"
+              >
+                <User className="h-4 w-4" aria-hidden="true" />
+                <span>View Profile</span>
+              </a>
+            </section>
+          ) : (
+            <section
+              data-testid="mobile-drawer-guest"
+              className="gh-card gh-tint-blue p-4 space-y-3"
+            >
+              <div className="space-y-1">
+                <h2 className="font-display text-lg font-bold text-paper-ink dark:text-graphite-ink leading-tight">
+                  Make your play count
+                </h2>
+                <p className="text-xs leading-relaxed text-paper-muted dark:text-graphite-muted">
+                  Sign in to save your scores, track progress and compete on the leaderboard.
+                </p>
               </div>
+              <div className="grid grid-cols-1 gap-2">
+                <button
+                  type="button"
+                  data-testid="drawer-signin-btn"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    handleSignIn('mobile_drawer');
+                  }}
+                  className="gh-btn-primary w-full min-h-[42px] px-4 py-2 text-sm"
+                >
+                  <LogIn className="h-4 w-4" aria-hidden="true" />
+                  <span>Sign In</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="drawer-signup-btn"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    handleCreateAccount('mobile_drawer');
+                  }}
+                  className="gh-btn-secondary w-full min-h-[40px] px-4 py-2 text-xs"
+                >
+                  <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Create Account</span>
+                </button>
+              </div>
+            </section>
+          )}
 
-              {/* Sound & Profile */}
-              <div className="space-y-2">
-                <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
-                  Preferences
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={handleToggleMute}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold"
-                  >
-                    {muted ? <VolumeX className="h-3.5 w-3.5" aria-hidden="true" /> : <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />}
-                    <span>{muted ? 'Unmute' : 'Sound On'}</span>
-                  </button>
-
-                  <button
-                    type="button"
+          {/* Navigation — 3 concise destinations only */}
+          <nav aria-label="Drawer navigation" className="space-y-1.5">
+            <div className="text-xs font-semibold text-paper-muted dark:text-graphite-muted">
+              Navigate
+            </div>
+            <div className="space-y-1.5">
+              {DRAWER_NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const active = item.key === routeKey && !(item.key === 'hub' && is3dCategory);
+                return (
+                  <a
+                    key={item.key}
+                    href={item.href}
+                    aria-current={active ? 'page' : undefined}
                     onClick={() => {
                       setMobileMenuOpen(false);
-                      setProfileOpen(true);
+                      trackUsageAction('drawer_nav_clicked', {
+                        target_key: item.key,
+                        from_route: routeKey,
+                      });
                     }}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3 py-2 text-xs font-semibold"
+                    className={`flex min-h-[44px] items-center gap-3 rounded-2xl border px-3.5 py-2.5 text-sm font-semibold transition-colors ${
+                      active
+                        ? 'border-[var(--gh-pill-active-bg)] bg-[var(--gh-pill-active-bg)] text-[var(--gh-pill-active-ink)]'
+                        : 'border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-ink dark:text-graphite-ink hover:bg-paper-surface dark:hover:bg-graphite-surface'
+                    }`}
                   >
-                    <User className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{auth?.isAuthenticated ? 'Profile' : 'Sign In'}</span>
-                  </button>
-                </div>
-              </div>
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </a>
+                );
+              })}
+            </div>
+          </nav>
 
-              {/* Theme: Light / Dark / Auto */}
-              <div className="space-y-1.5">
-                <div className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
-                  Theme
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {[
-                    { key: 'light', label: 'Light', active: isOverride && theme === 'light' },
-                    { key: 'dark', label: 'Dark', active: isOverride && theme === 'dark' },
-                    { key: 'auto', label: 'Auto', active: !isOverride },
-                  ].map((opt) => (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      data-testid={`mobile-theme-${opt.key}`}
-                      onClick={() => {
-                        if (opt.key === 'auto') resetToAutoTheme();
-                        else setThemeScheme(opt.key);
-                        trackUsageAction('theme_toggled', {
-                          route: routeKey,
-                          next_theme: opt.key,
-                        });
-                      }}
-                      className={`min-h-[38px] rounded-xl border px-2 py-1.5 text-xs font-semibold transition-colors ${
-                        opt.active
-                          ? 'bg-[var(--gh-pill-active-bg)] text-[var(--gh-pill-active-ink)] border-transparent'
-                          : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+          {/* Preferences */}
+          <div className="space-y-2">
+            <div className="text-xs font-semibold text-paper-muted dark:text-graphite-muted">
+              Preferences
+            </div>
+            <button
+              type="button"
+              data-testid="drawer-sound-toggle"
+              onClick={handleToggleMute}
+              className="flex w-full min-h-[42px] items-center justify-between gap-2 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card px-3.5 py-2 text-xs font-semibold"
+            >
+              <span className="inline-flex items-center gap-2">
+                {muted ? <VolumeX className="h-4 w-4" aria-hidden="true" /> : <Volume2 className="h-4 w-4" aria-hidden="true" />}
+                <span>Sound</span>
+              </span>
+              <span className="font-mono text-[11px] text-paper-muted dark:text-graphite-muted">
+                {muted ? 'Off' : 'On'}
+              </span>
+            </button>
+            <div className="grid grid-cols-3 gap-1.5">
+              {[
+                { key: 'light', label: 'Light', active: isOverride && theme === 'light' },
+                { key: 'dark', label: 'Dark', active: isOverride && theme === 'dark' },
+                { key: 'auto', label: 'Auto', active: !isOverride },
+              ].map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  data-testid={`mobile-theme-${opt.key}`}
+                  onClick={() => {
+                    if (opt.key === 'auto') resetToAutoTheme();
+                    else setThemeScheme(opt.key);
+                    trackUsageAction('theme_toggled', {
+                      route: routeKey,
+                      next_theme: opt.key,
+                    });
+                  }}
+                  className={`min-h-[38px] rounded-xl border px-2 py-1.5 text-xs font-semibold transition-colors ${
+                    opt.active
+                      ? 'bg-[var(--gh-pill-active-bg)] text-[var(--gh-pill-active-ink)] border-transparent'
+                      : 'border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {isAuthenticated && (
+            <div className="pt-2 border-t border-paper-border dark:border-graphite-border">
+              <button
+                type="button"
+                data-testid="drawer-signout-btn"
+                onClick={handleSignOut}
+                className="flex w-full min-h-[42px] items-center justify-center gap-2 rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/30 px-4 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span>Sign Out</span>
+              </button>
+            </div>
+          )}
         </div>
       </StudioDrawer>
 

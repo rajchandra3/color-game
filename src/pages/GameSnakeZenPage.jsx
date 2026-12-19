@@ -922,6 +922,8 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
               </div>
             }
             onExit={handleExitFullscreen}
+            isAuthenticated={auth?.isAuthenticated}
+            onSignIn={auth?.signIn}
           >
             <div
               ref={stageContainerRef}

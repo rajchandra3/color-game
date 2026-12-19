@@ -1,4 +1,4 @@
-# Gaming Hub — Search & AI Answer Engine Crawl Policy
+# Two Minutes Break — Search & AI Answer Engine Crawl Policy
 # LLMs.txt: https://games.rajchandra.me/llms.txt
 
 User-agent: *

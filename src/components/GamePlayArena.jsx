@@ -27,6 +27,8 @@ export function GamePlayArena({
   onResume,
   onEndGame,
   onExit,
+  isAuthenticated = null,
+  onSignIn = null,
   stageClassName = '',
   musicPlaying = active,
   musicMood = 'chill',
@@ -369,6 +371,27 @@ export function GamePlayArena({
               {controls}
             </div>
           ) : null}
+
+          {active && ended && !paused && isAuthenticated === false && (
+            <div
+              data-testid="arena-guest-save-nudge"
+              className="shrink-0 mx-auto mb-[max(0.75rem,env(safe-area-inset-bottom))] mt-1 flex max-w-md flex-wrap items-center justify-center gap-2 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card/95 dark:bg-graphite-card/95 px-3.5 py-2 text-center shadow-sm"
+            >
+              <span className="text-xs text-paper-muted dark:text-graphite-muted">
+                Sign in to save your progress and compete on the leaderboard.
+              </span>
+              {onSignIn ? (
+                <button
+                  type="button"
+                  data-testid="arena-guest-signin-btn"
+                  onClick={onSignIn}
+                  className="gh-btn-primary min-h-[30px] px-3 py-1 text-[11px]"
+                >
+                  Sign In
+                </button>
+              ) : null}
+            </div>
+          )}
 
           {lockedInline && (
             <div

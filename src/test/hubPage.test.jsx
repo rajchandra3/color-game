@@ -230,7 +230,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('hub-search-input')).toHaveAttribute('placeholder', 'Find your next game...');
 
     // Standard non-repetitive footer & zero ad-dummy toggle
-    expect(screen.getByText('v5.40.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.41.0')).toBeInTheDocument();
     expect(screen.getByText('Free browser games')).toBeInTheDocument();
     expect(screen.getByText('games.rajchandra.me')).toBeInTheDocument();
     expect(screen.queryByTestId('ad-dummy-toggle-btn')).not.toBeInTheDocument();
@@ -251,7 +251,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.queryByTestId('shell-footer-ad')).not.toBeInTheDocument();
     expect(screen.queryByTestId('shell-below-stage-ad')).not.toBeInTheDocument();
 
-    // Standard 5-link primary desktop nav (includes Leaderboard & Profile)
+    // Minimal 3-link primary desktop nav (Profile & How to Play live in account dropdown / mobile drawer / footer)
     expect(screen.queryByTestId('nav-more-btn')).not.toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Primary navigation' });
     const navLinks = within(nav).getAllByRole('link');
@@ -259,8 +259,6 @@ describe('gamesCatalog & HubPage', () => {
       ['Games', '/'],
       ['3D', '/?category=3d'],
       ['Leaderboard', '/leaderboard/'],
-      ['Profile', '/profile/'],
-      ['How to Play', '/how-to-play/'],
     ]);
 
     // Zero personal promo cards or external rajchandra.me promo links and VaultRailCard is hidden

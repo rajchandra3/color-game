@@ -671,6 +671,8 @@ export function GameBlockFitPage() {
           onResume={handleResumeFullscreen}
           onEndGame={handleEndGame}
           onExit={handleExitFullscreen}
+          isAuthenticated={auth?.isAuthenticated}
+          onSignIn={auth?.signIn}
           stageClassName={isFullscreen ? 'px-2 md:px-4' : ''}
           controls={
             <div className="mx-auto w-full max-w-[460px] space-y-2">

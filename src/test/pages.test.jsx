@@ -551,24 +551,22 @@ describe('Multi-page routes smoke & interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders Gaming Hub v5.8.2 shell branding, ProfileDrawer local progress, and suppresses personal promo cards across pages', async () => {
+  it('renders Two Minutes Break v5.41.0 shell branding, guest header Sign In, simplified drawer, and suppresses personal promo cards across pages', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<HowToPlayPage />);
 
-    expect(screen.getByLabelText('Gaming Hub Home')).toHaveAttribute('href', '/');
-    expect(screen.getByText('v5.40.0')).toBeInTheDocument();
+    expect(screen.getByLabelText('Two Minutes Break Home')).toHaveAttribute('href', '/');
+    expect(screen.getByText('v5.41.0')).toBeInTheDocument();
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(document.querySelectorAll('a[href*="day20.rajchandra.me"]')).toHaveLength(0);
     expect(document.querySelectorAll('a[href*="forkfolio.rajchandra.me"]')).toHaveLength(0);
 
-    fireEvent.click(screen.getByTestId('profile-drawer-btn'));
-    expect(screen.getByTestId('profile-drawer')).toBeInTheDocument();
-    expect(screen.getByTestId('profile-local-progress')).toHaveTextContent('Lv 1');
-    expect(screen.getByTestId('profile-local-progress')).toHaveTextContent('Break XP');
-    expect(screen.getByTestId('profile-local-progress')).toHaveTextContent('Daily Streak');
-    expect(screen.getByTestId('drawer-open-profile-page')).toHaveAttribute('href', '/profile/');
-    expect(screen.getByTestId('drawer-open-leaderboard-page')).toHaveAttribute('href', '/leaderboard/');
-    expect(screen.getByTestId('profile-drawer')).toHaveTextContent('Gaming Hub account');
+    expect(screen.getByTestId('header-signin-btn')).toHaveTextContent('Sign In');
+    fireEvent.click(screen.getByTestId('mobile-menu-btn'));
+    expect(screen.getByTestId('mobile-drawer-guest')).toHaveTextContent('Make your play count');
+    expect(screen.getByTestId('drawer-signin-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('drawer-signup-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('mobile-menu-drawer')).toHaveTextContent('Two Minutes Break');
 
     vi.unstubAllGlobals();
   });

@@ -580,6 +580,8 @@ export function GameStackTower3DPage({
             onResume={handleResumeFullscreen}
             onEndGame={handleEndGame}
             onExit={handleExitFullscreen}
+            isAuthenticated={auth?.isAuthenticated}
+            onSignIn={auth?.signIn}
           >
             <div
               data-testid="stack-stage"

@@ -607,6 +607,8 @@ export function GameMemoryPulsePage() {
           onResume={handleResumeFullscreen}
           onEndGame={handleEndGame}
           onExit={handleExitFullscreen}
+          isAuthenticated={auth?.isAuthenticated}
+          onSignIn={auth?.signIn}
           controls={
             phase === 'gameover' ? (() => {
               const shareMoment = buildMemoryPulseShareMoment({

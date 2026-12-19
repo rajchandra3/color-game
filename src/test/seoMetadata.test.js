@@ -42,7 +42,7 @@ const EXPECTED_ROUTES = [
 
 describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt builders', () => {
   it('defines SEO/AEO metadata for all 18 routes without exclamation marks or oversized titles', () => {
-    expect(SITE_NAME).toBe('Gaming Hub');
+    expect(SITE_NAME).toBe('Two Minutes Break');
     expect(Object.keys(ROUTE_SEO).sort()).toEqual([...EXPECTED_ROUTES].sort());
     expect(HUB_FAQS).toHaveLength(6);
     expect(HOW_TO_PLAY_FAQS).toHaveLength(3);
@@ -137,14 +137,14 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
 
       const fallback = buildStaticFallbackHtml(key);
       expect(fallback).toContain('<main class="gh-static-fallback"');
-      expect(fallback).toContain('Gaming Hub — Free Browser Games');
+      expect(fallback).toContain('Two Minutes Break — Free Browser Games');
       expect(fallback).toContain('<h1');
       expect(fallback).toContain('/games/snake-zen/');
       expect(fallback).toContain('/how-to-play/');
     }
 
     const llms = buildLlmsTxt();
-    expect(llms).toContain('# Gaming Hub');
+    expect(llms).toContain('# Two Minutes Break');
     expect(llms).toContain('twelve quiet browser games (five in 3D)');
     expect(llms).toContain('https://games.rajchandra.me/games/snake-zen/');
     expect(llms).toContain('https://games.rajchandra.me/games/stack-tower-3d/');
@@ -154,14 +154,14 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
     expect(llms).toContain('https://games.rajchandra.me/llms-full.txt');
 
     const llmsFull = buildLlmsFullTxt();
-    expect(llmsFull).toContain('# Gaming Hub — Full Game Rules, Controls & Reference');
+    expect(llmsFull).toContain('# Two Minutes Break — Full Game Rules, Controls & Reference');
     expect(llmsFull).toContain('### Snake Zen');
     expect(llmsFull).toContain('### World Cricket League');
     expect(llmsFull).toContain('## Frequently Asked Questions');
-    expect(llmsFull).toContain('What is Gaming Hub?');
+    expect(llmsFull).toContain('What is Two Minutes Break?');
 
     const robots = buildRobotsTxt();
-    expect(robots).toContain('# Gaming Hub — Search & AI Answer Engine Crawl Policy');
+    expect(robots).toContain('# Two Minutes Break — Search & AI Answer Engine Crawl Policy');
     expect(robots).toContain('User-agent: OAI-SearchBot');
     expect(robots).toContain('User-agent: PerplexityBot');
     expect(robots).toContain('User-agent: ClaudeBot');

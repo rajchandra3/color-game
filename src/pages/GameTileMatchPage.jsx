@@ -498,6 +498,8 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
             onResume={handleResumeFullscreen}
             onEndGame={handleEndGame}
             onExit={handleExitFullscreen}
+            isAuthenticated={auth?.isAuthenticated}
+            onSignIn={auth?.signIn}
             controls={
               isFullscreen ? (
                 <div className="pointer-events-auto mx-auto flex w-full max-w-[680px] flex-wrap items-center justify-center gap-2 pt-1">

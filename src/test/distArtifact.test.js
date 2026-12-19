@@ -35,8 +35,8 @@ describe('static & built artifacts compliance', () => {
     expect(existsSync(resolve(PUBLIC_DIR, '.nojekyll'))).toBe(true);
 
     const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
-    expect(pkg.version).toBe('5.40.0');
-    expect(pkg.description).toContain('Gaming Hub');
+    expect(pkg.version).toBe('5.41.0');
+    expect(pkg.description).toContain('Two Minutes Break');
 
     const deployScript = readFileSync(resolve(ROOT, 'scripts/deploy-gh-pages.sh'), 'utf8');
     expect(deployScript).toContain('G-MCNWDRV68J');
@@ -45,7 +45,7 @@ describe('static & built artifacts compliance', () => {
     expect(deployScript).toContain('gh-pages');
     expect(deployScript).toContain('.nojekyll');
     expect(deployScript).toContain('dist/${required}');
-    expect(deployScript).toContain('deploy: Gaming Hub v${VERSION_STR}');
+    expect(deployScript).toContain('deploy: Two Minutes Break v${VERSION_STR}');
     for (const r of ALL_ROUTES) {
       expect(deployScript).toContain(r);
     }
@@ -80,7 +80,7 @@ describe('static & built artifacts compliance', () => {
     expect(robots).toContain('GPTBot');
 
     const llms = readFileSync(resolve(PUBLIC_DIR, 'llms.txt'), 'utf8');
-    expect(llms).toContain('# Gaming Hub');
+    expect(llms).toContain('# Two Minutes Break');
     expect(llms).toContain('https://games.rajchandra.me/games/snake-zen/');
     expect(llms).toContain('https://games.rajchandra.me/games/stack-tower-3d/');
     expect(llms).toContain('https://games.rajchandra.me/games/marble-tilt-3d/');
@@ -88,11 +88,11 @@ describe('static & built artifacts compliance', () => {
     expect(llms).toContain('https://games.rajchandra.me/games/world-cricket-league/');
 
     const llmsFull = readFileSync(resolve(PUBLIC_DIR, 'llms-full.txt'), 'utf8');
-    expect(llmsFull).toContain('Gaming Hub — Full Game Rules, Controls & Reference');
+    expect(llmsFull).toContain('Two Minutes Break — Full Game Rules, Controls & Reference');
 
     const manifest = JSON.parse(readFileSync(resolve(PUBLIC_DIR, 'manifest.json'), 'utf8'));
-    expect(manifest.name).toBe('Gaming Hub');
-    expect(manifest.short_name).toBe('Gaming Hub');
+    expect(manifest.name).toBe('Two Minutes Break');
+    expect(manifest.short_name).toBe('2MB');
     expect(manifest.start_url).toBe('/?pwa_launch=homescreen');
     expect(manifest.shortcuts.map((s) => s.url)).toEqual([
       '/games/snake-zen/?pwa_launch=shortcut_snake',
@@ -103,10 +103,11 @@ describe('static & built artifacts compliance', () => {
     expect(JSON.stringify(manifest)).not.toMatch(/utm_/i);
 
     const sw = readFileSync(resolve(PUBLIC_DIR, 'serviceWorker.js'), 'utf8');
-    expect(sw).toContain("const CACHE_NAME = 'gaming-hub-v5.40.0'");
+    expect(sw).toContain("const CACHE_NAME = 'two-minutes-break-v5.41.0'");
     expect(sw).toContain("key.startsWith('color-tile-')");
     expect(sw).toContain("key.startsWith('study-break-')");
     expect(sw).toContain("key.startsWith('gaming-hub-')");
+    expect(sw).toContain("key.startsWith('two-minutes-break-')");
     expect(sw).toContain('/color-tile/');
     expect(sw).toContain('/leaderboard/');
     expect(sw).toContain('/profile/');
@@ -193,7 +194,7 @@ describe('static & built artifacts compliance', () => {
     expect(readFileSync(resolve(DIST_DIR, 'ads.txt'), 'utf8').trim()).toContain('pub-8598751574376549');
 
     const version = JSON.parse(readFileSync(resolve(DIST_DIR, 'version.json'), 'utf8'));
-    expect(version.version).toBe('5.40.0');
+    expect(version.version).toBe('5.41.0');
 
     const assetFiles = readdirSync(resolve(DIST_DIR, 'assets')).filter((f) => f.endsWith('.js'));
     const allJs = assetFiles.map((f) => readFileSync(resolve(DIST_DIR, 'assets', f), 'utf8')).join('\n');

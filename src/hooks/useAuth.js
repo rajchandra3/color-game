@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { applyAnalyticsUser } from '../services/analytics.js';
-import { buildLoginUrl, getIdentityMe, logoutIdentity } from '../services/api.js';
+import { buildLoginUrl, buildSignupUrl, getIdentityMe, logoutIdentity } from '../services/api.js';
 import { clearSoftBlockState } from '../services/softBlock.js';
 
 export function useAuth() {
@@ -33,6 +33,11 @@ export function useAuth() {
     window.location.assign(buildLoginUrl(window.location.href));
   }, []);
 
+  const createAccount = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    window.location.assign(buildSignupUrl(window.location.href));
+  }, []);
+
   const signOut = useCallback(async () => {
     try {
       await logoutIdentity();
@@ -51,6 +56,7 @@ export function useAuth() {
     isAuthenticated: Boolean(user && (user.id || user._id)),
     refreshUser,
     signIn,
+    createAccount,
     signOut,
   };
 }

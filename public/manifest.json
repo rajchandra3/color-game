@@ -1,12 +1,12 @@
 {
-  "name": "Gaming Hub",
-  "short_name": "Gaming Hub",
-  "description": "Twelve free browser games (five in 3D) with zero accounts: Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile, Marble Tilt 3D, Cube Runner 3D, World Cricket League, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.",
+  "name": "Two Minutes Break",
+  "short_name": "2MB",
+  "description": "Twelve free browser games (five in 3D) designed for quick two-minute breaks — no downloads, no sign-up required.",
   "start_url": "/?pwa_launch=homescreen",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#FBF9F5",
-  "theme_color": "#2D6A4F",
+  "background_color": "#FFF9EC",
+  "theme_color": "#FFC943",
   "orientation": "portrait-primary",
   "shortcuts": [
     {

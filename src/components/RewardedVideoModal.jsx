@@ -255,7 +255,7 @@ export function RewardedVideoModal({
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
-            {isDirectVideo ? 'Sponsored Video Feed' : 'Gaming Hub Break'}
+            {isDirectVideo ? 'Sponsored Video Feed' : 'Two Minutes Break'}
           </span>
 
           <button

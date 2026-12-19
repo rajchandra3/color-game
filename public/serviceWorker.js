@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gaming-hub-v5.40.0';
+const CACHE_NAME = 'two-minutes-break-v5.41.0';
 
 const PRECACHE_URLS = [
   '/',
@@ -68,7 +68,8 @@ self.addEventListener('activate', (event) => {
               (key) =>
                 (key.startsWith('color-tile-') ||
                   key.startsWith('study-break-') ||
-                  key.startsWith('gaming-hub-')) &&
+                  key.startsWith('gaming-hub-') ||
+                  key.startsWith('two-minutes-break-')) &&
                 key !== CACHE_NAME
             )
             .map((key) => caches.delete(key))

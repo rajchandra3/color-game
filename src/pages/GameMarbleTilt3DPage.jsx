@@ -630,6 +630,8 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
             onResume={handleResumeFullscreen}
             onEndGame={handleEndGame}
             onExit={handleExitFullscreen}
+            isAuthenticated={auth?.isAuthenticated}
+            onSignIn={auth?.signIn}
             stageClassName={isFullscreen ? 'flex-col' : ''}
             controls={
               <div

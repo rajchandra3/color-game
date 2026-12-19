@@ -4,9 +4,12 @@ export function StudyBreakLogo({
   size = 28,
   showWordmark = true,
   compact = false,
+  variant = '',
   className = '',
 }) {
   const px = Number(size) || 28;
+  const resolvedVariant = variant || (showWordmark ? 'full' : 'icon');
+
   return (
     <span className={`inline-flex items-center gap-2 select-none ${className}`}>
       <svg
@@ -48,15 +51,26 @@ export function StudyBreakLogo({
         <circle cx="29.4" cy="21" r="2.2" fill="#72C9EC" stroke="#182B49" strokeWidth="1.5" />
       </svg>
 
-      {showWordmark && (
+      {resolvedVariant === 'compact' && (
+        <span
+          data-testid="brand-monogram-2mb"
+          className="inline-flex items-center rounded-md border border-[#182B49] bg-[#FFC943] px-1.5 py-0.5 font-display text-xs font-bold leading-none text-[#182B49]"
+        >
+          2MB
+        </span>
+      )}
+
+      {resolvedVariant === 'full' && (
         <span
           className={`font-display font-bold tracking-tight text-paper-ink dark:text-graphite-ink leading-none ${
-            compact ? 'text-base sm:text-lg' : 'text-lg sm:text-xl'
+            compact ? 'text-[15px] sm:text-lg' : 'text-lg sm:text-xl'
           }`}
         >
-          Gaming Hub
+          Two Minutes Break
         </span>
       )}
     </span>
   );
 }
+
+export const TwoMinutesBreakLogo = StudyBreakLogo;

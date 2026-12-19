@@ -1,5 +1,5 @@
 export const SITE_ORIGIN = 'https://games.rajchandra.me';
-export const SITE_NAME = 'Gaming Hub';
+export const SITE_NAME = 'Two Minutes Break';
 export const OG_IMAGE_URL = `${SITE_ORIGIN}/images/og/gaming-hub.png`;
 export const TWITTER_CREATOR = '@raj_chandra3';
 export const LASTMOD_DATE = '2026-12-15';
@@ -34,7 +34,7 @@ function buildGameFaqs(entry) {
   const game = entry.game;
   return [
     {
-      question: `How do you play ${game.name} on Gaming Hub?`,
+      question: `How do you play ${game.name} on Two Minutes Break?`,
       answer: `${entry.leadAnswer} Controls: ${game.controls}`,
     },
     {
@@ -53,14 +53,14 @@ export const AUTHOR_ENTITY = Object.freeze({
 
 export const HUB_FAQS = Object.freeze([
   Object.freeze({
-    question: 'What is Gaming Hub?',
+    question: 'What is Two Minutes Break?',
     answer:
-      'Gaming Hub (games.rajchandra.me) is a free collection of twelve browser games — including five in 3D — designed for quick 1-to-3-minute sessions on desktop and mobile, with no accounts or downloads required.',
+      'Two Minutes Break (games.rajchandra.me) is a free collection of twelve browser games — including five in 3D — designed for quick 1-to-3-minute sessions on desktop and mobile, with no accounts or downloads required.',
   }),
   Object.freeze({
-    question: 'Which games are included on Gaming Hub?',
+    question: 'Which games are included on Two Minutes Break?',
     answer:
-      'Gaming Hub includes Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile (Classic, Daily 5, and Blitz 60s), Marble Tilt 3D, Cube Runner 3D, World Cricket League, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.',
+      'Two Minutes Break includes Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile (Classic, Daily 5, and Blitz 60s), Marble Tilt 3D, Cube Runner 3D, World Cricket League, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.',
   }),
   Object.freeze({
     question: 'Do I need an account to play or save scores?',
@@ -68,7 +68,7 @@ export const HUB_FAQS = Object.freeze([
       'No. All twelve games run immediately in your browser and save best scores, daily streaks, and XP locally. Signing in is optional and only used to post scores and view your live rank on each game leaderboard.',
   }),
   Object.freeze({
-    question: 'Do Gaming Hub games work on mobile phones and offline?',
+    question: 'Do Two Minutes Break games work on mobile phones and offline?',
     answer:
       'Yes. Every game supports touch controls (swipes, taps, or on-screen pads) and works as a Progressive Web App (PWA) so cached games load quickly on mobile and desktop.',
   }),
@@ -78,7 +78,7 @@ export const HUB_FAQS = Object.freeze([
       'Color Tile gives Red, Green, and Blue light percentages (or 0 to 255 channel values on Hard) and asks you to pick the matching color swatch on a neutral, color-calibrated stage.',
   }),
   Object.freeze({
-    question: 'Are Gaming Hub games free?',
+    question: 'Are Two Minutes Break games free?',
     answer:
       'Yes. All twelve games and modes, including Daily 5, Word Sprint Daily, and the five 3D games, are free to play with no paywalls or subscriptions.',
   }),
@@ -228,31 +228,31 @@ export const GUIDE_GAME_SUMMARIES = Object.freeze([
 export const ROUTE_SEO = Object.freeze({
   'index.html': Object.freeze({
     path: '/',
-    title: 'Gaming Hub — Twelve Quiet Free Browser Games',
+    title: 'Two Minutes Break — Twelve Quiet Free Browser Games',
     description:
       'Play twelve free browser games — five in 3D — including World Cricket League, Snake Zen, 2048 Chill, Stack Tower 3D, and Color Tile with zero accounts.',
-    ogAlt: 'Gaming Hub — Sunlit Desk collection of twelve free browser games at games.rajchandra.me',
-    h1: 'Gaming Hub — Twelve Quiet Free Browser Games',
+    ogAlt: 'Two Minutes Break — Sunlit Desk collection of twelve free browser games at games.rajchandra.me',
+    h1: 'Two Minutes Break — Twelve Quiet Free Browser Games',
     leadAnswer:
-      'Gaming Hub is a calm, zero-account arcade of twelve free browser games — five in 3D — designed for short 1-to-3-minute sessions on desktop and mobile.',
+      'Two Minutes Break is a calm, zero-account arcade of twelve free browser games — five in 3D — designed for short 1-to-3-minute sessions on desktop and mobile.',
     changefreq: 'weekly',
     priority: '1.0',
-    breadcrumbs: [{ name: 'Gaming Hub', url: `${SITE_ORIGIN}/` }],
+    breadcrumbs: [{ name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` }],
     kind: 'hub',
   }),
   'games/snake-zen/index.html': Object.freeze({
     path: '/games/snake-zen/',
-    title: 'Play Snake Zen Free Online — Gaming Hub',
+    title: 'Play Snake Zen Free Online — Two Minutes Break',
     description:
       'Play Snake Zen free in your browser with smooth 60fps glide, wrap-around Zen walls or Classic walls, golden bonus fruit, and keyboard or swipe controls.',
-    ogAlt: 'Snake Zen on Gaming Hub — smooth browser arcade snake with Zen Wrap mode',
+    ogAlt: 'Snake Zen on Two Minutes Break — smooth browser arcade snake with Zen Wrap mode',
     h1: 'Snake Zen — Smooth Free Browser Snake',
     leadAnswer:
       'Play Snake Zen directly in your browser on a calm 16x16 grid with wrap-around Zen borders or Classic solid walls, golden bonus fruit, and keyboard or touch controls.',
     changefreq: 'weekly',
     priority: '0.9',
     breadcrumbs: [
-      { name: 'Gaming Hub', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
       { name: 'Snake Zen', url: `${SITE_ORIGIN}/games/snake-zen/` },
     ],
     kind: 'game',
@@ -271,17 +271,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'games/2048/index.html': Object.freeze({
     path: '/games/2048/',
-    title: 'Play 2048 Chill Online Free With Undo — Gaming Hub',
+    title: 'Play 2048 Chill Online Free With Undo — Two Minutes Break',
     description:
       'Play 2048 Chill online with smooth sliding merges, step undo, warm sunlit tiles, best score tracking, and instant keyboard or touch swipe controls.',
-    ogAlt: '2048 Chill on Gaming Hub — calm 4x4 number-merging puzzle with undo',
+    ogAlt: '2048 Chill on Two Minutes Break — calm 4x4 number-merging puzzle with undo',
     h1: '2048 Chill — Calm 4x4 Number Merge Puzzle',
     leadAnswer:
       'Merge matching numbered tiles on a quiet 4x4 grid from 2 up to 2048 and beyond, featuring built-in move undo, local high-score saving, and zero ads interrupting play.',
     changefreq: 'weekly',
     priority: '0.9',
     breadcrumbs: [
-      { name: 'Gaming Hub', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
       { name: '2048 Chill', url: `${SITE_ORIGIN}/games/2048/` },
     ],
     kind: 'game',
@@ -300,17 +300,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'games/stack-tower-3d/index.html': Object.freeze({
     path: '/games/stack-tower-3d/',
-    title: 'Play Stack Tower 3D Free Online — Gaming Hub',
+    title: 'Play Stack Tower 3D Free Online — Two Minutes Break',
     description:
       'Drop oscillating 3D ceramic slabs in rhythm on a Sunlit Desk isometric stage, trim overhangs, chain perfect combos, and build your highest tower.',
-    ogAlt: 'Stack Tower 3D on Gaming Hub — isometric Three.js slab stacking game',
+    ogAlt: 'Stack Tower 3D on Two Minutes Break — isometric Three.js slab stacking game',
     h1: 'Stack Tower 3D — Isometric 3D Slab Stacking',
     leadAnswer:
       'Drop alternating X and Z oscillating ceramic slabs onto your rising 3D tower in Zen or Precision mode, snapping perfect drops to build combos and widen narrow blocks.',
     changefreq: 'weekly',
     priority: '0.9',
     breadcrumbs: [
-      { name: 'Gaming Hub', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
       { name: 'Stack Tower 3D', url: `${SITE_ORIGIN}/games/stack-tower-3d/` },
     ],
     kind: 'game',
@@ -329,17 +329,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'games/word-sprint/index.html': Object.freeze({
     path: '/games/word-sprint/',
-    title: 'Word Sprint — Free 5-Letter Daily Word Puzzle | Gaming Hub',
+    title: 'Word Sprint — Free 5-Letter Daily Word Puzzle | Two Minutes Break',
     description:
       'Solve Daily and Endless five-letter word puzzles in six tries with clean color-coded clues, shareable grids, and instant browser play without sign-up.',
-    ogAlt: 'Word Sprint on Gaming Hub — daily and endless five-letter deduction puzzle',
+    ogAlt: 'Word Sprint on Two Minutes Break — daily and endless five-letter deduction puzzle',
     h1: 'Word Sprint — Daily & Endless 5-Letter Word Game',
     leadAnswer:
       'Solve a fresh Daily five-letter word shared with every player or switch to Endless mode anytime, with six guesses, clean letter-state feedback, and keyboard or tap input.',
     changefreq: 'weekly',
     priority: '0.9',
     breadcrumbs: [
-      { name: 'Gaming Hub', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
       { name: 'Word Sprint', url: `${SITE_ORIGIN}/games/word-sprint/` },
     ],
     kind: 'game',
@@ -358,17 +358,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'color-tile/index.html': Object.freeze({
     path: '/color-tile/',
-    title: 'Color Tile — Free RGB Color Matching Game | Gaming Hub',
+    title: 'Color Tile — Free RGB Color Matching Game | Two Minutes Break',
     description:
       'Read Red, Green, and Blue light percentages and pick the exact color tile on a neutral studio stage across Easy, Medium, Hard, and Flow difficulties.',
-    ogAlt: 'Color Tile on Gaming Hub — interactive 3D and 2D RGB color-matching puzzle',
+    ogAlt: 'Color Tile on Two Minutes Break — interactive 3D and 2D RGB color-matching puzzle',
     h1: 'Color Tile — Interactive RGB Color Matching Game',
     leadAnswer:
       'Color Tile challenges your eye for digital light by giving Red, Green, and Blue clues (percentages or 0 to 255 values) and asking you to select the exact matching swatch on a color-neutral stage.',
     changefreq: 'weekly',
     priority: '0.9',
     breadcrumbs: [
-      { name: 'Gaming Hub', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
       { name: 'Color Tile', url: `${SITE_ORIGIN}/color-tile/` },
     ],
     kind: 'game',
@@ -387,17 +387,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'daily/index.html': Object.freeze({
     path: '/daily/',
-    title: 'Daily 5 Color Challenge — Free Daily RGB Puzzle | Gaming Hub',
+    title: 'Daily 5 Color Challenge — Free Daily RGB Puzzle | Two Minutes Break',
     description:
       'Play today’s five deterministic RGB color puzzles in Daily 5, compare streaks worldwide, and copy a shareable color summary in under two minutes.',
-    ogAlt: 'Daily 5 Color Challenge on Gaming Hub — five shared RGB color puzzles every day',
+    ogAlt: 'Daily 5 Color Challenge on Two Minutes Break — five shared RGB color puzzles every day',
     h1: 'Daily 5 Color Challenge — Today’s RGB Puzzles',
     leadAnswer:
       'Every player receives the exact same five progressive RGB color puzzles each day in UTC, progressing from Easy to Hard with a copyable result card at the finish.',
     changefreq: 'daily',
     priority: '0.9',
     breadcrumbs: [
-      { name: 'Gaming Hub', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
       { name: 'Color Tile', url: `${SITE_ORIGIN}/color-tile/` },
       { name: 'Daily 5', url: `${SITE_ORIGIN}/daily/` },
     ],
@@ -417,17 +417,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'blitz/index.html': Object.freeze({
     path: '/blitz/',
-    title: 'Blitz 60s Color Sprint — Fast Free RGB Game | Gaming Hub',
+    title: 'Blitz 60s Color Sprint — Fast Free RGB Game | Two Minutes Break',
     description:
       'Test your RGB color-reading speed in Blitz 60s — chain consecutive correct color matches before the one-minute timer runs out.',
-    ogAlt: 'Blitz 60s on Gaming Hub — fast one-minute RGB color sprint',
+    ogAlt: 'Blitz 60s on Two Minutes Break — fast one-minute RGB color sprint',
     h1: 'Blitz 60s — One-Minute RGB Color Sprint',
     leadAnswer:
       'Race a 60-second clock in Blitz mode: match as many Red, Green, and Blue target swatches as possible before time expires to climb the Color Tile Blitz leaderboard.',
     changefreq: 'weekly',
     priority: '0.85',
     breadcrumbs: [
-      { name: 'Gaming Hub', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
       { name: 'Color Tile', url: `${SITE_ORIGIN}/color-tile/` },
       { name: 'Blitz 60s', url: `${SITE_ORIGIN}/blitz/` },
     ],
@@ -447,17 +447,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'games/marble-tilt-3d/index.html': Object.freeze({
     path: '/games/marble-tilt-3d/',
-    title: 'Play Marble Tilt 3D Maze Free Online — Gaming Hub',
+    title: 'Play Marble Tilt 3D Maze Free Online — Two Minutes Break',
     description:
       'Tilt six handcrafted 3D wooden labyrinth boards to roll a brass marble past recessed holes, gather golden stars, and reach the moss goal pocket.',
-    ogAlt: 'Marble Tilt 3D on Gaming Hub — six-level 3D wooden labyrinth balance game',
+    ogAlt: 'Marble Tilt 3D on Two Minutes Break — six-level 3D wooden labyrinth balance game',
     h1: 'Marble Tilt 3D — Tabletop 3D Labyrinth Balance',
     leadAnswer:
       'Guide a rolling brass marble across six progressive 3D birch and walnut labyrinth boards, collecting golden stars while steering clear of recessed holes.',
     changefreq: 'weekly',
     priority: '0.9',
     breadcrumbs: [
-      { name: 'Gaming Hub', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
       { name: 'Marble Tilt 3D', url: `${SITE_ORIGIN}/games/marble-tilt-3d/` },
     ],
     kind: 'game',
@@ -476,17 +476,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'games/cube-runner-3d/index.html': Object.freeze({
     path: '/games/cube-runner-3d/',
-    title: 'Play Cube Runner 3D Free Online — Gaming Hub',
+    title: 'Play Cube Runner 3D Free Online — Two Minutes Break',
     description:
       'Glide down a calm three-lane 3D runway, switch lanes, jump low sandstone hurdles, and collect amber prisms in Zen or Sprint mode without an account.',
-    ogAlt: 'Cube Runner 3D on Gaming Hub — sunlit three-lane 3D obstacle runner',
+    ogAlt: 'Cube Runner 3D on Two Minutes Break — sunlit three-lane 3D obstacle runner',
     h1: 'Cube Runner 3D — Three-Lane Horizon Runner',
     leadAnswer:
       'Steer an emerald cube down a minimalist sunlit three-lane 3D runway, dodging sandstone pillars, hopping low hurdles, and grabbing amber prisms in Zen or Sprint mode.',
     changefreq: 'weekly',
     priority: '0.9',
     breadcrumbs: [
-      { name: 'Gaming Hub', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
       { name: 'Cube Runner 3D', url: `${SITE_ORIGIN}/games/cube-runner-3d/` },
     ],
     kind: 'game',
@@ -505,17 +505,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'games/world-cricket-league/index.html': Object.freeze({
     path: '/games/world-cricket-league/',
-    title: 'Play World Cricket League 3D Free Online — Gaming Hub',
+    title: 'Play World Cricket League 3D Free Online — Two Minutes Break',
     description:
       'Face express pace, swing, and spin on a sunlit or floodlit 3D stadium pitch across 2-Over Blitz, World League, and Endless innings with zero accounts.',
-    ogAlt: 'World Cricket League on Gaming Hub — photorealistic 3D stadium batting game',
+    ogAlt: 'World Cricket League on Two Minutes Break — photorealistic 3D stadium batting game',
     h1: 'World Cricket League — Photorealistic 3D Batting',
     leadAnswer:
       'Step onto a sunlit Test Match or floodlit Night T20 3D stadium pitch, read pace, swing, and spin off the turf, and time lofted sixes or ground drives across Blitz, World League, and Endless modes.',
     changefreq: 'weekly',
     priority: '0.9',
     breadcrumbs: [
-      { name: 'Gaming Hub', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
       { name: 'World Cricket League', url: `${SITE_ORIGIN}/games/world-cricket-league/` },
     ],
     kind: 'game',
@@ -534,17 +534,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'games/block-fit/index.html': Object.freeze({
     path: '/games/block-fit/',
-    title: 'Play Block Fit 8x8 Puzzle Free Online — Gaming Hub',
+    title: 'Play Block Fit 8x8 Puzzle Free Online — Two Minutes Break',
     description:
       'Play Block Fit free in your browser: fit three polyomino pieces onto an 8x8 grid to clear rows and columns with multi-line combos and zero timer pressure.',
-    ogAlt: 'Block Fit on Gaming Hub — calm 8x8 polyomino row-and-column clearing puzzle',
+    ogAlt: 'Block Fit on Two Minutes Break — calm 8x8 polyomino row-and-column clearing puzzle',
     h1: 'Block Fit — Calm 8x8 Polyomino Puzzle',
     leadAnswer:
       'Place polyomino shapes onto an 8x8 board at your own pace with zero falling timer, clearing complete rows and columns for combo multipliers.',
     changefreq: 'weekly',
     priority: '0.85',
     breadcrumbs: [
-      { name: 'Gaming Hub', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
       { name: 'Block Fit', url: `${SITE_ORIGIN}/games/block-fit/` },
     ],
     kind: 'game',
@@ -563,17 +563,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'games/tile-match/index.html': Object.freeze({
     path: '/games/tile-match/',
-    title: 'Play Tile Match Memory Cards Free Online — Gaming Hub',
+    title: 'Play Tile Match Memory Cards Free Online — Two Minutes Break',
     description:
       'Flip geometric icon cards in Tile Match across 4x3, 4x4, and 6x4 grids to clear every matching pair in fewer moves with an optional 2-second Peek.',
-    ogAlt: 'Tile Match on Gaming Hub — 3D card-flipping pair memory game',
+    ogAlt: 'Tile Match on Two Minutes Break — 3D card-flipping pair memory game',
     h1: 'Tile Match — Quiet Pair-Matching Card Game',
     leadAnswer:
       'Flip two geometric symbol cards at a time on 4x3, 4x4, or 6x4 boards to uncover matching pairs in as few moves as possible, with a one-time 2-second Peek option.',
     changefreq: 'weekly',
     priority: '0.85',
     breadcrumbs: [
-      { name: 'Gaming Hub', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
       { name: 'Tile Match', url: `${SITE_ORIGIN}/games/tile-match/` },
     ],
     kind: 'game',
@@ -592,17 +592,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'games/memory-pulse/index.html': Object.freeze({
     path: '/games/memory-pulse/',
-    title: 'Memory Pulse — Free Pattern Sequence Game | Gaming Hub',
+    title: 'Memory Pulse — Free Pattern Sequence Game | Two Minutes Break',
     description:
       'Watch soft harmonic sequences across a 3x3 pad grid and repeat each growing pattern in Zen or Speed mode without account sign-up.',
-    ogAlt: 'Memory Pulse on Gaming Hub — 3x3 harmonic sequence recall game',
+    ogAlt: 'Memory Pulse on Two Minutes Break — 3x3 harmonic sequence recall game',
     h1: 'Memory Pulse — Harmonic Sequence Recall Game',
     leadAnswer:
       'Observe a calm 3x3 grid of gentle pentatonic chimes light up in sequence, then repeat the pattern in exact order as it extends by one step each round.',
     changefreq: 'weekly',
     priority: '0.85',
     breadcrumbs: [
-      { name: 'Gaming Hub', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
       { name: 'Memory Pulse', url: `${SITE_ORIGIN}/games/memory-pulse/` },
     ],
     kind: 'game',
@@ -621,17 +621,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'games/reaction-tap/index.html': Object.freeze({
     path: '/games/reaction-tap/',
-    title: 'Reaction Time Test Free Online (ms) — Gaming Hub',
+    title: 'Reaction Time Test Free Online (ms) — Two Minutes Break',
     description:
       'Measure your visual reaction time in milliseconds across a five-round Green Light Reflex test or train rhythm accuracy with Pulse Ring.',
-    ogAlt: 'Reaction Tap on Gaming Hub — millisecond visual reaction time test and Pulse Ring',
+    ogAlt: 'Reaction Tap on Two Minutes Break — millisecond visual reaction time test and Pulse Ring',
     h1: 'Reaction Tap — Free Millisecond Reaction Time Test',
     leadAnswer:
       'Measure your visual response time in milliseconds across five unbiased Green Light Reflex trials, or practice precision timing in Pulse Ring mode on desktop and mobile.',
     changefreq: 'weekly',
     priority: '0.85',
     breadcrumbs: [
-      { name: 'Gaming Hub', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
       { name: 'Reaction Tap', url: `${SITE_ORIGIN}/games/reaction-tap/` },
     ],
     kind: 'game',
@@ -650,51 +650,51 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'how-to-play/index.html': Object.freeze({
     path: '/how-to-play/',
-    title: 'How to Play All 12 Games & RGB Color Guide — Gaming Hub',
+    title: 'How to Play All 12 Games & RGB Color Guide — Two Minutes Break',
     description:
-      'Learn rules and controls for all twelve Gaming Hub games — including five 3D titles, World Cricket League, Snake Zen, 2048, Word Sprint — plus 3D RGB Lab.',
-    ogAlt: 'How to Play Gaming Hub — Guide to all twelve browser games and 3D RGB Lab',
-    h1: 'How to Play Gaming Hub Games & Interactive RGB Guide',
+      'Learn rules and controls for all twelve Two Minutes Break games — including five 3D titles, World Cricket League, Snake Zen, 2048, Word Sprint — plus 3D RGB Lab.',
+    ogAlt: 'How to Play Two Minutes Break — Guide to all twelve browser games and 3D RGB Lab',
+    h1: 'How to Play Two Minutes Break Games & Interactive RGB Guide',
     leadAnswer:
-      'Learn the controls, rules, and tips for every game on Gaming Hub and experiment with additive Red, Green, and Blue light mixing using our interactive 3D color lab.',
+      'Learn the controls, rules, and tips for every game on Two Minutes Break and experiment with additive Red, Green, and Blue light mixing using our interactive 3D color lab.',
     changefreq: 'monthly',
     priority: '0.75',
     breadcrumbs: [
-      { name: 'Gaming Hub', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
       { name: 'How to Play', url: `${SITE_ORIGIN}/how-to-play/` },
     ],
     kind: 'guide',
   }),
   'leaderboard/index.html': Object.freeze({
     path: '/leaderboard/',
-    title: 'Global Leaderboard — Top Players & Rankings | Gaming Hub',
+    title: 'Global Leaderboard — Top Players & Rankings | Two Minutes Break',
     description:
-      'Explore the Gaming Hub Global Leaderboard featuring top players ranked by Break XP, daily streaks, wins, and personal bests across twelve free browser games.',
-    ogAlt: 'Gaming Hub Global Leaderboard — Top 50 players ranked by Break XP',
-    h1: 'Gaming Hub Global Leaderboard — Top 50 Players',
+      'Explore the Two Minutes Break Global Leaderboard featuring top players ranked by Break XP, daily streaks, wins, and personal bests across twelve free browser games.',
+    ogAlt: 'Two Minutes Break Global Leaderboard — Top 50 players ranked by Break XP',
+    h1: 'Two Minutes Break Global Leaderboard — Top 50 Players',
     leadAnswer:
-      'Compare Break XP, level tiers, daily streaks, and total wins across the Top 50 Gaming Hub players worldwide.',
+      'Compare Break XP, level tiers, daily streaks, and total wins across the Top 50 Two Minutes Break players worldwide.',
     changefreq: 'daily',
     priority: '0.8',
     breadcrumbs: [
-      { name: 'Gaming Hub', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
       { name: 'Global Leaderboard', url: `${SITE_ORIGIN}/leaderboard/` },
     ],
     kind: 'leaderboard',
   }),
   'profile/index.html': Object.freeze({
     path: '/profile/',
-    title: 'Player Profile — Break XP, Streaks & Bests | Gaming Hub',
+    title: 'Player Profile — Break XP, Streaks & Bests | Two Minutes Break',
     description:
-      'View Gaming Hub player profiles, Break XP level tiers, daily streaks, win-loss records, and personal bests across all twelve free browser games.',
-    ogAlt: 'Gaming Hub Player Profile — Break XP, level tiers, streaks, and game bests',
-    h1: 'Gaming Hub Player Profile — Stats & Personal Bests',
+      'View Two Minutes Break player profiles, Break XP level tiers, daily streaks, win-loss records, and personal bests across all twelve free browser games.',
+    ogAlt: 'Two Minutes Break Player Profile — Break XP, level tiers, streaks, and game bests',
+    h1: 'Two Minutes Break Player Profile — Stats & Personal Bests',
     leadAnswer:
-      'Inspect Break XP progress, level tier badges, daily streaks, win-loss records, and personal best scores across all twelve Gaming Hub titles.',
+      'Inspect Break XP progress, level tier badges, daily streaks, win-loss records, and personal best scores across all twelve Two Minutes Break titles.',
     changefreq: 'weekly',
     priority: '0.7',
     breadcrumbs: [
-      { name: 'Gaming Hub', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
       { name: 'Player Profile', url: `${SITE_ORIGIN}/profile/` },
     ],
     kind: 'profile',
@@ -811,7 +811,7 @@ export function buildRouteJsonLd(routeKey) {
     graph.push({
       '@type': 'ItemList',
       '@id': `${canonicalUrl}#games-list`,
-      name: 'Gaming Hub Browser Games',
+      name: 'Two Minutes Break Browser Games',
       itemListOrder: 'https://schema.org/ItemListOrderAscending',
       numberOfItems: GUIDE_GAME_SUMMARIES.length,
       itemListElement: GUIDE_GAME_SUMMARIES.map((game, index) => {
@@ -888,7 +888,7 @@ export function buildRouteJsonLd(routeKey) {
 
     graph.push({
       '@type': 'HowTo',
-      name: 'How to Read RGB Light Channels and Play Gaming Hub Games',
+      name: 'How to Read RGB Light Channels and Play Two Minutes Break Games',
       description: entry.leadAnswer,
       step: [
         {
@@ -906,7 +906,7 @@ export function buildRouteJsonLd(routeKey) {
         {
           '@type': 'HowToStep',
           position: 3,
-          name: 'Pick any of the twelve Gaming Hub games',
+          name: 'Pick any of the twelve Two Minutes Break games',
           text: 'Launch Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile, Marble Tilt 3D, Cube Runner 3D, World Cricket League, Block Fit, Tile Match, Memory Pulse, or Reaction Tap straight from the guide.',
         },
       ],
@@ -948,7 +948,7 @@ export function buildSeoHeadTags(routeKey) {
     `<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />`,
     `<meta name="author" content="Raj Chandra" />`,
     `<link rel="canonical" href="${canonicalUrl}" />`,
-    `<link rel="alternate" type="text/plain" href="${SITE_ORIGIN}/llms.txt" title="Gaming Hub LLMs.txt" />`,
+    `<link rel="alternate" type="text/plain" href="${SITE_ORIGIN}/llms.txt" title="Two Minutes Break LLMs.txt" />`,
     `<meta property="og:type" content="website" />`,
     `<meta property="og:locale" content="en_US" />`,
     `<meta property="og:site_name" content="${SITE_NAME}" />`,
@@ -1015,11 +1015,11 @@ export function buildStaticFallbackHtml(routeKey) {
   }
 
   return `<main class="gh-static-fallback" style="color:#1F2421;background:#FBF9F5;font-family:system-ui,-apple-system,sans-serif;max-width:760px;margin:2rem auto;padding:1.5rem;border:1px solid #E4DDD0;border-radius:16px;line-height:1.6">` +
-    `<p style="font-size:0.875rem;color:#5C635E;margin:0 0 0.5rem">Gaming Hub — Free Browser Games</p>` +
+    `<p style="font-size:0.875rem;color:#5C635E;margin:0 0 0.5rem">Two Minutes Break — Free Browser Games</p>` +
     `<h1 style="font-size:1.75rem;font-weight:500;margin:0 0 0.75rem">${escapeHtml(entry.h1)}</h1>` +
     `<p>${escapeHtml(entry.leadAnswer)}</p>` +
     detailHtml +
-    `<nav aria-label="Gaming Hub directory" style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #E4DDD0;font-size:0.9rem">` +
+    `<nav aria-label="Two Minutes Break directory" style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #E4DDD0;font-size:0.9rem">` +
     `<a href="/">All games</a> · ${navLinks} · <a href="/daily/">Daily 5</a> · <a href="/blitz/">Blitz 60s</a> · <a href="/how-to-play/">How to Play</a>` +
     `</nav>` +
     `</main>`;
@@ -1031,7 +1031,7 @@ export function buildLlmsTxt() {
   ).join('\n');
 
   return [
-    '# Gaming Hub',
+    '# Two Minutes Break',
     '',
     '> Free collection of twelve quiet browser games (five in 3D) for quick 1-to-3-minute sessions. Zero accounts required, mobile and desktop friendly, hosted at https://games.rajchandra.me.',
     '',
@@ -1058,13 +1058,13 @@ export function buildLlmsTxt() {
 
 export function buildLlmsFullTxt() {
   const sections = [
-    '# Gaming Hub — Full Game Rules, Controls & Reference',
+    '# Two Minutes Break — Full Game Rules, Controls & Reference',
     '',
     `Canonical site: ${SITE_ORIGIN}/`,
     `Short overview: ${SITE_ORIGIN}/llms.txt`,
     'Author: Raj Chandra (https://rajchandra.me)',
     '',
-    'Gaming Hub provides twelve quiet browser games — including five in 3D — designed for focused 1-to-3-minute sessions without account friction, notifications, or aggressive timers.',
+    'Two Minutes Break provides twelve quiet browser games — including five in 3D — designed for focused 1-to-3-minute sessions without account friction, notifications, or aggressive timers.',
     '',
     '## Game Directory (Controls, Rules & Tips)',
     '',
@@ -1114,7 +1114,7 @@ export function buildRobotsTxt() {
   const blocks = explicitBots.map((bot) => `User-agent: ${bot}\nAllow: /`).join('\n\n');
 
   return [
-    '# Gaming Hub — Search & AI Answer Engine Crawl Policy',
+    '# Two Minutes Break — Search & AI Answer Engine Crawl Policy',
     `# LLMs.txt: ${SITE_ORIGIN}/llms.txt`,
     '',
     'User-agent: *',

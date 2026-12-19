@@ -507,7 +507,7 @@ export function renderShareCard(canvas, moment) {
   ctx.font = `600 32px ${FONT_SANS}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('Gaming Hub', 156, 100);
+  ctx.fillText('Two Minutes Break', 156, 100);
 
   // Motif
   drawMotif(ctx, moment.motif, W - 72 - 80, 100, 160, accent);

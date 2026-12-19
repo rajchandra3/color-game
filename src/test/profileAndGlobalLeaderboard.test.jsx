@@ -77,33 +77,19 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
     const { container } = render(<ProfilePage />);
 
     await waitFor(() => {
-      expect(screen.getByTestId('profile-guest-banner')).toBeInTheDocument();
+      expect(screen.getByTestId('profile-guest-onboarding')).toBeInTheDocument();
     });
 
-    expect(screen.getByTestId('profile-hero')).toHaveTextContent('Guest Player');
-    expect(screen.getByTestId('profile-avatar-initials')).toHaveTextContent('GP');
-    expect(screen.getByTestId('profile-level-badge')).toHaveTextContent('Lv 3');
-    expect(screen.getByTestId('profile-tier-badge')).toHaveTextContent('Regular');
-    expect(screen.getByTestId('profile-global-rank-link')).toHaveAttribute('href', '/leaderboard/');
-    expect(screen.getByTestId('profile-stats-grid')).toHaveTextContent('1W – 1L record');
-    expect(screen.getByTestId('profile-stats-grid')).toHaveTextContent('50%');
-    expect(screen.getByTestId('profile-stats-grid')).toHaveTextContent('335 total Break XP');
-
-    expect(screen.getByTestId('profile-achievements-section')).toHaveTextContent('Achievements');
-    expect(screen.getByTestId('profile-achievements-count')).toHaveTextContent('1 / 6 unlocked');
-    expect(screen.getByTestId('profile-badge-first-win')).toHaveAttribute('data-unlocked', 'true');
-    expect(screen.getByTestId('profile-badge-explorer')).toHaveAttribute('data-unlocked', 'false');
-
-    const bests = screen.getByTestId('profile-game-bests');
-    expect(bests).toHaveTextContent('Personal Bests');
-    expect(within(bests).getByText('2048 Chill')).toBeInTheDocument();
-    expect(within(bests).getByText('1,024 pts')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('profile-copy-link-btn'));
-    await waitFor(() => {
-      expect(writeText).toHaveBeenCalledWith(expect.stringContaining('/profile/'));
-    });
-    expect(screen.getByTestId('profile-copy-link-btn')).toHaveTextContent('Link Copied');
+    const onboarding = screen.getByTestId('profile-guest-onboarding');
+    expect(onboarding).toHaveTextContent('Your gaming journey starts here.');
+    expect(onboarding).toHaveTextContent('Climb leaderboards');
+    expect(onboarding).toHaveTextContent('Earn XP and level up');
+    expect(onboarding).toHaveTextContent('Unlock achievements');
+    expect(onboarding).toHaveTextContent('Track your progress');
+    expect(screen.getByTestId('profile-guest-signin-btn')).toHaveTextContent('Sign In / Create Account');
+    expect(onboarding).toHaveTextContent('You can keep playing without an account.');
+    expect(onboarding).toHaveTextContent('Signing in will sync 2 local games from this browser.');
+    expect(within(onboarding).getByRole('link', { name: 'Browse Games' })).toHaveAttribute('href', '/');
 
     expect(container.textContent).not.toContain('!');
     expect(container.textContent).not.toContain("What they've been cooking");

@@ -45,7 +45,7 @@ function readTargetUserId() {
 }
 
 function resolveUserDisplayName(user) {
-  if (!user) return 'Gaming Hub Player';
+  if (!user) return 'Two Minutes Break Player';
   if (typeof user.displayName === 'string' && user.displayName.trim()) {
     return user.displayName.trim();
   }
@@ -58,7 +58,7 @@ function resolveUserDisplayName(user) {
       [user.name.firstName, user.name.lastName].filter(Boolean).join(' ').trim();
     if (full) return full;
   }
-  return 'Gaming Hub Player';
+  return 'Two Minutes Break Player';
 }
 
 export function formatJoinedMonth(isoStr) {
@@ -148,7 +148,7 @@ export function computeProfileAchievements(profile) {
     {
       id: 'all-rounder',
       title: 'All-Rounder',
-      description: 'Compete across 8 Gaming Hub games',
+      description: 'Compete across 8 Two Minutes Break games',
       icon: Layers,
       unlocked: distinctTitles >= 8,
       progressLabel: `${Math.min(8, distinctTitles)} / 8 games`,
@@ -206,7 +206,7 @@ function buildLocalGameBests(bestScores = {}) {
 
 function normalizeServerProfile(
   raw,
-  fallbackName = 'Gaming Hub Player',
+  fallbackName = 'Two Minutes Break Player',
   fallbackAvatarUrl = null
 ) {
   const data = raw?.profile || raw || {};
@@ -565,7 +565,7 @@ export function ProfilePage() {
                 Sign in to view player profiles
               </h1>
               <p className="text-xs sm:text-sm text-paper-muted dark:text-graphite-muted max-w-md mx-auto">
-                Player profiles, avatars, and match histories are restricted to signed-in Gaming Hub members.
+                Player profiles, avatars, and match histories are restricted to signed-in Two Minutes Break members.
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -606,7 +606,7 @@ export function ProfilePage() {
             </h1>
             <p className="text-xs sm:text-sm text-paper-muted dark:text-graphite-muted max-w-md mx-auto">
               {error?.status === 404
-                ? 'This Gaming Hub profile is unavailable or has not synced any games yet.'
+                ? 'This Two Minutes Break profile is unavailable or has not synced any games yet.'
                 : error?.message || 'Please check your connection and try again.'}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -636,33 +636,85 @@ export function ProfilePage() {
               </a>
             </div>
           </section>
+        ) : isGuestView ? (
+          <section
+            data-testid="profile-guest-onboarding"
+            className="gh-card p-6 sm:p-8 max-w-2xl mx-auto text-center space-y-6"
+          >
+            <div className="mx-auto inline-flex h-16 w-16 items-center justify-center rounded-3xl gh-tint-blue border">
+              <Trophy className="h-8 w-8 text-[#D99B16] dark:text-[#FFC943]" aria-hidden="true" />
+            </div>
+
+            <div className="space-y-2">
+              <h1 className="font-display text-2xl sm:text-3xl font-bold text-paper-ink dark:text-graphite-ink leading-tight">
+                Your gaming journey starts here.
+              </h1>
+              <p className="text-sm text-paper-muted dark:text-graphite-muted max-w-md mx-auto">
+                Create an account to save your scores, earn XP, unlock achievements and compete with other players.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
+              {[
+                { icon: Trophy, title: 'Climb leaderboards', desc: 'See how you rank globally.', tint: 'gh-tint-yellow' },
+                { icon: Zap, title: 'Earn XP and level up', desc: 'Unlock higher arcade levels.', tint: 'gh-tint-mint' },
+                { icon: Medal, title: 'Unlock achievements', desc: 'Complete goals and earn badges.', tint: 'gh-tint-peach' },
+                { icon: Target, title: 'Track your progress', desc: 'Keep personal bests and streaks.', tint: 'gh-tint-blue' },
+              ].map((benefit) => {
+                const Icon = benefit.icon;
+                return (
+                  <div
+                    key={benefit.title}
+                    className={`${benefit.tint} flex items-start gap-3 rounded-2xl border p-3.5`}
+                  >
+                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/80 dark:bg-[#131B2E]/60 text-paper-ink dark:text-graphite-ink">
+                      <Icon className="h-4.5 w-4.5 text-[#D99B16] dark:text-[#FFC943]" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-paper-ink dark:text-graphite-ink">
+                        {benefit.title}
+                      </div>
+                      <div className="text-xs text-paper-muted dark:text-graphite-muted">
+                        {benefit.desc}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="space-y-3 pt-1">
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  data-testid="profile-guest-signin-btn"
+                  onClick={() => {
+                    trackUsageAction('profile_guest_signin_clicked');
+                    auth?.signIn?.();
+                  }}
+                  className="gh-btn-primary min-h-[44px] px-6 py-2.5 text-sm"
+                >
+                  <LogIn className="h-4 w-4" aria-hidden="true" />
+                  <span>Sign In / Create Account</span>
+                </button>
+                <a
+                  href="/"
+                  className="gh-btn-secondary min-h-[44px] px-5 py-2.5 text-xs"
+                >
+                  Browse Games
+                </a>
+              </div>
+              <p className="text-xs text-paper-muted dark:text-graphite-muted">
+                You can keep playing without an account.
+                {profile && profile.totalGames > 0 && (
+                  <> Signing in will sync {profile.totalGames} local game{profile.totalGames === 1 ? '' : 's'} from this browser.</>
+                )}
+              </p>
+            </div>
+          </section>
         ) : (
           profile && (
             <>
-              {isGuestView && (
-                <div
-                  data-testid="profile-guest-banner"
-                  className="gh-card p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
-                >
-                  <div className="space-y-0.5 min-w-0">
-                    <p className="font-display text-base font-bold text-paper-ink dark:text-graphite-ink">
-                      Viewing local Guest profile
-                    </p>
-                    <p className="text-xs text-paper-muted dark:text-graphite-muted">
-                      Sign in to sync your profile photo, Break XP, achievements, and global leaderboard rank across devices.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    data-testid="profile-signin-btn"
-                    onClick={() => auth?.signIn?.()}
-                    className="gh-btn-primary shrink-0 min-h-[38px] px-4 py-2 text-xs"
-                  >
-                    <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Sign In to Sync</span>
-                  </button>
-                </div>
-              )}
 
               {/* 1. Standard Player Card Header + Level Progression */}
               <section
@@ -959,7 +1011,7 @@ export function ProfilePage() {
 
                 {profile.gameBests.length === 0 ? (
                   <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-4 text-xs text-paper-muted dark:text-graphite-muted">
-                    No personal bests recorded yet. Complete a match in any Gaming Hub game to post your first record.
+                    No personal bests recorded yet. Complete a match in any Two Minutes Break game to post your first record.
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">

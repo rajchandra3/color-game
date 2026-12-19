@@ -502,6 +502,8 @@ export function Game2048Page() {
           onResume={handleResumeFullscreen}
           onEndGame={handleEndGame}
           onExit={handleExitFullscreen}
+          isAuthenticated={auth?.isAuthenticated}
+          onSignIn={auth?.signIn}
           controls={
             <div
               data-testid="2048-dpad-controls"

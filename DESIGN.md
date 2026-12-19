@@ -1,4 +1,4 @@
-# Gaming Hub — Design System Reference (`DESIGN.md`)
+# Two Minutes Break (`2MB`) — Design System Reference (`DESIGN.md`)
 
 **Style:** Playful Editorial Arcade (light) / Midnight Arcade (dark) · **Introduced:** `v5.40.0`  
 **Canonical Vault Doc:** `/home/raj/home-lab/ai-docs/docs/architecture/gaming-hub-design-language.md`

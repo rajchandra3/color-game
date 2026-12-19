@@ -716,6 +716,8 @@ export function GameWordSprintPage({
             onResume={handleResumeFullscreen}
             onEndGame={handleEndGame}
             onExit={handleExitFullscreen}
+            isAuthenticated={auth?.isAuthenticated}
+            onSignIn={auth?.signIn}
             stageClassName={isFullscreen ? 'px-2 pt-[max(5.25rem,calc(env(safe-area-inset-top)+4.75rem))] pb-1 md:p-4 flex-col' : ''}
             controls={
               <div

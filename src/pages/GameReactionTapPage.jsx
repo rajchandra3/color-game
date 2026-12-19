@@ -710,6 +710,8 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                 onResume={handleResumeFullscreen}
                 onEndGame={handleEndGame}
                 onExit={handleExitFullscreen}
+                isAuthenticated={auth?.isAuthenticated}
+                onSignIn={auth?.signIn}
                 stageClassName={isFullscreen ? 'w-full h-full' : ''}
               >
                 <div className={`relative w-full flex flex-col items-center justify-center ${isFullscreen ? 'h-full' : ''}`}>
@@ -939,6 +941,8 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                 onResume={handleResumeFullscreen}
                 onEndGame={handleEndGame}
                 onExit={handleExitFullscreen}
+                isAuthenticated={auth?.isAuthenticated}
+                onSignIn={auth?.signIn}
                 stageClassName={isFullscreen ? 'w-full h-full' : ''}
                 controls={
                   pulsePhase === 'gameover' ? (

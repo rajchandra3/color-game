@@ -19,6 +19,13 @@ export function buildLoginUrl(returnTo = typeof window !== 'undefined' ? window.
   return url.toString();
 }
 
+export function buildSignupUrl(returnTo = typeof window !== 'undefined' ? window.location.href : 'https://games.rajchandra.me/') {
+  const url = new URL(AUTH_LOGIN_URL);
+  url.searchParams.set('mode', 'signup');
+  url.searchParams.set('returnTo', returnTo);
+  return url.toString();
+}
+
 export class ApiError extends Error {
   constructor(message, { status = 0, code = 'API_ERROR', data = null } = {}) {
     super(message);

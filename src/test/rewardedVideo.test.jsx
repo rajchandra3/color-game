@@ -343,7 +343,7 @@ describe('rewardedVideo 3-tier waterfall & RewardedVideoModal', () => {
 
       const modal = screen.getByTestId('rewarded-video-modal');
       expect(modal).toHaveTextContent('Short Break for 2s Board Peek');
-      expect(modal).toHaveTextContent('Gaming Hub Break');
+      expect(modal).toHaveTextContent('Two Minutes Break');
       expect(screen.getByTestId('rewarded-ad-break-panel')).toBeInTheDocument();
       const adSlot = screen.getByTestId('rewarded-fallback-ad-slot');
       expect(adSlot).toHaveAttribute('data-ad-format', 'rectangle');

@@ -685,6 +685,8 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
             onResume={handleResumeFullscreen}
             onEndGame={handleEndGame}
             onExit={handleExitFullscreen}
+            isAuthenticated={auth?.isAuthenticated}
+            onSignIn={auth?.signIn}
             stageClassName={isFullscreen ? 'w-full h-full' : ''}
             controls={
               isFullscreen && (gameState.status === 'playing' || gameState.status === 'paused') ? (
@@ -863,7 +865,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
             ]}
             tips={[
               'Every wave leaves a fair jump-landing runway and at least one open lane or jumpable hurdle.',
-              'As your pace climbs, your score multiplier scales up to 2.5× (3.8× in Sprint) on both distance and amber prisms.',
+              'Speed and difficulty ramp up gradually, and survival score multipliers keep climbing past 2.5×.',
             ]}
           />
         </div>

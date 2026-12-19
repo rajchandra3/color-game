@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../components/AppShell.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { StudyBreakLogo } from '../components/StudyBreakLogo.jsx';
+import { buildSignupUrl } from '../services/api.js';
 
 beforeEach(() => {
   window.localStorage?.clear?.();
@@ -108,19 +109,30 @@ describe('HowToPlayCard', () => {
   });
 });
 
-describe('StudyBreakLogo and AppShell v5.7.0', () => {
-  it('renders StudyBreakLogo with Gaming Hub wordmark and configurable size/compact flags', () => {
+describe('StudyBreakLogo and AppShell v5.41.0', () => {
+  it('renders StudyBreakLogo with Two Minutes Break wordmark, compact 2MB monogram, and icon variants', () => {
     const { rerender } = render(<StudyBreakLogo size={36} showWordmark={true} />);
     const svg = screen.getByTestId('study-break-logo-svg');
     expect(svg).toHaveAttribute('width', '36');
-    expect(screen.getByText('Gaming Hub')).toBeInTheDocument();
+    expect(screen.getByText('Two Minutes Break')).toBeInTheDocument();
+
+    rerender(<StudyBreakLogo size={24} variant="compact" />);
+    expect(screen.getByTestId('brand-monogram-2mb')).toHaveTextContent('2MB');
+    expect(screen.queryByText('Two Minutes Break')).not.toBeInTheDocument();
 
     rerender(<StudyBreakLogo size={0} showWordmark={false} compact />);
     expect(screen.getByTestId('study-break-logo-svg')).toHaveAttribute('width', '28');
-    expect(screen.queryByText('Gaming Hub')).not.toBeInTheDocument();
+    expect(screen.queryByText('Two Minutes Break')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('brand-monogram-2mb')).not.toBeInTheDocument();
   });
 
-  it('renders 5-link primary nav, Games rail on non-Color-Tile routes, gates Guide/Vault, and renders v5.40.0 footer', async () => {
+  it('builds auth signup URL with mode=signup and returnTo query parameter', () => {
+    const url = new URL(buildSignupUrl('https://games.rajchandra.me/games/cube-runner-3d/'));
+    expect(url.searchParams.get('mode')).toBe('signup');
+    expect(url.searchParams.get('returnTo')).toBe('https://games.rajchandra.me/games/cube-runner-3d/');
+  });
+
+  it('renders 3-link guest nav, header Sign In CTA, simplified guest drawer without 12-game list, and v5.41.0 footer', async () => {
     const fetchMock = vi.fn().mockRejectedValue(new Error('offline'));
     vi.stubGlobal('fetch', fetchMock);
 
@@ -141,20 +153,76 @@ describe('StudyBreakLogo and AppShell v5.7.0', () => {
     expect(screen.queryByTestId('header-vault-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('mobile-score-pill')).not.toBeInTheDocument();
     expect(screen.queryByTestId('ad-dummy-toggle-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('header-signin-btn')).toHaveTextContent('Sign In');
+    expect(screen.queryByTestId('sound-toggle-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('theme-toggle-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('account-dropdown-btn')).not.toBeInTheDocument();
 
     const rails = screen.getAllByTestId('quick-switch-games-card');
     expect(rails.length).toBeGreaterThanOrEqual(1);
     expect(rails[0]).not.toHaveTextContent('Break XP');
-    expect(screen.getByText('v5.40.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.41.0')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('sound-toggle-btn'));
-    fireEvent.click(screen.getByTestId('theme-toggle-btn'));
     fireEvent.click(screen.getByTestId('mobile-menu-btn'));
     const drawer = screen.getByTestId('mobile-menu-drawer');
     expect(drawer).toBeInTheDocument();
-    expect(drawer).toHaveTextContent('Gaming Hub');
+    expect(drawer).toHaveTextContent('Two Minutes Break');
+    expect(screen.getByTestId('mobile-drawer-guest')).toHaveTextContent('Make your play count');
+    expect(screen.getByTestId('drawer-signin-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('drawer-signup-btn')).toBeInTheDocument();
+    expect(drawer).not.toHaveTextContent('Cube Runner 3D');
+    expect(drawer).not.toHaveTextContent('World Cricket League');
+    fireEvent.click(screen.getByTestId('drawer-sound-toggle'));
+    fireEvent.click(screen.getByTestId('mobile-theme-dark'));
     expect(screen.queryByTestId('mobile-guide-btn')).not.toBeInTheDocument();
 
     vi.unstubAllGlobals();
+  });
+
+  it('renders authenticated level pill, account dropdown, mobile avatar, and simplified authed drawer', async () => {
+    const signOut = vi.fn();
+    render(
+      <AppShell
+        routeKey="hub"
+        contentGroup="gaming_hub_home"
+        showVaultRail={false}
+        auth={{
+          isAuthenticated: true,
+          user: { id: 'u-1', name: 'Raj Chandra', email: 'raj@example.com', level: 7 },
+          signIn: vi.fn(),
+          createAccount: vi.fn(),
+          signOut,
+        }}
+        localSessionStats={{ streak: 4 }}
+      >
+        <div>Hub</div>
+      </AppShell>
+    );
+
+    expect(screen.getByTestId('account-dropdown-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('header-level-pill')).toHaveTextContent('Lv 7');
+    expect(screen.getByTestId('mobile-header-level-pill')).toHaveTextContent('Lv 7');
+    expect(screen.getByTestId('mobile-header-avatar-link')).toHaveAttribute('href', '/profile/');
+    expect(screen.queryByTestId('header-signin-btn')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('account-dropdown-btn'));
+    const menu = screen.getByTestId('account-dropdown-menu');
+    expect(menu).toHaveTextContent('View Profile');
+    expect(menu).toHaveTextContent('Global Leaderboard');
+    expect(screen.getByTestId('account-signout-btn')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('sound-toggle-btn'));
+    fireEvent.click(screen.getByTestId('theme-toggle-btn'));
+
+    fireEvent.click(screen.getByTestId('mobile-menu-btn'));
+    const authedDrawer = screen.getByTestId('mobile-drawer-authed');
+    expect(authedDrawer).toHaveTextContent('Raj Chandra');
+    expect(authedDrawer).toHaveTextContent('Lv 7');
+    expect(authedDrawer).toHaveTextContent('4d streak');
+    expect(screen.getByTestId('drawer-view-profile-btn')).toHaveAttribute('href', '/profile/');
+    expect(screen.getByTestId('drawer-signout-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('mobile-menu-drawer')).not.toHaveTextContent('Snake Zen');
+
+    fireEvent.click(screen.getByTestId('drawer-signout-btn'));
+    expect(signOut).toHaveBeenCalledTimes(1);
   });
 });

@@ -180,7 +180,8 @@ export function GamePlayArena({
   }, [active]);
 
   const visibleMetrics = Array.isArray(metrics) ? metrics.slice(0, 2) : [];
-  const splitMobileHeaderRow = visibleMetrics.length > 0 && Boolean(headerActions);
+  const effectiveHeaderActions = ended ? null : headerActions;
+  const splitMobileHeaderRow = visibleMetrics.length > 0 && Boolean(effectiveHeaderActions);
   const lockedInline = !active && requireFullscreen;
   const catalogGame = gameId ? getGameById(gameId) : null;
   const artworkSrc = previewSrc || catalogGame?.iconSrc || '';
@@ -268,7 +269,7 @@ export function GamePlayArena({
               data-testid="arena-header-actions"
               className="pointer-events-auto col-span-2 row-start-2 justify-self-center flex flex-wrap items-center justify-center gap-1.5 max-w-full md:ml-auto md:shrink-0 md:flex-nowrap"
             >
-              {headerActions}
+              {effectiveHeaderActions}
             </div>
           ) : null}
 
@@ -277,7 +278,7 @@ export function GamePlayArena({
               splitMobileHeaderRow ? 'col-start-2 row-start-1 justify-self-end' : ''
             }`.trim()}
           >
-            {!splitMobileHeaderRow ? headerActions : null}
+            {!splitMobileHeaderRow ? effectiveHeaderActions : null}
             {onPause && !paused && !ended && (
               <button
                 type="button"
@@ -363,7 +364,7 @@ export function GamePlayArena({
           className={
             active
               ? 'relative flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden'
-              : `relative space-y-3 ${lockedInline ? 'min-h-[240px]' : ''}`.trim()
+              : `relative ${lockedInline ? 'min-h-[240px] max-h-[320px] overflow-hidden rounded-[20px]' : 'space-y-3'}`.trim()
           }
         >
           <div
@@ -373,13 +374,13 @@ export function GamePlayArena({
             className={
               active
                 ? `flex-1 min-h-0 w-full h-full flex items-center justify-center p-0 ${edgeToEdge ? '' : 'md:p-4 '}${ended ? 'touch-pan-y' : 'touch-none'} overscroll-none overflow-hidden ${stageClassName}`.trim()
-                : `${stageClassName} ${lockedInline ? 'pointer-events-none select-none opacity-45' : ''}`.trim() || undefined
+                : `${stageClassName} ${lockedInline ? 'relative max-h-[320px] overflow-hidden pointer-events-none select-none opacity-45' : ''}`.trim() || undefined
             }
           >
             {children}
           </div>
 
-          {active && controls ? (
+          {active && !ended && !paused && controls ? (
             <div
               data-testid="arena-controls"
               aria-hidden={lockedInline ? 'true' : undefined}
@@ -425,7 +426,7 @@ export function GamePlayArena({
               data-testid={paused ? 'arena-paused-overlay' : 'arena-inline-gate'}
               role="region"
               aria-label={paused ? 'Game paused' : 'Full screen required'}
-              className="!m-0 absolute inset-0 z-10 flex items-center justify-center overflow-hidden rounded-[20px] border border-paper-border dark:border-graphite-border bg-[#182B49] p-4"
+              className="!m-0 absolute inset-0 z-30 flex items-center justify-center overflow-hidden rounded-[20px] border border-paper-border dark:border-graphite-border bg-[#182B49] p-4"
             >
               {artworkSrc && (
                 <>

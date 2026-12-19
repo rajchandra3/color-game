@@ -1240,4 +1240,72 @@ describe('GamePlayArena', () => {
     );
     expect(screen.queryByTestId('arena-guest-save-nudge')).not.toBeInTheDocument();
   });
+
+  it('suppresses floating headerActions row and gameplay controls on ended/paused screens and clips inline preview', () => {
+    const { rerender } = render(
+      <GamePlayArena
+        active={false}
+        requireFullscreen={true}
+        ended={true}
+        gameId="word-sprint"
+        title="Word Sprint"
+        metrics={[{ label: 'Tries', value: '5/6' }]}
+        headerActions={<button type="button" data-testid="mode-pill">Daily</button>}
+        controls={<div data-testid="dpad-controls">D-Pad</div>}
+        onEndGame={vi.fn()}
+        onExit={vi.fn()}
+      >
+        <div>Stage preview</div>
+      </GamePlayArena>
+    );
+
+    expect(screen.getByTestId('arena-center')).toHaveClass('overflow-hidden', 'rounded-[20px]');
+    expect(screen.getByTestId('arena-inline-gate')).toHaveClass('z-30');
+    expect(screen.queryByTestId('arena-controls')).not.toBeInTheDocument();
+
+    rerender(
+      <GamePlayArena
+        active={true}
+        requireFullscreen={true}
+        paused={true}
+        ended={false}
+        gameId="2048"
+        title="2048 Chill"
+        metrics={[{ label: 'Score', value: 1200 }]}
+        headerActions={<button type="button" data-testid="undo-pill">Undo</button>}
+        controls={<div data-testid="dpad-controls">D-Pad</div>}
+        onEndGame={vi.fn()}
+        onExit={vi.fn()}
+      >
+        <div>Paused board</div>
+      </GamePlayArena>
+    );
+    expect(screen.queryByTestId('arena-controls')).not.toBeInTheDocument();
+
+    rerender(
+      <GamePlayArena
+        active={true}
+        requireFullscreen={true}
+        paused={false}
+        ended={true}
+        gameId="2048"
+        title="2048 Chill"
+        metrics={[{ label: 'Score', value: 1200 }]}
+        headerActions={<button type="button" data-testid="undo-pill">Undo</button>}
+        controls={<div data-testid="dpad-controls">D-Pad</div>}
+        onEndGame={vi.fn()}
+        onExit={vi.fn()}
+      >
+        <div>Game Over card</div>
+      </GamePlayArena>
+    );
+
+    expect(screen.getByTestId('arena-metrics')).toBeInTheDocument();
+    expect(screen.queryByTestId('arena-header-actions')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('undo-pill')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('arena-controls')).not.toBeInTheDocument();
+    expect(screen.getByTestId('arena-hud-end-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('arena-music-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('arena-exit-btn')).toBeInTheDocument();
+  });
 });

@@ -723,7 +723,7 @@ export function GameStackTower3DPage({
               return (
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="absolute inset-0 z-20 flex items-center justify-center bg-[#060C22]/75 p-4 backdrop-blur-sm cursor-default"
+                  className="absolute inset-0 z-20 flex items-center justify-center bg-[#060C22]/80 px-3.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 backdrop-blur-sm cursor-default"
                 >
                   <PostGameResultCard
                     variant="dark"

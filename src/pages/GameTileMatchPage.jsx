@@ -511,6 +511,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
             onExit={handleExitFullscreen}
             isAuthenticated={auth?.isAuthenticated}
             onSignIn={auth?.signIn}
+            stageClassName={isFullscreen ? 'relative' : ''}
             controls={
               isFullscreen && !won && !isPaused ? (
                 <div className="pointer-events-auto mx-auto flex w-full max-w-[680px] flex-wrap items-center justify-center gap-2.5 pt-1">
@@ -693,27 +694,22 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                   surface="adaptive"
                 />
               )}
+            </div>
 
-              {/* Win Celebration Result Card */}
-              {won && (() => {
-                const lastRoundScore = finalScore;
-                const shareMoment = buildTileMatchShareMoment({
-                  pairs: modeConfig.pairs,
-                  moves,
-                  elapsedSec,
-                  comboMax,
-                  stars,
-                  roundNumber,
-                  isNewBest,
-                });
-                return (
-                  <div
-                    className={
-                      isFullscreen
-                        ? 'fixed inset-0 z-30 flex items-center justify-center bg-[#080F27]/45 dark:bg-[#060C22]/65 backdrop-blur-sm p-4'
-                        : 'pt-2 flex justify-center'
-                    }
-                  >
+            {/* Win Celebration Result Card */}
+            {isFullscreen && won && (() => {
+              const lastRoundScore = finalScore;
+              const shareMoment = buildTileMatchShareMoment({
+                pairs: modeConfig.pairs,
+                moves,
+                elapsedSec,
+                comboMax,
+                stars,
+                roundNumber,
+                isNewBest,
+              });
+              return (
+                <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#080F27]/65 dark:bg-[#060C22]/80 backdrop-blur-sm px-3.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
                     <PostGameResultCard
                       testId="tile-match-win-card"
                       role="status"
@@ -721,7 +717,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                       gameId="tile-match"
                       gameTitle="Tile Match"
                       headline={`Round ${roundNumber} cleared`}
-                      subheadline={`+${lastRoundScore} pts · Total ${cumulativeScore} pts · ${moves} moves · +15 XP`}
+                      subheadline={`+${lastRoundScore} pts · Total ${cumulativeScore} pts`}
                       scoreLabel="Total Score"
                       score={cumulativeScore}
                       scoreUnit="pts"
@@ -741,7 +737,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                           type="button"
                           data-testid="tile-match-next-board-btn"
                           onClick={handleNextBoard}
-                          className="gh-btn-primary min-h-[46px] flex-1 px-5 py-2.5 text-sm"
+                          className="gh-btn-primary min-h-[44px] w-full px-5 py-2 text-sm sm:text-base"
                         >
                           <span>Next Board</span>
                           <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -785,10 +781,9 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                         </span>
                       </div>
                     </PostGameResultCard>
-                  </div>
-                );
-              })()}
-            </div>
+                </div>
+              );
+            })()}
           </GamePlayArena>
         </section>
 

@@ -883,8 +883,8 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                   )}
 
                   {/* 5-Round Summary Card */}
-                  {reflexPhase === 'summary' && reflexSummary && (
-                    <div className="w-full flex items-center justify-center p-3">
+                  {isFullscreen && reflexPhase === 'summary' && reflexSummary && (
+                    <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#060C22]/75 px-3.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 backdrop-blur-sm">
                       <PostGameResultCard
                         testId="reflex-summary"
                         role="status"
@@ -1042,33 +1042,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                     ? 'w-full h-full bg-gradient-to-b from-[#091128] via-[#0E1838] to-[#060B1D]'
                     : ''
                 }
-                controls={
-                  pulsePhase === 'gameover' ? (
-                    <div className="flex flex-wrap items-center justify-center gap-2.5 pb-1">
-                      <button
-                        type="button"
-                        data-testid="pulse-restart-btn"
-                        onClick={() => startPulseRun(true)}
-                        className="gh-btn-primary min-h-[44px] px-5 py-2 text-xs sm:text-sm"
-                      >
-                        <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                        <span>Instant Restart</span>
-                      </button>
-                      <ShareScoreButton
-                        gameId="reaction-tap"
-                        score={pulseScore}
-                        unit="points"
-                        isNewBest={pulseNewBest}
-                        headline={pulseShareMoment.headline}
-                        highlight={pulseShareMoment.highlight}
-                        stats={pulseShareMoment.stats}
-                        playerName={playerName}
-                        testId="pulse-share-btn"
-                        label="Share score"
-                      />
-                    </div>
-                  ) : null
-                }
+                controls={null}
               >
                 <div className={`relative w-full flex flex-col items-center justify-center ${isFullscreen ? 'h-full' : ''}`}>
                   <CelebrationBurst trigger={burstTick} variant={burstVariant} />
@@ -1198,15 +1172,11 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                       </div>
                     </div>
 
-                    {pulseFeedback && (
+                    {pulseFeedback && pulsePhase !== 'gameover' && (
                       <div
                         data-testid="pulse-feedback"
                         role="status"
-                        className={`rounded-full border px-3 py-0.5 font-mono text-xs font-bold ${
-                          pulsePhase === 'gameover'
-                            ? 'border-rose-500/45 bg-rose-500/15 text-rose-300'
-                            : 'border-[#34D399]/45 bg-[#34D399]/15 text-[#6EE7B7]'
-                        }`}
+                        className="rounded-full border border-[#34D399]/45 bg-[#34D399]/15 px-3 py-0.5 font-mono text-xs font-bold text-[#6EE7B7]"
                       >
                         {pulseFeedback}
                       </div>
@@ -1239,6 +1209,50 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                       testId="pulse-countdown-overlay"
                       valueTestId="pulse-countdown-value"
                     />
+                  )}
+
+                  {isFullscreen && pulsePhase === 'gameover' && (
+                    <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#060C22]/80 px-3.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 backdrop-blur-sm">
+                      <PostGameResultCard
+                        testId="pulse-ring-gameover-card"
+                        role="status"
+                        variant="dark"
+                        gameId="reaction-tap"
+                        gameTitle="Pulse Ring"
+                        headline="Pulse Ring Complete"
+                        subheadline={
+                          <span data-testid="pulse-feedback">
+                            {pulseFeedback || 'Missed the target ring'}
+                          </span>
+                        }
+                        score={pulseScore}
+                        scoreUnit="pts"
+                        personalBest={Math.max(bestPulseScore, pulseScore)}
+                        isNewBest={pulseNewBest}
+                        xpEarned={pulseScore > 0 ? 15 : 5}
+                        highlights={[
+                          { label: 'Best Streak', value: `${pulseBestStreak}x` },
+                          { label: 'Mode', value: 'Pulse Ring' },
+                        ]}
+                        playAgainTestId="pulse-restart-btn"
+                        playAgainLabel="Play Again"
+                        onPlayAgain={() => startPulseRun(true)}
+                        extraActions={
+                          <ShareScoreButton
+                            gameId="reaction-tap"
+                            score={pulseScore}
+                            unit="points"
+                            isNewBest={pulseNewBest}
+                            headline={pulseShareMoment.headline}
+                            highlight={pulseShareMoment.highlight}
+                            stats={pulseShareMoment.stats}
+                            playerName={playerName}
+                            testId="pulse-share-btn"
+                            label="Share score"
+                          />
+                        }
+                      />
+                    </div>
                   )}
                 </div>
               </GamePlayArena>

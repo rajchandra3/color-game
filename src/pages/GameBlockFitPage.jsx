@@ -643,7 +643,7 @@ export function GameBlockFitPage() {
         data-testid="game-page-layout"
         className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
       >
-        <section className="gh-card relative min-w-0 p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
+        <section className="gh-card relative min-w-0 overflow-hidden p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
           <CelebrationBurst trigger={burstTick} variant={burstVariant} />
 
           <GamePageHeader
@@ -968,7 +968,7 @@ export function GameBlockFitPage() {
               />
             )}
 
-            {gameOver && (() => {
+            {isFullscreen && gameOver && (() => {
               const blockFitShare = buildBlockFitShareMoment({
                 linesCleared,
                 bestCombo,
@@ -977,14 +977,14 @@ export function GameBlockFitPage() {
                 isNewBest,
               });
               return (
-                <div className="absolute inset-0 z-20 flex items-center justify-center bg-paper-bg/80 dark:bg-[#080F27]/80 backdrop-blur-sm p-3 sm:p-5">
+                <div className="absolute inset-0 z-20 flex items-center justify-center bg-paper-bg/85 dark:bg-[#080F27]/85 backdrop-blur-sm px-3.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
                   <PostGameResultCard
                     testId="game-block-fit-over"
                     variant="adaptive"
                     gameId="block-fit"
                     gameTitle="Block Fit"
                     headline="No valid placements left"
-                    subheadline={`${score} pts · ${linesCleared} lines cleared`}
+                    subheadline={`${linesCleared} ${linesCleared === 1 ? 'line' : 'lines'} cleared`}
                     score={score}
                     scoreUnit="pts"
                     personalBest={Math.max(bestScore, score)}
@@ -993,6 +993,7 @@ export function GameBlockFitPage() {
                     highlights={[
                       { label: 'Lines Cleared', value: String(linesCleared) },
                       { label: 'Moves', value: String(moves) },
+                      { label: 'Best Combo', value: `${bestCombo}x` },
                     ]}
                     onRevive={handleRefreshTray}
                     reviveTestId="gameover-refresh-tray-btn"

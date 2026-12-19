@@ -532,10 +532,11 @@ export function Game2048Page() {
           isAuthenticated={auth?.isAuthenticated}
           onSignIn={auth?.signIn}
           controls={
-            <div
-              data-testid="2048-dpad-controls"
-              className={`flex flex-col items-center gap-1.5 pt-1 ${isFullscreen ? 'pointer-events-auto md:hidden' : ''}`}
-            >
+            !gameOver && !(won2048 && !keepPlaying) ? (
+              <div
+                data-testid="2048-dpad-controls"
+                className={`flex flex-col items-center gap-1.5 pt-1 ${isFullscreen ? 'pointer-events-auto md:hidden' : ''}`}
+              >
               <div className="grid grid-cols-3 gap-2 w-[164px]">
                 <div />
                 <button
@@ -610,6 +611,7 @@ export function Game2048Page() {
                 )}
               </p>
             </div>
+            ) : null
           }
         >
           {/* 4x4 Animated Ceramic Board inside Full-Bleed Swipe Surface */}
@@ -794,21 +796,20 @@ export function Game2048Page() {
             )}
 
             {/* Post-Game Result Card */}
-            {gameOver && (() => {
+            {isFullscreen && gameOver && (() => {
               const gameOverShare = build2048ShareMoment({
                 maxTile,
                 moves,
                 isNewBest,
               });
               return (
-                <div className="absolute inset-0 z-20 flex items-center justify-center bg-paper-bg/80 dark:bg-[#080F27]/80 backdrop-blur-sm p-3 sm:p-5">
+                <div className="absolute inset-0 z-20 flex items-center justify-center bg-paper-bg/85 dark:bg-[#080F27]/85 backdrop-blur-sm px-3.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
                   <PostGameResultCard
                     testId="game-2048-over"
                     variant="adaptive"
                     gameId="2048"
                     gameTitle="2048 Chill"
                     headline="No moves left"
-                    subheadline={`High tile ${maxTile} · ${moves} ${moves === 1 ? 'move' : 'moves'}`}
                     score={score}
                     scoreUnit="pts"
                     personalBest={Math.max(bestScore, score)}

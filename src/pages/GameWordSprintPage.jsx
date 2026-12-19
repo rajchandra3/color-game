@@ -350,12 +350,28 @@ export function GameWordSprintPage({
     enterFullscreen();
   }, [enterFullscreen, mode]);
 
+  const handleEndGame = useCallback(() => {
+    playClickSound();
+    setHasStarted(false);
+    setIsPaused(false);
+    setCurrentGuess('');
+    setStatusNotice('');
+    if (mode === 'endless') {
+      startEndlessWord('endless', targetWord);
+    }
+    exitFullscreen();
+  }, [exitFullscreen, mode, startEndlessWord, targetWord]);
+
   const handleExitFullscreen = useCallback(() => {
+    if (status !== 'playing' && mode === 'endless') {
+      handleEndGame();
+      return;
+    }
     if (hasStartedRef.current && status === 'playing') {
       setIsPaused(true);
     }
     exitFullscreen();
-  }, [exitFullscreen, status]);
+  }, [exitFullscreen, handleEndGame, mode, status]);
 
   const handleResumeFullscreen = useCallback(() => {
     playClickSound();
@@ -371,18 +387,6 @@ export function GameWordSprintPage({
     setIsPaused(false);
     enterFullscreen();
   }, [enterFullscreen, startEndlessWord, targetWord]);
-
-  const handleEndGame = useCallback(() => {
-    playClickSound();
-    setHasStarted(false);
-    setIsPaused(false);
-    setCurrentGuess('');
-    setStatusNotice('');
-    if (mode === 'endless') {
-      startEndlessWord('endless', targetWord);
-    }
-    exitFullscreen();
-  }, [exitFullscreen, mode, startEndlessWord, targetWord]);
 
   const handleTypeLetter = useCallback(
     (letter) => {
@@ -633,7 +637,7 @@ export function GameWordSprintPage({
         data-testid="game-page-layout"
         className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
       >
-        <section className="gh-card relative min-w-0 p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
+        <section className="gh-card relative min-w-0 overflow-hidden p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
           <CelebrationBurst trigger={burstTick} variant="win" />
 
           <GamePageHeader
@@ -731,7 +735,13 @@ export function GameWordSprintPage({
             onExit={handleExitFullscreen}
             isAuthenticated={auth?.isAuthenticated}
             onSignIn={auth?.signIn}
-            stageClassName={isFullscreen ? 'px-2 pt-[max(5.25rem,calc(env(safe-area-inset-top)+4.75rem))] pb-1 md:p-4 flex-col' : ''}
+            stageClassName={
+              isFullscreen
+                ? status === 'playing'
+                  ? 'relative px-2 pt-[max(5.25rem,calc(env(safe-area-inset-top)+4.75rem))] pb-1 md:p-4 flex-col'
+                  : 'relative p-0 md:p-4 flex-col'
+                : ''
+            }
             controls={
               status === 'playing' ? (
                 <div
@@ -863,7 +873,7 @@ export function GameWordSprintPage({
             )}
 
             {/* Post-Game Result Card */}
-            {status !== 'playing' && (() => {
+            {isFullscreen && status !== 'playing' && (() => {
               const shareMoment = buildWordSprintShareMoment({
                 status,
                 attempts: rows.length,
@@ -873,7 +883,7 @@ export function GameWordSprintPage({
                 streak,
               });
               return (
-                <div className="absolute inset-0 z-20 flex items-center justify-center bg-paper-bg/80 dark:bg-[#080F27]/80 backdrop-blur-sm p-3 sm:p-5">
+                <div className="absolute inset-0 z-20 flex items-center justify-center bg-paper-bg/85 dark:bg-[#080F27]/85 backdrop-blur-sm px-3.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
                   <PostGameResultCard
                     testId="word-sprint-result"
                     role="status"
@@ -887,8 +897,8 @@ export function GameWordSprintPage({
                     }
                     subheadline={
                       status === 'won'
-                        ? `+${lastScore} pts · +15 XP`
-                        : 'Nice try · +5 XP · Play Endless Chill for another word'
+                        ? `${mode === 'daily' ? `Daily #${dayNumber}` : 'Endless Chill'} · +${lastScore} pts`
+                        : 'Nice try · Play Endless Chill for another word'
                     }
                     score={lastScore}
                     scoreUnit="pts"
@@ -908,7 +918,7 @@ export function GameWordSprintPage({
                           type="button"
                           data-testid="word-play-endless-cta"
                           onClick={handleNewEndless}
-                          className="gh-btn-primary min-h-[46px] flex-1 px-6 py-2.5 text-sm"
+                          className="gh-btn-primary min-h-[44px] w-full px-6 py-2 text-sm sm:text-base"
                         >
                           <RotateCcw className="h-4 w-4" aria-hidden="true" />
                           <span>Play Endless</span>
@@ -918,7 +928,7 @@ export function GameWordSprintPage({
                           type="button"
                           data-testid="word-next-endless-btn"
                           onClick={handleNewEndless}
-                          className="gh-btn-primary min-h-[46px] flex-1 px-6 py-2.5 text-sm"
+                          className="gh-btn-primary min-h-[44px] w-full px-6 py-2 text-sm sm:text-base"
                         >
                           <RotateCcw className="h-4 w-4" aria-hidden="true" />
                           <span>Next Word</span>
@@ -944,7 +954,7 @@ export function GameWordSprintPage({
                           type="button"
                           data-testid="word-share-btn"
                           onClick={handleShareGrid}
-                          className="gh-btn-secondary min-h-[42px] px-4 py-2 text-xs font-bold"
+                          className="gh-btn-secondary min-h-[40px] px-3.5 py-1.5 text-xs font-bold"
                         >
                           {copiedShare ? (
                             <Check className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />

@@ -928,7 +928,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
         data-testid="game-page-layout"
         className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
       >
-        <section className="gh-card relative min-w-0 p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
+        <section className="gh-card relative min-w-0 overflow-hidden p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
           <CelebrationBurst trigger={burstTick} variant={burstVariant} />
 
           <GamePageHeader
@@ -1006,6 +1006,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
               ) : null
             }
             controls={
+              gameState.status === 'playing' ? (
               <div
                 data-testid="snake-dpad-controls"
                 className={`flex flex-col items-center gap-2 pt-1 ${
@@ -1075,10 +1076,12 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                   </p>
                 )}
               </div>
+              ) : null
             }
             onExit={handleExitFullscreen}
             isAuthenticated={auth?.isAuthenticated}
             onSignIn={auth?.signIn}
+            stageClassName={isFullscreen ? 'relative' : ''}
           >
             <div
               ref={stageContainerRef}
@@ -1147,9 +1150,10 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                 valueTestId="snake-countdown-value"
               />
             )}
+            </div>
 
             {/* Game Over / Board Full Win Overlay */}
-            {(gameState.status === 'gameover' || gameState.status === 'won') && (() => {
+            {isFullscreen && (gameState.status === 'gameover' || gameState.status === 'won') && (() => {
               const snakeShare = buildSnakeShareMoment(gameState, { isNewBest });
               const headline =
                 gameState.status === 'won'
@@ -1158,7 +1162,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                     ? 'Wall impact'
                     : 'Tangled tail';
               return (
-                <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#060C22]/75 p-4 backdrop-blur-sm">
+                <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#060C22]/80 px-3.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 backdrop-blur-sm">
                   <PostGameResultCard
                     variant="dark"
                     testId="snake-gameover-overlay"
@@ -1174,7 +1178,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                     highlights={[
                       { label: 'Apples', value: `${gameState.applesEaten} apples` },
                       { label: 'Length', value: `Length ${gameState.snake.length}` },
-                      { label: 'Mode', value: modeCfg.label },
+                      { label: 'Mode', value: gameState.mode === 'classic' ? 'Walls' : 'Zen Wrap' },
                     ]}
                     onRevive={
                       gameState.status === 'gameover' && !gameState.revivedUsed ? handleReviveRun : null
@@ -1203,7 +1207,6 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                 </div>
               );
             })()}
-            </div>
           </GamePlayArena>
         </section>
 

@@ -544,7 +544,7 @@ export function GameMemoryPulsePage() {
       data-testid="game-page-layout"
       className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
     >
-      <section className="gh-card relative min-w-0 p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
+      <section className="gh-card relative min-w-0 overflow-hidden p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
         <GamePageHeader
           gameId="memory-pulse"
           icon={Sparkles}
@@ -624,72 +624,14 @@ export function GameMemoryPulsePage() {
           isAuthenticated={auth?.isAuthenticated}
           onSignIn={auth?.signIn}
           stageClassName={
-            isFullscreen ? 'bg-gradient-to-b from-[#0F0A26] via-[#150E36] to-[#080618]' : ''
+            isFullscreen ? 'relative bg-gradient-to-b from-[#0F0A26] via-[#150E36] to-[#080618]' : ''
           }
-          controls={
-            phase === 'gameover' ? (() => {
-              const shareMoment = buildMemoryPulseShareMoment({
-                completedLevels,
-                modeLabel: PULSE_MODES[mode].label,
-                isNewBest,
-                score,
-              });
-              return (
-                <div className="w-full flex justify-center px-2 pb-1">
-                  <PostGameResultCard
-                    testId="pulse-gameover-card"
-                    variant="dark"
-                    gameId="memory-pulse"
-                    gameTitle="Memory Pulse"
-                    headline={
-                      completedLevels > 0
-                        ? `Cleared ${completedLevels} Level${completedLevels === 1 ? '' : 's'} (Missed Lvl ${level})`
-                        : 'Missed at Level 1 (0 completed)'
-                    }
-                    subheadline={`Score ${score} · ${PULSE_MODES[mode].label}`}
-                    scoreLabel="Levels Cleared"
-                    score={completedLevels}
-                    scoreUnit="lvls"
-                    personalBest={Math.max(bestLevel, completedLevels)}
-                    isNewBest={Boolean(isNewBest && completedLevels > 0)}
-                    newBestLabel="New best"
-                    xpEarned={completedLevels > 0 ? 15 : 0}
-                    highlights={[
-                      { label: 'Score', value: `${score} pts` },
-                      { label: 'Reached', value: `Level ${level}` },
-                      { label: 'Tempo', value: PULSE_MODES[mode].label },
-                    ]}
-                    onRevive={!secondChanceUsed ? handleSecondChance : null}
-                    reviveTestId="pulse-second-chance-btn"
-                    reviveLabel="Second Chance"
-                    playAgainTestId="pulse-play-again-btn"
-                    playAgainLabel="Play Again"
-                    onPlayAgain={() => startNewRun(mode, true)}
-                    extraActions={
-                      <ShareScoreButton
-                        gameId="memory-pulse"
-                        score={completedLevels}
-                        unit="levels"
-                        isNewBest={Boolean(isNewBest && completedLevels > 0)}
-                        headline={shareMoment.headline}
-                        highlight={shareMoment.highlight}
-                        stats={shareMoment.stats}
-                        playerName={auth?.user?.name || auth?.user?.displayName || ''}
-                        testId="pulse-share-btn"
-                      />
-                    }
-                  />
-                </div>
-              );
-            })() : null
-          }
+          controls={null}
         >
           <div
             className={`relative sb-play-surface touch-none overscroll-none mx-auto ${
               isFullscreen
-                ? phase === 'gameover'
-                  ? 'hidden sm:block sm:w-[168px] opacity-85 pt-2'
-                  : 'w-[min(92vw,62dvh)] max-w-[480px] pt-[max(5.25rem,calc(env(safe-area-inset-top)+4.5rem))] md:pt-0'
+                ? 'w-[min(92vw,62dvh)] max-w-[480px] pt-[max(5.25rem,calc(env(safe-area-inset-top)+4.5rem))] md:pt-0'
                 : 'w-full max-w-[360px]'
             }`}
           >
@@ -849,6 +791,61 @@ export function GameMemoryPulsePage() {
               surface="dark"
             />
           )}
+
+          {isFullscreen && phase === 'gameover' && (() => {
+            const shareMoment = buildMemoryPulseShareMoment({
+              completedLevels,
+              modeLabel: PULSE_MODES[mode].label,
+              isNewBest,
+              score,
+            });
+            return (
+              <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#060C22]/80 px-3.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 backdrop-blur-sm">
+                <PostGameResultCard
+                  testId="pulse-gameover-card"
+                  variant="dark"
+                  gameId="memory-pulse"
+                  gameTitle="Memory Pulse"
+                  headline={
+                    completedLevels > 0
+                      ? `Cleared ${completedLevels} Level${completedLevels === 1 ? '' : 's'} (Missed Lvl ${level})`
+                      : 'Missed at Level 1 (0 completed)'
+                  }
+                  scoreLabel="Levels Cleared"
+                  score={completedLevels}
+                  scoreUnit="lvls"
+                  personalBest={Math.max(bestLevel, completedLevels)}
+                  isNewBest={Boolean(isNewBest && completedLevels > 0)}
+                  newBestLabel="New best"
+                  xpEarned={completedLevels > 0 ? 15 : 0}
+                  highlights={[
+                    { label: 'Score', value: `${score} pts` },
+                    { label: 'Reached', value: `Level ${level}` },
+                    { label: 'Tempo', value: PULSE_MODES[mode].label },
+                  ]}
+                  onRevive={!secondChanceUsed ? handleSecondChance : null}
+                  reviveTestId="pulse-second-chance-btn"
+                  reviveLabel="Second Chance"
+                  playAgainTestId="pulse-play-again-btn"
+                  playAgainLabel="Play Again"
+                  onPlayAgain={() => startNewRun(mode, true)}
+                  extraActions={
+                    <ShareScoreButton
+                      gameId="memory-pulse"
+                      score={completedLevels}
+                      unit="levels"
+                      isNewBest={Boolean(isNewBest && completedLevels > 0)}
+                      headline={shareMoment.headline}
+                      highlight={shareMoment.highlight}
+                      stats={shareMoment.stats}
+                      playerName={auth?.user?.name || auth?.user?.displayName || ''}
+                      testId="pulse-share-btn"
+                    />
+                  }
+                />
+              </div>
+            );
+          })()}
         </GamePlayArena>
       </section>
 

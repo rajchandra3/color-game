@@ -525,4 +525,53 @@ describe('buildWordSprintShareMoment', () => {
     expect(loss.headline).toBe('6/6 tough word');
     expect(loss.stats[0]).toEqual({ label: 'Guesses', value: 'X/6' });
   });
+
+  it('never leaks solved Daily Word result card onto inline landing page and resets Endless on post-game Exit', async () => {
+    window.localStorage.setItem(
+      'sb_word_sprint_daily_2026-12-19',
+      JSON.stringify({
+        rows: [{ guess: 'ZEBRA', statuses: ['correct', 'correct', 'correct', 'correct', 'correct'] }],
+        keyStates: { Z: 'correct' },
+        status: 'won',
+        score: 500,
+        hintedLetters: {},
+        hintUsed: false,
+      })
+    );
+
+    let unmount;
+    await act(async () => {
+      const res = render(
+        <GameWordSprintPage initialMode="daily" initialTargetWord="ZEBRA" dateKeyOverride="2026-12-19" />
+      );
+      unmount = res.unmount;
+    });
+
+    // Landing page must keep result card completely unmounted behind inline gate
+    expect(screen.queryByTestId('word-sprint-result')).not.toBeInTheDocument();
+    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
+
+    // Entering fullscreen displays the solved Daily summary cleanly without overlapping header actions
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.getByTestId('word-sprint-result')).toHaveTextContent('Solved in 1/6');
+    expect(screen.queryByTestId('arena-header-actions')).not.toBeInTheDocument();
+
+    // Exiting fullscreen returns cleanly to inline gate without inline result bleed
+    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    expect(screen.queryByTestId('word-sprint-result')).not.toBeInTheDocument();
+    unmount();
+
+    // In Endless mode, exiting fullscreen after solving resets the ended run
+    await act(async () => {
+      render(<GameWordSprintPage initialMode="endless" initialTargetWord="ZEBRA" />);
+    });
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    for (const ch of ['Z', 'E', 'B', 'R', 'A']) {
+      fireEvent.keyDown(window, { key: ch });
+    }
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(screen.getByTestId('word-sprint-result')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    expect(screen.queryByTestId('word-sprint-result')).not.toBeInTheDocument();
+  });
 });

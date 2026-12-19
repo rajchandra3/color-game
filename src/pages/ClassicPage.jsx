@@ -571,12 +571,16 @@ export function ClassicPage() {
             variant: 'win',
             text: `${speedTag ? `${speedTag} ` : ''}+${pts} pts${nextStreak > 1 ? ` · STREAK x${nextStreak}` : ''}`,
           });
-          window.setTimeout(() => setPopupBanner(null), 1100);
+          window.setTimeout(() => {
+            if (typeof window !== 'undefined') setPopupBanner(null);
+          }, 1100);
 
           if (STREAK_MILESTONES.has(nextStreak)) {
             setMilestoneToast(`Milestone: ${nextStreak}-round win streak`);
             trackEvent('streak_milestone', { streak: nextStreak, mode: 'classic' });
-            window.setTimeout(() => setMilestoneToast(''), 2600);
+            window.setTimeout(() => {
+              if (typeof window !== 'undefined') setMilestoneToast('');
+            }, 2600);
             setBurstVariant('milestone');
             setBurstTick((t) => t + 1);
           } else if (profileRes?.isNewBest) {

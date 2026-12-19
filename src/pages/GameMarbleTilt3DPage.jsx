@@ -907,7 +907,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                   />
                 )}
 
-                {simSnapshot.status === 'cleared' && (() => {
+                {isFullscreen && simSnapshot.status === 'cleared' && (() => {
                   const shareMomentData = buildMarbleTiltShareMoment({
                     level,
                     simSnapshot,
@@ -915,7 +915,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                     isNewBest,
                   });
                   return (
-                    <div className="sb-tile-pop absolute inset-0 z-20 flex items-center justify-center bg-[#060C22]/55 p-3 sm:p-5 backdrop-blur-sm">
+                    <div className="sb-tile-pop absolute inset-0 z-20 flex items-center justify-center bg-[#060C22]/70 px-3.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 backdrop-blur-sm">
                       <PostGameResultCard
                         testId="marble-clear-card"
                         role="status"
@@ -923,7 +923,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                         gameId="marble-tilt-3d"
                         gameTitle="Marble Tilt 3D"
                         headline={`Stage ${level.id} cleared`}
-                        subheadline={`${simSnapshot.score} pts · ${starsCollected}/${totalStars} stars · ${simSnapshot.elapsedSec.toFixed(1)}s · +15 XP`}
+                        subheadline={`${simSnapshot.score} pts · ${starsCollected}/${totalStars} stars · ${simSnapshot.elapsedSec.toFixed(1)}s`}
                         score={simSnapshot.score}
                         scoreUnit="pts"
                         personalBest={Math.max(bestScore, simSnapshot.score)}
@@ -940,7 +940,7 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
                             type="button"
                             data-testid="marble-clear-next-btn"
                             onClick={handleNextLevel}
-                            className="gh-btn-primary min-h-[46px] px-5 py-2.5 text-sm"
+                            className="gh-btn-primary min-h-[44px] w-full px-5 py-2 text-sm sm:text-base"
                           >
                             <span>Next stage</span>
                           </button>

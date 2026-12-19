@@ -1,4 +1,4 @@
-# Two Minutes Break (`v5.44.0`)
+# Two Minutes Break (`v5.44.1`)
 
 Twelve quiet browser games (five in 3D) built with **Vite 6 + React 18 + Tailwind CSS + Three.js**, deployed on GitHub Pages at [games.rajchandra.me](https://games.rajchandra.me).
 

@@ -10,7 +10,7 @@
 - Offline support: Progressive Web App (PWA) with touch and keyboard controls across all twelve games
 
 ## Games
-- [Cube Runner 3D](https://games.rajchandra.me/games/cube-runner-3d/): Glide along a sunlit three-lane 3D runway, switch lanes, hop low sandstone hurdles, and collect amber prisms in Zen or Sprint mode. (2 min)
+- [Prism Rush](https://games.rajchandra.me/games/cube-runner-3d/): Dodge. Collect. Survive. Weave across three neon lanes, leap glowing obstacles, and collect radiant prisms on a futuristic 3D track. (2 min)
 - [Snake Zen](https://games.rajchandra.me/games/snake-zen/): Guide an emerald snake across a 16x16 grid in wrap-around Zen or Classic wall mode with golden bonus apples. (2 min)
 - [2048 Chill](https://games.rajchandra.me/games/2048/): Slide numbered tiles on a 4x4 board to merge matching pairs from 2 up to 2048 and beyond with undo support. (3 min)
 - [Stack Tower 3D](https://games.rajchandra.me/games/stack-tower-3d/): Drop alternating X and Z oscillating 3D ceramic slabs cleanly onto the tower below to trim overhangs and chain perfect streaks. (2 min)

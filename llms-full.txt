@@ -8,11 +8,11 @@ Two Minutes Break provides twelve quiet browser games — including five in 3D �
 
 ## Game Directory (Controls, Rules & Tips)
 
-### Cube Runner 3D
+### Prism Rush
 - URL: https://games.rajchandra.me/games/cube-runner-3d/
 - Category: 3D · Reflex | Typical break: 2 min
-- Summary: Glide along a sunlit three-lane 3D runway, switch lanes, hop low sandstone hurdles, and collect amber prisms in Zen or Sprint mode.
-- Controls: ArrowLeft/ArrowRight or A/D to switch lanes; Space, ArrowUp, or W to jump; swipe on touch.
+- Summary: Dodge. Collect. Survive. Weave across three neon lanes, leap glowing obstacles, and collect radiant prisms on a futuristic 3D track.
+- Controls: Swipe left/right to switch lanes and swipe up to jump on touch; ArrowLeft/ArrowRight or A/D and Space, ArrowUp, or W on desktop.
 - Tip: Time jumps right in front of low hurdles so you land cleanly before the next lane wave.
 
 ### Snake Zen
@@ -104,7 +104,7 @@ Two Minutes Break provides twelve quiet browser games — including five in 3D �
 Two Minutes Break (games.rajchandra.me) is a free collection of twelve browser games — including five in 3D — designed for quick 1-to-3-minute sessions on desktop and mobile, with no accounts or downloads required.
 
 ### Which games are included on Two Minutes Break?
-Two Minutes Break includes Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile (Classic, Daily 5, and Blitz 60s), Marble Tilt 3D, Cube Runner 3D, World Cricket League, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.
+Two Minutes Break includes Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile (Classic, Daily 5, and Blitz 60s), Marble Tilt 3D, Prism Rush, World Cricket League, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.
 
 ### Do I need an account to play or save scores?
 No. All twelve games run immediately in your browser and save best scores, daily streaks, and XP locally. Signing in is optional and only used to post scores and view your live rank on each game leaderboard.

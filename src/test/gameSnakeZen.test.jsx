@@ -214,6 +214,27 @@ describe('snakeZenEngine', () => {
     const revivedZen = reviveSnakeState(zenSelfDied);
     expect(revivedZen.status).toBe('playing');
     expect(revivedZen.snake).toHaveLength(3);
+
+    // Second death on an already-revived snake ALSO revives cleanly (unlimited revives + boxed-in uncoil safety)
+    const boxedInSecondDeath = {
+      ...revived,
+      mode: 'classic',
+      status: 'gameover',
+      reason: 'self',
+      direction: 'up',
+      snake: [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 0, y: 1 },
+        { x: 1, y: 1 },
+        { x: 2, y: 1 },
+        { x: 2, y: 0 },
+      ],
+    };
+    const revivedAgain = reviveSnakeState(boxedInSecondDeath);
+    expect(revivedAgain.status).toBe('playing');
+    expect(revivedAgain.reviveCount).toBe(2);
+    expect(revivedAgain.snake.length).toBeGreaterThanOrEqual(3);
   });
 });
 
@@ -443,6 +464,7 @@ describe('GameSnakeZenPage interactive flows', () => {
     expect(screen.queryByTestId('snake-gameover-overlay')).not.toBeInTheDocument();
     expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-status', 'playing');
     expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-length', '3');
+    expect(screen.getByTestId('snake-countdown-overlay')).toBeInTheDocument();
 
     // Switch mode back to Zen Wrap and verify Play Again button on a fresh gameover
     fireEvent.click(screen.getByTestId('snake-mode-zen'));
@@ -467,6 +489,8 @@ describe('GameSnakeZenPage interactive flows', () => {
 
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('snake-gameover-overlay')).toHaveTextContent('Tangled tail');
+    // Unlimited revives: Revive Run remains available even when revivedUsed is true
+    expect(screen.getByTestId('snake-revive-btn')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('snake-play-again-btn'));
     expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-status', 'playing');
     expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score0');

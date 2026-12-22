@@ -2,7 +2,7 @@ import { trackEvent } from './analytics.js';
 import { isSoundMuted, setSoundMuted } from './sound.js';
 
 export const INTER_RUN_COOLDOWN_MS = 180_000;
-export const REVIVE_MIN_STREAK = 3;
+export const REVIVE_MIN_STREAK = 1;
 export const H5_AD_TIMEOUT_MS = 2500;
 export const H5_ADS_SCRIPT_SRC =
   'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8598751574376549';
@@ -204,6 +204,13 @@ export function requestRewardedRevive({
   return requestH5RewardedVideo({ placement: 'streak_revive', streak, win, env });
 }
 
+export function isInterRunAdsEnabled(env = import.meta.env) {
+  return (
+    isH5AdsEnabled(env) &&
+    String(env?.VITE_INTER_RUN_ADS_ENABLED || '').toLowerCase() === 'true'
+  );
+}
+
 export function requestInterRunBreak({
   now = Date.now(),
   win = typeof window !== 'undefined' ? window : null,
@@ -211,6 +218,9 @@ export function requestInterRunBreak({
 } = {}) {
   if (!isH5AdsEnabled(env)) {
     return Promise.resolve({ supported: false, shown: false, reason: 'disabled' });
+  }
+  if (!isInterRunAdsEnabled(env)) {
+    return Promise.resolve({ supported: false, shown: false, reason: 'rewarded_only_policy' });
   }
   if (!hasAdBreakApi(win)) {
     return Promise.resolve({ supported: false, shown: false, reason: 'unavailable' });

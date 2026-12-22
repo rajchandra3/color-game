@@ -297,9 +297,12 @@ describe('GameWordSprintPage interactive flows', () => {
     expect(window.localStorage.getItem('sb_htp_word-sprint')).toBe('0');
   }, 15000);
 
-  it('handles 6-attempt loss in Endless mode and switching back to Daily', async () => {
+  it('handles 6-attempt loss in Endless mode, Extra Try (+1 Guess) revive, and switching back to Daily', async () => {
+    vi.useFakeTimers();
     const lossSoundSpy = vi.spyOn(sound, 'playLossSound').mockReturnValue(true);
+    const winSoundSpy = vi.spyOn(sound, 'playWinSound').mockReturnValue(true);
     const completeSpy = vi.spyOn(analytics, 'trackGameCompleted');
+    const usageSpy = vi.spyOn(analytics, 'trackUsageAction');
 
     await act(async () => {
       render(<GameWordSprintPage initialMode="endless" initialTargetWord="ZEBRA" dateKeyOverride="2026-12-13" />);
@@ -315,10 +318,38 @@ describe('GameWordSprintPage interactive flows', () => {
     }
 
     expect(lossSoundSpy).toHaveBeenCalled();
-    expect(screen.getByTestId('word-sprint-result')).toHaveTextContent('Word was ZEBRA');
+    expect(screen.getByTestId('word-sprint-result')).toHaveTextContent('Out of tries (6/6)');
+    expect(screen.getByTestId('word-sprint-revive-btn')).toHaveTextContent('Extra Try (+1 Guess)');
+    expect(completeSpy).toHaveBeenCalledTimes(1);
     expect(completeSpy).toHaveBeenCalledWith(
       expect.objectContaining({ gameId: 'word-sprint', mode: 'endless', won: false, moves: 6 })
     );
+
+    // Claim Extra Try (+1 Guess) -> reopens board on row 5 with revealed clue and lets player solve!
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('word-sprint-revive-btn'));
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('rewarded-video-modal')).toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(10500);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('rewarded-video-claim-btn'));
+    });
+
+    expect(screen.queryByTestId('word-sprint-result')).not.toBeInTheDocument();
+    expect(usageSpy).toHaveBeenCalledWith('word_sprint_extra_try', { mode: 'endless' });
+    expect(screen.getByTestId('word-sprint-status')).toHaveTextContent(/Extra try unlocked/i);
+
+    // Solve with ZEBRA on the rescued 6th try without double-firing trackGameCompleted
+    for (const ch of ['Z', 'E', 'B', 'R', 'A']) {
+      fireEvent.keyDown(window, { key: ch });
+    }
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(winSoundSpy).toHaveBeenCalled();
+    expect(screen.getByTestId('word-sprint-result')).toHaveTextContent('Solved in 6/6');
+    expect(completeSpy).toHaveBeenCalledTimes(1);
 
     // Next Word resets board
     fireEvent.click(screen.getByTestId('word-next-endless-btn'));
@@ -377,7 +408,8 @@ describe('GameWordSprintPage interactive flows', () => {
       fireEvent.keyDown(window, { key: ch });
     }
     fireEvent.keyDown(window, { key: 'Enter' });
-    expect(screen.getByTestId('word-sprint-result')).toHaveTextContent('Word was ZEBRA');
+    expect(screen.getByTestId('word-sprint-result')).toHaveTextContent('Out of tries (6/6)');
+    expect(screen.getByTestId('word-sprint-revive-btn')).toBeInTheDocument();
   });
 
   it('auto-enters fullscreen on first typed letter, keeps QWERTY controls active, and exits on Escape', async () => {

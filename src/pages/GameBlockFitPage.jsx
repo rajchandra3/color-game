@@ -19,6 +19,7 @@ import {
   BOARD_SIZE,
   canPlacePiece,
   createEmptyGrid,
+  generateRescueTray,
   generateTray,
   getPreviewClearLines,
   hasAnyValidPlacement,
@@ -619,7 +620,16 @@ export function GameBlockFitPage() {
       streak: combo,
     });
     if (res?.granted) {
-      const nextTray = generateTray(grid);
+      let nextGrid = grid;
+      let nextTray = generateTray(grid);
+      if (!hasAnyValidPlacement(nextGrid, nextTray)) {
+        const rescue = generateRescueTray(grid);
+        nextGrid = rescue.grid;
+        nextTray = rescue.tray;
+      }
+      if (nextGrid !== grid) {
+        setGrid(nextGrid);
+      }
       setTray(nextTray);
       setSelectedTrayIndex(0);
       setGameOver(false);

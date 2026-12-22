@@ -343,7 +343,8 @@ describe('rewardedVideo 3-tier waterfall & RewardedVideoModal', () => {
 
       const modal = screen.getByTestId('rewarded-video-modal');
       expect(modal).toHaveTextContent('Short Break for 2s Board Peek');
-      expect(modal).toHaveTextContent('Two Minutes Break');
+      expect(modal).toHaveTextContent('Opt-in Reward · Zero page ads');
+      expect(screen.getByTestId('rewarded-perk-banner')).toHaveTextContent('Flip every unmatched card');
       expect(screen.getByTestId('rewarded-ad-break-panel')).toBeInTheDocument();
       const adSlot = screen.getByTestId('rewarded-fallback-ad-slot');
       expect(adSlot).toHaveAttribute('data-ad-format', 'rectangle');
@@ -364,7 +365,7 @@ describe('rewardedVideo 3-tier waterfall & RewardedVideoModal', () => {
           onDismiss={vi.fn()}
         />
       );
-      expect(modal).toHaveTextContent('Short Break to Refresh Block Tray');
+      expect(modal).toHaveTextContent('Short Break to Rescue Block Tray');
 
       rerender(
         <RewardedVideoModal
@@ -387,6 +388,17 @@ describe('rewardedVideo 3-tier waterfall & RewardedVideoModal', () => {
         />
       );
       expect(modal).toHaveTextContent('Short Break to Revive Snake Run');
+
+      rerender(
+        <RewardedVideoModal
+          open={true}
+          placement="prism_revive"
+          mode="house_showcase"
+          onComplete={vi.fn()}
+          onDismiss={vi.fn()}
+        />
+      );
+      expect(modal).toHaveTextContent('Short Break to Revive Prism Rush');
 
       rerender(
         <RewardedVideoModal

@@ -19,7 +19,6 @@ import {
   Zap,
 } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme.js';
-import { AD_SLOTS, initAds } from '../services/adsManager.js';
 import {
   APP_VERSION,
   initAnalytics,
@@ -37,7 +36,6 @@ import {
   getLevelProgress,
   readStudyBreakProfile,
 } from '../services/studyBreakProfile.js';
-import { AdSlot } from './AdSlot.jsx';
 import { ChallengeBanner } from './ChallengeBanner.jsx';
 import { GameSwitcherPS5 } from './GameSwitcherPS5.jsx';
 import { LivePresencePill } from './LivePresencePill.jsx';
@@ -166,7 +164,6 @@ export function AppShell({
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingSource, setOnboardingSource] = useState('manual');
-  const [stickyAnchorDismissed, setStickyAnchorDismissed] = useState(false);
   const [localProfile, setLocalProfile] = useState(() => readStudyBreakProfile());
   const accountMenuRef = useRef(null);
 
@@ -219,7 +216,6 @@ export function AppShell({
   useEffect(() => {
     initAnalytics({ contentGroup, appVersion: APP_VERSION, gameId });
     initH5AdsPlacement();
-    initAds({ trigger: 'boot' });
     const stopMilestones = startSessionMilestones();
     const stopUsageTracker = startGameUsageTracker({ routeKey, gameId });
 
@@ -243,12 +239,6 @@ export function AppShell({
       window.removeEventListener('ct-open-onboarding', onOpenOnboarding);
     };
   }, [contentGroup, routeKey, gameId]);
-
-  useEffect(() => {
-    if (!suppressShellRailAds) {
-      initAds({ trigger: 'shell_rail_sync' });
-    }
-  }, [suppressShellRailAds]);
 
   const handleToggleMute = () => {
     const next = !muted;
@@ -504,24 +494,9 @@ export function AppShell({
         </div>
       </header>
 
-      {/* Main Layout: Desktop (>=1280px) symmetric 3-column [Rail | Stage | Rail]; Mobile (<1280px) stage-first above the fold */}
-      <main className="mx-auto w-full max-w-[1600px] flex-1 px-3 py-3 sm:px-6 sm:py-6">
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[240px_minmax(0,1fr)_240px] min-[1440px]:grid-cols-[316px_minmax(0,1fr)_316px] xl:items-start">
-          {/* Desktop (>=1280px) Persistent Left Rail */}
-          <aside className="hidden xl:flex flex-col gap-5 xl:sticky xl:top-4" aria-label="Left studio rail">
-            {!suppressShellRailAds && (
-              <AdSlot
-                testId="shell-left-rail-ad"
-                location="desktop-left-rail-primary"
-                slot={AD_SLOTS.desktopLeftRail}
-                minWidth={1280}
-                format="auto"
-                variant="sidebar-tall"
-                permanent={true}
-              />
-            )}
-          </aside>
-
+      {/* Main Layout: Clean Ad-Free Arcade Shell — Desktop (>=1280px) [Stage | Quick-Switch Rail]; Mobile (<1280px) stage-first */}
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 py-3 sm:px-6 sm:py-6">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_256px] xl:items-start">
           {/* Center Stage */}
           <div className="min-w-0 space-y-6">
             {getShareGameIdForRoute(routeKey) && (
@@ -536,54 +511,16 @@ export function AppShell({
                 <GameSwitcherPS5 activeRouteKey={routeKey} />
               )}
 
-            {/* Mobile (<1280px) Padded Action-Unlocked Post-Run Slot (>=24px below controls, zero overlap) */}
-            <div className="ad-section-wrap xl:hidden mt-6 pt-6 border-t border-paper-border dark:border-graphite-border">
-              <AdSlot
-                testId="shell-mobile-post-run-ad"
-                location="mobile-post-run"
-                load="action"
-                slot={AD_SLOTS.desktopRightRail}
-                maxWidth={1279}
-                format="rectangle"
-                variant="post-run"
-              />
-            </div>
-
             {/* Mobile (<1280px) Personal Promo Slot */}
             {PERSONAL_PROMOS_ENABLED && (
               <div className="xl:hidden space-y-4">
                 <PromoCard route={routeKey} />
               </div>
             )}
-
-            {/* Below-stage Horizontal Ad Unit (omitted on Hub where hub-mid-ad already fills this slot budget) */}
-            {routeKey !== 'hub' && (
-              <div className="ad-section-wrap mt-6 pt-6 border-t border-paper-border dark:border-graphite-border">
-                <AdSlot
-                  testId="shell-below-stage-ad"
-                  location="below-stage-horizontal"
-                  slot={AD_SLOTS.horizontal}
-                  format="horizontal"
-                  variant="horizontal"
-                />
-              </div>
-            )}
           </div>
 
-          {/* Desktop (>=1280px) Persistent Right Rail: Primary Unit above the fold + Quick-Switch */}
+          {/* Desktop (>=1280px) Quick-Switch Games Sidebar (Zero Page Ads) */}
           <aside className="hidden xl:flex flex-col gap-5 xl:sticky xl:top-4" aria-label="Right studio rail">
-            {!suppressShellRailAds && (
-              <AdSlot
-                testId="shell-right-rail-ad"
-                location="desktop-right-rail"
-                slot={AD_SLOTS.desktopRightRail}
-                minWidth={1280}
-                format="rectangle"
-                fullWidthResponsive="false"
-                variant="sidebar-rect"
-                permanent={true}
-              />
-            )}
             <QuickSwitchGamesCard activeRouteKey={routeKey} />
             {PERSONAL_PROMOS_ENABLED && <PromoCard route={routeKey} />}
           </aside>
@@ -591,7 +528,7 @@ export function AppShell({
       </main>
 
       <footer className="border-t border-paper-border dark:border-graphite-border bg-paper-surface/75 dark:bg-graphite-surface/75 pb-20 lg:pb-0">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-paper-muted dark:text-graphite-muted sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-paper-muted dark:text-graphite-muted sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-display font-bold text-paper-ink dark:text-graphite-ink">Two Minutes Break</span>
             <span aria-hidden="true">·</span>
@@ -607,37 +544,6 @@ export function AppShell({
           </div>
         </div>
       </footer>
-
-      {!stickyAnchorDismissed && (
-        <div
-          data-testid="sticky-bottom-anchor"
-          className="sb-sticky-anchor xl:hidden fixed inset-x-0 bottom-0 z-40 border-t border-paper-border dark:border-graphite-border bg-paper-surface/95 dark:bg-graphite-surface/95 backdrop-blur px-1.5 sm:px-2.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-sm"
-        >
-          <div className="mx-auto w-full max-w-[780px]">
-            <AdSlot
-              testId="sticky-bottom-anchor-ad"
-              location="sticky-bottom-anchor"
-              slot={AD_SLOTS.horizontalSecondary}
-              maxWidth={1279}
-              format="horizontal"
-              fullWidthResponsive="false"
-              variant="anchor"
-              className="w-full"
-              headerAction={
-                <button
-                  type="button"
-                  data-testid="sticky-ad-dismiss-btn"
-                  onClick={() => setStickyAnchorDismissed(true)}
-                  aria-label="Hide bottom advertisement"
-                  className="inline-flex h-5 w-5 items-center justify-center rounded border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink transition-colors"
-                >
-                  <X className="h-3 w-3" aria-hidden="true" />
-                </button>
-              }
-            />
-          </div>
-        </div>
-      )}
 
       {/* Fixed Mobile Bottom Navigation Bar (< lg) — 3 primary destinations */}
       <nav

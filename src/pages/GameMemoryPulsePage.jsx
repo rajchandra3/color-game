@@ -513,7 +513,7 @@ export function GameMemoryPulsePage() {
   }, [level, mode, phase, playSequence, rewarded, sequence]);
 
   const handleSecondChance = useCallback(async () => {
-    if (phase !== 'gameover' || secondChanceUsed || sequence.length === 0) return;
+    if (phase !== 'gameover' || sequence.length === 0) return;
     playClickSound();
     const res = await rewarded.runRewardedVideo({
       placement: 'second_chance',
@@ -527,7 +527,7 @@ export function GameMemoryPulsePage() {
       trackEvent('memory_pulse_second_chance', { level, mode });
       playSequence(sequence, mode);
     }
-  }, [level, mode, phase, playSequence, rewarded, secondChanceUsed, sequence]);
+  }, [level, mode, phase, playSequence, rewarded, sequence]);
 
   const completedLevels = computeCompletedLevels(level);
 
@@ -823,7 +823,7 @@ export function GameMemoryPulsePage() {
                     { label: 'Reached', value: `Level ${level}` },
                     { label: 'Tempo', value: PULSE_MODES[mode].label },
                   ]}
-                  onRevive={!secondChanceUsed ? handleSecondChance : null}
+                  onRevive={sequence.length > 0 ? handleSecondChance : null}
                   reviveTestId="pulse-second-chance-btn"
                   reviveLabel="Second Chance"
                   playAgainTestId="pulse-play-again-btn"

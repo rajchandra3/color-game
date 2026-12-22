@@ -13,18 +13,21 @@ import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
+import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
+import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { StackTower3DScene, isWebGLAvailable } from '../scene/StackTower3DScene.js';
 import { unlockActionAds } from '../services/adsManager.js';
-import { trackGameCompleted, trackGameStarted } from '../services/analytics.js';
+import { trackGameCompleted, trackGameStarted, trackUsageAction } from '../services/analytics.js';
 import {
   STACK_MODES,
   createInitialStackState,
   dropCurrentSlab,
   getStackMode,
+  reviveStackTowerState,
   stepStackOscillation,
 } from '../services/games/stackTower3DEngine.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
@@ -178,6 +181,7 @@ export function GameStackTower3DPage({
   sceneFactory = null,
 }) {
   const auth = useAuth();
+  const rewarded = useRewardedShowcase();
   const { isDark } = useTheme();
   const { isFullscreen, enterFullscreen, exitFullscreen } = useGameFullscreen(false);
   const webglSupported = useMemo(
@@ -223,6 +227,8 @@ export function GameStackTower3DPage({
   bestScoreRef.current = bestScore;
   const startedAtRef = useRef(Date.now());
   const gameOverRecordedRef = useRef(false);
+  const completionTrackedRef = useRef(false);
+  const xpAwardedRef = useRef(false);
   const rafRef = useRef(null);
   const lastFrameTimeRef = useRef(0);
   const actionHandlerRef = useRef(null);
@@ -344,6 +350,8 @@ export function GameStackTower3DPage({
       setStatusNotice('Tap the stage or press Space to drop each block.');
       startedAtRef.current = Date.now();
       gameOverRecordedRef.current = false;
+      completionTrackedRef.current = false;
+      xpAwardedRef.current = false;
       enterFullscreen();
       trackGameStarted({ gameId: 'stack-tower-3d', mode: targetMode, restart: isRestart });
     },
@@ -360,6 +368,8 @@ export function GameStackTower3DPage({
     setIsNewBest(false);
     setStatusNotice('Press Space or Drop to place the first block.');
     gameOverRecordedRef.current = false;
+    completionTrackedRef.current = false;
+    xpAwardedRef.current = false;
     exitFullscreen();
   }, [cancelCountdown, exitFullscreen]);
 
@@ -398,6 +408,8 @@ export function GameStackTower3DPage({
       setIsNewBest(false);
       setStatusNotice(`${getStackMode(nextMode).description}. Press Space or Start to build.`);
       gameOverRecordedRef.current = false;
+      completionTrackedRef.current = false;
+      xpAwardedRef.current = false;
     },
     [cancelCountdown]
   );
@@ -422,14 +434,17 @@ export function GameStackTower3DPage({
 
       if (!gameOverRecordedRef.current) {
         gameOverRecordedRef.current = true;
+        const firstCompletion = !completionTrackedRef.current;
+        const shouldAwardXp = !xpAwardedRef.current;
+        xpAwardedRef.current = true;
         const finalScore = dropRes.state.score;
         const finalFloor = dropRes.state.floor;
         const rec = recordGameResult({
           gameId: 'stack-tower-3d',
           score: finalScore,
           label: `${finalScore} pts (Fl ${finalFloor})`,
-          xpEarned: finalFloor > 0 ? 15 : 5,
-          incrementSession: true,
+          xpEarned: shouldAwardXp ? (finalFloor > 0 ? 15 : 5) : 0,
+          incrementSession: shouldAwardXp,
         });
         const wonBest = Boolean(rec?.isNewBest) || (finalScore > 0 && finalScore > bestScoreRef.current);
         if (wonBest) {
@@ -440,17 +455,20 @@ export function GameStackTower3DPage({
           setBurstVariant('milestone');
           setBurstTick((t) => t + 1);
         }
-        const durationSec = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
-        trackGameCompleted({
-          gameId: 'stack-tower-3d',
-          mode: dropRes.state.mode,
-          score: finalScore,
-          durationSec,
-          level: finalFloor,
-          won: finalFloor >= 10,
-          isNewBest: wonBest,
-          extra: { max_perfect_streak: dropRes.state.maxPerfectStreak },
-        });
+        if (firstCompletion) {
+          completionTrackedRef.current = true;
+          const durationSec = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
+          trackGameCompleted({
+            gameId: 'stack-tower-3d',
+            mode: dropRes.state.mode,
+            score: finalScore,
+            durationSec,
+            level: finalFloor,
+            won: finalFloor >= 10,
+            isNewBest: wonBest,
+            extra: { max_perfect_streak: dropRes.state.maxPerfectStreak },
+          });
+        }
       }
       return;
     }
@@ -497,6 +515,33 @@ export function GameStackTower3DPage({
       });
     }
   }, [startRun]);
+
+  const handleReviveTower = useCallback(async () => {
+    const curr = stateRef.current;
+    if (!curr.gameOver) return;
+    playClickSound();
+    const res = await rewarded.runRewardedVideo({
+      placement: 'stack_revive',
+      streak: curr.floor,
+    });
+    if (!res?.granted) return;
+
+    cancelCountdown();
+    const revived = reviveStackTowerState(stateRef.current);
+    stateRef.current = revived;
+    setGameState(revived);
+    setIsPaused(false);
+    gameOverRecordedRef.current = false;
+    setStatusNotice(`Tower revived at floor ${revived.floor}. Get ready!`);
+    enterFullscreen();
+    startCountdown();
+    trackUsageAction('stack_tower_revived', {
+      mode: revived.mode,
+      floor: revived.floor,
+      score: revived.score,
+      revive_count: revived.reviveCount || 1,
+    });
+  }, [cancelCountdown, enterFullscreen, rewarded, startCountdown]);
 
   actionHandlerRef.current = handleDropAction;
   restartHandlerRef.current = () => startRun(stateRef.current.mode, true);
@@ -743,6 +788,9 @@ export function GameStackTower3DPage({
                       { label: 'Best streak', value: `${gameState.maxPerfectStreak}x` },
                       { label: 'Mode', value: modeCfg.label },
                     ]}
+                    onRevive={handleReviveTower}
+                    reviveTestId="stack-revive-btn"
+                    reviveLabel="Revive Tower"
                     playAgainLabel="Play Again"
                     playAgainTestId="stack-play-again-btn"
                     onPlayAgain={() => startRun(gameState.mode, true)}
@@ -782,11 +830,20 @@ export function GameStackTower3DPage({
             ]}
             tips={[
               'Overhanging edges shear off and shrink your landing area for the next floor.',
-              'Chain 5 consecutive perfect snaps to slightly widen your current slab.',
+              'Chain 5 consecutive perfect snaps to slightly widen your current slab, or use Revive Tower if you miss a drop.',
             ]}
           />
         </div>
       </div>
+
+      <RewardedVideoModal
+        open={rewarded.modalState.open}
+        placement={rewarded.modalState.placement}
+        videoUrl={rewarded.modalState.videoUrl}
+        mode={rewarded.modalState.mode}
+        onComplete={rewarded.handleComplete}
+        onDismiss={rewarded.handleDismiss}
+      />
     </AppShell>
   );
 }

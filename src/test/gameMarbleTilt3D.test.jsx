@@ -788,5 +788,22 @@ describe('GameMarbleTilt3DPage', () => {
     expect(screen.getByTestId('marble-paused-overlay')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('marble-pause-restart-btn'));
     expect(screen.queryByTestId('marble-paused-overlay')).not.toBeInTheDocument();
+
+    // Opt-in Star Magnet collects all stage stars and resumes via 3-2-1-GO countdown
+    expect(screen.getByTestId('marble-star-magnet-btn')).toHaveTextContent('Star Magnet');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('marble-star-magnet-btn'));
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('rewarded-video-modal')).toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(10500);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('rewarded-video-claim-btn'));
+    });
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('3/3');
+    expect(screen.queryByTestId('marble-star-magnet-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('marble-countdown-overlay')).toBeInTheDocument();
   });
 });

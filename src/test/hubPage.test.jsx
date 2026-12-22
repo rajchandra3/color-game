@@ -175,21 +175,13 @@ describe('gamesCatalog & HubPage', () => {
     expect(featuredBtn).toHaveTextContent('Play Now');
     expect(featuredBtn).toHaveClass('gh-btn-primary');
 
-    // Policy-safe mid-hub horizontal Google AdSense slot wrapped in .ad-section-wrap
-    const midAd = document.querySelector('[data-ad-location="hub-mid-horizontal"]');
-    expect(midAd).not.toBeNull();
-    expect(midAd.closest('.ad-section-wrap')).not.toBeNull();
-    expect(midAd).toHaveAttribute('data-ad-managed', 'true');
-    expect(midAd).toHaveAttribute('data-ad-load', 'eager');
-    expect(midAd).toHaveAttribute('data-ad-slot', '5996761391');
-    expect(within(midAd).getAllByText('Advertisement').length).toBeGreaterThanOrEqual(1);
-
-    // Competing shell slots deduplicated
+    // Zero passive page or mid-hub AdSense slots anywhere on Hub or AppShell
+    expect(document.querySelector('[data-ad-location="hub-mid-horizontal"]')).toBeNull();
     expect(document.querySelector('[data-ad-location="desktop-top-leaderboard"]')).toBeNull();
     expect(document.querySelector('[data-ad-location="desktop-left-rail-lazy"]')).toBeNull();
     expect(document.querySelector('[data-ad-location="desktop-right-rail-lazy"]')).toBeNull();
-    expect(document.querySelector('[data-ad-location="desktop-left-rail-primary"]')).not.toBeNull();
-    expect(document.querySelector('[data-ad-location="desktop-right-rail"]')).not.toBeNull();
+    expect(document.querySelector('[data-ad-location="desktop-left-rail-primary"]')).toBeNull();
+    expect(document.querySelector('[data-ad-location="desktop-right-rail"]')).toBeNull();
 
     // Equal-weight Arcade Grid shows all 12 games in familiar-first order
     const cardIds = Array.from(grid.querySelectorAll('article[data-testid^="game-card-"]')).map((el) =>
@@ -230,27 +222,19 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('hub-search-input')).toHaveAttribute('placeholder', 'Find your next game...');
     expect(screen.getByTestId('hub-search-input').closest('search')).not.toBeNull();
 
-    // Standard non-repetitive footer & zero ad-dummy toggle
-    expect(screen.getByText('v5.45.0')).toBeInTheDocument();
+    // Standard non-repetitive footer & zero passive page ads anywhere on Hub or AppShell
+    expect(screen.getByText('v5.46.0')).toBeInTheDocument();
     expect(screen.getByText('Free browser games')).toBeInTheDocument();
     expect(screen.getByText('games.rajchandra.me')).toBeInTheDocument();
     expect(screen.queryByTestId('ad-dummy-toggle-btn')).not.toBeInTheDocument();
-
-    const stickyAnchor = screen.getByTestId('sticky-bottom-anchor');
-    expect(stickyAnchor).toHaveClass('sb-sticky-anchor', 'xl:hidden');
-    expect(within(stickyAnchor).getAllByText('Advertisement').length).toBeGreaterThanOrEqual(1);
-    fireEvent.click(screen.getByTestId('sticky-ad-dismiss-btn'));
     expect(screen.queryByTestId('sticky-bottom-anchor')).not.toBeInTheDocument();
-
-    // Symmetric permanent desktop rails + lean Hub slot discipline
-    const leftRailAd = screen.getByTestId('shell-left-rail-ad');
-    const rightRailAd = screen.getByTestId('shell-right-rail-ad');
-    expect(leftRailAd).toHaveAttribute('data-ad-slot', '7637288848');
-    expect(leftRailAd).toHaveAttribute('data-ad-permanent', 'true');
-    expect(rightRailAd).toHaveAttribute('data-ad-slot', '6993669367');
-    expect(rightRailAd).toHaveAttribute('data-ad-permanent', 'true');
+    expect(screen.queryByTestId('shell-left-rail-ad')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('shell-right-rail-ad')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('shell-mobile-post-run-ad')).not.toBeInTheDocument();
     expect(screen.queryByTestId('shell-footer-ad')).not.toBeInTheDocument();
     expect(screen.queryByTestId('shell-below-stage-ad')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('hub-mid-ad')).not.toBeInTheDocument();
+    expect(document.querySelectorAll('.ad-slot')).toHaveLength(0);
 
     expect(screen.getByTestId('hub-mood-picks')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('mood-pick-zen'));

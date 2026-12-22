@@ -59,12 +59,22 @@ describe('h5Ads service', () => {
     expect(await requestInterRunBreak({ win: {}, env: enabledEnv })).toEqual({
       supported: false,
       shown: false,
+      reason: 'rewarded_only_policy',
+    });
+    expect(
+      await requestInterRunBreak({
+        win: {},
+        env: { VITE_H5_ADS_ENABLED: 'true', VITE_INTER_RUN_ADS_ENABLED: 'true' },
+      })
+    ).toEqual({
+      supported: false,
+      shown: false,
       reason: 'unavailable',
     });
   });
 
-  it('supports rewarded hint, streak revive (>= 5), dismissal/error paths, and 180s inter-run cooldown', async () => {
-    const env = { VITE_H5_ADS_ENABLED: 'true' };
+  it('supports rewarded hint, streak revive (>= 1), dismissal/error paths, and opt-in inter-run cooldown', async () => {
+    const env = { VITE_H5_ADS_ENABLED: 'true', VITE_INTER_RUN_ADS_ENABLED: 'true' };
     const win = {
       location: { hostname: 'localhost' },
       navigator: { webdriver: false },
@@ -88,13 +98,13 @@ describe('h5Ads service', () => {
       reason: 'viewed',
     });
 
-    expect(await requestRewardedRevive({ streak: 2, win, env })).toEqual({
+    expect(await requestRewardedRevive({ streak: 0, win, env })).toEqual({
       supported: true,
       granted: false,
       reason: 'streak_too_low',
     });
 
-    expect(await requestRewardedRevive({ streak: 3, win, env })).toEqual({
+    expect(await requestRewardedRevive({ streak: 1, win, env })).toEqual({
       supported: true,
       granted: true,
       reason: 'viewed',

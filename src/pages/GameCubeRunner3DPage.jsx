@@ -6,6 +6,7 @@ import {
   BarChart3,
   Box,
   Crown,
+  Film,
   Home,
   Pause,
   Play,
@@ -19,15 +20,18 @@ import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
+import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { StudyBreakLogo } from '../components/StudyBreakLogo.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
+import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { unlockActionAds } from '../services/adsManager.js';
 import {
   trackGameCompleted,
   trackGameStarted,
+  trackUsageAction,
 } from '../services/analytics.js';
 import {
   LANE_WIDTH,
@@ -35,6 +39,7 @@ import {
   SPAWN_Z,
   createRunnerState,
   normalizeRunnerStatus,
+  reviveRunnerState,
   stepRunnerSimulation,
   switchRunnerLane,
   transitionRunnerStatus,
@@ -323,6 +328,7 @@ function PrismDiamondEmblem({ size = 44, className = '' }) {
 
 export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null }) {
   const auth = useAuth();
+  const rewarded = useRewardedShowcase();
   const { isDark } = useTheme();
   const {
     isFullscreen,
@@ -357,6 +363,8 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
   bestScoreRef.current = bestScore;
   const startedAtRef = useRef(Date.now());
   const gameOverRecordedRef = useRef(false);
+  const completionTrackedRef = useRef(false);
+  const xpAwardedRef = useRef(false);
   const rafRef = useRef(null);
   const lastFrameTsRef = useRef(0);
   const lastHudCommitTsRef = useRef(0);
@@ -448,14 +456,19 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
 
     const priorBest = bestScoreRef.current;
     const durationSec = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
-    const earnedXp = endedState.score > 0 ? 15 : 5;
+    const firstDeathInRun = !xpAwardedRef.current;
+    xpAwardedRef.current = true;
+    const earnedXp = firstDeathInRun ? (endedState.score > 0 ? 15 : 5) : 0;
     const rec = recordGameResult({
       gameId: 'cube-runner-3d',
       score: endedState.score,
       label: `${endedState.score} pts`,
       xpEarned: earnedXp,
+      incrementSession: firstDeathInRun,
     });
-    setLastXpEarned(earnedXp);
+    if (firstDeathInRun) {
+      setLastXpEarned(earnedXp);
+    }
     setProfileSnapshot(rec?.profile || readStudyBreakProfile());
 
     const beatPersonalBest = endedState.score > 0 && endedState.score > priorBest;
@@ -468,25 +481,28 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
       setBurstVariant('milestone');
       setBurstTick((t) => t + 1);
       playWinSound(3);
-    } else {
+    } else if (firstDeathInRun) {
       setIsNewBest(false);
     }
 
     unlockActionAds({ trigger: 'cube_runner_3d_over' });
-    trackGameCompleted({
-      gameId: 'cube-runner-3d',
-      mode: endedState.mode,
-      score: endedState.score,
-      durationSec,
-      moves: endedState.prisms,
-      won: endedState.score >= 100,
-      isNewBest: beatPersonalBest,
-      extra: {
-        distance_m: Math.round(endedState.distance),
-        prisms: endedState.prisms,
-        reason: endedState.reason || '',
-      },
-    });
+    if (!completionTrackedRef.current) {
+      completionTrackedRef.current = true;
+      trackGameCompleted({
+        gameId: 'cube-runner-3d',
+        mode: endedState.mode,
+        score: endedState.score,
+        durationSec,
+        moves: endedState.prisms,
+        won: endedState.score >= 100,
+        isNewBest: beatPersonalBest,
+        extra: {
+          distance_m: Math.round(endedState.distance),
+          prisms: endedState.prisms,
+          reason: endedState.reason || '',
+        },
+      });
+    }
   }, []);
 
   // Main 60fps simulation loop strictly during PLAYING in fullscreen
@@ -656,6 +672,8 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
       particles2DRef.current = [];
       startedAtRef.current = Date.now();
       gameOverRecordedRef.current = false;
+      completionTrackedRef.current = false;
+      xpAwardedRef.current = false;
       setIsNewBest(false);
       setLastXpEarned(0);
       stateRef.current = playingState;
@@ -675,6 +693,30 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
   const handleStartFromIntro = useCallback(() => {
     startFreshRun({ isRestart: false });
   }, [startFreshRun]);
+
+  const handleReviveRun = useCallback(async () => {
+    const curr = stateRef.current;
+    if (normalizeRunnerStatus(curr.status) !== PRISM_RUSH_STATES.GAME_OVER) return;
+    playClickSound();
+    const res = await rewarded.runRewardedVideo({
+      placement: 'prism_revive',
+      streak: curr.prisms,
+    });
+    if (!res?.granted) return;
+
+    clearCountdownTimer();
+    const revived = reviveRunnerState(stateRef.current);
+    gameOverRecordedRef.current = false;
+    stateRef.current = revived;
+    setGameState(revived);
+    syncDomHudFast(revived);
+    enterFullscreen();
+    trackUsageAction('prism_rush_revived', {
+      score: revived.score,
+      distance_m: Math.round(revived.distance),
+      revive_count: revived.reviveCount || 1,
+    });
+  }, [clearCountdownTimer, enterFullscreen, rewarded, syncDomHudFast]);
 
   const handlePauseGame = useCallback(() => {
     const currStatus = normalizeRunnerStatus(stateRef.current.status);
@@ -720,6 +762,8 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
     const fresh = createRunnerState(stateRef.current.mode);
     particles2DRef.current = [];
     gameOverRecordedRef.current = false;
+    completionTrackedRef.current = false;
+    xpAwardedRef.current = false;
     setIsNewBest(false);
     stateRef.current = fresh;
     setGameState(fresh);
@@ -1405,6 +1449,16 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                         <div className="space-y-2.5 pt-0.5">
                           <button
                             type="button"
+                            data-testid="cube-revive-btn"
+                            onClick={handleReviveRun}
+                            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border-2 border-[#7AF4FF]/80 bg-gradient-to-b from-[#00E5FF] to-[#00B8D4] px-6 py-2.5 font-display text-sm sm:text-base font-bold text-[#080F27] shadow-[0_3px_0_#007C91,0_8px_22px_rgba(0,229,255,0.34)] transition-transform duration-150 hover:brightness-105 active:translate-y-0.5"
+                          >
+                            <Film className="h-4 w-4 stroke-[2.4]" aria-hidden="true" />
+                            <span>Revive &amp; Continue</span>
+                          </button>
+
+                          <button
+                            type="button"
                             data-testid="cube-play-again-btn"
                             onClick={() => startFreshRun({ isRestart: true })}
                             className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full border-2 border-[#FFF1A8]/85 bg-gradient-to-b from-[#FFE259] to-[#FFB81C] px-7 py-3 font-display text-base sm:text-lg font-bold text-[#080F27] shadow-[0_4px_0_#C48200,0_10px_26px_rgba(255,201,40,0.4)] transition-transform duration-150 hover:brightness-105 active:translate-y-0.5"
@@ -1478,11 +1532,20 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
             ]}
             tips={[
               'Every wave guarantees a fair landing runway and at least one open lane or jumpable barrier.',
-              'Speed and score multipliers climb smoothly the longer you survive.',
+              'Speed and score multipliers climb smoothly — use Revive & Continue anytime you crash to push your run further.',
             ]}
           />
         </div>
       </div>
+
+      <RewardedVideoModal
+        open={rewarded.modalState.open}
+        placement={rewarded.modalState.placement}
+        videoUrl={rewarded.modalState.videoUrl}
+        mode={rewarded.modalState.mode}
+        onComplete={rewarded.handleComplete}
+        onDismiss={rewarded.handleDismiss}
+      />
     </AppShell>
   );
 }

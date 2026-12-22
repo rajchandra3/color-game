@@ -397,8 +397,8 @@ export function requestLocalHint(roundId, { source = 'free' } = {}) {
 
 export function claimLocalReward(roundId, { rewardType = 'double_points', streak = 0 } = {}) {
   if (rewardType === 'streak_revive') {
-    if (streak < 3) {
-      const err = new Error('Streak must be at least 3 to revive');
+    if (streak < 1) {
+      const err = new Error('Streak must be at least 1 to revive');
       err.code = 'STREAK_TOO_LOW';
       throw err;
     }

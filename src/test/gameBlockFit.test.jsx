@@ -10,6 +10,7 @@ import {
   canPlacePieceAnywhere,
   cloneGrid,
   createEmptyGrid,
+  generateRescueTray,
   generateTray,
   getPreviewClearLines,
   hasAnyValidPlacement,
@@ -108,11 +109,13 @@ describe('blockFitEngine', () => {
     expect(hasAnyValidPlacement(grid, tray)).toBe(true);
     expect(tray[0].key).toBe('dot');
 
-    // Completely full grid -> no valid placement anywhere
+    // Completely full grid -> no valid placement anywhere until generateRescueTray clears a 2x2 center pocket
     grid[4][4] = '#8B5CF6';
     expect(canPlacePieceAnywhere(grid, dot)).toBe(false);
     const fullTray = generateTray(grid, () => 0);
     expect(hasAnyValidPlacement(grid, fullTray)).toBe(false);
+    const rescued = generateRescueTray(grid, () => 0);
+    expect(hasAnyValidPlacement(rescued.grid, rescued.tray)).toBe(true);
   });
 });
 

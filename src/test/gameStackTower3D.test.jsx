@@ -13,6 +13,7 @@ import {
   getSlabColorForFloor,
   getStackMode,
   isPerfectDrop,
+  reviveStackTowerState,
   stepStackOscillation,
 } from '../services/games/stackTower3DEngine.js';
 import {
@@ -822,5 +823,55 @@ describe('GameStackTower3DPage interactive flows', () => {
     fireEvent.click(screen.getByTestId('stack-pause-restart-btn'));
     expect(screen.queryByTestId('stack-paused-overlay')).not.toBeInTheDocument();
     expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-status', 'playing');
+  });
+
+  it('supports unlimited Revive Tower on missed drops with razor-thin slab restoration and 3-2-1-GO countdown', async () => {
+    vi.useFakeTimers();
+    const usageSpy = vi.spyOn(analytics, 'trackUsageAction');
+
+    const playingState = createInitialStackState('zen');
+    expect(reviveStackTowerState(playingState)).toBe(playingState);
+
+    const razorEnded = {
+      ...createInitialStackState('zen'),
+      status: 'gameover',
+      gameOver: true,
+      floor: 6,
+      score: 85,
+      stack: [
+        { id: 0, floor: 0, x: 0, z: 0, width: 2.6, depth: 2.6, height: 0.42, colorHex: '#C96D4B' },
+        { id: 6, floor: 6, x: 0.1, z: -0.1, width: 0.15, depth: 0.15, height: 0.42, colorHex: '#7C7297' },
+      ],
+    };
+    const revivedUnit = reviveStackTowerState(razorEnded);
+    expect(revivedUnit.gameOver).toBe(false);
+    expect(revivedUnit.status).toBe('playing');
+    expect(revivedUnit.current.width).toBeGreaterThanOrEqual(0.95);
+    expect(revivedUnit.reviveCount).toBe(1);
+
+    await act(async () => {
+      render(<GameStackTower3DPage force2DFallback={true} initialState={razorEnded} />);
+    });
+    expect(screen.getByTestId('stack-gameover-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('stack-revive-btn')).toHaveTextContent('Revive Tower');
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('stack-revive-btn'));
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('rewarded-video-modal')).toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(10500);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('rewarded-video-claim-btn'));
+    });
+
+    expect(screen.queryByTestId('stack-gameover-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('stack-countdown-overlay')).toBeInTheDocument();
+    expect(usageSpy).toHaveBeenCalledWith(
+      'stack_tower_revived',
+      expect.objectContaining({ floor: 6, score: 85, revive_count: 1 })
+    );
   });
 });

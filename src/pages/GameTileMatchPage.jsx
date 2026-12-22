@@ -409,7 +409,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
   };
 
   const handlePeek = async () => {
-    if (won || peekActive || peekUsed) return;
+    if (won || peekActive) return;
     playClickSound();
     const adRes = await rewarded.runRewardedVideo({
       placement: 'tile_peek',
@@ -519,11 +519,11 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                     type="button"
                     data-testid="tile-match-peek-btn"
                     onClick={handlePeek}
-                    disabled={won || peekActive || peekUsed}
+                    disabled={won || peekActive}
                     className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-[#E5A91A]/55 bg-[#FFF6D6]/90 dark:bg-[#2A2416]/90 backdrop-blur-md shadow-sm px-4 py-1.5 text-xs font-bold text-[#975A16] dark:text-[#FFE066] disabled:opacity-45 disabled:cursor-not-allowed hover:brightness-105 transition-all"
                   >
                     <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{peekActive ? 'Peeking…' : peekUsed ? 'Peek Used' : '2s Peek (Reward)'}</span>
+                    <span>{peekActive ? 'Peeking…' : peekUsed ? '2s Peek Again' : '2s Peek (Reward)'}</span>
                   </button>
 
                   <button

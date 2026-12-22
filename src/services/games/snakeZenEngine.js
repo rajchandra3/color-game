@@ -246,22 +246,23 @@ export function stepSnake(state, rng = Math.random) {
 }
 
 /**
- * Revives a ended run by trimming up to 3 tail segments (preserving min length 3)
- * and choosing a safe immediate heading so the player doesn't instantly re-collide.
+ * Revives an ended Snake Zen run any number of times by trimming up to 3 tail segments
+ * (preserving min length 3) and choosing a safe immediate heading (or relocating to board
+ * center if completely coiled/cornered) so the player never instantly re-collides.
  */
 export function reviveSnakeState(state) {
-  if (!state || state.status !== 'gameover' || state.revivedUsed) return state;
+  if (!state || state.status !== 'gameover') return state;
   const cfg = getSnakeMode(state.mode);
   const gridSize = state.gridSize || SNAKE_GRID_SIZE;
   const trimmedCount = Math.max(3, state.snake.length - 3);
-  const nextSnake = state.snake.slice(0, trimmedCount);
+  let nextSnake = state.snake.slice(0, trimmedCount);
   const head = nextSnake[0];
   const body = nextSnake.slice(1);
 
   const candidateDirs = [state.direction, 'up', 'right', 'down', 'left'];
-  let safeDir = state.direction;
+  let safeDir = null;
   for (const dir of candidateDirs) {
-    if (isOppositeDirection(dir, state.direction)) continue;
+    if (body.length > 0 && isOppositeDirection(dir, state.direction)) continue;
     const vec = DIRECTIONS[dir];
     let nx = head.x + vec.dx;
     let ny = head.y + vec.dy;
@@ -277,6 +278,17 @@ export function reviveSnakeState(state) {
     }
   }
 
+  // If the head was completely boxed in by walls + body coils, uncoil safely near center
+  if (!safeDir) {
+    const midY = Math.floor(gridSize / 2);
+    const midX = Math.max(trimmedCount, Math.floor(gridSize / 2));
+    nextSnake = Array.from({ length: Math.min(trimmedCount, midX) }, (_, idx) => ({
+      x: midX - idx,
+      y: midY,
+    }));
+    safeDir = 'right';
+  }
+
   return {
     ...state,
     snake: nextSnake,
@@ -285,5 +297,6 @@ export function reviveSnakeState(state) {
     status: 'playing',
     reason: '',
     revivedUsed: true,
+    reviveCount: Math.max(0, Number(state.reviveCount) || 0) + 1,
   };
 }

@@ -477,19 +477,6 @@ body {
   border-color: #4A3A58;
 }
 
-/* Responsive Game Page Layout: full-width single column while AppShell side rails are active (1280px–1599px) */
-@media (min-width: 1280px) and (max-width: 1599px) {
-  [data-testid="game-page-layout"] {
-    grid-template-columns: minmax(0, 1fr) !important;
-    grid-template-rows: auto !important;
-  }
-
-  [data-testid="game-page-layout"] > * {
-    grid-column: 1 / -1 !important;
-    grid-row: auto !important;
-  }
-}
-
 /* Keep HowToPlay control cards spacious across all container widths */
 [data-testid="how-to-play-control-cards"] {
   grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));

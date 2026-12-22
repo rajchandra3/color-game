@@ -154,6 +154,8 @@ export function Game2048Page() {
 
   const touchStartRef = useRef(null);
   const gameOverRecordedRef = useRef(false);
+  const completionTrackedRef = useRef(false);
+  const xpAwardedRef = useRef(false);
   const runStartRef = useRef(Date.now());
   const movesCountRef = useRef(0);
   const celebratedMilestonesRef = useRef(new Set());
@@ -200,6 +202,8 @@ export function Game2048Page() {
     setHasStarted(true);
     setIsPaused(false);
     gameOverRecordedRef.current = false;
+    completionTrackedRef.current = false;
+    xpAwardedRef.current = false;
     runStartRef.current = Date.now();
     movesCountRef.current = 0;
     celebratedMilestonesRef.current = new Set();
@@ -216,6 +220,8 @@ export function Game2048Page() {
     if (firstStart) {
       runStartRef.current = Date.now();
       gameOverRecordedRef.current = false;
+      completionTrackedRef.current = false;
+      xpAwardedRef.current = false;
       trackGameStarted({ gameId: '2048', mode: 'standard', restart: false });
     }
     enterFullscreen();
@@ -237,6 +243,8 @@ export function Game2048Page() {
     setDeltaBurst({ tick: 0, value: 0 });
     setStatusNotice('');
     gameOverRecordedRef.current = false;
+    completionTrackedRef.current = false;
+    xpAwardedRef.current = false;
     runStartRef.current = Date.now();
     movesCountRef.current = 0;
     celebratedMilestonesRef.current = new Set();
@@ -330,26 +338,32 @@ export function Game2048Page() {
         requestInterRunBreak();
         if (!gameOverRecordedRef.current) {
           gameOverRecordedRef.current = true;
+          const firstCompletion = !completionTrackedRef.current;
+          const shouldAwardXp = !xpAwardedRef.current;
+          xpAwardedRef.current = true;
           const rec = recordGameResult({
             gameId: '2048',
             score: nextScore,
             label: `${nextScore} pts (${highest})`,
-            xpEarned: 15,
-            incrementSession: true,
+            xpEarned: shouldAwardXp ? 15 : 0,
+            incrementSession: shouldAwardXp,
           });
           const finalNewBest = Boolean(isNewBest || beatBestThisMove || rec?.isNewBest);
           if (finalNewBest) setIsNewBest(true);
-          const durationSec = Math.max(1, Math.round((Date.now() - runStartRef.current) / 1000));
-          trackGameCompleted({
-            gameId: '2048',
-            mode: 'standard',
-            score: nextScore,
-            durationSec,
-            moves: movesCountRef.current,
-            maxTile: highest,
-            won: highest >= 2048,
-            isNewBest: finalNewBest,
-          });
+          if (firstCompletion) {
+            completionTrackedRef.current = true;
+            const durationSec = Math.max(1, Math.round((Date.now() - runStartRef.current) / 1000));
+            trackGameCompleted({
+              gameId: '2048',
+              mode: 'standard',
+              score: nextScore,
+              durationSec,
+              moves: movesCountRef.current,
+              maxTile: highest,
+              won: highest >= 2048,
+              isNewBest: finalNewBest,
+            });
+          }
         }
       }
 
@@ -399,6 +413,7 @@ export function Game2048Page() {
     setScore(history.score);
     setHistory(null);
     setGameOver(false);
+    gameOverRecordedRef.current = false;
     setNudgeDir('');
   }, [history]);
 

@@ -241,6 +241,9 @@ export function GameWordSprintPage({
   const [burstTick, setBurstTick] = useState(0);
 
   const startedAtRef = useRef(Date.now());
+  const completionTrackedRef = useRef(false);
+  const xpAwardedRef = useRef(false);
+  const streakBeforeLossRef = useRef(0);
   const shakeTimerRef = useRef(null);
   const copyTimerRef = useRef(null);
   const submitGuessRef = useRef(null);
@@ -301,6 +304,9 @@ export function GameWordSprintPage({
       setCopiedShare(false);
       resetExitPreference();
       startedAtRef.current = Date.now();
+      completionTrackedRef.current = false;
+      xpAwardedRef.current = false;
+      streakBeforeLossRef.current = 0;
       if (hasStartedRef.current || isFullscreenRef.current) {
         trackGameStarted({ gameId: 'word-sprint', mode: nextMode, restart: true });
       }
@@ -328,6 +334,8 @@ export function GameWordSprintPage({
         setStatusNotice('');
         setCopiedShare(false);
         startedAtRef.current = Date.now();
+        completionTrackedRef.current = Boolean(saved?.status && saved.status !== 'playing');
+        xpAwardedRef.current = Boolean(saved?.status && saved.status !== 'playing');
         if (hasStartedRef.current || isFullscreenRef.current) {
           trackGameStarted({ gameId: 'word-sprint', mode: 'daily', restart: false });
         }
@@ -345,6 +353,8 @@ export function GameWordSprintPage({
     setIsPaused(false);
     if (firstStart) {
       startedAtRef.current = Date.now();
+      completionTrackedRef.current = status !== 'playing';
+      xpAwardedRef.current = status !== 'playing';
       trackGameStarted({ gameId: 'word-sprint', mode, restart: false });
     }
     enterFullscreen();
@@ -445,6 +455,9 @@ export function GameWordSprintPage({
     }
 
     if (isWin || isLoss) {
+      if (isLoss) {
+        streakBeforeLossRef.current = streak;
+      }
       const nextStreak = isWin ? streak + 1 : 0;
       setStreak(nextStreak);
       const earnedScore = isWin
@@ -459,12 +472,16 @@ export function GameWordSprintPage({
         playLossSound();
       }
 
+      const firstCompletion = !completionTrackedRef.current;
+      const shouldAwardXp = !xpAwardedRef.current;
+      xpAwardedRef.current = true;
       const durationSec = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
       const rec = recordGameResult({
         gameId: 'word-sprint',
         score: earnedScore,
         label: earnedScore > 0 ? `${earnedScore} pts` : `${bestScore} pts`,
-        xpEarned: isWin ? 15 : 5,
+        xpEarned: shouldAwardXp ? (isWin ? 15 : 5) : 0,
+        incrementSession: shouldAwardXp,
       });
 
       const wonNewBest = Boolean(rec?.isNewBest) || (earnedScore > 0 && earnedScore > bestScore);
@@ -486,16 +503,19 @@ export function GameWordSprintPage({
 
       unlockActionAds({ trigger: 'word_sprint_over' });
       requestInterRunBreak();
-      trackGameCompleted({
-        gameId: 'word-sprint',
-        mode,
-        score: earnedScore,
-        durationSec,
-        moves: nextRows.length,
-        won: isWin,
-        isNewBest: wonNewBest,
-        extra: { day_number: dayNumber, streak: nextStreak },
-      });
+      if (firstCompletion) {
+        completionTrackedRef.current = true;
+        trackGameCompleted({
+          gameId: 'word-sprint',
+          mode,
+          score: earnedScore,
+          durationSec,
+          moves: nextRows.length,
+          won: isWin,
+          isNewBest: wonNewBest,
+          extra: { day_number: dayNumber, streak: nextStreak },
+        });
+      }
     } else {
       playKeyTapSound();
       persistDailyIfNeeded(mode, {
@@ -553,7 +573,7 @@ export function GameWordSprintPage({
   }, []);
 
   const handleRevealHint = useCallback(async () => {
-    if (status !== 'playing' || hintUsed) return;
+    if (status !== 'playing') return;
     const candidate = pickHintIndex(rows, targetWord, Object.keys(hintedLetters).map(Number));
     if (!candidate) {
       setStatusNotice('All letter positions are already revealed.');
@@ -581,7 +601,6 @@ export function GameWordSprintPage({
       hintUsed: true,
     });
   }, [
-    hintUsed,
     hintedLetters,
     keyStates,
     lastScore,
@@ -593,6 +612,46 @@ export function GameWordSprintPage({
     streak,
     targetWord,
   ]);
+
+  const handleExtraTryRevive = useCallback(async () => {
+    if (status !== 'lost' || rows.length === 0) return;
+    playClickSound();
+    const res = await rewarded.runRewardedVideo({
+      placement: 'word_extra_guess',
+      streak: streakBeforeLossRef.current,
+    });
+    if (!res?.granted) return;
+
+    const trimmedRows = rows.slice(0, Math.max(0, MAX_ATTEMPTS - 1));
+    const candidate = pickHintIndex(
+      trimmedRows,
+      targetWord,
+      Object.keys(hintedLetters).map(Number)
+    );
+    const nextHints = candidate
+      ? { ...hintedLetters, [candidate.index]: candidate.letter }
+      : hintedLetters;
+
+    setRows(trimmedRows);
+    setCurrentGuess('');
+    setHintedLetters(nextHints);
+    setStatus('playing');
+    setStreak(streakBeforeLossRef.current);
+    setStatusNotice(
+      candidate
+        ? `Extra try unlocked! Letter #${candidate.index + 1} is "${candidate.letter}".`
+        : 'Extra try unlocked — give it one more shot!'
+    );
+    persistDailyIfNeeded(mode, {
+      rows: trimmedRows,
+      keyStates,
+      status: 'playing',
+      score: 0,
+      hintedLetters: nextHints,
+      hintUsed: hintUsed || Boolean(candidate),
+    });
+    trackUsageAction('word_sprint_extra_try', { mode });
+  }, [hintUsed, hintedLetters, keyStates, mode, persistDailyIfNeeded, rewarded, rows, status, targetWord]);
 
   const handleShareGrid = useCallback(async () => {
     playClickSound();
@@ -703,13 +762,13 @@ export function GameWordSprintPage({
                   <button
                     type="button"
                     data-testid="word-hint-btn"
-                    disabled={status !== 'playing' || hintUsed}
+                    disabled={status !== 'playing' || Object.keys(hintedLetters).length >= WORD_LENGTH}
                     onClick={handleRevealHint}
-                    aria-label={hintUsed ? 'Hint used' : 'Reveal letter hint'}
+                    aria-label="Reveal letter hint"
                     className="sb-touch-hit inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full md:rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 text-xs font-semibold text-amber-800 dark:text-amber-300 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none disabled:opacity-45 disabled:cursor-not-allowed hover:bg-amber-500/20 transition-colors"
                   >
                     <Film className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span className="hidden sm:inline">{hintUsed ? 'Used' : 'Hint'}</span>
+                    <span className="hidden sm:inline">{hintUsed ? 'Hint+' : 'Hint'}</span>
                   </button>
                   {mode === 'endless' && (
                     <button
@@ -893,12 +952,12 @@ export function GameWordSprintPage({
                     headline={
                       status === 'won'
                         ? `Solved in ${rows.length}/${MAX_ATTEMPTS}`
-                        : `Word was ${targetWord}`
+                        : 'Out of tries (6/6)'
                     }
                     subheadline={
                       status === 'won'
                         ? `${mode === 'daily' ? `Daily #${dayNumber}` : 'Endless Chill'} · +${lastScore} pts`
-                        : 'Nice try · Play Endless Chill for another word'
+                        : 'Unlock +1 Extra Try with a letter clue, or start a fresh word'
                     }
                     score={lastScore}
                     scoreUnit="pts"
@@ -912,6 +971,9 @@ export function GameWordSprintPage({
                       { label: 'Streak', value: String(streak) },
                       { label: 'Mode', value: mode === 'daily' ? 'Daily' : 'Endless' },
                     ]}
+                    onRevive={status === 'lost' ? handleExtraTryRevive : null}
+                    reviveTestId="word-sprint-revive-btn"
+                    reviveLabel="Extra Try (+1 Guess)"
                     primaryAction={
                       mode === 'daily' ? (
                         <button

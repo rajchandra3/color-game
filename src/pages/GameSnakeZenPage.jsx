@@ -896,7 +896,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
 
   const handleReviveRun = useCallback(async () => {
     const curr = stateRef.current;
-    if (curr.status !== 'gameover' || curr.revivedUsed) return;
+    if (curr.status !== 'gameover') return;
     playClickSound();
     const res = await rewarded.runRewardedVideo({
       placement: 'snake_revive',
@@ -907,11 +907,17 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     const revived = reviveSnakeState(stateRef.current);
     cancelCountdown();
     prevSnakeRef.current = revived.snake;
+    stateRef.current = revived;
     gameOverRecordedRef.current = false;
     lastStepAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
     setGameState(revived);
-    trackUsageAction('snake_zen_revived', { mode: revived.mode, score: revived.score });
-  }, [cancelCountdown, rewarded]);
+    startCountdown();
+    trackUsageAction('snake_zen_revived', {
+      mode: revived.mode,
+      score: revived.score,
+      revive_count: revived.reviveCount || 1,
+    });
+  }, [cancelCountdown, rewarded, startCountdown]);
 
   const modeCfg = getSnakeMode(gameState.mode);
 
@@ -1180,9 +1186,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                       { label: 'Length', value: `Length ${gameState.snake.length}` },
                       { label: 'Mode', value: gameState.mode === 'classic' ? 'Walls' : 'Zen Wrap' },
                     ]}
-                    onRevive={
-                      gameState.status === 'gameover' && !gameState.revivedUsed ? handleReviveRun : null
-                    }
+                    onRevive={gameState.status === 'gameover' ? handleReviveRun : null}
                     reviveTestId="snake-revive-btn"
                     reviveLabel="Revive Run"
                     playAgainTestId="snake-play-again-btn"

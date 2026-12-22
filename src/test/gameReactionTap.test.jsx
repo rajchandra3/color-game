@@ -306,7 +306,31 @@ describe('GameReactionTapPage', () => {
     fireEvent.click(screen.getByTestId('share-score-close-btn'));
     expect(screen.queryByTestId('share-score-sheet')).not.toBeInTheDocument();
 
-    // Instant 1-tap restart
+    // Revive Streak via RewardedVideoModal -> 3-2-1-GO countdown preserving 210 pts
+    expect(screen.getByTestId('pulse-ring-revive-btn')).toHaveTextContent('Revive Streak');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('pulse-ring-revive-btn'));
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('rewarded-video-modal')).toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(10500);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('rewarded-video-claim-btn'));
+    });
+    expect(screen.getByTestId('pulse-tap-pad')).toHaveAttribute('data-phase', 'playing');
+    expect(screen.getByTestId('pulse-countdown-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('210');
+
+    // Finish countdown and miss again -> Play Again instant 1-tap restart
+    await act(async () => {
+      vi.advanceTimersByTime(2600);
+    });
+    fireEvent.click(screen.getByTestId('pulse-tap-pad'));
+    expect(screen.getByTestId('pulse-tap-pad')).toHaveAttribute('data-phase', 'gameover');
+    expect(trackGameCompleted).toHaveBeenCalledTimes(1);
+
     fireEvent.click(screen.getByTestId('pulse-restart-btn'));
     expect(screen.getByTestId('pulse-tap-pad')).toHaveAttribute('data-phase', 'playing');
     expect(trackGameStarted).toHaveBeenCalledWith({

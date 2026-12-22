@@ -184,6 +184,7 @@ export function ClassicPage() {
   const [roundsCompleted, setRoundsCompleted] = useState(0);
   const [roundsWon, setRoundsWon] = useState(0);
   const [bestStreak, setBestStreak] = useState(0);
+  const [lostStreakBeforeMiss, setLostStreakBeforeMiss] = useState(0);
   const [reviveUsedForRound, setReviveUsedForRound] = useState(false);
   const [statusNotice, setStatusNotice] = useState('');
   const [popupBanner, setPopupBanner] = useState(null);
@@ -249,6 +250,7 @@ export function ClassicPage() {
     setDoublePointsActive(false);
     setResult(null);
     setSelectedTileId(null);
+    setLostStreakBeforeMiss(0);
     setReviveUsedForRound(false);
     setStatusNotice('');
     setLastSpeedCallout('');
@@ -627,12 +629,14 @@ export function ClassicPage() {
           const nextStreakAfterLoss = shieldSaved ? streak : res.streak ?? 0;
           if (shieldSaved) {
             setStreak(streak);
+            setLostStreakBeforeMiss(0);
             setReviveUsedForRound(true);
             setStatusNotice(
               `Streak Shield activated. Streak (${streak}) preserved.${warmthTip ? ` · ${warmthTip}` : ''}`
             );
             trackEvent('powerup_used', { type: 'shield', mode: 'classic', preserved_streak: streak });
           } else {
+            setLostStreakBeforeMiss(streak);
             setStreak(nextStreakAfterLoss);
             if (warmthTip) {
               setStatusNotice(warmthTip);
@@ -803,8 +807,12 @@ export function ClassicPage() {
   };
 
   const handleRewardedRevive = async () => {
-    if (!result || result.correct || reviveUsedForRound || streak < 3) return;
-    const adRes = await rewarded.runRewardedVideo({ placement: 'streak_revive', streak });
+    const streakToRestore = Math.max(streak, lostStreakBeforeMiss);
+    if (!result || result.correct || reviveUsedForRound || streakToRestore < 1) return;
+    const adRes = await rewarded.runRewardedVideo({
+      placement: 'streak_revive',
+      streak: streakToRestore,
+    });
     if (adRes.granted) {
       if (!round?.isLocal && round?.roundId) {
         await claimColorTileReward(round.roundId, {
@@ -813,8 +821,10 @@ export function ClassicPage() {
         }).catch(() => {});
       }
       setReviveUsedForRound(true);
-      setStreak((prev) => Math.max(prev, 3));
-      setStatusNotice('Streak revived. Play the next round to keep climbing.');
+      setStreak(streakToRestore);
+      setLostStreakBeforeMiss(0);
+      prefetchNextRound(resolveRoundDifficulty(difficultyRef.current, streakToRestore));
+      setStatusNotice(`Streak (${streakToRestore}) revived! Play the next round to keep climbing.`);
     }
   };
 
@@ -1075,7 +1085,7 @@ export function ClassicPage() {
           </div>
 
           <div className="flex w-full sm:w-auto flex-wrap items-center gap-2 sm:gap-2.5">
-            {!result.correct && streak >= 3 && !reviveUsedForRound && (
+            {!result.correct && Math.max(streak, lostStreakBeforeMiss) >= 1 && !reviveUsedForRound && (
               <button
                 type="button"
                 onClick={handleRewardedRevive}
@@ -1083,7 +1093,7 @@ export function ClassicPage() {
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-amber-500/45 bg-amber-500/15 px-4 py-2 text-xs font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 transition-colors"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Revive Streak</span>
+                <span>Revive Streak ({Math.max(streak, lostStreakBeforeMiss)})</span>
               </button>
             )}
 

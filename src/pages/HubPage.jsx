@@ -11,7 +11,6 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { AdSlot } from '../components/AdSlot.jsx';
 import { AppShell } from '../components/AppShell.jsx';
 import { CgpaWelcomeBanner } from '../components/CgpaWelcomeBanner.jsx';
 import {
@@ -24,7 +23,6 @@ import {
 } from '../config/gamesCatalog.js';
 import { HUB_FAQS } from '../config/seoMetadata.js';
 import { useAuth } from '../hooks/useAuth.js';
-import { AD_SLOTS } from '../services/adsManager.js';
 import { trackEvent, trackUsageAction } from '../services/analytics.js';
 import { playClickSound } from '../services/sound.js';
 
@@ -634,18 +632,6 @@ export function HubPage() {
             {`${filteredGames.length} of ${STUDY_BREAK_GAMES.length} games shown`}
           </p>
         </section>
-
-        {/* Policy-Safe Mid-Hub Horizontal Google AdSense Slot */}
-        <div className="ad-section-wrap my-6 py-4 border-y border-[var(--gh-border)]">
-          <AdSlot
-            testId="hub-mid-ad"
-            location="hub-mid-horizontal"
-            load="eager"
-            slot={AD_SLOTS.horizontal}
-            format="horizontal"
-            variant="horizontal"
-          />
-        </div>
 
         {/* Common Questions (AEO / Visible FAQ matching FAQPage JSON-LD) */}
         <section

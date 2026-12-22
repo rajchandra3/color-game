@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Compass,
+  Film,
   RotateCcw,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
@@ -21,9 +22,11 @@ import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
+import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
+import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { isWebGLAvailable } from '../scene/ColorStudioScene.js';
 import { MarbleTilt3DScene } from '../scene/MarbleTilt3DScene.js';
@@ -31,6 +34,7 @@ import { unlockActionAds } from '../services/adsManager.js';
 import {
   trackGameCompleted,
   trackGameStarted,
+  trackUsageAction,
 } from '../services/analytics.js';
 import {
   BOARD_HALF_SIZE,
@@ -224,6 +228,7 @@ function draw2DTabletopFallback(canvas, sim, level, isDark) {
 
 export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
   const auth = useAuth();
+  const rewarded = useRewardedShowcase();
   const { isDark } = useTheme();
   const [webglReady] = useState(() => isWebGLAvailable());
   const {
@@ -630,6 +635,49 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
   const totalStars = level.stars.length;
   const isEndlessStage = level.id > MARBLE_FEATURED_LEVEL_COUNT;
 
+  const handleStarMagnet = useCallback(async () => {
+    const curr = simRef.current;
+    const activeLevel = getMarbleLevel(curr.levelIndex);
+    const allStarIds = (activeLevel.stars || []).map((s) => s.id);
+    const missingIds = allStarIds.filter((id) => !curr.collectedStarIds.includes(id));
+    if (curr.status !== 'playing' || missingIds.length === 0) return;
+
+    playClickSound();
+    keysHeldRef.current.clear();
+    padTiltRef.current = { x: 0, z: 0 };
+    dragTiltRef.current = { x: 0, z: 0 };
+    dragAnchorRef.current = null;
+    setIsPaused(true);
+
+    const res = await rewarded.runRewardedVideo({
+      placement: 'marble_star_magnet',
+      streak: activeLevel.id,
+    });
+    if (!res?.granted) {
+      return;
+    }
+
+    const latest = simRef.current;
+    const mergedStars = Array.from(new Set([...(latest.collectedStarIds || []), ...allStarIds]));
+    const addedCount = Math.max(0, mergedStars.length - (latest.collectedStarIds || []).length);
+    const updated = {
+      ...latest,
+      collectedStarIds: mergedStars,
+      score: (Number(latest.score) || 0) + addedCount * 100,
+    };
+    simRef.current = updated;
+    setSimSnapshot(updated);
+    sceneRef.current?.syncState(updated);
+    playTilePressSound(mergedStars.length);
+    setStatusNotice(`Star Magnet collected ${mergedStars.length}/${allStarIds.length} golden stars!`);
+    setIsPaused(false);
+    startCountdown();
+    trackUsageAction('marble_star_magnet_used', {
+      level_id: activeLevel.id,
+      stars_added: addedCount,
+    });
+  }, [rewarded, startCountdown]);
+
   return (
     <AppShell
       routeKey="game-marble-tilt-3d"
@@ -672,7 +720,19 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
               },
               { label: 'Stars', value: `${starsCollected}/${totalStars}`, accent: starsCollected === totalStars },
             ]}
-            headerActions={null}
+            headerActions={
+              isFullscreen && simSnapshot.status === 'playing' && starsCollected < totalStars ? (
+                <button
+                  type="button"
+                  data-testid="marble-star-magnet-btn"
+                  onClick={handleStarMagnet}
+                  className="inline-flex h-8 items-center gap-1 rounded-full border border-[#E5A91A]/55 bg-[#FFF6D6]/90 dark:bg-[#2A2416]/90 px-2.5 py-1 text-xs font-bold text-[#975A16] dark:text-[#FFE066] backdrop-blur-md shadow-sm hover:brightness-105 transition-all whitespace-nowrap"
+                >
+                  <Film className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Star Magnet</span>
+                </button>
+              ) : null
+            }
             onStartFullscreen={handleStartFullscreen}
             onPause={
               simSnapshot.status === 'playing' && !isCountingDown
@@ -991,6 +1051,15 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
           />
         </div>
       </div>
+
+      <RewardedVideoModal
+        open={rewarded.modalState.open}
+        placement={rewarded.modalState.placement}
+        videoUrl={rewarded.modalState.videoUrl}
+        mode={rewarded.modalState.mode}
+        onComplete={rewarded.handleComplete}
+        onDismiss={rewarded.handleDismiss}
+      />
     </AppShell>
   );
 }

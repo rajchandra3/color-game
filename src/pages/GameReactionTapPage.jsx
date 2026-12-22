@@ -13,13 +13,16 @@ import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
+import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
+import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { unlockActionAds } from '../services/adsManager.js';
 import {
   trackGameCompleted,
   trackGameStarted,
+  trackUsageAction,
 } from '../services/analytics.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import {
@@ -128,6 +131,7 @@ export function buildReactionPulseShareMoment({
 
 export function GameReactionTapPage({ initialMode = 'reflex' }) {
   const auth = useAuth();
+  const rewarded = useRewardedShowcase();
   const {
     isFullscreen,
     enterFullscreen,
@@ -196,6 +200,8 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
   const pulsePadRef = useRef(null);
   const hitPopupTimerRef = useRef(null);
   const hitCounterRef = useRef(0);
+  const pulseCompletionTrackedRef = useRef(false);
+  const pulseXpAwardedRef = useRef(false);
 
   const clearReflexTimer = useCallback(() => {
     if (reflexTimerRef.current !== null) {
@@ -347,11 +353,15 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     pulsePhaseRef.current = 'gameover';
     setPulseFeedback(reasonText);
 
+    const firstCompletion = !pulseCompletionTrackedRef.current;
+    const shouldAwardXp = !pulseXpAwardedRef.current;
+    pulseXpAwardedRef.current = true;
     const rec = recordGameResult({
       gameId: 'reaction-tap-pulse',
       score: finalScoreVal,
       label: `${finalScoreVal} pts`,
-      xpEarned: finalScoreVal > 0 ? 12 : 5,
+      xpEarned: shouldAwardXp ? (finalScoreVal > 0 ? 12 : 5) : 0,
+      incrementSession: shouldAwardXp,
     });
     const newBest = Boolean(rec?.isNewBest);
     setPulseNewBest(newBest);
@@ -368,17 +378,20 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
 
     unlockActionAds({ trigger: 'reaction_tap_over' });
     requestInterRunBreak();
-    trackGameCompleted({
-      gameId: 'reaction-tap',
-      mode: 'pulse',
-      score: finalScoreVal,
-      durationSec,
-      won: finalScoreVal > 0,
-      isNewBest: newBest,
-      extra: {
-        max_streak: finalBestStreakVal,
-      },
-    });
+    if (firstCompletion) {
+      pulseCompletionTrackedRef.current = true;
+      trackGameCompleted({
+        gameId: 'reaction-tap',
+        mode: 'pulse',
+        score: finalScoreVal,
+        durationSec,
+        won: finalScoreVal > 0,
+        isNewBest: newBest,
+        extra: {
+          max_streak: finalBestStreakVal,
+        },
+      });
+    }
   }, [stopPulseLoop]);
 
   const startPulseTickLoop = useCallback(() => {
@@ -471,6 +484,8 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     pulseStreakRef.current = 0;
     pulseBestStreakRef.current = 0;
     pulseStartedAtRef.current = Date.now();
+    pulseCompletionTrackedRef.current = false;
+    pulseXpAwardedRef.current = false;
     setPulseRadius(1.0);
     setPulseScore(0);
     setPulseStreak(0);
@@ -521,9 +536,38 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
       setPulseNewBest(false);
       setPulsePhase('idle');
       pulsePhaseRef.current = 'idle';
+      pulseCompletionTrackedRef.current = false;
+      pulseXpAwardedRef.current = false;
     }
     exitFullscreen();
   }, [cancelCountdown, clearReflexTimer, exitFullscreen, gameMode, stopPulseLoop]);
+
+  const handleRevivePulseRun = useCallback(async () => {
+    if (pulsePhaseRef.current !== 'gameover') return;
+    playClickSound();
+    const res = await rewarded.runRewardedVideo({
+      placement: 'pulse_ring_revive',
+      streak: pulseBestStreakRef.current,
+    });
+    if (!res?.granted) return;
+
+    cancelCountdown();
+    stopPulseLoop();
+    pulseRadiusRef.current = 1.0;
+    setPulseRadius(1.0);
+    setPulseFeedback('Streak revived — get ready!');
+    setIsPaused(false);
+    isPausedRef.current = false;
+    setPulsePhase('playing');
+    pulsePhaseRef.current = 'playing';
+    enterFullscreen();
+    isFullscreenRef.current = true;
+    startCountdown();
+    trackUsageAction('pulse_ring_revived', {
+      score: pulseScoreRef.current,
+      streak: pulseStreakRef.current,
+    });
+  }, [cancelCountdown, enterFullscreen, rewarded, startCountdown, stopPulseLoop]);
 
   const handleExitFullscreen = useCallback(() => {
     cancelCountdown();
@@ -1234,6 +1278,9 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                           { label: 'Best Streak', value: `${pulseBestStreak}x` },
                           { label: 'Mode', value: 'Pulse Ring' },
                         ]}
+                        onRevive={handleRevivePulseRun}
+                        reviveTestId="pulse-ring-revive-btn"
+                        reviveLabel="Revive Streak"
                         playAgainTestId="pulse-restart-btn"
                         playAgainLabel="Play Again"
                         onPlayAgain={() => startPulseRun(true)}
@@ -1327,6 +1374,15 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
           />
         </div>
       </div>
+
+      <RewardedVideoModal
+        open={rewarded.modalState.open}
+        placement={rewarded.modalState.placement}
+        videoUrl={rewarded.modalState.videoUrl}
+        mode={rewarded.modalState.mode}
+        onComplete={rewarded.handleComplete}
+        onDismiss={rewarded.handleDismiss}
+      />
     </AppShell>
   );
 }

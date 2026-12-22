@@ -372,6 +372,45 @@ export function triggerRunnerJump(state) {
   };
 }
 
+/**
+ * Revives a ended Prism Rush run any number of times:
+ * - Preserves score, distance, distanceScore, bonusScore, prisms, speed, and wave progression.
+ * - Clears immediate obstacles/collectibles in the collision & landing runway (z > -32) so the player gets a fair open track.
+ * - Transitions into RESUMING_COUNTDOWN (3 -> 2 -> 1 -> GO!) before simulation resumes.
+ */
+export function reviveRunnerState(state) {
+  if (!state) return state;
+  const status = normalizeRunnerStatus(state.status);
+  if (status !== PRISM_RUSH_STATES.GAME_OVER) return state;
+
+  const cfg = getRunnerMode(state.mode);
+  const safeLane = RUNNER_LANES.includes(state.lane) ? state.lane : 0;
+  const clearedObstacles = (state.obstacles || []).filter((obs) => obs.z <= -32);
+  const clearedCollectibles = (state.collectibles || []).filter(
+    (item) => !item.collected && item.z <= -16
+  );
+  const minWaveGap = Math.max(
+    Number(state.nextWaveIn) || 0,
+    computeWaveSpacing(state.speed || cfg.baseSpeed, cfg.key) * 0.75
+  );
+
+  return {
+    ...state,
+    status: PRISM_RUSH_STATES.RESUMING_COUNTDOWN,
+    lane: safeLane,
+    playerX: safeLane * LANE_WIDTH,
+    playerY: 0,
+    vy: 0,
+    isGrounded: true,
+    leanAngle: 0,
+    obstacles: clearedObstacles,
+    collectibles: clearedCollectibles,
+    nextWaveIn: minWaveGap,
+    reason: '',
+    reviveCount: Math.max(0, Number(state.reviveCount) || 0) + 1,
+  };
+}
+
 export function stepRunnerSimulation(state, dtSec, rng = Math.random) {
   if (!state || normalizeRunnerStatus(state.status) !== PRISM_RUSH_STATES.PLAYING) {
     return { state, events: [] };

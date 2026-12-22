@@ -352,3 +352,62 @@ export function dropCurrentSlab(state) {
     gameOver: false,
   };
 }
+
+/**
+ * Revives a missed Stack Tower 3D drop any number of times:
+ * - Restores active play over the top settled slab, preserving floor & score.
+ * - Grants a forgiving minimum width/depth floor (at least 35% of baseSize) if the top slab was shaved razor-thin.
+ */
+export function reviveStackTowerState(state) {
+  if (!state || !state.gameOver) return state;
+  const cfg = getStackMode(state.mode);
+  const topSlab = state.stack?.[state.stack.length - 1] || {
+    floor: 0,
+    x: 0,
+    z: 0,
+    width: cfg.baseSize,
+    depth: cfg.baseSize,
+    height: cfg.slabHeight,
+  };
+
+  const minPlayableSize = Number((cfg.baseSize * 0.38).toFixed(4));
+  const nextWidth = Math.min(cfg.baseSize, Math.max(minPlayableSize, Number(topSlab.width) || minPlayableSize));
+  const nextDepth = Math.min(cfg.baseSize, Math.max(minPlayableSize, Number(topSlab.depth) || minPlayableSize));
+  const nextFloor = (Number(topSlab.floor) || 0) + 1;
+  const nextAxis = nextFloor % 2 === 1 ? 'x' : 'z';
+  const startSign = nextFloor % 4 < 2 ? -1 : 1;
+  const nextSpeed = Math.min(cfg.maxSpeed, Number((cfg.baseSpeed + nextFloor * cfg.speedStep).toFixed(4)));
+
+  const nextStack =
+    nextWidth > topSlab.width || nextDepth > topSlab.depth
+      ? [
+          ...state.stack.slice(0, -1),
+          {
+            ...topSlab,
+            width: nextWidth,
+            depth: nextDepth,
+          },
+        ]
+      : state.stack;
+
+  return {
+    ...state,
+    status: 'playing',
+    gameOver: false,
+    stack: nextStack,
+    current: {
+      id: (state.current?.id || nextFloor) + 1,
+      floor: nextFloor,
+      axis: nextAxis,
+      x: nextAxis === 'x' ? startSign * cfg.swingRange : topSlab.x,
+      z: nextAxis === 'z' ? startSign * cfg.swingRange : topSlab.z,
+      width: nextWidth,
+      depth: nextDepth,
+      height: cfg.slabHeight,
+      dir: -startSign,
+      speed: nextSpeed,
+      colorHex: getSlabColorForFloor(nextFloor),
+    },
+    reviveCount: Math.max(0, Number(state.reviveCount) || 0) + 1,
+  };
+}

@@ -262,3 +262,41 @@ export function generateTray(grid, rng = Math.random) {
 
   return tray;
 }
+
+/**
+ * Generates a rescue tray guaranteed to be placeable on a crowded 8x8 board.
+ * Every empty cell can accept a 1x1 dot; if at least 2 shapes fit, slots 0 & 1 are guaranteed playable.
+ * If the board has zero empty cells (impossible during normal play), clears the center 2x2 pocket cleanly.
+ */
+export function generateRescueTray(grid, rng = Math.random) {
+  let workingGrid = Array.isArray(grid) ? cloneGrid(grid) : createEmptyGrid();
+  let fitShapes = PIECE_SHAPES.filter((shape) => canPlacePieceAnywhere(workingGrid, shape));
+
+  if (fitShapes.length === 0) {
+    const mid = Math.floor(workingGrid.length / 2);
+    for (let r = Math.max(0, mid - 1); r <= Math.min(workingGrid.length - 1, mid); r += 1) {
+      for (let c = Math.max(0, mid - 1); c <= Math.min(workingGrid[r].length - 1, mid); c += 1) {
+        workingGrid[r][c] = null;
+      }
+    }
+    fitShapes = PIECE_SHAPES.filter((shape) => canPlacePieceAnywhere(workingGrid, shape));
+  }
+
+  const pickFit = (fallbackIdx = 0) => {
+    if (fitShapes.length === 0) return PIECE_SHAPES[0];
+    const idx = Math.min(
+      fitShapes.length - 1,
+      Math.max(0, Math.floor(rng() * fitShapes.length) || fallbackIdx % fitShapes.length)
+    );
+    return fitShapes[idx];
+  };
+
+  const dotShape = PIECE_SHAPES[0];
+  const tray = [
+    instantiatePiece(dotShape),
+    instantiatePiece(pickFit(1)),
+    instantiatePiece(pickFit(2)),
+  ];
+
+  return { grid: workingGrid, tray };
+}

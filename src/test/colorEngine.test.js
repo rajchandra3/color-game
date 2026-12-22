@@ -170,7 +170,8 @@ describe('colorEngine', () => {
     expect(() => claimLocalReward(r.roundId, { rewardType: 'double_points' })).toThrow(/already claimed/);
     expect(() => claimLocalReward('missing-round', { rewardType: 'double_points' })).toThrow(/not found/);
     expect(claimLocalReward(r.roundId, { rewardType: 'streak_revive', streak: 4 }).restoredStreak).toBe(4);
-    expect(() => claimLocalReward(r.roundId, { rewardType: 'streak_revive', streak: 1 })).toThrow(/at least 3/);
+    expect(claimLocalReward(r.roundId, { rewardType: 'streak_revive', streak: 1 }).restoredStreak).toBe(1);
+    expect(() => claimLocalReward(r.roundId, { rewardType: 'streak_revive', streak: 0 })).toThrow(/at least 1/);
 
     const rDone = generateLocalRound({ mode: 'classic', difficulty: 'easy', rng: createSeededRng('rew-2') });
     submitLocalGuess(rDone.roundId, rDone.tiles[0].id);

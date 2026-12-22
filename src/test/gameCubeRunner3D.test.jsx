@@ -18,6 +18,7 @@ import {
   generateObstacleWave,
   getRunnerMode,
   normalizeRunnerStatus,
+  reviveRunnerState,
   stepRunnerSimulation,
   switchRunnerLane,
   transitionRunnerStatus,
@@ -697,5 +698,84 @@ describe('GameCubeRunner3DPage — Prism Rush 5-state UI & gameplay flows', () =
     });
     expect(screen.getByTestId('share-score-sheet')).toBeInTheDocument();
     expect(screen.getByTestId('share-score-text-fallback')).toBeInTheDocument();
+  });
+
+  it('supports unlimited Revive & Continue on GAME_OVER via RewardedVideoModal -> 3-2-1-GO! countdown preserving score & distance', async () => {
+    vi.useFakeTimers();
+    const completeSpy = vi.spyOn(analytics, 'trackGameCompleted');
+    const usageSpy = vi.spyOn(analytics, 'trackUsageAction');
+
+    // Pure engine revive test
+    expect(reviveRunnerState(null)).toBeNull();
+    const playingNoOp = { ...createRunnerState('zen'), status: PRISM_RUSH_STATES.PLAYING };
+    expect(reviveRunnerState(playingNoOp)).toBe(playingNoOp);
+
+    const crashedState = {
+      ...createRunnerState('zen'),
+      status: PRISM_RUSH_STATES.PLAYING,
+      lane: 0,
+      playerX: 0,
+      playerY: 0,
+      score: 420,
+      distance: 185,
+      distanceScore: 370,
+      bonusScore: 50,
+      prisms: 5,
+      obstacles: [
+        { id: 'hit-1', lane: 0, kind: 'pillar', height: PILLAR_HEIGHT, z: -0.6 },
+        { id: 'far-1', lane: 1, kind: 'pillar', height: PILLAR_HEIGHT, z: -48 },
+      ],
+      collectibles: [],
+    };
+
+    await act(async () => {
+      render(<GameCubeRunner3DPage initialState={crashedState} />);
+    });
+
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    const stage = screen.getByTestId('cube-runner-stage');
+
+    // Step simulation -> collides into GAME_OVER #1
+    await act(async () => {
+      vi.advanceTimersByTime(60);
+    });
+    expect(stage).toHaveAttribute('data-status', 'GAME_OVER');
+    expect(completeSpy).toHaveBeenCalledTimes(1);
+
+    // Revive #1 -> opens RewardedVideoModal -> complete 10s -> transitions to RESUMING_COUNTDOWN -> PLAYING
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('cube-revive-btn'));
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('rewarded-video-modal')).toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(10500);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('rewarded-video-claim-btn'));
+    });
+
+    expect(stage).toHaveAttribute('data-status', 'RESUMING_COUNTDOWN');
+    expect(usageSpy).toHaveBeenCalledWith(
+      'prism_rush_revived',
+      expect.objectContaining({ revive_count: 1 })
+    );
+
+    // Advance past 3 -> 2 -> 1 -> GO! countdown into active PLAYING with preserved score
+    await act(async () => {
+      vi.advanceTimersByTime(COUNTDOWN_NUMBER_MS * 3 + COUNTDOWN_GO_MS + 100);
+    });
+    expect(stage).toHaveAttribute('data-status', 'PLAYING');
+    expect(Number(stage.getAttribute('data-score'))).toBeGreaterThanOrEqual(420);
+    // Verify second death still offers Revive & Continue (unlimited revives) without double-counting GA4 completion
+    const revivedUnit = reviveRunnerState({
+      ...crashedState,
+      status: PRISM_RUSH_STATES.GAME_OVER,
+      reviveCount: 1,
+    });
+    expect(revivedUnit.reviveCount).toBe(2);
+    expect(revivedUnit.obstacles).toHaveLength(1);
+    expect(revivedUnit.obstacles[0].id).toBe('far-1');
+    expect(completeSpy).toHaveBeenCalledTimes(1);
   });
 });

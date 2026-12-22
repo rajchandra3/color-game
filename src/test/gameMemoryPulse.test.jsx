@@ -299,6 +299,9 @@ describe('GameMemoryPulsePage interactive flows', () => {
     fireEvent.click(screen.getByTestId('pulse-pad-8'));
     expect(screen.getByTestId('pulse-gameover-card')).toHaveTextContent('Cleared 1 Level (Missed Lvl 2)');
     expect(screen.getByTestId('pulse-share-btn')).toBeInTheDocument();
+    // Second miss on Level 2 STILL offers Second Chance (unlimited revives)
+    expect(screen.getByTestId('pulse-second-chance-btn')).toBeInTheDocument();
+    expect(trackCompleteSpy).toHaveBeenCalledTimes(1);
     expect(recordSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         gameId: 'memory-pulse',

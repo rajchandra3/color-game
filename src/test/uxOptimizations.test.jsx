@@ -463,8 +463,33 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
 
     expect(screen.getByTestId('blitz-summary-card')).toBeInTheDocument();
     expect(screen.getByTestId('blitz-new-best-pill')).toHaveTextContent('New best');
+    expect(screen.getByTestId('blitz-revive-btn')).toHaveTextContent('+15s Extra Time');
     expect(screen.queryByText('More Gaming Hub games')).not.toBeInTheDocument();
     expect(readStudyBreakProfile().bestScores['color-tile'].score).toBe(75);
+
+    // Claim +15s Extra Time revive -> returns to active playing phase with +15s clock
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('blitz-revive-btn'));
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('rewarded-video-modal')).toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(10500);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('rewarded-video-claim-btn'));
+      await Promise.resolve();
+    });
+    expect(screen.queryByTestId('blitz-summary-card')).not.toBeInTheDocument();
+    expect(screen.getByTestId('blitz-bonus-flash')).toHaveTextContent('+15s Bonus Time!');
+
+    // Advance 15s back into summary
+    await act(async () => {
+      vi.advanceTimersByTime(15000);
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('blitz-summary-card')).toBeInTheDocument();
+
     vi.useRealTimers();
     const blitzShareBtn = screen.getByTestId('blitz-share-btn');
     expect(blitzShareBtn).toBeInTheDocument();

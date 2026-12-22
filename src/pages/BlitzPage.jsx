@@ -8,9 +8,11 @@ import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
+import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { StudioStageSkeleton } from '../components/Skeletons.jsx';
 import { useAuth } from '../hooks/useAuth.js';
+import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { useSwipeNextRound } from '../hooks/useSwipeNextRound.js';
 import { useTilePress } from '../hooks/useTilePress.js';
 import { unlockActionAds } from '../services/adsManager.js';
@@ -18,6 +20,7 @@ import {
   trackEvent,
   trackGameCompleted,
   trackGameStarted,
+  trackUsageAction,
 } from '../services/analytics.js';
 import { isForbiddenRoundError, startColorTileRound, submitColorTileGuess, claimColorTileReward } from '../services/api.js';
 import { isSoftBlockApiError } from '../services/softBlock.js';
@@ -88,6 +91,7 @@ export function buildBlitzShareMoment({
 
 export function BlitzPage() {
   const auth = useAuth();
+  const rewarded = useRewardedShowcase();
   const [phase, setPhase] = useState('idle'); // 'idle' | 'playing' | 'summary'
   const [focusMode, setFocusMode] = useState(() =>
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('focus') === '1' : false
@@ -116,6 +120,8 @@ export function BlitzPage() {
   const [burstTick, setBurstTick] = useState(0);
   const [burstVariant, setBurstVariant] = useState('win');
   const summaryRecordedRef = useRef(false);
+  const completionTrackedRef = useRef(false);
+  const xpAwardedRef = useRef(false);
   const userExitedFocusRef = useRef(false);
 
   const { pressedTileId, triggerTilePress } = useTilePress();
@@ -191,6 +197,8 @@ export function BlitzPage() {
     playClickSound();
     prefetchedRef.current = null;
     summaryRecordedRef.current = false;
+    completionTrackedRef.current = false;
+    xpAwardedRef.current = false;
     userExitedFocusRef.current = false;
     setStarting(true);
     setRound(null);
@@ -302,12 +310,16 @@ export function BlitzPage() {
     if (phase === 'summary') {
       if (!summaryRecordedRef.current) {
         summaryRecordedRef.current = true;
+        const firstCompletion = !completionTrackedRef.current;
+        const shouldAwardXp = !xpAwardedRef.current;
+        xpAwardedRef.current = true;
         const res = recordGameResult({
           gameId: 'color-tile',
           leaderboardGameId: 'color-tile-blitz',
           score,
           label: `${score} pts`,
-          xpEarned: 18,
+          xpEarned: shouldAwardXp ? 18 : 0,
+          incrementSession: shouldAwardXp,
         });
         const nextBest = res?.profile?.bestScores?.['color-tile']?.score;
         if (typeof nextBest === 'number') {
@@ -318,19 +330,45 @@ export function BlitzPage() {
           setBurstVariant('win');
           setBurstTick((t) => t + 1);
         }
-        trackGameCompleted({
-          gameId: 'color-tile',
-          mode: 'blitz',
-          score,
-          durationSec: BLITZ_DURATION_SEC,
-          moves: roundsPlayed,
-          won: roundsWon > 0,
-          isNewBest: Boolean(res?.isNewBest && score > 0),
-          extra: { rounds_won: roundsWon, best_streak: bestStreak },
-        });
+        if (firstCompletion) {
+          completionTrackedRef.current = true;
+          trackGameCompleted({
+            gameId: 'color-tile',
+            mode: 'blitz',
+            score,
+            durationSec: BLITZ_DURATION_SEC,
+            moves: roundsPlayed,
+            won: roundsWon > 0,
+            isNewBest: Boolean(res?.isNewBest && score > 0),
+            extra: { rounds_won: roundsWon, best_streak: bestStreak },
+          });
+        }
       }
     }
   }, [phase, score, roundsPlayed, roundsWon, bestStreak]);
+
+  const handleExtendBlitzTime = async () => {
+    if (phaseRef.current !== 'summary') return;
+    playClickSound();
+    const adRes = await rewarded.runRewardedVideo({
+      placement: 'blitz_extra_time',
+      streak: bestStreak,
+    });
+    if (!adRes?.granted) return;
+
+    summaryRecordedRef.current = false;
+    setTimeLeft(15);
+    setBonusFlash('+15s Bonus Time!');
+    setBonusFlashVariant('win');
+    setIsPaused(false);
+    setFocusMode(true);
+    setPhase('playing');
+    phaseRef.current = 'playing';
+    if (!roundRef.current) {
+      await dealNextRound(streak);
+    }
+    trackUsageAction('blitz_extra_time_revived', { score, rounds_won: roundsWon });
+  };
 
   const handleExitFocus = () => {
     userExitedFocusRef.current = true;
@@ -613,6 +651,9 @@ export function BlitzPage() {
                   { label: 'Accuracy', value: `${accuracy}%` },
                   { label: 'Best Streak', value: String(bestStreak) },
                 ]}
+                onRevive={handleExtendBlitzTime}
+                reviveTestId="blitz-revive-btn"
+                reviveLabel="+15s Extra Time"
                 playAgainLabel="Play Blitz Again"
                 playAgainTestId="blitz-play-again-btn"
                 onPlayAgain={startBlitz}
@@ -655,6 +696,15 @@ export function BlitzPage() {
           </div>
         ) : null}
       </FocusArenaOverlay>
+
+      <RewardedVideoModal
+        open={rewarded.modalState.open}
+        placement={rewarded.modalState.placement}
+        videoUrl={rewarded.modalState.videoUrl}
+        mode={rewarded.modalState.mode}
+        onComplete={rewarded.handleComplete}
+        onDismiss={rewarded.handleDismiss}
+      />
     </AppShell>
   );
 }

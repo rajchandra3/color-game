@@ -254,6 +254,7 @@ export class CubeRunner3DScene {
     this.keyLight.shadow.camera.right = 10;
     this.keyLight.shadow.camera.top = 14;
     this.keyLight.shadow.camera.bottom = -14;
+    this.keyLight.shadow.bias = -0.0006;
     this.scene.add(this.keyLight);
 
     // Subtle cool cyan fill from camera side so player cube faces stay readable
@@ -454,7 +455,8 @@ export class CubeRunner3DScene {
       metalness: 0.18,
     });
     this.playerMesh = new THREE.Mesh(playerGeo, this.playerMat);
-    this.playerMesh.castShadow = false;
+    this.playerMesh.castShadow = true;
+    this.playerMesh.receiveShadow = true;
     this.playerMesh.position.set(0, PLAYER_HALF_SIZE, 0);
 
     const playerEdgesGeo = new THREE.EdgesGeometry(playerGeo);
@@ -470,36 +472,29 @@ export class CubeRunner3DScene {
     this.playerScaleXZ = 1;
     this.scene.add(this.playerMesh);
 
-    // Dual-layer glowing cyan neon ground halo beneath the player cube
-    const shadowGeo = new THREE.CircleGeometry(0.76, 28);
-    this.shadowDiscMat = new THREE.MeshBasicMaterial({
-      color: spec.playerHex,
-      transparent: true,
-      opacity: spec.shadowOpacity,
-      depthWrite: false,
-    });
-    this.shadowDisc = new THREE.Mesh(shadowGeo, this.shadowDiscMat);
-    this.shadowDisc.rotation.x = -Math.PI / 2;
-    this.shadowDisc.position.set(0, 0.022, 0);
-    this.scene.add(this.shadowDisc);
-
     // Intro showcase props (visible only while status === 'INTRO' so Screen 1 frames a rich 3D scene)
     this.introShowcaseGroup = new THREE.Group();
     const introLeftObs = new THREE.Mesh(this.hurdleGeo, this.hurdleMat);
+    introLeftObs.castShadow = true;
+    introLeftObs.receiveShadow = true;
     introLeftObs.add(new THREE.LineSegments(this.hurdleEdgesGeo, this.obstacleEdgeMat));
     introLeftObs.position.set(-LANE_WIDTH, LOW_HURDLE_HEIGHT / 2, -9.5);
     this.introShowcaseGroup.add(introLeftObs);
 
     const introRightObs = new THREE.Mesh(this.hurdleGeo, this.hurdleMat);
+    introRightObs.castShadow = true;
+    introRightObs.receiveShadow = true;
     introRightObs.add(new THREE.LineSegments(this.hurdleEdgesGeo, this.obstacleEdgeMat));
     introRightObs.position.set(LANE_WIDTH, LOW_HURDLE_HEIGHT / 2, -11.5);
     this.introShowcaseGroup.add(introRightObs);
 
     const introPrismNear = new THREE.Mesh(this.prismGeo, this.prismMat);
+    introPrismNear.castShadow = true;
     introPrismNear.position.set(-LANE_WIDTH * 0.48, 0.72, -6.2);
     this.introShowcaseGroup.add(introPrismNear);
 
     const introPrismMid = new THREE.Mesh(this.prismGeo, this.prismMat);
+    introPrismMid.castShadow = true;
     introPrismMid.position.set(0, 0.74, -13.5);
     this.introShowcaseGroup.add(introPrismMid);
 
@@ -559,10 +554,6 @@ export class CubeRunner3DScene {
       this.prismMat.color.setHex(spec.prismHex);
       this.prismMat.emissiveIntensity = spec.prismEmissiveIntensity;
     }
-    if (this.shadowDiscMat) {
-      this.shadowDiscMat.color.setHex(spec.playerHex);
-      this.shadowDiscMat.opacity = spec.shadowOpacity;
-    }
   }
 
   triggerJumpStretch() {
@@ -617,14 +608,6 @@ export class CubeRunner3DScene {
     );
     this.playerMesh.rotation.z = state.leanAngle || 0;
     this.playerMesh.rotation.x = state.isGrounded ? 0 : -0.18;
-
-    const shadowScale = Math.max(0.45, 1 - state.playerY * 0.22);
-    this.shadowDisc.position.set(state.playerX, 0.022, playerVisualZ);
-    this.shadowDisc.scale.setScalar(shadowScale);
-    if (this.shadowDiscMat) {
-      const baseOp = getRunnerThemeSpec(this.isDark).shadowOpacity;
-      this.shadowDiscMat.opacity = Math.max(0.08, baseOp * shadowScale);
-    }
 
     const camTilt = computeCameraTilt(state.playerX, state.lane);
     const camSpec = this._camSpec || computePortraitCameraSpec(this.camera.aspect);

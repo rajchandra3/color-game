@@ -239,6 +239,8 @@ function draw2DFallbackFrame(ctx, state, _isDark, particles) {
       const p = projectRunner2D(x, 0, item.z, w, h);
       const boxW = (item.kind === 'hurdle' ? 1.65 : 1.3) * 42 * p.scale;
       const boxH = item.height * 44 * p.scale;
+      ctx.fillStyle = 'rgba(4, 8, 22, 0.48)';
+      ctx.fillRect(p.x - boxW * 0.48, p.y - 2, boxW * 0.96, Math.max(3, 6 * p.scale));
       ctx.fillStyle = item.kind === 'hurdle' ? '#FF6B1A' : '#FF8A24';
       ctx.fillRect(p.x - boxW / 2, p.y - boxH, boxW, boxH);
       ctx.strokeStyle = '#FFD28E';
@@ -247,6 +249,10 @@ function draw2DFallbackFrame(ctx, state, _isDark, particles) {
     } else {
       const p = projectRunner2D(x, item.y, item.z, w, h);
       const r = Math.max(4, 16 * p.scale);
+      ctx.fillStyle = 'rgba(4, 8, 22, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.baseY, r * 0.72, Math.max(2, r * 0.24), 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = '#FFC928';
       ctx.beginPath();
       ctx.moveTo(p.x, p.y - r);
@@ -258,15 +264,14 @@ function draw2DFallbackFrame(ctx, state, _isDark, particles) {
     }
   }
 
-  // Player cyan halo & electric cyan cube
+  // Player directional ground shadow & electric cyan cube (matching obstacle/prism shadow language)
   const pPlayer = projectRunner2D(state.playerX, state.playerY, 0, w, h);
-  const shadowScale = Math.max(0.45, 1 - state.playerY * 0.22);
-  ctx.fillStyle = 'rgba(0, 229, 255, 0.34)';
-  ctx.beginPath();
-  ctx.ellipse(pPlayer.x, pPlayer.baseY, 20 * shadowScale, 6.5 * shadowScale, 0, 0, Math.PI * 2);
-  ctx.fill();
-
   const cubeSize = 34 * pPlayer.scale;
+  const shadowScale = Math.max(0.48, 1 - state.playerY * 0.22);
+  const shadowW = cubeSize * 0.96 * shadowScale;
+  const shadowH = Math.max(4, 8 * pPlayer.scale * shadowScale);
+  ctx.fillStyle = 'rgba(4, 8, 22, 0.52)';
+  ctx.fillRect(pPlayer.x - shadowW / 2, pPlayer.baseY - shadowH * 0.35, shadowW, shadowH);
   ctx.fillStyle = '#00E5FF';
   ctx.fillRect(pPlayer.x - cubeSize / 2, pPlayer.y - cubeSize, cubeSize, cubeSize);
   ctx.strokeStyle = '#B8FCFF';

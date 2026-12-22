@@ -16,102 +16,82 @@ const PLACEMENT_COPY = {
   rewarded_hint: {
     title: 'Short Break for 0%-Penalty 50/50 Hint',
     rewardLabel: 'Claim Free 50/50 Hint',
-    perkSummary: 'Eliminate half the wrong color tiles without losing round points.',
   },
   streak_revive: {
     title: 'Short Break to Revive Your Streak',
     rewardLabel: 'Revive Streak Now',
-    perkSummary: 'Restore your active streak and multiplier for the next round.',
   },
   blitz_extra_time: {
     title: 'Short Break for +15s Extra Time',
     rewardLabel: 'Resume Blitz (+15s)',
-    perkSummary: 'Add 15 bonus seconds to your Blitz clock and keep your score climbing.',
   },
   double_points: {
     title: 'Short Break for 2x Round Points',
     rewardLabel: 'Activate 2x Points',
-    perkSummary: 'Double all points earned on this round.',
   },
   mystery_crate: {
     title: 'Short Break & Spin Mystery Crate',
     rewardLabel: 'Open Mystery Crate',
-    perkSummary: 'Unlock bonus hints, streak shields, or 2x surges for your vault.',
   },
   hint_pack: {
     title: 'Short Break for +2 Prism Hints',
     rewardLabel: 'Claim +2 Hints',
-    perkSummary: 'Add 2 penalty-free 50/50 hints to your Power-Up Vault.',
   },
   streak_shield: {
     title: 'Short Break for +1 Streak Shield',
     rewardLabel: 'Claim +1 Shield',
-    perkSummary: 'Automatically protect your streak on your next missed tile.',
   },
   double_points_pack: {
     title: 'Short Break for +2 Chromatic 2x Surges',
     rewardLabel: 'Claim +2 2x Surges',
-    perkSummary: 'Add 2 on-demand 2x score boosters to your Power-Up Vault.',
   },
   extra_undo: {
     title: 'Short Break for Extra Undo',
     rewardLabel: 'Unlock Extra Undo',
-    perkSummary: 'Step back from a stuck board and keep merging toward 2048+.',
   },
   peek_replay: {
     title: 'Short Break to Peek Sequence',
     rewardLabel: 'Replay Sequence',
-    perkSummary: 'Watch the current Memory Pulse pattern again before tapping.',
   },
   second_chance: {
     title: 'Short Break for Second Chance',
     rewardLabel: 'Continue Run',
-    perkSummary: 'Replay this level’s pattern and keep your Memory Pulse streak alive.',
   },
   tile_peek: {
     title: 'Short Break for 2s Board Peek',
     rewardLabel: 'Activate 2s Peek',
-    perkSummary: 'Flip every unmatched card face-up for 2 seconds.',
   },
   refresh_tray: {
     title: 'Short Break to Rescue Block Tray',
     rewardLabel: 'Deal Rescue Tray',
-    perkSummary: 'Deal a fresh 3-piece tray guaranteed to fit your current board.',
   },
   word_hint: {
     title: 'Short Break to Reveal 1 Letter',
     rewardLabel: 'Reveal 1 Letter',
-    perkSummary: 'Lock in one unguessed target letter in its exact slot.',
   },
   word_extra_guess: {
     title: 'Short Break for +1 Extra Try',
     rewardLabel: 'Unlock Extra Try',
-    perkSummary: 'Reopen your board with 1 bonus guess plus a revealed letter clue.',
   },
   snake_revive: {
     title: 'Short Break to Revive Snake Run',
     rewardLabel: 'Revive Snake',
-    perkSummary: 'Clear a safe path ahead and resume with a 3-2-1 countdown.',
   },
   prism_revive: {
     title: 'Short Break to Revive Prism Rush',
     rewardLabel: 'Revive & Continue',
-    perkSummary: 'Clear obstacles ahead and resume your run at full score & distance.',
   },
   stack_revive: {
     title: 'Short Break to Revive Tower',
     rewardLabel: 'Revive Tower',
-    perkSummary: 'Stabilize your top slab and resume building with a 3-2-1 countdown.',
   },
   pulse_ring_revive: {
     title: 'Short Break to Revive Pulse Streak',
     rewardLabel: 'Revive Pulse Run',
-    perkSummary: 'Restore your score and combo streak with a 3-2-1 countdown.',
   },
   marble_star_magnet: {
     title: 'Short Break to Collect Stage Stars',
     rewardLabel: 'Activate Star Magnet',
-    perkSummary: 'Pull all remaining golden stars on this stage straight to your marble.',
   },
 };
 
@@ -163,7 +143,6 @@ export function RewardedVideoModal({
   const copy = {
     title: title || baseCopy.title,
     rewardLabel: rewardLabel || baseCopy.rewardLabel,
-    perkSummary: baseCopy.perkSummary || 'Watch a short opt-in break to unlock your in-game boost.',
   };
   const fallbackTip = PLACEMENT_TIPS[placement] || DEFAULT_FALLBACK_TIP;
   const completed = isDirectVideo ? videoEnded : secondsLeft <= 0;
@@ -304,19 +283,15 @@ export function RewardedVideoModal({
         ) : null
       }
       footer={
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
-            {isDirectVideo ? 'Sponsored Video Feed' : 'Opt-in Reward · Zero page ads'}
-          </span>
-
+        <div className="flex items-center justify-end">
           <button
             type="button"
             disabled={!completed}
             onClick={handleClaim}
             data-testid="rewarded-video-claim-btn"
-            className="gh-btn-primary inline-flex min-h-[42px] items-center gap-1.5 px-4 py-2 text-xs font-bold disabled:opacity-45 disabled:cursor-not-allowed"
+            className="gh-btn-primary inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 whitespace-nowrap px-5 py-2.5 text-sm font-bold tabular-nums disabled:opacity-45 disabled:cursor-not-allowed"
           >
-            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
               {completed
                 ? copy.rewardLabel
@@ -329,12 +304,6 @@ export function RewardedVideoModal({
       }
     >
       <div className="space-y-4">
-        <div
-          data-testid="rewarded-perk-banner"
-          className="rounded-xl border border-[#E5A91A]/45 bg-[#FFF6D6]/85 dark:bg-[#2A2416]/85 px-3 py-2 text-xs font-medium text-[#7A4B00] dark:text-[#FFE066]"
-        >
-          {copy.perkSummary}
-        </div>
         {isDirectVideo ? (
           <div className="relative overflow-hidden rounded-xl border border-graphite-border bg-graphite-bg">
             <video

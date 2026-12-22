@@ -1,9 +1,25 @@
-<svg width="512" height="512" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <rect x="2" y="2" width="36" height="36" rx="10" fill="#18191D" stroke="#2D313B" stroke-width="1.5"/>
-  <rect x="3.25" y="3.25" width="33.5" height="33.5" rx="8.75" stroke="#F6F5F1" stroke-opacity="0.12" stroke-width="0.75"/>
-  <rect x="7.5" y="7.5" width="11" height="11" rx="3" fill="#E5484D"/>
-  <rect x="21.5" y="7.5" width="11" height="11" rx="3" fill="#2F9E66"/>
-  <rect x="7.5" y="21.5" width="11" height="11" rx="3" fill="#2563EB"/>
-  <rect x="21.5" y="21.5" width="11" height="4.6" rx="2.1" fill="#F59E0B"/>
-  <rect x="21.5" y="27.9" width="11" height="4.6" rx="2.1" fill="#FCFBF8"/>
+<svg width="512" height="512" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="tmb-bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#213A63"/>
+      <stop offset="1" stop-color="#13223B"/>
+    </linearGradient>
+    <linearGradient id="tmb-pad" x1="32" y1="17" x2="32" y2="47" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFE066"/>
+      <stop offset="1" stop-color="#FFC32E"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#tmb-bg)"/>
+  <rect x="3.25" y="3.25" width="57.5" height="57.5" rx="13.75" stroke="#72C9EC" stroke-opacity="0.38" stroke-width="1.5"/>
+  <circle cx="50" cy="14" r="2.2" fill="#FFC943" fill-opacity="0.85"/>
+  <circle cx="14" cy="49" r="1.8" fill="#A9DCC4" fill-opacity="0.75"/>
+  <g transform="translate(4 6)">
+    <path d="M16.8 14.8h22.4c5.9 0 10.7 4.4 11.4 10.2l1.2 10.1c.6 4.8-3.2 8.9-7.9 8.9-2.5 0-4.9-1.3-6.3-3.4l-2.1-3c-.8-1.1-2.1-1.8-3.5-1.8h-8c-1.4 0-2.7.7-3.5 1.8l-2.1 3c-1.4 2.1-3.8 3.4-6.3 3.4-4.7 0-8.5-4.1-7.9-8.9l1.2-10.1c.7-5.8 5.5-10.2 11.4-10.2Z" fill="#091224" transform="translate(0 3)"/>
+    <path d="M16.8 13h22.4c5.9 0 10.7 4.4 11.4 10.2l1.2 10.1c.6 4.8-3.2 8.9-7.9 8.9-2.5 0-4.9-1.3-6.3-3.4l-2.1-3c-.8-1.1-2.1-1.8-3.5-1.8h-8c-1.4 0-2.7.7-3.5 1.8l-2.1 3c-1.4 2.1-3.8 3.4-6.3 3.4-4.7 0-8.5-4.1-7.9-8.9l1.2-10.1C6.1 17.4 10.9 13 16.8 13Z" fill="url(#tmb-pad)" stroke="#0B1528" stroke-width="2.8" stroke-linejoin="round"/>
+    <path d="M18.8 17.2h18.4" stroke="#FFF4B8" stroke-width="2.4" stroke-linecap="round"/>
+    <rect x="15.8" y="20.4" width="4.4" height="11.8" rx="1.6" fill="#182B49"/>
+    <rect x="12.1" y="24.1" width="11.8" height="4.4" rx="1.6" fill="#182B49"/>
+    <circle cx="35.4" cy="23.2" r="3.1" fill="#FFFFFF" stroke="#182B49" stroke-width="1.9"/>
+    <circle cx="41.2" cy="28.4" r="3.1" fill="#72C9EC" stroke="#182B49" stroke-width="1.9"/>
+  </g>
 </svg>

@@ -228,9 +228,10 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('hub-app-launcher')).toBeInTheDocument();
     expect(screen.getByTestId('hub-search-input')).toHaveAttribute('type', 'search');
     expect(screen.getByTestId('hub-search-input')).toHaveAttribute('placeholder', 'Find your next game...');
+    expect(screen.getByTestId('hub-search-input').closest('search')).not.toBeNull();
 
     // Standard non-repetitive footer & zero ad-dummy toggle
-    expect(screen.getByText('v5.44.1')).toBeInTheDocument();
+    expect(screen.getByText('v5.45.0')).toBeInTheDocument();
     expect(screen.getByText('Free browser games')).toBeInTheDocument();
     expect(screen.getByText('games.rajchandra.me')).toBeInTheDocument();
     expect(screen.queryByTestId('ad-dummy-toggle-btn')).not.toBeInTheDocument();
@@ -611,5 +612,17 @@ describe('gamesCatalog & HubPage', () => {
     fireEvent.change(screen.getByTestId('hub-search-input'), { target: { value: 'snake' } });
     expect(screen.queryByTestId('hub-recently-played')).not.toBeInTheDocument();
     expect(screen.queryByTestId('hub-game-of-day')).not.toBeInTheDocument();
+  });
+
+  it('initializes searchQuery directly from ?q= URL param for Schema.org SearchAction deep links', async () => {
+    window.history.replaceState({}, '', '/?q=prism');
+    render(<HubPage />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('hub-search-input')).toHaveValue('prism');
+    expect(screen.getByTestId('game-card-cube-runner-3d')).toBeInTheDocument();
+    expect(screen.queryByTestId('game-card-snake-zen')).not.toBeInTheDocument();
   });
 });

@@ -27,10 +27,11 @@ function studyBreakSeoPlugin() {
 
         const cleanedHead = html
           .replace(/<title>[\s\S]*?<\/title>\s*/gi, '')
-          .replace(/<meta\s+[^>]*name=["'](?:description|robots|author|twitter:[^"']+)["'][^>]*\/?>\s*/gi, '')
+          .replace(/<meta\s+[^>]*name=["'](?:description|robots|author|application-name|apple-mobile-web-app-title|theme-color|twitter:[^"']+)["'][^>]*\/?>\s*/gi, '')
           .replace(/<meta\s+[^>]*property=["']og:[^"']+["'][^>]*\/?>\s*/gi, '')
           .replace(/<link\s+[^>]*rel=["']canonical["'][^>]*\/?>\s*/gi, '')
-          .replace(/<link\s+[^>]*rel=["']alternate["'][^>]*llms\.txt[^>]*\/?>\s*/gi, '')
+          .replace(/<link\s+[^>]*rel=["']icon["'][^>]*\/?>\s*/gi, '')
+          .replace(/<link\s+[^>]*rel=["']alternate["'][^>]*llms(?:-full)?\.txt[^>]*\/?>\s*/gi, '')
           .replace(/<script\s+type=["']application\/ld\+json["'][\s\S]*?<\/script>\s*/gi, '')
           .replace('</head>', `    ${buildSeoHeadTags(routeKey)}\n  </head>`);
 

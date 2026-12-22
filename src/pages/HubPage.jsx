@@ -44,6 +44,12 @@ function readInitialCategory() {
   return raw && VALID_CATEGORIES.has(raw) ? raw : 'all';
 }
 
+function readInitialSearchQuery() {
+  if (typeof window === 'undefined') return '';
+  const raw = new URLSearchParams(window.location.search).get('q');
+  return typeof raw === 'string' ? raw.trim().slice(0, 80) : '';
+}
+
 function formatGameCategoryMeta(game) {
   const catLabel = CATEGORY_LABELS[game.category] || game.category;
   return game.is3D ? `3D · ${catLabel}` : catLabel;
@@ -143,7 +149,7 @@ function HeroGamepadIllustration() {
 export function HubPage() {
   const auth = useAuth();
   const [activeCategory, setActiveCategory] = useState(() => readInitialCategory());
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(() => readInitialSearchQuery());
   const searchInputRef = useRef(null);
 
   const categoryCounts = useMemo(() => {
@@ -258,7 +264,7 @@ export function HubPage() {
         {/* Search, Category Filter Pills, Game of the Day, Recently Played & Explore All Games */}
         <section data-testid="hub-arcade-grid" className="space-y-6">
           <div data-testid="hub-app-launcher" className="space-y-3.5">
-            <div role="search" aria-label="Search games">
+            <search aria-label="Search games">
               <form action="/" method="GET" onSubmit={handleSearchSubmit}>
                 <label htmlFor="hub-game-search" className="sr-only">
                   Search games
@@ -298,7 +304,7 @@ export function HubPage() {
                   )}
                 </div>
               </form>
-            </div>
+            </search>
 
             <div
               role="tablist"
@@ -658,6 +664,7 @@ export function HubPage() {
             {HUB_FAQS.map((faq, idx) => (
               <details
                 key={faq.question}
+                name="hub-faq"
                 open={idx === 0}
                 className="group py-3 first:pt-1 last:pb-1"
               >

@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BRAND_ICON_512_URL,
   GUIDE_GAME_SUMMARIES,
   HOW_TO_PLAY_FAQS,
   HUB_FAQS,
   OG_IMAGE_URL,
+  ORGANIZATION_ENTITY,
   ROUTE_SEO,
   SITE_NAME,
   SITE_ORIGIN,
+  SITE_SHORT_NAME,
   buildLlmsFullTxt,
   buildLlmsTxt,
   buildRobotsTxt,
@@ -15,6 +18,7 @@ import {
   buildSitemapXml,
   buildStaticFallbackHtml,
   escapeHtml,
+  getRouteAppIconUrl,
   getRouteOgImageUrl,
   safeJsonLdStringify,
 } from '../config/seoMetadata.js';
@@ -43,6 +47,17 @@ const EXPECTED_ROUTES = [
 describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt builders', () => {
   it('defines SEO/AEO metadata for all 18 routes without exclamation marks or oversized titles', () => {
     expect(SITE_NAME).toBe('Two Minutes Break');
+    expect(SITE_SHORT_NAME).toBe('2MB');
+    expect(BRAND_ICON_512_URL).toBe('https://games.rajchandra.me/images/icons/icon-512x512.png');
+    expect(ORGANIZATION_ENTITY['@type']).toBe('Organization');
+    expect(getRouteOgImageUrl('leaderboard/index.html')).toBe('https://games.rajchandra.me/images/og/leaderboard.png');
+    expect(getRouteOgImageUrl('profile/index.html')).toBe('https://games.rajchandra.me/images/og/profile.png');
+    expect(getRouteOgImageUrl('how-to-play/index.html')).toBe('https://games.rajchandra.me/images/og/how-to-play.png');
+    expect(getRouteOgImageUrl('unknown')).toBe('https://games.rajchandra.me/images/og/gaming-hub.png');
+    expect(getRouteAppIconUrl('games/cube-runner-3d/index.html')).toBe(
+      'https://games.rajchandra.me/images/app-icons/cube-runner-3d.webp'
+    );
+    expect(getRouteAppIconUrl('index.html')).toBe(BRAND_ICON_512_URL);
     expect(Object.keys(ROUTE_SEO).sort()).toEqual([...EXPECTED_ROUTES].sort());
     expect(HUB_FAQS).toHaveLength(6);
     expect(HOW_TO_PLAY_FAQS).toHaveLength(3);
@@ -79,11 +94,18 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
     const hub = buildRouteJsonLd('index.html');
     expect(hub['@context']).toBe('https://schema.org');
     const hubTypes = hub['@graph'].map((n) => n['@type']);
+    expect(hubTypes).toContain('Organization');
     expect(hubTypes).toContain('WebSite');
     expect(hubTypes).toContain('CollectionPage');
     expect(hubTypes).toContain('ItemList');
     expect(hubTypes).toContain('FAQPage');
     expect(hubTypes).toContain('BreadcrumbList');
+
+    const websiteNode = hub['@graph'].find((n) => n['@type'] === 'WebSite');
+    expect(websiteNode.potentialAction['@type']).toBe('SearchAction');
+    expect(websiteNode.potentialAction.target.urlTemplate).toBe(
+      'https://games.rajchandra.me/?q={search_term_string}'
+    );
 
     const faqNode = hub['@graph'].find((n) => n['@type'] === 'FAQPage');
     expect(faqNode.mainEntity).toHaveLength(HUB_FAQS.length);
@@ -107,7 +129,24 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
     expect(cricketTypes).toContain('FAQPage');
     expect(cricketTypes).toContain('BreadcrumbList');
     const cricketFaq = cricket['@graph'].find((n) => n['@type'] === 'FAQPage');
-    expect(cricketFaq.mainEntity).toHaveLength(2);
+    expect(cricketFaq.mainEntity).toHaveLength(3);
+
+    const prism = buildRouteJsonLd('games/cube-runner-3d/index.html');
+    const prismVideo = prism['@graph'].find((n) => Array.isArray(n['@type']) && n['@type'].includes('VideoGame'));
+    expect(prismVideo.name).toBe('Prism Rush');
+    expect(prismVideo.alternateName).toBe('Cube Runner 3D');
+    expect(prismVideo.thumbnailUrl).toBe('https://games.rajchandra.me/images/app-icons/cube-runner-3d.webp');
+
+    const leaderboard = buildRouteJsonLd('leaderboard/index.html');
+    expect(leaderboard['@graph'][0]['@type']).toBe('CollectionPage');
+    expect(leaderboard['@graph'][0].primaryImageOfPage.url).toBe(
+      'https://games.rajchandra.me/images/og/leaderboard.png'
+    );
+    const profile = buildRouteJsonLd('profile/index.html');
+    expect(profile['@graph'][0]['@type']).toBe('ProfilePage');
+    expect(profile['@graph'][0].primaryImageOfPage.url).toBe(
+      'https://games.rajchandra.me/images/og/profile.png'
+    );
 
     const guide = buildRouteJsonLd('how-to-play/index.html');
     const guideFaq = guide['@graph'].find((n) => n['@type'] === 'FAQPage');
@@ -131,6 +170,9 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
       expect(head).toContain('<meta property="og:image:type" content="image/png" />');
       expect(head).toContain('content="summary_large_image"');
       expect(head).toContain('type="text/plain" href="https://games.rajchandra.me/llms.txt"');
+      expect(head).toContain('type="text/plain" href="https://games.rajchandra.me/llms-full.txt"');
+      expect(head).toContain('<link rel="icon" type="image/svg+xml" href="/images/logo.svg" />');
+      expect(head).toContain('<meta name="twitter:site" content="@raj_chandra3" />');
       expect(head).toContain('html.gh-js .gh-static-fallback{display:none!important}');
       expect(head).toContain("document.documentElement.classList.add('gh-js')");
       expect(head).toContain('<script type="application/ld+json">');
@@ -145,7 +187,10 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
 
     const llms = buildLlmsTxt();
     expect(llms).toContain('# Two Minutes Break');
-    expect(llms).toContain('twelve quiet browser games (five in 3D)');
+    expect(llms).toContain('twelve instant-play games (five in 3D)');
+    expect(llms).toContain('Prism Rush (formerly Cube Runner 3D)');
+    expect(llms).toContain('https://games.rajchandra.me/leaderboard/');
+    expect(llms).toContain('https://games.rajchandra.me/profile/');
     expect(llms).toContain('https://games.rajchandra.me/games/snake-zen/');
     expect(llms).toContain('https://games.rajchandra.me/games/stack-tower-3d/');
     expect(llms).toContain('https://games.rajchandra.me/games/marble-tilt-3d/');
@@ -161,10 +206,12 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
     expect(llmsFull).toContain('What is Two Minutes Break?');
 
     const robots = buildRobotsTxt();
-    expect(robots).toContain('# Two Minutes Break — Search & AI Answer Engine Crawl Policy');
+    expect(robots).toContain('# Two Minutes Break — Search, Social Preview & AI Answer Engine Crawl Policy');
     expect(robots).toContain('User-agent: OAI-SearchBot');
     expect(robots).toContain('User-agent: PerplexityBot');
     expect(robots).toContain('User-agent: ClaudeBot');
+    expect(robots).toContain('User-agent: Twitterbot');
+    expect(robots).toContain('User-agent: WhatsApp');
     expect(robots).toContain('Sitemap: https://games.rajchandra.me/sitemap.xml');
 
     const sitemap = buildSitemapXml();
@@ -172,7 +219,7 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
       expect(sitemap).toContain(`<loc>${SITE_ORIGIN}${ROUTE_SEO[key].path}</loc>`);
       expect(sitemap).toContain(`<image:loc>${getRouteOgImageUrl(key)}</image:loc>`);
     }
-    expect(sitemap).toContain('<lastmod>2026-12-15</lastmod>');
+    expect(sitemap).toContain('<lastmod>2026-12-20</lastmod>');
     expect(OG_IMAGE_URL).toBe('https://games.rajchandra.me/images/og/gaming-hub.png');
   });
 });

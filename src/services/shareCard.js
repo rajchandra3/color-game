@@ -6,16 +6,16 @@ export const SHARE_CARD_HEIGHT = 1350;
 export const CHALLENGE_STORAGE_PREFIX = 'gh_challenge_';
 export const MAX_PLAYER_NAME_LEN = 18;
 
-const FONT_DISPLAY = '"Fraunces", Georgia, "Times New Roman", serif';
-const FONT_SANS = '"Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif';
+const FONT_DISPLAY = '"Baloo 2", system-ui, -apple-system, "Segoe UI", sans-serif';
+const FONT_SANS = '"Nunito Sans", system-ui, -apple-system, "Segoe UI", sans-serif';
 const FONT_MONO = '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
 
-const INK = '#1F2421';
-const MUTED = '#5C635E';
-const PAPER = '#FBF9F5';
-const PAPER_DEEP = '#F3EFE6';
-const BORDER = '#E4DDD0';
-const CONFETTI = ['#E5484D', '#2F9E66', '#2563EB', '#F59E0B', '#8B5CF6', '#0D9488'];
+const INK = '#182B49';
+const MUTED = '#64748B';
+const PAPER = '#FFF9EC';
+const PAPER_DEEP = '#F0EAD9';
+const BORDER = '#E6E0D2';
+const CONFETTI = ['#FFC943', '#72C9EC', '#A9DCC4', '#FF6B4A', '#A78BFA', '#34D399'];
 
 /**
  * Share registry for every playable surface. `unit` is the short label rendered
@@ -447,28 +447,38 @@ export function drawMotif(ctx, motif, cx, cy, size, accent) {
 }
 
 function drawBrandMark(ctx, x, y, size) {
-  fillRound(ctx, x, y, size, size, size * 0.28, PAPER_DEEP);
-  ctx.strokeStyle = BORDER;
-  ctx.lineWidth = 2;
+  // Tactile Arcade Navy offset shadow + Arcade Yellow rounded squircle badge
+  fillRound(ctx, x, y + 3, size, size, size * 0.28, INK);
+  fillRound(ctx, x, y, size, size, size * 0.28, '#FFC943');
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.5;
   roundRectPath(ctx, x, y, size, size, size * 0.28);
   ctx.stroke();
-  ctx.strokeStyle = '#2D6A4F';
-  ctx.lineWidth = size * 0.08;
+
+  // Crisp D-pad
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = size * 0.095;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(x + size * 0.28, y + size * 0.5);
-  ctx.lineTo(x + size * 0.48, y + size * 0.5);
-  ctx.moveTo(x + size * 0.38, y + size * 0.4);
-  ctx.lineTo(x + size * 0.38, y + size * 0.6);
+  ctx.moveTo(x + size * 0.26, y + size * 0.52);
+  ctx.lineTo(x + size * 0.46, y + size * 0.52);
+  ctx.moveTo(x + size * 0.36, y + size * 0.42);
+  ctx.lineTo(x + size * 0.36, y + size * 0.62);
   ctx.stroke();
-  ctx.fillStyle = '#D97706';
+
+  // Action buttons (White + Sky Blue with Arcade Navy rims)
+  ctx.fillStyle = '#FFFFFF';
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(x + size * 0.63, y + size * 0.45, size * 0.06, 0, Math.PI * 2);
+  ctx.arc(x + size * 0.62, y + size * 0.45, size * 0.068, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#2D6A4F';
+  ctx.stroke();
+
+  ctx.fillStyle = '#72C9EC';
   ctx.beginPath();
-  ctx.arc(x + size * 0.72, y + size * 0.55, size * 0.06, 0, Math.PI * 2);
+  ctx.arc(x + size * 0.74, y + size * 0.57, size * 0.068, 0, Math.PI * 2);
   ctx.fill();
+  ctx.stroke();
 }
 
 /** Draw the celebratory 1080x1350 (4:5) card. Returns false when 2D canvas is unavailable. */
@@ -503,8 +513,8 @@ export function renderShareCard(canvas, moment) {
 
   // Brand row
   drawBrandMark(ctx, 72, 68, 64);
-  ctx.fillStyle = '#2D6A4F';
-  ctx.font = `600 32px ${FONT_SANS}`;
+  ctx.fillStyle = INK;
+  ctx.font = `700 34px ${FONT_DISPLAY}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('Two Minutes Break', 156, 100);
@@ -601,7 +611,7 @@ export function renderShareCard(canvas, moment) {
   ctx.fillStyle = 'rgba(255, 255, 255, 0.74)';
   ctx.font = `500 30px ${FONT_SANS}`;
   ctx.fillText('Free in your browser · No sign-in · 1 tap', W / 2, ctaY + 140);
-  ctx.fillStyle = '#52B788';
+  ctx.fillStyle = '#FFC943';
   const shortUrl = `games.rajchandra.me${getShareGame(moment.gameId).path}`;
   fitFont(ctx, shortUrl, W - 200, 32, 22, FONT_MONO, 500);
   ctx.fillText(shortUrl, W / 2, ctaY + 196);

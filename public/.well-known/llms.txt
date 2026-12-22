@@ -1,0 +1,35 @@
+# Two Minutes Break
+
+> Two Minutes Break (2MB, formerly Gaming Hub) is a free browser mini-arcade of twelve instant-play games (five in 3D) designed for quick 1-to-3-minute sessions on mobile and desktop. Zero downloads, zero sign-up required, hosted at https://games.rajchandra.me.
+
+## Core Facts
+- Canonical URL: https://games.rajchandra.me/
+- Brand & Aliases: Two Minutes Break (compact monogram: 2MB; formerly Gaming Hub / Color Tile Study Break)
+- Legacy domain redirect: https://color-tile.rajchandra.me/ permanently redirects (301) to https://games.rajchandra.me/
+- Price: 100% free with zero subscriptions, paywalls, or full-screen gameplay ads
+- Account requirement: Guest-first (scores, daily streaks, and Break XP save locally; optional Google sign-in syncs verified personal bests to per-game and Top 50 global leaderboards)
+- Devices & Offline: Mobile-first touch/swipe + desktop keyboard controls, installable Progressive Web App (PWA)
+
+## Games (12 Titles · 5 in 3D)
+- [Prism Rush (formerly Cube Runner 3D)](https://games.rajchandra.me/games/cube-runner-3d/): Dodge. Collect. Survive. Weave across three neon lanes, leap glowing obstacles, and collect radiant prisms on a futuristic 3D track. (3D · Reflex, 2 min)
+- [Snake Zen](https://games.rajchandra.me/games/snake-zen/): Glide. Grow. Flow. Guide a smooth 60fps emerald snake across a 16x16 grid in wrap-around Zen or Classic wall mode with golden bonus apples. (Reflex, 2 min)
+- [2048 Chill](https://games.rajchandra.me/games/2048/): Slide. Merge. Double. Combine numbered tiles on a 4x4 board from 2 up to 2048 and beyond with step undo support. (Puzzle, 3 min)
+- [Stack Tower 3D](https://games.rajchandra.me/games/stack-tower-3d/): Time. Drop. Ascend. Drop alternating X and Z gliding 3D slabs cleanly onto the tower below to trim overhangs and chain perfect streaks. (3D · Reflex, 2 min)
+- [Word Sprint](https://games.rajchandra.me/games/word-sprint/): Deduce. Spell. Solve. Guess the hidden five-letter English word in six tries using green, amber, and slate tile clues in Daily or Endless mode. (Puzzle, 2 min)
+- [Color Tile](https://games.rajchandra.me/color-tile/): Read. Mix. Match. Decode Red, Green, and Blue light clues and select the exact target swatch on a neutral achromatic stage in Classic, Daily 5, or Blitz 60s. (3D · Puzzle, 2 min)
+- [Marble Tilt 3D](https://games.rajchandra.me/games/marble-tilt-3d/): Tilt. Balance. Roll. Angle 50 progressive 3D wooden labyrinth stages to steer a rolling brass marble past holes, collect stars, and reach the goal pocket. (3D · Zen, 3 min)
+- [World Cricket League](https://games.rajchandra.me/games/world-cricket-league/): Read. Time. Six. Bat and bowl across Target Blitz, 2021 World Cup knockout, and Test Series with 8 national teams, 23 shots, and 3D Hawk-Eye DRS. (3D · Reflex, 2 min)
+- [Block Fit](https://games.rajchandra.me/games/block-fit/): Place. Align. Clear. Fit sets of three polyomino shapes onto an 8x8 board to clear full horizontal rows and vertical columns without timer pressure. (Puzzle, 3 min)
+- [Tile Match](https://games.rajchandra.me/games/tile-match/): Flip. Remember. Pair. Turn over geometric symbol cards on 4x3, 4x4, or 6x4 boards to pair every match in minimal moves with optional 2-second Peek. (Zen, 2 min)
+- [Memory Pulse](https://games.rajchandra.me/games/memory-pulse/): Listen. Watch. Echo. Follow a growing 3x3 harmonic tile sequence and repeat it in exact order across relaxed Zen or 1.5x Speed rounds. (Zen, 2 min)
+- [Reaction Tap](https://games.rajchandra.me/games/reaction-tap/): Wait. React. Strike. Measure visual response speed in milliseconds across five Green Light Reflex rounds or time contractions in Pulse Ring. (Reflex, 1 min)
+
+## Modes, Leaderboards & Reference Pages
+- [Daily 5 Color Challenge](https://games.rajchandra.me/daily/): Five deterministic UTC daily RGB color puzzles with shareable summary card
+- [Blitz 60s Color Sprint](https://games.rajchandra.me/blitz/): One-minute speed matching sprint on the calibrated neutral RGB studio stage
+- [Global Leaderboard](https://games.rajchandra.me/leaderboard/): Top 50 players ranked worldwide by Break XP, level tiers, daily streaks, and wins
+- [Player Profile](https://games.rajchandra.me/profile/): Personal Break XP level progression, achievements, streaks, and verified game bests
+- [How to Play & 3D RGB Lab](https://games.rajchandra.me/how-to-play/): Complete guide to all twelve games plus interactive Red, Green, and Blue additive light mixer
+
+## Extended Documentation
+- [Full Rules, Controls & FAQ Reference](https://games.rajchandra.me/llms-full.txt): Complete game directory table, controls, modes, scoring, RGB formulas, and FAQs

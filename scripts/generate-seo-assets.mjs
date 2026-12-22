@@ -10,10 +10,14 @@ import {
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const publicDir = resolve(__dirname, '..', 'public');
-mkdirSync(publicDir, { recursive: true });
+const wellKnownDir = resolve(publicDir, '.well-known');
+mkdirSync(wellKnownDir, { recursive: true });
+
+const llmsTxt = buildLlmsTxt();
 
 const files = [
-  ['llms.txt', buildLlmsTxt()],
+  ['llms.txt', llmsTxt],
+  ['.well-known/llms.txt', llmsTxt],
   ['llms-full.txt', buildLlmsFullTxt()],
   ['robots.txt', buildRobotsTxt()],
   ['sitemap.xml', buildSitemapXml()],

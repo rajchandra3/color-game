@@ -35,7 +35,7 @@ describe('static & built artifacts compliance', () => {
     expect(existsSync(resolve(PUBLIC_DIR, '.nojekyll'))).toBe(true);
 
     const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
-    expect(pkg.version).toBe('5.44.1');
+    expect(pkg.version).toBe('5.45.0');
     expect(pkg.description).toContain('Two Minutes Break');
 
     const deployScript = readFileSync(resolve(ROOT, 'scripts/deploy-gh-pages.sh'), 'utf8');
@@ -55,6 +55,30 @@ describe('static & built artifacts compliance', () => {
       'google.com, pub-8598751574376549, DIRECT, f08c47fec0942fa0'
     );
     expect(existsSync(resolve(PUBLIC_DIR, 'images/og-study-break.png'))).toBe(true);
+    expect(existsSync(resolve(PUBLIC_DIR, '.well-known/llms.txt'))).toBe(true);
+    for (const ogSlug of [
+      'gaming-hub',
+      'two-minutes-break',
+      'leaderboard',
+      'profile',
+      'how-to-play',
+      'cube-runner-3d',
+      'snake-zen',
+      '2048',
+      'stack-tower-3d',
+      'word-sprint',
+      'color-tile',
+      'daily',
+      'blitz',
+      'marble-tilt-3d',
+      'world-cricket-league',
+      'block-fit',
+      'tile-match',
+      'memory-pulse',
+      'reaction-tap',
+    ]) {
+      expect(existsSync(resolve(PUBLIC_DIR, `images/og/${ogSlug}.png`))).toBe(true);
+    }
     for (const slug of [
       'cube-runner-3d',
       'snake-zen',
@@ -103,7 +127,7 @@ describe('static & built artifacts compliance', () => {
     expect(JSON.stringify(manifest)).not.toMatch(/utm_/i);
 
     const sw = readFileSync(resolve(PUBLIC_DIR, 'serviceWorker.js'), 'utf8');
-    expect(sw).toContain("const CACHE_NAME = 'two-minutes-break-v5.44.1'");
+    expect(sw).toContain("const CACHE_NAME = 'two-minutes-break-v5.45.0'");
     expect(sw).toContain("key.startsWith('color-tile-')");
     expect(sw).toContain("key.startsWith('study-break-')");
     expect(sw).toContain("key.startsWith('gaming-hub-')");
@@ -125,7 +149,7 @@ describe('static & built artifacts compliance', () => {
     expect(sw).toContain('api.rajchandra.me');
 
     const sitemap = readFileSync(resolve(PUBLIC_DIR, 'sitemap.xml'), 'utf8');
-    expect(sitemap).toContain('<lastmod>2026-12-15</lastmod>');
+    expect(sitemap).toContain('<lastmod>2026-12-20</lastmod>');
     expect(sitemap).toContain('https://games.rajchandra.me/');
     expect(sitemap).toContain('https://games.rajchandra.me/color-tile/');
     expect(sitemap).toContain('https://games.rajchandra.me/daily/');
@@ -186,15 +210,19 @@ describe('static & built artifacts compliance', () => {
 
     expect(existsSync(resolve(DIST_DIR, '.nojekyll'))).toBe(true);
     expect(existsSync(resolve(DIST_DIR, 'llms.txt'))).toBe(true);
+    expect(existsSync(resolve(DIST_DIR, '.well-known/llms.txt'))).toBe(true);
     expect(existsSync(resolve(DIST_DIR, 'llms-full.txt'))).toBe(true);
     expect(existsSync(resolve(DIST_DIR, 'images/og-study-break.png'))).toBe(true);
     expect(existsSync(resolve(DIST_DIR, 'images/og/gaming-hub.png'))).toBe(true);
+    expect(existsSync(resolve(DIST_DIR, 'images/og/leaderboard.png'))).toBe(true);
+    expect(existsSync(resolve(DIST_DIR, 'images/og/profile.png'))).toBe(true);
+    expect(existsSync(resolve(DIST_DIR, 'images/og/how-to-play.png'))).toBe(true);
     expect(existsSync(resolve(DIST_DIR, 'images/og/world-cricket-league.png'))).toBe(true);
     expect(readFileSync(resolve(DIST_DIR, 'CNAME'), 'utf8').trim()).toBe('games.rajchandra.me');
     expect(readFileSync(resolve(DIST_DIR, 'ads.txt'), 'utf8').trim()).toContain('pub-8598751574376549');
 
     const version = JSON.parse(readFileSync(resolve(DIST_DIR, 'version.json'), 'utf8'));
-    expect(version.version).toBe('5.44.1');
+    expect(version.version).toBe('5.45.0');
 
     const assetFiles = readdirSync(resolve(DIST_DIR, 'assets')).filter((f) => f.endsWith('.js'));
     const allJs = assetFiles.map((f) => readFileSync(resolve(DIST_DIR, 'assets', f), 'utf8')).join('\n');

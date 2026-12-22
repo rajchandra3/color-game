@@ -141,7 +141,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     iconSrc: '/images/app-icons/marble-tilt-3d.webp',
     subtitle: 'Tilt. Balance. Roll.',
     description:
-      'Tilt a warm wooden maze board to guide a rolling brass marble past holes and stars to the goal.',
+      'Tilt 50 wooden 3D maze stages to guide a rolling brass marble past holes and stars to the goal.',
     href: '/games/marble-tilt-3d/',
     featured: false,
     is3D: true,
@@ -161,7 +161,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     iconSrc: '/images/app-icons/world-cricket-league.webp',
     subtitle: 'Read. Time. Six.',
     description:
-      'Face express pace, swing, and spin on a sunlit or floodlit 3D pitch across Blitz, World League, and Endless innings.',
+      'Bat and bowl on a 3D stadium pitch across Target Blitz, 2021 World Cup, and Test Series.',
     href: '/games/world-cricket-league/',
     featured: false,
     is3D: true,

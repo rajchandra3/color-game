@@ -1,4 +1,4 @@
-const CACHE_NAME = 'two-minutes-break-v5.44.1';
+const CACHE_NAME = 'two-minutes-break-v5.45.0';
 
 const PRECACHE_URLS = [
   '/',
@@ -20,6 +20,8 @@ const PRECACHE_URLS = [
   '/games/reaction-tap/',
   '/games/snake-zen/',
   '/manifest.json',
+  '/favicon.png',
+  '/images/logo.svg',
   '/images/favicon.png',
   '/images/icons/icon-96x96.png',
   '/images/icons/icon-192x192.png',

@@ -1,5 +1,6 @@
-# Two Minutes Break — Search & AI Answer Engine Crawl Policy
+# Two Minutes Break — Search, Social Preview & AI Answer Engine Crawl Policy
 # LLMs.txt: https://games.rajchandra.me/llms.txt
+# LLMs-Full.txt: https://games.rajchandra.me/llms-full.txt
 
 User-agent: *
 Allow: /
@@ -8,6 +9,12 @@ User-agent: Googlebot
 Allow: /
 
 User-agent: Bingbot
+Allow: /
+
+User-agent: DuckDuckBot
+Allow: /
+
+User-agent: DuckAssistBot
 Allow: /
 
 User-agent: OAI-SearchBot
@@ -22,13 +29,43 @@ Allow: /
 User-agent: PerplexityBot
 Allow: /
 
+User-agent: Perplexity-User
+Allow: /
+
 User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: Applebot
 Allow: /
 
 User-agent: Applebot-Extended
 Allow: /
 
 User-agent: Google-Extended
+Allow: /
+
+User-agent: Meta-ExternalAgent
+Allow: /
+
+User-agent: Twitterbot
+Allow: /
+
+User-agent: facebookexternalhit
+Allow: /
+
+User-agent: LinkedInBot
+Allow: /
+
+User-agent: WhatsApp
+Allow: /
+
+User-agent: Slackbot
+Allow: /
+
+User-agent: Discordbot
 Allow: /
 
 Sitemap: https://games.rajchandra.me/sitemap.xml

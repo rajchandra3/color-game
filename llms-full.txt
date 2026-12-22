@@ -2,14 +2,40 @@
 
 Canonical site: https://games.rajchandra.me/
 Short overview: https://games.rajchandra.me/llms.txt
+Well-known discovery: https://games.rajchandra.me/.well-known/llms.txt
+Brand aliases: Two Minutes Break, 2MB, Gaming Hub
 Author: Raj Chandra (https://rajchandra.me)
 
-Two Minutes Break provides twelve quiet browser games — including five in 3D — designed for focused 1-to-3-minute sessions without account friction, notifications, or aggressive timers.
+Two Minutes Break (2MB) is a lightweight browser mini-arcade offering twelve free games — five in 3D — built for 1-to-3-minute breaks on phones, tablets, and desktops without downloads, account gates, or ads inside active fullscreen gameplay.
+
+## Quick Comparison Matrix (All 12 Games)
+
+| Game | URL | Category | Session | Controls |
+| --- | --- | --- | --- | --- |
+| Prism Rush | https://games.rajchandra.me/games/cube-runner-3d/ | 3D · Reflex | 2 min | Swipe left/right to switch lanes and swipe up to jump on touch; ArrowLeft/ArrowRight or A/D and Space, ArrowUp, or W on desktop. |
+| Snake Zen | https://games.rajchandra.me/games/snake-zen/ | Reflex | 2 min | Arrow keys or WASD to steer; Space to pause; swipe or D-pad on touch. |
+| 2048 Chill | https://games.rajchandra.me/games/2048/ | Puzzle | 3 min | Arrow keys, WASD, directional buttons, or swipe anywhere on the grid. |
+| Stack Tower 3D | https://games.rajchandra.me/games/stack-tower-3d/ | 3D · Reflex | 2 min | Click or tap the 3D stage, click Drop, or press Space or Enter; press R to restart. |
+| Word Sprint | https://games.rajchandra.me/games/word-sprint/ | Puzzle | 2 min | Physical keyboard or on-screen QWERTY keys; Enter to submit, Backspace to erase. |
+| Color Tile | https://games.rajchandra.me/color-tile/ | 3D · Puzzle | 2 min | Click or tap any swatch tile, or press keys 1 to 6; N or Space advances after a round. |
+| Marble Tilt 3D | https://games.rajchandra.me/games/marble-tilt-3d/ | 3D · Zen | 3 min | Arrow keys, WASD, pointer drag across the 3D tabletop, or the on-screen tilt pad. |
+| World Cricket League | https://games.rajchandra.me/games/world-cricket-league/ | 3D · Reflex | 2 min | Swipe in any shot direction or press ArrowLeft/A (Leg), ArrowUp/W (Straight), ArrowRight/D (Off), S/Down (Defend/Leave); Space toggles Loft. |
+| Block Fit | https://games.rajchandra.me/games/block-fit/ | Puzzle | 3 min | Pick a piece (click or keys 1 to 3), hover to preview, then click or tap a valid cell. |
+| Tile Match | https://games.rajchandra.me/games/tile-match/ | Zen | 2 min | Click or tap face-down cards to flip two at a time; switch grid size from the top bar. |
+| Memory Pulse | https://games.rajchandra.me/games/memory-pulse/ | Zen | 2 min | Click or tap the 3x3 pads, or press number keys 1 to 9 matching the pad order. |
+| Reaction Tap | https://games.rajchandra.me/games/reaction-tap/ | Reflex | 1 min | Click, tap the response pad, or press Space as soon as the signal turns green. |
+
+## Platform Pages
+- Hub & Instant Search: https://games.rajchandra.me/ (supports ?category=3d|puzzle|zen|reflex and ?q=<query>)
+- Global Leaderboard: https://games.rajchandra.me/leaderboard/ (Top 50 Break XP rankings + per-game boards)
+- Player Profile: https://games.rajchandra.me/profile/ (Break XP level tiers, 5-KPI summary, achievements, and match history)
+- How to Play & 3D RGB Lab: https://games.rajchandra.me/how-to-play/ (rules for all 12 games + interactive additive RGB mixer)
 
 ## Game Directory (Controls, Rules & Tips)
 
 ### Prism Rush
 - URL: https://games.rajchandra.me/games/cube-runner-3d/
+- Formerly known as: Cube Runner 3D
 - Category: 3D · Reflex | Typical break: 2 min
 - Summary: Dodge. Collect. Survive. Weave across three neon lanes, leap glowing obstacles, and collect radiant prisms on a futuristic 3D track.
 - Controls: Swipe left/right to switch lanes and swipe up to jump on touch; ArrowLeft/ArrowRight or A/D and Space, ArrowUp, or W on desktop.
@@ -18,77 +44,77 @@ Two Minutes Break provides twelve quiet browser games — including five in 3D �
 ### Snake Zen
 - URL: https://games.rajchandra.me/games/snake-zen/
 - Category: Reflex | Typical break: 2 min
-- Summary: Guide an emerald snake across a 16x16 grid in wrap-around Zen or Classic wall mode with golden bonus apples.
+- Summary: Glide. Grow. Flow. Guide a smooth 60fps emerald snake across a 16x16 grid in wrap-around Zen or Classic wall mode with golden bonus apples.
 - Controls: Arrow keys or WASD to steer; Space to pause; swipe or D-pad on touch.
 - Tip: Leave one open lane along the edge when your tail grows past 20 segments.
 
 ### 2048 Chill
 - URL: https://games.rajchandra.me/games/2048/
 - Category: Puzzle | Typical break: 3 min
-- Summary: Slide numbered tiles on a 4x4 board to merge matching pairs from 2 up to 2048 and beyond with undo support.
+- Summary: Slide. Merge. Double. Combine numbered tiles on a 4x4 board from 2 up to 2048 and beyond with step undo support.
 - Controls: Arrow keys, WASD, directional buttons, or swipe anywhere on the grid.
 - Tip: Anchor your highest tile in one corner and feed descending values beside it.
 
 ### Stack Tower 3D
 - URL: https://games.rajchandra.me/games/stack-tower-3d/
 - Category: 3D · Reflex | Typical break: 2 min
-- Summary: Drop alternating X and Z oscillating 3D ceramic slabs cleanly onto the tower below to trim overhangs and chain perfect streaks.
+- Summary: Time. Drop. Ascend. Drop alternating X and Z gliding 3D slabs cleanly onto the tower below to trim overhangs and chain perfect streaks.
 - Controls: Click or tap the 3D stage, click Drop, or press Space or Enter; press R to restart.
 - Tip: Watch the edge corner alignment and stack five consecutive perfect drops to widen your slab.
 
 ### Word Sprint
 - URL: https://games.rajchandra.me/games/word-sprint/
 - Category: Puzzle | Typical break: 2 min
-- Summary: Guess the hidden five-letter English word in six tries using green, amber, and muted tile clues in Daily or Endless mode.
+- Summary: Deduce. Spell. Solve. Guess the hidden five-letter English word in six tries using green, amber, and slate tile clues in Daily or Endless mode.
 - Controls: Physical keyboard or on-screen QWERTY keys; Enter to submit, Backspace to erase.
 - Tip: Open with common vowels and consonants (for example CRANE or SLATE) before testing rare letters.
 
 ### Color Tile
 - URL: https://games.rajchandra.me/color-tile/
 - Category: 3D · Puzzle | Typical break: 2 min
-- Summary: Read Red, Green, and Blue light clues and select the exact target swatch on a neutral achromatic stage in Classic, Daily 5, or Blitz 60s.
+- Summary: Read. Mix. Match. Decode Red, Green, and Blue light clues and select the exact target swatch on a neutral achromatic stage in Classic, Daily 5, or Blitz 60s.
 - Controls: Click or tap any swatch tile, or press keys 1 to 6; N or Space advances after a round.
 - Tip: Find the dominant light channel first, then compare brightness (high sum equals lighter tile).
 
 ### Marble Tilt 3D
 - URL: https://games.rajchandra.me/games/marble-tilt-3d/
 - Category: 3D · Zen | Typical break: 3 min
-- Summary: Tilt six handcrafted 3D wooden labyrinth boards to steer a rolling brass marble around recessed holes, collect stars, and reach the goal pocket.
+- Summary: Tilt. Balance. Roll. Angle 50 progressive 3D wooden labyrinth stages to steer a rolling brass marble past holes, collect stars, and reach the goal pocket.
 - Controls: Arrow keys, WASD, pointer drag across the 3D tabletop, or the on-screen tilt pad.
 - Tip: Use small opposite counter-tilts before narrow corners to brake marble momentum cleanly.
 
 ### World Cricket League
 - URL: https://games.rajchandra.me/games/world-cricket-league/
 - Category: 3D · Reflex | Typical break: 2 min
-- Summary: Face express pace, swing, and spin on a sunlit or floodlit 3D pitch across 2-Over Blitz, World League knockout stages, and Endless innings.
-- Controls: Swipe across the pitch or press ArrowLeft/A (Leg), ArrowUp/W (Straight), ArrowRight/D (Off); Space or Shift toggles Loft; Enter quick-swings.
-- Tip: Read the subtle pitch bounce marker early and pick Ground drives for safe gaps or Loft for clearing the 68m boundary rope.
+- Summary: Read. Time. Six. Bat and bowl across Target Blitz, 2021 World Cup knockout, and Test Series with 8 national teams, 23 shots, and 3D Hawk-Eye DRS.
+- Controls: Swipe in any shot direction or press ArrowLeft/A (Leg), ArrowUp/W (Straight), ArrowRight/D (Off), S/Down (Defend/Leave); Space toggles Loft.
+- Tip: Read the pitch bounce marker early and match Ground drives to safe gaps or Loft when clearing the 68m boundary.
 
 ### Block Fit
 - URL: https://games.rajchandra.me/games/block-fit/
 - Category: Puzzle | Typical break: 3 min
-- Summary: Place sets of three polyomino shapes onto an 8x8 board to clear full horizontal rows and vertical columns without running out of space.
+- Summary: Place. Align. Clear. Fit sets of three polyomino shapes onto an 8x8 board to clear full horizontal rows and vertical columns without timer pressure.
 - Controls: Pick a piece (click or keys 1 to 3), hover to preview, then click or tap a valid cell.
 - Tip: Clear rows and columns simultaneously for combo multipliers and preserve 3x3 open pockets.
 
 ### Tile Match
 - URL: https://games.rajchandra.me/games/tile-match/
 - Category: Zen | Typical break: 2 min
-- Summary: Flip quiet geometric symbol cards on 4x3, 4x4, or 6x4 boards to pair every match in minimal moves with optional 2-second Peek.
+- Summary: Flip. Remember. Pair. Turn over geometric symbol cards on 4x3, 4x4, or 6x4 boards to pair every match in minimal moves with optional 2-second Peek.
 - Controls: Click or tap face-down cards to flip two at a time; switch grid size from the top bar.
 - Tip: Open unfamiliar corners early so later flips create consecutive combo pairs.
 
 ### Memory Pulse
 - URL: https://games.rajchandra.me/games/memory-pulse/
 - Category: Zen | Typical break: 2 min
-- Summary: Watch a growing 3x3 harmonic tile sequence and repeat it in exact order across unhurried Zen or faster Speed rounds.
+- Summary: Listen. Watch. Echo. Follow a growing 3x3 harmonic tile sequence and repeat it in exact order across relaxed Zen or 1.5x Speed rounds.
 - Controls: Click or tap the 3x3 pads, or press number keys 1 to 9 matching the pad order.
 - Tip: Chunk long chains into three-beat musical phrases instead of single tiles.
 
 ### Reaction Tap
 - URL: https://games.rajchandra.me/games/reaction-tap/
 - Category: Reflex | Typical break: 1 min
-- Summary: Test visual response speed across five Green Light Reflex rounds or time concentric contractions in Pulse Ring mode.
+- Summary: Wait. React. Strike. Measure visual response speed in milliseconds across five Green Light Reflex rounds or time contractions in Pulse Ring.
 - Controls: Click, tap the response pad, or press Space as soon as the signal turns green.
 - Tip: Focus softly near the center label rather than anticipating early (false starts reset the trial).
 
@@ -96,33 +122,33 @@ Two Minutes Break provides twelve quiet browser games — including five in 3D �
 - Classic Studio (https://games.rajchandra.me/color-tile/): Easy (2 tiles, all R/G/B percentages, 50 base pts), Medium (4 tiles, 1 percentage + 2 raw 0-255 values, 100 base pts), Hard (6 tiles, raw 0-255 values only, 160 base pts), and Flow adaptive ramp.
 - Daily 5 (https://games.rajchandra.me/daily/): Five daily seeded RGB challenges shared identically for every player per UTC date.
 - Blitz 60s (https://games.rajchandra.me/blitz/): Solve as many RGB swatch matches as possible inside 60 seconds.
-- Neutral Stage Invariant: Swatch previews always sit on pure neutral #f7f7f7 (Light) or #161616 (Dark) backgrounds so surrounding desk tones never distort RGB perception.
+- Neutral Stage Invariant: Swatch previews always sit on pure neutral #f7f7f7 (Light) or #161616 (Dark) backgrounds so surrounding UI warmth never distorts RGB perception.
 
 ## Frequently Asked Questions
 
 ### What is Two Minutes Break?
-Two Minutes Break (games.rajchandra.me) is a free collection of twelve browser games — including five in 3D — designed for quick 1-to-3-minute sessions on desktop and mobile, with no accounts or downloads required.
+Two Minutes Break (2MB, hosted at games.rajchandra.me) is a free browser mini-arcade of twelve instant-play games — including five in 3D — built for quick 1-to-3-minute breaks on mobile and desktop with no downloads or accounts required.
 
 ### Which games are included on Two Minutes Break?
-Two Minutes Break includes Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Color Tile (Classic, Daily 5, and Blitz 60s), Marble Tilt 3D, Prism Rush, World Cricket League, Block Fit, Tile Match, Memory Pulse, and Reaction Tap.
+Two Minutes Break includes Prism Rush (3D endless runner), World Cricket League (3D batting & bowling), Color Tile (Classic 3D Studio, Daily 5, and Blitz 60s), Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Marble Tilt 3D (50 stages), Block Fit, Tile Match, Memory Pulse, and Reaction Tap.
 
 ### Do I need an account to play or save scores?
-No. All twelve games run immediately in your browser and save best scores, daily streaks, and XP locally. Signing in is optional and only used to post scores and view your live rank on each game leaderboard.
+No. All twelve games launch immediately in your browser and save personal bests, daily streaks, and Break XP locally. Signing in is optional and syncs your verified scores to per-game leaderboards and the Top 50 Global Leaderboard.
 
 ### Do Two Minutes Break games work on mobile phones and offline?
-Yes. Every game supports touch controls (swipes, taps, or on-screen pads) and works as a Progressive Web App (PWA) so cached games load quickly on mobile and desktop.
+Yes. Every game is mobile-first with touch gestures or tactile on-screen pads alongside desktop keyboard controls, and installs as a Progressive Web App (PWA) for fast repeat loading.
 
 ### How do you play Color Tile?
-Color Tile gives Red, Green, and Blue light percentages (or 0 to 255 channel values on Hard) and asks you to pick the matching color swatch on a neutral, color-calibrated stage.
+Color Tile shows Red, Green, and Blue light percentages (or raw 0 to 255 channel values on Hard) and asks you to pick the exact matching swatch on a color-calibrated neutral #f7f7f7 / #161616 studio stage.
 
 ### Are Two Minutes Break games free?
-Yes. All twelve games and modes, including Daily 5, Word Sprint Daily, and the five 3D games, are free to play with no paywalls or subscriptions.
+Yes. All twelve games and modes — including Daily 5, Word Sprint Daily, Prism Rush, and World Cricket League — are 100% free to play in your browser with zero subscriptions or paywalls.
 
 ### How does additive RGB color mixing work in Color Tile?
 Digital screens mix Red, Green, and Blue light additively from 0 to 255. Equal values produce neutral gray or white, Red plus Green produces yellow, Green plus Blue produces cyan, and Red plus Blue produces magenta.
 
 ### What is the difference between Easy, Medium, Hard, and Flow in Color Tile?
-Easy shows two swatches with R/G/B percentages (50 pts). Medium shows four swatches with one percentage clue and two raw 0 to 255 numbers (100 pts). Hard shows six closer swatches with raw values only (160 pts), and Flow ramps precision dynamically.
+Easy shows two swatches with R/G/B percentages (50 pts). Medium shows four swatches with one percentage clue and two raw 0 to 255 numbers (100 pts). Hard shows six closer swatches with raw values only (160 pts), and Flow adapts precision dynamically.
 
-### Where are my scores and streaks stored?
-Your Break XP, daily streak, and best scores across all twelve games are stored locally in browser storage with no sign-in needed. Optional sign-in syncs your scores and shows your position on each per-game leaderboard.
+### Where are my scores, Break XP, and streaks stored?
+Your Break XP, level tier, daily streak, and personal bests across all twelve games persist locally in browser storage with zero sign-in required. Optional Google sign-in syncs your profile across devices and ranks you on per-game and global leaderboards.

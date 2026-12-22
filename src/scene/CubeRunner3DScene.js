@@ -243,18 +243,21 @@ export class CubeRunner3DScene {
     this.scene.add(this.hemiLight);
 
     this.keyLight = new THREE.DirectionalLight(0xffe5b8, spec.keyIntensity);
-    this.keyLight.position.set(4, 14, -18);
+    this.keyLight.position.set(3.2, 22, -24);
+    this.keyLight.target.position.set(0, 0, -14);
+    this.scene.add(this.keyLight.target);
     this.keyLight.castShadow = true;
-    const shadowSize = typeof window !== 'undefined' && window.innerWidth < 768 ? 512 : 1024;
+    const shadowSize = typeof window !== 'undefined' && window.innerWidth < 768 ? 1024 : 2048;
     this.keyLight.shadow.mapSize.width = shadowSize;
     this.keyLight.shadow.mapSize.height = shadowSize;
-    this.keyLight.shadow.camera.near = 1;
-    this.keyLight.shadow.camera.far = 56;
-    this.keyLight.shadow.camera.left = -10;
-    this.keyLight.shadow.camera.right = 10;
-    this.keyLight.shadow.camera.top = 14;
-    this.keyLight.shadow.camera.bottom = -14;
-    this.keyLight.shadow.bias = -0.0006;
+    this.keyLight.shadow.camera.near = 2;
+    this.keyLight.shadow.camera.far = 54;
+    this.keyLight.shadow.camera.left = -4.2;
+    this.keyLight.shadow.camera.right = 4.2;
+    this.keyLight.shadow.camera.top = 15;
+    this.keyLight.shadow.camera.bottom = -22;
+    this.keyLight.shadow.bias = -0.0004;
+    this.keyLight.shadow.radius = 2.2;
     this.scene.add(this.keyLight);
 
     // Subtle cool cyan fill from camera side so player cube faces stay readable

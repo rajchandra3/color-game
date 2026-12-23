@@ -1,24 +1,24 @@
-# Two Minutes Break — Full Game Rules, Controls & Reference
+# Two Minute Break — Full Game Rules, Controls & Reference
 
 Canonical site: https://games.rajchandra.me/
 Short overview: https://games.rajchandra.me/llms.txt
 Well-known discovery: https://games.rajchandra.me/.well-known/llms.txt
-Brand aliases: Two Minutes Break, 2MB, Gaming Hub
+Brand aliases: Two Minute Break, 2MB, Two Minutes Break, Gaming Hub
 Author: Raj Chandra (https://rajchandra.me)
 
-Two Minutes Break (2MB) is a lightweight browser mini-arcade offering twelve free games — five in 3D — built for 1-to-3-minute breaks on phones, tablets, and desktops without downloads, account gates, or ads inside active fullscreen gameplay.
+Two Minute Break (2MB) is a lightweight browser mini-arcade offering twelve free games — five in 3D — built for 1-to-3-minute breaks on phones, tablets, and desktops without downloads, account gates, or ads inside active fullscreen gameplay.
 
 ## Quick Comparison Matrix (All 12 Games)
 
 | Game | URL | Category | Session | Controls |
 | --- | --- | --- | --- | --- |
 | Prism Rush | https://games.rajchandra.me/games/cube-runner-3d/ | 3D · Reflex | 2 min | Swipe left/right to switch lanes and swipe up to jump on touch; ArrowLeft/ArrowRight or A/D and Space, ArrowUp, or W on desktop. |
-| Snake Zen | https://games.rajchandra.me/games/snake-zen/ | Reflex | 2 min | Arrow keys or WASD to steer; Space to pause; swipe or D-pad on touch. |
-| 2048 Chill | https://games.rajchandra.me/games/2048/ | Puzzle | 3 min | Arrow keys, WASD, directional buttons, or swipe anywhere on the grid. |
+| Snake Zen | https://games.rajchandra.me/games/snake-zen/ | Reflex | 2 min | Arrow keys or WASD to steer; P or Space to pause; swipe or glide anywhere on touch. |
+| 2048 Chill | https://games.rajchandra.me/games/2048/ | Puzzle | 3 min | Arrow keys, WASD, pointer drag, or swipe anywhere on the grid. |
 | Stack Tower 3D | https://games.rajchandra.me/games/stack-tower-3d/ | 3D · Reflex | 2 min | Click or tap the 3D stage, click Drop, or press Space or Enter; press R to restart. |
 | Word Sprint | https://games.rajchandra.me/games/word-sprint/ | Puzzle | 2 min | Physical keyboard or on-screen QWERTY keys; Enter to submit, Backspace to erase. |
 | Color Tile | https://games.rajchandra.me/color-tile/ | 3D · Puzzle | 2 min | Click or tap any swatch tile, or press keys 1 to 6; N or Space advances after a round. |
-| Marble Tilt 3D | https://games.rajchandra.me/games/marble-tilt-3d/ | 3D · Zen | 3 min | Arrow keys, WASD, pointer drag across the 3D tabletop, or the on-screen tilt pad. |
+| Marble Tilt 3D | https://games.rajchandra.me/games/marble-tilt-3d/ | 3D · Zen | 3 min | Arrow keys, WASD, device tilt, or pointer drag across the 3D tabletop. |
 | World Cricket League | https://games.rajchandra.me/games/world-cricket-league/ | 3D · Reflex | 2 min | Swipe in any shot direction or press ArrowLeft/A (Leg), ArrowUp/W (Straight), ArrowRight/D (Off), S/Down (Defend/Leave); Space toggles Loft. |
 | Block Fit | https://games.rajchandra.me/games/block-fit/ | Puzzle | 3 min | Pick a piece (click or keys 1 to 3), hover to preview, then click or tap a valid cell. |
 | Tile Match | https://games.rajchandra.me/games/tile-match/ | Zen | 2 min | Click or tap face-down cards to flip two at a time; switch grid size from the top bar. |
@@ -45,14 +45,14 @@ Two Minutes Break (2MB) is a lightweight browser mini-arcade offering twelve fre
 - URL: https://games.rajchandra.me/games/snake-zen/
 - Category: Reflex | Typical break: 2 min
 - Summary: Glide. Grow. Flow. Guide a smooth 60fps emerald snake across a 16x16 grid in wrap-around Zen or Classic wall mode with golden bonus apples.
-- Controls: Arrow keys or WASD to steer; Space to pause; swipe or D-pad on touch.
+- Controls: Arrow keys or WASD to steer; P or Space to pause; swipe or glide anywhere on touch.
 - Tip: Leave one open lane along the edge when your tail grows past 20 segments.
 
 ### 2048 Chill
 - URL: https://games.rajchandra.me/games/2048/
 - Category: Puzzle | Typical break: 3 min
 - Summary: Slide. Merge. Double. Combine numbered tiles on a 4x4 board from 2 up to 2048 and beyond with step undo support.
-- Controls: Arrow keys, WASD, directional buttons, or swipe anywhere on the grid.
+- Controls: Arrow keys, WASD, pointer drag, or swipe anywhere on the grid.
 - Tip: Anchor your highest tile in one corner and feed descending values beside it.
 
 ### Stack Tower 3D
@@ -80,7 +80,7 @@ Two Minutes Break (2MB) is a lightweight browser mini-arcade offering twelve fre
 - URL: https://games.rajchandra.me/games/marble-tilt-3d/
 - Category: 3D · Zen | Typical break: 3 min
 - Summary: Tilt. Balance. Roll. Angle 50 progressive 3D wooden labyrinth stages to steer a rolling brass marble past holes, collect stars, and reach the goal pocket.
-- Controls: Arrow keys, WASD, pointer drag across the 3D tabletop, or the on-screen tilt pad.
+- Controls: Arrow keys, WASD, device tilt, or pointer drag across the 3D tabletop.
 - Tip: Use small opposite counter-tilts before narrow corners to brake marble momentum cleanly.
 
 ### World Cricket League
@@ -126,22 +126,22 @@ Two Minutes Break (2MB) is a lightweight browser mini-arcade offering twelve fre
 
 ## Frequently Asked Questions
 
-### What is Two Minutes Break?
-Two Minutes Break (2MB, hosted at games.rajchandra.me) is a free browser mini-arcade of twelve instant-play games — including five in 3D — built for quick 1-to-3-minute breaks on mobile and desktop with no downloads or accounts required.
+### What is Two Minute Break?
+Two Minute Break (2MB, hosted at games.rajchandra.me) is a free browser mini-arcade of twelve instant-play games — including five in 3D — built for quick 1-to-3-minute breaks on mobile and desktop with no downloads or accounts required.
 
-### Which games are included on Two Minutes Break?
-Two Minutes Break includes Prism Rush (3D endless runner), World Cricket League (3D batting & bowling), Color Tile (Classic 3D Studio, Daily 5, and Blitz 60s), Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Marble Tilt 3D (50 stages), Block Fit, Tile Match, Memory Pulse, and Reaction Tap.
+### Which games are included on Two Minute Break?
+Two Minute Break includes Prism Rush (3D endless runner), World Cricket League (3D batting & bowling), Color Tile (Classic 3D Studio, Daily 5, and Blitz 60s), Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Marble Tilt 3D (50 stages), Block Fit, Tile Match, Memory Pulse, and Reaction Tap.
 
 ### Do I need an account to play or save scores?
 No. All twelve games launch immediately in your browser and save personal bests, daily streaks, and Break XP locally. Signing in is optional and syncs your verified scores to per-game leaderboards and the Top 50 Global Leaderboard.
 
-### Do Two Minutes Break games work on mobile phones and offline?
-Yes. Every game is mobile-first with touch gestures or tactile on-screen pads alongside desktop keyboard controls, and installs as a Progressive Web App (PWA) for fast repeat loading.
+### Do Two Minute Break games work on mobile phones and offline?
+Yes. Every game is mobile-first with direct touch gestures and full-screen responsive controls alongside desktop keyboard shortcuts, and installs as a Progressive Web App (PWA) for fast repeat loading.
 
 ### How do you play Color Tile?
 Color Tile shows Red, Green, and Blue light percentages (or raw 0 to 255 channel values on Hard) and asks you to pick the exact matching swatch on a color-calibrated neutral #f7f7f7 / #161616 studio stage.
 
-### Are Two Minutes Break games free?
+### Are Two Minute Break games free?
 Yes. All twelve games and modes — including Daily 5, Word Sprint Daily, Prism Rush, and World Cricket League — are 100% free to play in your browser with zero subscriptions or paywalls.
 
 ### How does additive RGB color mixing work in Color Tile?

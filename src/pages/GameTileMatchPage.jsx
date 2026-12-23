@@ -12,7 +12,6 @@ import {
   Leaf,
   Moon,
   Music,
-  RotateCcw,
   Sparkles,
   Star,
   Sun,
@@ -20,7 +19,12 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
-import { GamePauseOverlay } from '../components/GameArcadeLifecycle.jsx';
+import {
+  ArcadeGameplayHud,
+  ArcadePauseButton,
+  GameIntroOverlay,
+  GamePauseOverlay,
+} from '../components/GameArcadeLifecycle.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
@@ -147,6 +151,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
   const [isPaused, setIsPaused] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [won, setWon] = useState(false);
+  const [manualEnded, setManualEnded] = useState(false);
   const [finalScore, setFinalScore] = useState(0);
   const [roundNumber, setRoundNumber] = useState(1);
   const [cumulativeScore, setCumulativeScore] = useState(0);
@@ -163,6 +168,8 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
   const peekTimerRef = useRef(null);
   const matchAnimTimerRef = useRef(null);
   const comboPopupTimerRef = useRef(null);
+  const roundRecordedRef = useRef(false);
+  const manualEndRecordedRef = useRef(false);
 
   const modeConfig = useMemo(() => getTileMatchMode(mode), [mode]);
   const matchedPairs = useMemo(() => Math.floor(cards.filter((c) => c.matched).length / 2), [cards]);
@@ -177,12 +184,14 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
   }, []);
 
   useEffect(() => {
-    if (!hasStarted || won || isPaused || !isFullscreen) return undefined;
+    if (!hasStarted || won || manualEnded || isPaused || !isFullscreen || rewarded.modalState.open) {
+      return undefined;
+    }
     const id = window.setInterval(() => {
       setElapsedSec((prev) => prev + 1);
     }, 1000);
     return () => window.clearInterval(id);
-  }, [hasStarted, isFullscreen, isPaused, won]);
+  }, [hasStarted, isFullscreen, isPaused, manualEnded, rewarded.modalState.open, won]);
 
   const startNewBoard = useCallback((nextMode = mode, customDeck = null) => {
     if (resolveTimerRef.current) {
@@ -216,29 +225,33 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
     setIsPaused(false);
     setElapsedSec(0);
     setWon(false);
+    setManualEnded(false);
     setFinalScore(0);
     setStars(3);
     setIsNewBest(false);
     setPeekActive(false);
     setPeekUsed(false);
+    manualEndRecordedRef.current = false;
   }, [mode]);
 
   const handleModeChange = (nextMode) => {
-    if (nextMode === mode && !won) return;
+    if (nextMode === mode && !won && !manualEnded) return;
     playClickSound();
     resetExitPreference();
     setRoundNumber(1);
     setCumulativeScore(0);
+    roundRecordedRef.current = false;
     startNewBoard(nextMode);
   };
 
   const handleRestart = (nextModeArg) => {
     const targetMode = typeof nextModeArg === 'string' ? nextModeArg : mode;
     playClickSound();
-    const wasActive = hasStarted || won || roundNumber > 1;
+    const wasActive = hasStarted || won || manualEnded || roundNumber > 1;
     resetExitPreference();
     setRoundNumber(1);
     setCumulativeScore(0);
+    roundRecordedRef.current = false;
     startNewBoard(targetMode);
     setHasStarted(true);
     setIsPaused(false);
@@ -261,12 +274,15 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
 
   const handleStartFullscreen = () => {
     playClickSound();
-    setHasStarted(true);
     setIsPaused(false);
     enterFullscreen();
-    if (!hasStarted) {
-      trackGameStarted({ gameId: 'tile-match', mode, restart: false });
-    }
+  };
+
+  const handleBeginFromIntro = () => {
+    setHasStarted(true);
+    setIsPaused(false);
+    setManualEnded(false);
+    trackGameStarted({ gameId: 'tile-match', mode, restart: false });
   };
 
   const handleEndGame = () => {
@@ -274,12 +290,38 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
     resetExitPreference();
     setRoundNumber(1);
     setCumulativeScore(0);
+    roundRecordedRef.current = false;
     startNewBoard(mode);
     exitFullscreen();
   };
 
+  const handlePauseEndGame = () => {
+    if (cumulativeScore === 0 && matchedPairs === 0 && moves === 0) {
+      handleEndGame();
+      return;
+    }
+    if (cumulativeScore > 0 && !manualEndRecordedRef.current) {
+      manualEndRecordedRef.current = true;
+      const shouldAwardXp = !roundRecordedRef.current;
+      roundRecordedRef.current = true;
+      const res = recordGameResult({
+        gameId: 'tile-match',
+        score: cumulativeScore,
+        label: `${cumulativeScore} pts`,
+        xpEarned: shouldAwardXp ? 15 : 0,
+        incrementSession: shouldAwardXp,
+      });
+      if (res?.isNewBest) {
+        setIsNewBest(true);
+      }
+      setBestScore(res?.profile?.bestScores?.['tile-match']?.score || Math.max(bestScore, cumulativeScore));
+    }
+    setManualEnded(true);
+    setIsPaused(false);
+  };
+
   const handleExitFullscreen = () => {
-    if (won) {
+    if (won || manualEnded) {
       handleEndGame();
       return;
     }
@@ -297,18 +339,13 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
   };
 
   const handleCardClick = (cardId) => {
-    if (!isFullscreen || isPaused || won || isResolving || peekActive) return;
+    if (!isFullscreen || !hasStarted || isPaused || won || manualEnded || isResolving || peekActive) return;
     if (selectedIds.includes(cardId)) return;
 
     const targetCard = cards.find((c) => c.id === cardId);
     if (!targetCard || targetCard.matched) return;
 
     requestAutoFullscreen();
-
-    if (!hasStarted) {
-      setHasStarted(true);
-      trackGameStarted({ gameId: 'tile-match', mode, restart: false });
-    }
 
     if (selectedIds.length === 0) {
       playCardFlipSound(false, 1);
@@ -371,6 +408,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
             label: `${nextCumulative} pts`,
             xpEarned: 15,
           });
+          roundRecordedRef.current = true;
           const newBest = Boolean(res?.isNewBest);
           setIsNewBest(newBest);
           setBestScore(res?.profile?.bestScores?.['tile-match']?.score || nextCumulative);
@@ -409,7 +447,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
   };
 
   const handlePeek = async () => {
-    if (won || peekActive) return;
+    if (!hasStarted || won || manualEnded || peekActive) return;
     playClickSound();
     const adRes = await rewarded.runRewardedVideo({
       placement: 'tile_peek',
@@ -456,50 +494,17 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
             gameId="tile-match"
             active={isFullscreen}
             requireFullscreen={true}
-            paused={isPaused && !won}
-            ended={won}
-            overlayControls={isFullscreen}
+            edgeToEdge={true}
+            hideFullscreenHeader={true}
+            paused={isPaused && !won && !manualEnded}
+            ended={won || manualEnded}
             musicMood="chill"
-            musicPlaying={isFullscreen && !isPaused && !won}
+            musicPlaying={isFullscreen && hasStarted && !isPaused && !won && !manualEnded}
             title={roundNumber > 1 ? `Tile Match · Round ${roundNumber}` : 'Tile Match'}
-            metrics={[
-              { label: 'Moves', value: moves },
-              { label: 'Pairs', value: `${matchedPairs}/${modeConfig.pairs}` },
-            ]}
-            headerActions={
-              isFullscreen ? (
-                <div
-                  className="inline-flex items-center gap-1 rounded-full border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/85 dark:bg-graphite-card/85 backdrop-blur-md shadow-sm p-0.5"
-                  role="group"
-                  aria-label="Board size modes"
-                >
-                  {Object.values(TILE_MATCH_MODES).map((m) => {
-                    const active = m.key === mode;
-                    return (
-                      <button
-                        key={m.key}
-                        type="button"
-                        data-testid={`tile-match-mode-${m.key}`}
-                        onClick={() => handleModeChange(m.key)}
-                        aria-pressed={active}
-                        aria-label={m.label}
-                        className={`h-7 rounded-full px-2.5 text-[11px] font-bold transition-all whitespace-nowrap ${
-                          active
-                            ? 'bg-[#FFC943] text-[#182B49] shadow-sm'
-                            : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
-                        }`}
-                      >
-                        <span className="hidden sm:inline">{m.label}</span>
-                        <span className="sm:hidden">{m.label.split(' ')[0]}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : null
-            }
+            controls={null}
             onStartFullscreen={handleStartFullscreen}
             onPause={
-              !won
+              hasStarted && !isPaused && !won && !manualEnded
                 ? () => {
                     playClickSound();
                     setIsPaused(true);
@@ -512,37 +517,88 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
             isAuthenticated={auth?.isAuthenticated}
             onSignIn={auth?.signIn}
             stageClassName={isFullscreen ? 'relative' : ''}
-            controls={
-              isFullscreen && !won && !isPaused ? (
-                <div className="pointer-events-auto mx-auto flex w-full max-w-[680px] flex-wrap items-center justify-center gap-2.5 pt-1">
+          >
+            {/* Screen 1: Full-Screen Start / Board-Size Mode Selection Overlay */}
+            {isFullscreen && !hasStarted && (
+              <GameIntroOverlay
+                gameId="tile-match"
+                testId="tile-match-intro-overlay"
+                startTestId="tile-match-start-btn"
+                startLabel="Start Board"
+                objective="Flip matching symbol pairs across the grid and chain consecutive combo streaks."
+                controlsHint="Tap any two cards to flip and match pairs"
+                surface="adaptive"
+                onBack={handleEndGame}
+                onStart={handleBeginFromIntro}
+                modeSelector={
+                  <div
+                    className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-paper-border dark:border-[#986BFF]/35 bg-paper-card/90 dark:bg-[#111B3D]/90 p-1 shadow-sm backdrop-blur-md"
+                    role="group"
+                    aria-label="Board size modes"
+                  >
+                    {Object.values(TILE_MATCH_MODES).map((m) => {
+                      const active = m.key === mode;
+                      return (
+                        <button
+                          key={m.key}
+                          type="button"
+                          data-testid={`tile-match-mode-${m.key}`}
+                          onClick={() => handleModeChange(m.key)}
+                          aria-pressed={active}
+                          aria-label={m.label}
+                          className={`min-h-[36px] rounded-full px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap ${
+                            active
+                              ? 'bg-[#FFC943] text-[#182B49] shadow-sm'
+                              : 'text-paper-muted hover:text-paper-ink dark:text-[#A8B3CE] dark:hover:text-[#F7F9FF]'
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                }
+              />
+            )}
+
+            {/* Screen 2: Chromeless Gameplay HUD + Floating Pause Button */}
+            {isFullscreen && hasStarted && !won && !manualEnded && (
+              <ArcadeGameplayHud
+                testId="tile-match-hud"
+                dimmed={isPaused}
+                surface="adaptive"
+                leftMetric={{ label: 'Moves', value: moves, testId: 'tile-match-hud-moves' }}
+                centerMetric={{
+                  label: 'Pairs',
+                  value: `${matchedPairs}/${modeConfig.pairs}`,
+                  testId: 'tile-match-hud-pairs',
+                }}
+                rightSlot={
                   <button
                     type="button"
                     data-testid="tile-match-peek-btn"
                     onClick={handlePeek}
-                    disabled={won || peekActive}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-[#E5A91A]/55 bg-[#FFF6D6]/90 dark:bg-[#2A2416]/90 backdrop-blur-md shadow-sm px-4 py-1.5 text-xs font-bold text-[#975A16] dark:text-[#FFE066] disabled:opacity-45 disabled:cursor-not-allowed hover:brightness-105 transition-all"
+                    disabled={won || manualEnded || peekActive}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#E5A91A]/55 bg-[#FFF6D6]/90 dark:bg-[#2A2416]/90 px-3.5 py-1.5 text-xs font-bold text-[#975A16] dark:text-[#FFE066] shadow-sm backdrop-blur-md transition-all hover:brightness-105 disabled:opacity-45 disabled:cursor-not-allowed"
                   >
                     <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{peekActive ? 'Peeking…' : peekUsed ? '2s Peek Again' : '2s Peek (Reward)'}</span>
+                    <span>{peekActive ? 'Peeking…' : peekUsed ? '2s Peek+' : '2s Peek'}</span>
                   </button>
+                }
+              />
+            )}
 
-                  <button
-                    type="button"
-                    data-testid="tile-match-restart-btn"
-                    onClick={() => handleRestart(mode)}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/90 dark:bg-graphite-card/90 backdrop-blur-md shadow-sm px-4 py-1.5 text-xs font-bold text-paper-ink dark:text-graphite-ink hover:border-paper-ink/40 transition-colors"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Restart</span>
-                  </button>
-                </div>
-              ) : null
-            }
-          >
+            {isFullscreen && hasStarted && !isPaused && !won && !manualEnded && (
+              <ArcadePauseButton
+                testId="tile-match-pause-btn"
+                onClick={() => setIsPaused(true)}
+              />
+            )}
+
             <div
               className={
                 isFullscreen
-                  ? 'relative w-full h-full md:h-auto md:max-w-[680px] mx-auto flex flex-col justify-center px-2.5 pt-[max(5.25rem,calc(env(safe-area-inset-top)+4.75rem))] pb-16 md:p-0 space-y-3'
+                  ? 'relative w-full h-full md:h-auto md:max-w-[680px] mx-auto flex flex-col justify-center px-3 pt-[calc(max(0.75rem,env(safe-area-inset-top))+4.5rem)] pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-3'
                   : 'relative w-full space-y-4'
               }
             >
@@ -683,21 +739,30 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                 })}
               </div>
 
-              {/* In-Fullscreen Pause Overlay */}
-              {isFullscreen && isPaused && !won && (
+              {/* Screen 3: In-Fullscreen Pause Overlay */}
+              {isFullscreen && hasStarted && isPaused && !won && !manualEnded && (
                 <GamePauseOverlay
                   gameId="tile-match"
                   testId="tile-match-paused-overlay"
                   resumeTestId="tile-match-resume-btn"
+                  restartTestId="game-pause-restart-btn"
+                  changeModeTestId="tile-match-pause-mode-btn"
+                  endGameTestId="tile-match-pause-end-btn"
+                  surface="adaptive"
                   onResume={() => setIsPaused(false)}
                   onRestart={() => handleRestart(mode)}
-                  surface="adaptive"
+                  onChangeMode={() => {
+                    setIsPaused(false);
+                    startNewBoard(mode);
+                    setHasStarted(false);
+                  }}
+                  onEndGame={handlePauseEndGame}
                 />
               )}
             </div>
 
-            {/* Win Celebration Result Card */}
-            {isFullscreen && won && (() => {
+            {/* Screen 4: Win Celebration / Manual End Result Card */}
+            {isFullscreen && (won || manualEnded) && (() => {
               const lastRoundScore = finalScore;
               const shareMoment = buildTileMatchShareMoment({
                 pairs: modeConfig.pairs,
@@ -710,29 +775,43 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
               });
               return (
                 <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#080F27]/65 dark:bg-[#060C22]/80 backdrop-blur-sm px-3.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
-                    <PostGameResultCard
-                      testId="tile-match-win-card"
-                      role="status"
-                      variant="adaptive"
-                      gameId="tile-match"
-                      gameTitle="Tile Match"
-                      headline={`Round ${roundNumber} cleared`}
-                      subheadline={`+${lastRoundScore} pts · Total ${cumulativeScore} pts`}
-                      scoreLabel="Total Score"
-                      score={cumulativeScore}
-                      scoreUnit="pts"
-                      personalBest={Math.max(bestScore, cumulativeScore)}
-                      isNewBest={isNewBest}
-                      newBestTestId="tile-match-new-best"
-                      newBestLabel="New best"
-                      xpEarned={15}
-                      highlights={[
-                        { label: 'Round Pts', value: `+${lastRoundScore}` },
-                        { label: 'Moves', value: String(moves) },
-                        { label: 'Time', value: formatDuration(elapsedSec) },
-                        { label: 'Max Combo', value: `${comboMax}x` },
-                      ]}
-                      primaryAction={
+                  <PostGameResultCard
+                    testId="tile-match-win-card"
+                    role="status"
+                    variant="adaptive"
+                    gameId="tile-match"
+                    gameTitle="Tile Match"
+                    headline={manualEnded && !won ? 'Session Complete' : `Round ${roundNumber} cleared`}
+                    subheadline={
+                      manualEnded && !won
+                        ? `${matchedPairs}/${modeConfig.pairs} pairs matched · Round ${roundNumber}`
+                        : `+${lastRoundScore} pts · Total ${cumulativeScore} pts`
+                    }
+                    scoreLabel="Total Score"
+                    score={cumulativeScore}
+                    scoreUnit="pts"
+                    personalBest={Math.max(bestScore, cumulativeScore)}
+                    isNewBest={isNewBest}
+                    newBestTestId="tile-match-new-best"
+                    newBestLabel="New best"
+                    xpEarned={won || cumulativeScore > 0 ? 15 : 0}
+                    highlights={
+                      manualEnded && !won
+                        ? [
+                            { label: 'Pairs', value: `${matchedPairs}/${modeConfig.pairs}` },
+                            { label: 'Moves', value: String(moves) },
+                            { label: 'Time', value: formatDuration(elapsedSec) },
+                            { label: 'Max Combo', value: `${comboMax}x` },
+                          ]
+                        : [
+                            { label: 'Round Pts', value: `+${lastRoundScore}` },
+                            { label: 'Moves', value: String(moves) },
+                            { label: 'Time', value: formatDuration(elapsedSec) },
+                            { label: 'Max Combo', value: `${comboMax}x` },
+                          ]
+                    }
+                    primaryAction={
+                      won ? (
                         <button
                           type="button"
                           data-testid="tile-match-next-board-btn"
@@ -742,24 +821,27 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                           <span>Next Board</span>
                           <ArrowRight className="h-4 w-4" aria-hidden="true" />
                         </button>
-                      }
-                      playAgainTestId="tile-match-play-again-btn"
-                      playAgainLabel="Play Again"
-                      onPlayAgain={() => handleRestart(mode)}
-                      extraActions={
-                        <ShareScoreButton
-                          gameId="tile-match"
-                          score={cumulativeScore}
-                          unit="points"
-                          isNewBest={isNewBest}
-                          headline={shareMoment.headline}
-                          highlight={shareMoment.highlight}
-                          stats={shareMoment.stats}
-                          playerName={auth?.user?.name || auth?.user?.displayName || ''}
-                          testId="tile-match-share-btn"
-                        />
-                      }
-                    >
+                      ) : null
+                    }
+                    playAgainTestId="tile-match-play-again-btn"
+                    playAgainLabel="Play Again"
+                    onPlayAgain={() => handleRestart(mode)}
+                    onExitFullscreen={handleEndGame}
+                    extraActions={
+                      <ShareScoreButton
+                        gameId="tile-match"
+                        score={cumulativeScore}
+                        unit="points"
+                        isNewBest={isNewBest}
+                        headline={shareMoment.headline}
+                        highlight={shareMoment.highlight}
+                        stats={shareMoment.stats}
+                        playerName={auth?.user?.name || auth?.user?.displayName || ''}
+                        testId="tile-match-share-btn"
+                      />
+                    }
+                  >
+                    {won ? (
                       <div
                         data-testid="tile-match-stars"
                         aria-label={`${stars} out of 3 stars`}
@@ -780,7 +862,8 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                           {stars}/3
                         </span>
                       </div>
-                    </PostGameResultCard>
+                    ) : null}
+                  </PostGameResultCard>
                 </div>
               );
             })()}
@@ -799,7 +882,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
             controls={[
               { label: 'Flip a tile', value: 'Click or tap any face-down card to reveal its symbol' },
               { label: 'Board size', value: 'Switch between 4×3 Chill, 4×4 Classic, and 6×4 Flow inside the game' },
-              { label: '2s Peek', value: 'Reveal all unmatched cards for two seconds once per board' },
+              { label: '2s Peek', value: 'Watch a short break anytime to reveal all unmatched cards for two seconds' },
             ]}
             tips={[
               'Matching pairs on consecutive turns builds your streak multiplier.',

@@ -43,6 +43,10 @@ export function GamePlayArena({
   const enteredNativeFsRef = useRef(false);
   const endedRef = useRef(ended);
   endedRef.current = ended;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const onPauseRef = useRef(onPause);
+  onPauseRef.current = onPause;
   const onExitRef = useRef(onExit);
   onExitRef.current = onExit;
 
@@ -143,6 +147,10 @@ export function GamePlayArena({
       if (e.defaultPrevented) return;
       if (e.key === 'Escape' && !document.querySelector('[role="dialog"], dialog[open]')) {
         e.preventDefault();
+        if (hideFullscreenHeader && !pausedRef.current && !endedRef.current && typeof onPauseRef.current === 'function') {
+          onPauseRef.current();
+          return;
+        }
         onExitRef.current?.();
       }
     };

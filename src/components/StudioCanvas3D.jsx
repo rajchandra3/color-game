@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ColorStudioScene, isWebGLAvailable } from '../scene/ColorStudioScene.js';
-import { getChannelStrengthMeta, getFriendlyColorName } from '../services/colorEngine.js';
+import { getChannelStrengthMeta } from '../services/colorEngine.js';
 import { getEquippedSkinId } from '../services/rewardsVault.js';
 import { Board2DLite } from './Board2DLite.jsx';
 
@@ -34,6 +34,8 @@ export function StudioCanvas3D({
   const [webglFailed, setWebglFailed] = useState(() => !isWebGLAvailable());
   const onSelectRef = useRef(onSelectTile);
   onSelectRef.current = onSelectTile;
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
 
   useEffect(() => {
     const onSkinChange = (e) => {
@@ -49,7 +51,10 @@ export function StudioCanvas3D({
       const studio = new ColorStudioScene(containerRef.current, {
         isDark,
         skinId: activeSkin,
-        onSelectTile: (tileId) => onSelectRef.current?.(tileId),
+        onSelectTile: (tileId) => {
+          if (disabledRef.current) return;
+          onSelectRef.current?.(tileId);
+        },
       });
       sceneRef.current = studio;
       return () => {
@@ -123,13 +128,6 @@ export function StudioCanvas3D({
   }
 
   const channels = round?.clue?.channels || [];
-  const tiles = round?.tiles || [];
-  const tileGridCols =
-    tiles.length <= 2
-      ? 'grid-cols-2'
-      : tiles.length <= 4
-        ? 'grid-cols-2 sm:grid-cols-4'
-        : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-6';
   const stageOutcomeClass =
     effectiveOutcome === 'win'
       ? 'ct-win-stage-glow rounded-2xl'
@@ -140,7 +138,7 @@ export function StudioCanvas3D({
   return (
     <div
       className={`${
-        focusMode ? 'relative flex flex-1 flex-col justify-between min-h-full sm:min-h-0 sm:justify-start sm:gap-3' : 'space-y-3'
+        focusMode ? 'relative flex flex-1 flex-col min-h-full gap-2.5 sm:gap-3' : 'space-y-3'
       } ${stageOutcomeClass}`}
       data-testid="studio-3d-stage"
       data-outcome={effectiveOutcome}
@@ -203,74 +201,15 @@ export function StudioCanvas3D({
         })}
       </div>
 
-      {/* Three.js WebGL Stage */}
+      {/* Three.js WebGL Stage — Direct 3D Raycast Tile Selection (Zero Duplicate Button Strip) */}
       <div
         ref={containerRef}
         className={
           focusMode
-            ? 'absolute inset-0 z-0 w-full h-full rounded-none border-0 overflow-hidden bg-[#f7f7f7] dark:bg-[#161616] sm:static sm:flex-none sm:h-[clamp(240px,38dvh,360px)] sm:rounded-2xl sm:border sm:border-paper-border sm:dark:border-graphite-border'
-            : 'relative w-full rounded-2xl border border-paper-border dark:border-graphite-border overflow-hidden bg-[#f7f7f7] dark:bg-[#161616] h-[220px] sm:h-[310px]'
+            ? 'relative flex-1 min-h-[260px] w-full rounded-2xl border border-paper-border dark:border-[#2E2E2E] overflow-hidden bg-[#f7f7f7] dark:bg-[#161616]'
+            : 'relative w-full rounded-2xl border border-paper-border dark:border-graphite-border overflow-hidden bg-[#f7f7f7] dark:bg-[#161616] h-[240px] sm:h-[320px]'
         }
       />
-
-      {/* Accessible Tile Selection Strip (Thumb-friendly >=48px on mobile, keyboard 1-6 on desktop) */}
-      <div
-        data-testid="studio-tile-strip"
-        className={`grid ${tileGridCols} gap-2 ${
-          focusMode ? 'relative z-10 mt-auto sm:mt-0 px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:p-0' : ''
-        }`.trim()}
-        role="group"
-        aria-label="Color tile choices"
-      >
-        {tiles.map((tile, idx) => {
-          const isEliminated = eliminatedIds.includes(tile.id);
-          const miss = revealedMisses[tile.id];
-          const isWinner = winnerTileId === tile.id;
-          const isPressed = pressedTileId === tile.id;
-          return (
-            <button
-              key={tile.id}
-              type="button"
-              disabled={disabled || isEliminated || Boolean(miss) || Boolean(winnerTileId)}
-              onClick={() => onSelectTile?.(tile.id)}
-              data-testid={`tile-btn-${idx + 1}`}
-              data-pressed={isPressed ? 'true' : 'false'}
-              aria-label={`Tile ${idx + 1}${isWinner ? ' (Correct match)' : miss ? ' (Incorrect)' : isEliminated ? ' (Eliminated)' : ''}`}
-              className={`min-h-[48px] flex items-center justify-between gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-medium transition-[transform,box-shadow,background-color,border-color] duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                isWinner
-                  ? 'border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                  : miss || isEliminated
-                    ? 'border-paper-border dark:border-graphite-border opacity-45 cursor-not-allowed bg-paper-surface dark:bg-graphite-surface'
-                    : isPressed
-                      ? 'translate-y-[2px] scale-[0.98] shadow-none border-paper-ink dark:border-graphite-ink ring-2 ring-paper-ink/35 dark:ring-graphite-ink/40 bg-paper-surface dark:bg-graphite-surface'
-                      : focusMode
-                        ? 'border-paper-border/80 dark:border-graphite-border/80 bg-white/85 dark:bg-[#222222]/85 backdrop-blur-md sm:bg-paper-card sm:dark:bg-graphite-card sm:backdrop-blur-none hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 shadow-[0_3px_0_0_rgba(24,25,29,0.16)] dark:shadow-[0_3px_0_0_rgba(0,0,0,0.55)] active:translate-y-[2px] active:scale-[0.98] active:shadow-none'
-                        : 'border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 shadow-[0_3px_0_0_rgba(24,25,29,0.16)] dark:shadow-[0_3px_0_0_rgba(0,0,0,0.55)] active:translate-y-[2px] active:scale-[0.98] active:shadow-none'
-              }`}
-            >
-              <span className="flex items-center gap-1.5 min-w-0">
-                <span
-                  className="h-5 w-5 sm:h-4 sm:w-4 rounded border border-black/15 shrink-0"
-                  style={{ backgroundColor: `rgb(${tile.rgb.r}, ${tile.rgb.g}, ${tile.rgb.b})` }}
-                  aria-hidden="true"
-                />
-                <span className={miss ? 'truncate font-medium' : 'whitespace-nowrap font-medium'}>
-                  {miss ? getFriendlyColorName(miss.rgb || tile.rgb) : `Tile ${idx + 1}`}
-                </span>
-              </span>
-              <kbd
-                className={`inline-flex items-center justify-center min-w-[22px] rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none transition-colors ${
-                  isPressed
-                    ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg border-transparent'
-                    : 'border-paper-border dark:border-graphite-border text-paper-muted dark:text-graphite-muted'
-                }`}
-              >
-                {idx + 1}
-              </kbd>
-            </button>
-          );
-        })}
-      </div>
     </div>
   );
 }

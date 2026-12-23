@@ -14,7 +14,7 @@ beforeEach(() => {
 });
 
 describe('Multi-page routes smoke & interactive flows', () => {
-  it('renders DailyPage offline fallback and copies Wordle-style share text', async () => {
+  it('renders DailyPage offline fallback, opens Screen 1 intro, and solves puzzle 1', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<DailyPage />);
 
@@ -23,15 +23,23 @@ describe('Multi-page routes smoke & interactive flows', () => {
       expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
     });
 
-    // Open Focus Mode then solve puzzle 1 (easy, 2 tiles)
+    // Open Focus Mode -> Screen 1 intro -> Start Daily -> solve puzzle 1 (easy, 2 tiles)
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('focus-arena-overlay')).toHaveAttribute('data-chromeless', 'true');
+      expect(screen.getByTestId('daily-intro-overlay')).toBeInTheDocument();
     });
+    fireEvent.click(screen.getByTestId('daily-start-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('daily-playing-hud')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('daily-rewarded-hint-btn')).toHaveClass('inline-flex');
+
     fireEvent.click(screen.getByTestId('tile-card-1'));
     await waitFor(() => {
       expect(screen.getByTestId('daily-next-puzzle-btn')).toBeInTheDocument();
     });
+    expect(screen.getByTestId('daily-next-puzzle-btn').querySelector('kbd')).toBeNull();
 
     vi.unstubAllGlobals();
   });
@@ -123,19 +131,79 @@ describe('Multi-page routes smoke & interactive flows', () => {
 
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('daily-intro-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('daily-start-btn')).toHaveTextContent('Start Daily #11');
     });
+    fireEvent.click(screen.getByTestId('daily-start-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('daily-playing-hud')).toBeInTheDocument();
+    });
+
     fireEvent.click(screen.getByTestId('tile-card-1'));
     await waitFor(() => {
       expect(screen.getByTestId('daily-next-puzzle-btn')).toBeInTheDocument();
     });
     expect(screen.queryByTestId('mobile-score-pill')).not.toBeInTheDocument();
-    expect(screen.getByTestId('focus-arena-overlay')).toHaveTextContent('65 pts');
+    expect(screen.getByTestId('daily-hud-score')).toHaveTextContent('65 pts');
+    expect(screen.getByTestId('daily-hud-progress')).toHaveTextContent('1/5');
 
     vi.unstubAllGlobals();
   });
 
-  it('renders BlitzPage, starts 60s run via FocusInlineGate Play, and advances immediately on tile click', async () => {
+  it('skips daily-intro-overlay directly to daily-summary-card when Daily 5 is already completed', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url) => {
+        if (String(url).includes('/color-tile/daily/today')) {
+          return {
+            ok: true,
+            status: 200,
+            text: async () =>
+              JSON.stringify({
+                error: false,
+                data: {
+                  date: '2026-12-12',
+                  dayNumber: 14,
+                  puzzleCount: 5,
+                  completedIndices: [0, 1, 2, 3, 4],
+                  results: [
+                    { correct: true, pointsAwarded: 60 },
+                    { correct: true, pointsAwarded: 60 },
+                    { correct: true, pointsAwarded: 60 },
+                    { correct: true, pointsAwarded: 60 },
+                    { correct: true, pointsAwarded: 60 },
+                  ],
+                  totalScore: 300,
+                  completed: true,
+                },
+              }),
+          };
+        }
+        return {
+          ok: false,
+          status: 401,
+          text: async () => JSON.stringify({ error: true, code: 'NO_TOKEN' }),
+        };
+      })
+    );
+
+    render(<DailyPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('daily-summary-card')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('daily-intro-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('daily-share-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('daily-copy-grid-btn')).toBeInTheDocument();
+
+    vi.unstubAllGlobals();
+  });
+
+  it('renders BlitzPage, opens Screen 1 intro keeping clock at 60s, starts 60s run, and advances on tile click', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<BlitzPage />);
 
@@ -143,7 +211,15 @@ describe('Multi-page routes smoke & interactive flows', () => {
     expect(screen.queryByTestId('focus-mode-btn')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('focus-arena-overlay')).toHaveAttribute('data-chromeless', 'true');
+      expect(screen.getByTestId('blitz-intro-overlay')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('blitz-start-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('blitz-playing-hud')).toBeInTheDocument();
+      expect(screen.getByTestId('blitz-hud-time')).toHaveTextContent('60s');
+      expect(screen.getByTestId('blitz-pause-btn')).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByTestId('tile-card-1'));
@@ -203,7 +279,12 @@ describe('Multi-page routes smoke & interactive flows', () => {
     render(<BlitzPage />);
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('blitz-intro-overlay')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('blitz-start-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('blitz-playing-hud')).toBeInTheDocument();
+      expect(screen.getByTestId('tile-card-1')).not.toBeDisabled();
     });
 
     fireEvent.click(screen.getByTestId('tile-card-1'));
@@ -345,7 +426,11 @@ describe('Multi-page routes smoke & interactive flows', () => {
 
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('classic-intro-overlay')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('classic-start-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('classic-playing-hud')).toBeInTheDocument();
     });
     fireEvent.click(screen.getByTestId('tile-card-1'));
     await waitFor(() => {
@@ -433,7 +518,11 @@ describe('Multi-page routes smoke & interactive flows', () => {
 
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('classic-intro-overlay')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('classic-start-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('classic-playing-hud')).toBeInTheDocument();
     });
 
     // Trigger loss on wrong tile click
@@ -476,12 +565,15 @@ describe('Multi-page routes smoke & interactive flows', () => {
     const { unmount: unmountClassic } = render(<ClassicPage />);
     await waitFor(() => {
       expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
-      expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('classic-intro-overlay')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('classic-start-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('classic-playing-hud')).toBeInTheDocument();
     });
 
     const tile1 = screen.getByTestId('tile-card-1');
@@ -520,15 +612,18 @@ describe('Multi-page routes smoke & interactive flows', () => {
     });
     unmountClassic();
 
-    // DailyPage: N advances to Next Puzzle once Focus Mode is active
+    // DailyPage: N advances to Next Puzzle once gameplay is active
     const { unmount: unmountDaily } = render(<DailyPage />);
     await waitFor(() => {
       expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
-      expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
     });
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('daily-intro-overlay')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('daily-start-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('daily-playing-hud')).toBeInTheDocument();
     });
     fireEvent.click(screen.getByTestId('tile-card-1'));
     await waitFor(() => {
@@ -540,23 +635,24 @@ describe('Multi-page routes smoke & interactive flows', () => {
     });
     unmountDaily();
 
-    // BlitzPage: N starts Blitz from idle
+    // BlitzPage: N opens Blitz fullscreen from idle
     render(<BlitzPage />);
     expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'n' });
     await waitFor(() => {
       expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('blitz-intro-overlay')).toBeInTheDocument();
     });
 
     vi.unstubAllGlobals();
   });
 
-  it('renders Two Minutes Break v5.46.2 shell branding, guest header Sign In, simplified drawer, and suppresses personal promo cards across pages', async () => {
+  it('renders Two Minutes Break v5.47.0 shell branding, guest header Sign In, simplified drawer, and suppresses personal promo cards across pages', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<HowToPlayPage />);
 
     expect(screen.getByLabelText('Two Minutes Break Home')).toHaveAttribute('href', '/');
-    expect(screen.getByText('v5.46.2')).toBeInTheDocument();
+    expect(screen.getByText('v5.47.0')).toBeInTheDocument();
     expect(document.querySelectorAll('.ad-slot')).toHaveLength(0);
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(document.querySelectorAll('a[href*="day20.rajchandra.me"]')).toHaveLength(0);
@@ -572,12 +668,12 @@ describe('Multi-page routes smoke & interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('keeps Blitz countdown paused while start is pending and renders miss bonusFlash in text-pigment-red', async () => {
+  it('keeps Blitz countdown at 60s on intro and while start is pending, and renders miss bonusFlash in text-pigment-red', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let resolveStart;
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockImplementation((url, init) => {
+      vi.fn().mockImplementation((url) => {
         const s = String(url);
         if (s.includes('/color-tile/rounds/start')) {
           return new Promise((resolve) => {
@@ -638,22 +734,30 @@ describe('Multi-page routes smoke & interactive flows', () => {
     render(<BlitzPage />);
     expect(screen.queryByTestId('blitz-timer')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
-    expect(screen.getByTestId('studio-stage-skeleton')).toBeInTheDocument();
+    expect(screen.getByTestId('blitz-intro-overlay')).toBeInTheDocument();
+
+    // Advance 3s on Start Screen — clock does not tick while on blitz-intro-overlay
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+    });
+
+    fireEvent.click(screen.getByTestId('blitz-start-btn'));
+    expect(screen.getByTestId('blitz-loading-pill')).toBeInTheDocument();
 
     // Advance 2s while round start is still pending — clock remains at 60s
     await act(async () => {
       vi.advanceTimersByTime(2200);
     });
-    expect(screen.queryByTestId('focus-arena-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('blitz-hud-time')).toHaveTextContent('60s');
 
-    // Resolve round start -> FocusArenaOverlay mounts and countdown begins from 60s
+    // Resolve round start -> round deals and countdown begins from 60s
     await act(async () => {
       resolveStart?.();
     });
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.queryByTestId('blitz-loading-pill')).not.toBeInTheDocument();
     });
-    expect(screen.getByTestId('focus-hud-row-2')).toHaveTextContent('60s');
+    expect(screen.getByTestId('blitz-hud-time')).toHaveTextContent('60s');
 
     // Miss on wrong tile -> bonusFlashVariant='loss' stays text-pigment-red even after outcome resets
     fireEvent.click(screen.getByTestId('tile-card-2'));
@@ -705,7 +809,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
                   roundId: `daily-r-${startCount}`,
                   mode: 'daily',
                   difficulty: startCount === 1 ? 'easy' : 'medium',
-                  maxAttempts: startCount === 1 ? 2 : 2,
+                  maxAttempts: 2,
                   clue: {
                     channels: [
                       { channel: 'red', value: 40, percentage: 16, showPercentage: true },
@@ -783,20 +887,24 @@ describe('Multi-page routes smoke & interactive flows', () => {
     expect(screen.queryByTestId('mobile-focus-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('focus-mode-btn')).not.toBeInTheDocument();
 
-    // Inline tile tap is blocked until Play Full Screen opens Focus Mode
+    // Inline tile tap is blocked until Play Now opens Focus Mode
     fireEvent.click(screen.getByTestId('tile-card-2'));
     expect(screen.queryByTestId('focus-arena-overlay')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('daily-intro-overlay')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('daily-start-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('daily-playing-hud')).toBeInTheDocument();
     });
 
     // Miss once to trigger "1 attempt left." inside Focus Mode
     fireEvent.click(screen.getByTestId('tile-card-2'));
     await waitFor(() => {
       expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
-      expect(screen.getByText('1 attempt left.')).toBeInTheDocument();
+      expect(screen.getAllByText('1 attempt left.').length).toBeGreaterThan(0);
     });
 
     // Solve puzzle #1 -> notice clears immediately
@@ -824,7 +932,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('keeps Classic landing clean without obsolete Focus buttons, cycles Flow difficulty inside Focus, and compacts 6-tile 2D Lite cards', async () => {
+  it('keeps Classic landing clean, switches Hard/Flow difficulty via Start & Pause screens, and compacts 6-tile 2D Lite cards', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<ClassicPage />);
     await waitFor(() => {
@@ -836,18 +944,21 @@ describe('Multi-page routes smoke & interactive flows', () => {
 
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('classic-intro-overlay')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByTestId('focus-more-btn'));
-    fireEvent.click(screen.getByRole('button', { name: 'Hard' }));
+    fireEvent.click(screen.getByTestId('classic-diff-hard'));
+    fireEvent.click(screen.getByTestId('classic-start-btn'));
     await waitFor(() => {
       expect(screen.getByTestId('tile-card-6')).toBeInTheDocument();
     });
     expect(screen.getByTestId('tile-card-6').className).toContain('min-h-[82px]');
 
-    fireEvent.click(screen.getByTestId('focus-more-btn'));
-    fireEvent.click(screen.getByRole('button', { name: 'Flow' }));
+    fireEvent.click(screen.getByTestId('classic-pause-btn'));
+    fireEvent.click(screen.getByTestId('classic-pause-mode-btn'));
+    expect(screen.getByTestId('classic-intro-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('classic-diff-flow'));
+    fireEvent.click(screen.getByTestId('classic-start-btn'));
     await waitFor(() => {
       expect(screen.getByTestId('tile-card-2')).toBeInTheDocument();
     });

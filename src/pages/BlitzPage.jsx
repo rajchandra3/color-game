@@ -4,13 +4,20 @@ import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOverlay.jsx';
+import {
+  ArcadeGameplayHud,
+  ArcadePauseButton,
+  GameCountdownOverlay,
+  GameIntroOverlay,
+  GamePauseOverlay,
+  useGameResumeCountdown,
+} from '../components/GameArcadeLifecycle.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
-import { StudioStageSkeleton } from '../components/Skeletons.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { useSwipeNextRound } from '../hooks/useSwipeNextRound.js';
@@ -22,12 +29,19 @@ import {
   trackGameStarted,
   trackUsageAction,
 } from '../services/analytics.js';
-import { isForbiddenRoundError, startColorTileRound, submitColorTileGuess, claimColorTileReward } from '../services/api.js';
+import { isForbiddenRoundError, startColorTileRound, submitColorTileGuess } from '../services/api.js';
 import { isSoftBlockApiError } from '../services/softBlock.js';
-import { claimLocalReward, generateLocalRound, submitLocalGuess } from '../services/colorEngine.js';
+import { generateLocalRound, submitLocalGuess } from '../services/colorEngine.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import { readLocalVault, recordLocalBestStreak, spendVaultPowerUp } from '../services/rewardsVault.js';
-import { isSoundMuted, playClickSound, playLossSound, playMissSound, playWinSound, setSoundMuted } from '../services/sound.js';
+import {
+  isSoundMuted,
+  playClickSound,
+  playLossSound,
+  playMissSound,
+  playWinSound,
+  setSoundMuted,
+} from '../services/sound.js';
 import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
 
 const BLITZ_DURATION_SEC = 60;
@@ -49,6 +63,15 @@ const BLITZ_PREVIEW_ROUND = {
     { id: 'preview-2', rgb: { r: 84, g: 178, b: 156 } },
   ],
 };
+
+function getInitialFocusQuery() {
+  if (typeof window === 'undefined') return false;
+  try {
+    return new URLSearchParams(window.location.search).get('focus') === '1';
+  } catch {
+    return false;
+  }
+}
 
 export function buildBlitzShareMoment({
   score = 0,
@@ -92,11 +115,11 @@ export function buildBlitzShareMoment({
 export function BlitzPage() {
   const auth = useAuth();
   const rewarded = useRewardedShowcase();
-  const [phase, setPhase] = useState('idle'); // 'idle' | 'playing' | 'summary'
-  const [focusMode, setFocusMode] = useState(() =>
-    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('focus') === '1' : false
-  );
+  const [focusMode, setFocusMode] = useState(getInitialFocusQuery);
+  const [phase, setPhase] = useState(() => (getInitialFocusQuery() ? 'intro' : 'idle')); // 'idle' | 'intro' | 'playing' | 'summary'
   const [isPaused, setIsPaused] = useState(false);
+  const [isPausedInFullscreen, setIsPausedInFullscreen] = useState(false);
+  const [endedManually, setEndedManually] = useState(false);
   const [muted, setMuted] = useState(() => isSoundMuted());
   const [timeLeft, setTimeLeft] = useState(BLITZ_DURATION_SEC);
   const [round, setRound] = useState(null);
@@ -110,7 +133,6 @@ export function BlitzPage() {
   const [starting, setStarting] = useState(false);
   const [outcome, setOutcome] = useState('idle');
   const [selectedTileId, setSelectedTileId] = useState(null);
-  const [doublePointsActive, setDoublePointsActive] = useState(false);
   const [vault, setVault] = useState(() => readLocalVault());
   const [busy, setBusy] = useState(false);
   const [bestScore, setBestScore] = useState(
@@ -135,8 +157,29 @@ export function BlitzPage() {
   focusModeRef.current = focusMode;
   const isPausedRef = useRef(isPaused);
   isPausedRef.current = isPaused;
+  const isPausedInFullscreenRef = useRef(isPausedInFullscreen);
+  isPausedInFullscreenRef.current = isPausedInFullscreen;
   const prefetchedRef = useRef(null);
   const outcomeTimerRef = useRef(null);
+
+  const {
+    isCountingDown,
+    countdownStep,
+    countdownProgress,
+    startCountdown,
+    cancelCountdown,
+  } = useGameResumeCountdown({
+    onTabHidden: () => {
+      if (phaseRef.current === 'playing') {
+        setIsPausedInFullscreen(true);
+      }
+    },
+  });
+
+  const isCountingDownRef = useRef(isCountingDown);
+  isCountingDownRef.current = isCountingDown;
+  const rewardedOpenRef = useRef(rewarded.modalState.open);
+  rewardedOpenRef.current = rewarded.modalState.open;
 
   useEffect(() => {
     const onVaultChange = (e) => {
@@ -192,14 +235,29 @@ export function BlitzPage() {
     [queueNextBlitzPrefetch]
   );
 
+  const handleOpenBlitzIntro = () => {
+    playClickSound();
+    cancelCountdown();
+    userExitedFocusRef.current = false;
+    setEndedManually(false);
+    setIsPaused(false);
+    setIsPausedInFullscreen(false);
+    setTimeLeft(BLITZ_DURATION_SEC);
+    setPhase('intro');
+    phaseRef.current = 'intro';
+    setFocusMode(true);
+  };
+
   const startBlitz = async () => {
     if (starting) return;
     playClickSound();
+    cancelCountdown();
     prefetchedRef.current = null;
     summaryRecordedRef.current = false;
     completionTrackedRef.current = false;
     xpAwardedRef.current = false;
     userExitedFocusRef.current = false;
+    setEndedManually(false);
     setStarting(true);
     setRound(null);
     setIsNewBest(false);
@@ -212,6 +270,7 @@ export function BlitzPage() {
     setBonusFlashVariant('win');
     setTimeLeft(BLITZ_DURATION_SEC);
     setIsPaused(false);
+    setIsPausedInFullscreen(false);
     setPhase('playing');
     phaseRef.current = 'playing';
     setFocusMode(true);
@@ -236,11 +295,22 @@ export function BlitzPage() {
   const hasRound = Boolean(round);
 
   useEffect(() => {
-    if (phase !== 'playing' || !hasRound || isPaused || !focusMode) return undefined;
+    if (
+      phase !== 'playing' ||
+      !hasRound ||
+      isPaused ||
+      isPausedInFullscreen ||
+      isCountingDown ||
+      rewarded.modalState.open ||
+      !focusMode
+    ) {
+      return undefined;
+    }
     const timer = window.setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
           window.clearInterval(timer);
+          setEndedManually(false);
           setPhase('summary');
           phaseRef.current = 'summary';
           unlockActionAds({ trigger: 'blitz_completed' });
@@ -252,7 +322,15 @@ export function BlitzPage() {
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [focusMode, hasRound, isPaused, phase]);
+  }, [
+    focusMode,
+    hasRound,
+    isCountingDown,
+    isPaused,
+    isPausedInFullscreen,
+    phase,
+    rewarded.modalState.open,
+  ]);
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -261,7 +339,15 @@ export function BlitzPage() {
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
 
       if (phaseRef.current === 'playing' && e.key >= '1' && e.key <= '6') {
-        if (!focusModeRef.current || isPausedRef.current) return;
+        if (
+          !focusModeRef.current ||
+          isPausedRef.current ||
+          isPausedInFullscreenRef.current ||
+          isCountingDownRef.current ||
+          rewardedOpenRef.current
+        ) {
+          return;
+        }
         if (e.repeat) return;
         const idx = Number(e.key) - 1;
         const tile = roundRef.current?.tiles?.[idx];
@@ -274,15 +360,27 @@ export function BlitzPage() {
         setFocusMode((p) => {
           const next = !p;
           userExitedFocusRef.current = !next;
-          if (phaseRef.current === 'playing') {
-            setIsPaused(!next);
+          if (next) {
+            if (phaseRef.current === 'idle') {
+              setPhase('intro');
+              phaseRef.current = 'intro';
+            }
+            setIsPaused(false);
+            setIsPausedInFullscreen(false);
+          } else if (phaseRef.current === 'playing') {
+            cancelCountdown();
+            setIsPausedInFullscreen(false);
+            setIsPaused(true);
           }
           return next;
         });
-      } else if (phaseRef.current !== 'playing' && (e.key === 'n' || e.key === 'N')) {
+      } else if (phaseRef.current === 'idle' && (e.key === 'n' || e.key === 'N')) {
+        e.preventDefault();
+        handleOpenBlitzIntro();
+      } else if (phaseRef.current === 'summary' && (e.key === 'n' || e.key === 'N')) {
         e.preventDefault();
         startBlitz();
-      } else if (phaseRef.current !== 'playing' && (e.key === 'Enter' || e.key === ' ')) {
+      } else if (phaseRef.current === 'summary' && (e.key === 'Enter' || e.key === ' ')) {
         const isEnabledInteractive = (tag === 'BUTTON' && !e.target?.disabled) || tag === 'A';
         if (isEnabledInteractive) return;
         e.preventDefault();
@@ -293,8 +391,17 @@ export function BlitzPage() {
       setFocusMode((p) => {
         const next = !p;
         userExitedFocusRef.current = !next;
-        if (phaseRef.current === 'playing') {
-          setIsPaused(!next);
+        if (next) {
+          if (phaseRef.current === 'idle') {
+            setPhase('intro');
+            phaseRef.current = 'intro';
+          }
+          setIsPaused(false);
+          setIsPausedInFullscreen(false);
+        } else if (phaseRef.current === 'playing') {
+          cancelCountdown();
+          setIsPausedInFullscreen(false);
+          setIsPaused(true);
         }
         return next;
       });
@@ -304,7 +411,7 @@ export function BlitzPage() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('ct-toggle-focus', onToggleFocus);
     };
-  }, []);
+  }, [cancelCountdown]);
 
   useEffect(() => {
     if (phase === 'summary') {
@@ -357,22 +464,59 @@ export function BlitzPage() {
     if (!adRes?.granted) return;
 
     summaryRecordedRef.current = false;
+    setEndedManually(false);
     setTimeLeft(15);
     setBonusFlash('+15s Bonus Time!');
     setBonusFlashVariant('win');
     setIsPaused(false);
+    setIsPausedInFullscreen(false);
     setFocusMode(true);
     setPhase('playing');
     phaseRef.current = 'playing';
+    startCountdown();
     if (!roundRef.current) {
       await dealNextRound(streak);
     }
     trackUsageAction('blitz_extra_time_revived', { score, rounds_won: roundsWon });
   };
 
+  const handleEndGame = () => {
+    playClickSound();
+    cancelCountdown();
+    prefetchedRef.current = null;
+    setEndedManually(false);
+    setPhase('idle');
+    phaseRef.current = 'idle';
+    setRound(null);
+    setScore(0);
+    setStreak(0);
+    setBestStreak(0);
+    setRoundsPlayed(0);
+    setRoundsWon(0);
+    setBonusFlash('');
+    setTimeLeft(BLITZ_DURATION_SEC);
+    setIsPaused(false);
+    setIsPausedInFullscreen(false);
+    setFocusMode(false);
+  };
+
+  const handlePauseEndGame = () => {
+    cancelCountdown();
+    setIsPausedInFullscreen(false);
+    if (roundsPlayed > 0 || score > 0) {
+      setEndedManually(true);
+      setPhase('summary');
+      phaseRef.current = 'summary';
+      return;
+    }
+    handleEndGame();
+  };
+
   const handleExitFocus = () => {
     userExitedFocusRef.current = true;
-    if (phaseRef.current === 'summary') {
+    cancelCountdown();
+    setIsPausedInFullscreen(false);
+    if (phaseRef.current === 'summary' || phaseRef.current === 'intro') {
       handleEndGame();
       return;
     }
@@ -385,28 +529,23 @@ export function BlitzPage() {
   const handleResumeFocus = () => {
     userExitedFocusRef.current = false;
     setIsPaused(false);
+    setIsPausedInFullscreen(false);
     setFocusMode(true);
-  };
-
-  const handleEndGame = () => {
-    playClickSound();
-    prefetchedRef.current = null;
-    setPhase('idle');
-    phaseRef.current = 'idle';
-    setRound(null);
-    setScore(0);
-    setStreak(0);
-    setBestStreak(0);
-    setRoundsPlayed(0);
-    setRoundsWon(0);
-    setBonusFlash('');
-    setTimeLeft(BLITZ_DURATION_SEC);
-    setIsPaused(false);
-    setFocusMode(false);
+    if (phaseRef.current === 'playing' && roundRef.current) {
+      startCountdown();
+    }
   };
 
   const handleSelectTile = async (tileId) => {
-    if (!focusModeRef.current || isPausedRef.current) return;
+    if (
+      !focusModeRef.current ||
+      isPausedRef.current ||
+      isPausedInFullscreenRef.current ||
+      isCountingDownRef.current ||
+      rewardedOpenRef.current
+    ) {
+      return;
+    }
     if (phase !== 'playing' || !round || busy) return;
     const tileIdx = (round.tiles || []).findIndex((t) => t.id === tileId);
     triggerTilePress(tileId, Math.max(0, tileIdx));
@@ -436,7 +575,6 @@ export function BlitzPage() {
           setBurstVariant('combo');
           setBurstTick((t) => t + 1);
         }
-        setDoublePointsActive(false);
         if (outcomeTimerRef.current) clearTimeout(outcomeTimerRef.current);
         setSelectedTileId(tileId);
         setOutcome('win');
@@ -458,7 +596,6 @@ export function BlitzPage() {
         await dealNextRound(nextStreak);
       } else {
         playLossSound();
-        setDoublePointsActive(false);
         const shieldSaved = streak > 0 && (vault.shields || 0) > 0 && spendVaultPowerUp('shield');
         if (outcomeTimerRef.current) clearTimeout(outcomeTimerRef.current);
         setSelectedTileId(tileId);
@@ -503,6 +640,13 @@ export function BlitzPage() {
 
   const accuracy = roundsPlayed > 0 ? Math.round((roundsWon / roundsPlayed) * 100) : 0;
   const multiplier = Math.min(2.0, 1 + Math.max(0, streak) * 0.1).toFixed(1);
+  const blitzMoment = buildBlitzShareMoment({
+    score,
+    roundsWon,
+    roundsPlayed,
+    bestStreak,
+    isNewBest,
+  });
 
   return (
     <AppShell
@@ -517,11 +661,7 @@ export function BlitzPage() {
         data-testid="game-page-layout"
         className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
       >
-        {phase === 'playing' && !round ? (
-          <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-            <StudioStageSkeleton tileCount={2} />
-          </div>
-        ) : !focusMode ? (
+        {!focusMode && (
           <section className="gh-card relative min-w-0 p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
             <CelebrationBurst trigger={burstTick} variant={burstVariant} />
             <GamePageHeader
@@ -550,13 +690,13 @@ export function BlitzPage() {
                 gameId="color-tile"
                 paused={phase === 'playing' && isPaused}
                 title="60s Blitz Time Attack"
-                onStart={phase === 'playing' ? handleResumeFocus : startBlitz}
+                onStart={phase === 'playing' ? handleResumeFocus : handleOpenBlitzIntro}
                 onResume={handleResumeFocus}
                 onEndGame={phase === 'playing' ? handleEndGame : undefined}
               />
             </div>
           </section>
-        ) : null}
+        )}
 
         {!focusMode && (
           <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2">
@@ -575,7 +715,7 @@ export function BlitzPage() {
               goal="Match as many colors as you can in 60 seconds; streaks of 2 or more add +2 seconds to the clock."
               controls={[
                 { label: 'Pick a tile', value: 'Click, tap, or press keys 1–6' },
-                { label: 'Start or restart', value: 'Tap Play, or press N, Space, or Enter on the summary card' },
+                { label: 'Start or pause', value: 'Tap Start 60s Blitz, or tap Pause anytime during a run' },
               ]}
               tips={[
                 'Accuracy builds your streak multiplier and adds +2s per consecutive match.',
@@ -587,7 +727,8 @@ export function BlitzPage() {
       </div>
 
       <FocusArenaOverlay
-        open={focusMode && ((phase === 'playing' && Boolean(round)) || phase === 'summary')}
+        open={focusMode && (phase === 'intro' || phase === 'playing' || phase === 'summary')}
+        chromeless={true}
         activeMode="blitz"
         score={score}
         streak={streak}
@@ -601,13 +742,42 @@ export function BlitzPage() {
           setMuted(next);
         }}
         canHint={false}
+        onPause={() => {
+          if (phase === 'intro' || phase === 'summary') {
+            handleEndGame();
+            return;
+          }
+          if (phase === 'playing' && !isPausedInFullscreen) {
+            cancelCountdown();
+            setIsPausedInFullscreen(true);
+          }
+        }}
         onEndGame={handleEndGame}
         onExit={handleExitFocus}
+        hudOverlay={
+          phase === 'playing' ? (
+            <ArcadeGameplayHud
+              testId="blitz-playing-hud"
+              dimmed={isPausedInFullscreen || isCountingDown}
+              surface="neutral"
+              leftMetric={{
+                label: 'Time',
+                value: `${timeLeft}s`,
+                testId: 'blitz-hud-time',
+              }}
+              centerMetric={{
+                label: 'Score',
+                value: `${score} pts`,
+                testId: 'blitz-hud-score',
+              }}
+            />
+          ) : null
+        }
         bottomBar={
           bonusFlash && phase === 'playing' ? (
             <div
               data-testid="blitz-bonus-flash"
-              className={`text-center font-mono text-xs font-semibold ${
+              className={`px-14 sm:px-4 text-center font-mono text-xs font-semibold ${
                 bonusFlashVariant === 'loss' ? 'ct-drop-down text-pigment-red' : 'text-pigment-green'
               }`}
               role="status"
@@ -616,27 +786,59 @@ export function BlitzPage() {
             </div>
           ) : null
         }
-      >
-        <CelebrationBurst trigger={burstTick} variant={burstVariant} />
-        {phase === 'summary' ? (() => {
-          const blitzMoment = buildBlitzShareMoment({
-            score,
-            roundsWon,
-            roundsPlayed,
-            bestStreak,
-            isNewBest,
-          });
-          return (
+        lifecycleOverlay={
+          phase === 'intro' ? (
+            <GameIntroOverlay
+              gameId="color-tile-blitz"
+              testId="blitz-intro-overlay"
+              startTestId="blitz-start-btn"
+              startLabel="Start 60s Blitz"
+              surface="neutral"
+              objective="Match as many RGB color tiles as possible in 60 seconds. Consecutive streaks add +2s bonus time."
+              controlsHint="Tap the matching color tile fast (or keys 1–6 on desktop)"
+              onBack={handleEndGame}
+              onStart={startBlitz}
+            />
+          ) : phase === 'playing' && isPausedInFullscreen ? (
+            <GamePauseOverlay
+              gameId="color-tile-blitz"
+              testId="blitz-paused-overlay"
+              resumeTestId="blitz-resume-btn"
+              restartTestId="blitz-pause-restart-btn"
+              endGameTestId="blitz-pause-end-btn"
+              surface="neutral"
+              onResume={() => {
+                setIsPausedInFullscreen(false);
+                startCountdown();
+              }}
+              onRestart={() => {
+                cancelCountdown();
+                setIsPausedInFullscreen(false);
+                startBlitz();
+              }}
+              onEndGame={handlePauseEndGame}
+            />
+          ) : phase === 'playing' && isCountingDown ? (
+            <GameCountdownOverlay step={countdownStep} progressFraction={countdownProgress} />
+          ) : phase === 'playing' && !isPausedInFullscreen && !isCountingDown ? (
+            <ArcadePauseButton
+              testId="blitz-pause-btn"
+              onClick={() => setIsPausedInFullscreen(true)}
+            />
+          ) : phase === 'summary' ? (
             <div
               {...swipeNextHandlers}
-              className="my-auto flex w-full justify-center py-2 px-3"
+              data-testid="blitz-summary-overlay"
+              className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto px-4 py-4 bg-[#f7f7f7]/95 dark:bg-[#161616]/95 backdrop-blur-md"
             >
               <PostGameResultCard
                 testId="blitz-summary-card"
                 variant="adaptive"
                 gameId="color-tile-blitz"
                 gameTitle="Color Tile Blitz 60s"
-                headline="Time's Up — Blitz Summary"
+                headline={
+                  endedManually ? 'Session Complete — Blitz Summary' : "Time's Up — Blitz Summary"
+                }
                 subheadline="60-second instant-transition speed run"
                 scoreLabel="Final Score"
                 score={score}
@@ -651,12 +853,13 @@ export function BlitzPage() {
                   { label: 'Accuracy', value: `${accuracy}%` },
                   { label: 'Best Streak', value: String(bestStreak) },
                 ]}
-                onRevive={handleExtendBlitzTime}
+                onRevive={endedManually ? null : handleExtendBlitzTime}
                 reviveTestId="blitz-revive-btn"
                 reviveLabel="+15s Extra Time"
                 playAgainLabel="Play Blitz Again"
                 playAgainTestId="blitz-play-again-btn"
                 onPlayAgain={startBlitz}
+                onExitFullscreen={handleEndGame}
                 extraActions={
                   <ShareScoreButton
                     gameId="color-tile-blitz"
@@ -680,8 +883,11 @@ export function BlitzPage() {
                 </span>
               </PostGameResultCard>
             </div>
-          );
-        })() : round ? (
+          ) : null
+        }
+      >
+        <CelebrationBurst trigger={burstTick} variant={burstVariant} />
+        {phase === 'playing' && round ? (
           <div className="sb-play-surface touch-none overscroll-none w-full flex-1 flex flex-col">
             <Board2DLite
               round={round}
@@ -689,12 +895,29 @@ export function BlitzPage() {
               selectedTileId={selectedTileId}
               pressedTileId={pressedTileId}
               streak={streak}
-              disabled={busy}
+              disabled={busy || isPausedInFullscreen || isCountingDown}
               focusMode={true}
               onSelectTile={handleSelectTile}
             />
           </div>
-        ) : null}
+        ) : (
+          <div className="sb-play-surface touch-none overscroll-none w-full flex-1 flex flex-col">
+            {phase === 'playing' && !round && (
+              <span
+                data-testid="blitz-loading-pill"
+                className="mx-auto mb-2 rounded-full border border-paper-border dark:border-[#333333] bg-white/90 dark:bg-[#202020]/90 px-3 py-1 text-xs font-semibold text-paper-muted dark:text-[#A8B3CE]"
+              >
+                Starting Blitz…
+              </span>
+            )}
+            <Board2DLite
+              round={round || BLITZ_PREVIEW_ROUND}
+              outcome="idle"
+              disabled={true}
+              focusMode={true}
+            />
+          </div>
+        )}
       </FocusArenaOverlay>
 
       <RewardedVideoModal

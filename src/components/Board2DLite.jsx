@@ -60,7 +60,7 @@ export function Board2DLite({
     <div
       className={`${
         focusMode
-          ? 'flex flex-1 flex-col justify-between min-h-full gap-3 px-2.5 pt-[max(3.5rem,calc(env(safe-area-inset-top)+3rem))] pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:p-0'
+          ? 'flex flex-1 flex-col justify-between min-h-full gap-2.5 px-0 pb-1 sm:p-0'
           : 'space-y-2.5 sm:space-y-4'
       } ${stageOutcomeClass}`}
       data-testid="board-2d-lite"
@@ -240,15 +240,6 @@ export function Board2DLite({
                 <span className="text-xs font-medium text-paper-muted dark:text-graphite-muted">
                   Tile {idx + 1}
                 </span>
-                <kbd
-                  className={`hidden sm:inline-flex items-center justify-center min-w-[20px] rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums leading-none transition-colors ${
-                    isPressed
-                      ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg border-transparent'
-                      : 'border-paper-border dark:border-graphite-border text-paper-muted dark:text-graphite-muted'
-                  }`}
-                >
-                  {idx + 1}
-                </kbd>
               </div>
             </button>
           );

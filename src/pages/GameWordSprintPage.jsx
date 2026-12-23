@@ -10,7 +10,12 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
-import { GamePauseOverlay } from '../components/GameArcadeLifecycle.jsx';
+import {
+  ArcadeGameplayHud,
+  ArcadePauseButton,
+  GameIntroOverlay,
+  GamePauseOverlay,
+} from '../components/GameArcadeLifecycle.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
@@ -199,7 +204,6 @@ export function GameWordSprintPage({
     isFullscreen,
     enterFullscreen,
     exitFullscreen,
-    requestAutoFullscreen,
     resetExitPreference,
   } = useGameFullscreen(false);
 
@@ -229,6 +233,7 @@ export function GameWordSprintPage({
   const [status, setStatus] = useState(() => initialDaily?.status || 'playing'); // 'playing' | 'won' | 'lost'
   const [hasStarted, setHasStarted] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
+  const [manualEnded, setManualEnded] = useState(false);
   const [streak, setStreak] = useState(0);
   const [lastScore, setLastScore] = useState(() => initialDaily?.score || 0);
   const [bestScore, setBestScore] = useState(() => readInitialBestScore());
@@ -255,6 +260,8 @@ export function GameWordSprintPage({
   isPausedRef.current = isPaused;
   const hasStartedRef = useRef(hasStarted);
   hasStartedRef.current = hasStarted;
+  const manualEndedRef = useRef(manualEnded);
+  manualEndedRef.current = manualEnded;
 
   useEffect(() => {
     return () => {
@@ -282,7 +289,7 @@ export function GameWordSprintPage({
   );
 
   const startEndlessWord = useCallback(
-    (nextMode = 'endless', exclude = targetWord) => {
+    (nextMode = 'endless', exclude = targetWord, trackRestart = false) => {
       const nextWord = initialTargetWord && nextMode === 'daily'
         ? initialTargetWord.trim().toUpperCase()
         : nextMode === 'daily'
@@ -295,6 +302,8 @@ export function GameWordSprintPage({
       setCurrentGuess('');
       setKeyStates({});
       setStatus('playing');
+      setManualEnded(false);
+      manualEndedRef.current = false;
       setLastScore(0);
       setIsNewBest(false);
       setHintedLetters({});
@@ -307,7 +316,7 @@ export function GameWordSprintPage({
       completionTrackedRef.current = false;
       xpAwardedRef.current = false;
       streakBeforeLossRef.current = 0;
-      if (hasStartedRef.current || isFullscreenRef.current) {
+      if (trackRestart) {
         trackGameStarted({ gameId: 'word-sprint', mode: nextMode, restart: true });
       }
     },
@@ -326,6 +335,8 @@ export function GameWordSprintPage({
         setCurrentGuess('');
         setKeyStates(saved?.keyStates || {});
         setStatus(saved?.status || 'playing');
+        setManualEnded(false);
+        manualEndedRef.current = false;
         setLastScore(saved?.score || 0);
         setIsNewBest(false);
         setHintedLetters(saved?.hintedLetters || {});
@@ -336,71 +347,152 @@ export function GameWordSprintPage({
         startedAtRef.current = Date.now();
         completionTrackedRef.current = Boolean(saved?.status && saved.status !== 'playing');
         xpAwardedRef.current = Boolean(saved?.status && saved.status !== 'playing');
-        if (hasStartedRef.current || isFullscreenRef.current) {
+        if (hasStartedRef.current) {
           trackGameStarted({ gameId: 'word-sprint', mode: 'daily', restart: false });
         }
       } else {
-        startEndlessWord('endless', targetWord);
+        startEndlessWord('endless', targetWord, hasStartedRef.current);
       }
     },
     [dailyTarget, dateKey, mode, startEndlessWord, targetWord]
   );
 
   const handleStartFullscreen = useCallback(() => {
-    const firstStart = !hasStartedRef.current;
     playClickSound();
-    setHasStarted(true);
+    setManualEnded(false);
+    manualEndedRef.current = false;
+    setHasStarted(false);
+    hasStartedRef.current = false;
     setIsPaused(false);
-    if (firstStart) {
-      startedAtRef.current = Date.now();
-      completionTrackedRef.current = status !== 'playing';
-      xpAwardedRef.current = status !== 'playing';
-      trackGameStarted({ gameId: 'word-sprint', mode, restart: false });
-    }
+    isPausedRef.current = false;
     enterFullscreen();
-  }, [enterFullscreen, mode]);
+    isFullscreenRef.current = true;
+  }, [enterFullscreen]);
+
+  const handleBeginFromIntro = useCallback(() => {
+    setManualEnded(false);
+    manualEndedRef.current = false;
+    setHasStarted(true);
+    hasStartedRef.current = true;
+    setIsPaused(false);
+    isPausedRef.current = false;
+    startedAtRef.current = Date.now();
+    completionTrackedRef.current = status !== 'playing';
+    xpAwardedRef.current = status !== 'playing';
+    trackGameStarted({ gameId: 'word-sprint', mode, restart: false });
+  }, [mode, status]);
 
   const handleEndGame = useCallback(() => {
     playClickSound();
     setHasStarted(false);
+    hasStartedRef.current = false;
     setIsPaused(false);
+    isPausedRef.current = false;
+    setManualEnded(false);
+    manualEndedRef.current = false;
     setCurrentGuess('');
     setStatusNotice('');
     if (mode === 'endless') {
-      startEndlessWord('endless', targetWord);
+      startEndlessWord('endless', targetWord, false);
     }
     exitFullscreen();
+    isFullscreenRef.current = false;
   }, [exitFullscreen, mode, startEndlessWord, targetWord]);
 
-  const handleExitFullscreen = useCallback(() => {
-    if (status !== 'playing' && mode === 'endless') {
+  const handlePauseEndGame = useCallback(() => {
+    if (rows.length === 0) {
       handleEndGame();
+      return;
+    }
+    setIsPaused(false);
+    isPausedRef.current = false;
+    setManualEnded(true);
+    manualEndedRef.current = true;
+    setCurrentGuess('');
+    setStatusNotice('');
+
+    if (lastScore > 0 && !xpAwardedRef.current) {
+      xpAwardedRef.current = true;
+      recordGameResult({
+        gameId: 'word-sprint',
+        score: lastScore,
+        label: `${lastScore} pts`,
+        xpEarned: 5,
+        incrementSession: true,
+      });
+    }
+
+    if (!completionTrackedRef.current) {
+      completionTrackedRef.current = true;
+      const durationSec = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
+      trackGameCompleted({
+        gameId: 'word-sprint',
+        mode,
+        score: lastScore,
+        durationSec,
+        moves: rows.length,
+        won: false,
+        isNewBest: false,
+        extra: { day_number: dayNumber, streak, ended_manually: true },
+      });
+    }
+  }, [dayNumber, handleEndGame, lastScore, mode, rows.length, streak]);
+
+  const handleExitFullscreen = useCallback(() => {
+    if ((status !== 'playing' || manualEndedRef.current) && mode === 'endless') {
+      handleEndGame();
+      return;
+    }
+    if (manualEndedRef.current) {
+      setManualEnded(false);
+      manualEndedRef.current = false;
+      setHasStarted(false);
+      hasStartedRef.current = false;
+      setIsPaused(false);
+      isPausedRef.current = false;
+      exitFullscreen();
+      isFullscreenRef.current = false;
       return;
     }
     if (hasStartedRef.current && status === 'playing') {
       setIsPaused(true);
+      isPausedRef.current = true;
     }
     exitFullscreen();
+    isFullscreenRef.current = false;
   }, [exitFullscreen, handleEndGame, mode, status]);
 
   const handleResumeFullscreen = useCallback(() => {
     playClickSound();
     setHasStarted(true);
+    hasStartedRef.current = true;
     setIsPaused(false);
+    isPausedRef.current = false;
     enterFullscreen();
+    isFullscreenRef.current = true;
   }, [enterFullscreen]);
 
   const handleNewEndless = useCallback(() => {
     playClickSound();
-    startEndlessWord('endless', targetWord);
+    startEndlessWord('endless', targetWord, true);
     setHasStarted(true);
+    hasStartedRef.current = true;
     setIsPaused(false);
+    isPausedRef.current = false;
     enterFullscreen();
+    isFullscreenRef.current = true;
   }, [enterFullscreen, startEndlessWord, targetWord]);
 
   const handleTypeLetter = useCallback(
     (letter) => {
-      if (!isFullscreenRef.current || isPausedRef.current) return;
+      if (
+        !isFullscreenRef.current ||
+        !hasStartedRef.current ||
+        isPausedRef.current ||
+        manualEndedRef.current
+      ) {
+        return;
+      }
       if (status !== 'playing') return;
       if (currentGuess.length >= WORD_LENGTH) return;
       const upper = String(letter || '').toUpperCase();
@@ -413,7 +505,14 @@ export function GameWordSprintPage({
   );
 
   const handleBackspace = useCallback(() => {
-    if (!isFullscreenRef.current || isPausedRef.current) return;
+    if (
+      !isFullscreenRef.current ||
+      !hasStartedRef.current ||
+      isPausedRef.current ||
+      manualEndedRef.current
+    ) {
+      return;
+    }
     if (status !== 'playing') return;
     if (currentGuess.length === 0) return;
     playKeyTapSound();
@@ -422,7 +521,14 @@ export function GameWordSprintPage({
   }, [currentGuess.length, status]);
 
   const handleSubmitGuess = useCallback(() => {
-    if (!isFullscreenRef.current || isPausedRef.current) return;
+    if (
+      !isFullscreenRef.current ||
+      !hasStartedRef.current ||
+      isPausedRef.current ||
+      manualEndedRef.current
+    ) {
+      return;
+    }
     if (status !== 'playing') return;
     if (currentGuess.length < WORD_LENGTH) {
       playLossSound();
@@ -549,7 +655,14 @@ export function GameWordSprintPage({
 
   useEffect(() => {
     const onKeyDown = (e) => {
-      if (!isFullscreenRef.current || isPausedRef.current) return;
+      if (
+        !isFullscreenRef.current ||
+        !hasStartedRef.current ||
+        isPausedRef.current ||
+        manualEndedRef.current
+      ) {
+        return;
+      }
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
@@ -573,7 +686,7 @@ export function GameWordSprintPage({
   }, []);
 
   const handleRevealHint = useCallback(async () => {
-    if (status !== 'playing') return;
+    if (status !== 'playing' || manualEndedRef.current) return;
     const candidate = pickHintIndex(rows, targetWord, Object.keys(hintedLetters).map(Number));
     if (!candidate) {
       setStatusNotice('All letter positions are already revealed.');
@@ -636,6 +749,8 @@ export function GameWordSprintPage({
     setCurrentGuess('');
     setHintedLetters(nextHints);
     setStatus('playing');
+    setManualEnded(false);
+    manualEndedRef.current = false;
     setStreak(streakBeforeLossRef.current);
     setStatusNotice(
       candidate
@@ -682,6 +797,7 @@ export function GameWordSprintPage({
   }, [dayNumber, mode, rows, status]);
 
   const activeRowIndex = rows.length;
+  const isRunEnded = status !== 'playing' || manualEnded;
 
   return (
     <AppShell
@@ -711,84 +827,23 @@ export function GameWordSprintPage({
             gameId="word-sprint"
             active={isFullscreen}
             requireFullscreen={true}
-            paused={isPaused && status === 'playing'}
-            ended={status !== 'playing'}
+            edgeToEdge={true}
+            hideFullscreenHeader={true}
+            paused={isPaused && !isRunEnded}
+            ended={isRunEnded}
             title={mode === 'daily' ? `Word Sprint · Daily #${dayNumber}` : 'Word Sprint · Endless Chill'}
             musicMood="focus"
-            musicPlaying={isFullscreen && !isPaused && status === 'playing'}
-            metrics={[
-              { label: 'Tries', value: `${rows.length}/${MAX_ATTEMPTS}`, accent: true },
-              { label: 'Streak', value: streak },
-            ]}
-            headerActions={
-              isFullscreen ? (
-                <div className="flex items-center gap-1">
-                  <div
-                    className="inline-flex items-center gap-0.5 rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none p-0.5"
-                    role="tablist"
-                    aria-label="Word Sprint modes"
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={mode === 'daily'}
-                      data-testid="word-mode-daily"
-                      onClick={() => handleModeSwitch('daily')}
-                      className={`inline-flex h-7 items-center gap-1 rounded-full md:rounded-md px-2 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                        mode === 'daily'
-                          ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                          : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
-                      }`}
-                    >
-                      <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      <span>Daily</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={mode === 'endless'}
-                      data-testid="word-mode-endless"
-                      onClick={() => handleModeSwitch('endless')}
-                      className={`inline-flex h-7 items-center gap-1 rounded-full md:rounded-md px-2 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                        mode === 'endless'
-                          ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                          : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
-                      }`}
-                    >
-                      <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      <span>Endless</span>
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    data-testid="word-hint-btn"
-                    disabled={status !== 'playing' || Object.keys(hintedLetters).length >= WORD_LENGTH}
-                    onClick={handleRevealHint}
-                    aria-label="Reveal letter hint"
-                    className="sb-touch-hit inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full md:rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 text-xs font-semibold text-amber-800 dark:text-amber-300 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none disabled:opacity-45 disabled:cursor-not-allowed hover:bg-amber-500/20 transition-colors"
-                  >
-                    <Film className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span className="hidden sm:inline">{hintUsed ? 'Hint+' : 'Hint'}</span>
-                  </button>
-                  {mode === 'endless' && (
-                    <button
-                      type="button"
-                      data-testid="word-new-endless-btn"
-                      onClick={handleNewEndless}
-                      aria-label="New endless word"
-                      className="sb-touch-hit inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 px-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none hover:border-paper-ink/40 transition-colors"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span className="hidden sm:inline">New</span>
-                    </button>
-                  )}
-                </div>
-              ) : null
-            }
+            musicPlaying={isFullscreen && hasStarted && !isPaused && !isRunEnded}
+            controls={null}
             onStartFullscreen={handleStartFullscreen}
-            onPause={() => {
-              if (isFullscreen && !isPaused && status === 'playing') setIsPaused(true);
-            }}
+            onPause={
+              isFullscreen && hasStarted && !isPaused && !isRunEnded
+                ? () => {
+                    setIsPaused(true);
+                    isPausedRef.current = true;
+                  }
+                : null
+            }
             onResume={handleResumeFullscreen}
             onEndGame={handleEndGame}
             onExit={handleExitFullscreen}
@@ -796,17 +851,137 @@ export function GameWordSprintPage({
             onSignIn={auth?.signIn}
             stageClassName={
               isFullscreen
-                ? status === 'playing'
-                  ? 'relative px-2 pt-[max(5.25rem,calc(env(safe-area-inset-top)+4.75rem))] pb-1 md:p-4 flex-col'
-                  : 'relative p-0 md:p-4 flex-col'
+                ? 'relative w-full h-full flex-col'
                 : ''
             }
-            controls={
-              status === 'playing' ? (
+          >
+            {/* Screen 2: Chromeless Gameplay HUD + Inline Top-Right Pause & Hint */}
+            {isFullscreen && hasStarted && status === 'playing' && !manualEnded && (
+              <ArcadeGameplayHud
+                testId="word-sprint-hud"
+                dimmed={isPaused}
+                surface="adaptive"
+                leftMetric={{ label: 'Streak', value: streak, testId: 'word-hud-streak' }}
+                centerMetric={{
+                  label: 'Tries',
+                  value: `${rows.length}/${MAX_ATTEMPTS}`,
+                  testId: 'word-hud-tries',
+                }}
+                rightSlot={
+                  <>
+                    <button
+                      type="button"
+                      data-testid="word-hint-btn"
+                      disabled={status !== 'playing' || Object.keys(hintedLetters).length >= WORD_LENGTH}
+                      onClick={handleRevealHint}
+                      aria-label="Reveal letter hint"
+                      className="inline-flex h-11 min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-500/45 bg-paper-card/95 dark:bg-[#091330]/90 px-2.5 sm:px-3 text-xs font-bold text-amber-800 dark:text-amber-300 backdrop-blur-md shadow-sm disabled:opacity-45 disabled:cursor-not-allowed hover:bg-amber-500/15 transition-colors"
+                    >
+                      <Film className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="hidden min-[400px]:inline">{hintUsed ? 'Hint+' : 'Hint'}</span>
+                    </button>
+                    <ArcadePauseButton
+                      testId="word-sprint-pause-btn"
+                      placement="inline"
+                      onClick={() => {
+                        setIsPaused(true);
+                        isPausedRef.current = true;
+                      }}
+                    />
+                  </>
+                }
+              />
+            )}
+
+            {/* Fullscreen Flex Column: 6x5 Word Grid + Status + Essential 3-Row QWERTY Board */}
+            <div
+              className={
+                isFullscreen
+                  ? 'flex h-full w-full flex-col items-center justify-between px-2 sm:px-4 pt-[max(5.25rem,calc(env(safe-area-inset-top)+4.75rem))] pb-[max(0.625rem,env(safe-area-inset-bottom))]'
+                  : 'w-full'
+              }
+            >
+              <div className={isFullscreen ? 'my-auto flex w-full flex-col items-center justify-center' : 'w-full'}>
+                <div
+                  data-testid="word-sprint-board"
+                  role="grid"
+                  aria-label="Word Sprint 6 by 5 letter board"
+                  className={`mx-auto rounded-2xl border-2 border-[#D4CBB9]/85 dark:border-[#2A3558] bg-[#EFE9DC]/85 dark:bg-[#0E1428]/90 p-2 sm:p-2.5 shadow-[inset_0_2px_6px_rgba(24,43,73,0.06),0_10px_24px_rgba(24,43,73,0.08)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.45),0_12px_28px_rgba(0,0,0,0.45)] select-none ${
+                    isFullscreen
+                      ? 'w-full max-w-[min(92vw,46dvh)] sm:max-w-[360px] space-y-1.5 sm:space-y-2'
+                      : 'w-full max-w-[330px] space-y-2'
+                  }`}
+                >
+                  {Array.from({ length: MAX_ATTEMPTS }, (_, r) => {
+                    const submitted = rows[r];
+                    const isActive = status === 'playing' && !manualEnded && r === activeRowIndex;
+                    const isShaking = shakeRow === r;
+
+                    return (
+                      <div
+                        key={r}
+                        role="row"
+                        data-testid={`word-row-${r}`}
+                        className={`grid grid-cols-5 gap-1.5 sm:gap-2 ${isShaking ? 'ct-loss-shake' : ''}`}
+                      >
+                        {Array.from({ length: WORD_LENGTH }, (_, c) => {
+                          const letter = submitted
+                            ? submitted.guess[c] || ''
+                            : isActive
+                              ? currentGuess[c] || ''
+                              : '';
+                          const tileStatus = submitted ? submitted.statuses[c] : '';
+                          const hintChar = isActive && !letter ? hintedLetters[c] || '' : '';
+                          const displayChar = letter || hintChar;
+
+                          return (
+                            <div
+                              key={c}
+                              role="gridcell"
+                              data-testid={`word-tile-${r}-${c}`}
+                              data-status={tileStatus || (letter ? 'tbd' : hintChar ? 'hint' : 'empty')}
+                              style={
+                                submitted
+                                  ? { animationDelay: `${c * 110}ms` }
+                                  : undefined
+                              }
+                              className={`relative aspect-square flex items-center justify-center rounded-xl border-2 font-display text-xl sm:text-2xl font-bold tracking-wide tabular-nums transition-colors ${
+                                submitted ? 'sb-word-flip' : ''
+                              } ${getTileClasses(tileStatus, Boolean(letter), Boolean(hintChar))}`}
+                            >
+                              {Boolean(hintChar) && !submitted && (
+                                <span
+                                  aria-hidden="true"
+                                  className="pointer-events-none absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#0284C7] dark:bg-[#38BDF8]"
+                                />
+                              )}
+                              {displayChar}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Status / Hint Pill */}
+                {statusNotice && (
+                  <div
+                    data-testid="word-sprint-status"
+                    role="status"
+                    className="mt-2 text-center text-xs font-semibold text-amber-700 dark:text-amber-300"
+                  >
+                    {statusNotice}
+                  </div>
+                )}
+              </div>
+
+              {/* Essential 3-Row QWERTY Letter Board */}
+              {isFullscreen && hasStarted && !isPaused && status === 'playing' && !manualEnded && (
                 <div
                   data-testid="word-sprint-keyboard"
                   aria-label="On-screen QWERTY keyboard"
-                  className="sb-play-surface -mx-1.5 px-0.5 sm:mx-auto sm:px-2 w-[calc(100%+0.75rem)] sm:w-full max-w-[500px] space-y-1.5 pt-1 pb-0.5 select-none"
+                  className="sb-play-surface shrink-0 mx-auto px-0.5 sm:px-2 w-full max-w-[500px] space-y-1.5 pt-1 pb-0.5 select-none"
                 >
                   {KEYBOARD_ROWS.map((rowKeys, rowIdx) => (
                     <div key={rowIdx} className="flex items-center justify-center gap-1 sm:gap-1.5">
@@ -842,97 +1017,89 @@ export function GameWordSprintPage({
                     </div>
                   ))}
                 </div>
-              ) : null
-            }
-          >
-            {/* 6x5 Word Grid */}
-            <div
-              data-testid="word-sprint-board"
-              role="grid"
-              aria-label="Word Sprint 6 by 5 letter board"
-              className={`mx-auto rounded-2xl border-2 border-[#D4CBB9]/85 dark:border-[#2A3558] bg-[#EFE9DC]/85 dark:bg-[#0E1428]/90 p-2 sm:p-2.5 shadow-[inset_0_2px_6px_rgba(24,43,73,0.06),0_10px_24px_rgba(24,43,73,0.08)] dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.45),0_12px_28px_rgba(0,0,0,0.45)] select-none ${
-                isFullscreen
-                  ? 'w-full max-w-[min(92vw,48dvh)] sm:max-w-[360px] space-y-1.5 sm:space-y-2'
-                  : 'w-full max-w-[330px] space-y-2'
-              }`}
-            >
-              {Array.from({ length: MAX_ATTEMPTS }, (_, r) => {
-                const submitted = rows[r];
-                const isActive = status === 'playing' && r === activeRowIndex;
-                const isShaking = shakeRow === r;
-
-                return (
-                  <div
-                    key={r}
-                    role="row"
-                    data-testid={`word-row-${r}`}
-                    className={`grid grid-cols-5 gap-1.5 sm:gap-2 ${isShaking ? 'ct-loss-shake' : ''}`}
-                  >
-                    {Array.from({ length: WORD_LENGTH }, (_, c) => {
-                      const letter = submitted
-                        ? submitted.guess[c] || ''
-                        : isActive
-                          ? currentGuess[c] || ''
-                          : '';
-                      const tileStatus = submitted ? submitted.statuses[c] : '';
-                      const hintChar = isActive && !letter ? hintedLetters[c] || '' : '';
-                      const displayChar = letter || hintChar;
-
-                      return (
-                        <div
-                          key={c}
-                          role="gridcell"
-                          data-testid={`word-tile-${r}-${c}`}
-                          data-status={tileStatus || (letter ? 'tbd' : hintChar ? 'hint' : 'empty')}
-                          style={
-                            submitted
-                              ? { animationDelay: `${c * 110}ms` }
-                              : undefined
-                          }
-                          className={`relative aspect-square flex items-center justify-center rounded-xl border-2 font-display text-xl sm:text-2xl font-bold tracking-wide tabular-nums transition-colors ${
-                            submitted ? 'sb-word-flip' : ''
-                          } ${getTileClasses(tileStatus, Boolean(letter), Boolean(hintChar))}`}
-                        >
-                          {Boolean(hintChar) && !submitted && (
-                            <span
-                              aria-hidden="true"
-                              className="pointer-events-none absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#0284C7] dark:bg-[#38BDF8]"
-                            />
-                          )}
-                          {displayChar}
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })}
+              )}
             </div>
 
-            {/* Status / Hint Pill */}
-            {statusNotice && (
-              <div
-                data-testid="word-sprint-status"
-                role="status"
-                className="mt-2 text-center text-xs font-semibold text-amber-700 dark:text-amber-300"
-              >
-                {statusNotice}
-              </div>
+            {/* Screen 1: Full-Screen Start / Mode Selection Overlay */}
+            {isFullscreen && status === 'playing' && !manualEnded && !hasStarted && (
+              <GameIntroOverlay
+                gameId="word-sprint"
+                testId="word-sprint-intro-overlay"
+                startTestId="word-sprint-start-btn"
+                startLabel={mode === 'daily' ? `Start Daily #${dayNumber}` : 'Start Endless Word'}
+                objective="Deduce the hidden 5-letter word in 6 tries using green, amber, and slate tile clues."
+                controlsHint="Tap the letter board on mobile or type A–Z on your keyboard"
+                surface="adaptive"
+                onBack={handleEndGame}
+                onStart={handleBeginFromIntro}
+                modeSelector={
+                  <div
+                    role="tablist"
+                    aria-label="Word Sprint modes"
+                    className="mx-auto grid w-full max-w-[300px] grid-cols-2 gap-1.5 rounded-full border border-paper-border dark:border-[#986BFF]/40 bg-paper-card/90 dark:bg-[#111B3D]/90 p-1 shadow-sm"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={mode === 'daily'}
+                      data-testid="word-mode-daily"
+                      onClick={() => handleModeSwitch('daily')}
+                      className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs sm:text-sm font-bold transition-all ${
+                        mode === 'daily'
+                          ? 'bg-[#FFC943] text-[#182B49] shadow-sm'
+                          : 'text-paper-muted hover:text-paper-ink dark:text-[#C8D0EA] dark:hover:text-white'
+                      }`}
+                    >
+                      <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Daily</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={mode === 'endless'}
+                      data-testid="word-mode-endless"
+                      onClick={() => handleModeSwitch('endless')}
+                      className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs sm:text-sm font-bold transition-all ${
+                        mode === 'endless'
+                          ? 'bg-[#FFC943] text-[#182B49] shadow-sm'
+                          : 'text-paper-muted hover:text-paper-ink dark:text-[#C8D0EA] dark:hover:text-white'
+                      }`}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Endless</span>
+                    </button>
+                  </div>
+                }
+              />
             )}
 
-            {/* In-Fullscreen Pause Overlay */}
-            {isFullscreen && isPaused && status === 'playing' && (
+            {/* Screen 3: In-Fullscreen Pause Overlay */}
+            {isFullscreen && isPaused && status === 'playing' && !manualEnded && (
               <GamePauseOverlay
                 gameId="word-sprint"
                 testId="word-sprint-paused-overlay"
                 resumeTestId="word-sprint-resume-btn"
-                onResume={() => setIsPaused(false)}
-                onRestart={mode === 'endless' ? handleNewEndless : null}
+                restartTestId="game-pause-restart-btn"
+                changeModeTestId="word-pause-mode-btn"
+                endGameTestId="word-pause-end-btn"
                 surface="adaptive"
+                onResume={() => {
+                  setIsPaused(false);
+                  isPausedRef.current = false;
+                }}
+                onRestart={mode === 'endless' ? handleNewEndless : null}
+                onChangeMode={() => {
+                  setIsPaused(false);
+                  isPausedRef.current = false;
+                  setHasStarted(false);
+                  hasStartedRef.current = false;
+                }}
+                onEndGame={handlePauseEndGame}
               />
             )}
 
-            {/* Post-Game Result Card */}
-            {isFullscreen && status !== 'playing' && (() => {
+            {/* Screen 4: Post-Game Result Card */}
+            {isFullscreen && isRunEnded && (() => {
               const shareMoment = buildWordSprintShareMoment({
                 status,
                 attempts: rows.length,
@@ -942,7 +1109,7 @@ export function GameWordSprintPage({
                 streak,
               });
               return (
-                <div className="absolute inset-0 z-20 flex items-center justify-center bg-paper-bg/85 dark:bg-[#080F27]/85 backdrop-blur-sm px-3.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
+                <div className="absolute inset-0 z-20 flex items-center justify-center bg-paper-bg/85 dark:bg-[#080F27]/85 backdrop-blur-sm px-3.5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
                   <PostGameResultCard
                     testId="word-sprint-result"
                     role="status"
@@ -950,14 +1117,18 @@ export function GameWordSprintPage({
                     gameId="word-sprint"
                     gameTitle="Word Sprint"
                     headline={
-                      status === 'won'
-                        ? `Solved in ${rows.length}/${MAX_ATTEMPTS}`
-                        : 'Out of tries (6/6)'
+                      manualEnded
+                        ? 'Session Complete'
+                        : status === 'won'
+                          ? `Solved in ${rows.length}/${MAX_ATTEMPTS}`
+                          : 'Out of tries (6/6)'
                     }
                     subheadline={
-                      status === 'won'
-                        ? `${mode === 'daily' ? `Daily #${dayNumber}` : 'Endless Chill'} · +${lastScore} pts`
-                        : 'Unlock +1 Extra Try with a letter clue, or start a fresh word'
+                      manualEnded
+                        ? `${rows.length}/${MAX_ATTEMPTS} guesses played on ${mode === 'daily' ? `Daily #${dayNumber}` : 'Endless Chill'}`
+                        : status === 'won'
+                          ? `${mode === 'daily' ? `Daily #${dayNumber}` : 'Endless Chill'} · +${lastScore} pts`
+                          : 'Unlock +1 Extra Try with a letter clue, or start a fresh word'
                     }
                     score={lastScore}
                     scoreUnit="pts"
@@ -965,15 +1136,16 @@ export function GameWordSprintPage({
                     isNewBest={isNewBest}
                     newBestTestId="word-sprint-new-best"
                     newBestLabel="New best"
-                    xpEarned={status === 'won' ? 15 : 5}
+                    xpEarned={manualEnded ? (lastScore > 0 ? 5 : 0) : status === 'won' ? 15 : 5}
                     highlights={[
                       { label: 'Attempts', value: `${rows.length}/${MAX_ATTEMPTS}` },
                       { label: 'Streak', value: String(streak) },
                       { label: 'Mode', value: mode === 'daily' ? 'Daily' : 'Endless' },
                     ]}
-                    onRevive={status === 'lost' ? handleExtraTryRevive : null}
+                    onRevive={!manualEnded && status === 'lost' ? handleExtraTryRevive : null}
                     reviveTestId="word-sprint-revive-btn"
                     reviveLabel="Extra Try (+1 Guess)"
+                    onExitFullscreen={handleEndGame}
                     primaryAction={
                       mode === 'daily' ? (
                         <button
@@ -1012,19 +1184,21 @@ export function GameWordSprintPage({
                             testId="word-sprint-share-btn"
                           />
                         )}
-                        <button
-                          type="button"
-                          data-testid="word-share-btn"
-                          onClick={handleShareGrid}
-                          className="gh-btn-secondary min-h-[40px] px-3.5 py-1.5 text-xs font-bold"
-                        >
-                          {copiedShare ? (
-                            <Check className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
-                          ) : (
-                            <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          )}
-                          <span>{copiedShare ? 'Copied' : 'Share Grid'}</span>
-                        </button>
+                        {!manualEnded && (
+                          <button
+                            type="button"
+                            data-testid="word-share-btn"
+                            onClick={handleShareGrid}
+                            className="gh-btn-secondary min-h-[40px] px-3.5 py-1.5 text-xs font-bold"
+                          >
+                            {copiedShare ? (
+                              <Check className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+                            ) : (
+                              <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                            <span>{copiedShare ? 'Copied' : 'Share Grid'}</span>
+                          </button>
+                        )}
                       </>
                     }
                   />

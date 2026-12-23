@@ -54,7 +54,7 @@ describe('useTilePress tactile UI & 1-6 mechanical key presses across Classic, D
     unmount();
   });
 
-  it('sets data-pressed and highlights keycap badge on StudioCanvas3D strip and Board2DLite', () => {
+  it('sets data-pressed on Board2DLite and StudioCanvas3D 2D fallback without duplicate tile strip', () => {
     const round = {
       roundId: 'press-r1',
       clue: {
@@ -73,13 +73,15 @@ describe('useTilePress tactile UI & 1-6 mechanical key presses across Classic, D
     const { rerender } = render(<Board2DLite round={round} pressedTileId="t2" />);
     expect(screen.getByTestId('tile-card-1')).toHaveAttribute('data-pressed', 'false');
     expect(screen.getByTestId('tile-card-2')).toHaveAttribute('data-pressed', 'true');
+    expect(screen.queryByTestId('studio-tile-strip')).not.toBeInTheDocument();
 
     // StudioCanvas3D passes pressedTileId through in 2D fallback (jsdom)
     rerender(<StudioCanvas3D round={round} pressedTileId="t1" />);
     expect(screen.getByTestId('tile-card-1')).toHaveAttribute('data-pressed', 'true');
+    expect(screen.queryByTestId('studio-tile-strip')).not.toBeInTheDocument();
   });
 
-  it('supports 1-6 key presses in ClassicPage, ignores key repeat, plays tactile sound, and clears pressed state', async () => {
+  it('blocks 1-6 keypresses on intro/pause, supports 1-6 in ClassicPage gameplay, ignores repeat, and clears pressed state', async () => {
     resetOnboardingSeen();
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     const soundSpy = vi.spyOn(soundSvc, 'playTilePressSound').mockReturnValue(true);
@@ -88,7 +90,6 @@ describe('useTilePress tactile UI & 1-6 mechanical key presses across Classic, D
     await waitFor(() => {
       expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
       expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
-      expect(screen.getByTestId('tile-card-1')).not.toBeDisabled();
     });
     // Inline 1-6 keypress blocked outside Focus Mode
     fireEvent.keyDown(window, { key: '1', repeat: false });
@@ -96,11 +97,29 @@ describe('useTilePress tactile UI & 1-6 mechanical key presses across Classic, D
 
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('focus-arena-overlay')).toHaveAttribute('data-chromeless', 'true');
+      expect(screen.getByTestId('classic-intro-overlay')).toBeInTheDocument();
+    });
+
+    // Blocked while Start Screen (introOpen) is open
+    fireEvent.keyDown(window, { key: '1', repeat: false });
+    expect(soundSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('classic-start-btn'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('classic-intro-overlay')).not.toBeInTheDocument();
+      expect(screen.getByTestId('classic-playing-hud')).toBeInTheDocument();
     });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
+
+    // Blocked while paused in fullscreen
+    fireEvent.click(screen.getByTestId('classic-pause-btn'));
+    expect(screen.getByTestId('classic-paused-overlay')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: '1', repeat: false });
+    expect(soundSpy).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('classic-resume-btn'));
 
     vi.useFakeTimers();
 
@@ -124,19 +143,26 @@ describe('useTilePress tactile UI & 1-6 mechanical key presses across Classic, D
     expect(screen.getByTestId('tile-card-1')).toHaveAttribute('data-pressed', 'false');
   });
 
-  it('supports 1-6 number keys in DailyPage and BlitzPage with tactile press sound and no stale closures', async () => {
+  it('supports 1-6 number keys in DailyPage and BlitzPage after starting from Screen 1 intro', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     const soundSpy = vi.spyOn(soundSvc, 'playTilePressSound').mockReturnValue(true);
 
     const { unmount: unmountDaily } = render(<DailyPage />);
     await waitFor(() => {
       expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
-      expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
-      expect(screen.getByTestId('tile-card-1')).not.toBeDisabled();
     });
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('daily-intro-overlay')).toBeInTheDocument();
+    });
+    // Blocked while Daily Start Screen is open
+    fireEvent.keyDown(window, { key: '2', repeat: false });
+    expect(soundSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('daily-start-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('daily-playing-hud')).toBeInTheDocument();
+      expect(screen.getByTestId('tile-card-1')).not.toBeDisabled();
     });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -157,8 +183,15 @@ describe('useTilePress tactile UI & 1-6 mechanical key presses across Classic, D
     render(<BlitzPage />);
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
-      expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
+      expect(screen.getByTestId('blitz-intro-overlay')).toBeInTheDocument();
+    });
+    // Blocked while Blitz Start Screen is open
+    fireEvent.keyDown(window, { key: '1', repeat: false });
+    expect(soundSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('blitz-start-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('blitz-playing-hud')).toBeInTheDocument();
       expect(screen.getByTestId('tile-card-1')).not.toBeDisabled();
     });
     await act(async () => {

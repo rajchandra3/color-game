@@ -1,15 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
-  Leaf,
-  Zap,
-} from 'lucide-react';
+import { Leaf, Zap } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import {
+  ArcadeGameplayHud,
+  ArcadePauseButton,
   GameCountdownOverlay,
   GameIntroOverlay,
   GamePauseOverlay,
@@ -150,8 +145,7 @@ export function buildSnakeShareMoment(gameState, { isNewBest = false } = {}) {
 export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
   const auth = useAuth();
   const rewarded = useRewardedShowcase();
-  const { isFullscreen, enterFullscreen, exitFullscreen, requestAutoFullscreen } =
-    useGameFullscreen(false);
+  const { isFullscreen, enterFullscreen, exitFullscreen } = useGameFullscreen(false);
 
   const [gameState, setGameState] = useState(() =>
     initialState || createSnakeState(initialMode === 'classic' ? 'classic' : 'zen')
@@ -228,12 +222,12 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     particlesRef.current = [...particlesRef.current.slice(-36), ...spawned];
   }, []);
 
-  const handleFinishRun = useCallback((endedState, won) => {
+  const handleFinishRun = useCallback((endedState, won, { manual = false } = {}) => {
     if (won) {
       playWinSound(4);
       setBurstVariant('win');
       setBurstTick((t) => t + 1);
-    } else {
+    } else if (!manual) {
       playLossSound();
     }
 
@@ -303,8 +297,9 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     ctx.save();
     ctx.setTransform?.(dpr, 0, 0, dpr, 0, 0);
 
-    const dark = isDarkThemeActive();
-    ctx.fillStyle = dark ? '#081514' : '#F2F7F4';
+    const themeDark = isDarkThemeActive();
+    const dark = isFullscreenRef.current || themeDark;
+    ctx.fillStyle = isFullscreenRef.current ? '#071318' : themeDark ? '#081514' : '#F2F7F4';
     ctx.fillRect(0, 0, m.cssW, m.cssH);
 
     // Cohesive modern arcade 16x16 checkerboard playfield
@@ -592,16 +587,13 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       }
 
       const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2);
-      const isPortraitMobile = h > w * 1.15 && w < 768;
-      const reservedTop = isPortraitMobile ? 88 : 16;
-      const reservedBottom = isPortraitMobile ? 166 : 16;
+      const reservedTop = 76;
+      const reservedBottom = 24;
       const availH = Math.max(220, h - reservedTop - reservedBottom);
       const availW = Math.max(220, w - (w < 768 ? 16 : 24));
       const boardSize = Math.floor(Math.min(availW, availH));
       const boardX = Math.floor((w - boardSize) / 2);
-      const boardY = isPortraitMobile
-        ? Math.max(reservedTop, Math.floor(reservedTop + (availH - boardSize) / 2))
-        : Math.floor((h - boardSize) / 2);
+      const boardY = Math.max(reservedTop, Math.floor(reservedTop + (availH - boardSize) / 2));
 
       canvasMetricsRef.current = {
         cssW: w,
@@ -748,7 +740,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
   const handleExitFullscreen = useCallback(() => {
     cancelCountdown();
     const st = stateRef.current.status;
-    if (st === 'gameover' || st === 'won') {
+    if (st === 'gameover' || st === 'won' || st === 'ready') {
       handleEndGame();
       return;
     }
@@ -758,18 +750,38 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     exitFullscreen();
   }, [cancelCountdown, exitFullscreen, handleEndGame]);
 
-  const handleResumeFullscreen = useCallback(() => {
+  const handleOpenFullscreen = useCallback(() => {
     playClickSound();
     cancelCountdown();
     const curr = stateRef.current;
-    if (curr.status === 'ready') {
-      beginFromReady();
+    if (curr.status === 'paused') {
+      lastStepAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const resumed = { ...curr, status: 'playing' };
+      stateRef.current = resumed;
+      setGameState(resumed);
+      enterFullscreen();
+      startCountdown();
       return;
     }
-    lastStepAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    setGameState((prev) => (prev.status === 'paused' ? { ...prev, status: 'playing' } : prev));
     enterFullscreen();
-  }, [beginFromReady, cancelCountdown, enterFullscreen]);
+  }, [cancelCountdown, enterFullscreen, startCountdown]);
+
+  const handlePauseEndGame = useCallback(() => {
+    const curr = stateRef.current;
+    cancelCountdown();
+    if ((curr.score || 0) > 0 || (curr.applesEaten || 0) > 0) {
+      const endedState = {
+        ...curr,
+        status: 'gameover',
+        reason: 'ended',
+      };
+      stateRef.current = endedState;
+      setGameState(endedState);
+      handleFinishRun(endedState, false, { manual: true });
+      return;
+    }
+    handleEndGame();
+  }, [cancelCountdown, handleEndGame, handleFinishRun]);
 
   const handleModeSwitch = useCallback(
     (nextMode) => {
@@ -780,7 +792,9 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       prevSnakeRef.current = fresh.snake;
       particlesRef.current = [];
       gameOverRecordedRef.current = false;
+      completionTrackedRef.current = false;
       setIsNewBest(false);
+      stateRef.current = fresh;
       setGameState(fresh);
     },
     [cancelCountdown]
@@ -794,8 +808,8 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
 
   const togglePause = useCallback(() => {
     const curr = stateRef.current;
-    if (!isFullscreenRef.current && curr.status !== 'playing') return;
-    if (curr.status === 'playing') {
+    if (!isFullscreenRef.current) return;
+    if (curr.status === 'playing' && !isCountingDownRef.current) {
       playClickSound();
       cancelCountdown();
       setGameState((prev) => ({ ...prev, status: 'paused' }));
@@ -804,32 +818,19 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       lastStepAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
       setGameState((prev) => ({ ...prev, status: 'playing' }));
       startCountdown();
-    } else if (curr.status === 'ready') {
-      beginFromReady();
     }
-  }, [beginFromReady, cancelCountdown, startCountdown]);
+  }, [cancelCountdown, startCountdown]);
 
-  const handleDirectionInput = useCallback(
-    (dir) => {
-      if (!isFullscreenRef.current) return;
-      const curr = stateRef.current;
-      if (curr.status === 'gameover' || curr.status === 'won' || curr.status === 'paused') return;
-
-      if (curr.status === 'ready') {
-        startedAtRef.current = Date.now();
-        gameOverRecordedRef.current = false;
-        completionTrackedRef.current = false;
-        const queued = queueDirection(curr, dir);
-        setGameState({ ...queued, status: 'playing' });
-        requestAutoFullscreen();
-        trackGameStarted({ gameId: 'snake-zen', mode: curr.mode, restart: false });
-        return;
-      }
-
-      setGameState((prev) => queueDirection(prev, dir));
-    },
-    [requestAutoFullscreen]
-  );
+  const handleDirectionInput = useCallback((dir) => {
+    if (!isFullscreenRef.current || isCountingDownRef.current) return;
+    const curr = stateRef.current;
+    if (curr.status !== 'playing') return;
+    setGameState((prev) => {
+      const next = queueDirection(prev, dir);
+      stateRef.current = next;
+      return next;
+    });
+  }, []);
 
   const directionInputRef = useRef(null);
   const pauseToggleRef = useRef(null);
@@ -870,6 +871,28 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     if (!isFullscreenRef.current) return;
     const touch = e.changedTouches?.[0] || e.touches?.[0];
     if (!touch) return;
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleTouchMove = (e) => {
+    if (!isFullscreenRef.current) return;
+    const start = touchStartRef.current;
+    if (!start) return;
+    if (stateRef.current.status !== 'playing' || isCountingDownRef.current) return;
+    const touch = e.changedTouches?.[0] || e.touches?.[0];
+    if (!touch) return;
+
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
+    if (Math.max(absX, absY) < 28) return;
+
+    if (absX > absY) {
+      handleDirectionInput(dx > 0 ? 'right' : 'left');
+    } else {
+      handleDirectionInput(dy > 0 ? 'down' : 'up');
+    }
     touchStartRef.current = { x: touch.clientX, y: touch.clientY };
   };
 
@@ -919,8 +942,6 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     });
   }, [cancelCountdown, rewarded, startCountdown]);
 
-  const modeCfg = getSnakeMode(gameState.mode);
-
   return (
     <AppShell
       routeKey="game-snake-zen"
@@ -950,144 +971,21 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
             gameId="snake-zen"
             active={isFullscreen}
             requireFullscreen={true}
+            edgeToEdge={true}
+            hideFullscreenHeader={true}
             paused={gameState.status === 'paused'}
             ended={gameState.status === 'gameover' || gameState.status === 'won'}
-            overlayControls={true}
             title="Snake Zen"
             musicMood="arcade"
             musicPlaying={isFullscreen && gameState.status === 'playing'}
-            metrics={[
-              { label: 'Score', value: gameState.score },
-              { label: 'Apples', value: gameState.applesEaten },
-            ]}
-            onStartFullscreen={handleResumeFullscreen}
-            onResume={handleResumeFullscreen}
+            onStartFullscreen={handleOpenFullscreen}
+            onPause={gameState.status === 'playing' && !isCountingDown ? togglePause : null}
+            onResume={handleOpenFullscreen}
             onEndGame={handleEndGame}
-            headerActions={
-              isFullscreen ? (
-                <div className="flex items-center gap-1.5">
-                  <div
-                    className="inline-flex items-center gap-0.5 rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none p-0.5"
-                    role="tablist"
-                    aria-label="Snake Zen modes"
-                  >
-                    {Object.values(SNAKE_MODES).map((m) => {
-                      const active = gameState.mode === m.key;
-                      return (
-                        <button
-                          key={m.key}
-                          type="button"
-                          role="tab"
-                          aria-selected={active}
-                          data-testid={`snake-mode-${m.key}`}
-                          onClick={() => handleModeSwitch(m.key)}
-                          className={`inline-flex h-7 items-center gap-1 rounded-full md:rounded-md px-2 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                            active
-                              ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                              : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
-                          }`}
-                        >
-                          {m.key === 'classic' ? (
-                            <Zap className="h-3 w-3 shrink-0" aria-hidden="true" />
-                          ) : (
-                            <Leaf className="h-3 w-3 shrink-0" aria-hidden="true" />
-                          )}
-                          <span className="hidden sm:inline">{m.label}</span>
-                          <span className="sm:hidden">{m.key === 'classic' ? 'Walls' : 'Zen'}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {(gameState.status === 'playing' || gameState.status === 'paused') && (
-                    <button
-                      type="button"
-                      data-testid="snake-arena-pause-btn"
-                      onClick={togglePause}
-                      className="inline-flex h-8 items-center gap-1 rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:bg-paper-card md:dark:bg-graphite-card md:backdrop-blur-none md:shadow-none px-2.5 py-1 text-xs font-medium whitespace-nowrap"
-                    >
-                      {gameState.status === 'paused' ? 'Resume' : 'Pause'}
-                    </button>
-                  )}
-                </div>
-              ) : null
-            }
-            controls={
-              gameState.status === 'playing' ? (
-              <div
-                data-testid="snake-dpad-controls"
-                className={`flex flex-col items-center gap-2 pt-1 ${
-                  isFullscreen ? 'pointer-events-auto md:hidden' : ''
-                }`}
-              >
-                <div className="grid grid-cols-3 gap-2 w-[186px] rounded-2xl border border-emerald-500/25 dark:border-emerald-400/25 bg-paper-card/45 dark:bg-[#0B1E1B]/55 p-1.5 backdrop-blur-md">
-                  <div />
-                  <button
-                    type="button"
-                    onClick={() => handleDirectionInput('up')}
-                    data-testid="snake-dpad-up"
-                    aria-label="Steer snake up"
-                    className={`inline-flex h-12 min-h-[48px] min-w-[54px] items-center justify-center rounded-2xl border border-emerald-600/35 dark:border-emerald-400/35 text-paper-ink dark:text-emerald-100 transition-all hover:border-emerald-500/65 active:scale-95 active:bg-emerald-500/20 ${
-                      isFullscreen
-                        ? 'bg-paper-card/85 dark:bg-[#102924]/85 shadow-md backdrop-blur-md'
-                        : 'bg-paper-surface dark:bg-graphite-surface'
-                    }`}
-                  >
-                    <ArrowUp className="h-5 w-5" aria-hidden="true" />
-                  </button>
-                  <div />
-                  <button
-                    type="button"
-                    onClick={() => handleDirectionInput('left')}
-                    data-testid="snake-dpad-left"
-                    aria-label="Steer snake left"
-                    className={`inline-flex h-12 min-h-[48px] min-w-[54px] items-center justify-center rounded-2xl border border-emerald-600/35 dark:border-emerald-400/35 text-paper-ink dark:text-emerald-100 transition-all hover:border-emerald-500/65 active:scale-95 active:bg-emerald-500/20 ${
-                      isFullscreen
-                        ? 'bg-paper-card/85 dark:bg-[#102924]/85 shadow-md backdrop-blur-md'
-                        : 'bg-paper-surface dark:bg-graphite-surface'
-                    }`}
-                  >
-                    <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDirectionInput('down')}
-                    data-testid="snake-dpad-down"
-                    aria-label="Steer snake down"
-                    className={`inline-flex h-12 min-h-[48px] min-w-[54px] items-center justify-center rounded-2xl border border-emerald-600/35 dark:border-emerald-400/35 text-paper-ink dark:text-emerald-100 transition-all hover:border-emerald-500/65 active:scale-95 active:bg-emerald-500/20 ${
-                      isFullscreen
-                        ? 'bg-paper-card/85 dark:bg-[#102924]/85 shadow-md backdrop-blur-md'
-                        : 'bg-paper-surface dark:bg-graphite-surface'
-                    }`}
-                  >
-                    <ArrowDown className="h-5 w-5" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDirectionInput('right')}
-                    data-testid="snake-dpad-right"
-                    aria-label="Steer snake right"
-                    className={`inline-flex h-12 min-h-[48px] min-w-[54px] items-center justify-center rounded-2xl border border-emerald-600/35 dark:border-emerald-400/35 text-paper-ink dark:text-emerald-100 transition-all hover:border-emerald-500/65 active:scale-95 active:bg-emerald-500/20 ${
-                      isFullscreen
-                        ? 'bg-paper-card/85 dark:bg-[#102924]/85 shadow-md backdrop-blur-md'
-                        : 'bg-paper-surface dark:bg-graphite-surface'
-                    }`}
-                  >
-                    <ArrowRight className="h-5 w-5" aria-hidden="true" />
-                  </button>
-                </div>
-                {!isFullscreen && (
-                  <p className="text-[11px] text-paper-muted dark:text-graphite-muted text-center">
-                    Swipe board, tap arrows, or press <kbd className="font-mono">WASD</kbd> / Arrows ·{' '}
-                    <kbd className="font-mono">Space</kbd> / <kbd className="font-mono">P</kbd> to pause
-                  </p>
-                )}
-              </div>
-              ) : null
-            }
             onExit={handleExitFullscreen}
             isAuthenticated={auth?.isAuthenticated}
             onSignIn={auth?.signIn}
-            stageClassName={isFullscreen ? 'relative' : ''}
+            stageClassName={isFullscreen ? 'relative w-full h-full bg-[#071318]' : ''}
           >
             <div
               ref={stageContainerRef}
@@ -1099,74 +997,150 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
               data-length={gameState.snake.length}
               data-direction={gameState.direction}
               onTouchStart={handleTouchStart}
+              onTouchMove={handleTouchMove}
               onTouchEnd={handleTouchEnd}
               style={{ touchAction: 'none' }}
-              className={`relative mx-auto overflow-hidden bg-paper-surface dark:bg-graphite-surface sb-play-surface touch-none overscroll-none ${
+              className={`relative mx-auto overflow-hidden sb-play-surface touch-none overscroll-none ${
                 isFullscreen
-                  ? 'w-full h-full rounded-none border-0 md:w-[min(82vw,66dvh)] md:max-w-[640px] md:h-auto md:aspect-square md:rounded-2xl md:border-2 md:border-paper-border md:dark:border-graphite-border'
-                  : 'w-full max-w-[384px] aspect-square rounded-2xl border-2 border-paper-border dark:border-graphite-border'
+                  ? 'w-full h-full rounded-none border-0 bg-[#071318]'
+                  : 'w-full max-w-[384px] aspect-square rounded-2xl border-2 border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface'
               }`}
             >
-            <canvas
-              ref={canvasRef}
-              width={CANVAS_SIZE}
-              height={CANVAS_SIZE}
-              data-testid="snake-canvas"
-              aria-label="Snake Zen 16 by 16 game board"
-              className="block w-full h-full"
-            />
-
-            {/* Ready Intro Overlay */}
-            {gameState.status === 'ready' && (
-              <GameIntroOverlay
-                gameId="snake-zen"
-                testId="snake-ready-overlay"
-                startTestId="snake-start-btn"
-                startLabel="Start Run"
-                heading="Ready to glide"
-                objective="Guide the emerald snake across the 16x16 board to collect apples and bonus orbs."
-                controlsHint="Swipe or use D-pad on mobile · Arrow keys or WASD on desktop · P to pause"
-                surface="dark"
-                onStart={beginFromReady}
+              <canvas
+                ref={canvasRef}
+                width={CANVAS_SIZE}
+                height={CANVAS_SIZE}
+                data-testid="snake-canvas"
+                aria-label="Snake Zen 16 by 16 game board"
+                className="block w-full h-full"
               />
-            )}
 
-            {/* Paused Overlay */}
-            {gameState.status === 'paused' && (
-              <GamePauseOverlay
-                gameId="snake-zen"
-                testId="snake-paused-overlay"
-                resumeTestId="snake-resume-btn"
-                restartTestId="snake-pause-restart-btn"
-                onResume={handleResumeFromPauseOverlay}
-                onRestart={() => {
-                  cancelCountdown();
-                  startRun(gameState.mode);
-                }}
-                surface="dark"
-              />
-            )}
+              {/* Chromeless Floating Gameplay HUD */}
+              {isFullscreen && (gameState.status === 'playing' || gameState.status === 'paused') && (
+                <ArcadeGameplayHud
+                  testId="snake-playing-hud"
+                  dimmed={gameState.status !== 'playing'}
+                  surface="dark"
+                  leftMetric={{
+                    label: 'Apples',
+                    value: gameState.applesEaten,
+                    testId: 'snake-hud-apples',
+                  }}
+                  centerMetric={{
+                    label: 'Score',
+                    value: gameState.score,
+                    testId: 'snake-hud-score',
+                  }}
+                />
+              )}
 
-            {/* 3 -> 2 -> 1 -> GO! Resume Countdown Overlay */}
-            {isFullscreen && isCountingDown && gameState.status === 'playing' && (
-              <GameCountdownOverlay
-                step={countdownStep}
-                progressFraction={countdownProgress}
-                testId="snake-countdown-overlay"
-                valueTestId="snake-countdown-value"
-              />
-            )}
+              {/* Bottom-Right Circular Yellow Pause Button */}
+              {isFullscreen && gameState.status === 'playing' && !isCountingDown && (
+                <ArcadePauseButton testId="snake-arena-pause-btn" onClick={togglePause} />
+              )}
+
+              {/* Screen 1: Ready Intro Overlay */}
+              {gameState.status === 'ready' && (
+                <GameIntroOverlay
+                  gameId="snake-zen"
+                  testId="snake-ready-overlay"
+                  startTestId="snake-start-btn"
+                  startLabel="Start Run"
+                  heading="Ready to glide"
+                  objective="Guide the emerald snake across the 16x16 board to collect apples and bonus orbs."
+                  controlsHint="Swipe anywhere to steer · Arrow keys or WASD on desktop · P to pause"
+                  surface="dark"
+                  onBack={handleEndGame}
+                  onStart={beginFromReady}
+                  modeSelector={
+                    <div
+                      className="mx-auto inline-flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-[#986BFF]/35 bg-[#0D1638]/90 p-1.5"
+                      role="tablist"
+                      aria-label="Snake Zen modes"
+                    >
+                      {Object.values(SNAKE_MODES).map((m) => {
+                        const active = gameState.mode === m.key;
+                        const pillLabel = m.key === 'classic' ? 'Classic Walls · 1.5×' : 'Zen Wrap';
+                        return (
+                          <button
+                            key={m.key}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            data-testid={`snake-mode-${m.key}`}
+                            onClick={() => handleModeSwitch(m.key)}
+                            className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                              active
+                                ? 'bg-gradient-to-b from-[#FFE055] to-[#FFB81C] text-[#080F27] shadow-sm'
+                                : 'text-[#D7E0F8] hover:bg-white/10'
+                            }`}
+                          >
+                            {m.key === 'classic' ? (
+                              <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            ) : (
+                              <Leaf className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            )}
+                            <span>{pillLabel}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  }
+                />
+              )}
+
+              {/* Screen 3: Paused Overlay */}
+              {isFullscreen && gameState.status === 'paused' && (
+                <GamePauseOverlay
+                  gameId="snake-zen"
+                  testId="snake-paused-overlay"
+                  resumeTestId="snake-resume-btn"
+                  restartTestId="snake-pause-restart-btn"
+                  changeModeTestId="snake-pause-mode-btn"
+                  endGameTestId="snake-pause-end-btn"
+                  surface="dark"
+                  onResume={handleResumeFromPauseOverlay}
+                  onRestart={() => {
+                    cancelCountdown();
+                    startRun(gameState.mode);
+                  }}
+                  onChangeMode={() => {
+                    cancelCountdown();
+                    const fresh = createSnakeState(gameState.mode);
+                    prevSnakeRef.current = fresh.snake;
+                    particlesRef.current = [];
+                    gameOverRecordedRef.current = false;
+                    completionTrackedRef.current = false;
+                    setIsNewBest(false);
+                    stateRef.current = fresh;
+                    setGameState(fresh);
+                  }}
+                  onEndGame={handlePauseEndGame}
+                />
+              )}
+
+              {/* Screen 4: 3 -> 2 -> 1 -> GO! Resume Countdown Overlay */}
+              {isFullscreen && isCountingDown && gameState.status === 'playing' && (
+                <GameCountdownOverlay
+                  step={countdownStep}
+                  progressFraction={countdownProgress}
+                  testId="snake-countdown-overlay"
+                  valueTestId="snake-countdown-value"
+                />
+              )}
             </div>
 
-            {/* Game Over / Board Full Win Overlay */}
+            {/* Screen 5: Game Over / Board Full Win Overlay */}
             {isFullscreen && (gameState.status === 'gameover' || gameState.status === 'won') && (() => {
               const snakeShare = buildSnakeShareMoment(gameState, { isNewBest });
               const headline =
                 gameState.status === 'won'
                   ? 'Board cleared'
-                  : gameState.reason === 'wall'
-                    ? 'Wall impact'
-                    : 'Tangled tail';
+                  : gameState.reason === 'ended'
+                    ? 'Session Complete'
+                    : gameState.reason === 'wall'
+                      ? 'Wall impact'
+                      : 'Tangled tail';
               return (
                 <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#060C22]/80 px-3.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 backdrop-blur-sm">
                   <PostGameResultCard
@@ -1186,7 +1160,11 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                       { label: 'Length', value: `Length ${gameState.snake.length}` },
                       { label: 'Mode', value: gameState.mode === 'classic' ? 'Walls' : 'Zen Wrap' },
                     ]}
-                    onRevive={gameState.status === 'gameover' ? handleReviveRun : null}
+                    onRevive={
+                      gameState.status === 'gameover' && gameState.reason !== 'ended'
+                        ? handleReviveRun
+                        : null
+                    }
                     reviveTestId="snake-revive-btn"
                     reviveLabel="Revive Run"
                     playAgainTestId="snake-play-again-btn"
@@ -1195,6 +1173,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                       cancelCountdown();
                       startRun(gameState.mode);
                     }}
+                    onExitFullscreen={handleEndGame}
                     extraActions={
                       <ShareScoreButton
                         gameId="snake-zen"
@@ -1224,7 +1203,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
             title="How to play"
             goal="Guide the snake around the 16x16 board to eat red apples and golden bonus fruit without running into your own tail or the walls in Classic mode."
             controls={[
-              { label: 'Steer', value: 'Arrow keys, WASD, swipe on the board, or tap the D-pad' },
+              { label: 'Steer', value: 'Swipe anywhere on the screen, or press Arrow keys / WASD' },
               { label: 'Pause or resume', value: 'Space, P, or the Pause button' },
               { label: 'Modes', value: 'Zen Wrap edges loop around; Classic Walls add solid borders and 1.5x points' },
             ]}

@@ -149,8 +149,8 @@ describe('UI components', () => {
   it('renders structurally matched Skeletons without crashing', () => {
     render(
       <div>
-        <StudioStageSkeleton tileCount={2} />
-        <StudioStageSkeleton tileCount={6} />
+        <StudioStageSkeleton />
+        <StudioStageSkeleton />
         <GameLeaderboardSkeleton rows={4} />
         <ProfileDrawerSkeleton />
         <HubPageSkeleton />
@@ -171,7 +171,7 @@ describe('UI components', () => {
     expect(screen.getByTestId('global-leaderboard-skeleton')).toBeInTheDocument();
   });
 
-  it('plays ClassicPage in 2D fallback with zero-reload difficulty switch and Next Round', async () => {
+  it('plays ClassicPage in 2D fallback with Start Screen difficulty picker, chromeless HUD, Pause menu, and Next Round', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockRejectedValue(new Error('offline in unit test'))
@@ -184,20 +184,31 @@ describe('UI components', () => {
     });
 
     // Classic landing page keeps difficulty/hint/next controls strictly inside Focus Mode
-    expect(screen.queryByTestId('difficulty-medium')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('classic-diff-medium')).not.toBeInTheDocument();
     expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('focus-arena-overlay')).toHaveAttribute('data-chromeless', 'true');
+      expect(screen.getByTestId('classic-intro-overlay')).toBeInTheDocument();
     });
 
-    // Switch to medium (4 tiles) via Focus More menu without page reload
-    fireEvent.click(screen.getByTestId('focus-more-btn'));
-    fireEvent.click(screen.getByRole('button', { name: 'Medium' }));
+    // Switch to medium (4 tiles) on Start Screen without page reload
+    fireEvent.click(screen.getByTestId('classic-diff-medium'));
     await waitFor(() => {
       expect(screen.getByTestId('tile-card-4')).toBeInTheDocument();
     });
+
+    fireEvent.click(screen.getByTestId('classic-start-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('classic-playing-hud')).toBeInTheDocument();
+    });
+
+    // No shortcut <kbd> clutter in action footer, and mobile rewarded buttons are inline-flex
+    expect(screen.getByTestId('hint-btn')).toHaveTextContent('50/50 Hint');
+    expect(screen.getByTestId('hint-btn')).not.toHaveTextContent('(H)');
+    expect(screen.getByTestId('rewarded-hint-btn')).toHaveClass('inline-flex');
+    expect(screen.getByTestId('rewarded-2x-btn')).toHaveClass('inline-flex');
 
     // Use 50/50 hint
     fireEvent.click(screen.getByTestId('hint-btn'));
@@ -205,9 +216,11 @@ describe('UI components', () => {
       expect(screen.getByTestId('hint-btn')).toHaveTextContent('50/50 Used');
     });
 
-    // Pick easy -> play a round -> click Next Round
-    fireEvent.click(screen.getByTestId('focus-more-btn'));
-    fireEvent.click(screen.getByRole('button', { name: 'Easy' }));
+    // Open Pause -> switch to Easy -> Resume -> play a round -> click Next Round
+    fireEvent.click(screen.getByTestId('classic-pause-btn'));
+    expect(screen.getByTestId('classic-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('classic-diff-easy'));
+    fireEvent.click(screen.getByTestId('classic-resume-btn'));
     await waitFor(() => {
       expect(screen.getByTestId('tile-card-2')).toBeInTheDocument();
     });
@@ -216,6 +229,7 @@ describe('UI components', () => {
     await waitFor(() => {
       expect(screen.getByTestId('next-round-btn')).toBeInTheDocument();
     });
+    expect(screen.getByTestId('next-round-btn').querySelector('kbd')).toBeNull();
 
     fireEvent.click(screen.getByTestId('next-round-btn'));
     await waitFor(() => {
@@ -262,9 +276,10 @@ describe('UI components', () => {
     vi.useRealTimers();
   });
 
-  it('renders FocusArenaOverlay with mode switcher (?focus=1) and exits on Escape or Exit button', () => {
+  it('renders FocusArenaOverlay with mode switcher (?focus=1) and supports chromeless Escape -> onPause', () => {
     const onExit = vi.fn();
-    render(
+    const onPause = vi.fn();
+    const { unmount } = render(
       <FocusArenaOverlay
         open={true}
         activeMode="classic"
@@ -288,6 +303,26 @@ describe('UI components', () => {
 
     fireEvent.click(screen.getByTestId('exit-focus-mode-btn'));
     expect(onExit).toHaveBeenCalledTimes(2);
+    unmount();
+
+    render(
+      <FocusArenaOverlay
+        open={true}
+        chromeless={true}
+        activeMode="classic"
+        onPause={onPause}
+        onExit={onExit}
+        hudOverlay={<div data-testid="custom-hud">HUD</div>}
+        lifecycleOverlay={<div data-testid="custom-lifecycle">Lifecycle</div>}
+      >
+        <div>Chromeless Stage</div>
+      </FocusArenaOverlay>
+    );
+    expect(screen.getByTestId('focus-arena-overlay')).toHaveAttribute('data-chromeless', 'true');
+    expect(screen.getByTestId('custom-hud')).toBeInTheDocument();
+    expect(screen.getByTestId('custom-lifecycle')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onPause).toHaveBeenCalledTimes(1);
   });
 
   it('renders CelebrationBurst on trigger > 0 and auto-clears after 1100ms', () => {

@@ -394,9 +394,14 @@ describe('GameMarbleTilt3DPage', () => {
     return fakeCtx;
   };
 
-  it('renders 2D fallback canvas, compact stage stepper/selector, removes obsolete buttons, and supports HowToPlayCard', () => {
+  it('enters fullscreen onto GameIntroOverlay stage selector without auto-starting, omits tilt pad & fullscreen header, and supports pointer capture drag + deviceorientation + HowToPlayCard', async () => {
     const ctx = mock2DCanvasContext();
+    vi.useFakeTimers();
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+
+    const engine = await import('../services/games/marbleTilt3DEngine.js');
+    const physicsSpy = vi.spyOn(engine, 'stepMarblePhysics');
+
     render(<GameMarbleTilt3DPage />);
 
     expect(screen.getByTestId('marble-2d-canvas')).toBeInTheDocument();
@@ -404,26 +409,62 @@ describe('GameMarbleTilt3DPage', () => {
     expect(screen.queryByTestId('marble-level-hud')).not.toBeInTheDocument();
     expect(screen.queryByTestId('marble-stars-hud')).not.toBeInTheDocument();
     expect(screen.queryByTestId('marble-score-hud')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('marble-prev-level-btn')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('marble-level-select')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('marble-next-level-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('marble-tilt-up')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('marble-tilt-down')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('marble-tilt-left')).not.toBeInTheDocument();
     expect(screen.queryByTestId('marble-tilt-right')).not.toBeInTheDocument();
     expect(screen.queryByTestId('marble-fullscreen-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('marble-restart-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('cross-game-bar')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('marble-endless-badge')).not.toBeInTheDocument();
     expect(trackGameStarted).not.toHaveBeenCalled();
 
-    // Inline mode locks gameplay: outside fullscreen no controls render and taps/keys stay gated
-    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    // Inline mode locks gameplay
+    const arena = screen.getByTestId('game-play-arena');
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(arena).toHaveAttribute('data-edge-to-edge', 'true');
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
     expect(screen.getByTestId('marble-3d-stage')).toHaveClass('sb-play-surface', 'touch-none', 'overscroll-none');
     fireEvent.keyDown(window, { key: 'ArrowRight' });
-    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
 
-    // Start Full Screen unlocks stage stepper/selector, directional pad, keyboard controls & concise arena HUD (Stage, Stars)
+    // Play Now enters fullscreen onto Screen 1 (marble-intro-overlay) WITHOUT auto-starting physics!
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
-    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.queryByTestId('arena-fullscreen-header')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('marble-tilt-up')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('marble-tilt-right')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('marble-arena-restart-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('marble-intro-overlay')).toBeInTheDocument();
+    expect(trackGameStarted).not.toHaveBeenCalled();
+
+    await act(async () => {
+      vi.advanceTimersByTime(50);
+    });
+    expect(physicsSpy).not.toHaveBeenCalled();
+
+    // Stage stepper & selector inside GameIntroOverlay: prev disabled at Stage 1, select Stage 3, step to 50 -> 51 Endless, then back to Stage 1
+    expect(screen.getByTestId('marble-prev-level-btn')).toBeDisabled();
+    const levelSelect = screen.getByTestId('marble-level-select');
+    expect(levelSelect.querySelectorAll('option')).toHaveLength(50);
+
+    fireEvent.change(levelSelect, { target: { value: '2' } });
+    expect(screen.getByTestId('marble-start-btn')).toHaveTextContent('Start Stage 3');
+
+    fireEvent.change(levelSelect, { target: { value: '49' } });
+    expect(screen.getByTestId('marble-start-btn')).toHaveTextContent('Start Stage 50');
+
+    fireEvent.click(screen.getByTestId('marble-next-level-btn'));
+    expect(screen.getByTestId('marble-start-btn')).toHaveTextContent('Start Stage 51');
+    expect(levelSelect.querySelectorAll('option')).toHaveLength(51);
+
+    fireEvent.click(screen.getByTestId('marble-prev-level-btn'));
+    expect(screen.getByTestId('marble-start-btn')).toHaveTextContent('Start Stage 50');
+
+    fireEvent.change(levelSelect, { target: { value: '0' } });
+    expect(screen.getByTestId('marble-start-btn')).toHaveTextContent('Start Stage 1');
+
+    // Click Start Stage 1 -> launches Screen 2 chromeless gameplay + Stage 1 drag hint
+    fireEvent.click(screen.getByTestId('marble-start-btn'));
     expect(trackGameStarted).toHaveBeenCalledWith({
       gameId: 'marble-tilt-3d',
       mode: 'level_1',
@@ -431,45 +472,55 @@ describe('GameMarbleTilt3DPage', () => {
     });
     expect(document.documentElement.style.overflow).toBe('hidden');
     expect(document.body.style.overflow).toBe('hidden');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Stage');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('1/50');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Stars');
-    expect(screen.getByTestId('arena-music-btn')).toBeInTheDocument();
-    expect(screen.getByTestId('arena-hud-end-btn')).toBeInTheDocument();
-    expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
-    expect(screen.getByTestId('marble-arena-restart-btn')).toBeInTheDocument();
+    expect(screen.queryByTestId('marble-intro-overlay')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('arena-fullscreen-header')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('marble-tilt-up')).not.toBeInTheDocument();
+    expect(screen.getByTestId('marble-playing-hud')).toBeInTheDocument();
+    expect(screen.getByTestId('marble-hud-stage')).toHaveTextContent('Stage1/50');
+    expect(screen.getByTestId('marble-hud-stars')).toHaveTextContent('Stars0/3');
+    expect(screen.getByTestId('marble-pause-btn')).toHaveAttribute('aria-label', 'Pause game');
+    expect(screen.getByTestId('marble-drag-hint')).toHaveTextContent('Drag anywhere to tilt');
 
-    // Stage stepper & selector inside fullscreen: prev disabled at Stage 1, select Stage 3, step to 50 -> 51 Endless
-    expect(screen.getByTestId('marble-prev-level-btn')).toBeDisabled();
-    const levelSelect = screen.getByTestId('marble-level-select');
-    expect(levelSelect.querySelectorAll('option')).toHaveLength(50);
+    // Pointer drag on stage invokes setPointerCapture / releasePointerCapture and fades drag hint
+    const stage = screen.getByTestId('marble-3d-stage');
+    const setCaptureSpy = vi.fn();
+    const releaseCaptureSpy = vi.fn();
+    stage.setPointerCapture = setCaptureSpy;
+    stage.releasePointerCapture = releaseCaptureSpy;
 
-    fireEvent.change(levelSelect, { target: { value: '2' } });
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('3/50');
+    const downEv = new MouseEvent('pointerdown', { bubbles: true, clientX: 100, clientY: 100 });
+    Object.defineProperty(downEv, 'pointerId', { value: 7 });
+    fireEvent(stage, downEv);
+    expect(setCaptureSpy).toHaveBeenCalledWith(7);
+    const moveEv = new MouseEvent('pointermove', { bubbles: true, clientX: 160, clientY: 140 });
+    Object.defineProperty(moveEv, 'pointerId', { value: 7 });
+    fireEvent(stage, moveEv);
+    expect(screen.queryByTestId('marble-drag-hint')).not.toBeInTheDocument();
+    const upEv = new MouseEvent('pointerup', { bubbles: true, clientX: 160, clientY: 140 });
+    Object.defineProperty(upEv, 'pointerId', { value: 7 });
+    fireEvent(stage, upEv);
+    expect(releaseCaptureSpy).toHaveBeenCalledWith(7);
 
-    fireEvent.change(levelSelect, { target: { value: '49' } });
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('50/50');
+    // Passive deviceorientation events gently tilt board alongside touch/keyboard
+    physicsSpy.mockClear();
+    act(() => {
+      const orientEv = new Event('deviceorientation');
+      Object.defineProperty(orientEv, 'gamma', { value: 14 });
+      Object.defineProperty(orientEv, 'beta', { value: -14 });
+      window.dispatchEvent(orientEv);
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(25);
+    });
+    expect(physicsSpy).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        tiltX: expect.closeTo(0.5, 2),
+        tiltZ: expect.closeTo(-0.5, 2),
+      })
+    );
 
-    fireEvent.click(screen.getByTestId('marble-next-level-btn'));
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('51');
-    expect(levelSelect.querySelectorAll('option')).toHaveLength(51);
-
-    fireEvent.click(screen.getByTestId('marble-prev-level-btn'));
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('50/50');
-
-    fireEvent.change(levelSelect, { target: { value: '2' } });
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('3/50');
-    fireEvent.click(screen.getByTestId('marble-arena-restart-btn'));
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('3/50');
-    fireEvent.click(screen.getByTestId('arena-music-btn'));
-
-    // Interactive tilt, keyboard & drag while active in fullscreen
-    for (const id of ['marble-tilt-up', 'marble-tilt-down', 'marble-tilt-left', 'marble-tilt-right']) {
-      const btn = screen.getByTestId(id);
-      fireEvent.pointerDown(btn);
-      fireEvent.click(btn);
-      fireEvent.pointerUp(btn);
-    }
+    // Keyboard controls & R restart
     for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd']) {
       fireEvent.keyDown(window, { key });
       fireEvent.keyUp(window, { key });
@@ -478,38 +529,39 @@ describe('GameMarbleTilt3DPage', () => {
     fireEvent.keyDown(window, { key: 'r' });
     expect(trackGameStarted).toHaveBeenCalledWith({
       gameId: 'marble-tilt-3d',
-      mode: 'level_3',
+      mode: 'level_1',
       restart: true,
     });
 
-    // Pointer drag on stage
-    const stage = screen.getByTestId('marble-3d-stage');
-    fireEvent.pointerDown(stage, { clientX: 100, clientY: 100 });
-    fireEvent.pointerMove(stage, { clientX: 160, clientY: 140 });
-    fireEvent.pointerUp(stage);
-
-    // Exit via Escape -> pauses inline & shows Resume/End, Resume re-enters, End resets to inline gate
+    // Escape during active play pauses in-place; second Escape exits fullscreen to inline paused gate
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('marble-paused-overlay')).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
     expect(document.documentElement.style.overflow).toBe('');
     expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: 'ArrowUp' });
-    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
-    fireEvent.click(screen.getByTestId('arena-resume-btn'));
-    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
-    fireEvent.click(screen.getByTestId('arena-exit-btn'));
-    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
-    fireEvent.click(screen.getByTestId('arena-end-game-btn'));
-    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
-    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
-    fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
-    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
 
-    // HowToPlayCard toggle & persistence
+    fireEvent.click(screen.getByTestId('arena-resume-btn'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('marble-countdown-overlay')).toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(680 * 3 + 360);
+    });
+
+    // Pause -> End Game at 0 score / 0 stars exits fullscreen cleanly back to inline gate
+    fireEvent.click(screen.getByTestId('marble-pause-btn'));
+    fireEvent.click(screen.getByTestId('marble-pause-end-btn'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
+
+    // HowToPlayCard toggle & persistence (no tilt-pad copy)
     const htpToggle = screen.getByTestId('how-to-play-toggle-marble-tilt-3d');
     expect(htpToggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText(/moss goal pocket/i)).toBeInTheDocument();
+    expect(screen.getByTestId('how-to-play-body-marble-tilt-3d')).not.toHaveTextContent(/tilt pad/i);
+    expect(screen.getByTestId('how-to-play-body-marble-tilt-3d')).toHaveTextContent(/Drag anywhere on the board/i);
     fireEvent.click(htpToggle);
     expect(htpToggle).toHaveAttribute('aria-expanded', 'false');
     expect(window.localStorage.getItem('sb_htp_marble-tilt-3d')).toBe('0');
@@ -554,29 +606,35 @@ describe('GameMarbleTilt3DPage', () => {
 
     render(<GameMarbleTilt3DPage />);
 
-    // Physics stays paused inline until entering full screen
+    // Physics stays paused inline and on Intro overlay until Start Stage is clicked
     await act(async () => {
-      vi.advanceTimersByTime(20);
+      vi.advanceTimersByTime(16);
     });
     expect(screen.queryByTestId('marble-status-notice')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    await act(async () => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(screen.queryByTestId('marble-status-notice')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('marble-start-btn'));
 
     // Frame 1: hole fall
     await act(async () => {
-      vi.advanceTimersByTime(20);
+      vi.advanceTimersByTime(16);
     });
     expect(screen.getByTestId('marble-status-notice')).toHaveTextContent(/returned to start/i);
 
     // Frame 2: star pickup
     await act(async () => {
-      vi.advanceTimersByTime(20);
+      vi.advanceTimersByTime(16);
     });
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('1/3');
+    expect(screen.getByTestId('marble-hud-stars')).toHaveTextContent('Stars1/3');
 
     // Frame 3: goal capture -> clear card, CelebrationBurst, ads, GA4, profile
     await act(async () => {
-      vi.advanceTimersByTime(20);
+      vi.advanceTimersByTime(16);
     });
     expect(screen.getByTestId('marble-clear-card')).toBeInTheDocument();
     expect(screen.getByTestId('marble-new-best')).toBeInTheDocument();
@@ -599,8 +657,7 @@ describe('GameMarbleTilt3DPage', () => {
     expect(screen.getByTestId('marble-clear-card')).toHaveTextContent('Personal Best');
     expect(screen.getByTestId('marble-replay-stage-btn')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('marble-clear-next-btn'));
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('2/50');
-    expect(screen.getByTestId('marble-level-select')).toHaveValue('1');
+    expect(screen.getByTestId('marble-hud-stage')).toHaveTextContent('Stage2/50');
   });
 
   it('advances infinitely past Stage 50 into Endless mode (50 -> 51 -> 52)', async () => {
@@ -623,7 +680,8 @@ describe('GameMarbleTilt3DPage', () => {
 
     render(<GameMarbleTilt3DPage initialLevelIndex={49} />);
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('50/50');
+    fireEvent.click(screen.getByTestId('marble-start-btn'));
+    expect(screen.getByTestId('marble-hud-stage')).toHaveTextContent('Stage50/50');
 
     await act(async () => {
       vi.advanceTimersByTime(20);
@@ -631,16 +689,14 @@ describe('GameMarbleTilt3DPage', () => {
     expect(screen.getByTestId('marble-clear-next-btn')).toHaveTextContent(/Next stage/i);
     fireEvent.click(screen.getByTestId('marble-clear-next-btn'));
 
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Stage51');
-    expect(screen.getByTestId('marble-level-select')).toHaveValue('50');
+    expect(screen.getByTestId('marble-hud-stage')).toHaveTextContent('Stage51');
 
     await act(async () => {
       vi.advanceTimersByTime(20);
     });
     expect(screen.getByTestId('marble-clear-card')).toHaveTextContent('600 pts');
     fireEvent.click(screen.getByTestId('marble-clear-next-btn'));
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Stage52');
-    expect(screen.getByTestId('marble-level-select')).toHaveValue('51');
+    expect(screen.getByTestId('marble-hud-stage')).toHaveTextContent('Stage52');
   });
 
   it('builds tiered share moments and opens share-score-sheet from the stage-cleared overlay', async () => {
@@ -722,6 +778,7 @@ describe('GameMarbleTilt3DPage', () => {
 
     render(<GameMarbleTilt3DPage initialLevelIndex={0} />);
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('marble-start-btn'));
 
     await act(async () => {
       vi.advanceTimersByTime(20);
@@ -737,7 +794,7 @@ describe('GameMarbleTilt3DPage', () => {
     expect(screen.getByTestId('share-score-text-fallback')).toBeInTheDocument();
   });
 
-  it('supports in-fullscreen HUD Pause, GamePauseOverlay, 3-2-1-GO countdown freezing physics, and pause Restart', async () => {
+  it('supports circular Pause button, Change Stage, 3-2-1-GO countdown, Star Magnet dismiss WITHOUT stranding on Pause overlay, Star Magnet claim, and Pause -> End Game with score > 0', async () => {
     mock2DCanvasContext();
     vi.useFakeTimers();
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
@@ -747,21 +804,28 @@ describe('GameMarbleTilt3DPage', () => {
 
     render(<GameMarbleTilt3DPage />);
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
-    expect(screen.getByTestId('arena-pause-btn')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('marble-start-btn'));
+    expect(screen.getByTestId('marble-pause-btn')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    // Pause -> Change Stage returns to Screen 1 GameIntroOverlay
+    fireEvent.click(screen.getByTestId('marble-pause-btn'));
     expect(screen.getByTestId('marble-paused-overlay')).toBeInTheDocument();
     expect(
       screen.getByTestId('marble-paused-overlay').querySelector('[data-testid="game-identity-mark-marble-tilt-3d"]')
     ).not.toBeNull();
+    fireEvent.click(screen.getByTestId('marble-pause-stage-btn'));
+    expect(screen.queryByTestId('marble-paused-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('marble-intro-overlay')).toBeInTheDocument();
 
+    // Re-start Stage 1, pause, and resume through 3 -> 2 -> 1 -> GO! freezing physics
+    fireEvent.click(screen.getByTestId('marble-start-btn'));
+    fireEvent.click(screen.getByTestId('marble-pause-btn'));
     fireEvent.click(screen.getByTestId('marble-resume-btn'));
     expect(screen.queryByTestId('marble-paused-overlay')).not.toBeInTheDocument();
     expect(screen.getByTestId('marble-countdown-overlay')).toBeInTheDocument();
     expect(screen.getByTestId('marble-countdown-value')).toHaveTextContent('3');
 
     physicsSpy.mockClear();
-    fireEvent.click(screen.getByTestId('marble-tilt-right'));
     await act(async () => {
       vi.advanceTimersByTime(680);
     });
@@ -784,13 +848,45 @@ describe('GameMarbleTilt3DPage', () => {
     expect(screen.queryByTestId('marble-countdown-overlay')).not.toBeInTheDocument();
 
     // Pause again and restart stage from GamePauseOverlay
-    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    fireEvent.click(screen.getByTestId('marble-pause-btn'));
     expect(screen.getByTestId('marble-paused-overlay')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('marble-pause-restart-btn'));
     expect(screen.queryByTestId('marble-paused-overlay')).not.toBeInTheDocument();
 
-    // Opt-in Star Magnet collects all stage stars and resumes via 3-2-1-GO countdown
+    // Dismissing Star Magnet ad MUST NOT strand user on GamePauseOverlay — instead launches 3-2-1-GO countdown!
     expect(screen.getByTestId('marble-star-magnet-btn')).toHaveTextContent('Star Magnet');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('marble-star-magnet-btn'));
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('rewarded-video-modal')).toBeInTheDocument();
+    expect(screen.queryByTestId('marble-paused-overlay')).not.toBeInTheDocument();
+
+    // Physics is paused while modal is open
+    physicsSpy.mockClear();
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(physicsSpy).not.toHaveBeenCalled();
+
+    // Dismiss the ad modal -> transitions directly into 3-2-1-GO countdown (NOT stranded on GamePauseOverlay!)
+    const dismissBtn =
+      screen.queryByTestId('rewarded-video-dismiss-btn') ||
+      screen.queryByTestId('rewarded-video-close-btn') ||
+      screen.getByRole('button', { name: /close|skip|not now|cancel|dismiss/i });
+    await act(async () => {
+      fireEvent.click(dismissBtn);
+    });
+    expect(screen.queryByTestId('marble-paused-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('marble-countdown-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('marble-hud-stars')).toHaveTextContent('Stars0/3');
+
+    await act(async () => {
+      vi.advanceTimersByTime(680 * 3 + 360);
+    });
+    expect(screen.queryByTestId('marble-countdown-overlay')).not.toBeInTheDocument();
+
+    // Opt-in Star Magnet completed -> collects all stage stars (300 pts) and resumes via 3-2-1-GO countdown
     await act(async () => {
       fireEvent.click(screen.getByTestId('marble-star-magnet-btn'));
       await Promise.resolve();
@@ -802,8 +898,27 @@ describe('GameMarbleTilt3DPage', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('rewarded-video-claim-btn'));
     });
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('3/3');
+    expect(screen.getByTestId('marble-hud-stars')).toHaveTextContent('Stars3/3');
     expect(screen.queryByTestId('marble-star-magnet-btn')).not.toBeInTheDocument();
     expect(screen.getByTestId('marble-countdown-overlay')).toBeInTheDocument();
+
+    await act(async () => {
+      vi.advanceTimersByTime(680 * 3 + 360);
+    });
+
+    // Pause -> End Game with score > 0 (300 pts, 3/3 stars) -> renders Session Complete PostGameResultCard and records once
+    fireEvent.click(screen.getByTestId('marble-pause-btn'));
+    fireEvent.click(screen.getByTestId('marble-pause-end-btn'));
+    const summaryCard = screen.getByTestId('marble-clear-card');
+    expect(summaryCard).toHaveTextContent('Session Complete');
+    expect(summaryCard).toHaveTextContent('300');
+    expect(screen.queryByTestId('marble-clear-next-btn')).not.toBeInTheDocument();
+    expect(trackGameCompleted).toHaveBeenCalledWith(
+      expect.objectContaining({
+        gameId: 'marble-tilt-3d',
+        score: 300,
+        won: false,
+      })
+    );
   });
 });

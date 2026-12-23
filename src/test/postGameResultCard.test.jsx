@@ -51,18 +51,46 @@ describe('PostGameResultCard', () => {
     expect(onRevive).toHaveBeenCalledTimes(1);
   });
 
-  it('omits optional personal best, new-best badge, highlights, revive, and back link cleanly', () => {
-    render(
+  it('omits optional personal best, new-best badge, highlights, revive, and back link cleanly, and supports onExitFullscreen + primaryAction with secondary Play Again', () => {
+    const onExitFullscreen = vi.fn();
+    const onPlayAgain = vi.fn();
+
+    const { rerender } = render(
       <PostGameResultCard
         headline="Great Run"
         score="212"
         scoreUnit="ms"
         showBackToGames={false}
+        onExitFullscreen={onExitFullscreen}
+        exitFullscreenLabel="Game Page"
+        primaryAction={<button type="button" data-testid="primary-next-btn">Next Stage</button>}
+        onPlayAgain={onPlayAgain}
+        playAgainLabel="Replay Stage"
       />
     );
 
     expect(screen.getByTestId('postgame-result-card')).toHaveTextContent('212');
     expect(screen.queryByTestId('postgame-new-best')).not.toBeInTheDocument();
     expect(screen.queryByTestId('postgame-back-to-games-link')).not.toBeInTheDocument();
+    expect(screen.getByTestId('primary-next-btn')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('postgame-play-again-btn'));
+    expect(onPlayAgain).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('postgame-exit-fullscreen-btn'));
+    expect(onExitFullscreen).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <PostGameResultCard
+        variant="dark"
+        headline="Dark Stage Cleared"
+        score={900}
+        personalBest="1,200"
+        onExitFullscreen={onExitFullscreen}
+        primaryAction={<button type="button" data-testid="dark-next-btn">Next</button>}
+        onPlayAgain={onPlayAgain}
+        onRevive={vi.fn()}
+      />
+    );
+    fireEvent.click(screen.getByTestId('postgame-exit-fullscreen-btn'));
+    expect(onExitFullscreen).toHaveBeenCalledTimes(2);
   });
 });

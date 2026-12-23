@@ -58,40 +58,31 @@ describe('wordSprintEngine', () => {
   });
 
   it('evaluateWordGuess implements exact two-pass Wordle duplicate-letter logic', () => {
-    // Exact win
     expect(evaluateWordGuess('CRANE', 'CRANE')).toEqual({
       statuses: ['correct', 'correct', 'correct', 'correct', 'correct'],
       isWin: true,
     });
 
-    // Duplicate letter in guess where target has only 1 E (at index 4)
-    // SPEED vs ABIDE -> S:absent, P:absent, E(2):present, E(3):absent, D(4):present
     expect(evaluateWordGuess('SPEED', 'ABIDE')).toEqual({
       statuses: ['absent', 'absent', 'present', 'absent', 'present'],
       isWin: false,
     });
 
-    // Target has 2 E's (CREEP) vs guess with 3 E's (EERIE)
     expect(evaluateWordGuess('EERIE', 'CREEP')).toEqual({
       statuses: ['present', 'present', 'present', 'absent', 'absent'],
       isWin: false,
     });
 
-    // Exact match consumes duplicate before misplaced pass (FLOOR vs ROBOT)
     expect(evaluateWordGuess('FLOOR', 'ROBOT')).toEqual({
       statuses: ['absent', 'absent', 'present', 'correct', 'present'],
       isWin: false,
     });
 
-    // Guess has duplicate where second occurrence is exact match (ALLEY vs GLASS -> L(1):absent, L(2):absent? wait: GLASS has L at 1! ALLEY vs APPLE)
-    // ALLEY vs APPLE -> A(0):correct, L(1):absent, L(2):absent, E(3):present, Y(4):absent
-    // BERRY vs ABBEY -> B(0):present, E(1):present, R(2):absent, R(3):absent, Y(4):correct
     expect(evaluateWordGuess('BERRY', 'ABBEY')).toEqual({
       statuses: ['present', 'present', 'absent', 'absent', 'correct'],
       isWin: false,
     });
 
-    // Invalid lengths safely return all absent
     expect(evaluateWordGuess('BAD', 'CRANE')).toEqual({
       statuses: ['absent', 'absent', 'absent', 'absent', 'absent'],
       isWin: false,
@@ -103,11 +94,11 @@ describe('wordSprintEngine', () => {
     expect(map).toEqual({ S: 'absent', P: 'absent', E: 'present', D: 'present' });
 
     map = mergeKeyboardStates(map, 'ABIDE', ['absent', 'absent', 'absent', 'correct', 'absent']);
-    expect(map.E).toBe('present'); // not downgraded by absent
-    expect(map.D).toBe('correct'); // upgraded from present -> correct
+    expect(map.E).toBe('present');
+    expect(map.D).toBe('correct');
 
     map = mergeKeyboardStates(map, 'BADGE', ['absent', 'absent', 'present', 'absent', 'absent']);
-    expect(map.D).toBe('correct'); // not downgraded by present
+    expect(map.D).toBe('correct');
   });
 
   it('computeWordScore, buildWordShareText, and pickHintIndex handle wins, losses, and hints', () => {
@@ -166,7 +157,7 @@ describe('GameWordSprintPage interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('handles typing, backspace, short/invalid word shake, rewarded hint, win, share, and GA4', async () => {
+  it('opens Start Screen (GameIntroOverlay), blocks keyboard before start, and handles typing, hint, win, share, and GA4', async () => {
     vi.useFakeTimers();
     const keySoundSpy = vi.spyOn(sound, 'playKeyTapSound').mockReturnValue(true);
     const winSoundSpy = vi.spyOn(sound, 'playWinSound').mockReturnValue(true);
@@ -184,9 +175,37 @@ describe('GameWordSprintPage interactive flows', () => {
 
     expect(startSpy).not.toHaveBeenCalled();
 
-    // Enter full screen before interacting with keyboard/board
+    // Play Now opens fullscreen onto Screen 1 Start Screen (GameIntroOverlay) without arena-fullscreen-header
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    const arena = screen.getByTestId('game-play-arena');
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    expect(arena).toHaveAttribute('data-edge-to-edge', 'true');
+    expect(screen.queryByTestId('arena-fullscreen-header')).not.toBeInTheDocument();
+    expect(screen.getByTestId('word-sprint-intro-overlay')).toBeInTheDocument();
+    expect(screen.queryByTestId('word-sprint-keyboard')).not.toBeInTheDocument();
+    expect(startSpy).not.toHaveBeenCalled();
+
+    // Keyboard A-Z / Enter / Backspace are blocked while on Start Screen (!hasStarted)
+    fireEvent.keyDown(window, { key: 'C' });
+    fireEvent.keyDown(window, { key: 'Enter' });
+    fireEvent.keyDown(window, { key: 'Backspace' });
+    expect(screen.getByTestId('word-tile-0-0')).toHaveTextContent('');
+
+    // Mode tabs work on Start Screen
+    fireEvent.click(screen.getByTestId('word-mode-endless'));
+    expect(screen.getByTestId('word-sprint-start-btn')).toHaveTextContent('Start Endless Word');
+    fireEvent.click(screen.getByTestId('word-mode-daily'));
+    expect(screen.getByTestId('word-sprint-start-btn')).toHaveTextContent(/Start Daily #/);
+
+    // Click Start -> enters Screen 2 Gameplay with HUD and QWERTY letter board
+    fireEvent.click(screen.getByTestId('word-sprint-start-btn'));
+    expect(screen.queryByTestId('word-sprint-intro-overlay')).not.toBeInTheDocument();
     expect(startSpy).toHaveBeenCalledWith(expect.objectContaining({ gameId: 'word-sprint', mode: 'daily', restart: false }));
+    expect(screen.getByTestId('word-sprint-hud')).toBeInTheDocument();
+    expect(screen.getByTestId('word-hud-tries')).toHaveTextContent('0/6');
+    expect(screen.getByTestId('word-hud-streak')).toHaveTextContent('0');
+    expect(screen.getByTestId('word-sprint-pause-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('word-sprint-keyboard')).toBeInTheDocument();
 
     // Short guess triggers shake
     fireEvent.click(screen.getByTestId('word-key-C'));
@@ -220,6 +239,7 @@ describe('GameWordSprintPage interactive flows', () => {
       fireEvent.keyDown(window, { key: ch });
     }
     fireEvent.keyDown(window, { key: 'Enter' });
+    expect(screen.getByTestId('word-hud-tries')).toHaveTextContent('1/6');
     expect(screen.getByTestId('word-tile-0-2')).toHaveAttribute('data-status', 'correct');
     expect(screen.getByTestId('word-tile-0-2')).toHaveClass('sb-word-flip');
     expect(screen.getByTestId('word-tile-0-4')).toHaveAttribute('data-status', 'correct');
@@ -267,7 +287,7 @@ describe('GameWordSprintPage interactive flows', () => {
       expect.objectContaining({ gameId: 'word-sprint', won: true, moves: 2 })
     );
 
-    // Share Grid copies emoji grid and resets Copied! label after timeout
+    // Share Grid copies emoji grid and resets Copied label after timeout
     await act(async () => {
       fireEvent.click(screen.getByTestId('word-share-btn'));
       await Promise.resolve();
@@ -281,12 +301,10 @@ describe('GameWordSprintPage interactive flows', () => {
     });
     expect(screen.getByTestId('word-share-btn')).toHaveTextContent('Share Grid');
 
-    // Switch to Endless Chill mode and click New Word button inside fullscreen header
+    // Switch to Endless Chill mode via result CTA
     fireEvent.click(screen.getByTestId('word-play-endless-cta'));
-    expect(screen.getByTestId('word-mode-endless')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('word-new-endless-btn')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('word-new-endless-btn'));
-    expect(screen.getByTestId('word-mode-endless')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('word-sprint-hud')).toBeInTheDocument();
+    expect(screen.getByTestId('word-hud-tries')).toHaveTextContent('0/6');
 
     // HowToPlayCard renders goal/controls/tips and toggles persistence
     const htpToggle = screen.getByTestId('how-to-play-toggle-word-sprint');
@@ -297,7 +315,7 @@ describe('GameWordSprintPage interactive flows', () => {
     expect(window.localStorage.getItem('sb_htp_word-sprint')).toBe('0');
   }, 15000);
 
-  it('handles 6-attempt loss in Endless mode, Extra Try (+1 Guess) revive, and switching back to Daily', async () => {
+  it('handles 6-attempt loss in Endless mode, Extra Try (+1 Guess) revive, and Change Mode back to Daily', async () => {
     vi.useFakeTimers();
     const lossSoundSpy = vi.spyOn(sound, 'playLossSound').mockReturnValue(true);
     const winSoundSpy = vi.spyOn(sound, 'playWinSound').mockReturnValue(true);
@@ -309,6 +327,7 @@ describe('GameWordSprintPage interactive flows', () => {
     });
 
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('word-sprint-start-btn'));
 
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
       for (const ch of ['S', 'L', 'A', 'T', 'E']) {
@@ -325,7 +344,7 @@ describe('GameWordSprintPage interactive flows', () => {
       expect.objectContaining({ gameId: 'word-sprint', mode: 'endless', won: false, moves: 6 })
     );
 
-    // Claim Extra Try (+1 Guess) -> reopens board on row 5 with revealed clue and lets player solve!
+    // Claim Extra Try (+1 Guess) -> reopens board on row 5 with revealed clue and lets player solve
     await act(async () => {
       fireEvent.click(screen.getByTestId('word-sprint-revive-btn'));
       await Promise.resolve();
@@ -355,10 +374,15 @@ describe('GameWordSprintPage interactive flows', () => {
     fireEvent.click(screen.getByTestId('word-next-endless-btn'));
     expect(screen.queryByTestId('word-sprint-result')).not.toBeInTheDocument();
 
-    // Toggle back to Daily Word and also test dismissing rewarded hint modal
+    // Pause -> Change Mode -> switch back to Daily Word -> Start Daily
+    fireEvent.click(screen.getByTestId('word-sprint-pause-btn'));
+    fireEvent.click(screen.getByTestId('word-pause-mode-btn'));
+    expect(screen.getByTestId('word-sprint-intro-overlay')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('word-mode-daily'));
     expect(screen.getByTestId('word-mode-daily')).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByTestId('word-sprint-start-btn'));
 
+    // Dismissing rewarded hint modal keeps hint button enabled
     await act(async () => {
       fireEvent.click(screen.getByTestId('word-hint-btn'));
       await Promise.resolve();
@@ -395,11 +419,13 @@ describe('GameWordSprintPage interactive flows', () => {
     });
 
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.getByTestId('word-sprint-intro-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('word-sprint-start-btn'));
 
     expect(screen.getByTestId('word-tile-0-2')).toHaveAttribute('data-status', 'present');
     expect(screen.getByTestId('word-tile-0-2').className).toContain('text-[#182B49]');
     // In Daily mode, Pause overlay hides Restart button so Daily progress cannot be wiped
-    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    fireEvent.click(screen.getByTestId('word-sprint-pause-btn'));
     expect(screen.getByTestId('word-sprint-paused-overlay')).toBeInTheDocument();
     expect(screen.queryByTestId('game-pause-restart-btn')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('word-sprint-resume-btn'));
@@ -412,67 +438,72 @@ describe('GameWordSprintPage interactive flows', () => {
     expect(screen.getByTestId('word-sprint-revive-btn')).toBeInTheDocument();
   });
 
-  it('auto-enters fullscreen on first typed letter, keeps QWERTY controls active, and exits on Escape', async () => {
+  it('handles Pause -> Restart, Change Mode, and Pause -> End Game at 0 progress vs >0 progress', async () => {
     await act(async () => {
       render(<GameWordSprintPage initialMode="endless" initialTargetWord="ZEBRA" />);
     });
 
     const arena = screen.getByTestId('game-play-arena');
-    const board = screen.getByTestId('word-sprint-board');
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.queryByTestId('word-sprint-keyboard')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('word-fullscreen-btn')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('word-hint-btn')).not.toBeInTheDocument();
-
-    // Inline mode blocks typing until full screen is opened
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
+
+    // Inline mode blocks typing
     fireEvent.keyDown(window, { key: 'Z' });
-    expect(arena).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('word-tile-0-0')).toHaveTextContent('');
 
-    // Opening Full Screen renders QWERTY keyboard plus Hint & New Word inside arena-fullscreen-header
+    // Enter fullscreen -> Start Screen -> Start Endless Word
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
-    expect(arena).toHaveAttribute('data-fullscreen', 'true');
-    expect(screen.getByTestId('word-sprint-keyboard')).toHaveClass('sb-play-surface', 'px-0.5');
-    fireEvent.click(screen.getByTestId('word-key-Z'));
-    expect(board).toHaveClass('max-w-[min(92vw,48dvh)]');
-    expect(screen.getByTestId('word-tile-0-0')).toHaveTextContent('Z');
-    const fsHeader = screen.getByTestId('arena-fullscreen-header');
-    expect(fsHeader).toHaveTextContent('Tries');
-    expect(fsHeader).toContainElement(screen.getByTestId('word-hint-btn'));
-    expect(fsHeader).toContainElement(screen.getByTestId('word-new-endless-btn'));
-    expect(screen.getByTestId('word-hint-btn')).toHaveTextContent('Hint');
-    expect(screen.getByTestId('arena-hud-end-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('word-sprint-intro-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('word-sprint-start-btn'));
+    expect(screen.getByTestId('word-sprint-keyboard')).toBeInTheDocument();
 
-    const musicBtn = screen.getByTestId('arena-music-btn');
-    expect(musicBtn).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(musicBtn);
-    expect(musicBtn).toHaveAttribute('aria-pressed', 'false');
-
-    // Escape pauses inline with paused overlay; Resume Full Screen re-enters cleanly
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(arena).toHaveAttribute('data-fullscreen', 'false');
-    expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('arena-resume-btn'));
-    expect(arena).toHaveAttribute('data-fullscreen', 'true');
-
-    // QWERTY keys continue typing cleanly inside fullscreen controls, in-place Pause + Endless Restart work, and End exits cleanly
-    fireEvent.click(screen.getByTestId('word-key-E'));
-    expect(screen.getByTestId('word-tile-0-1')).toHaveTextContent('E');
-
-    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    // Pause -> End Game at 0 rows (0 progress) exits fullscreen cleanly
+    fireEvent.click(screen.getByTestId('word-sprint-pause-btn'));
     expect(screen.getByTestId('word-sprint-paused-overlay')).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: 'B' });
-    expect(screen.getByTestId('word-tile-0-2')).toHaveTextContent('');
-    fireEvent.click(screen.getByTestId('word-sprint-resume-btn'));
-    expect(screen.queryByTestId('word-sprint-paused-overlay')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('word-pause-end-btn'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.queryByTestId('word-sprint-result')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    // Re-enter fullscreen -> Start -> type & submit 1 guess -> Pause via Escape -> Restart & End Game (>0 progress)
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('word-sprint-start-btn'));
+    fireEvent.click(screen.getByTestId('word-key-S'));
+    fireEvent.click(screen.getByTestId('word-key-L'));
+    fireEvent.click(screen.getByTestId('word-key-A'));
+    fireEvent.click(screen.getByTestId('word-key-T'));
+    fireEvent.click(screen.getByTestId('word-key-E'));
+
+    // Escape opens in-fullscreen Pause overlay (chromeless header)
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByTestId('word-sprint-paused-overlay')).toBeInTheDocument();
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+
+    // Audio toggles inside Pause overlay
+    const musicToggle = screen.getByTestId('pause-music-toggle');
+    fireEvent.click(musicToggle);
+    fireEvent.click(musicToggle);
+
+    // Restart clears board
     fireEvent.click(screen.getByTestId('game-pause-restart-btn'));
     expect(screen.queryByTestId('word-sprint-paused-overlay')).not.toBeInTheDocument();
     expect(screen.getByTestId('word-tile-0-0')).toHaveTextContent('');
 
-    fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
+    // Submit 1 guess so rows.length > 0, then Pause -> End Game shows PostGameResultCard without revive
+    for (const ch of ['S', 'L', 'A', 'T', 'E']) {
+      fireEvent.click(screen.getByTestId(`word-key-${ch}`));
+    }
+    fireEvent.click(screen.getByTestId('word-key-ENTER'));
+    expect(screen.getByTestId('word-hud-tries')).toHaveTextContent('1/6');
+
+    fireEvent.click(screen.getByTestId('word-sprint-pause-btn'));
+    fireEvent.click(screen.getByTestId('word-pause-end-btn'));
+    const summaryCard = screen.getByTestId('word-sprint-result');
+    expect(summaryCard).toHaveTextContent('Session Complete');
+    expect(screen.queryByTestId('word-sprint-revive-btn')).not.toBeInTheDocument();
+
+    // Game Page button on PostGameResultCard exits fullscreen cleanly
+    fireEvent.click(screen.getByTestId('postgame-exit-fullscreen-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
   });
 
@@ -484,6 +515,7 @@ describe('GameWordSprintPage interactive flows', () => {
     });
 
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('word-sprint-start-btn'));
     for (const ch of ['C', 'R', 'A', 'N', 'E']) {
       fireEvent.keyDown(window, { key: ch });
     }
@@ -558,7 +590,7 @@ describe('buildWordSprintShareMoment', () => {
     expect(loss.stats[0]).toEqual({ label: 'Guesses', value: 'X/6' });
   });
 
-  it('never leaks solved Daily Word result card onto inline landing page and resets Endless on post-game Exit', async () => {
+  it('shows solved Daily Word result card immediately in fullscreen without leaking inline and resets Endless on Exit', async () => {
     window.localStorage.setItem(
       'sb_word_sprint_daily_2026-12-19',
       JSON.stringify({
@@ -583,13 +615,14 @@ describe('buildWordSprintShareMoment', () => {
     expect(screen.queryByTestId('word-sprint-result')).not.toBeInTheDocument();
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
 
-    // Entering fullscreen displays the solved Daily summary cleanly without overlapping header actions
+    // Entering fullscreen displays the solved Daily summary immediately (skipping intro overlay)
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.queryByTestId('word-sprint-intro-overlay')).not.toBeInTheDocument();
     expect(screen.getByTestId('word-sprint-result')).toHaveTextContent('Solved in 1/6');
-    expect(screen.queryByTestId('arena-header-actions')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('arena-fullscreen-header')).not.toBeInTheDocument();
 
-    // Exiting fullscreen returns cleanly to inline gate without inline result bleed
-    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    // Exiting fullscreen via Game Page button returns cleanly to inline gate
+    fireEvent.click(screen.getByTestId('postgame-exit-fullscreen-btn'));
     expect(screen.queryByTestId('word-sprint-result')).not.toBeInTheDocument();
     unmount();
 
@@ -598,12 +631,13 @@ describe('buildWordSprintShareMoment', () => {
       render(<GameWordSprintPage initialMode="endless" initialTargetWord="ZEBRA" />);
     });
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('word-sprint-start-btn'));
     for (const ch of ['Z', 'E', 'B', 'R', 'A']) {
       fireEvent.keyDown(window, { key: ch });
     }
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(screen.getByTestId('word-sprint-result')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    fireEvent.click(screen.getByTestId('postgame-exit-fullscreen-btn'));
     expect(screen.queryByTestId('word-sprint-result')).not.toBeInTheDocument();
   });
 });

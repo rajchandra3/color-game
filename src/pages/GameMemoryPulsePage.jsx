@@ -1,9 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Eye, Play, Sparkles, Zap } from 'lucide-react';
+import { Eye, Sparkles, Zap } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
-import { GamePauseOverlay } from '../components/GameArcadeLifecycle.jsx';
-import { GameIdentityMark } from '../components/GameIdentityMark.jsx';
+import {
+  ArcadeGameplayHud,
+  ArcadePauseButton,
+  GameIntroOverlay,
+  GamePauseOverlay,
+} from '../components/GameArcadeLifecycle.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
@@ -113,6 +117,7 @@ export function GameMemoryPulsePage() {
   const [mode, setMode] = useState('zen'); // 'zen' | 'speed'
   const [phase, setPhase] = useState('idle'); // 'idle' | 'showing' | 'input' | 'gameover'
   const [isPaused, setIsPaused] = useState(false);
+  const [endedManually, setEndedManually] = useState(false);
   const [sequence, setSequence] = useState([]);
   const [inputIndex, setInputIndex] = useState(0);
   const [level, setLevel] = useState(0);
@@ -222,7 +227,8 @@ export function GameMemoryPulsePage() {
       clearScheduledTimers();
       playClickSound();
       const initialSeq = createSequence(1);
-      const isRestart = Boolean(forceRestart) || phase !== 'idle';
+      const isRestart = Boolean(forceRestart) || phaseRef.current !== 'idle';
+      setEndedManually(false);
       setIsPaused(false);
       isPausedRef.current = false;
       setSequence(initialSeq);
@@ -241,17 +247,41 @@ export function GameMemoryPulsePage() {
       xpAwardedRef.current = false;
       resetExitPreference();
       enterFullscreen();
+      isFullscreenRef.current = true;
       trackGameStarted({ gameId: 'memory-pulse', mode: targetMode, restart: isRestart });
       playSequence(initialSeq, targetMode);
     },
-    [clearScheduledTimers, enterFullscreen, mode, phase, playSequence, resetExitPreference]
+    [clearScheduledTimers, enterFullscreen, mode, playSequence, resetExitPreference]
   );
+
+  const handleStartFullscreen = useCallback(() => {
+    playClickSound();
+    clearScheduledTimers();
+    setEndedManually(false);
+    setIsPaused(false);
+    isPausedRef.current = false;
+    setPhase('idle');
+    phaseRef.current = 'idle';
+    setSequence([]);
+    setInputIndex(0);
+    setLevel(0);
+    setScore(0);
+    setActivePad(null);
+    setMissedPad(null);
+    setExpectedPad(null);
+    setBoardHalo(false);
+    setBoardShake(false);
+    setLevelUpBurst({ tick: 0, points: 0 });
+    enterFullscreen();
+    isFullscreenRef.current = true;
+  }, [clearScheduledTimers, enterFullscreen]);
 
   const handleEndGame = useCallback(() => {
     clearScheduledTimers();
     playClickSound();
     setPhase('idle');
     phaseRef.current = 'idle';
+    setEndedManually(false);
     setIsPaused(false);
     isPausedRef.current = false;
     completionTrackedRef.current = false;
@@ -270,6 +300,7 @@ export function GameMemoryPulsePage() {
     setLevelUpBurst({ tick: 0, points: 0 });
     setStatusMessage('Tap Play to hear the first studio tone.');
     exitFullscreen();
+    isFullscreenRef.current = false;
   }, [clearScheduledTimers, exitFullscreen]);
 
   const handlePauseFullscreen = useCallback(() => {
@@ -283,7 +314,7 @@ export function GameMemoryPulsePage() {
   }, [clearScheduledTimers]);
 
   const handleExitFullscreen = useCallback(() => {
-    if (phaseRef.current === 'gameover') {
+    if (phaseRef.current === 'gameover' || phaseRef.current === 'idle') {
       handleEndGame();
       return;
     }
@@ -292,23 +323,76 @@ export function GameMemoryPulsePage() {
       clearScheduledTimers();
       setActivePad(null);
       setIsPaused(true);
+      isPausedRef.current = true;
     }
     exitFullscreen();
+    isFullscreenRef.current = false;
   }, [clearScheduledTimers, exitFullscreen, handleEndGame]);
 
-  const handleResumeFullscreen = useCallback(() => {
+  const handleResumeInFullscreen = useCallback(() => {
     playClickSound();
     if (phaseRef.current === 'idle' || phaseRef.current === 'gameover') {
-      startNewRun(mode);
+      enterFullscreen();
+      isFullscreenRef.current = true;
       return;
     }
     setIsPaused(false);
     isPausedRef.current = false;
     enterFullscreen();
+    isFullscreenRef.current = true;
     if (pausedFromPhaseRef.current === 'showing' && sequence.length > 0) {
       playSequence(sequence, mode);
     }
-  }, [enterFullscreen, mode, playSequence, sequence, startNewRun]);
+  }, [enterFullscreen, mode, playSequence, sequence]);
+
+  const handlePauseEndGame = useCallback(() => {
+    const currentCompleted = computeCompletedLevels(level);
+    if (currentCompleted > 0 || score > 0) {
+      clearScheduledTimers();
+      setEndedManually(true);
+      setActivePad(null);
+      setIsPaused(false);
+      isPausedRef.current = false;
+      setPhase('gameover');
+      phaseRef.current = 'gameover';
+
+      let finalNewBest = isNewBest;
+      if (currentCompleted > 0) {
+        const shouldAwardXp = !xpAwardedRef.current;
+        xpAwardedRef.current = true;
+        const rec = recordGameResult({
+          gameId: 'memory-pulse',
+          score: currentCompleted,
+          label: `Lvl ${currentCompleted}`,
+          xpEarned: shouldAwardXp ? 15 : 0,
+          incrementSession: shouldAwardXp,
+        });
+        if (currentCompleted > bestLevel || rec?.isNewBest) {
+          const nextBest = Math.max(bestLevel, currentCompleted);
+          setBestLevel(nextBest);
+          persistBestLevel(nextBest);
+          setIsNewBest(true);
+          finalNewBest = true;
+        }
+      }
+
+      if (!completionTrackedRef.current) {
+        completionTrackedRef.current = true;
+        const durationSec = Math.max(1, Math.round((Date.now() - runStartRef.current) / 1000));
+        trackGameCompleted({
+          gameId: 'memory-pulse',
+          mode,
+          score,
+          durationSec,
+          level: currentCompleted,
+          won: currentCompleted > 0,
+          isNewBest: Boolean(finalNewBest && currentCompleted > 0),
+        });
+      }
+      return;
+    }
+    handleEndGame();
+  }, [bestLevel, clearScheduledTimers, handleEndGame, isNewBest, level, mode, score]);
 
   const handleModeSwitch = useCallback(
     (nextMode) => {
@@ -316,6 +400,7 @@ export function GameMemoryPulsePage() {
       clearScheduledTimers();
       playClickSound();
       setMode(nextMode);
+      setEndedManually(false);
       setPhase('idle');
       phaseRef.current = 'idle';
       setSequence([]);
@@ -338,23 +423,17 @@ export function GameMemoryPulsePage() {
   const handlePadTap = useCallback(
     (padId) => {
       if (!isFullscreenRef.current || isPausedRef.current) return;
-      if (phase === 'showing' || phase === 'gameover') return;
+      if (phase !== 'input') return;
 
       playNoteSound(padId);
       triggerHaptic('tap');
       flashTapPad(padId);
 
-      if (phase === 'idle') {
-        setStatusMessage(
-          `Previewing ${PAD_COLORS[padId]?.name} (${PAD_COLORS[padId]?.note}) — tap Play to start.`
-        );
-        return;
-      }
-
       const evalRes = evaluateTap(sequence, inputIndex, padId);
       if (!evalRes.correct) {
         clearScheduledTimers();
         playLossSound();
+        setEndedManually(false);
         setMissedPad(padId);
         setExpectedPad(evalRes.expectedPad);
         setBoardShake(true);
@@ -465,7 +544,6 @@ export function GameMemoryPulsePage() {
       clearScheduledTimers,
       flashTapPad,
       inputIndex,
-      isNewBest,
       level,
       mode,
       phase,
@@ -481,6 +559,7 @@ export function GameMemoryPulsePage() {
   useEffect(() => {
     const onKeyDown = (e) => {
       if (!isFullscreenRef.current || isPausedRef.current) return;
+      if (phaseRef.current !== 'input') return;
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
@@ -521,6 +600,7 @@ export function GameMemoryPulsePage() {
     });
     if (res?.granted) {
       setSecondChanceUsed(true);
+      setEndedManually(false);
       setMissedPad(null);
       setExpectedPad(null);
       setBoardShake(false);
@@ -530,6 +610,7 @@ export function GameMemoryPulsePage() {
   }, [level, mode, phase, playSequence, rewarded, sequence]);
 
   const completedLevels = computeCompletedLevels(level);
+  const isPlayingPhase = phase === 'showing' || phase === 'input';
 
   return (
     <AppShell
@@ -540,335 +621,371 @@ export function GameMemoryPulsePage() {
       showVaultRail={false}
       localSessionStats={{ score, streak: level }}
     >
-    <div
-      data-testid="game-page-layout"
-      className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
-    >
-      <section className="gh-card relative min-w-0 overflow-hidden p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
-        <GamePageHeader
-          gameId="memory-pulse"
-          icon={Sparkles}
-          iconClassName="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-          title="Memory Pulse"
-          description="Watch and listen to the pentatonic 3×3 studio pads and echo back each sequence."
-        />
+      <div
+        data-testid="game-page-layout"
+        className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
+      >
+        <section className="gh-card relative min-w-0 overflow-hidden p-4 sm:p-6 space-y-4 lg:col-start-1 lg:row-start-1">
+          <GamePageHeader
+            gameId="memory-pulse"
+            icon={Sparkles}
+            iconClassName="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+            title="Memory Pulse"
+            description="Watch and listen to the pentatonic 3×3 studio pads and echo back each sequence."
+          />
 
-        {/* 3x3 Musical Studio Pad Grid inside Fullscreen Gameplay Arena */}
-        <GamePlayArena
-          gameId="memory-pulse"
-          active={isFullscreen}
-          requireFullscreen={true}
-          paused={isPaused && (phase === 'showing' || phase === 'input')}
-          ended={phase === 'gameover'}
-          title="Memory Pulse"
-          musicMood="focus"
-          musicPlaying={false}
-          metrics={[
-            { label: 'Level', value: level },
-            { label: 'Best', value: bestLevel, accent: true },
-          ]}
-          headerActions={
-            isFullscreen ? (
-              <div className="flex items-center gap-1.5">
-                <div
-                  className="inline-flex items-center gap-1 rounded-full border border-[#986BFF]/40 bg-[#141030]/85 backdrop-blur-md shadow-sm p-0.5"
-                  role="tablist"
-                  aria-label="Memory Pulse modes"
-                >
-                  {Object.values(PULSE_MODES).map((m) => {
-                    const active = mode === m.key;
-                    return (
-                      <button
-                        key={m.key}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        data-testid={`pulse-mode-${m.key}`}
-                        onClick={() => handleModeSwitch(m.key)}
-                        className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-bold transition-all whitespace-nowrap ${
-                          active
-                            ? 'bg-[#FFC943] text-[#182B49] shadow-sm'
-                            : 'text-[#C8D0EA] hover:text-white'
-                        }`}
-                      >
-                        {m.key === 'speed' ? (
-                          <Zap className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        ) : (
-                          <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        )}
-                        <span>{m.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                {phase === 'input' && (
-                  <button
-                    type="button"
-                    onClick={handlePeekReplay}
-                    data-testid="pulse-peek-btn"
-                    aria-label="Peek Replay"
-                    className="sb-touch-hit inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full border border-[#FFC943]/50 bg-[#FFC943]/15 px-2.5 text-xs font-bold text-[#FFE066] backdrop-blur-md shadow-sm hover:bg-[#FFC943]/25 transition-colors"
-                  >
-                    <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span className="hidden sm:inline">Peek</span>
-                  </button>
-                )}
-              </div>
-            ) : null
-          }
-          onStartFullscreen={handleResumeFullscreen}
-          onPause={phase === 'showing' || phase === 'input' ? handlePauseFullscreen : null}
-          onResume={handleResumeFullscreen}
-          onEndGame={handleEndGame}
-          onExit={handleExitFullscreen}
-          isAuthenticated={auth?.isAuthenticated}
-          onSignIn={auth?.signIn}
-          stageClassName={
-            isFullscreen ? 'relative bg-gradient-to-b from-[#0F0A26] via-[#150E36] to-[#080618]' : ''
-          }
-          controls={null}
-        >
-          <div
-            className={`relative sb-play-surface touch-none overscroll-none mx-auto ${
-              isFullscreen
-                ? 'w-[min(92vw,62dvh)] max-w-[480px] pt-[max(5.25rem,calc(env(safe-area-inset-top)+4.5rem))] md:pt-0'
-                : 'w-full max-w-[360px]'
-            }`}
+          {/* 3x3 Musical Studio Pad Grid inside True Full-Screen Gameplay Arena */}
+          <GamePlayArena
+            gameId="memory-pulse"
+            active={isFullscreen}
+            requireFullscreen={true}
+            edgeToEdge={true}
+            hideFullscreenHeader={true}
+            paused={isPaused && isPlayingPhase}
+            ended={phase === 'gameover'}
+            title="Memory Pulse"
+            musicMood="focus"
+            musicPlaying={false}
+            controls={null}
+            onStartFullscreen={handleStartFullscreen}
+            onPause={isPlayingPhase ? handlePauseFullscreen : null}
+            onResume={handleResumeInFullscreen}
+            onEndGame={handleEndGame}
+            onExit={handleExitFullscreen}
+            isAuthenticated={auth?.isAuthenticated}
+            onSignIn={auth?.signIn}
+            stageClassName={
+              isFullscreen ? 'relative w-full h-full bg-gradient-to-b from-[#0F0A26] via-[#150E36] to-[#080618]' : ''
+            }
           >
-            <CelebrationBurst trigger={burstTick} variant={burstVariant} />
-            {isFullscreen && phase !== 'gameover' && (
-              <div className="mb-3.5 flex flex-wrap items-center justify-center gap-2">
-                {phase === 'idle' && (
-                  <GameIdentityMark gameId="memory-pulse" variant="mark" size={26} />
-                )}
-                <span
-                  data-testid="memory-turn-pill"
-                  className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold backdrop-blur-sm ${
-                    phase === 'input'
-                      ? 'border-[#00E5FF]/55 bg-[#00E5FF]/15 text-[#A5F3FC] shadow-[0_0_18px_rgba(0,229,255,0.2)]'
-                      : phase === 'showing'
-                        ? 'border-[#A78BFA]/55 bg-[#A78BFA]/20 text-[#EDE9FE]'
-                        : 'border-[#986BFF]/40 bg-[#1B133F]/90 text-[#F7F9FF]'
-                  }`}
-                >
-                  {phase === 'showing'
-                    ? level > 1
-                      ? `Nice — Level ${level} · Watch ${sequence.length} notes`
-                      : `Listen closely · ${sequence.length} ${sequence.length === 1 ? 'note' : 'notes'}`
-                    : phase === 'input'
-                      ? `Your turn · ${inputIndex} / ${sequence.length}`
-                      : statusMessage}
-                </span>
-                {phase === 'idle' && (
-                  <button
-                    type="button"
-                    data-testid="pulse-start-btn"
-                    onClick={() => startNewRun(mode)}
-                    className="gh-btn-primary min-h-[34px] px-4 py-1 text-xs"
+            {/* Screen 2: Chromeless Gameplay HUD + Bottom-Right Circular Yellow Pause */}
+            {isFullscreen && isPlayingPhase && (
+              <ArcadeGameplayHud
+                testId="memory-pulse-hud"
+                dimmed={isPaused}
+                surface="dark"
+                leftMetric={{ label: 'Best', value: bestLevel, testId: 'pulse-hud-best' }}
+                centerMetric={{ label: 'Level', value: level, testId: 'pulse-hud-level' }}
+                rightSlot={
+                  phase === 'input' ? (
+                    <button
+                      type="button"
+                      onClick={handlePeekReplay}
+                      data-testid="pulse-peek-btn"
+                      aria-label="Peek Replay"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-full border border-[#FFC943]/55 bg-[#091330]/90 px-3.5 py-1.5 text-xs font-bold text-[#FFE066] backdrop-blur-md shadow-[0_0_16px_rgba(255,201,67,0.2)] hover:bg-[#16224F] transition-colors"
+                    >
+                      <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Peek</span>
+                    </button>
+                  ) : null
+                }
+              />
+            )}
+
+            {isFullscreen && !isPaused && isPlayingPhase && (
+              <ArcadePauseButton
+                testId="memory-pulse-pause-btn"
+                onClick={handlePauseFullscreen}
+              />
+            )}
+
+            <div
+              className={`relative sb-play-surface touch-none overscroll-none mx-auto ${
+                isFullscreen
+                  ? 'w-[min(90vw,58dvh)] max-w-[460px] pt-[max(5.25rem,calc(env(safe-area-inset-top)+4.5rem))] pb-[max(4.75rem,calc(env(safe-area-inset-bottom)+4.25rem))]'
+                  : 'w-full max-w-[360px]'
+              }`}
+            >
+              <CelebrationBurst trigger={burstTick} variant={burstVariant} />
+              {isFullscreen && isPlayingPhase && (
+                <div className="mb-3.5 flex flex-wrap items-center justify-center gap-2">
+                  <span
+                    data-testid="memory-turn-pill"
+                    className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold backdrop-blur-sm ${
+                      phase === 'input'
+                        ? 'border-[#00E5FF]/55 bg-[#00E5FF]/15 text-[#A5F3FC] shadow-[0_0_18px_rgba(0,229,255,0.2)]'
+                        : 'border-[#A78BFA]/55 bg-[#A78BFA]/20 text-[#EDE9FE]'
+                    }`}
                   >
-                    <Play className="h-3 w-3 shrink-0 fill-current" aria-hidden="true" />
-                    <span>Start {PULSE_MODES[mode].label}</span>
-                  </button>
-                )}
-                {sequence.length > 0 && (
-                  <div
-                    data-testid="pulse-progress-dots"
-                    aria-label="Sequence progress"
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#986BFF]/35 bg-[#161036]/90 px-3 py-1.5"
-                  >
-                    {sequence.map((_, idx) => {
-                      const done = phase === 'input' && idx < inputIndex;
-                      const current = phase === 'input' && idx === inputIndex;
-                      return (
+                    {phase === 'showing'
+                      ? level > 1
+                        ? `Nice — Level ${level} · Watch ${sequence.length} notes`
+                        : `Listen closely · ${sequence.length} ${sequence.length === 1 ? 'note' : 'notes'}`
+                      : `Your turn · ${inputIndex} / ${sequence.length}`}
+                  </span>
+                  {sequence.length > 0 && (
+                    <div
+                      data-testid="pulse-progress-dots"
+                      aria-label="Sequence progress"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#986BFF]/35 bg-[#161036]/90 px-3 py-1.5"
+                    >
+                      {sequence.map((_, idx) => {
+                        const done = phase === 'input' && idx < inputIndex;
+                        const current = phase === 'input' && idx === inputIndex;
+                        return (
+                          <span
+                            key={idx}
+                            className={`h-2 w-2 rounded-full transition-all ${
+                              done
+                                ? 'bg-[#34D399] scale-100 shadow-[0_0_8px_rgba(52,211,153,0.7)]'
+                                : current
+                                  ? 'bg-[#FFC943] scale-125 ring-2 ring-[#FFC943]/40'
+                                  : 'bg-[#43367A]'
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+                  )}
+                  {levelUpBurst.tick > 0 && (
+                    <span
+                      key={`lvl-up-${levelUpBurst.tick}`}
+                      data-testid="pulse-levelup-burst"
+                      className="rounded-full border border-[#34D399]/60 bg-[#065F46] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#A7F3D0] shadow-md sb-float-delta"
+                    >
+                      Level up +{levelUpBurst.points}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div
+                data-testid="pulse-pad-grid"
+                className={`grid grid-cols-3 gap-2.5 sm:gap-3 rounded-[26px] border border-[#986BFF]/35 bg-gradient-to-b from-[#1B1340]/95 to-[#0E0A26]/95 p-3 sm:p-3.5 shadow-[0_20px_50px_rgba(5,3,18,0.65),inset_0_1px_0_rgba(255,255,255,0.1)] transition-shadow ${
+                  boardHalo ? 'ct-win-stage-glow ring-2 ring-[#00E5FF]/55' : ''
+                } ${boardShake ? 'ct-loss-shake' : ''}`}
+              >
+                {PAD_COLORS.map((pad) => {
+                  const isLit = activePad === pad.id;
+                  const isMiss = missedPad === pad.id;
+                  const isExpected = phase === 'gameover' && !endedManually && expectedPad === pad.id;
+                  return (
+                    <button
+                      key={pad.id}
+                      type="button"
+                      disabled={phase !== 'input'}
+                      onClick={() => handlePadTap(pad.id)}
+                      data-testid={`pulse-pad-${pad.id}`}
+                      aria-label={`${pad.name} pad ${pad.note}`}
+                      style={
+                        isLit
+                          ? {
+                              backgroundColor: pad.hex,
+                              boxShadow: `0 0 28px ${pad.hex}99, inset 0 1px 0 rgba(255,255,255,0.55)`,
+                            }
+                          : isExpected
+                            ? {
+                                borderColor: '#34D399',
+                                boxShadow: `0 0 18px rgba(52,211,153,0.45)`,
+                              }
+                            : undefined
+                      }
+                      className={`relative overflow-hidden aspect-square rounded-2xl border-2 p-2.5 sm:p-3 flex flex-col justify-between items-start text-left transition-all duration-150 disabled:cursor-default ${
+                        isLit
+                          ? 'border-white text-white scale-[0.97]'
+                          : isMiss
+                            ? 'bg-rose-500/30 border-rose-500 text-[#FFE4E6]'
+                            : isExpected
+                              ? 'bg-[#221A4C] border-emerald-400 ring-2 ring-emerald-400/50 text-[#F7F9FF]'
+                              : 'bg-gradient-to-b from-[#261D54]/95 to-[#18123A]/95 border-[#5B4B9E]/55 text-[#F7F9FF] shadow-[0_3px_0_rgba(7,5,22,0.7)] hover:border-[#A78BFA]/80 hover:brightness-110 active:scale-[0.97]'
+                      }`}
+                    >
+                      {isLit && (
                         <span
-                          key={idx}
-                          className={`h-2 w-2 rounded-full transition-all ${
-                            done
-                              ? 'bg-[#34D399] scale-100 shadow-[0_0_8px_rgba(52,211,153,0.7)]'
-                              : current
-                                ? 'bg-[#FFC943] scale-125 ring-2 ring-[#FFC943]/40'
-                                : 'bg-[#43367A]'
-                          }`}
+                          key={`pulse-${pad.id}-${pulseTick}`}
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 rounded-2xl border-2 border-white/80 sb-pad-pulse sb-ripple-ring"
                         />
+                      )}
+                      <div className="relative z-10 w-full flex items-center justify-start">
+                        <span
+                          className={`h-2.5 w-5 rounded-full transition-all ${isLit ? 'bg-white shadow-[0_0_10px_#FFFFFF]' : ''}`}
+                          style={
+                            isLit
+                              ? undefined
+                              : {
+                                  backgroundColor: pad.hex,
+                                  boxShadow: `0 0 10px ${pad.hex}88`,
+                                }
+                          }
+                          aria-hidden="true"
+                        />
+                      </div>
+                      <div className="relative z-10">
+                        <div className="font-display text-xs sm:text-sm font-bold leading-tight tracking-tight">
+                          {pad.name}
+                        </div>
+                        <div className="font-mono text-[10px] text-[#C4B5FD] opacity-90">{pad.note}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Screen 1: Full-Screen Start / Tempo Mode Selection Overlay */}
+            {isFullscreen && phase === 'idle' && (
+              <GameIntroOverlay
+                gameId="memory-pulse"
+                testId="memory-pulse-intro-overlay"
+                startTestId="pulse-start-btn"
+                startLabel={`Start ${PULSE_MODES[mode].label}`}
+                objective="Watch and listen to the glowing 3×3 musical pads, then echo the sequence back in order."
+                controlsHint="Tap each colored pad in sequence (or keys 1–9 on desktop)"
+                surface="dark"
+                onBack={handleEndGame}
+                onStart={() => startNewRun(mode)}
+                modeSelector={
+                  <div
+                    role="tablist"
+                    aria-label="Memory Pulse modes"
+                    className="mx-auto grid w-full max-w-[320px] grid-cols-2 gap-1.5 rounded-full border border-[#986BFF]/40 bg-[#0D1638]/90 p-1 shadow-sm"
+                  >
+                    {Object.values(PULSE_MODES).map((m) => {
+                      const active = mode === m.key;
+                      return (
+                        <button
+                          key={m.key}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          data-testid={`pulse-mode-${m.key}`}
+                          onClick={() => handleModeSwitch(m.key)}
+                          className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
+                            active
+                              ? 'bg-[#FFC943] text-[#182B49] shadow-sm'
+                              : 'text-[#C8D0EA] hover:text-white'
+                          }`}
+                        >
+                          {m.key === 'speed' ? (
+                            <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          )}
+                          <span>{m.label}</span>
+                        </button>
                       );
                     })}
                   </div>
-                )}
-                {levelUpBurst.tick > 0 && (
-                  <span
-                    key={`lvl-up-${levelUpBurst.tick}`}
-                    data-testid="pulse-levelup-burst"
-                    className="rounded-full border border-[#34D399]/60 bg-[#065F46] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#A7F3D0] shadow-md sb-float-delta"
-                  >
-                    Level up +{levelUpBurst.points}
-                  </span>
-                )}
-              </div>
+                }
+              />
             )}
-            <div
-              data-testid="pulse-pad-grid"
-              className={`grid grid-cols-3 gap-2.5 sm:gap-3 rounded-[26px] border border-[#986BFF]/35 bg-gradient-to-b from-[#1B1340]/95 to-[#0E0A26]/95 p-3 sm:p-3.5 shadow-[0_20px_50px_rgba(5,3,18,0.65),inset_0_1px_0_rgba(255,255,255,0.1)] transition-shadow ${
-                boardHalo ? 'ct-win-stage-glow ring-2 ring-[#00E5FF]/55' : ''
-              } ${boardShake ? 'ct-loss-shake' : ''}`}
-            >
-              {PAD_COLORS.map((pad) => {
-                const isLit = activePad === pad.id;
-                const isMiss = missedPad === pad.id;
-                const isExpected = phase === 'gameover' && expectedPad === pad.id;
-                return (
-                  <button
-                    key={pad.id}
-                    type="button"
-                    disabled={phase === 'showing' || phase === 'gameover'}
-                    onClick={() => handlePadTap(pad.id)}
-                    data-testid={`pulse-pad-${pad.id}`}
-                    aria-label={`${pad.name} pad ${pad.note}, key ${pad.keyHint}`}
-                    style={
-                      isLit
-                        ? {
-                            backgroundColor: pad.hex,
-                            boxShadow: `0 0 28px ${pad.hex}99, inset 0 1px 0 rgba(255,255,255,0.55)`,
-                          }
-                        : isExpected
-                          ? {
-                              borderColor: '#34D399',
-                              boxShadow: `0 0 18px rgba(52,211,153,0.45)`,
-                            }
-                          : undefined
+
+            {/* Screen 3: In-Fullscreen Pause Overlay */}
+            {isFullscreen && isPaused && isPlayingPhase && (
+              <GamePauseOverlay
+                gameId="memory-pulse"
+                testId="memory-pulse-paused-overlay"
+                resumeTestId="memory-pulse-resume-btn"
+                restartTestId="pulse-pause-restart-btn"
+                changeModeTestId="pulse-pause-mode-btn"
+                endGameTestId="pulse-pause-end-btn"
+                surface="dark"
+                onResume={handleResumeInFullscreen}
+                onRestart={() => {
+                  setIsPaused(false);
+                  isPausedRef.current = false;
+                  startNewRun(mode, true);
+                }}
+                onChangeMode={() => {
+                  clearScheduledTimers();
+                  setActivePad(null);
+                  setEndedManually(false);
+                  setIsPaused(false);
+                  isPausedRef.current = false;
+                  setSequence([]);
+                  setInputIndex(0);
+                  setLevel(0);
+                  setScore(0);
+                  setPhase('idle');
+                  phaseRef.current = 'idle';
+                }}
+                onEndGame={handlePauseEndGame}
+              />
+            )}
+
+            {/* Screen 4: Post-Game Result Card */}
+            {isFullscreen && phase === 'gameover' && (() => {
+              const shareMoment = buildMemoryPulseShareMoment({
+                completedLevels,
+                modeLabel: PULSE_MODES[mode].label,
+                isNewBest,
+                score,
+              });
+              return (
+                <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#060C22]/80 px-3.5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 backdrop-blur-sm">
+                  <PostGameResultCard
+                    testId="pulse-gameover-card"
+                    variant="dark"
+                    gameId="memory-pulse"
+                    gameTitle="Memory Pulse"
+                    headline={
+                      endedManually
+                        ? 'Session Complete'
+                        : completedLevels > 0
+                          ? `Cleared ${completedLevels} Level${completedLevels === 1 ? '' : 's'} (Missed Lvl ${level})`
+                          : 'Missed at Level 1 (0 completed)'
                     }
-                    className={`relative overflow-hidden aspect-square rounded-2xl border-2 p-2.5 sm:p-3 flex flex-col justify-between items-start text-left transition-all duration-150 disabled:cursor-default ${
-                      isLit
-                        ? 'border-white text-white scale-[0.97]'
-                        : isMiss
-                          ? 'bg-rose-500/30 border-rose-500 text-[#FFE4E6]'
-                          : isExpected
-                            ? 'bg-[#221A4C] border-emerald-400 ring-2 ring-emerald-400/50 text-[#F7F9FF]'
-                            : 'bg-gradient-to-b from-[#261D54]/95 to-[#18123A]/95 border-[#5B4B9E]/55 text-[#F7F9FF] shadow-[0_3px_0_rgba(7,5,22,0.7)] hover:border-[#A78BFA]/80 hover:brightness-110 active:scale-[0.97]'
-                    }`}
-                  >
-                    {isLit && (
-                      <span
-                        key={`pulse-${pad.id}-${pulseTick}`}
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 rounded-2xl border-2 border-white/80 sb-pad-pulse sb-ripple-ring"
+                    scoreLabel="Levels Cleared"
+                    score={completedLevels}
+                    scoreUnit="lvls"
+                    personalBest={Math.max(bestLevel, completedLevels)}
+                    isNewBest={Boolean(isNewBest && completedLevels > 0)}
+                    newBestLabel="New best"
+                    xpEarned={completedLevels > 0 ? 15 : 0}
+                    highlights={[
+                      { label: 'Score', value: `${score} pts` },
+                      { label: 'Reached', value: `Level ${level}` },
+                      { label: 'Tempo', value: PULSE_MODES[mode].label },
+                    ]}
+                    onRevive={endedManually ? null : sequence.length > 0 ? handleSecondChance : null}
+                    reviveTestId="pulse-second-chance-btn"
+                    reviveLabel="Second Chance"
+                    playAgainTestId="pulse-play-again-btn"
+                    playAgainLabel="Play Again"
+                    onPlayAgain={() => startNewRun(mode, true)}
+                    onExitFullscreen={handleEndGame}
+                    extraActions={
+                      <ShareScoreButton
+                        gameId="memory-pulse"
+                        score={completedLevels}
+                        unit="levels"
+                        isNewBest={Boolean(isNewBest && completedLevels > 0)}
+                        headline={shareMoment.headline}
+                        highlight={shareMoment.highlight}
+                        stats={shareMoment.stats}
+                        playerName={auth?.user?.name || auth?.user?.displayName || ''}
+                        testId="pulse-share-btn"
                       />
-                    )}
-                    <div className="relative z-10 w-full flex items-center justify-between gap-1">
-                      <span
-                        className={`h-2.5 w-5 rounded-full transition-all ${isLit ? 'bg-white shadow-[0_0_10px_#FFFFFF]' : ''}`}
-                        style={
-                          isLit
-                            ? undefined
-                            : {
-                                backgroundColor: pad.hex,
-                                boxShadow: `0 0 10px ${pad.hex}88`,
-                              }
-                        }
-                        aria-hidden="true"
-                      />
-                      <kbd className="hidden sm:inline-flex rounded-md border border-white/20 bg-black/25 px-1.5 py-0.5 font-mono text-[10px] text-[#E2E8F0] opacity-85">
-                        {pad.keyHint}
-                      </kbd>
-                    </div>
-                    <div className="relative z-10">
-                      <div className="font-display text-xs sm:text-sm font-bold leading-tight tracking-tight">
-                        {pad.name}
-                      </div>
-                      <div className="font-mono text-[10px] text-[#C4B5FD] opacity-90">{pad.note}</div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+                    }
+                  />
+                </div>
+              );
+            })()}
+          </GamePlayArena>
+        </section>
 
-          {isFullscreen && isPaused && (phase === 'showing' || phase === 'input') && (
-            <GamePauseOverlay
-              gameId="memory-pulse"
-              testId="memory-pulse-paused-overlay"
-              resumeTestId="memory-pulse-resume-btn"
-              onResume={handleResumeFullscreen}
-              surface="dark"
-            />
-          )}
+        <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+          <GameLeaderboard gameId="memory-pulse" gameName="Memory Pulse" auth={auth} localBest={bestLevel} />
+        </div>
 
-          {isFullscreen && phase === 'gameover' && (() => {
-            const shareMoment = buildMemoryPulseShareMoment({
-              completedLevels,
-              modeLabel: PULSE_MODES[mode].label,
-              isNewBest,
-              score,
-            });
-            return (
-              <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#060C22]/80 px-3.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 backdrop-blur-sm">
-                <PostGameResultCard
-                  testId="pulse-gameover-card"
-                  variant="dark"
-                  gameId="memory-pulse"
-                  gameTitle="Memory Pulse"
-                  headline={
-                    completedLevels > 0
-                      ? `Cleared ${completedLevels} Level${completedLevels === 1 ? '' : 's'} (Missed Lvl ${level})`
-                      : 'Missed at Level 1 (0 completed)'
-                  }
-                  scoreLabel="Levels Cleared"
-                  score={completedLevels}
-                  scoreUnit="lvls"
-                  personalBest={Math.max(bestLevel, completedLevels)}
-                  isNewBest={Boolean(isNewBest && completedLevels > 0)}
-                  newBestLabel="New best"
-                  xpEarned={completedLevels > 0 ? 15 : 0}
-                  highlights={[
-                    { label: 'Score', value: `${score} pts` },
-                    { label: 'Reached', value: `Level ${level}` },
-                    { label: 'Tempo', value: PULSE_MODES[mode].label },
-                  ]}
-                  onRevive={sequence.length > 0 ? handleSecondChance : null}
-                  reviveTestId="pulse-second-chance-btn"
-                  reviveLabel="Second Chance"
-                  playAgainTestId="pulse-play-again-btn"
-                  playAgainLabel="Play Again"
-                  onPlayAgain={() => startNewRun(mode, true)}
-                  extraActions={
-                    <ShareScoreButton
-                      gameId="memory-pulse"
-                      score={completedLevels}
-                      unit="levels"
-                      isNewBest={Boolean(isNewBest && completedLevels > 0)}
-                      headline={shareMoment.headline}
-                      highlight={shareMoment.highlight}
-                      stats={shareMoment.stats}
-                      playerName={auth?.user?.name || auth?.user?.displayName || ''}
-                      testId="pulse-share-btn"
-                    />
-                  }
-                />
-              </div>
-            );
-          })()}
-        </GamePlayArena>
-      </section>
-
-      <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2">
-        <GameLeaderboard gameId="memory-pulse" gameName="Memory Pulse" auth={auth} localBest={bestLevel} />
+        <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+          <HowToPlayCard
+            storageKey="memory"
+            goal="Watch the lit 3x3 pad sequence and repeat it in order. Each cleared round extends the sequence by one note."
+            controls={[
+              { label: 'Click or tap', value: 'Press each colored pad in the same order' },
+              { label: 'Number keys', value: 'Press 1 through 9 to trigger pads from the keyboard' },
+              { label: 'Mode toggle', value: 'Choose Zen tempo or Speed 1.5x score multiplier inside the game' },
+            ]}
+            tips={[
+              'Play each note carefully at higher levels — speed increases in Speed mode.',
+              'Group longer patterns into short two- or three-note phrases.',
+            ]}
+          />
+        </div>
       </div>
-
-      <div className="min-w-0 lg:col-start-1 lg:row-start-2">
-        <HowToPlayCard
-          storageKey="memory"
-          goal="Watch the lit 3x3 pad sequence and repeat it in order. Each cleared round extends the sequence by one note."
-          controls={[
-            { label: 'Click or tap', value: 'Press each colored pad in the same order' },
-            { label: 'Number keys', value: 'Press 1 through 9 to trigger pads from the keyboard' },
-            { label: 'Mode toggle', value: 'Choose Zen tempo or Speed 1.5x score multiplier inside the game' },
-          ]}
-          tips={[
-            'Play each note carefully at higher levels — speed increases in Speed mode.',
-            'Group longer patterns into short two- or three-note phrases.',
-          ]}
-        />
-      </div>
-    </div>
 
       <RewardedVideoModal
         open={rewarded.modalState.open}

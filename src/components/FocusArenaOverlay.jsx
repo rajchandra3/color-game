@@ -36,6 +36,7 @@ const FOCUS_MODES = [
 
 export function FocusArenaOverlay({
   open = false,
+  chromeless = false,
   activeMode = 'classic',
   difficulty,
   onDifficultyChange,
@@ -51,10 +52,13 @@ export function FocusArenaOverlay({
   canHint = false,
   onHint,
   onOpenVault,
+  onPause = null,
   onEndGame,
   onExit,
   bottomBar = null,
   topBar = null,
+  hudOverlay = null,
+  lifecycleOverlay = null,
   autoNext = false,
   onToggleAutoNext,
   isNewBest = false,
@@ -63,6 +67,10 @@ export function FocusArenaOverlay({
   const containerRef = useRef(null);
   const moreRef = useRef(null);
   const enteredAtRef = useRef(null);
+  const onPauseRef = useRef(onPause);
+  onPauseRef.current = onPause;
+  const onExitRef = useRef(onExit);
+  onExitRef.current = onExit;
   const [vault, setVault] = useState(() => readLocalVault());
   const [moreOpen, setMoreOpen] = useState(false);
   const [musicMuted, setMusicMutedState] = useState(() => isMusicMuted());
@@ -133,7 +141,11 @@ export function FocusArenaOverlay({
         }
         if (!document.querySelector('[role="dialog"], dialog[open]')) {
           e.preventDefault();
-          onExit?.();
+          if (chromeless && typeof onPauseRef.current === 'function') {
+            onPauseRef.current();
+            return;
+          }
+          onExitRef.current?.();
         }
       }
     };
@@ -157,7 +169,38 @@ export function FocusArenaOverlay({
 
   if (!open) return null;
 
-  const overlayMarkup = (
+  const overlayMarkup = chromeless ? (
+    <div
+      ref={containerRef}
+      data-testid="focus-arena-overlay"
+      data-chromeless="true"
+      role="region"
+      aria-label="Full-screen Focus Arena"
+      className="fixed inset-0 !m-0 z-[60] flex flex-col h-[100dvh] w-[100dvw] bg-[#f7f7f7] text-paper-ink dark:bg-[#161616] dark:text-graphite-ink overflow-hidden overscroll-none"
+    >
+      {hudOverlay}
+      <div data-testid="focus-arena-body" className="relative flex-1 min-h-0 w-full flex items-stretch overflow-hidden">
+        <main className="flex-1 min-w-0 min-h-0 flex flex-col pt-[calc(max(0.75rem,env(safe-area-inset-top))+4.25rem)] px-2.5 sm:px-5 pb-0 overflow-y-auto overscroll-none">
+          <div
+            data-testid="focus-stage-container"
+            className="mx-auto flex w-full max-w-[1100px] min-h-full flex-1 flex-col justify-between gap-2 sm:gap-3 touch-pan-y"
+          >
+            {topBar}
+            <div className="w-full flex-1 min-h-0 flex flex-col">{children}</div>
+            {bottomBar && (
+              <div
+                data-testid="focus-bottom-bar"
+                className="relative z-20 shrink-0 rounded-t-2xl sm:rounded-2xl border-t sm:border border-paper-border/85 dark:border-[#2E2E2E] bg-white/90 dark:bg-[#1E1E1E]/90 backdrop-blur-md px-3 py-2.5 mb-0 sm:mb-[max(0.75rem,env(safe-area-inset-bottom))] pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:px-4 sm:py-3"
+              >
+                {bottomBar}
+              </div>
+            )}
+          </div>
+        </main>
+        {lifecycleOverlay}
+      </div>
+    </div>
+  ) : (
     <div
       ref={containerRef}
       data-testid="focus-arena-overlay"

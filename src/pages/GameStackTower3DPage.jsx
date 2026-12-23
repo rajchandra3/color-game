@@ -3,6 +3,8 @@ import { Layers, Leaf, Target } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import {
+  ArcadeGameplayHud,
+  ArcadePauseButton,
   GameCountdownOverlay,
   GameIntroOverlay,
   GamePauseOverlay,
@@ -194,6 +196,7 @@ export function GameStackTower3DPage({
     () => initialState || createInitialStackState(initialMode, readInitialBestScore())
   );
   const [isPaused, setIsPaused] = useState(false);
+  const [endedManually, setEndedManually] = useState(false);
   const [isNewBest, setIsNewBest] = useState(false);
   const [statusNotice, setStatusNotice] = useState('Press Space or Drop to place the first block.');
   const [burstTick, setBurstTick] = useState(0);
@@ -346,6 +349,7 @@ export function GameStackTower3DPage({
       stateRef.current = fresh;
       setGameState(fresh);
       setIsPaused(false);
+      setEndedManually(false);
       setIsNewBest(false);
       setStatusNotice('Tap the stage or press Space to drop each block.');
       startedAtRef.current = Date.now();
@@ -365,6 +369,7 @@ export function GameStackTower3DPage({
     stateRef.current = fresh;
     setGameState(fresh);
     setIsPaused(false);
+    setEndedManually(false);
     setIsNewBest(false);
     setStatusNotice('Press Space or Drop to place the first block.');
     gameOverRecordedRef.current = false;
@@ -375,7 +380,7 @@ export function GameStackTower3DPage({
 
   const handleExitFullscreen = useCallback(() => {
     cancelCountdown();
-    if (stateRef.current.gameOver) {
+    if (stateRef.current.gameOver || stateRef.current.status === 'ready') {
       handleEndGame();
       return;
     }
@@ -385,16 +390,88 @@ export function GameStackTower3DPage({
     exitFullscreen();
   }, [cancelCountdown, exitFullscreen, handleEndGame]);
 
-  const handleResumeFullscreen = useCallback(() => {
+  const handleOpenFullscreen = useCallback(() => {
     playClickSound();
     cancelCountdown();
-    if (stateRef.current.status === 'ready' || stateRef.current.gameOver) {
-      startRun(stateRef.current.mode, stateRef.current.gameOver);
+    if (isPausedRef.current && stateRef.current.status === 'playing' && !stateRef.current.gameOver) {
+      setIsPaused(false);
+      enterFullscreen();
+      startCountdown();
       return;
     }
-    setIsPaused(false);
     enterFullscreen();
-  }, [cancelCountdown, enterFullscreen, startRun]);
+  }, [cancelCountdown, enterFullscreen, startCountdown]);
+
+  const handlePauseGame = useCallback(() => {
+    if (
+      !isFullscreenRef.current ||
+      isPausedRef.current ||
+      isCountingDownRef.current ||
+      stateRef.current.status !== 'playing' ||
+      stateRef.current.gameOver
+    ) {
+      return;
+    }
+    setIsPaused(true);
+  }, []);
+
+  const handlePauseEndGame = useCallback(() => {
+    const curr = stateRef.current;
+    cancelCountdown();
+    if ((curr.score || 0) > 0 || (curr.floor || 0) > 0) {
+      const endedState = {
+        ...curr,
+        status: 'gameover',
+        gameOver: true,
+      };
+      stateRef.current = endedState;
+      setGameState(endedState);
+      setIsPaused(false);
+      setEndedManually(true);
+      if (!gameOverRecordedRef.current) {
+        gameOverRecordedRef.current = true;
+        const firstCompletion = !completionTrackedRef.current;
+        const shouldAwardXp = !xpAwardedRef.current;
+        xpAwardedRef.current = true;
+        const finalScore = endedState.score;
+        const finalFloor = endedState.floor;
+        const rec = recordGameResult({
+          gameId: 'stack-tower-3d',
+          score: finalScore,
+          label: `${finalScore} pts (Fl ${finalFloor})`,
+          xpEarned: shouldAwardXp ? (finalFloor > 0 ? 15 : 5) : 0,
+          incrementSession: shouldAwardXp,
+        });
+        const wonBest =
+          Boolean(rec?.isNewBest) || (finalScore > 0 && finalScore > bestScoreRef.current);
+        if (wonBest) {
+          const nextBest = Math.max(bestScoreRef.current, finalScore);
+          setBestScore(nextBest);
+          persistBestScore(nextBest);
+          setIsNewBest(true);
+        }
+        if (firstCompletion) {
+          completionTrackedRef.current = true;
+          const durationSec = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
+          trackGameCompleted({
+            gameId: 'stack-tower-3d',
+            mode: endedState.mode,
+            score: finalScore,
+            durationSec,
+            level: finalFloor,
+            won: finalFloor >= 10,
+            isNewBest: wonBest,
+            extra: {
+              max_perfect_streak: endedState.maxPerfectStreak,
+              reason: 'ended',
+            },
+          });
+        }
+      }
+      return;
+    }
+    handleEndGame();
+  }, [cancelCountdown, handleEndGame]);
 
   const handleModeSwitch = useCallback(
     (nextMode) => {
@@ -405,6 +482,7 @@ export function GameStackTower3DPage({
       stateRef.current = fresh;
       setGameState(fresh);
       setIsPaused(false);
+      setEndedManually(false);
       setIsNewBest(false);
       setStatusNotice(`${getStackMode(nextMode).description}. Press Space or Start to build.`);
       gameOverRecordedRef.current = false;
@@ -416,10 +494,6 @@ export function GameStackTower3DPage({
 
   const handleDropAction = useCallback(() => {
     const curr = stateRef.current;
-    if (curr.status === 'ready') {
-      startRun(curr.mode, false);
-      return;
-    }
     if (curr.status !== 'playing' || curr.gameOver) return;
 
     const dropRes = dropCurrentSlab(curr);
@@ -531,6 +605,7 @@ export function GameStackTower3DPage({
     stateRef.current = revived;
     setGameState(revived);
     setIsPaused(false);
+    setEndedManually(false);
     gameOverRecordedRef.current = false;
     setStatusNotice(`Tower revived at floor ${revived.floor}. Get ready!`);
     enterFullscreen();
@@ -555,11 +630,18 @@ export function GameStackTower3DPage({
 
       if (e.key === ' ' || e.code === 'Space' || e.key === 'Enter') {
         if (tag === 'BUTTON' || tag === 'A') return;
+        if (stateRef.current.status !== 'playing' || stateRef.current.gameOver) return;
         e.preventDefault();
         actionHandlerRef.current?.();
       } else if (e.key === 'r' || e.key === 'R') {
+        if (stateRef.current.status !== 'playing') return;
         e.preventDefault();
         restartHandlerRef.current?.();
+      } else if (e.key === 'p' || e.key === 'P') {
+        if (stateRef.current.status !== 'playing' || stateRef.current.gameOver) return;
+        e.preventDefault();
+        playClickSound();
+        setIsPaused(true);
       }
     };
 
@@ -593,84 +675,33 @@ export function GameStackTower3DPage({
             description="Drop sliding slabs squarely above the block below to build a towering stack."
           />
 
-          {/* Interactive 3D / 2D Stage wrapped in non-remounting GamePlayArena */}
+          {/* Interactive 3D / 2D Stage wrapped in True Full-Screen Chromeless GamePlayArena */}
           <GamePlayArena
             gameId="stack-tower-3d"
             active={isFullscreen}
             requireFullscreen={true}
-            paused={isPaused && gameState.status === 'playing'}
+            edgeToEdge={true}
+            hideFullscreenHeader={true}
+            controls={null}
+            paused={isPaused && gameState.status === 'playing' && !gameState.gameOver}
             ended={gameState.gameOver}
             title="Stack Tower 3D"
             musicMood="arcade"
-            musicPlaying={isFullscreen && !isPaused && gameState.status === 'playing'}
-            metrics={[
-              { label: 'Floor', value: gameState.floor },
-              { label: 'Score', value: gameState.score },
-            ]}
-            headerActions={
-              isFullscreen ? (
-                <div
-                  className="inline-flex items-center gap-0.5 rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none p-0.5"
-                  role="tablist"
-                  aria-label="Stack Tower 3D modes"
-                >
-                  {Object.values(STACK_MODES).map((m) => {
-                    const active = gameState.mode === m.key;
-                    return (
-                      <button
-                        key={m.key}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        data-testid={`stack-mode-${m.key}`}
-                        onClick={() => handleModeSwitch(m.key)}
-                        className={`inline-flex h-7 items-center gap-1 rounded-full md:rounded-md px-2 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                          active
-                            ? 'bg-paper-ink text-paper-card dark:bg-graphite-ink dark:text-graphite-bg'
-                            : 'text-paper-muted hover:text-paper-ink dark:text-graphite-muted dark:hover:text-graphite-ink'
-                        }`}
-                      >
-                        {m.key === 'precision' ? (
-                          <Target className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        ) : (
-                          <Leaf className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        )}
-                        <span>{m.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : null
+            musicPlaying={
+              isFullscreen && !isPaused && gameState.status === 'playing' && !gameState.gameOver
             }
-            controls={
-              isFullscreen && statusNotice ? (
-                <div className="flex flex-wrap items-center justify-center gap-2 py-0.5">
-                  <span
-                    data-testid="stack-status-text"
-                    role="status"
-                    className="inline-flex items-center rounded-full border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/90 dark:bg-graphite-card/90 px-3.5 py-1 text-xs font-semibold text-paper-ink dark:text-graphite-ink shadow-sm backdrop-blur-md"
-                  >
-                    {statusNotice}
-                  </span>
-                </div>
-              ) : null
-            }
-            onStartFullscreen={handleResumeFullscreen}
+            onStartFullscreen={handleOpenFullscreen}
             onPause={
-              gameState.status === 'playing' && !isCountingDown
-                ? () => {
-                    if (isFullscreen && !isPaused && !isCountingDown && gameState.status === 'playing') {
-                      playClickSound();
-                      setIsPaused(true);
-                    }
-                  }
+              gameState.status === 'playing' && !gameState.gameOver && !isPaused && !isCountingDown
+                ? handlePauseGame
                 : null
             }
-            onResume={handleResumeFullscreen}
+            onResume={handleOpenFullscreen}
             onEndGame={handleEndGame}
             onExit={handleExitFullscreen}
             isAuthenticated={auth?.isAuthenticated}
             onSignIn={auth?.signIn}
+            stageClassName={isFullscreen ? 'w-full h-full' : ''}
           >
             <div
               data-testid="stack-stage"
@@ -678,138 +709,249 @@ export function GameStackTower3DPage({
               data-mode={gameState.mode}
               data-floor={gameState.floor}
               onClick={() => {
-                if (isFullscreen && !isPaused && !isCountingDown && gameState.status === 'playing') {
+                if (
+                  isFullscreen &&
+                  !isPaused &&
+                  !isCountingDown &&
+                  gameState.status === 'playing' &&
+                  !gameState.gameOver
+                ) {
                   handleDropAction();
                 }
               }}
               style={{ touchAction: 'none' }}
               className={`relative mx-auto overflow-hidden bg-paper-surface dark:bg-graphite-surface cursor-pointer sb-play-surface touch-none overscroll-none ${
                 isFullscreen
-                  ? 'w-full h-full rounded-none border-0 md:rounded-2xl md:border md:border-paper-border md:dark:border-graphite-border md:max-w-[1200px]'
+                  ? 'w-full h-full rounded-none border-0'
                   : 'w-full max-w-[560px] h-[340px] sm:h-[380px] rounded-2xl border border-paper-border dark:border-graphite-border'
               }`}
             >
-            {webglSupported ? (
-              <div
-                ref={stageHostRef}
-                data-testid="stack-3d-stage"
-                className="w-full h-full"
-              />
-            ) : (
-              <canvas
-                ref={canvas2dRef}
-                width={CANVAS_W}
-                height={CANVAS_H}
-                data-testid="stack-2d-canvas"
-                aria-label="Stack Tower 2D fallback canvas"
-                className="block w-full h-full"
-              />
-            )}
-
-            {/* Crisp tactile tap hint on floor 0 */}
-            {gameState.status === 'playing' && !isPaused && !isCountingDown && gameState.floor === 0 && (
-              <div
-                data-testid="stack-tap-hint"
-                className="pointer-events-none absolute inset-x-0 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-10 flex justify-center px-4"
-              >
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FFC943]/45 bg-[#080F27]/80 px-4 py-1.5 text-xs font-semibold tracking-wide text-[#FFE680] shadow-md backdrop-blur-md">
-                  Tap anywhere to drop
-                </span>
-              </div>
-            )}
-
-            {/* Ready Intro Overlay */}
-            {gameState.status === 'ready' && (
-              <GameIntroOverlay
-                gameId="stack-tower-3d"
-                testId="stack-ready-overlay"
-                startTestId="stack-start-btn"
-                startLabel="Start Tower"
-                objective="Stack with calm precision — time each slab drop directly over the tower."
-                controlsHint="Tap anywhere or press Space / Enter to drop · R to restart"
-                surface="dark"
-                onStart={() => startRun(gameState.mode, false)}
-              />
-            )}
-
-            {/* In-Fullscreen Pause Overlay */}
-            {isFullscreen && isPaused && gameState.status === 'playing' && (
-              <GamePauseOverlay
-                gameId="stack-tower-3d"
-                testId="stack-paused-overlay"
-                resumeTestId="stack-resume-btn"
-                restartTestId="stack-pause-restart-btn"
-                onResume={() => {
-                  setIsPaused(false);
-                  startCountdown();
-                }}
-                onRestart={() => {
-                  cancelCountdown();
-                  setIsPaused(false);
-                  startRun(gameState.mode, true);
-                }}
-                surface="dark"
-              />
-            )}
-
-            {/* 3 -> 2 -> 1 -> GO! Resume Countdown Overlay */}
-            {isFullscreen && isCountingDown && gameState.status === 'playing' && (
-              <GameCountdownOverlay
-                step={countdownStep}
-                progressFraction={countdownProgress}
-                testId="stack-countdown-overlay"
-                valueTestId="stack-countdown-value"
-              />
-            )}
-
-            {/* Game Over Results Overlay */}
-            {gameState.gameOver && (() => {
-              const shareMomentData = buildStackTowerShareMoment(gameState, { isNewBest });
-              return (
+              {webglSupported ? (
                 <div
-                  onClick={(e) => e.stopPropagation()}
-                  className="absolute inset-0 z-20 flex items-center justify-center bg-[#060C22]/80 px-3.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 backdrop-blur-sm cursor-default"
-                >
-                  <PostGameResultCard
-                    variant="dark"
-                    testId="stack-gameover-overlay"
-                    gameId="stack-tower-3d"
-                    gameTitle="Stack Tower 3D"
-                    headline="Tower complete"
-                    score={gameState.score}
-                    scoreUnit="pts"
-                    personalBest={Math.max(bestScore, gameState.score)}
-                    isNewBest={isNewBest}
-                    newBestTestId="stack-new-best"
-                    newBestLabel="New personal best"
-                    xpEarned={gameState.floor > 0 ? 15 : 5}
-                    highlights={[
-                      { label: 'Floor', value: `Floor ${gameState.floor}` },
-                      { label: 'Best streak', value: `${gameState.maxPerfectStreak}x` },
-                      { label: 'Mode', value: modeCfg.label },
-                    ]}
-                    onRevive={handleReviveTower}
-                    reviveTestId="stack-revive-btn"
-                    reviveLabel="Revive Tower"
-                    playAgainLabel="Play Again"
-                    playAgainTestId="stack-play-again-btn"
-                    onPlayAgain={() => startRun(gameState.mode, true)}
-                    extraActions={
-                      <ShareScoreButton
-                        gameId="stack-tower-3d"
-                        score={gameState.score}
-                        isNewBest={isNewBest}
-                        headline={shareMomentData.headline}
-                        highlight={shareMomentData.highlight}
-                        stats={shareMomentData.stats}
-                        playerName={auth?.user?.displayName || auth?.user?.name || ''}
-                        testId="stack-share-btn"
-                      />
-                    }
+                  ref={stageHostRef}
+                  data-testid="stack-3d-stage"
+                  className="w-full h-full"
+                />
+              ) : (
+                <canvas
+                  ref={canvas2dRef}
+                  width={CANVAS_W}
+                  height={CANVAS_H}
+                  data-testid="stack-2d-canvas"
+                  aria-label="Stack Tower 2D fallback canvas"
+                  className="block w-full h-full"
+                />
+              )}
+
+              {/* Screen 2: Chromeless Floating Gameplay HUD */}
+              {isFullscreen && gameState.status === 'playing' && !gameState.gameOver && (
+                <ArcadeGameplayHud
+                  testId="stack-playing-hud"
+                  dimmed={isPaused || isCountingDown}
+                  surface="dark"
+                  leftMetric={{
+                    label: 'Floor',
+                    value: gameState.floor,
+                    testId: 'stack-hud-floor',
+                  }}
+                  centerMetric={{
+                    label: 'Score',
+                    value: gameState.score,
+                    testId: 'stack-hud-score',
+                  }}
+                />
+              )}
+
+              {/* Screen 2: Bottom-Right Circular Yellow Pause Button */}
+              {isFullscreen &&
+                gameState.status === 'playing' &&
+                !gameState.gameOver &&
+                !isPaused &&
+                !isCountingDown && (
+                  <ArcadePauseButton testId="stack-pause-btn" onClick={handlePauseGame} />
+                )}
+
+              {/* Non-blocking floating status pill above tap hint */}
+              {isFullscreen &&
+                gameState.status === 'playing' &&
+                !gameState.gameOver &&
+                statusNotice && (
+                  <div
+                    className={`pointer-events-none absolute inset-x-0 z-10 flex justify-center pl-4 pr-20 sm:px-4 ${
+                      gameState.floor === 0 && !isPaused && !isCountingDown
+                        ? 'bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+2.75rem)]'
+                        : 'bottom-[max(1.35rem,env(safe-area-inset-bottom))]'
+                    }`}
+                  >
+                    <span
+                      data-testid="stack-status-text"
+                      role="status"
+                      className="inline-flex items-center rounded-full border border-white/15 bg-[#080F27]/75 px-3.5 py-1 text-xs font-semibold text-[#F7F9FF] shadow-sm backdrop-blur-md"
+                    >
+                      {statusNotice}
+                    </span>
+                  </div>
+                )}
+
+              {/* Crisp tactile tap hint on floor 0 */}
+              {gameState.status === 'playing' &&
+                !gameState.gameOver &&
+                !isPaused &&
+                !isCountingDown &&
+                gameState.floor === 0 && (
+                  <div
+                    data-testid="stack-tap-hint"
+                    className="pointer-events-none absolute inset-x-0 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-10 flex justify-center pl-4 pr-20 sm:px-4"
+                  >
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FFC943]/45 bg-[#080F27]/80 px-4 py-1.5 text-xs font-semibold tracking-wide text-[#FFE680] shadow-md backdrop-blur-md">
+                      Tap anywhere to drop
+                    </span>
+                  </div>
+                )}
+
+              {/* Screen 1: Ready Intro Overlay with Mode Selector */}
+              {gameState.status === 'ready' && (
+                <GameIntroOverlay
+                  gameId="stack-tower-3d"
+                  testId="stack-ready-overlay"
+                  startTestId="stack-start-btn"
+                  startLabel="Start Tower"
+                  objective="Stack with calm precision — time each slab drop directly over the tower."
+                  controlsHint="Tap anywhere or press Space / Enter to drop · R to restart"
+                  surface="dark"
+                  onBack={handleEndGame}
+                  onStart={() => startRun(gameState.mode, false)}
+                  modeSelector={
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="mx-auto inline-flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-[#986BFF]/35 bg-[#0D1638]/90 p-1.5"
+                      role="tablist"
+                      aria-label="Stack Tower 3D modes"
+                    >
+                      {Object.values(STACK_MODES).map((m) => {
+                        const active = gameState.mode === m.key;
+                        return (
+                          <button
+                            key={m.key}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            data-testid={`stack-mode-${m.key}`}
+                            onClick={() => handleModeSwitch(m.key)}
+                            className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                              active
+                                ? 'bg-gradient-to-b from-[#FFE055] to-[#FFB81C] text-[#080F27] shadow-sm'
+                                : 'text-[#D7E0F8] hover:bg-white/10'
+                            }`}
+                          >
+                            {m.key === 'precision' ? (
+                              <Target className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            ) : (
+                              <Leaf className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            )}
+                            <span>{m.key === 'precision' ? `${m.label} · 1.5×` : m.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  }
+                />
+              )}
+
+              {/* Screen 3: In-Fullscreen Pause Overlay */}
+              {isFullscreen && isPaused && gameState.status === 'playing' && !gameState.gameOver && (
+                <GamePauseOverlay
+                  gameId="stack-tower-3d"
+                  testId="stack-paused-overlay"
+                  resumeTestId="stack-resume-btn"
+                  restartTestId="stack-pause-restart-btn"
+                  changeModeTestId="stack-pause-mode-btn"
+                  endGameTestId="stack-pause-end-btn"
+                  onResume={() => {
+                    setIsPaused(false);
+                    startCountdown();
+                  }}
+                  onRestart={() => {
+                    cancelCountdown();
+                    setIsPaused(false);
+                    startRun(gameState.mode, true);
+                  }}
+                  onChangeMode={() => {
+                    cancelCountdown();
+                    const fresh = createInitialStackState(gameState.mode, bestScoreRef.current);
+                    stateRef.current = fresh;
+                    setGameState(fresh);
+                    setIsPaused(false);
+                    setEndedManually(false);
+                    setIsNewBest(false);
+                  }}
+                  onEndGame={handlePauseEndGame}
+                  surface="dark"
+                />
+              )}
+
+              {/* Screen 4: 3 -> 2 -> 1 -> GO! Resume Countdown Overlay */}
+              {isFullscreen &&
+                isCountingDown &&
+                gameState.status === 'playing' &&
+                !gameState.gameOver && (
+                  <GameCountdownOverlay
+                    step={countdownStep}
+                    progressFraction={countdownProgress}
+                    testId="stack-countdown-overlay"
+                    valueTestId="stack-countdown-value"
                   />
-                </div>
-              );
-            })()}
+                )}
+
+              {/* Screen 5: Game Over / Manual End Results Overlay */}
+              {gameState.gameOver && (() => {
+                const shareMomentData = buildStackTowerShareMoment(gameState, { isNewBest });
+                return (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="absolute inset-0 z-20 flex items-center justify-center bg-[#060C22]/80 px-3.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 backdrop-blur-sm cursor-default"
+                  >
+                    <PostGameResultCard
+                      variant="dark"
+                      testId="stack-gameover-overlay"
+                      gameId="stack-tower-3d"
+                      gameTitle="Stack Tower 3D"
+                      headline={endedManually ? 'Session Complete' : 'Tower complete'}
+                      score={gameState.score}
+                      scoreUnit="pts"
+                      personalBest={Math.max(bestScore, gameState.score)}
+                      isNewBest={isNewBest}
+                      newBestTestId="stack-new-best"
+                      newBestLabel="New personal best"
+                      xpEarned={gameState.floor > 0 ? 15 : 5}
+                      highlights={[
+                        { label: 'Floor', value: `Floor ${gameState.floor}` },
+                        { label: 'Best streak', value: `${gameState.maxPerfectStreak}x` },
+                        { label: 'Mode', value: modeCfg.label },
+                      ]}
+                      onRevive={endedManually ? null : handleReviveTower}
+                      reviveTestId="stack-revive-btn"
+                      reviveLabel="Revive Tower"
+                      playAgainLabel="Play Again"
+                      playAgainTestId="stack-play-again-btn"
+                      onPlayAgain={() => startRun(gameState.mode, true)}
+                      onExitFullscreen={handleEndGame}
+                      extraActions={
+                        <ShareScoreButton
+                          gameId="stack-tower-3d"
+                          score={gameState.score}
+                          isNewBest={isNewBest}
+                          headline={shareMomentData.headline}
+                          highlight={shareMomentData.highlight}
+                          stats={shareMomentData.stats}
+                          playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                          testId="stack-share-btn"
+                        />
+                      }
+                    />
+                  </div>
+                );
+              })()}
             </div>
           </GamePlayArena>
         </section>

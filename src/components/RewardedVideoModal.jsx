@@ -110,7 +110,7 @@ const PLACEMENT_TIPS = {
   word_extra_guess: 'Tip: Check yellow letters carefully — they belong in a different slot.',
   snake_revive: 'Tip: Loop safely along outer walls when your tail grows long.',
   prism_revive: 'Tip: Look two waves ahead along the neon lanes to line up prism chains.',
-  stack_revive: 'Tip:Five consecutive perfect drops widen your slab automatically.',
+  stack_revive: 'Tip: Five consecutive perfect drops widen your slab automatically.',
   pulse_ring_revive: 'Tip: Tap right as the cyan ring enters the outer edge of the gold band.',
   marble_star_magnet: 'Tip: Use gentle counter-tilts to brake smoothly before the moss goal.',
 };

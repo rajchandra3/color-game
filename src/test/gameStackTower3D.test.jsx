@@ -381,7 +381,7 @@ describe('GameStackTower3DPage interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders 2D fallback canvas, switches modes, drops blocks via Space/Click, celebrates perfect streaks, and toggles HowToPlayCard', async () => {
+  it('enters fullscreen onto GameIntroOverlay without auto-starting, switches Zen/Precision inside Intro, omits fullscreen header, drops blocks via Space/Click, and toggles HowToPlayCard', async () => {
     vi.useFakeTimers();
     const winSpy = vi.spyOn(sound, 'playWinSound').mockReturnValue(true);
     const pressSpy = vi.spyOn(sound, 'playTilePressSound').mockReturnValue(true);
@@ -400,8 +400,7 @@ describe('GameStackTower3DPage interactive flows', () => {
     expect(screen.getByTestId('stack-ready-overlay')).toBeInTheDocument();
     expect(screen.getByTestId('game-identity-lockup-stack-tower-3d')).toBeInTheDocument();
 
-    // Mode switcher is outside landing; Enter outside full screen stays ready
-    expect(screen.queryByTestId('stack-mode-precision')).not.toBeInTheDocument();
+    // Enter outside full screen stays ready
     const input = document.createElement('input');
     document.body.appendChild(input);
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -409,17 +408,32 @@ describe('GameStackTower3DPage interactive flows', () => {
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-status', 'ready');
 
-    // Play Full Screen unlocks and starts, and exposes mode switcher inside fullscreen header
+    // Play Now enters fullscreen onto Screen 1 (stack-ready-overlay) WITHOUT auto-starting!
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
-    expect(startSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ gameId: 'stack-tower-3d', mode: 'zen', restart: false })
-    );
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-edge-to-edge', 'true');
+    expect(screen.queryByTestId('arena-fullscreen-header')).not.toBeInTheDocument();
+    expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-status', 'ready');
+    expect(screen.getByTestId('stack-ready-overlay')).toBeInTheDocument();
+    expect(startSpy).not.toHaveBeenCalled();
+
+    // Mode tabs live inside GameIntroOverlay (not in gameplay header)
     fireEvent.click(screen.getByTestId('stack-mode-precision'));
     fireEvent.click(screen.getByTestId('stack-mode-precision'));
     expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-mode', 'precision');
     fireEvent.click(screen.getByTestId('stack-mode-zen'));
+    expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-mode', 'zen');
+
+    // Click Start Tower -> launches Screen 2 chromeless gameplay
     fireEvent.click(screen.getByTestId('stack-start-btn'));
+    expect(startSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ gameId: 'stack-tower-3d', mode: 'zen', restart: false })
+    );
     expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-status', 'playing');
+    expect(screen.queryByTestId('stack-mode-precision')).not.toBeInTheDocument();
+    expect(screen.getByTestId('stack-playing-hud')).toBeInTheDocument();
+    expect(screen.getByTestId('stack-hud-floor')).toHaveTextContent('Floor0');
+    expect(screen.getByTestId('stack-hud-score')).toHaveTextContent('Score0');
 
     // Advance RAF frames (~900ms) so slab glides onto the base slab before dropping
     for (let i = 0; i < 30; i += 1) {
@@ -430,8 +444,8 @@ describe('GameStackTower3DPage interactive flows', () => {
     fireEvent.click(screen.getByTestId('stack-stage'));
     expect(pressSpy).toHaveBeenCalled();
     expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-floor', '1');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Floor1');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score10');
+    expect(screen.getByTestId('stack-hud-floor')).toHaveTextContent('Floor1');
+    expect(screen.getByTestId('stack-hud-score')).toHaveTextContent('Score10');
     expect(recordSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         gameId: 'stack-tower-3d',
@@ -441,7 +455,7 @@ describe('GameStackTower3DPage interactive flows', () => {
       })
     );
 
-    // Space key on a seeded aligned state triggers perfect snap & win sound
+    // R key restarts to floor 0
     fireEvent.keyDown(window, { key: 'r' });
     expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-floor', '0');
 
@@ -453,7 +467,6 @@ describe('GameStackTower3DPage interactive flows', () => {
     expect(htpToggle).toHaveAttribute('aria-expanded', 'false');
     expect(window.localStorage.getItem('sb_htp_stack-tower-3d')).toBe('0');
 
-    // Unused winSpy reference silenced when testing seeded state below
     expect(winSpy).not.toHaveBeenCalled();
   });
 
@@ -650,13 +663,16 @@ describe('GameStackTower3DPage interactive flows', () => {
     expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-mode', 'precision');
     expect(screen.queryByTestId('stack-best-badge')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Floor0');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score0');
+    expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-status', 'ready');
+    fireEvent.click(screen.getByTestId('stack-start-btn'));
+    expect(screen.getByTestId('stack-hud-floor')).toHaveTextContent('Floor0');
+    expect(screen.getByTestId('stack-hud-score')).toHaveTextContent('Score0');
     expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-status', 'playing');
     unmountDefault();
   });
 
-  it('auto-enters fullscreen arena on start, preserves 3D stage mount across toggles, shows floor-0 tap hint, toggles music, and exits on Escape', async () => {
+  it('preserves 3D stage mount across fullscreen toggles, shows floor-0 tap hint, pauses in-place on Escape without dropping a slab, and exits at floor 0 End Game', async () => {
+    vi.useFakeTimers();
     const mockScene = {
       setTheme: vi.fn(),
       syncState: vi.fn(),
@@ -682,37 +698,50 @@ describe('GameStackTower3DPage interactive flows', () => {
     const stageNodeBefore = screen.getByTestId('stack-3d-stage');
     expect(sceneFactory).toHaveBeenCalledTimes(1);
 
-    // Play on inline gate -> auto-enters fullscreen arena with minimalist header & no bottom drop/restart buttons
+    // Play Now enters fullscreen onto Intro overlay, then Start Tower enters chromeless HUD
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Floor');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score');
+    expect(screen.getByTestId('stack-ready-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('stack-start-btn'));
+
+    expect(screen.queryByTestId('arena-fullscreen-header')).not.toBeInTheDocument();
+    expect(screen.getByTestId('stack-hud-floor')).toHaveTextContent('Floor0');
+    expect(screen.getByTestId('stack-hud-score')).toHaveTextContent('Score0');
     expect(screen.getByTestId('stack-3d-stage')).toBe(stageNodeBefore);
     expect(sceneFactory).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('stack-arena-drop-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('stack-arena-restart-btn')).not.toBeInTheDocument();
     expect(screen.getByTestId('stack-tap-hint')).toHaveTextContent('Tap anywhere to drop');
+    expect(screen.getByTestId('stack-status-text')).toBeInTheDocument();
 
-    // Arena Music toggle renders and toggles pressed state cleanly
-    const musicBtn = screen.getByTestId('arena-music-btn');
-    expect(musicBtn).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(musicBtn);
-    expect(musicBtn).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.click(musicBtn);
-    expect(musicBtn).toHaveAttribute('aria-pressed', 'true');
+    // Tapping circular yellow Pause button stops propagation and NEVER drops a slab!
+    fireEvent.click(screen.getByTestId('stack-pause-btn'));
+    expect(screen.getByTestId('stack-paused-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-floor', '0');
 
-    // Escape key pauses cleanly while playing without unmounting WebGL stage
+    // Toggle music inside GamePauseOverlay
+    const musicBtn = screen.getByTestId('pause-music-toggle');
+    const wasPressed = musicBtn.getAttribute('aria-pressed');
+    fireEvent.click(musicBtn);
+    expect(musicBtn.getAttribute('aria-pressed')).not.toBe(wasPressed);
+
+    // Escape while paused exits fullscreen to inline paused gate without unmounting WebGL stage
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
     expect(screen.getByTestId('stack-3d-stage')).toBe(stageNodeBefore);
     expect(sceneFactory).toHaveBeenCalledTimes(1);
 
-    // Resume Full Screen re-enters, stage click drops slab, HUD End resets cleanly
+    // Resume Full Screen re-enters with 3-2-1-GO countdown, then Pause -> End Game at floor 0 exits fullscreen cleanly
     fireEvent.click(screen.getByTestId('arena-resume-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
-    fireEvent.click(screen.getByTestId('stack-stage'));
-    fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
+    expect(screen.getByTestId('stack-countdown-overlay')).toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(680 * 3 + 360);
+    });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByTestId('stack-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('stack-pause-end-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-status', 'ready');
   });
@@ -771,24 +800,33 @@ describe('GameStackTower3DPage interactive flows', () => {
     expect(screen.getByTestId('share-score-text-fallback')).toBeInTheDocument();
   });
 
-  it('supports in-fullscreen HUD Pause, GamePauseOverlay, 3-2-1-GO countdown freezing drops, and pause Restart', async () => {
+  it('supports circular Pause button, Change Mode, 3-2-1-GO countdown freezing drops, pause Restart, and Pause -> End Game with score > 0 (hiding Revive)', async () => {
     vi.useFakeTimers();
+    const recordSpy = vi.spyOn(profileSvc, 'recordGameResult');
+    const completeSpy = vi.spyOn(analytics, 'trackGameCompleted');
+
     await act(async () => {
       render(<GameStackTower3DPage force2DFallback={true} />);
     });
 
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('stack-start-btn'));
     expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-status', 'playing');
-    expect(screen.getByTestId('arena-pause-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('stack-pause-btn')).toBeInTheDocument();
 
-    // Pause in fullscreen opens GamePauseOverlay with bespoke emblem
-    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    // Pause -> Change Mode returns to Screen 1 GameIntroOverlay
+    fireEvent.click(screen.getByTestId('stack-pause-btn'));
     expect(screen.getByTestId('stack-paused-overlay')).toBeInTheDocument();
     expect(
       screen.getByTestId('stack-paused-overlay').querySelector('[data-testid="game-identity-mark-stack-tower-3d"]')
     ).not.toBeNull();
+    fireEvent.click(screen.getByTestId('stack-pause-mode-btn'));
+    expect(screen.queryByTestId('stack-paused-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('stack-ready-overlay')).toBeInTheDocument();
 
-    // Resume runs 3 -> 2 -> 1 -> GO! countdown and freezes stage drops while counting down
+    // Start again, pause, and verify Resume runs 3 -> 2 -> 1 -> GO! countdown freezing stage drops
+    fireEvent.click(screen.getByTestId('stack-start-btn'));
+    fireEvent.click(screen.getByTestId('stack-pause-btn'));
     fireEvent.click(screen.getByTestId('stack-resume-btn'));
     expect(screen.queryByTestId('stack-paused-overlay')).not.toBeInTheDocument();
     expect(screen.getByTestId('stack-countdown-overlay')).toBeInTheDocument();
@@ -818,11 +856,31 @@ describe('GameStackTower3DPage interactive flows', () => {
     expect(screen.queryByTestId('stack-countdown-overlay')).not.toBeInTheDocument();
 
     // Pause again and trigger Restart from GamePauseOverlay
-    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    fireEvent.click(screen.getByTestId('stack-pause-btn'));
     expect(screen.getByTestId('stack-paused-overlay')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('stack-pause-restart-btn'));
     expect(screen.queryByTestId('stack-paused-overlay')).not.toBeInTheDocument();
     expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-status', 'playing');
+
+    // Place 1 slab so floor === 1 & score > 0, then Pause -> End Game -> shows Session Complete without Revive Tower
+    for (let i = 0; i < 30; i += 1) {
+      await act(async () => {
+        vi.advanceTimersByTime(30);
+      });
+    }
+    fireEvent.click(screen.getByTestId('stack-stage'));
+    expect(screen.getByTestId('stack-stage')).toHaveAttribute('data-floor', '1');
+
+    recordSpy.mockClear();
+    completeSpy.mockClear();
+    fireEvent.click(screen.getByTestId('stack-pause-btn'));
+    fireEvent.click(screen.getByTestId('stack-pause-end-btn'));
+
+    const summary = screen.getByTestId('stack-gameover-overlay');
+    expect(summary).toHaveTextContent('Session Complete');
+    expect(screen.queryByTestId('stack-revive-btn')).not.toBeInTheDocument();
+    expect(recordSpy).toHaveBeenCalledTimes(1);
+    expect(completeSpy).toHaveBeenCalledTimes(1);
   });
 
   it('supports unlimited Revive Tower on missed drops with razor-thin slab restoration and 3-2-1-GO countdown', async () => {

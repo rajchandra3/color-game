@@ -142,21 +142,59 @@ describe('GameBlockFitPage', () => {
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.queryByTestId('tray-piece-0')).not.toBeInTheDocument();
 
-    // Full screen gate: inline edge click ignored when not fullscreen, Exit pauses -> Resume re-enters
+    // Full screen gate: inline edge click ignored when not fullscreen
     fireEvent.click(screen.getByTestId('block-fit-cell-0-7'));
     expect(screen.queryByTestId('block-fit-status-notice')).not.toBeInTheDocument();
 
+    // Entering full screen opens Screen 1 (GameIntroOverlay) with no fullscreen header and tray hidden
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-edge-to-edge', 'true');
+    expect(screen.queryByTestId('arena-fullscreen-header')).not.toBeInTheDocument();
+    expect(screen.getByTestId('block-fit-intro-overlay')).toBeInTheDocument();
+    expect(screen.queryByTestId('block-fit-tray')).not.toBeInTheDocument();
+
+    // Placement & keyboard 1-3 are blocked while intro overlay (!hasStarted) is open
+    fireEvent.click(screen.getByTestId('block-fit-cell-0-0'));
+    fireEvent.keyDown(window, { key: '2' });
+    expect(screen.getByTestId('block-fit-cell-0-0')).toHaveAttribute('data-filled', 'false');
+
+    // Back button on intro overlay exits fullscreen cleanly
+    fireEvent.click(screen.getByTestId('arcade-intro-back-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
+
+    // Re-enter fullscreen, start game, and test Pause -> End Game at 0 progress (exits fullscreen without result card)
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('block-fit-start-btn'));
+    expect(screen.queryByTestId('block-fit-intro-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('block-fit-hud')).toBeInTheDocument();
+    expect(screen.getByTestId('block-fit-hud-score')).toHaveTextContent('Score0');
+    expect(screen.getByTestId('block-fit-hud-best')).toHaveTextContent('Best0');
+    expect(screen.getByTestId('block-fit-pause-btn')).toBeInTheDocument();
     expect(screen.getByTestId('tray-piece-0')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('block-fit-arena-refresh-btn')).toBeInTheDocument();
-    expect(screen.getByTestId('block-fit-arena-refresh-btn')).not.toHaveClass('md:hidden');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Best');
-    expect(screen.getByTestId('arena-music-btn')).toBeInTheDocument();
-    expect(screen.getByTestId('arena-hud-end-btn')).toBeInTheDocument();
-    expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    expect(screen.queryByTestId('arena-fullscreen-header')).not.toBeInTheDocument();
+
+    // Verify <kbd> badges and "(keys 1–3)" label are completely stripped from tray UI
+    const trayEl = screen.getByTestId('block-fit-tray');
+    expect(trayEl.querySelectorAll('kbd')).toHaveLength(0);
+    expect(screen.queryByText(/\(keys 1–3\)/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('block-fit-pause-btn'));
+    expect(screen.getByTestId('block-fit-paused-overlay')).toBeInTheDocument();
+    expect(screen.queryByTestId('block-fit-tray')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('block-fit-pause-end-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.queryByTestId('game-block-fit-over')).not.toBeInTheDocument();
+    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
+
+    // Start run again to test Escape -> inline pause -> Resume + full gameplay
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('block-fit-start-btn'));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByTestId('block-fit-paused-overlay')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
 
@@ -180,14 +218,14 @@ describe('GameBlockFitPage', () => {
     expect(startCell).toHaveAttribute('data-preview', 'valid');
     fireEvent.click(startCell);
     expect(screen.getByTestId('block-fit-cell-0-0')).toHaveAttribute('data-filled', 'true');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('40');
+    expect(screen.getByTestId('block-fit-hud-score')).toHaveTextContent('Score40');
     expect(readStudyBreakProfile().bestScores['block-fit'].score).toBe(40);
 
     // Explicitly click tray-piece-1 to select, place at (1, 0) (no clear yet)
     fireEvent.click(screen.getByTestId('tray-piece-1'));
     fireEvent.click(screen.getByTestId('block-fit-cell-1-0'));
 
-    // Place 3rd piece (dot) at (7, 0) to deal fresh tray [line4h, line4h, dot]
+    // Desktop keyboard shortcut '3' still selects 3rd piece under the hood -> place at (7, 0) to deal fresh tray
     fireEvent.keyDown(window, { key: '3' });
     fireEvent.click(screen.getByTestId('block-fit-cell-7-0'));
     await waitFor(() => {
@@ -199,14 +237,14 @@ describe('GameBlockFitPage', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('block-fit-cell-0-4'));
     });
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score230');
+    expect(screen.getByTestId('block-fit-hud-score')).toHaveTextContent('Score230');
     expect(screen.getByTestId('block-fit-clear-popup')).toHaveTextContent('Line clear +140');
     expect(screen.getByTestId('block-fit-cell-0-0')).toHaveAttribute('data-filled', 'false');
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('block-fit-cell-1-4'));
     });
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Best');
+    expect(screen.getByTestId('block-fit-hud-best')).toHaveTextContent('Best');
     expect(screen.getByTestId('block-fit-clear-popup')).toHaveTextContent('Combo x2 +240');
 
     await act(async () => {
@@ -214,23 +252,36 @@ describe('GameBlockFitPage', () => {
     });
     vi.useRealTimers();
 
-    // End exits cleanly and resets board & score
     expect(screen.getByTestId('block-fit-arena-refresh-btn')).toBeInTheDocument();
 
-    // In-fullscreen Pause button opens GamePauseOverlay, blocks cell placement, resumes, and supports Restart
-    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    // In-fullscreen Pause button opens GamePauseOverlay, blocks cell placement, resumes, and supports End Game > 0 progress & Restart
+    fireEvent.click(screen.getByTestId('block-fit-pause-btn'));
     expect(screen.getByTestId('block-fit-paused-overlay')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('block-fit-cell-3-3'));
     expect(screen.getByTestId('block-fit-cell-3-3')).toHaveAttribute('data-filled', 'false');
     fireEvent.click(screen.getByTestId('block-fit-resume-btn'));
     expect(screen.queryByTestId('block-fit-paused-overlay')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    // Pause -> End Game with progress > 0 shows Session Complete PostGameResultCard without Revive button
+    fireEvent.click(screen.getByTestId('block-fit-pause-btn'));
+    fireEvent.click(screen.getByTestId('block-fit-pause-end-btn'));
+    const sessionCard = screen.getByTestId('game-block-fit-over');
+    expect(sessionCard).toBeInTheDocument();
+    expect(sessionCard).toHaveTextContent('Session Complete');
+    expect(screen.queryByTestId('gameover-refresh-tray-btn')).not.toBeInTheDocument();
+
+    // Play Again starts fresh run, Pause -> Restart resets score to 0, then Pause -> End Game at 0 exits fullscreen
+    fireEvent.click(screen.getByTestId('play-again-block-fit-btn'));
+    expect(screen.queryByTestId('game-block-fit-over')).not.toBeInTheDocument();
+    expect(screen.getByTestId('block-fit-hud-score')).toHaveTextContent('Score0');
+
+    fireEvent.click(screen.getByTestId('block-fit-pause-btn'));
     fireEvent.click(screen.getByTestId('game-pause-restart-btn'));
     expect(screen.queryByTestId('block-fit-paused-overlay')).not.toBeInTheDocument();
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score0');
+    expect(screen.getByTestId('block-fit-hud-score')).toHaveTextContent('Score0');
 
-    fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
+    fireEvent.click(screen.getByTestId('block-fit-pause-btn'));
+    fireEvent.click(screen.getByTestId('block-fit-pause-end-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
     expect(screen.queryByTestId('score-block-fit-badge')).not.toBeInTheDocument();
@@ -260,6 +311,7 @@ describe('GameBlockFitPage', () => {
 
     render(<GameBlockFitPage />);
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('block-fit-start-btn'));
     const gridEl = screen.getByTestId('block-fit-grid');
     vi.spyOn(gridEl, 'getBoundingClientRect').mockReturnValue(gridRect);
 
@@ -330,6 +382,7 @@ describe('GameBlockFitPage', () => {
     render(<GameBlockFitPage />);
 
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('block-fit-start-btn'));
     fireEvent.click(screen.getByTestId('block-fit-cell-0-0'));
     await waitFor(() => {
       expect(screen.getByTestId('game-block-fit-over')).toBeInTheDocument();
@@ -343,13 +396,6 @@ describe('GameBlockFitPage', () => {
     expect(readStudyBreakProfile().totalSessions).toBe(1);
 
     // Trigger Rewarded Refresh Tray from Game Over overlay
-    HTMLDialogElement.prototype.showModal = HTMLDialogElement.prototype.showModal || function () {
-      this.open = true;
-    };
-    HTMLDialogElement.prototype.close = HTMLDialogElement.prototype.close || function () {
-      this.open = false;
-    };
-
     vi.useFakeTimers();
     await act(async () => {
       fireEvent.click(screen.getByTestId('gameover-refresh-tray-btn'));
@@ -369,7 +415,7 @@ describe('GameBlockFitPage', () => {
     expect(screen.queryByTestId('game-block-fit-over')).not.toBeInTheDocument();
     expect(screen.getByTestId('block-fit-status-notice')).toHaveTextContent(/Fresh 3-piece tray dealt/i);
 
-    // Place dot at (0, 2) to trigger Game Over again and test Play Again inside fullscreen
+    // Place dot at (0, 2) to trigger Game Over again and test Share + Play Again + Exit Fullscreen inside fullscreen
     vi.useRealTimers();
     fireEvent.click(screen.getByTestId('block-fit-cell-0-2'));
     await waitFor(() => {
@@ -384,7 +430,7 @@ describe('GameBlockFitPage', () => {
     fireEvent.click(screen.getByTestId('play-again-block-fit-btn'));
     expect(screen.queryByTestId('game-block-fit-over')).not.toBeInTheDocument();
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score0');
+    expect(screen.getByTestId('block-fit-hud-score')).toHaveTextContent('Score0');
   });
 
   it('renders collapsible HowToPlayCard with goal, controls, tips, and persists state', () => {

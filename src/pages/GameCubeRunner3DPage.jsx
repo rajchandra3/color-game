@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
+import { GamePauseOverlay } from '../components/GameArcadeLifecycle.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
@@ -350,6 +351,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
   const [countdownStepIdx, setCountdownStepIdx] = useState(0);
   const [bestScore, setBestScore] = useState(() => readInitialBestScore());
   const [isNewBest, setIsNewBest] = useState(false);
+  const [endedManually, setEndedManually] = useState(false);
   const [lastXpEarned, setLastXpEarned] = useState(0);
   const [profileSnapshot, setProfileSnapshot] = useState(() => readStudyBreakProfile());
   const [burstTick, setBurstTick] = useState(0);
@@ -448,13 +450,15 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
     }
   }, [gameState, isDark, syncDomHudFast, webglSupported]);
 
-  const finishRun = useCallback((endedState) => {
+  const finishRun = useCallback((endedState, { manual = false } = {}) => {
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
     sceneRef.current?.setPaused?.(true);
-    playLossSound();
+    if (!manual) {
+      playLossSound();
+    }
 
     if (gameOverRecordedRef.current) return;
     gameOverRecordedRef.current = true;
@@ -680,6 +684,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
       completionTrackedRef.current = false;
       xpAwardedRef.current = false;
       setIsNewBest(false);
+      setEndedManually(false);
       setLastXpEarned(0);
       stateRef.current = playingState;
       setGameState(playingState);
@@ -710,7 +715,12 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
     if (!res?.granted) return;
 
     clearCountdownTimer();
-    const revived = reviveRunnerState(stateRef.current);
+    const revivedRaw = reviveRunnerState(stateRef.current);
+    const revived = {
+      ...revivedRaw,
+      status: PRISM_RUSH_STATES.RESUMING_COUNTDOWN,
+    };
+    setEndedManually(false);
     gameOverRecordedRef.current = false;
     stateRef.current = revived;
     setGameState(revived);
@@ -770,10 +780,30 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
     completionTrackedRef.current = false;
     xpAwardedRef.current = false;
     setIsNewBest(false);
+    setEndedManually(false);
     stateRef.current = fresh;
     setGameState(fresh);
     exitFullscreen();
   }, [clearCountdownTimer, exitFullscreen]);
+
+  const handlePauseEndGame = useCallback(() => {
+    const curr = stateRef.current;
+    clearCountdownTimer();
+    if ((curr.score || 0) > 0 || (curr.distance || 0) > 0) {
+      const endedState = {
+        ...curr,
+        status: PRISM_RUSH_STATES.GAME_OVER,
+        reason: 'ended',
+      };
+      setEndedManually(true);
+      stateRef.current = endedState;
+      finishRun(endedState, { manual: true });
+      setGameState(endedState);
+      syncDomHudFast(endedState);
+      return;
+    }
+    handleEndGame();
+  }, [clearCountdownTimer, finishRun, handleEndGame, syncDomHudFast]);
 
   const handleExitFullscreen = useCallback(() => {
     clearCountdownTimer();
@@ -974,6 +1004,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
             musicMood="arcade"
             musicPlaying={isFullscreen && status === PRISM_RUSH_STATES.PLAYING}
             onStartFullscreen={handleOpenArenaFullscreen}
+            onPause={status === PRISM_RUSH_STATES.PLAYING ? handlePauseGame : null}
             onResume={handleBeginResumeCountdown}
             onEndGame={handleEndGame}
             onExit={handleExitFullscreen}
@@ -1210,55 +1241,18 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
 
               {/* SCREEN 3: Pause Menu Overlay */}
               {isFullscreen && status === PRISM_RUSH_STATES.PAUSED && (
-                <div
-                  data-testid="cube-paused-overlay"
-                  role="dialog"
-                  aria-modal="true"
-                  aria-label="Game paused"
-                  className="absolute inset-0 z-30 flex items-center justify-center bg-[#060C22]/70 px-5 backdrop-blur-md"
-                >
-                  <div className="w-full max-w-[312px] rounded-[26px] border border-[#00E5FF]/45 bg-gradient-to-b from-[#17214C]/95 to-[#0D1433]/95 p-6 text-center shadow-[0_0_36px_rgba(0,229,255,0.2),0_24px_56px_rgba(3,7,20,0.82)]">
-                    <div className="mx-auto mb-3 inline-flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#986BFF]/80 bg-[#1B2252] text-[#F7F9FF] shadow-[0_0_20px_rgba(152,107,255,0.4)]">
-                      <Pause className="h-6 w-6 fill-current" aria-hidden="true" />
-                    </div>
-
-                    <h2 className="font-display text-2xl font-bold text-[#F7F9FF] mb-5">
-                      Paused
-                    </h2>
-
-                    <div className="space-y-2.5">
-                      <button
-                        type="button"
-                        data-testid="cube-resume-btn"
-                        onClick={handleBeginResumeCountdown}
-                        className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border-2 border-[#FFF1A8]/85 bg-gradient-to-b from-[#FFE259] to-[#FFB81C] px-6 py-2.5 font-display text-base font-bold text-[#080F27] shadow-[0_3px_0_#C48200,0_8px_20px_rgba(255,201,40,0.36)] transition-transform duration-150 hover:brightness-105 active:translate-y-0.5"
-                      >
-                        <Play className="h-4 w-4 fill-current" aria-hidden="true" />
-                        <span>Resume</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        data-testid="prism-pause-restart-btn"
-                        onClick={() => startFreshRun({ isRestart: true })}
-                        className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full border border-[#986BFF]/45 bg-[#121A3F]/90 px-5 py-2.5 text-sm font-semibold text-[#F7F9FF] transition-colors hover:border-[#00E5FF]/60 hover:bg-[#1A2454]"
-                      >
-                        <RotateCcw className="h-4 w-4 text-[#A8B3CE]" aria-hidden="true" />
-                        <span>Restart</span>
-                      </button>
-
-                      <a
-                        href="/"
-                        data-testid="prism-pause-exit-btn"
-                        onClick={() => playClickSound()}
-                        className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full border border-[#986BFF]/35 bg-[#101737]/85 px-5 py-2.5 text-sm font-semibold text-[#D6E0FA] transition-colors hover:border-[#00E5FF]/55 hover:bg-[#18224E] hover:text-white"
-                      >
-                        <Home className="h-4 w-4 text-[#A8B3CE]" aria-hidden="true" />
-                        <span>Exit to Games</span>
-                      </a>
-                    </div>
-                  </div>
-                </div>
+                <GamePauseOverlay
+                  gameId="cube-runner-3d"
+                  testId="cube-paused-overlay"
+                  resumeTestId="cube-resume-btn"
+                  restartTestId="prism-pause-restart-btn"
+                  endGameTestId="prism-pause-end-btn"
+                  exitTestId="prism-pause-exit-btn"
+                  surface="dark"
+                  onResume={handleBeginResumeCountdown}
+                  onRestart={() => startFreshRun({ isRestart: true })}
+                  onEndGame={handlePauseEndGame}
+                />
               )}
 
               {/* SCREEN 4: Dedicated Resume Countdown (3 -> 2 -> 1 -> GO!) */}
@@ -1331,7 +1325,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                             <Trophy className="h-7 w-7" aria-hidden="true" />
                           </div>
                           <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-[#F7F9FF]">
-                            Great Run!
+                            {endedManually ? 'Session Complete' : 'Great Run!'}
                           </h2>
                           <p className="text-xs sm:text-sm text-[#A8B3CE]">
                             You played <span className="font-semibold text-[#F7F9FF]">Prism Rush</span>
@@ -1452,15 +1446,17 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
 
                         {/* E. Primary & Secondary Actions */}
                         <div className="space-y-2.5 pt-0.5">
-                          <button
-                            type="button"
-                            data-testid="cube-revive-btn"
-                            onClick={handleReviveRun}
-                            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border-2 border-[#7AF4FF]/80 bg-gradient-to-b from-[#00E5FF] to-[#00B8D4] px-6 py-2.5 font-display text-sm sm:text-base font-bold text-[#080F27] shadow-[0_3px_0_#007C91,0_8px_22px_rgba(0,229,255,0.34)] transition-transform duration-150 hover:brightness-105 active:translate-y-0.5"
-                          >
-                            <Film className="h-4 w-4 stroke-[2.4]" aria-hidden="true" />
-                            <span>Revive &amp; Continue</span>
-                          </button>
+                          {!endedManually && (
+                            <button
+                              type="button"
+                              data-testid="cube-revive-btn"
+                              onClick={handleReviveRun}
+                              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border-2 border-[#7AF4FF]/80 bg-gradient-to-b from-[#00E5FF] to-[#00B8D4] px-6 py-2.5 font-display text-sm sm:text-base font-bold text-[#080F27] shadow-[0_3px_0_#007C91,0_8px_22px_rgba(0,229,255,0.34)] transition-transform duration-150 hover:brightness-105 active:translate-y-0.5"
+                            >
+                              <Film className="h-4 w-4 stroke-[2.4]" aria-hidden="true" />
+                              <span>Revive &amp; Continue</span>
+                            </button>
+                          )}
 
                           <button
                             type="button"

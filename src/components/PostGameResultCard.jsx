@@ -27,6 +27,9 @@ export function PostGameResultCard({
   extraActions = null,
   showBackToGames = true,
   backHref = '/',
+  onExitFullscreen = null,
+  exitFullscreenLabel = 'Game Page',
+  exitFullscreenTestId = 'postgame-exit-fullscreen-btn',
   variant = 'adaptive', // 'adaptive' | 'dark'
   testId = 'postgame-result-card',
   role = undefined,
@@ -304,6 +307,20 @@ export function PostGameResultCard({
             </button>
           )}
           {extraActions}
+          {onExitFullscreen && (
+            <button
+              type="button"
+              data-testid={exitFullscreenTestId}
+              onClick={onExitFullscreen}
+              className={
+                isDark
+                  ? 'inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-[#986BFF]/40 bg-[#121A3D]/90 px-3.5 py-1.5 text-xs font-semibold text-[#F7F9FF] transition-colors hover:border-[#00E5FF]/55 hover:bg-[#1A2554]'
+                  : 'gh-btn-secondary min-h-[40px] px-3.5 py-1.5 text-xs font-bold'
+              }
+            >
+              <span>{exitFullscreenLabel}</span>
+            </button>
+          )}
           {showBackToGames && (
             <a
               href={backHref}

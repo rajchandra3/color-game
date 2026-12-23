@@ -111,7 +111,7 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     unmount();
   });
 
-  it('falls back to 2D when WebGL fails and uses dynamic grid columns without truncating Tile 1 in 3D mode', () => {
+  it('falls back to 2D when WebGL fails and renders direct 3D stage without duplicate studio-tile-strip', () => {
     const makeRound = (count) => ({
       roundId: `seg-r-${count}`,
       clue: {
@@ -142,12 +142,13 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     unmount();
     HTMLCanvasElement.prototype.getContext = origGetContext;
 
+    const setRoundSpy = vi.fn();
     vi.mocked(studioSceneModule.isWebGLAvailable).mockReturnValue(true);
     vi.mocked(studioSceneModule.ColorStudioScene).mockImplementation(function MockStudio() {
       return {
         setTheme: vi.fn(),
         setSkin: vi.fn(),
-        setRound: vi.fn(),
+        setRound: setRoundSpy,
         updateRoundState: vi.fn(),
         pressTile: vi.fn(),
         dispose: vi.fn(),
@@ -155,23 +156,21 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     });
 
     const { rerender } = render(<StudioCanvas3D round={makeRound(2)} />);
-    expect(screen.getByTestId('studio-tile-strip')).toHaveClass('grid-cols-2');
-    expect(screen.getByTestId('studio-tile-strip')).not.toHaveClass('sm:grid-cols-4');
-    expect(screen.getByTestId('tile-btn-1')).toHaveTextContent('Tile 1');
-    expect(screen.getByTestId('tile-btn-1').querySelector('.whitespace-nowrap')).toHaveTextContent('Tile 1');
+    expect(screen.getByTestId('studio-3d-stage')).toBeInTheDocument();
+    expect(screen.queryByTestId('studio-tile-strip')).not.toBeInTheDocument();
+    expect(screen.getByTestId('clue-segments-red')).toBeInTheDocument();
+    expect(setRoundSpy).toHaveBeenCalledTimes(1);
 
     rerender(<StudioCanvas3D round={makeRound(4)} />);
-    expect(screen.getByTestId('studio-tile-strip')).toHaveClass('grid-cols-2', 'sm:grid-cols-4');
+    expect(screen.queryByTestId('studio-tile-strip')).not.toBeInTheDocument();
+    expect(setRoundSpy).toHaveBeenCalledTimes(2);
 
     rerender(<StudioCanvas3D round={makeRound(6)} />);
-    expect(screen.getByTestId('studio-tile-strip')).toHaveClass(
-      'grid-cols-2',
-      'sm:grid-cols-3',
-      'md:grid-cols-6'
-    );
+    expect(screen.queryByTestId('studio-tile-strip')).not.toBeInTheDocument();
+    expect(setRoundSpy).toHaveBeenCalledTimes(3);
   });
 
-  it('cycles Easy/Med/Hard/Flow without skeleton flash, renders Cross-Game Chill Bar, and ramps Flow difficulty', async () => {
+  it('cycles Easy/Medium/Hard/Flow without skeleton flash via Start & Pause screens and ramps Flow difficulty', async () => {
     expect(getFlowDifficulty(0)).toBe('easy');
     expect(getFlowDifficulty(1)).toBe('easy');
     expect(getFlowDifficulty(2)).toBe('medium');
@@ -190,27 +189,30 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
 
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('classic-intro-overlay')).toBeInTheDocument();
     });
-    expect(screen.getByTestId('hint-btn')).toBeInTheDocument();
+    expect(screen.queryByTestId('hint-btn')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('focus-more-btn'));
-    fireEvent.click(screen.getByRole('button', { name: 'Medium' }));
+    fireEvent.click(screen.getByTestId('classic-diff-medium'));
     expect(screen.queryByTestId('studio-stage-skeleton')).not.toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByTestId('tile-card-4')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByTestId('focus-more-btn'));
-    fireEvent.click(screen.getByRole('button', { name: 'Hard' }));
+    fireEvent.click(screen.getByTestId('classic-diff-hard'));
     await waitFor(() => {
       expect(screen.getByTestId('tile-card-6')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByTestId('focus-more-btn'));
-    fireEvent.click(screen.getByRole('button', { name: 'Flow' }));
+    fireEvent.click(screen.getByTestId('classic-diff-flow'));
     await waitFor(() => {
       expect(screen.queryByTestId('tile-card-4')).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('classic-start-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('classic-playing-hud')).toBeInTheDocument();
+      expect(screen.getByTestId('hint-btn')).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByTestId('tile-card-1'));
@@ -220,7 +222,7 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     expect(screen.queryByTestId('hint-btn')).not.toBeInTheDocument();
   });
 
-  it('triggers 950ms Auto-Next on win, shows BLAZING/FEVER/NEW BEST, and warmth tip on miss', async () => {
+  it('triggers 950ms Auto-Next on win, shows BLAZING/FEVER/NEW BEST, preserves Blazing across rewarded ad breaks, and warmth tip on miss', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
 
     vi.spyOn(colorEngine, 'generateLocalRound').mockImplementation(({ mode, difficulty }) => ({
@@ -267,10 +269,30 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     expect(screen.queryByTestId('desktop-auto-next-toggle')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('classic-intro-overlay')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('classic-start-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('classic-playing-hud')).toBeInTheDocument();
     });
 
     vi.useFakeTimers();
+
+    // Watch a 10s rewarded 2x Points ad before solving Round 1 — adBreakMs is refunded so <2.5s Blazing still triggers!
+    await act(async () => {
+      vi.advanceTimersByTime(800);
+      fireEvent.click(screen.getByTestId('rewarded-2x-btn'));
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('rewarded-video-modal')).toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(10500);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('rewarded-video-claim-btn'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
 
     // Win rounds 1..3 to trigger BLAZING!, NEW BEST!, FEVER meter, and 950ms auto-next
     for (let i = 0; i < 3; i += 1) {
@@ -325,8 +347,9 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     expect(screen.getByTestId('round-result-banner')).toHaveTextContent(/% close —/);
     expect(breakSpy).toHaveBeenCalledTimes(1);
 
-    // Toggle auto-next off via Focus More menu inside FocusArenaOverlay
-    fireEvent.click(screen.getByTestId('focus-more-btn'));
+    // Toggle auto-next off via Pause menu inside FocusArenaOverlay
+    fireEvent.click(screen.getByTestId('classic-pause-btn'));
+    expect(screen.getByTestId('classic-paused-overlay')).toBeInTheDocument();
     expect(screen.getByTestId('focus-auto-next-toggle')).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByTestId('focus-auto-next-toggle'));
     expect(screen.getByTestId('focus-auto-next-toggle')).toHaveAttribute('aria-pressed', 'false');
@@ -371,14 +394,14 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     await waitFor(() => {
       expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
     });
-    expect(screen.queryByTestId('difficulty-flow')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('classic-diff-flow')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('classic-intro-overlay')).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByTestId('focus-more-btn'));
-    fireEvent.click(screen.getByRole('button', { name: 'Flow' }));
+    fireEvent.click(screen.getByTestId('classic-diff-flow'));
+    fireEvent.click(screen.getByTestId('classic-start-btn'));
     await waitFor(() => {
       expect(screen.getByTestId('tile-card-1')).toBeInTheDocument();
     });
@@ -430,7 +453,7 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     expect(screen.getByTestId('tile-card-6')).toBeInTheDocument();
   });
 
-  it('records BlitzPage personal best, shows NEW BEST! and More Study Break Games links on summary', async () => {
+  it('records BlitzPage personal best, shows NEW BEST!, and triggers 3-2-1-GO! countdown after +15s Extra Time revive', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     vi.spyOn(colorEngine, 'submitLocalGuess').mockReturnValue({
       gameOver: true,
@@ -446,6 +469,12 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     vi.useFakeTimers();
     await act(async () => {
       fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('blitz-intro-overlay')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('blitz-start-btn'));
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -467,7 +496,7 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     expect(screen.queryByText('More Gaming Hub games')).not.toBeInTheDocument();
     expect(readStudyBreakProfile().bestScores['color-tile'].score).toBe(75);
 
-    // Claim +15s Extra Time revive -> returns to active playing phase with +15s clock
+    // Claim +15s Extra Time revive -> returns to playing phase with 3-2-1-GO! countdown freezing the 15s clock!
     await act(async () => {
       fireEvent.click(screen.getByTestId('blitz-revive-btn'));
       await Promise.resolve();
@@ -482,6 +511,21 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     });
     expect(screen.queryByTestId('blitz-summary-card')).not.toBeInTheDocument();
     expect(screen.getByTestId('blitz-bonus-flash')).toHaveTextContent('+15s Bonus Time!');
+    expect(screen.getByTestId('game-countdown-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('game-countdown-value')).toHaveTextContent('3');
+    expect(screen.getByTestId('blitz-hud-time')).toHaveTextContent('15s');
+
+    // Advance 2000ms mid-countdown -> clock is STILL 15s!
+    await act(async () => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(screen.getByTestId('blitz-hud-time')).toHaveTextContent('15s');
+
+    // Finish GO! step (total 2380ms)
+    await act(async () => {
+      vi.advanceTimersByTime(450);
+    });
+    expect(screen.queryByTestId('game-countdown-overlay')).not.toBeInTheDocument();
 
     // Advance 15s back into summary
     await act(async () => {
@@ -500,7 +544,7 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     expect(screen.getByTestId('share-score-text-fallback')).toBeInTheDocument();
   });
 
-  it('records DailyPage completion to Study Break profile and calls requestInterRunBreak', async () => {
+  it('renders daily-summary-card immediately on live Puzzle #5 completion and records Study Break profile', async () => {
     const breakSpy = vi.spyOn(h5Ads, 'requestInterRunBreak').mockResolvedValue({ supported: false, shown: false });
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     vi.spyOn(colorEngine, 'submitLocalGuess').mockReturnValue({
@@ -518,7 +562,11 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     });
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('daily-intro-overlay')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('daily-start-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('daily-playing-hud')).toBeInTheDocument();
     });
 
     for (let i = 0; i < 5; i += 1) {
@@ -536,6 +584,7 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
 
     await waitFor(() => {
       expect(breakSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('daily-summary-card')).toBeInTheDocument();
     });
     expect(readStudyBreakProfile().bestScores['color-tile'].score).toBe(300);
     const dailyShareBtn = screen.getByTestId('daily-share-btn');
@@ -571,76 +620,107 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     expect(screen.getByTestId('how-to-play-body-blitz')).toHaveTextContent(/Match as many colors as you can in 60 seconds/i);
   });
 
-  it('enforces Focus Mode fullscreen gate across Blitz/Classic/Daily, pauses on Exit, resumes, and supports End Game', async () => {
+  it('enforces 4-screen Arcade Lifecycle across Blitz/Classic/Daily: Intro -> Gameplay -> Pause -> End Game Summary or Exit', async () => {
     localStorage.clear();
     markOnboardingSeen();
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    vi.spyOn(colorEngine, 'submitLocalGuess').mockReturnValue({
+      gameOver: true,
+      correct: true,
+      pointsAwarded: 55,
+      streak: 1,
+      revealedAnswer: { tileId: 'tile-1', rgb: { r: 100, g: 180, b: 70 } },
+    });
 
-    // BlitzPage enters focus mode on FocusInlineGate Play; Exit pauses inline -> Resume re-enters -> End exits cleanly
+    // 1. BlitzPage: Pause -> End Game with 0 rounds exits fullscreen; with >=1 round opens summary without +15s revive
     const { unmount: unmountBlitz } = render(<BlitzPage />);
     expect(screen.queryByTestId('focus-arena-overlay')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('blitz-intro-overlay')).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByTestId('exit-focus-mode-btn'));
-    expect(screen.queryByTestId('focus-arena-overlay')).not.toBeInTheDocument();
-    expect(screen.getByTestId('focus-paused-overlay')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('focus-resume-btn'));
+    fireEvent.click(screen.getByTestId('blitz-start-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('blitz-pause-btn')).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByTestId('focus-end-game-btn'));
+    fireEvent.click(screen.getByTestId('blitz-pause-btn'));
+    expect(screen.getByTestId('blitz-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('blitz-pause-end-btn'));
     expect(screen.queryByTestId('focus-arena-overlay')).not.toBeInTheDocument();
-    expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
+
+    // Start again, play 1 round, Pause -> End Game -> blitz-summary-card without +15s revive
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    await waitFor(() => expect(screen.getByTestId('blitz-start-btn')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('blitz-start-btn'));
+    await waitFor(() => expect(screen.getByTestId('tile-card-1')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('tile-card-1'));
+    await waitFor(() => expect(screen.getByTestId('blitz-hud-score')).toHaveTextContent('55 pts'));
+    fireEvent.click(screen.getByTestId('blitz-pause-btn'));
+    fireEvent.click(screen.getByTestId('blitz-pause-end-btn'));
+    expect(screen.getByTestId('blitz-summary-card')).toBeInTheDocument();
+    expect(screen.queryByTestId('blitz-revive-btn')).not.toBeInTheDocument();
     unmountBlitz();
 
-    // ClassicPage blocks inline tile clicks until Play Full Screen; Exit pauses -> Resume -> End Game
+    // 2. ClassicPage: Pause -> End Game with 0 rounds exits; with >=1 round opens classic-summary-card -> Play Again / Exit
     const { unmount: unmountClassic } = render(<ClassicPage />);
     await waitFor(() => {
       expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
     });
     fireEvent.click(screen.getByTestId('tile-card-1'));
     expect(screen.queryByTestId('focus-arena-overlay')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('next-round-btn')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
-    await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
-    });
-    fireEvent.click(screen.getByTestId('exit-focus-mode-btn'));
-    expect(screen.queryByTestId('focus-arena-overlay')).not.toBeInTheDocument();
-    expect(screen.getByTestId('focus-paused-overlay')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('tile-card-1'));
-    expect(screen.queryByTestId('next-round-btn')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('focus-resume-btn'));
-    await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
-    });
-    fireEvent.click(screen.getByTestId('tile-card-1'));
-    await waitFor(() => {
-      expect(screen.getByTestId('next-round-btn')).toBeInTheDocument();
-    });
-    fireEvent.click(screen.getByTestId('focus-end-game-btn'));
+    await waitFor(() => expect(screen.getByTestId('classic-start-btn')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('classic-start-btn'));
+    await waitFor(() => expect(screen.getByTestId('classic-pause-btn')).toBeInTheDocument());
+
+    // Escape opens classic-paused-overlay; End Game at 0 rounds closes fullscreen back to game page
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByTestId('classic-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('classic-pause-end-btn'));
     expect(screen.queryByTestId('focus-arena-overlay')).not.toBeInTheDocument();
     expect(screen.getByTestId('focus-inline-gate')).toBeInTheDocument();
+
+    // Re-enter, play 1 round, Pause -> End Game -> classic-summary-card
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    await waitFor(() => expect(screen.getByTestId('classic-start-btn')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('classic-start-btn'));
+    await waitFor(() => expect(screen.getByTestId('tile-card-1')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('tile-card-1'));
+    await waitFor(() => expect(screen.getByTestId('next-round-btn')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('classic-pause-btn'));
+    fireEvent.click(screen.getByTestId('classic-pause-end-btn'));
+    expect(screen.getByTestId('classic-summary-card')).toBeInTheDocument();
+    expect(screen.getByTestId('classic-summary-share-btn')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('classic-play-again-btn'));
+    await waitFor(() => expect(screen.getByTestId('classic-playing-hud')).toBeInTheDocument());
+    expect(screen.getByTestId('classic-hud-score')).toHaveTextContent('0 pts');
     unmountClassic();
 
-    // DailyPage blocks inline tile clicks until Play Full Screen; Exit pauses -> End Game exits cleanly
+    // 3. DailyPage: Pause -> End Game at 0 puzzles exits; at >=1 puzzle opens daily-summary-card
     render(<DailyPage />);
     await waitFor(() => {
       expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByTestId('tile-card-1'));
-    expect(screen.queryByTestId('focus-arena-overlay')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
-    await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
-    });
-    fireEvent.click(screen.getByTestId('exit-focus-mode-btn'));
-    expect(screen.getByTestId('focus-paused-overlay')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('focus-inline-end-btn'));
-    expect(screen.getByTestId('focus-inline-gate')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('daily-start-btn')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('daily-start-btn'));
+    await waitFor(() => expect(screen.getByTestId('daily-pause-btn')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('daily-pause-btn'));
+    expect(screen.getByTestId('daily-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('daily-pause-end-btn'));
+    expect(screen.queryByTestId('focus-arena-overlay')).not.toBeInTheDocument();
+
+    // Re-enter, solve Puzzle #1, Pause -> End Game -> daily-summary-card
+    fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    await waitFor(() => expect(screen.getByTestId('daily-start-btn')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('daily-start-btn'));
+    await waitFor(() => expect(screen.getByTestId('tile-card-1')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('tile-card-1'));
+    await waitFor(() => expect(screen.getByTestId('daily-next-puzzle-btn')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('daily-pause-btn'));
+    fireEvent.click(screen.getByTestId('daily-pause-end-btn'));
+    expect(screen.getByTestId('daily-summary-card')).toBeInTheDocument();
   });
 
   it('renders AppShell non-classic mobile menu without Classic-only Auto-Next toggle', () => {
@@ -670,7 +750,11 @@ describe('Study Break · Color Tile v3.0.0 UX optimizations', () => {
     });
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('classic-intro-overlay')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('classic-start-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('classic-playing-hud')).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByTestId('tile-card-1'));

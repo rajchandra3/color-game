@@ -137,7 +137,7 @@ describe('tileMatchEngine', () => {
 });
 
 describe('GameTileMatchPage', () => {
-  it('renders 4x4 Classic with 3D perspective card flip markup and switches modes cleanly without outside action buttons', () => {
+  it('renders 4x4 Classic with 3D perspective card flip markup, opens GameIntroOverlay mode selector, and removes redundant header/restart bars', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<GameTileMatchPage />);
 
@@ -153,33 +153,55 @@ describe('GameTileMatchPage', () => {
     expect(screen.queryByTestId('tile-match-pairs')).not.toBeInTheDocument();
     expect(screen.queryByTestId('tile-match-mode-relaxed')).not.toBeInTheDocument();
 
-    // Clicking inline card does not enter fullscreen while locked; Play Full Screen unlocks play & mode tabs
+    // Clicking inline card does not enter fullscreen while locked; Play Now opens GameIntroOverlay with modeSelector
     fireEvent.click(screen.getByTestId('tile-match-card-0'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('0/8');
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-edge-to-edge', 'true');
+    expect(screen.queryByTestId('arena-fullscreen-header')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tile-match-restart-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('tile-match-intro-overlay')).toBeInTheDocument();
 
+    // Card clicks are blocked while GameIntroOverlay (!hasStarted) is open
+    fireEvent.click(screen.getByTestId('tile-match-card-0'));
+    expect(screen.getByTestId('tile-match-card-0')).toHaveAttribute('data-revealed', 'false');
+
+    // Switch modes inside GameIntroOverlay modeSelector
     fireEvent.click(screen.getByTestId('tile-match-mode-relaxed'));
     expect(screen.getAllByTestId(/^tile-match-card-/)).toHaveLength(12);
     expect(screen.getByTestId('tile-match-card-0').className).toContain('aspect-[5/4]');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('0/6');
 
     fireEvent.click(screen.getByTestId('tile-match-mode-flow'));
     expect(screen.getAllByTestId(/^tile-match-card-/)).toHaveLength(24);
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('0/12');
 
-    fireEvent.click(screen.getByTestId('tile-match-card-0'));
-    expect(screen.getByTestId('tile-match-card-0')).toHaveAttribute('data-revealed', 'true');
-    fireEvent.click(screen.getByTestId('arena-exit-btn'));
-    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
-    expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
-
-    // Switching mode inside fullscreen resets cleanly; End Game exits to inline gate
-    fireEvent.click(screen.getByTestId('arena-resume-btn'));
     fireEvent.click(screen.getByTestId('tile-match-mode-standard'));
     expect(screen.getAllByTestId(/^tile-match-card-/)).toHaveLength(16);
-    fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
+
+    // Start Board transitions from GameIntroOverlay to ArcadeGameplayHud + ArcadePauseButton
+    fireEvent.click(screen.getByTestId('tile-match-start-btn'));
+    expect(screen.queryByTestId('tile-match-intro-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('tile-match-hud')).toBeInTheDocument();
+    expect(screen.getByTestId('tile-match-hud-pairs')).toHaveTextContent('0/8');
+    expect(screen.getByTestId('tile-match-hud-moves')).toHaveTextContent('Moves0');
+    expect(screen.getByTestId('tile-match-peek-btn')).toHaveTextContent('2s Peek');
+    expect(screen.getByTestId('tile-match-pause-btn')).toBeInTheDocument();
+    expect(screen.queryByTestId('tile-match-restart-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('arena-fullscreen-header')).not.toBeInTheDocument();
+
+    // Pause -> Change Mode returns to GameIntroOverlay inside fullscreen
+    fireEvent.click(screen.getByTestId('tile-match-card-0'));
+    expect(screen.getByTestId('tile-match-card-0')).toHaveAttribute('data-revealed', 'true');
+    fireEvent.click(screen.getByTestId('tile-match-pause-btn'));
+    expect(screen.getByTestId('tile-match-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('tile-match-pause-mode-btn'));
+    expect(screen.queryByTestId('tile-match-paused-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('tile-match-intro-overlay')).toBeInTheDocument();
+
+    // Back button on GameIntroOverlay exits fullscreen to inline gate
+    fireEvent.click(screen.getByTestId('arcade-intro-back-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
   });
 
@@ -199,27 +221,36 @@ describe('GameTileMatchPage', () => {
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('tile-match-grid')).toHaveClass('sb-play-surface', 'touch-none', 'overscroll-none');
 
-    // Unlock full screen then mismatch pair: card 0 (sun-a) and card 1 (moon-a)
+    // Open fullscreen -> verify timer does NOT tick while on GameIntroOverlay (!hasStarted)
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.getByTestId('tile-match-intro-overlay')).toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(trackGameStarted).not.toHaveBeenCalled();
+
+    // Start Board -> mismatch pair: card 0 (sun-a) and card 1 (moon-a)
+    fireEvent.click(screen.getByTestId('tile-match-start-btn'));
     fireEvent.click(screen.getByTestId('tile-match-card-0'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Moves');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Pairs');
-    expect(screen.getByTestId('arena-music-btn')).toBeInTheDocument();
-    expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('tile-match-hud-moves')).toHaveTextContent('Moves');
+    expect(screen.getByTestId('tile-match-hud-pairs')).toHaveTextContent('Pairs');
     expect(screen.getByTestId('tile-match-peek-btn')).toBeInTheDocument();
-    expect(screen.getByTestId('tile-match-restart-btn')).toBeInTheDocument();
+    expect(screen.queryByTestId('tile-match-restart-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('arena-fullscreen-header')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('tile-match-card-0')); // duplicate click ignored
     fireEvent.click(screen.getByTestId('tile-match-card-1'));
 
-    // Exit fullscreen auto-pauses inline, then Resume Full Screen unlocks again
-    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    // Escape pauses in-fullscreen, second Escape exits to inline paused gate, Resume restores fullscreen
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByTestId('tile-match-paused-overlay')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('arena-resume-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
 
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Moves1');
+    expect(screen.getByTestId('tile-match-hud-moves')).toHaveTextContent('Moves1');
     expect(screen.getByTestId('tile-match-card-0')).toHaveAttribute('data-revealed', 'true');
     expect(screen.getByTestId('tile-match-card-0').querySelector('.sb-3d-card')).toHaveClass('is-flipped');
     expect(screen.getByTestId('tile-match-card-0')).toHaveClass('ct-loss-shake');
@@ -229,7 +260,7 @@ describe('GameTileMatchPage', () => {
     fireEvent.click(screen.getByTestId('tile-match-card-2'));
     expect(screen.getByTestId('tile-match-card-2')).toHaveAttribute('data-revealed', 'false');
 
-    // Advance past 650ms mismatch timeout + 1s timer tick
+    // Advance past 650ms mismatch timeout + 1s timer tick (elapsedSec = 1, confirming 5s on intro was NOT counted)
     await act(async () => {
       vi.advanceTimersByTime(1000);
     });
@@ -259,6 +290,7 @@ describe('GameTileMatchPage', () => {
       expect.objectContaining({
         gameId: 'tile-match',
         mode: 'relaxed',
+        durationSec: 1,
         won: true,
         isNewBest: true,
       })
@@ -270,8 +302,7 @@ describe('GameTileMatchPage', () => {
     });
     fireEvent.click(screen.getByTestId('tile-match-next-board-btn'));
     expect(screen.queryByTestId('tile-match-win-card')).not.toBeInTheDocument();
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Round 2');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Moves0');
+    expect(screen.getByTestId('tile-match-hud-moves')).toHaveTextContent('Moves0');
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     expect(screen.getAllByTestId(/^tile-match-card-/)).toHaveLength(12);
 
@@ -293,8 +324,7 @@ describe('GameTileMatchPage', () => {
 
     fireEvent.click(screen.getByTestId('tile-match-play-again-btn'));
     expect(screen.queryByTestId('tile-match-win-card')).not.toBeInTheDocument();
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Tile Match');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Moves0');
+    expect(screen.getByTestId('tile-match-hud-moves')).toHaveTextContent('Moves0');
     expect(trackGameStarted).toHaveBeenCalledWith({ gameId: 'tile-match', mode: 'relaxed', restart: true });
   });
 
@@ -306,6 +336,7 @@ describe('GameTileMatchPage', () => {
     ];
     render(<GameTileMatchPage initialMode="relaxed" initialDeck={deterministicDeck} />);
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('tile-match-start-btn'));
     fireEvent.click(screen.getByTestId('tile-match-card-0'));
     fireEvent.click(screen.getByTestId('tile-match-card-1'));
 
@@ -321,23 +352,40 @@ describe('GameTileMatchPage', () => {
     expect(sheet).toHaveTextContent('Flawless memory sweep');
   });
 
-  it('supports Opt-in Rewarded Video 2s Peek and modal dismiss', async () => {
+  it('supports repeatable Rewarded Video 2s Peek in HUD rightSlot and freezes elapsedSec timer while RewardedVideoModal is open', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
-    render(<GameTileMatchPage initialMode="relaxed" />);
+    const deterministicDeck = [
+      { id: 'sun-a', pairKey: 'sun', label: 'Sun', icon: 'Sun', color: '#E5484D', matched: false },
+      { id: 'sun-b', pairKey: 'sun', label: 'Sun', icon: 'Sun', color: '#E5484D', matched: false },
+    ];
+    render(<GameTileMatchPage initialMode="relaxed" initialDeck={deterministicDeck} />);
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('tile-match-start-btn'));
 
+    // Let 3 seconds of active play elapse before opening the 10s ad modal
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+    });
+
+    expect(screen.getByTestId('tile-match-peek-btn')).toHaveTextContent('2s Peek');
     fireEvent.click(screen.getByTestId('tile-match-peek-btn'));
     await act(async () => {
       await Promise.resolve();
     });
     expect(screen.getByTestId('rewarded-video-modal')).toBeInTheDocument();
+
+    // Advance 4s while ad modal is open, then dismiss early -> timer must remain frozen at 3s
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
     fireEvent.click(screen.getByTestId('rewarded-video-close-btn'));
     await act(async () => {
       await Promise.resolve();
     });
     expect(screen.getByTestId('tile-match-card-0')).toHaveAttribute('data-revealed', 'false');
 
+    // Open 2s Peek again, watch full 10.5s ad break, and claim -> timer STILL frozen during entire 10.5s ad break!
     fireEvent.click(screen.getByTestId('tile-match-peek-btn'));
     await act(async () => {
       await Promise.resolve();
@@ -350,27 +398,27 @@ describe('GameTileMatchPage', () => {
       await Promise.resolve();
     });
 
+    expect(screen.getByTestId('tile-match-peek-btn')).toHaveTextContent('Peeking…');
     expect(screen.getByTestId('tile-match-card-0')).toHaveAttribute('data-revealed', 'true');
-    expect(screen.getByTestId('tile-match-card-11')).toHaveAttribute('data-revealed', 'true');
+    expect(screen.getByTestId('tile-match-card-1')).toHaveAttribute('data-revealed', 'true');
 
+    // 2s peek expires -> button switches to repeatable "2s Peek+" (total active play time = 3s + 2s = 5s, NOT 19s!)
     await act(async () => {
-      vi.advanceTimersByTime(2100);
+      vi.advanceTimersByTime(2000);
     });
     expect(screen.getByTestId('tile-match-card-0')).toHaveAttribute('data-revealed', 'false');
+    expect(screen.getByTestId('tile-match-peek-btn')).toHaveTextContent('2s Peek+');
 
-    fireEvent.click(screen.getByTestId('tile-match-restart-btn'));
-    expect(screen.getByTestId('tile-match-peek-btn')).not.toBeDisabled();
-
-    const firstKey = screen.getByTestId('tile-match-card-0').getAttribute('data-pair-key');
-    const diffIdx = [1, 2, 3, 4].find(
-      (i) => screen.getByTestId(`tile-match-card-${i}`).getAttribute('data-pair-key') !== firstKey
-    );
+    // Solve pair and verify recorded durationSec excluded the 14.5s spent inside RewardedVideoModal
     fireEvent.click(screen.getByTestId('tile-match-card-0'));
-    fireEvent.click(screen.getByTestId(`tile-match-card-${diffIdx}`));
-    fireEvent.click(screen.getByTestId('arena-exit-btn'));
-    fireEvent.click(screen.getByTestId('arena-resume-btn'));
-    fireEvent.click(screen.getByTestId('tile-match-restart-btn'));
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Moves0');
+    fireEvent.click(screen.getByTestId('tile-match-card-1'));
+    expect(trackGameCompleted).toHaveBeenCalledWith(
+      expect.objectContaining({
+        gameId: 'tile-match',
+        durationSec: 5,
+      })
+    );
+    expect(screen.getByTestId('tile-match-win-card')).toHaveTextContent('5s');
   });
 
   it('displays 1-star rating when solved with many moves', async () => {
@@ -386,6 +434,7 @@ describe('GameTileMatchPage', () => {
 
     render(<GameTileMatchPage initialMode="relaxed" initialDeck={deck} />);
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('tile-match-start-btn'));
 
     for (let i = 0; i < 11; i += 1) {
       fireEvent.click(screen.getByTestId('tile-match-card-0'));
@@ -403,7 +452,7 @@ describe('GameTileMatchPage', () => {
     expect(screen.getByTestId('tile-match-stars')).toHaveAttribute('aria-label', '1 out of 3 stars');
   });
 
-  it('renders collapsible HowToPlayCard with goal, controls, tips, and persists state', () => {
+  it('renders collapsible HowToPlayCard with repeatable 2s Peek copy, controls, tips, and persists state', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<GameTileMatchPage />);
 
@@ -411,6 +460,8 @@ describe('GameTileMatchPage', () => {
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText(/clear all matching symbol pairs/i)).toBeInTheDocument();
     expect(screen.getByText(/4×3 Chill, 4×4 Classic, and 6×4 Flow/i)).toBeInTheDocument();
+    expect(screen.getByText(/Watch a short break anytime to reveal all unmatched cards/i)).toBeInTheDocument();
+    expect(screen.queryByText(/once per board/i)).not.toBeInTheDocument();
     expect(screen.getByText(/up to three stars/i)).toBeInTheDocument();
 
     fireEvent.click(toggleBtn);
@@ -422,15 +473,33 @@ describe('GameTileMatchPage', () => {
     expect(window.localStorage.getItem('sb_htp_tile-match')).toBe('1');
   });
 
-  it('pauses in-fullscreen via arena-pause-btn and resumes or restarts from tile-match-paused-overlay', () => {
+  it('pauses via tile-match-pause-btn and handles Pause -> End Game at 0 progress vs >0 progress plus Restart', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
-    render(<GameTileMatchPage initialMode="relaxed" />);
+    const deck = [
+      { id: 'sun-a', pairKey: 'sun', icon: 'Sun', label: 'Sun', color: '#F59E0B', bgTint: 'rgba(245,158,11,0.14)', flipped: false, matched: false },
+      { id: 'moon-a', pairKey: 'moon', icon: 'Moon', label: 'Moon', color: '#6366F1', bgTint: 'rgba(99,102,241,0.14)', flipped: false, matched: false },
+      { id: 'sun-b', pairKey: 'sun', icon: 'Sun', label: 'Sun', color: '#F59E0B', bgTint: 'rgba(245,158,11,0.14)', flipped: false, matched: false },
+      { id: 'moon-b', pairKey: 'moon', icon: 'Moon', label: 'Moon', color: '#6366F1', bgTint: 'rgba(99,102,241,0.14)', flipped: false, matched: false },
+    ];
+    render(<GameTileMatchPage initialMode="relaxed" initialDeck={deck} />);
 
+    // Pause -> End Game at 0 progress exits fullscreen cleanly without rendering result card
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('tile-match-start-btn'));
+    fireEvent.click(screen.getByTestId('tile-match-pause-btn'));
+    expect(screen.getByTestId('tile-match-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('tile-match-pause-end-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.queryByTestId('tile-match-win-card')).not.toBeInTheDocument();
+    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
+
+    // Re-enter fullscreen, make progress (moves > 0), test Pause blocking clicks, Resume, Restart, and End Game > 0 progress
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('tile-match-start-btn'));
     fireEvent.click(screen.getByTestId('tile-match-card-0'));
     expect(screen.getByTestId('tile-match-card-0')).toHaveAttribute('data-revealed', 'true');
 
-    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    fireEvent.click(screen.getByTestId('tile-match-pause-btn'));
     expect(screen.getByTestId('tile-match-paused-overlay')).toBeInTheDocument();
 
     // Card clicks are ignored while paused
@@ -440,11 +509,45 @@ describe('GameTileMatchPage', () => {
     fireEvent.click(screen.getByTestId('tile-match-resume-btn'));
     expect(screen.queryByTestId('tile-match-paused-overlay')).not.toBeInTheDocument();
 
-    // Pause again and restart from pause overlay
-    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    // Complete 1 move (mismatch or match) so moves > 0, then Pause -> End Game renders Session Complete PostGameResultCard
+    fireEvent.click(screen.getByTestId('tile-match-card-1'));
+    expect(screen.getByTestId('tile-match-hud-moves')).toHaveTextContent('Moves1');
+
+    fireEvent.click(screen.getByTestId('tile-match-pause-btn'));
+    fireEvent.click(screen.getByTestId('tile-match-pause-end-btn'));
+    const sessionCard = screen.getByTestId('tile-match-win-card');
+    expect(sessionCard).toBeInTheDocument();
+    expect(sessionCard).toHaveTextContent('Session Complete');
+    expect(screen.queryByTestId('tile-match-next-board-btn')).not.toBeInTheDocument();
+
+    // Play Again from Session Complete restarts cleanly, then Pause -> Restart resets revealed state, and Exit Fullscreen returns to game page
+    fireEvent.click(screen.getByTestId('tile-match-play-again-btn'));
+    expect(screen.queryByTestId('tile-match-win-card')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('tile-match-card-0'));
+    fireEvent.click(screen.getByTestId('tile-match-pause-btn'));
     fireEvent.click(screen.getByTestId('game-pause-restart-btn'));
     expect(screen.queryByTestId('tile-match-paused-overlay')).not.toBeInTheDocument();
     expect(screen.getByTestId('tile-match-card-0')).toHaveAttribute('data-revealed', 'false');
+
+    // Clear 1 pair + another pair to win Round 1 (cumulativeScore > 0), start Next Board, and Pause -> End Game at moves=0 with cumulativeScore > 0
+    const cards = screen.getAllByTestId(/^tile-match-card-/);
+    const byPair = new Map();
+    cards.forEach((el, idx) => {
+      const key = el.getAttribute('data-pair-key');
+      if (!byPair.has(key)) byPair.set(key, []);
+      byPair.get(key).push(idx);
+    });
+    for (const [a, b] of byPair.values()) {
+      fireEvent.click(screen.getByTestId(`tile-match-card-${a}`));
+      fireEvent.click(screen.getByTestId(`tile-match-card-${b}`));
+    }
+    expect(screen.getByTestId('tile-match-win-card')).toHaveTextContent('Round 1 cleared');
+    fireEvent.click(screen.getByTestId('tile-match-next-board-btn'));
+    fireEvent.click(screen.getByTestId('tile-match-pause-btn'));
+    fireEvent.click(screen.getByTestId('tile-match-pause-end-btn'));
+    expect(screen.getByTestId('tile-match-win-card')).toHaveTextContent('Session Complete');
+    fireEvent.click(screen.getByTestId('postgame-exit-fullscreen-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
   });
 });
 

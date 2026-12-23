@@ -1,8 +1,6 @@
 import React from 'react';
 
-export function StudioStageSkeleton({ tileCount = 4 }) {
-  const safeCount = tileCount === 2 ? 2 : tileCount === 6 ? 6 : 4;
-
+export function StudioStageSkeleton() {
   return (
     <div
       data-testid="studio-stage-skeleton"
@@ -46,21 +44,10 @@ export function StudioStageSkeleton({ tileCount = 4 }) {
         ))}
       </div>
 
-      {/* Strictly neutral achromatic #f7f7f7 / #161616 WebGL / 2D studio placeholder */}
-      <div className="h-[240px] sm:h-[360px] w-full rounded-[20px] border-[1.5px] border-[var(--gh-border)] bg-[#f7f7f7] dark:bg-[#161616] flex flex-col items-center justify-center gap-5 p-4">
-        <div className="grid grid-cols-3 gap-8">
-          {['R', 'G', 'B'].map((ch) => (
-            <div key={ch} className="ct-skeleton-block h-11 w-11 rounded-full" />
-          ))}
-        </div>
-        <div className="ct-skeleton-block h-10 w-36 rounded-full" />
-      </div>
-
-      {/* Keycap tile selection strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
-        {Array.from({ length: safeCount }).map((_, idx) => (
-          <div key={idx} className="ct-skeleton-block min-h-[48px] rounded-2xl" />
-        ))}
+      {/* Strictly neutral achromatic #f7f7f7 / #161616 WebGL / 2D studio launch gate placeholder */}
+      <div className="h-[240px] sm:h-[320px] w-full rounded-[20px] border-[1.5px] border-[var(--gh-border)] bg-[#f7f7f7] dark:bg-[#161616] flex flex-col items-center justify-center gap-4 p-4">
+        <div className="ct-skeleton-block h-5 w-32 rounded-full" />
+        <div className="ct-skeleton-block h-12 w-40 rounded-full" />
       </div>
     </div>
   );

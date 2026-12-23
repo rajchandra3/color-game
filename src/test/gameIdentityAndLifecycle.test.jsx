@@ -7,14 +7,19 @@ import {
   getGameIdentitySpec,
 } from '../components/GameIdentityMark.jsx';
 import {
+  ArcadeGameplayHud,
+  ArcadePauseButton,
   GameCountdownOverlay,
   GameIntroOverlay,
   GamePauseOverlay,
   useGameResumeCountdown,
 } from '../components/GameArcadeLifecycle.jsx';
+import { FocusArenaOverlay } from '../components/FocusArenaOverlay.jsx';
 import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { STUDY_BREAK_GAMES } from '../config/gamesCatalog.js';
+import { resetMusicEngineForTest, setMusicMuted } from '../services/music.js';
+import { setSoundMuted } from '../services/sound.js';
 
 function CountdownHarness({ onComplete, onTabHidden }) {
   const { isCountingDown, countdownStep, countdownProgress, startCountdown, cancelCountdown } =
@@ -215,5 +220,214 @@ describe('GameIdentityMark & 12-game identity specs', () => {
     expect(screen.getByTestId('postgame-result-card')).toHaveTextContent('+15 XP');
     expect(screen.getByTestId('custom-child-slot')).toBeInTheDocument();
     expect(screen.getByTestId('next-action')).toBeInTheDocument();
+  });
+
+  it('covers ArcadeGameplayHud, ArcadePauseButton, neutral/adaptive GameIntroOverlay + onBack, GamePauseOverlay audio/mode/end actions, and chromeless Escape-to-pause', () => {
+    resetMusicEngineForTest();
+    setSoundMuted(false);
+
+    const onBack = vi.fn();
+    const onStart = vi.fn();
+    const onPauseClick = vi.fn();
+    const onResume = vi.fn();
+    const onChangeMode = vi.fn();
+    const onEndGame = vi.fn();
+    const onExit = vi.fn();
+
+    const { rerender, unmount } = render(
+      <GameIntroOverlay
+        gameId="color-tile"
+        startLabel=""
+        objective="Find the outlier tile."
+        controlsHint="Tap the odd tile directly."
+        onStart={onStart}
+        onBack={onBack}
+        surface="neutral"
+      />
+    );
+    expect(screen.getByTestId('arcade-intro-brand')).toHaveTextContent('Two Minutes Break');
+    fireEvent.click(screen.getByTestId('arcade-intro-back-btn'));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('arcade-intro-start-btn')).toHaveTextContent('Start Color Tile');
+
+    rerender(
+      <GameIntroOverlay
+        gameId="2048"
+        objective="Merge tiles."
+        controlsHint="Swipe board."
+        onStart={onStart}
+        surface="adaptive"
+      />
+    );
+    expect(screen.queryByTestId('arcade-intro-back-btn')).not.toBeInTheDocument();
+
+    // ArcadeGameplayHud across dark, neutral, and adaptive + dimmed + ArcadePauseButton placements
+    const parentClick = vi.fn();
+    rerender(
+      <div onClick={parentClick} onPointerDown={parentClick} onTouchStart={parentClick}>
+        <ArcadeGameplayHud
+          surface="dark"
+          dimmed={true}
+          leftMetric={{ label: 'Dist', value: '120 m', testId: 'hud-dist', valueTestId: 'hud-dist-val' }}
+          centerMetric={{ label: 'Score', value: '450', testId: 'hud-score', valueTestId: 'hud-score-val' }}
+          rightSlot={<ArcadePauseButton placement="inline" testId="inline-pause-btn" onClick={onPauseClick} />}
+        />
+        <ArcadePauseButton placement="bottom-right" testId="floating-pause-btn" onClick={onPauseClick} />
+      </div>
+    );
+    expect(screen.getByTestId('arcade-playing-hud')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByTestId('hud-dist-val')).toHaveTextContent('120 m');
+    expect(screen.getByTestId('hud-score-val')).toHaveTextContent('450');
+
+    fireEvent.pointerDown(screen.getByTestId('inline-pause-btn'));
+    fireEvent.touchStart(screen.getByTestId('inline-pause-btn'));
+    fireEvent.click(screen.getByTestId('inline-pause-btn'));
+    fireEvent.click(screen.getByTestId('floating-pause-btn'));
+    expect(onPauseClick).toHaveBeenCalledTimes(2);
+    expect(parentClick).not.toHaveBeenCalled();
+
+    rerender(
+      <ArcadeGameplayHud
+        surface="neutral"
+        leftMetric={{ label: 'Round', value: '3' }}
+        centerMetric={{ label: 'Score', value: '320', icon: null }}
+      />
+    );
+    expect(screen.getByTestId('arcade-hud-left')).toHaveTextContent('3');
+    expect(screen.getByTestId('arcade-hud-score')).toHaveTextContent('320');
+
+    rerender(
+      <ArcadeGameplayHud
+        surface="adaptive"
+        centerMetric={{ label: 'Best', value: '2048' }}
+      />
+    );
+    expect(screen.getByTestId('arcade-hud-score')).toHaveTextContent('2048');
+
+    // GamePauseOverlay with audio toggles, extraControls, onChangeMode, onEndGame, and default exitHref anchor
+    rerender(
+      <GamePauseOverlay
+        gameId="marble-tilt-3d"
+        surface="dark"
+        onResume={onResume}
+        onChangeMode={onChangeMode}
+        changeModeLabel="Change Stage"
+        onEndGame={onEndGame}
+        onExit={null}
+        exitHref="/games"
+        extraControls={<div data-testid="pause-extra">Stage 4</div>}
+      />
+    );
+    expect(screen.getByTestId('pause-extra')).toHaveTextContent('Stage 4');
+    fireEvent.click(screen.getByTestId('pause-music-toggle'));
+    expect(screen.getByTestId('pause-music-toggle')).toHaveTextContent('Music Off');
+    act(() => {
+      setMusicMuted(false);
+    });
+    expect(screen.getByTestId('pause-music-toggle')).toHaveTextContent('Music On');
+
+    fireEvent.click(screen.getByTestId('pause-sfx-toggle'));
+    expect(screen.getByTestId('pause-sfx-toggle')).toHaveTextContent('SFX Off');
+    fireEvent.click(screen.getByTestId('pause-sfx-toggle'));
+    expect(screen.getByTestId('pause-sfx-toggle')).toHaveTextContent('SFX On');
+
+    fireEvent.click(screen.getByTestId('game-pause-mode-btn'));
+    expect(onChangeMode).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('game-pause-end-btn'));
+    expect(onEndGame).toHaveBeenCalledTimes(1);
+    const exitAnchor = screen.getByTestId('game-pause-exit-btn');
+    expect(exitAnchor).toHaveAttribute('href', '/games');
+    exitAnchor.addEventListener('click', (e) => e.preventDefault());
+    fireEvent.click(exitAnchor);
+
+    // Adaptive pause overlay audio toggle branch
+    rerender(
+      <GamePauseOverlay
+        gameId="2048"
+        surface="adaptive"
+        onResume={onResume}
+        onExit={onExit}
+      />
+    );
+    fireEvent.click(screen.getByTestId('pause-music-toggle'));
+    fireEvent.click(screen.getByTestId('pause-music-toggle'));
+
+    // Chromeless GamePlayArena: Escape triggers onPause when active & unpaused, then onExit when paused
+    const arenaOnPause = vi.fn();
+    const arenaOnExit = vi.fn();
+    rerender(
+      <GamePlayArena
+        active={true}
+        hideFullscreenHeader={true}
+        paused={false}
+        ended={false}
+        onPause={arenaOnPause}
+        onExit={arenaOnExit}
+      >
+        <div>Chromeless Stage</div>
+      </GamePlayArena>
+    );
+    expect(screen.queryByTestId('arena-fullscreen-header')).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(arenaOnPause).toHaveBeenCalledTimes(1);
+    expect(arenaOnExit).not.toHaveBeenCalled();
+
+    rerender(
+      <GamePlayArena
+        active={true}
+        hideFullscreenHeader={true}
+        paused={true}
+        ended={false}
+        onPause={arenaOnPause}
+        onExit={arenaOnExit}
+      >
+        <div>Chromeless Stage</div>
+      </GamePlayArena>
+    );
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(arenaOnExit).toHaveBeenCalledTimes(1);
+
+    // Chromeless FocusArenaOverlay: renders hudOverlay, lifecycleOverlay, bottomBar, and Escape -> onPause
+    const focusOnPause = vi.fn();
+    const focusOnExit = vi.fn();
+    rerender(
+      <FocusArenaOverlay
+        open={true}
+        chromeless={true}
+        activeMode="classic"
+        onPause={focusOnPause}
+        onExit={focusOnExit}
+        hudOverlay={<div data-testid="chromeless-hud">HUD</div>}
+        lifecycleOverlay={<div data-testid="chromeless-lifecycle">Lifecycle</div>}
+        bottomBar={<div data-testid="chromeless-bottom">Bottom</div>}
+      >
+        <div>Color Studio</div>
+      </FocusArenaOverlay>
+    );
+    expect(screen.getByTestId('focus-arena-overlay')).toHaveAttribute('data-chromeless', 'true');
+    expect(screen.getByTestId('chromeless-hud')).toBeInTheDocument();
+    expect(screen.getByTestId('chromeless-lifecycle')).toBeInTheDocument();
+    expect(screen.getByTestId('chromeless-bottom')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(focusOnPause).toHaveBeenCalledTimes(1);
+    expect(focusOnExit).not.toHaveBeenCalled();
+
+    rerender(
+      <FocusArenaOverlay
+        open={true}
+        chromeless={true}
+        activeMode="classic"
+        onPause={null}
+        onExit={focusOnExit}
+      >
+        <div>Color Studio</div>
+      </FocusArenaOverlay>
+    );
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(focusOnExit).toHaveBeenCalledTimes(1);
+
+    unmount();
+    resetMusicEngineForTest();
+    setSoundMuted(false);
   });
 });

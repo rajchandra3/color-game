@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
+  Eye,
   Film,
+  Gift,
+  HelpCircle,
+  Layers,
   Palette,
   RotateCcw,
   Sparkles,
@@ -11,10 +15,17 @@ import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOverlay.jsx';
+import {
+  ArcadeGameplayHud,
+  ArcadePauseButton,
+  GameIntroOverlay,
+  GamePauseOverlay,
+} from '../components/GameArcadeLifecycle.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { LumiCoach } from '../components/LumiCoach.jsx';
+import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
 import { RewardedVideoModal } from '../components/RewardedVideoModal.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
 import { StudioStageSkeleton } from '../components/Skeletons.jsx';
@@ -161,8 +172,11 @@ export function ClassicPage() {
   const [difficulty, setDifficulty] = useState(getInitialDifficulty);
   const [viewMode, setViewMode] = useState(getInitialViewMode);
   const [focusMode, setFocusMode] = useState(getInitialFocusMode);
-  const [sessionStarted, setSessionStarted] = useState(() => getInitialFocusMode());
+  const [sessionStarted, setSessionStarted] = useState(false);
+  const [introOpen, setIntroOpen] = useState(true);
   const [isPaused, setIsPaused] = useState(false);
+  const [isPausedInFullscreen, setIsPausedInFullscreen] = useState(false);
+  const [sessionSummaryOpen, setSessionSummaryOpen] = useState(false);
   const [muted, setMuted] = useState(() => isSoundMuted());
   const [round, setRound] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -196,8 +210,10 @@ export function ClassicPage() {
   const [autoNextPending, setAutoNextPending] = useState(false);
   const autoNextTimerRef = useRef(null);
   const roundStartedAtRef = useRef(Date.now());
+  const pausedAtRef = useRef(null);
   const roundsSinceBreakRef = useRef(0);
   const newBestEmittedInSessionRef = useRef(false);
+  const sessionCompletionTrackedRef = useRef(false);
   const userExitedFocusRef = useRef(false);
   const [coachVisible, setCoachVisible] = useState(() => !hasSeenOnboarding());
   const [coachRound, setCoachRound] = useState(1);
@@ -220,6 +236,16 @@ export function ClassicPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (isPausedInFullscreen) {
+      pausedAtRef.current = Date.now();
+    } else if (pausedAtRef.current) {
+      const pausedMs = Math.max(0, Date.now() - pausedAtRef.current);
+      roundStartedAtRef.current = Math.min(Date.now(), roundStartedAtRef.current + pausedMs);
+      pausedAtRef.current = null;
+    }
+  }, [isPausedInFullscreen]);
+
   const difficultyRef = useRef(difficulty);
   difficultyRef.current = difficulty;
   const streakRef = useRef(streak);
@@ -232,6 +258,12 @@ export function ClassicPage() {
   sessionStartedRef.current = sessionStarted;
   const isPausedRef = useRef(isPaused);
   isPausedRef.current = isPaused;
+  const introOpenRef = useRef(introOpen);
+  introOpenRef.current = introOpen;
+  const isPausedInFullscreenRef = useRef(isPausedInFullscreen);
+  isPausedInFullscreenRef.current = isPausedInFullscreen;
+  const sessionSummaryOpenRef = useRef(sessionSummaryOpen);
+  sessionSummaryOpenRef.current = sessionSummaryOpen;
   const prefetchedRef = useRef(null);
 
   const prefetchNextRound = useCallback((targetDiff) => {
@@ -332,7 +364,7 @@ export function ClassicPage() {
       playClickSound();
       prefetchedRef.current = null;
       setDifficulty(nextDiff);
-      startRound(nextDiff, streakRef.current);
+      startRound(nextDiff, streakRef.current, { trackStart: sessionStartedRef.current });
     },
     [startRound]
   );
@@ -346,15 +378,31 @@ export function ClassicPage() {
   }, []);
 
   const handleStartFocus = useCallback(() => {
-    const firstStart = !sessionStartedRef.current;
     playClickSound();
     userExitedFocusRef.current = false;
-    setSessionStarted(true);
     setIsPaused(false);
+    setIsPausedInFullscreen(false);
+    setSessionSummaryOpen(false);
+    if (sessionStartedRef.current) {
+      setIntroOpen(false);
+    } else {
+      setIntroOpen(true);
+    }
     setFocusMode(true);
+  }, []);
+
+  const handleBeginClassicFromIntro = useCallback(() => {
+    const firstStart = !sessionStartedRef.current;
+    setIntroOpen(false);
+    setIsPaused(false);
+    setIsPausedInFullscreen(false);
+    setSessionSummaryOpen(false);
+    setSessionStarted(true);
+    pausedAtRef.current = null;
+    roundStartedAtRef.current = Date.now();
     if (firstStart) {
+      sessionCompletionTrackedRef.current = false;
       const activeDiff = round?.difficulty || difficultyRef.current;
-      roundStartedAtRef.current = Date.now();
       trackEvent('round_started', {
         mode: 'classic',
         difficulty: activeDiff,
@@ -371,52 +419,107 @@ export function ClassicPage() {
 
   const handleExitFocus = useCallback(() => {
     userExitedFocusRef.current = true;
-    if (sessionStartedRef.current) {
+    setIsPausedInFullscreen(false);
+    if (sessionStartedRef.current && !sessionSummaryOpenRef.current) {
       setIsPaused(true);
     }
     setFocusMode(false);
   }, []);
 
-  const handleEndGame = useCallback(() => {
+  const handleResetAndExit = useCallback(() => {
     playClickSound();
     userExitedFocusRef.current = true;
     prefetchedRef.current = null;
+    pausedAtRef.current = null;
     if (autoNextTimerRef.current) {
       window.clearTimeout(autoNextTimerRef.current);
       autoNextTimerRef.current = null;
     }
     setAutoNextPending(false);
     setSessionStarted(false);
+    setIntroOpen(true);
     setIsPaused(false);
+    setIsPausedInFullscreen(false);
+    setSessionSummaryOpen(false);
     setFocusMode(false);
     setScore(0);
     setStreak(0);
+    setIsNewBest(false);
     setRoundsCompleted(0);
     setRoundsWon(0);
     setBestStreak(0);
     newBestEmittedInSessionRef.current = false;
+    sessionCompletionTrackedRef.current = false;
     startRound(difficultyRef.current, 0, { trackStart: false });
   }, [startRound]);
+
+  const handleRestartClassicInFullscreen = useCallback(() => {
+    prefetchedRef.current = null;
+    pausedAtRef.current = null;
+    if (autoNextTimerRef.current) {
+      window.clearTimeout(autoNextTimerRef.current);
+      autoNextTimerRef.current = null;
+    }
+    setAutoNextPending(false);
+    setIsPaused(false);
+    setIsPausedInFullscreen(false);
+    setIntroOpen(false);
+    setSessionSummaryOpen(false);
+    setSessionStarted(true);
+    setScore(0);
+    setStreak(0);
+    setIsNewBest(false);
+    setRoundsCompleted(0);
+    setRoundsWon(0);
+    setBestStreak(0);
+    newBestEmittedInSessionRef.current = false;
+    sessionCompletionTrackedRef.current = false;
+    startRound(difficultyRef.current, 0, { trackStart: true });
+  }, [startRound]);
+
+  const handlePauseEndGame = useCallback(() => {
+    if (autoNextTimerRef.current) {
+      window.clearTimeout(autoNextTimerRef.current);
+      autoNextTimerRef.current = null;
+    }
+    setAutoNextPending(false);
+    pausedAtRef.current = null;
+    if (roundsCompleted > 0 || score > 0) {
+      setIsPausedInFullscreen(false);
+      setSessionSummaryOpen(true);
+      if (!sessionCompletionTrackedRef.current) {
+        sessionCompletionTrackedRef.current = true;
+        trackGameCompleted({
+          gameId: 'color-tile',
+          mode: 'classic',
+          score,
+          durationSec: Math.max(1, Math.round((Date.now() - roundStartedAtRef.current) / 1000)),
+          moves: roundsCompleted,
+          won: roundsWon > 0,
+          isNewBest,
+          extra: { difficulty, streak: bestStreak },
+        });
+      }
+      return;
+    }
+    handleResetAndExit();
+  }, [bestStreak, difficulty, handleResetAndExit, isNewBest, roundsCompleted, roundsWon, score]);
 
   const handleToggleFocus = useCallback(() => {
     setFocusMode((prev) => {
       const next = !prev;
       userExitedFocusRef.current = !next;
       if (next) {
-        const firstStart = !sessionStartedRef.current;
-        setSessionStarted(true);
         setIsPaused(false);
-        if (firstStart) {
-          roundStartedAtRef.current = Date.now();
-          trackGameStarted({
-            gameId: 'color-tile',
-            mode: 'classic',
-            difficulty: difficultyRef.current,
-            restart: false,
-          });
+        setIsPausedInFullscreen(false);
+        if (!sessionStartedRef.current) {
+          setIntroOpen(true);
         }
-      } else if (sessionStartedRef.current) {
-        setIsPaused(true);
+      } else {
+        setIsPausedInFullscreen(false);
+        if (sessionStartedRef.current) {
+          setIsPaused(true);
+        }
       }
       return next;
     });
@@ -455,7 +558,17 @@ export function ClassicPage() {
   }, [coachVisible, coachRound, result, startRound]);
 
   useEffect(() => {
-    if (!autoNext || !result?.correct || coachVisible || loading || !focusMode || isPaused) {
+    if (
+      !autoNext ||
+      !result?.correct ||
+      coachVisible ||
+      loading ||
+      !focusMode ||
+      isPaused ||
+      isPausedInFullscreen ||
+      introOpen ||
+      sessionSummaryOpen
+    ) {
       if (autoNextTimerRef.current) {
         window.clearTimeout(autoNextTimerRef.current);
         autoNextTimerRef.current = null;
@@ -481,10 +594,21 @@ export function ClassicPage() {
       }
       setAutoNextPending(false);
     };
-  }, [autoNext, result, coachVisible, loading, focusMode, isPaused, handleNextRound]);
+  }, [
+    autoNext,
+    result,
+    coachVisible,
+    loading,
+    focusMode,
+    isPaused,
+    isPausedInFullscreen,
+    introOpen,
+    sessionSummaryOpen,
+    handleNextRound,
+  ]);
 
   const swipeNextHandlers = useSwipeNextRound({
-    enabled: Boolean(result),
+    enabled: Boolean(result) && !introOpen && !isPausedInFullscreen && !sessionSummaryOpen,
     onNextRound: handleNextRound,
     mode: 'classic',
   });
@@ -505,7 +629,15 @@ export function ClassicPage() {
 
   const handleSelectTile = useCallback(
     async (tileId) => {
-      if (!focusModeRef.current || isPausedRef.current) return;
+      if (
+        !focusModeRef.current ||
+        isPausedRef.current ||
+        isPausedInFullscreenRef.current ||
+        introOpenRef.current ||
+        sessionSummaryOpenRef.current
+      ) {
+        return;
+      }
       if (!round || result || submitting || loading) return;
       if (eliminatedIds.includes(tileId) || revealedMisses[tileId]) return;
 
@@ -602,6 +734,7 @@ export function ClassicPage() {
             attempts_used: res.attemptsUsed,
             points_awarded: res.pointsAwarded,
           });
+          sessionCompletionTrackedRef.current = true;
           trackGameCompleted({
             gameId: 'color-tile',
             mode: 'classic',
@@ -614,7 +747,11 @@ export function ClassicPage() {
           });
         } else {
           playLossSound();
-          const shieldSaved = streak > 0 && (vault.shields || 0) > 0 && !reviveUsedForRound && spendVaultPowerUp('shield');
+          const shieldSaved =
+            streak > 0 &&
+            (vault.shields || 0) > 0 &&
+            !reviveUsedForRound &&
+            spendVaultPowerUp('shield');
           if (res.guessedTile) {
             setRevealedMisses((prev) => ({ ...prev, [tileId]: res.guessedTile }));
           }
@@ -661,6 +798,7 @@ export function ClassicPage() {
             difficulty: round.difficulty,
             attempts_used: res.attemptsUsed,
           });
+          sessionCompletionTrackedRef.current = true;
           trackGameCompleted({
             gameId: 'color-tile',
             mode: 'classic',
@@ -687,7 +825,22 @@ export function ClassicPage() {
         setSubmitting(false);
       }
     },
-    [round, result, submitting, loading, eliminatedIds, revealedMisses, streak, bestScore, roundsCompleted, vault.shields, reviveUsedForRound, prefetchNextRound, startRound, coachVisible, focusMode]
+    [
+      round,
+      result,
+      submitting,
+      loading,
+      eliminatedIds,
+      revealedMisses,
+      streak,
+      bestScore,
+      roundsCompleted,
+      vault.shields,
+      reviveUsedForRound,
+      prefetchNextRound,
+      startRound,
+      triggerTilePress,
+    ]
   );
 
   const handleHint = useCallback(
@@ -704,7 +857,10 @@ export function ClassicPage() {
           effectiveSource = 'vault_hint';
           trackEvent('powerup_used', { type: 'hint', mode: 'classic' });
         } else if (source === 'rewarded_video') {
+          const adStartedAt = Date.now();
           const adRes = await rewarded.runRewardedVideo({ placement: 'rewarded_hint', streak });
+          const adBreakMs = Math.max(0, Date.now() - adStartedAt);
+          roundStartedAtRef.current = Math.min(Date.now(), roundStartedAtRef.current + adBreakMs);
           if (!adRes.granted) {
             setSubmitting(false);
             return;
@@ -781,7 +937,10 @@ export function ClassicPage() {
     if (!round || result || doublePointsActive || submitting) return;
     setSubmitting(true);
     try {
+      const adStartedAt = Date.now();
       const adRes = await rewarded.runRewardedVideo({ placement: 'double_points', streak });
+      const adBreakMs = Math.max(0, Date.now() - adStartedAt);
+      roundStartedAtRef.current = Math.min(Date.now(), roundStartedAtRef.current + adBreakMs);
       if (!adRes.granted) return;
       if (round.isLocal) {
         claimLocalReward(round.roundId, { rewardType: 'double_points' });
@@ -840,7 +999,15 @@ export function ClassicPage() {
         return;
       }
 
-      if (!focusModeRef.current || isPausedRef.current) return;
+      if (
+        !focusModeRef.current ||
+        isPausedRef.current ||
+        isPausedInFullscreenRef.current ||
+        introOpenRef.current ||
+        sessionSummaryOpenRef.current
+      ) {
+        return;
+      }
 
       if (e.key >= '1' && e.key <= '6') {
         if (e.repeat) return;
@@ -876,6 +1043,108 @@ export function ClassicPage() {
       ? 'miss'
       : 'idle';
 
+  const totalVaultItems = (vault.hints || 0) + (vault.shields || 0) + (vault.boosters || 0);
+  const studioToolsControls = (
+    <div className="w-full space-y-2 text-left">
+      <div
+        role="group"
+        aria-label="Difficulty"
+        className="grid grid-cols-4 gap-1.5 rounded-2xl border border-paper-border dark:border-[#333333] bg-white/90 dark:bg-[#202020]/90 p-1"
+      >
+        {[
+          { key: 'easy', label: 'Easy' },
+          { key: 'medium', label: 'Medium' },
+          { key: 'hard', label: 'Hard' },
+          { key: 'flow', label: 'Flow' },
+        ].map((d) => {
+          const active = difficulty === d.key;
+          return (
+            <button
+              key={d.key}
+              type="button"
+              data-testid={`classic-diff-${d.key}`}
+              aria-pressed={active}
+              onClick={() => handleDifficultyChange(d.key)}
+              className={`min-h-[36px] rounded-xl px-2 py-1 text-xs font-bold transition-colors ${
+                active
+                  ? 'bg-paper-ink text-paper-card dark:bg-[#F7F9FF] dark:text-[#161616] shadow-sm'
+                  : 'text-paper-muted hover:text-paper-ink dark:text-[#A8B3CE] dark:hover:text-[#F7F9FF]'
+              }`}
+            >
+              {d.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-2 gap-1.5">
+        <button
+          type="button"
+          data-testid="classic-view-toggle"
+          onClick={() => {
+            playClickSound();
+            handleToggleViewMode();
+          }}
+          className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border border-paper-border dark:border-[#333333] bg-white/90 dark:bg-[#202020]/90 px-2.5 py-1.5 text-xs font-semibold text-paper-ink dark:text-[#F7F9FF] transition-colors hover:border-paper-ink/40"
+        >
+          {viewMode === '3d' ? (
+            <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          ) : (
+            <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          )}
+          <span>{viewMode === '3d' ? '2D Lite' : '3D Studio'}</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="focus-auto-next-toggle"
+          aria-pressed={autoNext}
+          onClick={() => {
+            playClickSound();
+            toggleAutoNext();
+          }}
+          className={`inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+            autoNext
+              ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+              : 'border-paper-border dark:border-[#333333] bg-white/90 dark:bg-[#202020]/90 text-paper-muted dark:text-[#A8B3CE]'
+          }`}
+        >
+          <span>Auto-Next</span>
+          <span className="font-mono text-[11px] font-bold">{autoNext ? 'On' : 'Off'}</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="focus-guide-btn"
+          onClick={() => {
+            playClickSound();
+            setIsPausedInFullscreen(false);
+            window.dispatchEvent(new CustomEvent('ct-open-onboarding'));
+          }}
+          className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border border-paper-border dark:border-[#333333] bg-white/90 dark:bg-[#202020]/90 px-2.5 py-1.5 text-xs font-semibold text-paper-ink dark:text-[#F7F9FF] transition-colors hover:border-paper-ink/40"
+        >
+          <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>Guide</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="focus-vault-btn"
+          onClick={() => {
+            playClickSound();
+            setIsPausedInFullscreen(false);
+            window.dispatchEvent(new CustomEvent('ct-open-vault'));
+          }}
+          className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border border-amber-500/45 bg-amber-500/15 px-2.5 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 transition-colors hover:bg-amber-500/20"
+        >
+          <Gift className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>Vault</span>
+          <span className="font-mono text-[11px] font-bold tabular-nums">{totalVaultItems}</span>
+        </button>
+      </div>
+    </div>
+  );
+
   const renderStageContent = (isFocus) => (
     <div
       className={
@@ -888,7 +1157,7 @@ export function ClassicPage() {
       {isFocus && statusNotice && (
         <div
           role="status"
-          className="relative z-20 mx-2.5 mt-[max(3.5rem,calc(env(safe-area-inset-top)+3rem))] sm:m-0 rounded-xl border border-amber-500/35 bg-amber-500/15 backdrop-blur-md sm:backdrop-blur-none px-3 py-1.5 text-xs font-medium text-amber-800 dark:text-amber-300"
+          className="relative z-20 rounded-xl border border-amber-500/35 bg-amber-500/15 backdrop-blur-md sm:backdrop-blur-none px-3 py-1.5 text-xs font-medium text-amber-800 dark:text-amber-300"
         >
           {statusNotice}
         </div>
@@ -928,7 +1197,14 @@ export function ClassicPage() {
           selectedTileId={selectedTileId}
           pressedTileId={pressedTileId}
           streak={streak}
-          disabled={loading || submitting || Boolean(result)}
+          disabled={
+            loading ||
+            submitting ||
+            Boolean(result) ||
+            introOpen ||
+            isPausedInFullscreen ||
+            sessionSummaryOpen
+          }
           focusMode={isFocus}
           onSelectTile={handleSelectTile}
           onFallback2D={() => setViewMode('2d')}
@@ -943,7 +1219,14 @@ export function ClassicPage() {
           selectedTileId={selectedTileId}
           pressedTileId={pressedTileId}
           streak={streak}
-          disabled={loading || submitting || Boolean(result)}
+          disabled={
+            loading ||
+            submitting ||
+            Boolean(result) ||
+            introOpen ||
+            isPausedInFullscreen ||
+            sessionSummaryOpen
+          }
           focusMode={isFocus}
           onSelectTile={handleSelectTile}
         />
@@ -963,15 +1246,7 @@ export function ClassicPage() {
             className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface px-3.5 py-2 text-xs font-bold text-paper-ink dark:text-graphite-ink shadow-sm disabled:opacity-45 disabled:cursor-not-allowed hover:border-paper-ink/40 dark:hover:border-graphite-ink/40 transition-colors"
           >
             <Sparkles className="h-3.5 w-3.5 text-[#E5A91A] dark:text-[#FFC943]" aria-hidden="true" />
-            <span>
-              {hintUsed ? (
-                '50/50 Used'
-              ) : (
-                <>
-                  50/50 Hint <span className="hidden sm:inline font-mono opacity-75">(H)</span>
-                </>
-              )}
-            </span>
+            <span>{hintUsed ? '50/50 Used' : '50/50 Hint'}</span>
           </button>
 
           {!hintUsed && (vault.hints || 0) > 0 && (
@@ -993,7 +1268,7 @@ export function ClassicPage() {
               disabled={submitting}
               onClick={() => handleHint('rewarded_video')}
               data-testid="rewarded-hint-btn"
-              className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-amber-500/45 bg-amber-500/15 px-3.5 py-2 text-xs font-bold text-amber-800 dark:text-amber-300 shadow-sm hover:bg-amber-500/20 transition-colors"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-amber-500/45 bg-amber-500/15 px-3.5 py-2 text-xs font-bold text-amber-800 dark:text-amber-300 shadow-sm hover:bg-amber-500/20 transition-colors"
             >
               <Film className="h-3.5 w-3.5" aria-hidden="true" />
               <span>0%-Penalty Hint</span>
@@ -1006,7 +1281,7 @@ export function ClassicPage() {
               disabled={submitting}
               onClick={handleUseVaultBooster}
               data-testid="use-vault-2x-btn"
-              className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-sky-500/45 bg-sky-500/15 px-3.5 py-2 text-xs font-bold text-sky-700 dark:text-sky-300 shadow-sm hover:bg-sky-500/20 transition-colors"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-sky-500/45 bg-sky-500/15 px-3.5 py-2 text-xs font-bold text-sky-700 dark:text-sky-300 shadow-sm hover:bg-sky-500/20 transition-colors"
             >
               <Zap className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Vault 2x ({vault.boosters})</span>
@@ -1019,7 +1294,7 @@ export function ClassicPage() {
               disabled={submitting}
               onClick={handleRewardedDoublePoints}
               data-testid="rewarded-2x-btn"
-              className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-sky-500/40 bg-sky-500/10 px-3.5 py-2 text-xs font-bold text-sky-700 dark:text-sky-300 shadow-sm hover:bg-sky-500/15 transition-colors"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-sky-500/40 bg-sky-500/10 px-3.5 py-2 text-xs font-bold text-sky-700 dark:text-sky-300 shadow-sm hover:bg-sky-500/15 transition-colors"
             >
               <Zap className="h-3.5 w-3.5" aria-hidden="true" />
               <span>2x Points</span>
@@ -1104,38 +1379,36 @@ export function ClassicPage() {
               className="gh-btn-primary min-h-[44px] w-full sm:w-auto px-5 py-2 text-xs sm:text-sm"
             >
               <span>Next Round</span>
-              <kbd className="hidden sm:inline-block rounded border border-[#182B49]/25 bg-white/35 px-1.5 py-0.5 font-mono text-[10px] leading-none">
-                N
-              </kbd>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
 
-            {(isNewBest || streak >= 3) && (() => {
-              const classicMoment = buildClassicShareMoment({
-                score,
-                streak,
-                bestStreak,
-                difficulty,
-                roundDifficulty: round?.difficulty,
-                roundsWon,
-                roundsCompleted,
-                isNewBest,
-              });
-              return (
-                <ShareScoreButton
-                  gameId="color-tile"
-                  score={score}
-                  unit="points"
-                  isNewBest={isNewBest}
-                  emphasize={isNewBest || streak >= 5}
-                  headline={classicMoment.headline}
-                  highlight={classicMoment.highlight}
-                  stats={classicMoment.stats}
-                  playerName={auth?.user?.displayName || auth?.user?.name || ''}
-                  testId="classic-share-btn"
-                />
-              );
-            })()}
+            {(isNewBest || streak >= 3) &&
+              (() => {
+                const classicMoment = buildClassicShareMoment({
+                  score,
+                  streak,
+                  bestStreak,
+                  difficulty,
+                  roundDifficulty: round?.difficulty,
+                  roundsWon,
+                  roundsCompleted,
+                  isNewBest,
+                });
+                return (
+                  <ShareScoreButton
+                    gameId="color-tile"
+                    score={score}
+                    unit="points"
+                    isNewBest={isNewBest}
+                    emphasize={isNewBest || streak >= 5}
+                    headline={classicMoment.headline}
+                    highlight={classicMoment.highlight}
+                    stats={classicMoment.stats}
+                    playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                    testId="classic-share-btn"
+                  />
+                );
+              })()}
 
             <span
               data-testid="mobile-swipe-next-hint"
@@ -1145,13 +1418,20 @@ export function ClassicPage() {
             </span>
           </div>
         </div>
-      ) : (
-        <span className="hidden sm:inline text-xs text-paper-muted dark:text-graphite-muted">
-          Keys <kbd className="font-mono">1-{round?.tiles?.length || 2}</kbd> · <kbd className="font-mono">H</kbd> hint · <kbd className="font-mono">F</kbd> focus · <kbd className="font-mono">N</kbd>/<kbd className="font-mono">Space</kbd> next
-        </span>
-      )}
+      ) : null}
     </div>
   );
+
+  const summaryMoment = buildClassicShareMoment({
+    score,
+    streak,
+    bestStreak,
+    difficulty,
+    roundDifficulty: round?.difficulty,
+    roundsWon,
+    roundsCompleted,
+    isNewBest,
+  });
 
   return (
     <AppShell
@@ -1169,9 +1449,7 @@ export function ClassicPage() {
         {/* Stage */}
         {!round ? (
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-            <StudioStageSkeleton
-              tileCount={DIFFICULTIES[resolveRoundDifficulty(difficulty, streak)]?.tileCount || 4}
-            />
+            <StudioStageSkeleton />
           </div>
         ) : !focusMode ? (
           <section
@@ -1199,7 +1477,7 @@ export function ClassicPage() {
                 title="Color Tile Studio"
                 onStart={handleStartFocus}
                 onResume={handleStartFocus}
-                onEndGame={handleEndGame}
+                onEndGame={handleResetAndExit}
               />
             </div>
           </section>
@@ -1218,9 +1496,12 @@ export function ClassicPage() {
               goal="Read the Red, Green, and Blue channel levels and pick the tile that matches the blended target color."
               controls={[
                 { label: 'Pick a tile', value: 'Click, tap, or press keys 1–6' },
-                { label: '50/50 hint', value: 'Press H or tap 50/50 Hint' },
-                { label: 'Next round', value: 'Auto-advances on win, or press N, Space, or Enter' },
-                { label: 'Difficulty & studio tools', value: 'Switch Easy, Med, Hard, Flow, 2D/3D, Auto-Next, Guide, and Vault from the in-game menu' },
+                { label: '50/50 hint', value: 'Tap 50/50 Hint or use a 0%-Penalty Hint' },
+                { label: 'Next round', value: 'Auto-advances on win, or tap Next Round' },
+                {
+                  label: 'Difficulty & studio tools',
+                  value: 'Switch Easy, Medium, Hard, Flow, 2D/3D, Auto-Next, Guide, and Vault from Start or Pause',
+                },
               ]}
               tips={[
                 'Stronger Red, Green, or Blue bars mean higher pigment in that channel.',
@@ -1233,7 +1514,8 @@ export function ClassicPage() {
       </div>
 
       <FocusArenaOverlay
-        open={focusMode && !loading && Boolean(round)}
+        open={focusMode && (Boolean(round) || introOpen || sessionSummaryOpen)}
+        chromeless={true}
         activeMode="classic"
         difficulty={difficulty}
         onDifficultyChange={handleDifficultyChange}
@@ -1254,16 +1536,143 @@ export function ClassicPage() {
         hintUsed={hintUsed}
         canHint={!result}
         onHint={() => handleHint('free')}
-        onEndGame={handleEndGame}
+        onPause={() => {
+          if (introOpen || sessionSummaryOpen) {
+            handleResetAndExit();
+            return;
+          }
+          setIsPausedInFullscreen(true);
+        }}
+        onEndGame={handleResetAndExit}
         onExit={handleExitFocus}
-        bottomBar={renderActionFooter()}
+        hudOverlay={
+          !introOpen && !sessionSummaryOpen ? (
+            <ArcadeGameplayHud
+              testId="classic-playing-hud"
+              dimmed={isPausedInFullscreen}
+              surface="neutral"
+              leftMetric={{
+                label: 'Streak',
+                value: `${streak} · ${multiplier}x`,
+                testId: 'classic-hud-streak',
+              }}
+              centerMetric={{
+                label: 'Score',
+                value: `${score} pts`,
+                testId: 'classic-hud-score',
+              }}
+              rightSlot={
+                <>
+                  {isNewBest ? (
+                    <span
+                      data-testid="new-best-pill"
+                      className="whitespace-nowrap shrink-0 rounded-full bg-amber-500/15 border border-amber-500/40 px-2.5 py-1 text-[10px] font-bold text-amber-800 dark:text-amber-300 backdrop-blur-md"
+                    >
+                      New best
+                    </span>
+                  ) : null}
+                  {streak >= 3 ? (
+                    <span
+                      data-testid="fever-meter"
+                      className="hidden sm:inline-flex whitespace-nowrap shrink-0 rounded-full border border-amber-500/50 bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold text-amber-800 dark:text-amber-300 backdrop-blur-md"
+                    >
+                      Fever x{multiplier}
+                    </span>
+                  ) : null}
+                  <ArcadePauseButton
+                    testId="classic-pause-btn"
+                    placement="inline"
+                    onClick={() => setIsPausedInFullscreen(true)}
+                  />
+                </>
+              }
+            />
+          ) : null
+        }
+        bottomBar={!introOpen && !sessionSummaryOpen ? renderActionFooter() : null}
+        lifecycleOverlay={
+          introOpen ? (
+            <GameIntroOverlay
+              gameId="color-tile"
+              testId="classic-intro-overlay"
+              startTestId="classic-start-btn"
+              startLabel="Start Studio"
+              surface="neutral"
+              objective="Read the Red, Green, and Blue channel levels and tap the matching color tile."
+              controlsHint="Tap any 3D or 2D tile directly (or keys 1–6 on desktop)"
+              onBack={handleResetAndExit}
+              onStart={handleBeginClassicFromIntro}
+              modeSelector={studioToolsControls}
+            />
+          ) : isPausedInFullscreen ? (
+            <GamePauseOverlay
+              gameId="color-tile"
+              testId="classic-paused-overlay"
+              resumeTestId="classic-resume-btn"
+              restartTestId="classic-pause-restart-btn"
+              changeModeTestId="classic-pause-mode-btn"
+              changeModeLabel="Change Difficulty"
+              endGameTestId="classic-pause-end-btn"
+              surface="neutral"
+              extraControls={studioToolsControls}
+              onResume={() => setIsPausedInFullscreen(false)}
+              onRestart={handleRestartClassicInFullscreen}
+              onChangeMode={() => {
+                setIsPausedInFullscreen(false);
+                setIntroOpen(true);
+              }}
+              onEndGame={handlePauseEndGame}
+            />
+          ) : sessionSummaryOpen ? (
+            <div
+              data-testid="classic-summary-overlay"
+              className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto px-4 py-4 bg-[#f7f7f7]/95 dark:bg-[#161616]/95 backdrop-blur-md"
+            >
+              <PostGameResultCard
+                testId="classic-summary-card"
+                variant="adaptive"
+                gameId="color-tile"
+                gameTitle="Color Tile Studio"
+                headline="Session Complete"
+                score={score}
+                scoreUnit="pts"
+                personalBest={Math.max(bestScore, score)}
+                isNewBest={isNewBest}
+                xpEarned={roundsWon > 0 ? 15 : 5}
+                highlights={[
+                  { label: 'Rounds Won', value: `${roundsWon}/${roundsCompleted}` },
+                  { label: 'Best Streak', value: `${bestStreak}x` },
+                  { label: 'Difficulty', value: difficulty.toUpperCase() },
+                ]}
+                playAgainTestId="classic-play-again-btn"
+                playAgainLabel="Play Again"
+                onPlayAgain={handleRestartClassicInFullscreen}
+                onExitFullscreen={handleResetAndExit}
+                extraActions={
+                  <ShareScoreButton
+                    gameId="color-tile"
+                    score={score}
+                    unit="points"
+                    isNewBest={isNewBest}
+                    emphasize={isNewBest || bestStreak >= 5}
+                    headline={summaryMoment.headline}
+                    highlight={summaryMoment.highlight}
+                    stats={summaryMoment.stats}
+                    playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                    testId="classic-summary-share-btn"
+                  />
+                }
+              />
+            </div>
+          ) : null
+        }
       >
         <div
           {...swipeNextHandlers}
           data-testid="classic-focus-stage"
           className="flex-1 min-h-0 flex flex-col gap-3 touch-none overscroll-none"
         >
-          {coachVisible && (
+          {coachVisible && !introOpen && !sessionSummaryOpen && (
             <LumiCoach
               roundNumber={coachRound}
               result={result}

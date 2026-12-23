@@ -94,11 +94,13 @@ describe('useSwipeNextRound gesture hook & ClassicPage integration', () => {
     // Not resolved yet -> no swipe hint pill
     expect(screen.queryByTestId('mobile-swipe-next-hint')).not.toBeInTheDocument();
 
-    // Open Focus Mode full screen before playing tiles
+    // Open Focus Mode full screen and start from the intro screen before playing tiles
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
       expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('classic-start-btn')).toBeInTheDocument();
     });
+    fireEvent.click(screen.getByTestId('classic-start-btn'));
 
     // Pick first tile until round completes (Easy has 2 tiles, 1 attempt)
     fireEvent.click(screen.getByTestId('tile-card-1'));

@@ -1,9 +1,26 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Calendar, Check, Copy, Film, Sparkles } from 'lucide-react';
+import {
+  ArrowRight,
+  Calendar,
+  Check,
+  Copy,
+  Eye,
+  Film,
+  Gift,
+  HelpCircle,
+  Layers,
+  Sparkles,
+} from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOverlay.jsx';
+import {
+  ArcadeGameplayHud,
+  ArcadePauseButton,
+  GameIntroOverlay,
+  GamePauseOverlay,
+} from '../components/GameArcadeLifecycle.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
@@ -41,7 +58,15 @@ import {
   requestLocalHint,
   submitLocalGuess,
 } from '../services/colorEngine.js';
-import { isSoundMuted, playClickSound, playHintSound, playLossSound, playMissSound, playWinSound, setSoundMuted } from '../services/sound.js';
+import {
+  isSoundMuted,
+  playClickSound,
+  playHintSound,
+  playLossSound,
+  playMissSound,
+  playWinSound,
+  setSoundMuted,
+} from '../services/sound.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import { readLocalVault, spendVaultPowerUp } from '../services/rewardsVault.js';
 import { recordGameResult } from '../services/studyBreakProfile.js';
@@ -149,10 +174,11 @@ export function DailyPage() {
   const [focusMode, setFocusMode] = useState(() =>
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('focus') === '1' : false
   );
-  const [sessionStarted, setSessionStarted] = useState(() =>
-    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('focus') === '1' : false
-  );
+  const [sessionStarted, setSessionStarted] = useState(false);
+  const [introOpen, setIntroOpen] = useState(true);
   const [isPaused, setIsPaused] = useState(false);
+  const [isPausedInFullscreen, setIsPausedInFullscreen] = useState(false);
+  const [sessionSummaryOpen, setSessionSummaryOpen] = useState(false);
   const [muted, setMuted] = useState(() => isSoundMuted());
   const [dailyMeta, setDailyMeta] = useState(null);
   const [isNewBest, setIsNewBest] = useState(false);
@@ -175,12 +201,23 @@ export function DailyPage() {
   const dailyStartedAtRef = useRef(Date.now());
   const dailyStartTrackedRef = useRef(false);
   const userExitedFocusRef = useRef(false);
+
+  const completedCount = dailyMeta?.completedIndices?.length || 0;
+  const showSummary = Boolean(dailyMeta?.completed) || sessionSummaryOpen;
+  const showIntro = introOpen && !showSummary;
+
   const focusModeRef = useRef(focusMode);
   focusModeRef.current = focusMode;
   const sessionStartedRef = useRef(sessionStarted);
   sessionStartedRef.current = sessionStarted;
   const isPausedRef = useRef(isPaused);
   isPausedRef.current = isPaused;
+  const showIntroRef = useRef(showIntro);
+  showIntroRef.current = showIntro;
+  const isPausedInFullscreenRef = useRef(isPausedInFullscreen);
+  isPausedInFullscreenRef.current = isPausedInFullscreen;
+  const showSummaryRef = useRef(showSummary);
+  showSummaryRef.current = showSummary;
 
   useEffect(() => {
     const onVaultChange = (e) => {
@@ -246,6 +283,7 @@ export function DailyPage() {
         if (!normalized.completed) {
           loadPuzzle(startIdx, normalized);
         } else {
+          setIntroOpen(false);
           setLoading(false);
         }
       })
@@ -267,6 +305,7 @@ export function DailyPage() {
         if (!localSaved.completed) {
           loadPuzzle(startIdx, localSaved);
         } else {
+          setIntroOpen(false);
           setLoading(false);
         }
       });
@@ -276,12 +315,34 @@ export function DailyPage() {
     };
   }, [auth.loading, auth.isAuthenticated, loadPuzzle]);
 
+  const handleToggleViewMode = useCallback(() => {
+    setViewMode((prev) => {
+      const next = prev === '3d' ? '2d' : '3d';
+      trackEvent('view_mode_toggled', { mode: 'daily', view_mode: next });
+      return next;
+    });
+  }, []);
+
   const handleStartFocus = () => {
     playClickSound();
     userExitedFocusRef.current = false;
-    setSessionStarted(true);
     setIsPaused(false);
+    setIsPausedInFullscreen(false);
+    setSessionSummaryOpen(false);
+    if (dailyMeta?.completed || sessionStartedRef.current) {
+      setIntroOpen(false);
+    } else {
+      setIntroOpen(true);
+    }
     setFocusMode(true);
+  };
+
+  const handleBeginDailyFromIntro = () => {
+    setIntroOpen(false);
+    setIsPaused(false);
+    setIsPausedInFullscreen(false);
+    setSessionSummaryOpen(false);
+    setSessionStarted(true);
     if (!dailyStartTrackedRef.current && !dailyMeta?.completed) {
       dailyStartTrackedRef.current = true;
       dailyStartedAtRef.current = Date.now();
@@ -291,6 +352,7 @@ export function DailyPage() {
 
   const handleExitFocus = () => {
     userExitedFocusRef.current = true;
+    setIsPausedInFullscreen(false);
     if (sessionStartedRef.current && !dailyMeta?.completed) {
       setIsPaused(true);
     }
@@ -300,9 +362,21 @@ export function DailyPage() {
   const handleEndGame = () => {
     playClickSound();
     userExitedFocusRef.current = true;
+    setIsPausedInFullscreen(false);
+    setSessionSummaryOpen(false);
+    setIntroOpen(true);
     setSessionStarted(false);
     setIsPaused(false);
     setFocusMode(false);
+  };
+
+  const handlePauseEndGame = () => {
+    setIsPausedInFullscreen(false);
+    if (completedCount > 0) {
+      setSessionSummaryOpen(true);
+      return;
+    }
+    handleEndGame();
   };
 
   useEffect(() => {
@@ -316,15 +390,16 @@ export function DailyPage() {
           const next = !p;
           userExitedFocusRef.current = !next;
           if (next) {
-            setSessionStarted(true);
             setIsPaused(false);
-            if (!dailyStartTrackedRef.current && !dailyMeta?.completed) {
-              dailyStartTrackedRef.current = true;
-              dailyStartedAtRef.current = Date.now();
-              trackGameStarted({ gameId: 'color-tile', mode: 'daily', restart: false });
+            setIsPausedInFullscreen(false);
+            if (!sessionStartedRef.current && !dailyMeta?.completed) {
+              setIntroOpen(true);
             }
-          } else if (sessionStartedRef.current) {
-            setIsPaused(true);
+          } else {
+            setIsPausedInFullscreen(false);
+            if (sessionStartedRef.current && !dailyMeta?.completed) {
+              setIsPaused(true);
+            }
           }
           return next;
         });
@@ -332,12 +407,20 @@ export function DailyPage() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [dailyMeta?.completed]);
 
   const { pressedTileId, triggerTilePress } = useTilePress();
 
   const handleSelectTile = async (tileId) => {
-    if (!focusModeRef.current || isPausedRef.current) return;
+    if (
+      !focusModeRef.current ||
+      isPausedRef.current ||
+      isPausedInFullscreenRef.current ||
+      showIntroRef.current ||
+      showSummaryRef.current
+    ) {
+      return;
+    }
     if (!round || roundResult || submitting) return;
     if (eliminatedIds.includes(tileId) || revealedMisses[tileId]) return;
     setSessionStarted(true);
@@ -445,7 +528,10 @@ export function DailyPage() {
         effectiveSource = 'vault_hint';
         trackEvent('powerup_used', { type: 'hint', mode: 'daily' });
       } else if (source === 'rewarded_video') {
-        const adRes = await rewarded.runRewardedVideo({ placement: 'rewarded_hint', streak: activeIndex });
+        const adRes = await rewarded.runRewardedVideo({
+          placement: 'rewarded_hint',
+          streak: activeIndex,
+        });
         if (!adRes.granted) {
           setSubmitting(false);
           return;
@@ -556,27 +642,27 @@ export function DailyPage() {
         const next = !p;
         userExitedFocusRef.current = !next;
         if (next) {
-          setSessionStarted(true);
           setIsPaused(false);
-        } else if (sessionStartedRef.current) {
-          setIsPaused(true);
+          setIsPausedInFullscreen(false);
+          if (!sessionStartedRef.current && !dailyMeta?.completed) {
+            setIntroOpen(true);
+          }
+        } else {
+          setIsPausedInFullscreen(false);
+          if (sessionStartedRef.current && !dailyMeta?.completed) {
+            setIsPaused(true);
+          }
         }
         return next;
       });
-    const onToggleView = () => {
-      setViewMode((prev) => {
-        const next = prev === '3d' ? '2d' : '3d';
-        trackEvent('view_mode_toggled', { mode: 'daily', view_mode: next });
-        return next;
-      });
-    };
+    const onToggleView = () => handleToggleViewMode();
     window.addEventListener('ct-toggle-focus', onToggleFocus);
     window.addEventListener('ct-toggle-view-mode', onToggleView);
     return () => {
       window.removeEventListener('ct-toggle-focus', onToggleFocus);
       window.removeEventListener('ct-toggle-view-mode', onToggleView);
     };
-  }, []);
+  }, [dailyMeta?.completed, handleToggleViewMode]);
 
   const nextUnplayed = dailyMeta
     ? [0, 1, 2, 3, 4].find((i) => !dailyMeta.completedIndices.includes(i))
@@ -589,7 +675,11 @@ export function DailyPage() {
   }, [nextUnplayed, dailyMeta, loadPuzzle]);
 
   const swipeNextHandlers = useSwipeNextRound({
-    enabled: Boolean(roundResult && nextUnplayed !== undefined),
+    enabled:
+      Boolean(roundResult && nextUnplayed !== undefined) &&
+      !showIntro &&
+      !isPausedInFullscreen &&
+      !showSummary,
     onNextRound: handleNextPuzzle,
     mode: 'daily',
   });
@@ -601,7 +691,15 @@ export function DailyPage() {
 
   useEffect(() => {
     const onKeyDown = (e) => {
-      if (!focusModeRef.current || isPausedRef.current) return;
+      if (
+        !focusModeRef.current ||
+        isPausedRef.current ||
+        isPausedInFullscreenRef.current ||
+        showIntroRef.current ||
+        showSummaryRef.current
+      ) {
+        return;
+      }
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
@@ -627,6 +725,7 @@ export function DailyPage() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [roundResult, submitting, nextUnplayed, handleNextPuzzle]);
+
   const attemptsUsed = Object.keys(revealedMisses).length;
   const dailyOutcome = roundResult
     ? roundResult.correct
@@ -635,6 +734,86 @@ export function DailyPage() {
     : attemptsUsed > 0
       ? 'miss'
       : 'idle';
+
+  const totalVaultItems = (vault.hints || 0) + (vault.shields || 0) + (vault.boosters || 0);
+  const dailyToolsControls = (
+    <div className="grid grid-cols-3 gap-1.5 text-left">
+      <button
+        type="button"
+        data-testid="daily-view-toggle"
+        onClick={() => {
+          playClickSound();
+          handleToggleViewMode();
+        }}
+        className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border border-paper-border dark:border-[#333333] bg-white/90 dark:bg-[#202020]/90 px-2 py-1.5 text-xs font-semibold text-paper-ink dark:text-[#F7F9FF] transition-colors hover:border-paper-ink/40"
+      >
+        {viewMode === '3d' ? (
+          <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        ) : (
+          <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        )}
+        <span>{viewMode === '3d' ? '2D Lite' : '3D Studio'}</span>
+      </button>
+
+      <button
+        type="button"
+        data-testid="focus-guide-btn"
+        onClick={() => {
+          playClickSound();
+          setIsPausedInFullscreen(false);
+          window.dispatchEvent(new CustomEvent('ct-open-onboarding'));
+        }}
+        className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border border-paper-border dark:border-[#333333] bg-white/90 dark:bg-[#202020]/90 px-2 py-1.5 text-xs font-semibold text-paper-ink dark:text-[#F7F9FF] transition-colors hover:border-paper-ink/40"
+      >
+        <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>Guide</span>
+      </button>
+
+      <button
+        type="button"
+        data-testid="focus-vault-btn"
+        onClick={() => {
+          playClickSound();
+          setIsPausedInFullscreen(false);
+          window.dispatchEvent(new CustomEvent('ct-open-vault'));
+        }}
+        className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border border-amber-500/45 bg-amber-500/15 px-2 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 transition-colors hover:bg-amber-500/20"
+      >
+        <Gift className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>Vault</span>
+        <span className="font-mono text-[11px] font-bold tabular-nums">{totalVaultItems}</span>
+      </button>
+    </div>
+  );
+
+  const viewModeAndProgressSelector = (
+    <div className="w-full space-y-2">
+      <div className="flex items-center justify-center gap-1.5 rounded-2xl border border-paper-border dark:border-[#333333] bg-white/90 dark:bg-[#202020]/90 p-1.5">
+        {[0, 1, 2, 3, 4].map((idx) => {
+          const res = dailyMeta?.results?.[idx];
+          const isPlayed = dailyMeta?.completedIndices?.includes(idx);
+          const active = activeIndex === idx;
+          return (
+            <span
+              key={idx}
+              className={`flex-1 inline-flex items-center justify-center gap-1 rounded-xl border px-2 py-1 text-xs font-bold tabular-nums ${
+                isPlayed
+                  ? res?.correct
+                    ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                    : 'border-pigment-red/45 bg-pigment-red/15 text-pigment-red'
+                  : active
+                    ? 'border-[#E5A91A] bg-[#FFF6D6] dark:bg-[#2A2416] text-[#182B49] dark:text-[#FFE066]'
+                    : 'border-paper-border dark:border-[#333333] text-paper-muted dark:text-[#A8B3CE]'
+              }`}
+            >
+              <span>#{idx + 1}</span>
+            </span>
+          );
+        })}
+      </div>
+      {dailyToolsControls}
+    </div>
+  );
 
   const renderStage = (isFocus) => (
     <div
@@ -647,7 +826,10 @@ export function DailyPage() {
       {isFocus && round && (
         <div className="sr-only sm:not-sr-only sm:flex items-center justify-between gap-2 text-xs text-paper-muted dark:text-graphite-muted">
           <span>
-            Puzzle {activeIndex + 1} of 5 · <strong className="capitalize font-semibold text-paper-ink dark:text-graphite-ink">{round.difficulty}</strong>
+            Puzzle {activeIndex + 1} of 5 ·{' '}
+            <strong className="capitalize font-semibold text-paper-ink dark:text-graphite-ink">
+              {round.difficulty}
+            </strong>
           </span>
           <div className="flex items-center gap-2">
             {loading && (
@@ -660,6 +842,11 @@ export function DailyPage() {
             )}
             {notice && <span className="text-amber-600 dark:text-amber-400">{notice}</span>}
           </div>
+        </div>
+      )}
+      {isFocus && notice && (
+        <div className="sm:hidden rounded-xl border border-amber-500/35 bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-800 dark:text-amber-300">
+          {notice}
         </div>
       )}
       {popupBanner && (
@@ -687,7 +874,14 @@ export function DailyPage() {
           selectedTileId={selectedTileId}
           pressedTileId={pressedTileId}
           streak={activeIndex + 1}
-          disabled={loading || submitting || Boolean(roundResult)}
+          disabled={
+            loading ||
+            submitting ||
+            Boolean(roundResult) ||
+            showIntro ||
+            isPausedInFullscreen ||
+            showSummary
+          }
           focusMode={isFocus}
           onSelectTile={handleSelectTile}
           onFallback2D={() => setViewMode('2d')}
@@ -702,7 +896,14 @@ export function DailyPage() {
           selectedTileId={selectedTileId}
           pressedTileId={pressedTileId}
           streak={activeIndex + 1}
-          disabled={loading || submitting || Boolean(roundResult)}
+          disabled={
+            loading ||
+            submitting ||
+            Boolean(roundResult) ||
+            showIntro ||
+            isPausedInFullscreen ||
+            showSummary
+          }
           focusMode={isFocus}
           onSelectTile={handleSelectTile}
         />
@@ -743,7 +944,7 @@ export function DailyPage() {
               disabled={submitting}
               onClick={() => handleHint('rewarded_video')}
               data-testid="daily-rewarded-hint-btn"
-              className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-amber-500/45 bg-amber-500/15 px-3.5 py-2 text-xs font-bold text-amber-800 dark:text-amber-300 shadow-sm hover:bg-amber-500/20 transition-colors"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-amber-500/45 bg-amber-500/15 px-3.5 py-2 text-xs font-bold text-amber-800 dark:text-amber-300 shadow-sm hover:bg-amber-500/20 transition-colors"
             >
               <Film className="h-3.5 w-3.5" aria-hidden="true" />
               <span>0%-Penalty Hint</span>
@@ -752,66 +953,41 @@ export function DailyPage() {
         </div>
       )}
 
-      {roundResult && (
+      {roundResult && nextUnplayed !== undefined && (
         <div className="w-full flex flex-wrap items-center justify-end gap-2">
-          {nextUnplayed !== undefined ? (
-            <>
-              <button
-                type="button"
-                onClick={handleNextPuzzle}
-                data-testid="daily-next-puzzle-btn"
-                className="gh-btn-primary min-h-[44px] w-full sm:w-auto px-5 py-2 text-xs sm:text-sm"
-              >
-                <span>Next Puzzle (#{nextUnplayed + 1})</span>
-                <kbd className="hidden sm:inline-block rounded border border-[#182B49]/25 bg-white/35 px-1.5 py-0.5 font-mono text-[10px] leading-none">
-                  N
-                </kbd>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-              <span
-                data-testid="mobile-swipe-next-hint"
-                className="sm:hidden w-full text-center text-[11px] font-medium text-paper-muted dark:text-graphite-muted"
-              >
-                Swipe ← or ↑ for next puzzle
-              </span>
-            </>
-          ) : (() => {
-            const dailyMoment = buildDailyShareMoment({
-              dayNumber: dailyMeta?.dayNumber,
-              results: dailyMeta?.results,
-              totalScore: dailyMeta?.totalScore || 0,
-              isNewBest,
-            });
-            return (
-              <div className="flex w-full sm:w-auto flex-wrap items-center justify-center gap-2">
-                <ShareScoreButton
-                  gameId="color-tile-daily"
-                  score={dailyMeta?.totalScore || 0}
-                  unit="points"
-                  isNewBest={isNewBest}
-                  emphasize={isNewBest || dailyMoment.isPerfect}
-                  headline={dailyMoment.headline}
-                  highlight={dailyMoment.highlight}
-                  stats={dailyMoment.stats}
-                  playerName={auth?.user?.displayName || auth?.user?.name || ''}
-                  testId="daily-share-btn"
-                />
-                <button
-                  type="button"
-                  onClick={handleShare}
-                  data-testid="daily-copy-grid-btn"
-                  className="gh-btn-secondary min-h-[42px] px-3.5 py-2 text-xs font-bold"
-                >
-                  {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
-                  <span>{copied ? 'Copied' : 'Copy result'}</span>
-                </button>
-              </div>
-            );
-          })()}
+          <button
+            type="button"
+            onClick={handleNextPuzzle}
+            data-testid="daily-next-puzzle-btn"
+            className="gh-btn-primary min-h-[44px] w-full sm:w-auto px-5 py-2 text-xs sm:text-sm"
+          >
+            <span>Next Puzzle (#{nextUnplayed + 1})</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <span
+            data-testid="mobile-swipe-next-hint"
+            className="sm:hidden w-full text-center text-[11px] font-medium text-paper-muted dark:text-graphite-muted"
+          >
+            Swipe ← or ↑ for next puzzle
+          </span>
         </div>
       )}
     </div>
   );
+
+  const dailyMoment = buildDailyShareMoment({
+    dayNumber: dailyMeta?.dayNumber || 1,
+    results: dailyMeta?.results,
+    totalScore: dailyMeta?.totalScore || 0,
+    isNewBest,
+  });
+  const gridLine = dailyMeta
+    ? buildDailyShareText({
+        dayNumber: dailyMeta.dayNumber,
+        results: dailyMeta.results,
+        totalScore: dailyMeta.totalScore,
+      }).split('\n')[1] || ''
+    : '';
 
   return (
     <AppShell
@@ -822,7 +998,7 @@ export function DailyPage() {
       suppressShellRailAds={focusMode}
       localSessionStats={{
         score: dailyMeta?.totalScore || 0,
-        streak: dailyMeta?.completedIndices?.length || 0,
+        streak: completedCount,
       }}
     >
       <div
@@ -831,7 +1007,7 @@ export function DailyPage() {
       >
         {loading && !focusMode ? (
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-            <StudioStageSkeleton tileCount={activeIndex === 0 ? 2 : activeIndex <= 2 ? 4 : 6} />
+            <StudioStageSkeleton />
           </div>
         ) : !focusMode ? (
           <section
@@ -874,7 +1050,7 @@ export function DailyPage() {
               gameId="color-tile-daily"
               gameName="Daily 5 Color Challenge"
               auth={auth}
-              refreshKey={dailyMeta?.completedIndices?.length || 0}
+              refreshKey={completedCount}
             />
           </div>
         )}
@@ -886,7 +1062,7 @@ export function DailyPage() {
               goal="Solve all 5 daily color puzzles in order — everyone gets the same sequence each day."
               controls={[
                 { label: 'Pick a tile', value: 'Click, tap, or press keys 1–6' },
-                { label: 'Next puzzle', value: 'Tap Next Puzzle, swipe, or press N, Space, or Enter' },
+                { label: 'Next puzzle', value: 'Tap Next Puzzle or swipe after each swatch' },
                 { label: 'Puzzle pips & 2D/3D', value: 'Jump across puzzles #1–#5 or toggle 2D/3D inside the game' },
               ]}
               tips={[
@@ -899,18 +1075,15 @@ export function DailyPage() {
       </div>
 
       <FocusArenaOverlay
-        open={focusMode && (!loading || Boolean(round) || Boolean(dailyMeta?.completed))}
+        open={focusMode && (!loading || Boolean(round) || showIntro || showSummary)}
+        chromeless={true}
         activeMode="daily"
         score={dailyMeta?.totalScore || 0}
-        streak={dailyMeta?.completedIndices?.length || 0}
+        streak={completedCount}
         multiplier="1.0"
         isNewBest={isNewBest}
         viewMode={viewMode}
-        onToggleViewMode={() => {
-          const next = viewMode === '3d' ? '2d' : '3d';
-          setViewMode(next);
-          trackEvent('view_mode_toggled', { mode: 'daily', view_mode: next });
-        }}
+        onToggleViewMode={handleToggleViewMode}
         muted={muted}
         onToggleMute={() => {
           const next = !muted;
@@ -920,124 +1093,204 @@ export function DailyPage() {
         hintUsed={hintUsed}
         canHint={Boolean(round) && !roundResult}
         onHint={() => handleHint('free')}
+        onPause={() => {
+          if (showIntro || showSummary) {
+            handleEndGame();
+            return;
+          }
+          setIsPausedInFullscreen(true);
+        }}
         onEndGame={handleEndGame}
         onExit={handleExitFocus}
+        hudOverlay={
+          !showIntro && !showSummary ? (
+            <ArcadeGameplayHud
+              testId="daily-playing-hud"
+              dimmed={isPausedInFullscreen}
+              surface="neutral"
+              leftMetric={{
+                label: 'Puzzle',
+                value: `${completedCount}/5`,
+                testId: 'daily-hud-progress',
+              }}
+              centerMetric={{
+                label: 'Score',
+                value: `${dailyMeta?.totalScore || 0} pts`,
+                testId: 'daily-hud-score',
+              }}
+              rightSlot={
+                <ArcadePauseButton
+                  testId="daily-pause-btn"
+                  placement="inline"
+                  onClick={() => setIsPausedInFullscreen(true)}
+                />
+              }
+            />
+          ) : null
+        }
         topBar={
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card/95 dark:bg-graphite-card/95 p-1.5 sm:p-2 shadow-sm">
-            {[0, 1, 2, 3, 4].map((idx) => {
-              const res = dailyMeta?.results?.[idx];
-              const isPlayed = dailyMeta?.completedIndices?.includes(idx);
-              const active = activeIndex === idx;
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => {
-                    setActiveIndex(idx);
-                    loadPuzzle(idx, dailyMeta);
-                  }}
-                  data-testid={`daily-pip-${idx + 1}`}
-                  aria-label={`Puzzle ${idx + 1}${isPlayed ? (res?.correct ? ' solved' : ' missed') : ' pending'}`}
-                  className={`flex-1 min-h-[38px] min-w-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold tabular-nums transition-all ${
-                    active
-                      ? 'border-[#E5A91A] ring-2 ring-[#FFC943]/40 shadow-sm'
-                      : 'border-paper-border dark:border-graphite-border hover:border-paper-ink/35'
-                  } ${
-                    isPlayed
-                      ? res?.correct
-                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-pigment-red/15 text-pigment-red'
-                      : active
-                        ? 'bg-[#FFF6D6] dark:bg-[#2A2416] text-[#182B49] dark:text-[#FFE066]'
-                        : 'bg-paper-surface dark:bg-graphite-surface text-paper-ink dark:text-graphite-ink'
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`h-2 w-2 rounded-full ${
+          !showIntro && !showSummary ? (
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 rounded-2xl border border-paper-border dark:border-[#333333] bg-white/95 dark:bg-[#202020]/95 p-1.5 sm:p-2 shadow-sm">
+              {[0, 1, 2, 3, 4].map((idx) => {
+                const res = dailyMeta?.results?.[idx];
+                const isPlayed = dailyMeta?.completedIndices?.includes(idx);
+                const active = activeIndex === idx;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => {
+                      setActiveIndex(idx);
+                      loadPuzzle(idx, dailyMeta);
+                    }}
+                    data-testid={`daily-pip-${idx + 1}`}
+                    aria-label={`Puzzle ${idx + 1}${isPlayed ? (res?.correct ? ' solved' : ' missed') : ' pending'}`}
+                    className={`flex-1 min-h-[38px] min-w-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold tabular-nums transition-all ${
+                      active
+                        ? 'border-[#E5A91A] ring-2 ring-[#FFC943]/40 shadow-sm'
+                        : 'border-paper-border dark:border-[#333333] hover:border-paper-ink/35'
+                    } ${
                       isPlayed
                         ? res?.correct
-                          ? 'bg-emerald-500'
-                          : 'bg-pigment-red'
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-pigment-red/15 text-pigment-red'
                         : active
-                          ? 'bg-[#FFC943]'
-                          : 'bg-paper-border dark:bg-graphite-border'
+                          ? 'bg-[#FFF6D6] dark:bg-[#2A2416] text-[#182B49] dark:text-[#FFE066]'
+                          : 'bg-paper-surface dark:bg-[#262626] text-paper-ink dark:text-graphite-ink'
                     }`}
-                  />
-                  <span>#{idx + 1}</span>
-                </button>
-              );
-            })}
-          </div>
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`h-2 w-2 rounded-full ${
+                        isPlayed
+                          ? res?.correct
+                            ? 'bg-emerald-500'
+                            : 'bg-pigment-red'
+                          : active
+                            ? 'bg-[#FFC943]'
+                            : 'bg-paper-border dark:bg-graphite-border'
+                      }`}
+                    />
+                    <span>#{idx + 1}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null
         }
-        bottomBar={round ? renderFooterActions() : null}
+        bottomBar={!showIntro && !showSummary && round ? renderFooterActions() : null}
+        lifecycleOverlay={
+          showIntro ? (
+            <GameIntroOverlay
+              gameId="color-tile-daily"
+              testId="daily-intro-overlay"
+              startTestId="daily-start-btn"
+              startLabel={
+                completedCount > 0
+                  ? `Continue Puzzle #${activeIndex + 1}`
+                  : `Start Daily #${dailyMeta?.dayNumber || 1}`
+              }
+              surface="neutral"
+              objective="Solve 5 curated daily RGB color puzzles and compare your total score on the daily leaderboard."
+              controlsHint="Tap any 3D or 2D tile directly (or keys 1–6 on desktop)"
+              onBack={handleEndGame}
+              onStart={handleBeginDailyFromIntro}
+              modeSelector={viewModeAndProgressSelector}
+            />
+          ) : isPausedInFullscreen ? (
+            <GamePauseOverlay
+              gameId="color-tile-daily"
+              testId="daily-paused-overlay"
+              resumeTestId="daily-resume-btn"
+              endGameTestId="daily-pause-end-btn"
+              surface="neutral"
+              extraControls={dailyToolsControls}
+              onResume={() => setIsPausedInFullscreen(false)}
+              onEndGame={handlePauseEndGame}
+            />
+          ) : showSummary ? (
+            <div
+              data-testid="daily-summary-overlay"
+              className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto px-4 py-4 bg-[#f7f7f7]/95 dark:bg-[#161616]/95 backdrop-blur-md"
+            >
+              <PostGameResultCard
+                testId="daily-summary-card"
+                variant="adaptive"
+                gameId="color-tile-daily"
+                gameTitle="Color Tile Daily 5"
+                headline={
+                  dailyMeta?.completed
+                    ? `Daily #${dailyMeta?.dayNumber || 1} Complete`
+                    : `Daily #${dailyMeta?.dayNumber || 1} Progress`
+                }
+                subheadline={gridLine}
+                scoreLabel="Daily Score"
+                score={dailyMeta?.totalScore || 0}
+                scoreUnit="pts"
+                isNewBest={isNewBest}
+                newBestLabel="New best"
+                xpEarned={dailyMeta?.completed ? 25 : 10}
+                highlights={[
+                  { label: 'Solved', value: `${dailyMoment.solved}/5` },
+                  { label: 'Accuracy', value: `${dailyMoment.accuracy}%` },
+                  { label: 'Day', value: `#${dailyMeta?.dayNumber || 1}` },
+                ]}
+                playAgainTestId={!dailyMeta?.completed ? 'daily-continue-btn' : undefined}
+                playAgainLabel={
+                  !dailyMeta?.completed
+                    ? `Continue Puzzle #${(nextUnplayed ?? activeIndex) + 1}`
+                    : undefined
+                }
+                onPlayAgain={
+                  !dailyMeta?.completed
+                    ? () => {
+                        setSessionSummaryOpen(false);
+                        if (roundResult && nextUnplayed !== undefined) {
+                          handleNextPuzzle();
+                        }
+                      }
+                    : null
+                }
+                onExitFullscreen={handleEndGame}
+                extraActions={
+                  <>
+                    <ShareScoreButton
+                      gameId="color-tile-daily"
+                      score={dailyMeta?.totalScore || 0}
+                      unit="points"
+                      isNewBest={isNewBest}
+                      emphasize={isNewBest || dailyMoment.isPerfect}
+                      headline={dailyMoment.headline}
+                      highlight={dailyMoment.highlight}
+                      stats={dailyMoment.stats}
+                      playerName={auth?.user?.displayName || auth?.user?.name || ''}
+                      testId="daily-share-btn"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleShare}
+                      data-testid="daily-copy-grid-btn"
+                      className="gh-btn-secondary min-h-[40px] px-3.5 py-1.5 text-xs font-bold"
+                    >
+                      {copied ? (
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      <span>{copied ? 'Copied grid' : 'Copy result'}</span>
+                    </button>
+                  </>
+                }
+              />
+            </div>
+          ) : null
+        }
       >
         <div {...swipeNextHandlers} className="flex-1 min-h-0 flex flex-col touch-none overscroll-none">
           <CelebrationBurst trigger={burstTick} variant={burstVariant} />
-          {dailyMeta?.completed && !round ? (() => {
-            const dailyMoment = buildDailyShareMoment({
-              dayNumber: dailyMeta.dayNumber,
-              results: dailyMeta.results,
-              totalScore: dailyMeta.totalScore || 0,
-              isNewBest,
-            });
-            const gridLine =
-              buildDailyShareText({
-                dayNumber: dailyMeta.dayNumber,
-                results: dailyMeta.results,
-                totalScore: dailyMeta.totalScore,
-              }).split('\n')[1] || '';
-            return (
-              <div className="my-auto flex w-full justify-center py-2 px-3">
-                <PostGameResultCard
-                  testId="daily-summary-card"
-                  variant="adaptive"
-                  gameId="color-tile-daily"
-                  gameTitle="Color Tile Daily 5"
-                  headline={`Daily #${dailyMeta.dayNumber} Complete`}
-                  subheadline={gridLine}
-                  scoreLabel="Daily Score"
-                  score={dailyMeta.totalScore || 0}
-                  scoreUnit="pts"
-                  isNewBest={isNewBest}
-                  newBestLabel="New best"
-                  xpEarned={25}
-                  highlights={[
-                    { label: 'Solved', value: `${dailyMoment.solved}/5` },
-                    { label: 'Accuracy', value: `${dailyMoment.accuracy}%` },
-                    { label: 'Day', value: `#${dailyMeta.dayNumber}` },
-                  ]}
-                  extraActions={
-                    <>
-                      <ShareScoreButton
-                        gameId="color-tile-daily"
-                        score={dailyMeta.totalScore || 0}
-                        unit="points"
-                        isNewBest={isNewBest}
-                        emphasize={isNewBest || dailyMoment.isPerfect}
-                        headline={dailyMoment.headline}
-                        highlight={dailyMoment.highlight}
-                        stats={dailyMoment.stats}
-                        playerName={auth?.user?.displayName || auth?.user?.name || ''}
-                        testId="daily-share-btn"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleShare}
-                        data-testid="daily-copy-grid-btn"
-                        className="gh-btn-secondary min-h-[42px] px-3.5 py-2 text-xs font-bold"
-                      >
-                        {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
-                        <span>{copied ? 'Copied grid' : 'Copy result'}</span>
-                      </button>
-                    </>
-                  }
-                />
-              </div>
-            );
-          })() : round ? (
+          {round ? (
             renderStage(true)
-          ) : (
+          ) : !showSummary ? (
             <div className="gh-card p-6 text-center space-y-3 my-auto mx-auto max-w-md">
               <p className="text-sm font-semibold">Puzzle #{activeIndex + 1} already completed today.</p>
               {nextUnplayed !== undefined && (
@@ -1051,7 +1304,7 @@ export function DailyPage() {
                 </button>
               )}
             </div>
-          )}
+          ) : null}
         </div>
       </FocusArenaOverlay>
 

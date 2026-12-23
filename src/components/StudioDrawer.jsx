@@ -88,7 +88,9 @@ export function StudioDrawer({
       }
       if (drawerStack.length === 0) {
         const hasActiveFullscreenArena = Boolean(
-          document.querySelector('[data-testid="game-play-arena"][data-fullscreen="true"]')
+          document.querySelector(
+            '[data-testid="game-play-arena"][data-fullscreen="true"], [data-testid="focus-arena-overlay"]'
+          )
         );
         document.body.style.overflow = hasActiveFullscreenArena
           ? 'hidden'

@@ -276,17 +276,49 @@ describe('Game2048Page interactive flows', () => {
 
     // Gameplay locked inline until opening full screen via Play button
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
+    expect(screen.queryByTestId('2048-dpad-controls')).not.toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('tile-2048-0-0')).toHaveTextContent('2');
+
+    // Entering full screen opens Screen 1 (GameIntroOverlay) with no fullscreen header or D-pad
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-edge-to-edge', 'true');
+    expect(screen.queryByTestId('arena-fullscreen-header')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('2048-dpad-controls')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('dpad-up')).not.toBeInTheDocument();
+    expect(screen.getByTestId('game-2048-intro-overlay')).toBeInTheDocument();
+    expect(trackStartSpy).not.toHaveBeenCalled();
+
+    const dispatchPointer = (target, type, init = {}) => {
+      const ev = new MouseEvent(type, { bubbles: true, cancelable: true, ...init });
+      target.dispatchEvent(ev);
+    };
+
+    // Moves & swipes are blocked while GameIntroOverlay (!hasStarted) is open
+    const stage = screen.getByTestId('game-2048-stage');
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    fireEvent.touchStart(stage, { changedTouches: [{ clientX: 200, clientY: 100 }] });
+    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 80, clientY: 100 }] });
+    dispatchPointer(stage, 'pointerdown', { clientX: 200, clientY: 100, button: 0 });
+    dispatchPointer(stage, 'pointerup', { clientX: 80, clientY: 100, button: 0 });
+    expect(screen.getByTestId('tile-2048-0-0')).toHaveTextContent('2');
+    expect(screen.getByTestId('tile-2048-0-1')).toHaveTextContent('2');
+
+    // Start Game dismisses intro overlay and reveals ArcadeGameplayHud + ArcadePauseButton
+    fireEvent.click(screen.getByTestId('game-2048-start-btn'));
+    expect(screen.queryByTestId('game-2048-intro-overlay')).not.toBeInTheDocument();
     expect(trackStartSpy).toHaveBeenCalledWith({
       gameId: '2048',
       mode: 'standard',
       restart: false,
     });
+    expect(screen.getByTestId('game-2048-hud')).toBeInTheDocument();
+    expect(screen.getByTestId('game-2048-pause-btn')).toBeInTheDocument();
     expect(screen.getByTestId('arena-undo-2048-btn')).toBeDisabled();
+    expect(screen.queryByTestId('arena-fullscreen-header')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('2048-dpad-controls')).not.toBeInTheDocument();
 
     // Blocked move up nudges board
     fireEvent.keyDown(window, { key: 'ArrowUp' });
@@ -294,10 +326,9 @@ describe('Game2048Page interactive flows', () => {
 
     // Move left via ArrowLeft -> merges 2+2=4, syncs mid-run personal best (incrementSession: false)
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score4');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('4');
+    expect(screen.getByTestId('hud-2048-score')).toHaveTextContent('Score4');
     expect(screen.getByTestId('score-delta-2048')).toHaveTextContent('+4');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Max4');
+    expect(screen.getByTestId('hud-2048-max')).toHaveTextContent('Max4');
     expect(slideSpy).toHaveBeenCalledWith(true, 2);
     expect(recordSpy).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -311,16 +342,16 @@ describe('Game2048Page interactive flows', () => {
 
     // Free Undo restores board & score, then switches to Undo+
     fireEvent.click(screen.getByTestId('arena-undo-2048-btn'));
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score0');
+    expect(screen.getByTestId('hud-2048-score')).toHaveTextContent('Score0');
     expect(screen.getByTestId('arena-rewarded-undo-2048-btn')).toBeInTheDocument();
     expect(screen.getByTestId('status-2048-notice')).toHaveTextContent(/Free undo used/i);
 
-    // Move via D-pad buttons, WASD, and Touch Swipe
-    fireEvent.click(screen.getByTestId('dpad-right'));
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score4');
-    fireEvent.click(screen.getByTestId('dpad-up'));
-    fireEvent.click(screen.getByTestId('dpad-down'));
-    fireEvent.click(screen.getByTestId('dpad-left'));
+    // Move via pointer drag swipe (desktop mouse drag), WASD, and full-viewport Touch Swipe
+    act(() => {
+      dispatchPointer(stage, 'pointerdown', { clientX: 80, clientY: 120, button: 0 });
+      dispatchPointer(stage, 'pointerup', { clientX: 220, clientY: 124, button: 0 });
+    });
+    expect(screen.getByTestId('hud-2048-score')).toHaveTextContent('Score4');
 
     fireEvent.keyDown(window, { key: 's' });
     fireEvent.keyDown(window, { key: 'w' });
@@ -333,26 +364,35 @@ describe('Game2048Page interactive flows', () => {
     fireEvent.keyDown(input, { key: 'ArrowLeft' });
     document.body.removeChild(input);
 
-    // Touch swipe (short swipe ignored, long swipe triggers move)
-    fireEvent.touchStart(grid, { changedTouches: [{ clientX: 100, clientY: 100 }] });
-    fireEvent.touchEnd(grid, { changedTouches: [{ clientX: 105, clientY: 105 }] });
+    // Full-viewport touch swipe (short swipe ignored, long swipes trigger moves)
+    fireEvent.touchStart(stage, { changedTouches: [{ clientX: 100, clientY: 100 }] });
+    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 105, clientY: 105 }] });
 
-    fireEvent.touchStart(grid, { changedTouches: [{ clientX: 200, clientY: 100 }] });
-    fireEvent.touchEnd(grid, { changedTouches: [{ clientX: 100, clientY: 105 }] });
+    fireEvent.touchStart(stage, { changedTouches: [{ clientX: 200, clientY: 100 }] });
+    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 100, clientY: 105 }] });
 
-    fireEvent.touchStart(grid, { changedTouches: [{ clientX: 100, clientY: 200 }] });
-    fireEvent.touchEnd(grid, { changedTouches: [{ clientX: 102, clientY: 100 }] });
+    fireEvent.touchStart(stage, { changedTouches: [{ clientX: 100, clientY: 200 }] });
+    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 102, clientY: 100 }] });
 
-    // HowToPlayCard renders goal/controls/tips and toggles persistence
+    // HowToPlayCard renders updated controls copy without D-pad mention and toggles persistence
     const htpToggle = screen.getByTestId('how-to-play-toggle-2048');
     expect(htpToggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText(/Slide the 4x4 grid to combine matching numbered tiles/i)).toBeInTheDocument();
+    expect(
+      screen.getByText('Swipe anywhere on mobile or press Arrow keys / WASD on desktop')
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/D-pad/i)).not.toBeInTheDocument();
     fireEvent.click(htpToggle);
     expect(htpToggle).toHaveAttribute('aria-expanded', 'false');
     expect(window.localStorage.getItem('sb_htp_2048')).toBe('0');
 
-    // End HUD exits & resets score
-    fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
+    // Pause -> End Game with progress > 0 shows Session Complete PostGameResultCard, then exits fullscreen
+    fireEvent.click(screen.getByTestId('game-2048-pause-btn'));
+    expect(screen.getByTestId('game-2048-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('game-2048-pause-end-btn'));
+    expect(screen.getByTestId('game-2048-over')).toHaveTextContent('Session Complete');
+    expect(screen.queryByTestId('gameover-undo-2048-btn')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('postgame-exit-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
   });
@@ -402,6 +442,7 @@ describe('Game2048Page interactive flows', () => {
     });
 
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('game-2048-start-btn'));
 
     // First move: 1024 + 1024 -> 2048
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
@@ -483,7 +524,7 @@ describe('Game2048Page interactive flows', () => {
     expect(screen.getByTestId('share-score-sheet')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('play-again-2048-btn'));
     expect(screen.queryByTestId('game-2048-over')).not.toBeInTheDocument();
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score0');
+    expect(screen.getByTestId('hud-2048-score')).toHaveTextContent('Score0');
   });
 
   it('builds 2048 share moments across tile milestones and move counts', () => {
@@ -519,7 +560,7 @@ describe('Game2048Page interactive flows', () => {
     expect(fresh.highlight).toBe('Fresh run on the 4x4 Warm Paper board');
   });
 
-  it('locks inline play behind Full Screen gate, auto-pauses on exit, and supports Resume & End Game', async () => {
+  it('supports chromeless lifecycle: Intro back, Pause -> End Game at 0 progress vs >0 progress, Escape pause, and Restart', async () => {
     await act(async () => {
       render(<Game2048Page />);
     });
@@ -536,76 +577,78 @@ describe('Game2048Page interactive flows', () => {
     }
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
 
-    // Entering full screen unlocks play
+    // Entering full screen shows GameIntroOverlay; Back button exits cleanly
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
-    for (const key of ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown']) {
-      fireEvent.keyDown(window, { key });
-      if (!screen.getByTestId('arena-fullscreen-header').textContent.includes('Score0')) break;
-    }
+    expect(screen.queryByTestId('arena-fullscreen-header')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('2048-dpad-controls')).not.toBeInTheDocument();
+    expect(screen.getByTestId('game-2048-intro-overlay')).toBeInTheDocument();
 
-    // Arena Undo + Music toggle + End HUD button
-    expect(screen.getByTestId('arena-undo-2048-btn')).toBeInTheDocument();
-    expect(screen.getByTestId('arena-hud-end-btn')).toBeInTheDocument();
-    expect(screen.queryByTestId('arena-new-run-2048-btn')).not.toBeInTheDocument();
-    expect(screen.getByTestId('2048-dpad-controls')).toHaveClass('md:hidden');
-    expect(screen.getByTestId('2048-dpad-controls')).toHaveTextContent('Swipe or tap arrows');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Max');
-
-    // Spending Free Undo switches fullscreen button to compact Undo+
-    fireEvent.click(screen.getByTestId('arena-undo-2048-btn'));
-    expect(screen.getByTestId('arena-rewarded-undo-2048-btn')).toHaveTextContent('Undo+');
-
-    const musicBtn = screen.getByTestId('arena-music-btn');
-    expect(musicBtn).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(musicBtn);
-    expect(musicBtn).toHaveAttribute('aria-pressed', 'false');
-
-    // Exit fullscreen auto-pauses inline & shows Resume Full Screen + End Game
-    const activeHeaderText = screen.getByTestId('arena-fullscreen-header').textContent;
-    fireEvent.click(screen.getByTestId('arena-exit-btn'));
-    expect(arena).toHaveAttribute('data-fullscreen', 'false');
-    expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
-    const pausedTileText = screen.getByTestId('tile-2048-0-0').textContent;
-    fireEvent.keyDown(window, { key: 'ArrowLeft' });
-    fireEvent.keyDown(window, { key: 'ArrowRight' });
-    expect(screen.getByTestId('tile-2048-0-0')).toHaveTextContent(pausedTileText);
-
-    // Resume Full Screen restores fullscreen play; Escape pauses again; End Game exits cleanly
-    fireEvent.click(screen.getByTestId('arena-resume-btn'));
-    expect(arena).toHaveAttribute('data-fullscreen', 'true');
-    expect(screen.getByTestId('arena-fullscreen-header').textContent).toBe(activeHeaderText);
-    expect(screen.queryByTestId('arena-paused-overlay')).not.toBeInTheDocument();
-
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(arena).toHaveAttribute('data-fullscreen', 'false');
-    expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('arena-end-game-btn'));
+    fireEvent.click(screen.getByTestId('arcade-intro-back-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
 
-    // Play button on inline gate re-enters cleanly
+    // Re-enter fullscreen, start game, and immediately Pause -> End Game at 0 progress (exits fullscreen without result card)
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
-    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    fireEvent.click(screen.getByTestId('game-2048-start-btn'));
+    expect(screen.getByTestId('game-2048-hud')).toBeInTheDocument();
+    expect(screen.getByTestId('hud-2048-score')).toHaveTextContent('Score0');
 
-    // In-fullscreen Pause button opens GamePauseOverlay, blocks moves, resumes, and supports Restart
-    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    fireEvent.click(screen.getByTestId('game-2048-pause-btn'));
     expect(screen.getByTestId('game-2048-paused-overlay')).toBeInTheDocument();
-    const scoreWhilePaused = screen.getByTestId('arena-fullscreen-header').textContent;
-    fireEvent.keyDown(window, { key: 'ArrowLeft' });
-    expect(screen.getByTestId('arena-fullscreen-header').textContent).toBe(scoreWhilePaused);
+    fireEvent.click(screen.getByTestId('game-2048-pause-end-btn'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.queryByTestId('game-2048-over')).not.toBeInTheDocument();
+    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
 
+    // Start another run, make at least 1 move, test Escape -> Pause, Resume, Restart, and End Game > 0 progress
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('game-2048-start-btn'));
+    for (const key of ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown']) {
+      fireEvent.keyDown(window, { key });
+      if (!screen.getByTestId('arena-undo-2048-btn').disabled) break;
+    }
+    expect(screen.getByTestId('arena-undo-2048-btn')).toBeEnabled();
+
+    // Escape pauses in-fullscreen when hideFullscreenHeader is active
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('game-2048-paused-overlay')).toBeInTheDocument();
+
+    // Moves blocked while paused
+    const scoreWhilePaused = screen.getByTestId('hud-2048-score').textContent;
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(screen.getByTestId('hud-2048-score').textContent).toBe(scoreWhilePaused);
+
+    // Pressing Escape again while paused exits to inline paused gate; Resume restores fullscreen
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('arena-resume-btn'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.queryByTestId('game-2048-paused-overlay')).not.toBeInTheDocument();
+
+    // Pause -> End Game with moves > 0 shows Session Complete PostGameResultCard
+    fireEvent.click(screen.getByTestId('game-2048-pause-btn'));
+    expect(screen.getByTestId('game-2048-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('game-2048-pause-end-btn'));
+    const endCard = screen.getByTestId('game-2048-over');
+    expect(endCard).toBeInTheDocument();
+    expect(endCard).toHaveTextContent('Session Complete');
+    expect(screen.queryByTestId('gameover-undo-2048-btn')).not.toBeInTheDocument();
+
+    // Play Again starts fresh run, then Pause -> Restart resets score to 0
+    fireEvent.click(screen.getByTestId('play-again-2048-btn'));
+    expect(screen.queryByTestId('game-2048-over')).not.toBeInTheDocument();
+    expect(screen.getByTestId('hud-2048-score')).toHaveTextContent('Score0');
+
+    fireEvent.click(screen.getByTestId('game-2048-pause-btn'));
     fireEvent.click(screen.getByTestId('game-2048-resume-btn'));
     expect(screen.queryByTestId('game-2048-paused-overlay')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    fireEvent.click(screen.getByTestId('game-2048-pause-btn'));
     fireEvent.click(screen.getByTestId('game-pause-restart-btn'));
     expect(screen.queryByTestId('game-2048-paused-overlay')).not.toBeInTheDocument();
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Score0');
-
-    fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
-    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByTestId('hud-2048-score')).toHaveTextContent('Score0');
   });
 });

@@ -137,6 +137,10 @@ describe('LumiMascot, onboarding service & OnboardingGuide', () => {
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
     await waitFor(() => {
       expect(screen.getByTestId('focus-arena-overlay')).toBeInTheDocument();
+      expect(screen.getByTestId('classic-start-btn')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('classic-start-btn'));
+    await waitFor(() => {
       expect(screen.getByTestId('lumi-coach')).toBeInTheDocument();
     });
     const coach = screen.getByTestId('lumi-coach');
@@ -175,6 +179,10 @@ describe('LumiMascot, onboarding service & OnboardingGuide', () => {
       expect(screen.getByTestId('focus-start-fullscreen-btn')).toBeInTheDocument();
     });
     fireEvent.click(screen.getByTestId('focus-start-fullscreen-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('classic-start-btn')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId('classic-start-btn'));
     await waitFor(() => {
       expect(screen.getByTestId('lumi-coach-skip-btn')).toBeInTheDocument();
     });

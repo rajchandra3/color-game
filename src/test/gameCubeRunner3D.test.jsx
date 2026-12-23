@@ -479,8 +479,11 @@ describe('GameCubeRunner3DPage — Prism Rush 5-state UI & gameplay flows', () =
     expect(stage).toHaveAttribute('data-status', 'PAUSED');
     const pauseOverlay = screen.getByTestId('cube-paused-overlay');
     expect(pauseOverlay).toHaveTextContent('Paused');
+    expect(screen.getByTestId('pause-music-toggle')).toHaveTextContent(/Music On|Music Off/);
+    expect(screen.getByTestId('pause-sfx-toggle')).toHaveTextContent(/SFX On|SFX Off/);
     expect(screen.getByTestId('cube-resume-btn')).toHaveTextContent('Resume');
     expect(screen.getByTestId('prism-pause-restart-btn')).toHaveTextContent('Restart');
+    expect(screen.getByTestId('prism-pause-end-btn')).toHaveTextContent('End Game');
     expect(screen.getByTestId('prism-pause-exit-btn')).toHaveAttribute('href', '/');
 
     const frozenDist = screen.getByTestId('prism-hud-distance-value').textContent;
@@ -777,5 +780,82 @@ describe('GameCubeRunner3DPage — Prism Rush 5-state UI & gameplay flows', () =
     expect(revivedUnit.obstacles).toHaveLength(1);
     expect(revivedUnit.obstacles[0].id).toBe('far-1');
     expect(completeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('pauses in-place on Escape, toggles Music/SFX, and supports Pause -> End Game at 0 progress vs score > 0 (hiding Revive)', async () => {
+    vi.useFakeTimers();
+    const recordSpy = vi.spyOn(profileSvc, 'recordGameResult');
+    const completeSpy = vi.spyOn(analytics, 'trackGameCompleted');
+
+    await act(async () => {
+      render(<GameCubeRunner3DPage />);
+    });
+
+    // Enter fullscreen -> Start Run -> immediately press Escape at 0 progress
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('cube-start-btn'));
+    const arena = screen.getByTestId('game-play-arena');
+    const stage = screen.getByTestId('cube-runner-stage');
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    expect(stage).toHaveAttribute('data-status', 'PLAYING');
+
+    // Escape during PLAYING pauses in-place without dropping out of fullscreen
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    expect(stage).toHaveAttribute('data-status', 'PAUSED');
+    expect(screen.getByTestId('cube-paused-overlay')).toBeInTheDocument();
+
+    // Toggle Music and SFX inside pause overlay
+    const musicToggle = screen.getByTestId('pause-music-toggle');
+    const sfxToggle = screen.getByTestId('pause-sfx-toggle');
+    const wasMusicPressed = musicToggle.getAttribute('aria-pressed');
+    const wasSfxPressed = sfxToggle.getAttribute('aria-pressed');
+    fireEvent.click(musicToggle);
+    expect(musicToggle.getAttribute('aria-pressed')).not.toBe(wasMusicPressed);
+    fireEvent.click(sfxToggle);
+    expect(sfxToggle.getAttribute('aria-pressed')).not.toBe(wasSfxPressed);
+
+    // End Game at 0 score & 0 distance -> exits fullscreen cleanly to inline gate without recording
+    fireEvent.click(screen.getByTestId('prism-pause-end-btn'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(stage).toHaveAttribute('data-status', 'INTRO');
+    expect(recordSpy).not.toHaveBeenCalled();
+    expect(completeSpy).not.toHaveBeenCalled();
+
+    // Start another run, accumulate distance & score, then Pause -> End Game
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('cube-start-btn'));
+    for (let i = 0; i < 12; i += 1) {
+      await act(async () => {
+        vi.advanceTimersByTime(30);
+      });
+    }
+    expect(Number(stage.getAttribute('data-score'))).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByTestId('cube-bottom-pause-btn'));
+    expect(screen.getByTestId('cube-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('prism-pause-end-btn'));
+
+    expect(stage).toHaveAttribute('data-status', 'GAME_OVER');
+    const gameOver = screen.getByTestId('cube-gameover-overlay');
+    expect(gameOver).toHaveTextContent('Session Complete');
+    expect(screen.queryByTestId('cube-revive-btn')).not.toBeInTheDocument();
+    expect(recordSpy).toHaveBeenCalledTimes(1);
+    expect(completeSpy).toHaveBeenCalledTimes(1);
+
+    // Play Again resets manual-end flag so a subsequent crash offers Revive & Continue again
+    const rngSpy = vi.spyOn(Math, 'random').mockReturnValue(0.05);
+    fireEvent.click(screen.getByTestId('cube-play-again-btn'));
+    expect(stage).toHaveAttribute('data-status', 'PLAYING');
+    for (let i = 0; i < 240; i += 1) {
+      if (stage.getAttribute('data-status') === 'GAME_OVER') break;
+      await act(async () => {
+        vi.advanceTimersByTime(35);
+      });
+    }
+    rngSpy.mockRestore();
+    expect(stage).toHaveAttribute('data-status', 'GAME_OVER');
+    expect(screen.getByTestId('cube-gameover-overlay')).toHaveTextContent('Great Run!');
+    expect(screen.getByTestId('cube-revive-btn')).toBeInTheDocument();
   });
 });

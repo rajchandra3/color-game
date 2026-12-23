@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Award, Play, RotateCcw, Timer, Zap } from 'lucide-react';
+import { Award, CircleDot, Timer, Zap } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import {
+  ArcadeGameplayHud,
+  ArcadePauseButton,
   GameCountdownOverlay,
+  GameIntroOverlay,
   GamePauseOverlay,
   useGameResumeCountdown,
 } from '../components/GameArcadeLifecycle.jsx';
@@ -136,7 +139,6 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     isFullscreen,
     enterFullscreen,
     exitFullscreen,
-    requestAutoFullscreen,
     resetExitPreference,
   } = useGameFullscreen(false);
   const [gameMode, setGameMode] = useState(initialMode === 'pulse' ? 'pulse' : 'reflex');
@@ -168,15 +170,18 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
   const [lastMs, setLastMs] = useState(0);
   const [reflexSummary, setReflexSummary] = useState(null);
   const [reflexNewBest, setReflexNewBest] = useState(false);
+  const [reflexEndedManually, setReflexEndedManually] = useState(false);
 
   const reflexTimerRef = useRef(null);
   const goAtRef = useRef(0);
   const reflexStartedAtRef = useRef(0);
   const reflexPhaseRef = useRef(reflexPhase);
   reflexPhaseRef.current = reflexPhase;
+  const pausedReflexPhaseRef = useRef('idle');
   const roundTimesRef = useRef(roundTimes);
   roundTimesRef.current = roundTimes;
   const reflexPadRef = useRef(null);
+  const reflexCompletionTrackedRef = useRef(false);
 
   // Mode B: Pulse Ring state
   const [pulsePhase, setPulsePhase] = useState('idle'); // 'idle' | 'playing' | 'gameover'
@@ -186,6 +191,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
   const [pulseRadius, setPulseRadius] = useState(1.0);
   const [pulseFeedback, setPulseFeedback] = useState('');
   const [pulseNewBest, setPulseNewBest] = useState(false);
+  const [pulseEndedManually, setPulseEndedManually] = useState(false);
   const [hitPopup, setHitPopup] = useState(null); // { id, grade, points }
 
   const pulsePhaseRef = useRef(pulsePhase);
@@ -244,11 +250,13 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     clearReflexTimer();
     setIsPaused(false);
     isPausedRef.current = false;
+    setReflexEndedManually(false);
     setRoundTimes([]);
     roundTimesRef.current = [];
     setLastMs(0);
     setReflexSummary(null);
     setReflexNewBest(false);
+    reflexCompletionTrackedRef.current = false;
     reflexStartedAtRef.current = Date.now();
     if (isRestart) resetExitPreference();
     enterFullscreen();
@@ -266,7 +274,6 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     const phase = reflexPhaseRef.current;
 
     if (phase === 'idle') {
-      startReflexRun(false);
       return;
     }
 
@@ -294,6 +301,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
 
       if (nextTimes.length >= REFLEX_ROUNDS) {
         const summary = summarizeReflexTimes(nextTimes);
+        setReflexEndedManually(false);
         setReflexSummary(summary);
         setReflexPhase('summary');
         reflexPhaseRef.current = 'summary';
@@ -318,19 +326,22 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
 
         unlockActionAds({ trigger: 'reaction_tap_over' });
         requestInterRunBreak();
-        trackGameCompleted({
-          gameId: 'reaction-tap',
-          mode: 'reflex',
-          score: summary.bestMs,
-          durationSec,
-          bestMs: summary.bestMs,
-          won: true,
-          isNewBest: newBest,
-          extra: {
-            avg_ms: summary.avgMs,
-            rank: summary.rankLabel,
-          },
-        });
+        if (!reflexCompletionTrackedRef.current) {
+          reflexCompletionTrackedRef.current = true;
+          trackGameCompleted({
+            gameId: 'reaction-tap',
+            mode: 'reflex',
+            score: summary.bestMs,
+            durationSec,
+            bestMs: summary.bestMs,
+            won: true,
+            isNewBest: newBest,
+            extra: {
+              avg_ms: summary.avgMs,
+              rank: summary.rankLabel,
+            },
+          });
+        }
       } else {
         playPulseHitSound(elapsed < 220 ? 'perfect' : 'good', nextTimes.length);
         setReflexPhase('round_result');
@@ -342,13 +353,21 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     if (phase === 'summary') {
       restartReflex();
     }
-  }, [clearReflexTimer, requestAutoFullscreen, restartReflex, scheduleWaitingRound]);
+  }, [clearReflexTimer, restartReflex, scheduleWaitingRound]);
 
   // --- Mode B: Pulse Ring Handlers ---
-  const finishPulseRun = useCallback((finalScoreVal, finalBestStreakVal, reasonText = 'Missed the ring') => {
+  const finishPulseRun = useCallback((
+    finalScoreVal,
+    finalBestStreakVal,
+    reasonText = 'Missed the ring',
+    { manual = false } = {}
+  ) => {
     stopPulseLoop();
-    playPulseHitSound('miss', 0);
-    playLossSound();
+    if (!manual) {
+      playPulseHitSound('miss', 0);
+      playLossSound();
+    }
+    setPulseEndedManually(manual);
     setPulsePhase('gameover');
     pulsePhaseRef.current = 'gameover';
     setPulseFeedback(reasonText);
@@ -376,8 +395,10 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
       ? Math.max(1, Math.round((Date.now() - pulseStartedAtRef.current) / 1000))
       : 0;
 
-    unlockActionAds({ trigger: 'reaction_tap_over' });
-    requestInterRunBreak();
+    if (!manual) {
+      unlockActionAds({ trigger: 'reaction_tap_over' });
+      requestInterRunBreak();
+    }
     if (firstCompletion) {
       pulseCompletionTrackedRef.current = true;
       trackGameCompleted({
@@ -389,6 +410,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
         isNewBest: newBest,
         extra: {
           max_streak: finalBestStreakVal,
+          ...(manual ? { ended_manually: true } : {}),
         },
       });
     }
@@ -458,15 +480,23 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
   });
   isCountingDownRef.current = isCountingDown;
 
-  const handlePausePulseFullscreen = useCallback(() => {
+  const handlePauseActiveMode = useCallback(() => {
+    if (gameModeRef.current === 'reflex') {
+      const rp = reflexPhaseRef.current;
+      if (rp === 'idle' || rp === 'summary') return;
+      pausedReflexPhaseRef.current = rp;
+      clearReflexTimer();
+      setIsPaused(true);
+      isPausedRef.current = true;
+      return;
+    }
     if (pulsePhaseRef.current !== 'playing') return;
-    playClickSound();
     cancelCountdown();
     isCountingDownRef.current = false;
     stopPulseLoop();
     setIsPaused(true);
     isPausedRef.current = true;
-  }, [cancelCountdown, stopPulseLoop]);
+  }, [cancelCountdown, clearReflexTimer, stopPulseLoop]);
 
   const startPulseRun = useCallback((isRestart = false) => {
     cancelCountdown();
@@ -479,6 +509,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     playClickSound();
     setIsPaused(false);
     isPausedRef.current = false;
+    setPulseEndedManually(false);
     pulseRadiusRef.current = 1.0;
     pulseScoreRef.current = 0;
     pulseStreakRef.current = 0;
@@ -502,8 +533,48 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     startPulseTickLoop();
   }, [cancelCountdown, enterFullscreen, resetExitPreference, startPulseTickLoop, stopPulseLoop]);
 
-  const handleEndGame = useCallback(() => {
+  const handleStartFullscreen = useCallback(() => {
     playClickSound();
+    cancelCountdown();
+    isCountingDownRef.current = false;
+    clearReflexTimer();
+    stopPulseLoop();
+    setIsPaused(false);
+    isPausedRef.current = false;
+    setReflexEndedManually(false);
+    setPulseEndedManually(false);
+    setRoundTimes([]);
+    roundTimesRef.current = [];
+    setLastMs(0);
+    setReflexSummary(null);
+    setReflexNewBest(false);
+    setReflexPhase('idle');
+    reflexPhaseRef.current = 'idle';
+    pulseRadiusRef.current = 1.0;
+    pulseScoreRef.current = 0;
+    pulseStreakRef.current = 0;
+    pulseBestStreakRef.current = 0;
+    setPulseRadius(1.0);
+    setPulseScore(0);
+    setPulseStreak(0);
+    setPulseBestStreak(0);
+    setPulseFeedback('');
+    setPulseNewBest(false);
+    setPulsePhase('idle');
+    pulsePhaseRef.current = 'idle';
+    enterFullscreen();
+    isFullscreenRef.current = true;
+  }, [cancelCountdown, clearReflexTimer, enterFullscreen, stopPulseLoop]);
+
+  const handleBeginFromIntro = useCallback(() => {
+    if (gameModeRef.current === 'reflex') {
+      startReflexRun(false);
+    } else {
+      startPulseRun(false);
+    }
+  }, [startPulseRun, startReflexRun]);
+
+  const handleReturnToModePicker = useCallback(() => {
     cancelCountdown();
     isCountingDownRef.current = false;
     clearReflexTimer();
@@ -512,35 +583,109 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
       clearTimeout(hitPopupTimerRef.current);
       hitPopupTimerRef.current = null;
     }
+    setHitPopup(null);
     setIsPaused(false);
     isPausedRef.current = false;
-    setHitPopup(null);
-    if (gameMode === 'reflex') {
-      setRoundTimes([]);
-      roundTimesRef.current = [];
-      setLastMs(0);
-      setReflexSummary(null);
-      setReflexNewBest(false);
-      setReflexPhase('idle');
-      reflexPhaseRef.current = 'idle';
-    } else {
-      pulseRadiusRef.current = 1.0;
-      pulseScoreRef.current = 0;
-      pulseStreakRef.current = 0;
-      pulseBestStreakRef.current = 0;
-      setPulseRadius(1.0);
-      setPulseScore(0);
-      setPulseStreak(0);
-      setPulseBestStreak(0);
-      setPulseFeedback('');
-      setPulseNewBest(false);
-      setPulsePhase('idle');
-      pulsePhaseRef.current = 'idle';
-      pulseCompletionTrackedRef.current = false;
-      pulseXpAwardedRef.current = false;
-    }
+    setReflexEndedManually(false);
+    setPulseEndedManually(false);
+    setRoundTimes([]);
+    roundTimesRef.current = [];
+    setLastMs(0);
+    setReflexSummary(null);
+    setReflexNewBest(false);
+    setReflexPhase('idle');
+    reflexPhaseRef.current = 'idle';
+    reflexCompletionTrackedRef.current = false;
+    pulseRadiusRef.current = 1.0;
+    pulseScoreRef.current = 0;
+    pulseStreakRef.current = 0;
+    pulseBestStreakRef.current = 0;
+    setPulseRadius(1.0);
+    setPulseScore(0);
+    setPulseStreak(0);
+    setPulseBestStreak(0);
+    setPulseFeedback('');
+    setPulseNewBest(false);
+    setPulsePhase('idle');
+    pulsePhaseRef.current = 'idle';
+    pulseCompletionTrackedRef.current = false;
+    pulseXpAwardedRef.current = false;
+  }, [cancelCountdown, clearReflexTimer, stopPulseLoop]);
+
+  const handleEndGame = useCallback(() => {
+    playClickSound();
+    handleReturnToModePicker();
     exitFullscreen();
-  }, [cancelCountdown, clearReflexTimer, exitFullscreen, gameMode, stopPulseLoop]);
+    isFullscreenRef.current = false;
+  }, [exitFullscreen, handleReturnToModePicker]);
+
+  const handlePauseEndGame = useCallback(() => {
+    if (gameModeRef.current === 'reflex') {
+      const times = roundTimesRef.current;
+      if (times.length === 0) {
+        handleEndGame();
+        return;
+      }
+      clearReflexTimer();
+      setIsPaused(false);
+      isPausedRef.current = false;
+      setReflexEndedManually(true);
+      const summary = summarizeReflexTimes(times);
+      setReflexSummary(summary);
+      setReflexPhase('summary');
+      reflexPhaseRef.current = 'summary';
+
+      let newBest = false;
+      if (times.length >= REFLEX_ROUNDS) {
+        const rec = recordGameResult({
+          gameId: 'reaction-tap',
+          score: summary.bestMs,
+          label: `${summary.bestMs} ms`,
+          xpEarned: 15,
+          lowerIsBetter: true,
+        });
+        newBest = Boolean(rec?.isNewBest);
+        setReflexNewBest(newBest);
+        setBestReflexMs(rec?.profile?.bestScores?.['reaction-tap']?.score || summary.bestMs);
+      }
+
+      if (!reflexCompletionTrackedRef.current) {
+        reflexCompletionTrackedRef.current = true;
+        const durationSec = reflexStartedAtRef.current
+          ? Math.max(1, Math.round((Date.now() - reflexStartedAtRef.current) / 1000))
+          : 0;
+        trackGameCompleted({
+          gameId: 'reaction-tap',
+          mode: 'reflex',
+          score: summary.bestMs,
+          durationSec,
+          bestMs: summary.bestMs,
+          won: times.length >= REFLEX_ROUNDS,
+          isNewBest: newBest,
+          extra: {
+            avg_ms: summary.avgMs,
+            rank: summary.rankLabel,
+            rounds_completed: times.length,
+            ended_manually: true,
+          },
+        });
+      }
+      return;
+    }
+
+    if (pulseScoreRef.current > 0) {
+      setIsPaused(false);
+      isPausedRef.current = false;
+      finishPulseRun(
+        pulseScoreRef.current,
+        pulseBestStreakRef.current,
+        'Session ended early',
+        { manual: true }
+      );
+      return;
+    }
+    handleEndGame();
+  }, [clearReflexTimer, finishPulseRun, handleEndGame]);
 
   const handleRevivePulseRun = useCallback(async () => {
     if (pulsePhaseRef.current !== 'gameover') return;
@@ -555,6 +700,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     stopPulseLoop();
     pulseRadiusRef.current = 1.0;
     setPulseRadius(1.0);
+    setPulseEndedManually(false);
     setPulseFeedback('Streak revived — get ready!');
     setIsPaused(false);
     isPausedRef.current = false;
@@ -562,6 +708,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     pulsePhaseRef.current = 'playing';
     enterFullscreen();
     isFullscreenRef.current = true;
+    isCountingDownRef.current = true;
     startCountdown();
     trackUsageAction('pulse_ring_revived', {
       score: pulseScoreRef.current,
@@ -572,19 +719,18 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
   const handleExitFullscreen = useCallback(() => {
     cancelCountdown();
     isCountingDownRef.current = false;
-    if (gameMode === 'reflex') {
+    if (gameModeRef.current === 'reflex') {
       const rp = reflexPhaseRef.current;
-      if (rp === 'summary') {
+      if (rp === 'summary' || rp === 'idle') {
         handleEndGame();
         return;
       }
-      if (rp !== 'idle') {
-        clearReflexTimer();
-        setIsPaused(true);
-        isPausedRef.current = true;
-      }
+      pausedReflexPhaseRef.current = rp;
+      clearReflexTimer();
+      setIsPaused(true);
+      isPausedRef.current = true;
     } else {
-      if (pulsePhaseRef.current === 'gameover') {
+      if (pulsePhaseRef.current === 'gameover' || pulsePhaseRef.current === 'idle') {
         handleEndGame();
         return;
       }
@@ -595,27 +741,30 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
       }
     }
     exitFullscreen();
-  }, [cancelCountdown, clearReflexTimer, exitFullscreen, gameMode, handleEndGame, stopPulseLoop]);
+    isFullscreenRef.current = false;
+  }, [cancelCountdown, clearReflexTimer, exitFullscreen, handleEndGame, stopPulseLoop]);
 
-  const handleResumeFullscreen = useCallback(() => {
+  const handleResumeActiveMode = useCallback(() => {
     playClickSound();
-    if (gameMode === 'reflex') {
+    if (gameModeRef.current === 'reflex') {
       const rp = reflexPhaseRef.current;
       if (rp === 'idle' || rp === 'summary') {
-        startReflexRun(rp === 'summary');
+        enterFullscreen();
+        isFullscreenRef.current = true;
         return;
       }
       setIsPaused(false);
       isPausedRef.current = false;
       enterFullscreen();
       isFullscreenRef.current = true;
-      if (rp === 'waiting') {
+      if (rp === 'waiting' || rp === 'ready' || pausedReflexPhaseRef.current === 'waiting' || pausedReflexPhaseRef.current === 'ready') {
         scheduleWaitingRound();
       }
       return;
     }
     if (pulsePhaseRef.current === 'idle' || pulsePhaseRef.current === 'gameover') {
-      startPulseRun(pulsePhaseRef.current === 'gameover');
+      enterFullscreen();
+      isFullscreenRef.current = true;
       return;
     }
     setIsPaused(false);
@@ -624,13 +773,14 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     isFullscreenRef.current = true;
     isCountingDownRef.current = true;
     startCountdown();
-  }, [enterFullscreen, gameMode, scheduleWaitingRound, startCountdown, startPulseRun, startReflexRun]);
+  }, [enterFullscreen, scheduleWaitingRound, startCountdown]);
 
   const handlePulseTap = useCallback(() => {
     if (!isFullscreenRef.current || isPausedRef.current || isCountingDownRef.current) return;
     const phase = pulsePhaseRef.current;
-    if (phase === 'idle' || phase === 'gameover') {
-      startPulseRun(phase === 'gameover');
+    if (phase === 'idle') return;
+    if (phase === 'gameover') {
+      startPulseRun(true);
       return;
     }
 
@@ -682,7 +832,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     }
   }, [finishPulseRun, startPulseRun]);
 
-  // Spacebar shortcut across both modes
+  // Spacebar shortcut across both modes (active run & post-game restart, blocked on Intro Screen)
   useEffect(() => {
     const onKeyDown = (e) => {
       if (!isFullscreenRef.current || isPausedRef.current || isCountingDownRef.current) return;
@@ -691,38 +841,30 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
 
-      // Avoid double trigger if the pad button itself is focused and fires click
       if (e.target === reflexPadRef.current || e.target === pulsePadRef.current) return;
       if ((tag === 'BUTTON' || tag === 'A') && !e.target?.disabled) return;
 
-      e.preventDefault();
-      if (gameMode === 'reflex') {
+      if (gameModeRef.current === 'reflex') {
+        if (reflexPhaseRef.current === 'idle') return;
+        e.preventDefault();
         handleReflexAction();
       } else {
+        if (pulsePhaseRef.current === 'idle') return;
+        e.preventDefault();
         handlePulseTap();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [gameMode, handlePulseTap, handleReflexAction]);
+  }, [handlePulseTap, handleReflexAction]);
 
   const switchGameMode = (nextMode) => {
     if (nextMode === gameMode) return;
     playClickSound();
-    cancelCountdown();
-    isCountingDownRef.current = false;
-    clearReflexTimer();
-    stopPulseLoop();
-    if (hitPopupTimerRef.current) {
-      clearTimeout(hitPopupTimerRef.current);
-      hitPopupTimerRef.current = null;
-    }
-    setHitPopup(null);
-    setIsPaused(false);
-    setReflexPhase('idle');
-    setPulsePhase('idle');
+    handleReturnToModePicker();
     resetExitPreference();
     setGameMode(nextMode);
+    gameModeRef.current = nextMode;
     setLeaderboardMode(nextMode);
   };
 
@@ -741,6 +883,14 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     isNewBest: pulseNewBest,
   });
   const playerName = auth?.user?.name || auth?.user?.displayName || '';
+
+  const isIntroScreen = gameMode === 'reflex' ? reflexPhase === 'idle' : pulsePhase === 'idle';
+  const isReflexActive = reflexPhase !== 'idle' && reflexPhase !== 'summary';
+  const isPulseActive = pulsePhase === 'playing';
+  const isActiveGameplay = gameMode === 'reflex' ? isReflexActive : isPulseActive;
+  const canShowPauseButton =
+    isFullscreen && !isPaused && (gameMode === 'reflex' ? isReflexActive : isPulseActive && !isCountingDown);
+  const isEnded = gameMode === 'reflex' ? reflexPhase === 'summary' : pulsePhase === 'gameover';
 
   return (
     <AppShell
@@ -767,68 +917,79 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
             description="Test crisp reflexes on Green Light or lock into the shrinking Pulse Ring rhythm."
           />
 
-          {gameMode === 'reflex' ? (
-            <div className="space-y-4">
-              <GamePlayArena
-                gameId="reaction-tap"
-                active={isFullscreen}
-                requireFullscreen={true}
-                paused={isPaused && reflexPhase !== 'idle' && reflexPhase !== 'summary'}
-                ended={reflexPhase === 'summary'}
-                title="Green Light Reflex"
-                musicMood="chill"
-                musicPlaying={isFullscreen && !isPaused && reflexPhase !== 'summary'}
-                metrics={[
-                  { label: 'Round', value: `${Math.min(REFLEX_ROUNDS, roundTimes.length)} / ${REFLEX_ROUNDS}` },
-                  { label: 'Best', value: bestReflexMs > 0 ? `${bestReflexMs} ms` : '—', accent: true },
-                ]}
-                headerActions={
-                  isFullscreen ? (
-                    <div
-                      className="inline-flex items-center gap-1 rounded-full border border-[#986BFF]/40 bg-[#101836]/85 backdrop-blur-md shadow-sm p-0.5"
-                      role="tablist"
-                      aria-label="Reaction Tap modes"
-                    >
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={gameMode === 'reflex'}
-                        data-testid="mode-tab-reflex"
-                        onClick={() => switchGameMode('reflex')}
-                        className="h-7 rounded-full px-2.5 text-[11px] font-bold transition-colors whitespace-nowrap bg-[#FFC943] text-[#182B49] shadow-sm"
-                      >
-                        Reflex
-                      </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={gameMode === 'pulse'}
-                        data-testid="mode-tab-pulse"
-                        onClick={() => switchGameMode('pulse')}
-                        className="h-7 rounded-full px-2.5 text-[11px] font-bold transition-colors whitespace-nowrap text-[#C8D0EA] hover:text-white"
-                      >
-                        Pulse
-                      </button>
-                    </div>
-                  ) : null
-                }
-                controls={null}
-                onStartFullscreen={handleResumeFullscreen}
-                onResume={handleResumeFullscreen}
-                onEndGame={handleEndGame}
-                onExit={handleExitFullscreen}
-                isAuthenticated={auth?.isAuthenticated}
-                onSignIn={auth?.signIn}
-                stageClassName={
-                  isFullscreen
-                    ? 'w-full h-full bg-gradient-to-b from-[#091128] via-[#0E1838] to-[#060B1D]'
-                    : ''
-                }
-              >
-                <div className={`relative w-full flex flex-col items-center justify-center ${isFullscreen ? 'h-full' : ''}`}>
-                  <CelebrationBurst trigger={burstTick} variant={burstVariant} />
+          <GamePlayArena
+            gameId="reaction-tap"
+            active={isFullscreen}
+            requireFullscreen={true}
+            edgeToEdge={true}
+            hideFullscreenHeader={true}
+            paused={isPaused && isActiveGameplay}
+            ended={isEnded}
+            title={gameMode === 'reflex' ? 'Green Light Reflex' : 'Pulse Ring'}
+            musicMood="chill"
+            musicPlaying={isFullscreen && !isPaused && !isCountingDown && isActiveGameplay}
+            controls={null}
+            onStartFullscreen={handleStartFullscreen}
+            onPause={canShowPauseButton ? handlePauseActiveMode : null}
+            onResume={handleResumeActiveMode}
+            onEndGame={handleEndGame}
+            onExit={handleExitFullscreen}
+            isAuthenticated={auth?.isAuthenticated}
+            onSignIn={auth?.signIn}
+            stageClassName={
+              isFullscreen
+                ? 'w-full h-full bg-gradient-to-b from-[#091128] via-[#0E1838] to-[#060B1D]'
+                : ''
+            }
+          >
+            <div className={`relative w-full flex flex-col items-center justify-center ${isFullscreen ? 'h-full' : ''}`}>
+              <CelebrationBurst trigger={burstTick} variant={burstVariant} />
 
-                  {/* 1-Tap Reflex Pad */}
+              {/* Screen 2: Chromeless Gameplay HUD + Bottom-Right Circular Yellow Pause */}
+              {isFullscreen && isActiveGameplay && (
+                <ArcadeGameplayHud
+                  testId="reaction-playing-hud"
+                  dimmed={isPaused || isCountingDown}
+                  surface="dark"
+                  leftMetric={
+                    gameMode === 'reflex'
+                      ? {
+                          label: 'Best',
+                          value: bestReflexMs > 0 ? `${bestReflexMs} ms` : '—',
+                          testId: 'reflex-hud-best',
+                        }
+                      : {
+                          label: 'Streak',
+                          value: `${pulseStreak}x`,
+                          testId: 'pulse-hud-streak',
+                        }
+                  }
+                  centerMetric={
+                    gameMode === 'reflex'
+                      ? {
+                          label: 'Round',
+                          value: `${Math.min(REFLEX_ROUNDS, roundTimes.length)} / ${REFLEX_ROUNDS}`,
+                          testId: 'reflex-hud-round',
+                        }
+                      : {
+                          label: 'Score',
+                          value: pulseScore,
+                          testId: 'pulse-hud-score',
+                        }
+                  }
+                />
+              )}
+
+              {canShowPauseButton && (
+                <ArcadePauseButton
+                  testId="reaction-pause-btn"
+                  onClick={handlePauseActiveMode}
+                />
+              )}
+
+              {gameMode === 'reflex' ? (
+                <>
+                  {/* Mode A: True 100dvw x 100dvh 1-Tap Reflex Pad */}
                   {reflexPhase !== 'summary' && (
                     <button
                       ref={reflexPadRef}
@@ -838,7 +999,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                       onClick={handleReflexAction}
                       className={`sb-play-surface touch-none overscroll-none w-full p-6 flex flex-col items-center justify-center gap-3 text-center transition-all select-none ${
                         isFullscreen
-                          ? 'flex-1 min-h-0 h-full rounded-none border-0 md:rounded-[28px] md:border-2 md:max-w-[960px]'
+                          ? 'flex-1 min-h-0 w-full h-full rounded-none border-0'
                           : 'min-h-[240px] sm:min-h-[280px] rounded-2xl border-2'
                       } ${
                         reflexPhase === 'ready'
@@ -849,17 +1010,14 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                               ? 'ct-loss-shake border-rose-500/75 bg-gradient-to-b from-[#3F111C] to-[#220911] text-rose-200'
                               : reflexPhase === 'round_result'
                                 ? 'border-[#34D399]/45 bg-gradient-to-b from-[#112A3E] via-[#0C1E30] to-[#071322] text-[#F7F9FF]'
-                                : 'border-[#986BFF]/40 bg-gradient-to-b from-[#131F46] via-[#0D1736] to-[#080F27] text-[#F7F9FF] hover:border-[#00E5FF]/55'
+                                : 'border-[#986BFF]/40 bg-gradient-to-b from-[#131F46] via-[#0D1736] to-[#080F27] text-[#F7F9FF]'
                       }`}
                     >
                       {reflexPhase === 'idle' && (
                         <>
                           <GameIdentityMark gameId="reaction-tap" variant="mark" size={44} />
                           <span className="font-display text-xl sm:text-2xl font-bold tracking-tight">
-                            Tap or press Space to start
-                          </span>
-                          <span className="max-w-xs text-xs text-[#A8B3CE]">
-                            5 rounds · Tap the instant the tension screen flashes electric emerald
+                            Green Light Reflex
                           </span>
                         </>
                       )}
@@ -926,16 +1084,16 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                     </button>
                   )}
 
-                  {/* 5-Round Summary Card */}
+                  {/* Screen 4: 5-Round / Partial Reflex Summary Card */}
                   {isFullscreen && reflexPhase === 'summary' && reflexSummary && (
-                    <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#060C22]/75 px-3.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 backdrop-blur-sm">
+                    <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#060C22]/75 px-3.5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 backdrop-blur-sm">
                       <PostGameResultCard
                         testId="reflex-summary"
                         role="status"
                         variant="dark"
                         gameId="reaction-tap"
                         gameTitle="Green Light Reflex"
-                        headline="5-Round Reflex Complete"
+                        headline={reflexEndedManually ? 'Session Complete' : '5-Round Reflex Complete'}
                         scoreLabel="Median Reflex"
                         score={reflexSummary.avgMs}
                         scoreUnit="ms"
@@ -943,10 +1101,11 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                         isNewBest={reflexNewBest}
                         newBestTestId="reflex-new-best"
                         newBestLabel="New best"
-                        xpEarned={15}
+                        xpEarned={reflexEndedManually && roundTimes.length < REFLEX_ROUNDS ? 0 : 15}
                         playAgainTestId="reflex-restart-btn"
                         playAgainLabel="Play Again"
                         onPlayAgain={restartReflex}
+                        onExitFullscreen={handleEndGame}
                         extraActions={
                           reflexShareMoment ? (
                             <ShareScoreButton
@@ -1025,82 +1184,19 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                       </PostGameResultCard>
                     </div>
                   )}
-                </div>
-              </GamePlayArena>
-            </div>
-          ) : (
-            /* Mode B: Pulse Ring (Endless Chill Tempo) */
-            <div className="space-y-4">
-              <GamePlayArena
-                gameId="reaction-tap"
-                active={isFullscreen}
-                requireFullscreen={true}
-                paused={isPaused && pulsePhase === 'playing'}
-                ended={pulsePhase === 'gameover'}
-                title="Pulse Ring"
-                musicMood="chill"
-                musicPlaying={isFullscreen && !isPaused && !isCountingDown && pulsePhase !== 'gameover'}
-                metrics={[
-                  { label: 'Score', value: pulseScore },
-                  { label: 'Streak', value: `${pulseStreak}x`, accent: true },
-                ]}
-                headerActions={
-                  isFullscreen ? (
-                    <div
-                      className="inline-flex items-center gap-1 rounded-full border border-[#986BFF]/40 bg-[#101836]/85 backdrop-blur-md shadow-sm p-0.5"
-                      role="tablist"
-                      aria-label="Reaction Tap modes"
-                    >
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={gameMode === 'reflex'}
-                        data-testid="mode-tab-reflex"
-                        onClick={() => switchGameMode('reflex')}
-                        className="h-7 rounded-full px-2.5 text-[11px] font-bold transition-colors whitespace-nowrap text-[#C8D0EA] hover:text-white"
-                      >
-                        Reflex
-                      </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={gameMode === 'pulse'}
-                        data-testid="mode-tab-pulse"
-                        onClick={() => switchGameMode('pulse')}
-                        className="h-7 rounded-full px-2.5 text-[11px] font-bold transition-colors whitespace-nowrap bg-[#FFC943] text-[#182B49] shadow-sm"
-                      >
-                        Pulse
-                      </button>
-                    </div>
-                  ) : null
-                }
-                onStartFullscreen={handleResumeFullscreen}
-                onPause={pulsePhase === 'playing' && !isCountingDown ? handlePausePulseFullscreen : null}
-                onResume={handleResumeFullscreen}
-                onEndGame={handleEndGame}
-                onExit={handleExitFullscreen}
-                isAuthenticated={auth?.isAuthenticated}
-                onSignIn={auth?.signIn}
-                stageClassName={
-                  isFullscreen
-                    ? 'w-full h-full bg-gradient-to-b from-[#091128] via-[#0E1838] to-[#060B1D]'
-                    : ''
-                }
-                controls={null}
-              >
-                <div className={`relative w-full flex flex-col items-center justify-center ${isFullscreen ? 'h-full' : ''}`}>
-                  <CelebrationBurst trigger={burstTick} variant={burstVariant} />
-
-                  {/* Pulse Ring Stage */}
+                </>
+              ) : (
+                <>
+                  {/* Mode B: True 100dvw x 100dvh Pulse Ring Stage */}
                   <button
                     ref={pulsePadRef}
                     type="button"
                     data-testid="pulse-tap-pad"
                     data-phase={pulsePhase}
                     onClick={handlePulseTap}
-                    className={`sb-play-surface touch-none overscroll-none relative w-full bg-gradient-to-b from-[#111C3E] via-[#0C1530] to-[#070D20] text-[#F7F9FF] p-5 flex flex-col items-center justify-center gap-3 text-center hover:border-[#00E5FF]/50 transition-colors select-none ${
+                    className={`sb-play-surface touch-none overscroll-none relative w-full bg-gradient-to-b from-[#111C3E] via-[#0C1530] to-[#070D20] text-[#F7F9FF] p-5 flex flex-col items-center justify-center gap-3 text-center transition-colors select-none ${
                       isFullscreen
-                        ? 'flex-1 min-h-0 h-full rounded-none border-0 md:rounded-[28px] md:border-2 md:border-[#986BFF]/35 md:max-w-[960px]'
+                        ? 'flex-1 min-h-0 w-full h-full rounded-none border-0'
                         : 'rounded-2xl border-2 border-[#986BFF]/35'
                     }`}
                   >
@@ -1131,9 +1227,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                             <stop offset="100%" stopColor="#00E5FF" stopOpacity="0.16" />
                           </radialGradient>
                         </defs>
-                        {/* Ambient core halo */}
                         <circle cx="110" cy="110" r="100" fill="url(#pulse-zone-halo)" />
-                        {/* Outer boundary */}
                         <circle
                           cx="110"
                           cy="110"
@@ -1143,7 +1237,6 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                           strokeOpacity="0.3"
                           strokeWidth="2"
                         />
-                        {/* Target sweet-spot ring band (0.42..0.58 => r=50, width=16) */}
                         <circle
                           cx="110"
                           cy="110"
@@ -1153,7 +1246,6 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                           strokeOpacity={isPulseInZone && pulsePhase === 'playing' ? '0.35' : '0.2'}
                           strokeWidth="16"
                         />
-                        {/* Perfect center ring */}
                         <circle
                           cx="110"
                           cy="110"
@@ -1164,7 +1256,6 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                           strokeDasharray="5 4"
                           strokeWidth="1.8"
                         />
-                        {/* Expanding hit shockwave SVG ring */}
                         {hitPopup && (
                           <circle
                             key={`shock-${hitPopup.id}`}
@@ -1178,7 +1269,6 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                             data-testid="pulse-shockwave-ring"
                           />
                         )}
-                        {/* Shrinking active ring */}
                         <circle
                           cx="110"
                           cy="110"
@@ -1197,7 +1287,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
 
                       <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                         {pulsePhase === 'idle' && (
-                          <span className="font-display text-sm font-bold text-[#F7F9FF]">Tap to start</span>
+                          <span className="font-display text-sm font-bold text-[#F7F9FF]">Pulse Ring</span>
                         )}
                         {pulsePhase === 'playing' && (
                           <span
@@ -1226,25 +1316,12 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                       </div>
                     )}
 
-                    <div className="text-xs text-[#A8B3CE]">
-                      {pulsePhase === 'idle'
-                        ? 'Tap or press Space when the shrinking cyan ring enters the golden target band'
-                        : pulsePhase === 'playing'
-                          ? `Tempo scales with your streak (${pulseBestStreak}x best)`
-                          : `Run ended (${pulseBestStreak}x best streak)${pulseNewBest ? ' · New best' : ''} — Tap or Space to restart`}
-                    </div>
+                    {pulsePhase === 'playing' && (
+                      <div className="text-xs text-[#A8B3CE]">
+                        Tempo scales with your streak ({pulseBestStreak}x best)
+                      </div>
+                    )}
                   </button>
-
-                  {isFullscreen && isPaused && pulsePhase === 'playing' && (
-                    <GamePauseOverlay
-                      gameId="reaction-tap"
-                      testId="pulse-paused-overlay"
-                      resumeTestId="pulse-resume-btn"
-                      onResume={handleResumeFullscreen}
-                      onRestart={() => startPulseRun(true)}
-                      surface="dark"
-                    />
-                  )}
 
                   {isFullscreen && isCountingDown && pulsePhase === 'playing' && (
                     <GameCountdownOverlay
@@ -1255,15 +1332,16 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                     />
                   )}
 
+                  {/* Screen 4: Pulse Ring Result Card */}
                   {isFullscreen && pulsePhase === 'gameover' && (
-                    <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#060C22]/80 px-3.5 pt-[max(3.25rem,calc(env(safe-area-inset-top)+2.75rem))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 backdrop-blur-sm">
+                    <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#060C22]/80 px-3.5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 backdrop-blur-sm">
                       <PostGameResultCard
                         testId="pulse-ring-gameover-card"
                         role="status"
                         variant="dark"
                         gameId="reaction-tap"
                         gameTitle="Pulse Ring"
-                        headline="Pulse Ring Complete"
+                        headline={pulseEndedManually ? 'Session Complete' : 'Pulse Ring Complete'}
                         subheadline={
                           <span data-testid="pulse-feedback">
                             {pulseFeedback || 'Missed the target ring'}
@@ -1278,12 +1356,13 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                           { label: 'Best Streak', value: `${pulseBestStreak}x` },
                           { label: 'Mode', value: 'Pulse Ring' },
                         ]}
-                        onRevive={handleRevivePulseRun}
+                        onRevive={pulseEndedManually ? null : handleRevivePulseRun}
                         reviveTestId="pulse-ring-revive-btn"
                         reviveLabel="Revive Streak"
                         playAgainTestId="pulse-restart-btn"
                         playAgainLabel="Play Again"
                         onPlayAgain={() => startPulseRun(true)}
+                        onExitFullscreen={handleEndGame}
                         extraActions={
                           <ShareScoreButton
                             gameId="reaction-tap"
@@ -1301,10 +1380,84 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                       />
                     </div>
                   )}
-                </div>
-              </GamePlayArena>
+                </>
+              )}
+
+              {/* Screen 1: Full-Screen Start / Mode Selection Overlay */}
+              {isFullscreen && isIntroScreen && (
+                <GameIntroOverlay
+                  gameId="reaction-tap"
+                  testId="reaction-intro-overlay"
+                  startTestId="reaction-start-btn"
+                  startLabel={gameMode === 'reflex' ? 'Start 5-Round Reflex' : 'Start Pulse Ring'}
+                  objective={
+                    gameMode === 'reflex'
+                      ? 'Tap the instant the screen flashes electric emerald across 5 rounds.'
+                      : 'Tap right when the shrinking cyan ring enters the golden target band.'
+                  }
+                  controlsHint="Tap anywhere on screen (or press Space on desktop)"
+                  surface="dark"
+                  onBack={handleEndGame}
+                  onStart={handleBeginFromIntro}
+                  modeSelector={
+                    <div
+                      role="tablist"
+                      aria-label="Reaction Tap modes"
+                      className="mx-auto grid w-full max-w-[348px] grid-cols-2 gap-1.5 rounded-full border border-[#986BFF]/40 bg-[#0D1638]/90 p-1 shadow-sm"
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={gameMode === 'reflex'}
+                        data-testid="mode-tab-reflex"
+                        onClick={() => switchGameMode('reflex')}
+                        className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
+                          gameMode === 'reflex'
+                            ? 'bg-[#FFC943] text-[#182B49] shadow-sm'
+                            : 'text-[#C8D0EA] hover:text-white'
+                        }`}
+                      >
+                        <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Green Light Reflex</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={gameMode === 'pulse'}
+                        data-testid="mode-tab-pulse"
+                        onClick={() => switchGameMode('pulse')}
+                        className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
+                          gameMode === 'pulse'
+                            ? 'bg-[#FFC943] text-[#182B49] shadow-sm'
+                            : 'text-[#C8D0EA] hover:text-white'
+                        }`}
+                      >
+                        <CircleDot className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Pulse Ring</span>
+                      </button>
+                    </div>
+                  }
+                />
+              )}
+
+              {/* Screen 3: Unified In-Fullscreen Pause Overlay across BOTH Reflex & Pulse Ring */}
+              {isFullscreen && isPaused && isActiveGameplay && (
+                <GamePauseOverlay
+                  gameId="reaction-tap"
+                  testId={gameMode === 'reflex' ? 'reflex-paused-overlay' : 'pulse-paused-overlay'}
+                  resumeTestId={gameMode === 'reflex' ? 'reflex-resume-btn' : 'pulse-resume-btn'}
+                  restartTestId="reaction-pause-restart-btn"
+                  changeModeTestId="reaction-pause-mode-btn"
+                  endGameTestId="reaction-pause-end-btn"
+                  surface="dark"
+                  onResume={handleResumeActiveMode}
+                  onRestart={gameMode === 'reflex' ? restartReflex : () => startPulseRun(true)}
+                  onChangeMode={handleReturnToModePicker}
+                  onEndGame={handlePauseEndGame}
+                />
+              )}
             </div>
-          )}
+          </GamePlayArena>
         </section>
 
         <div className="min-w-0 space-y-3 lg:col-start-2 lg:row-start-1 lg:row-span-2">

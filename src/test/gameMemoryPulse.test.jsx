@@ -86,7 +86,7 @@ describe('GameMemoryPulsePage interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('allows free pad preview, handles rapid repeat [2, 2] pulse & LEVEL UP bursts in Speed mode, and supports Peek Replay', async () => {
+  it('enters Start Screen without auto-starting, removes <kbd> badges while keeping 1-9 keys, and runs Speed mode + Peek Replay', async () => {
     vi.useFakeTimers();
     vi.spyOn(pulseEngine, 'createSequence').mockReturnValue([2]);
     vi.spyOn(pulseEngine, 'extendSequence').mockImplementation((seq) => [...seq, 2]);
@@ -100,68 +100,57 @@ describe('GameMemoryPulsePage interactive flows', () => {
       render(<GameMemoryPulsePage />);
     });
 
-    // Inline preview pad is locked until full screen is opened; obsolete outside buttons removed
-    expect(screen.queryByTestId('memory-fullscreen-btn')).not.toBeInTheDocument();
+    // Inline preview pad is locked until full screen is opened
     expect(screen.queryByTestId('pulse-start-btn')).not.toBeInTheDocument();
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('pulse-pad-0'));
     expect(noteSpy).not.toHaveBeenCalled();
 
-    // Play CTA auto-enters fullscreen arena where Speed mode switcher lives
-    expect(screen.queryByTestId('pulse-mode-speed')).not.toBeInTheDocument();
+    // Play Now ONLY enters fullscreen onto Screen 1 (memory-pulse-intro-overlay) without auto-starting!
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
-    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    const arena = screen.getByTestId('game-play-arena');
+    expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    expect(arena).toHaveAttribute('data-edge-to-edge', 'true');
+    expect(screen.queryByTestId('arena-fullscreen-header')).not.toBeInTheDocument();
+    expect(screen.getByTestId('memory-pulse-intro-overlay')).toBeInTheDocument();
+    expect(trackStartSpy).not.toHaveBeenCalled();
 
-    // Switch to Speed mode inside fullscreen header & start Speed sequence
+    // All 9 musical pads have NO <kbd> badges rendered
+    for (let i = 0; i < 9; i += 1) {
+      expect(screen.getByTestId(`pulse-pad-${i}`).querySelector('kbd')).toBeNull();
+    }
+
+    // Choose Speed (1.5x) mode on Start Screen, then click Start
     fireEvent.click(screen.getByTestId('pulse-mode-speed'));
-    expect(screen.getByTestId('memory-turn-pill')).toHaveTextContent('Brisk tempo');
+    expect(screen.getByTestId('pulse-mode-speed')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('pulse-start-btn')).toHaveTextContent(`Start ${PULSE_MODES.speed.label}`);
     fireEvent.click(screen.getByTestId('pulse-start-btn'));
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Level');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Best');
+
+    expect(screen.queryByTestId('memory-pulse-intro-overlay')).not.toBeInTheDocument();
     expect(trackStartSpy).toHaveBeenCalledWith({
       gameId: 'memory-pulse',
       mode: 'speed',
       restart: false,
     });
-
-    // v5.2.0 Minimal Active Controls & Music Mood assertions
-    const fsHeader = screen.getByTestId('arena-fullscreen-header');
-    expect(fsHeader).toHaveTextContent('Level');
-    expect(fsHeader).toHaveTextContent('Best');
-    expect(fsHeader).not.toHaveTextContent('Score');
+    expect(screen.getByTestId('memory-pulse-hud')).toBeInTheDocument();
+    expect(screen.getByTestId('pulse-hud-level')).toHaveTextContent('1');
+    expect(screen.getByTestId('pulse-hud-best')).toHaveTextContent('0');
+    expect(screen.getByTestId('memory-pulse-pause-btn')).toBeInTheDocument();
     expect(screen.queryByTestId('arena-controls')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('arena-native-fs-btn')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('pulse-arena-peek-btn')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('pulse-arena-restart-btn')).not.toBeInTheDocument();
-    const musicBtn = screen.getByTestId('arena-music-btn');
-    const initialPressed = musicBtn.getAttribute('aria-pressed');
-    fireEvent.click(musicBtn);
-    expect(musicBtn).toHaveAttribute('aria-pressed', initialPressed === 'true' ? 'false' : 'true');
-    fireEvent.click(musicBtn);
-    expect(musicBtn).toHaveAttribute('aria-pressed', initialPressed);
-
     expect(screen.getByTestId('memory-turn-pill')).toHaveTextContent('Listen closely · 1 note');
-    expect(screen.getByTestId('pulse-pad-0').querySelector('kbd')).toHaveClass('hidden', 'sm:inline-flex');
-    fireEvent.click(screen.getByTestId('arena-exit-btn'));
-    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
-    expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('arena-resume-btn'));
-    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
-    expect(screen.getByTestId('arena-hud-end-btn')).toBeInTheDocument();
 
     // Wait for playback to finish (speed: 260 + 1*340 + 120 = 720ms)
     await act(async () => {
       vi.advanceTimersByTime(900);
     });
-    expect(screen.getByTestId('memory-turn-pill')).toHaveTextContent('Your turn');
     expect(screen.getByTestId('memory-turn-pill')).toHaveTextContent('Your turn · 0 / 1');
-    expect(screen.getByTestId('arena-fullscreen-header')).toContainElement(screen.getByTestId('pulse-peek-btn'));
+    expect(screen.getByTestId('pulse-peek-btn')).toBeInTheDocument();
 
-    // Tap pad 2 via keyboard '3' -> completes Level 1, shows LEVEL UP! +150 & syncs mid-run best
+    // Tap pad 2 via desktop keyboard '3' -> completes Level 1, shows LEVEL UP! +150 & syncs mid-run best
     fireEvent.keyDown(window, { key: '3' });
     expect(winSpy).toHaveBeenCalled();
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Level2');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Best1');
+    expect(screen.getByTestId('pulse-hud-level')).toHaveTextContent('2');
+    expect(screen.getByTestId('pulse-hud-best')).toHaveTextContent('1');
     expect(screen.getByTestId('pulse-levelup-burst')).toHaveTextContent('Level up +150');
     expect(screen.getByTestId('memory-turn-pill')).toHaveTextContent('Nice — Level 2');
     expect(recordSpy).toHaveBeenCalledWith(
@@ -200,19 +189,12 @@ describe('GameMemoryPulsePage interactive flows', () => {
     });
     expect(screen.getByTestId('memory-turn-pill')).toHaveTextContent('Your turn');
 
-    // Rapid same-pad consecutive taps [2, 2] should flash and advance cleanly
+    // Rapid same-pad consecutive taps [2, 2] flash and advance cleanly
     fireEvent.click(screen.getByTestId('pulse-pad-2'));
     expect(screen.getByTestId('pulse-pad-2').querySelector('.sb-pad-pulse')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('pulse-pad-2'));
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Level3');
+    expect(screen.getByTestId('pulse-hud-level')).toHaveTextContent('3');
     expect(screen.getByTestId('celebration-burst')).toBeInTheDocument();
-
-    // Switch back to Zen mode resets run cleanly and unlocks idle free pad preview while fullscreen
-    fireEvent.click(screen.getByTestId('pulse-mode-zen'));
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Level0');
-    fireEvent.click(screen.getByTestId('pulse-pad-0'));
-    expect(noteSpy).toHaveBeenCalledWith(0);
-    expect(screen.getByTestId('memory-turn-pill')).toHaveTextContent('Previewing');
 
     // HowToPlayCard renders goal, controls, tips, and toggles cleanly
     const htpToggle = screen.getByTestId('how-to-play-toggle-memory');
@@ -239,17 +221,17 @@ describe('GameMemoryPulsePage interactive flows', () => {
       render(<GameMemoryPulsePage />);
     });
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('pulse-start-btn'));
 
     // Zen playback: 260 + 580 + 120 = 960ms
     await act(async () => {
       vi.advanceTimersByTime(1100);
     });
 
-    // Tap wrong pad (0 instead of 1) on Level 1 -> 0 completed levels!
+    // Tap wrong pad (0 instead of 1) on Level 1 -> 0 completed levels
     fireEvent.click(screen.getByTestId('pulse-pad-0'));
     expect(screen.getByTestId('pulse-gameover-card')).toBeInTheDocument();
     expect(screen.getByTestId('pulse-gameover-card')).toHaveTextContent('Missed at Level 1 (0 completed)');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Best0');
     expect(window.localStorage.getItem('sb_memory_pulse_best')).toBeNull();
     expect(lossSpy).toHaveBeenCalled();
     expect(unlockSpy).toHaveBeenCalledWith({ trigger: 'memory_pulse_over' });
@@ -287,10 +269,10 @@ describe('GameMemoryPulsePage interactive flows', () => {
 
     // Tap correct pad 1 -> clears Level 1 and advances to Level 2
     fireEvent.click(screen.getByTestId('pulse-pad-1'));
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Level2');
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Best1');
+    expect(screen.getByTestId('pulse-hud-level')).toHaveTextContent('2');
+    expect(screen.getByTestId('pulse-hud-best')).toHaveTextContent('1');
 
-    // Wait for Level 2 playback [1, 3] (650ms + 260 + 2*580 + 120 = 2190ms)
+    // Wait for Level 2 playback [1, 3]
     await act(async () => {
       vi.advanceTimersByTime(2400);
     });
@@ -299,7 +281,6 @@ describe('GameMemoryPulsePage interactive flows', () => {
     fireEvent.click(screen.getByTestId('pulse-pad-8'));
     expect(screen.getByTestId('pulse-gameover-card')).toHaveTextContent('Cleared 1 Level (Missed Lvl 2)');
     expect(screen.getByTestId('pulse-share-btn')).toBeInTheDocument();
-    // Second miss on Level 2 STILL offers Second Chance (unlimited revives)
     expect(screen.getByTestId('pulse-second-chance-btn')).toBeInTheDocument();
     expect(trackCompleteSpy).toHaveBeenCalledTimes(1);
     expect(recordSpy).toHaveBeenCalledWith(
@@ -321,23 +302,43 @@ describe('GameMemoryPulsePage interactive flows', () => {
 
     // Play Again inside fullscreen game-over restarts cleanly
     fireEvent.click(screen.getByTestId('pulse-play-again-btn'));
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Level1');
+    expect(screen.getByTestId('pulse-hud-level')).toHaveTextContent('1');
   });
 
-  it('pauses in-fullscreen via arena-pause-btn during sequence or input and resumes via memory-pulse-resume-btn', async () => {
+  it('supports in-fullscreen Pause, Resume, Restart, Change Mode, and Pause -> End Game at 0 vs >0 completed levels', async () => {
     vi.useFakeTimers();
     vi.spyOn(pulseEngine, 'createSequence').mockReturnValue([4]);
+    vi.spyOn(pulseEngine, 'extendSequence').mockImplementation((seq) => [...seq, 4]);
 
     await act(async () => {
       render(<GameMemoryPulsePage />);
     });
+    const arena = screen.getByTestId('game-play-arena');
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.getByTestId('memory-pulse-intro-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('pulse-start-btn'));
 
-    // Pause while showing sequence -> shows memory-pulse-paused-overlay
-    fireEvent.click(screen.getByTestId('arena-pause-btn'));
+    // Pause while showing sequence via bottom-right Pause button -> shows memory-pulse-paused-overlay
+    fireEvent.click(screen.getByTestId('memory-pulse-pause-btn'));
     expect(screen.getByTestId('memory-pulse-paused-overlay')).toBeInTheDocument();
 
-    // Resume replays sequence cleanly
+    // Pause -> End Game at 0 completed levels exits fullscreen cleanly!
+    fireEvent.click(screen.getByTestId('pulse-pause-end-btn'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.queryByTestId('pulse-gameover-card')).not.toBeInTheDocument();
+
+    // Re-enter fullscreen -> Start -> Pause -> Change Mode returns to Start Screen
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('pulse-start-btn'));
+    fireEvent.click(screen.getByTestId('memory-pulse-pause-btn'));
+    fireEvent.click(screen.getByTestId('pulse-pause-mode-btn'));
+    expect(screen.getByTestId('memory-pulse-intro-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('pulse-mode-zen'));
+    fireEvent.click(screen.getByTestId('pulse-start-btn'));
+
+    // Pause during sequence -> Resume replays sequence cleanly
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByTestId('memory-pulse-paused-overlay')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('memory-pulse-resume-btn'));
     expect(screen.queryByTestId('memory-pulse-paused-overlay')).not.toBeInTheDocument();
 
@@ -346,16 +347,28 @@ describe('GameMemoryPulsePage interactive flows', () => {
     });
     expect(screen.getByTestId('memory-turn-pill')).toHaveTextContent('Your turn');
 
-    // Pause during input phase -> ignores taps while paused, then resumes
-    fireEvent.click(screen.getByTestId('arena-pause-btn'));
-    expect(screen.getByTestId('memory-pulse-paused-overlay')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('pulse-pad-0'));
-    expect(screen.queryByTestId('pulse-gameover-card')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('memory-pulse-resume-btn'));
+    // Pause during input -> Restart restarts at Level 1
+    fireEvent.click(screen.getByTestId('memory-pulse-pause-btn'));
+    fireEvent.click(screen.getByTestId('pulse-pause-restart-btn'));
     expect(screen.queryByTestId('memory-pulse-paused-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('pulse-hud-level')).toHaveTextContent('1');
+
+    await act(async () => {
+      vi.advanceTimersByTime(1100);
+    });
+
+    // Clear Level 1 (completedLevels = 1 > 0), then Pause -> End Game shows PostGameResultCard ("Session Complete", no Second Chance)
     fireEvent.click(screen.getByTestId('pulse-pad-4'));
-    expect(screen.getByTestId('arena-fullscreen-header')).toHaveTextContent('Level2');
+    expect(screen.getByTestId('pulse-hud-level')).toHaveTextContent('2');
+
+    fireEvent.click(screen.getByTestId('memory-pulse-pause-btn'));
+    fireEvent.click(screen.getByTestId('pulse-pause-end-btn'));
+    const gameoverCard = screen.getByTestId('pulse-gameover-card');
+    expect(gameoverCard).toHaveTextContent('Session Complete');
+    expect(screen.queryByTestId('pulse-second-chance-btn')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('postgame-exit-fullscreen-btn'));
+    expect(arena).toHaveAttribute('data-fullscreen', 'false');
   });
 });
 

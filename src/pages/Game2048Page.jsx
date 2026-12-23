@@ -1,9 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
   Compass,
   Film,
   Grid2x2,
@@ -13,7 +9,12 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
-import { GamePauseOverlay } from '../components/GameArcadeLifecycle.jsx';
+import {
+  ArcadeGameplayHud,
+  ArcadePauseButton,
+  GameIntroOverlay,
+  GamePauseOverlay,
+} from '../components/GameArcadeLifecycle.jsx';
 import { GameIdentityMark } from '../components/GameIdentityMark.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
@@ -145,6 +146,7 @@ export function Game2048Page() {
   const [won2048, setWon2048] = useState(false);
   const [keepPlaying, setKeepPlaying] = useState(false);
   const [gameOver, setGameOver] = useState(false);
+  const [endedManually, setEndedManually] = useState(false);
   const [isNewBest, setIsNewBest] = useState(false);
   const [nudgeDir, setNudgeDir] = useState('');
   const [deltaBurst, setDeltaBurst] = useState({ tick: 0, value: 0 });
@@ -153,6 +155,7 @@ export function Game2048Page() {
   const [statusNotice, setStatusNotice] = useState('');
 
   const touchStartRef = useRef(null);
+  const pointerStartRef = useRef(null);
   const gameOverRecordedRef = useRef(false);
   const completionTrackedRef = useRef(false);
   const xpAwardedRef = useRef(false);
@@ -195,6 +198,7 @@ export function Game2048Page() {
     setWon2048(false);
     setKeepPlaying(false);
     setGameOver(false);
+    setEndedManually(false);
     setIsNewBest(false);
     setNudgeDir('');
     setDeltaBurst({ tick: 0, value: 0 });
@@ -213,22 +217,26 @@ export function Game2048Page() {
   }, [enterFullscreen, resetExitPreference]);
 
   const handleStartFullscreen = useCallback(() => {
-    const firstStart = !hasStartedRef.current;
     playClickSound();
-    setHasStarted(true);
     setIsPaused(false);
-    if (firstStart) {
-      runStartRef.current = Date.now();
-      gameOverRecordedRef.current = false;
-      completionTrackedRef.current = false;
-      xpAwardedRef.current = false;
-      trackGameStarted({ gameId: '2048', mode: 'standard', restart: false });
-    }
     enterFullscreen();
   }, [enterFullscreen]);
 
+  const handleBeginFromIntro = useCallback(() => {
+    setHasStarted(true);
+    setIsPaused(false);
+    setEndedManually(false);
+    runStartRef.current = Date.now();
+    gameOverRecordedRef.current = false;
+    completionTrackedRef.current = false;
+    xpAwardedRef.current = false;
+    trackGameStarted({ gameId: '2048', mode: 'standard', restart: false });
+  }, []);
+
   const handleEndGame = useCallback(() => {
     playClickSound();
+    touchStartRef.current = null;
+    pointerStartRef.current = null;
     setTileState(createTileState());
     setScore(0);
     setHistory(null);
@@ -236,6 +244,7 @@ export function Game2048Page() {
     setWon2048(false);
     setKeepPlaying(false);
     setGameOver(false);
+    setEndedManually(false);
     setHasStarted(false);
     setIsPaused(false);
     setIsNewBest(false);
@@ -250,6 +259,45 @@ export function Game2048Page() {
     celebratedMilestonesRef.current = new Set();
     exitFullscreen();
   }, [exitFullscreen]);
+
+  const handlePauseEndGame = useCallback(() => {
+    if (score === 0 && movesCountRef.current === 0) {
+      handleEndGame();
+      return;
+    }
+    if (!gameOverRecordedRef.current) {
+      gameOverRecordedRef.current = true;
+      const firstCompletion = !completionTrackedRef.current;
+      const shouldAwardXp = !xpAwardedRef.current;
+      xpAwardedRef.current = true;
+      const rec = recordGameResult({
+        gameId: '2048',
+        score,
+        label: `${score} pts (${maxTile})`,
+        xpEarned: shouldAwardXp ? 15 : 0,
+        incrementSession: shouldAwardXp,
+      });
+      const finalNewBest = Boolean(isNewBest || rec?.isNewBest);
+      if (finalNewBest) setIsNewBest(true);
+      if (firstCompletion) {
+        completionTrackedRef.current = true;
+        const durationSec = Math.max(1, Math.round((Date.now() - runStartRef.current) / 1000));
+        trackGameCompleted({
+          gameId: '2048',
+          mode: 'standard',
+          score,
+          durationSec,
+          moves: movesCountRef.current,
+          maxTile,
+          won: maxTile >= 2048,
+          isNewBest: finalNewBest,
+        });
+      }
+    }
+    setEndedManually(true);
+    setIsPaused(false);
+    setGameOver(true);
+  }, [handleEndGame, isNewBest, maxTile, score]);
 
   const handleExitFullscreen = useCallback(() => {
     if (gameOver) {
@@ -271,7 +319,7 @@ export function Game2048Page() {
 
   const applyMove = useCallback(
     (dir) => {
-      if (!isFullscreenRef.current || isPausedRef.current) return false;
+      if (!isFullscreenRef.current || !hasStartedRef.current || isPausedRef.current) return false;
       if (gameOver) return false;
       if (won2048 && !keepPlaying) return false;
 
@@ -386,7 +434,7 @@ export function Game2048Page() {
 
   useEffect(() => {
     const onKeyDown = (e) => {
-      if (!isFullscreenRef.current || isPausedRef.current) return;
+      if (!isFullscreenRef.current || !hasStartedRef.current || isPausedRef.current) return;
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (document.querySelector('[role="dialog"], dialog[open]')) return;
@@ -413,6 +461,7 @@ export function Game2048Page() {
     setScore(history.score);
     setHistory(null);
     setGameOver(false);
+    setEndedManually(false);
     gameOverRecordedRef.current = false;
     setNudgeDir('');
   }, [history]);
@@ -440,23 +489,7 @@ export function Game2048Page() {
     }
   }, [history, maxTile, restoreHistory, rewarded]);
 
-  const handleTouchStart = (e) => {
-    if (!isFullscreenRef.current || isPausedRef.current) return;
-    const touch = e.changedTouches?.[0] || e.touches?.[0];
-    if (!touch) return;
-    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
-  };
-
-  const handleTouchEnd = (e) => {
-    if (!isFullscreenRef.current || isPausedRef.current) return;
-    const start = touchStartRef.current;
-    touchStartRef.current = null;
-    if (!start) return;
-    const touch = e.changedTouches?.[0];
-    if (!touch) return;
-
-    const dx = touch.clientX - start.x;
-    const dy = touch.clientY - start.y;
+  const commitSwipeDelta = (dx, dy) => {
     const absX = Math.abs(dx);
     const absY = Math.abs(dy);
     if (Math.max(absX, absY) < 24) return;
@@ -466,6 +499,47 @@ export function Game2048Page() {
     } else {
       applyMove(dy > 0 ? 'down' : 'up');
     }
+  };
+
+  const handleTouchStart = (e) => {
+    if (!isFullscreenRef.current || !hasStartedRef.current || isPausedRef.current) return;
+    if (e.target?.closest?.('button, a')) return;
+    pointerStartRef.current = null;
+    const touch = e.changedTouches?.[0] || e.touches?.[0];
+    if (!touch) return;
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleTouchEnd = (e) => {
+    if (!isFullscreenRef.current || !hasStartedRef.current || isPausedRef.current) return;
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start) return;
+    const touch = e.changedTouches?.[0];
+    if (!touch) return;
+    commitSwipeDelta(touch.clientX - start.x, touch.clientY - start.y);
+  };
+
+  const handlePointerDown = (e) => {
+    if (!isFullscreenRef.current || !hasStartedRef.current || isPausedRef.current) return;
+    if (e.pointerType === 'touch') return;
+    if (typeof e.button === 'number' && e.button !== 0) return;
+    if (e.target?.closest?.('button, a')) return;
+    if (!Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
+    pointerStartRef.current = { x: e.clientX, y: e.clientY };
+  };
+
+  const handlePointerUp = (e) => {
+    if (!isFullscreenRef.current || !hasStartedRef.current || isPausedRef.current) return;
+    if (e.pointerType === 'touch') return;
+    const start = pointerStartRef.current;
+    pointerStartRef.current = null;
+    if (!start || !Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
+    commitSwipeDelta(e.clientX - start.x, e.clientY - start.y);
+  };
+
+  const handlePointerCancel = () => {
+    pointerStartRef.current = null;
   };
 
   const nudgeClass = nudgeDir ? `sb-nudge-${nudgeDir}` : '';
@@ -500,147 +574,100 @@ export function Game2048Page() {
           gameId="2048"
           active={isFullscreen}
           requireFullscreen={true}
+          edgeToEdge={true}
+          hideFullscreenHeader={true}
           paused={isPaused && !gameOver}
           ended={gameOver}
-          overlayControls={true}
           title="2048 Chill"
           musicMood="chill"
-          musicPlaying={isFullscreen && !isPaused && !gameOver}
-          metrics={[
-            { label: 'Score', value: score, accent: true },
-            { label: 'Max', value: maxTile },
-          ]}
-          headerActions={
-            isFullscreen ? (
-              !freeUndoUsed ? (
-                <button
-                  type="button"
-                  disabled={!history || (won2048 && !keepPlaying)}
-                  onClick={handleFreeUndo}
-                  data-testid="arena-undo-2048-btn"
-                  className="inline-flex h-9 md:h-8 items-center gap-1 rounded-full md:rounded-lg border border-paper-border/80 dark:border-graphite-border/80 bg-paper-card/80 dark:bg-graphite-card/80 backdrop-blur-md shadow-sm md:bg-paper-surface md:dark:bg-graphite-surface md:backdrop-blur-none md:shadow-none px-3 md:px-2.5 py-1 text-xs font-semibold text-paper-ink dark:text-graphite-ink disabled:opacity-45 disabled:cursor-not-allowed"
-                >
-                  <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Undo</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={!history || (won2048 && !keepPlaying)}
-                  onClick={handleRewardedUndo}
-                  data-testid="arena-rewarded-undo-2048-btn"
-                  className="inline-flex h-9 md:h-8 items-center gap-1 rounded-full md:rounded-lg border border-amber-500/40 bg-amber-500/15 backdrop-blur-md shadow-sm md:backdrop-blur-none md:shadow-none px-3 md:px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300 disabled:opacity-45 disabled:cursor-not-allowed"
-                >
-                  <Film className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Undo+</span>
-                </button>
-              )
-            ) : null
-          }
+          musicPlaying={isFullscreen && hasStarted && !isPaused && !gameOver}
+          controls={null}
           onStartFullscreen={handleStartFullscreen}
-          onPause={() => {
-            if (isFullscreen && !isPaused && !gameOver) setIsPaused(true);
-          }}
+          onPause={
+            hasStarted && !isPaused && !gameOver && !(won2048 && !keepPlaying)
+              ? () => setIsPaused(true)
+              : null
+          }
           onResume={handleResumeFullscreen}
           onEndGame={handleEndGame}
           onExit={handleExitFullscreen}
           isAuthenticated={auth?.isAuthenticated}
           onSignIn={auth?.signIn}
-          controls={
-            !gameOver && !(won2048 && !keepPlaying) ? (
-              <div
-                data-testid="2048-dpad-controls"
-                className={`flex flex-col items-center gap-1.5 pt-1 ${isFullscreen ? 'pointer-events-auto md:hidden' : ''}`}
-              >
-              <div className="grid grid-cols-3 gap-2 w-[164px]">
-                <div />
-                <button
-                  type="button"
-                  onClick={() => applyMove('up')}
-                  data-testid="dpad-up"
-                  aria-label="Move tiles up"
-                  className={`inline-flex min-h-[48px] min-w-[48px] h-12 w-12 items-center justify-center rounded-2xl border-2 text-paper-ink dark:text-[#F7F9FF] transition-transform active:translate-y-[2px] active:scale-95 ${
-                    isFullscreen
-                      ? 'border-paper-border/85 dark:border-[#344069] bg-paper-card/90 dark:bg-[#172042]/90 shadow-[0_3px_0_rgba(24,43,73,0.16)] dark:shadow-[0_3px_0_rgba(4,8,22,0.7)] backdrop-blur-md'
-                      : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface'
-                  }`}
-                >
-                  <ArrowUp className="h-5 w-5" aria-hidden="true" />
-                </button>
-                <div />
-                <button
-                  type="button"
-                  onClick={() => applyMove('left')}
-                  data-testid="dpad-left"
-                  aria-label="Move tiles left"
-                  className={`inline-flex min-h-[48px] min-w-[48px] h-12 w-12 items-center justify-center rounded-2xl border-2 text-paper-ink dark:text-[#F7F9FF] transition-transform active:translate-y-[2px] active:scale-95 ${
-                    isFullscreen
-                      ? 'border-paper-border/85 dark:border-[#344069] bg-paper-card/90 dark:bg-[#172042]/90 shadow-[0_3px_0_rgba(24,43,73,0.16)] dark:shadow-[0_3px_0_rgba(4,8,22,0.7)] backdrop-blur-md'
-                      : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface'
-                  }`}
-                >
-                  <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyMove('down')}
-                  data-testid="dpad-down"
-                  aria-label="Move tiles down"
-                  className={`inline-flex min-h-[48px] min-w-[48px] h-12 w-12 items-center justify-center rounded-2xl border-2 text-paper-ink dark:text-[#F7F9FF] transition-transform active:translate-y-[2px] active:scale-95 ${
-                    isFullscreen
-                      ? 'border-paper-border/85 dark:border-[#344069] bg-paper-card/90 dark:bg-[#172042]/90 shadow-[0_3px_0_rgba(24,43,73,0.16)] dark:shadow-[0_3px_0_rgba(4,8,22,0.7)] backdrop-blur-md'
-                      : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface'
-                  }`}
-                >
-                  <ArrowDown className="h-5 w-5" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyMove('right')}
-                  data-testid="dpad-right"
-                  aria-label="Move tiles right"
-                  className={`inline-flex min-h-[48px] min-w-[48px] h-12 w-12 items-center justify-center rounded-2xl border-2 text-paper-ink dark:text-[#F7F9FF] transition-transform active:translate-y-[2px] active:scale-95 ${
-                    isFullscreen
-                      ? 'border-paper-border/85 dark:border-[#344069] bg-paper-card/90 dark:bg-[#172042]/90 shadow-[0_3px_0_rgba(24,43,73,0.16)] dark:shadow-[0_3px_0_rgba(4,8,22,0.7)] backdrop-blur-md'
-                      : 'border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface'
-                  }`}
-                >
-                  <ArrowRight className="h-5 w-5" aria-hidden="true" />
-                </button>
-              </div>
-              <p className={isFullscreen ? 'sr-only' : 'text-[11px] text-paper-muted dark:text-graphite-muted text-center'}>
-                {isFullscreen ? (
-                  <>
-                    <span>Swipe or tap arrows</span>
-                    <span className="hidden sm:block">
-                      Press <kbd className="font-mono">WASD</kbd> / Arrow keys
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span>Swipe board or tap arrows</span>
-                    <span className="hidden sm:block">
-                      or press <kbd className="font-mono">WASD</kbd> / Arrow keys
-                    </span>
-                  </>
-                )}
-              </p>
-            </div>
-            ) : null
-          }
         >
           {/* 4x4 Animated Ceramic Board inside Full-Bleed Swipe Surface */}
           <div
+            data-testid="game-2048-stage"
             onTouchStart={isFullscreen ? handleTouchStart : undefined}
             onTouchEnd={isFullscreen ? handleTouchEnd : undefined}
+            onPointerDown={isFullscreen ? handlePointerDown : undefined}
+            onPointerUp={isFullscreen ? handlePointerUp : undefined}
+            onPointerCancel={isFullscreen ? handlePointerCancel : undefined}
             style={isFullscreen ? { touchAction: 'none' } : undefined}
             className={
               isFullscreen
-                ? 'relative w-full h-full flex flex-col items-center justify-center px-2 pt-[max(5.25rem,calc(env(safe-area-inset-top)+4.5rem))] pb-32 md:p-0 touch-none overscroll-none'
+                ? 'relative w-full h-full flex flex-col items-center justify-center pt-[calc(max(0.75rem,env(safe-area-inset-top))+4.5rem)] pb-[max(1.25rem,env(safe-area-inset-bottom))] px-3 touch-none overscroll-none'
                 : 'relative mx-auto w-full max-w-[380px]'
             }
           >
-            <div className={isFullscreen ? 'relative w-[min(92vw,54dvh)] md:w-[min(92vw,58dvh)] max-w-[500px]' : 'relative w-full'}>
+            {/* Screen 1: Full-Screen Start Overlay */}
+            {isFullscreen && !hasStarted && (
+              <GameIntroOverlay
+                gameId="2048"
+                testId="game-2048-intro-overlay"
+                startTestId="game-2048-start-btn"
+                startLabel="Start Game"
+                objective="Slide and merge matching numbered tiles to reach 2048 and beyond."
+                controlsHint="Swipe anywhere on mobile · Arrow keys or WASD on desktop"
+                surface="adaptive"
+                onBack={handleEndGame}
+                onStart={handleBeginFromIntro}
+              />
+            )}
+
+            {/* Screen 2: Chromeless Gameplay HUD + Floating Pause Button */}
+            {isFullscreen && hasStarted && !gameOver && (
+              <ArcadeGameplayHud
+                testId="game-2048-hud"
+                dimmed={isPaused}
+                surface="adaptive"
+                leftMetric={{ label: 'Max', value: maxTile, testId: 'hud-2048-max' }}
+                centerMetric={{ label: 'Score', value: score, testId: 'hud-2048-score' }}
+                rightSlot={
+                  !freeUndoUsed ? (
+                    <button
+                      type="button"
+                      data-testid="arena-undo-2048-btn"
+                      disabled={!history || (won2048 && !keepPlaying)}
+                      onClick={handleFreeUndo}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-paper-border/90 dark:border-[#00E5FF]/40 bg-paper-card/90 dark:bg-[#091330]/85 px-3.5 py-1.5 text-xs font-bold text-paper-ink dark:text-[#F7F9FF] shadow-sm backdrop-blur-md transition-colors hover:brightness-105 disabled:opacity-45 disabled:cursor-not-allowed"
+                    >
+                      <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Undo</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="arena-rewarded-undo-2048-btn"
+                      disabled={!history || (won2048 && !keepPlaying)}
+                      onClick={handleRewardedUndo}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-amber-500/45 bg-amber-500/15 dark:bg-[#2A2012]/85 px-3.5 py-1.5 text-xs font-bold text-amber-800 dark:text-[#FFE066] shadow-sm backdrop-blur-md transition-colors hover:brightness-105 disabled:opacity-45 disabled:cursor-not-allowed"
+                    >
+                      <Film className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Undo+</span>
+                    </button>
+                  )
+                }
+              />
+            )}
+
+            {isFullscreen && hasStarted && !isPaused && !gameOver && !(won2048 && !keepPlaying) && (
+              <ArcadePauseButton
+                testId="game-2048-pause-btn"
+                onClick={() => setIsPaused(true)}
+              />
+            )}
+
+            <div className={isFullscreen ? 'relative w-[min(92vw,62dvh)] max-w-[500px]' : 'relative w-full'}>
               {isFullscreen && deltaBurst.tick > 0 && (
                 <span
                   key={`delta-${deltaBurst.tick}`}
@@ -798,19 +825,22 @@ export function Game2048Page() {
               </p>
             )}
 
-            {/* In-Fullscreen Pause Overlay */}
-            {isFullscreen && isPaused && !gameOver && (
+            {/* Screen 3: In-Fullscreen Pause Overlay */}
+            {isFullscreen && hasStarted && isPaused && !gameOver && (
               <GamePauseOverlay
                 gameId="2048"
                 testId="game-2048-paused-overlay"
                 resumeTestId="game-2048-resume-btn"
+                restartTestId="game-pause-restart-btn"
+                endGameTestId="game-2048-pause-end-btn"
+                surface="adaptive"
                 onResume={() => setIsPaused(false)}
                 onRestart={handleNewGame}
-                surface="adaptive"
+                onEndGame={handlePauseEndGame}
               />
             )}
 
-            {/* Post-Game Result Card */}
+            {/* Screen 4: Post-Game Result Card */}
             {isFullscreen && gameOver && (() => {
               const gameOverShare = build2048ShareMoment({
                 maxTile,
@@ -824,7 +854,7 @@ export function Game2048Page() {
                     variant="adaptive"
                     gameId="2048"
                     gameTitle="2048 Chill"
-                    headline="No moves left"
+                    headline={endedManually ? 'Session Complete' : 'No moves left'}
                     score={score}
                     scoreUnit="pts"
                     personalBest={Math.max(bestScore, score)}
@@ -834,12 +864,13 @@ export function Game2048Page() {
                       { label: 'High tile', value: String(maxTile) },
                       { label: 'Moves', value: String(moves) },
                     ]}
-                    onRevive={history ? handleUndo : null}
+                    onRevive={!endedManually && history ? handleUndo : null}
                     reviveTestId="gameover-undo-2048-btn"
                     reviveLabel={freeUndoUsed ? 'Extra Undo' : 'Free Undo'}
                     playAgainTestId="play-again-2048-btn"
                     playAgainLabel="Play Again"
                     onPlayAgain={handleNewGame}
+                    onExitFullscreen={handleEndGame}
                     extraActions={
                       <ShareScoreButton
                         gameId="2048"
@@ -870,9 +901,9 @@ export function Game2048Page() {
             title="How to play"
             goal="Slide the 4x4 grid to combine matching numbered tiles toward 2048 and beyond."
             controls={[
-              { label: 'Slide tiles', value: 'Arrow keys, WASD, swipe on the grid, or tap the D-pad' },
+              { label: 'Slide tiles', value: 'Swipe anywhere on mobile or press Arrow keys / WASD on desktop' },
               { label: 'Undo move', value: 'One free undo per run, plus optional extra undos' },
-              { label: 'Restart', value: 'Use End or Play Again inside the arena to reset the board' },
+              { label: 'Restart', value: 'Use Pause or Play Again inside the arena to reset the board' },
             ]}
             tips={[
               'Anchor your highest tile in one corner and build descending values beside it.',

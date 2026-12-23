@@ -552,7 +552,7 @@ export function buildDailyShareText({ dayNumber = 1, results = [], totalScore = 
   }
   const solvedCount = normalized.filter((r) => r && r.correct).length;
   return [
-    `Study Break · Color Tile Daily #${dayNumber} · ${solvedCount}/5 (${totalScore} pts)`,
+    `Two Minute Break · Color Tile Daily #${dayNumber} · ${solvedCount}/5 (${totalScore} pts)`,
     cells.join(''),
     'https://games.rajchandra.me/daily/',
   ].join('\n');

@@ -45,7 +45,7 @@ function readTargetUserId() {
 }
 
 function resolveUserDisplayName(user) {
-  if (!user) return 'Two Minutes Break Player';
+  if (!user) return 'Two Minute Break Player';
   if (typeof user.displayName === 'string' && user.displayName.trim()) {
     return user.displayName.trim();
   }
@@ -58,7 +58,7 @@ function resolveUserDisplayName(user) {
       [user.name.firstName, user.name.lastName].filter(Boolean).join(' ').trim();
     if (full) return full;
   }
-  return 'Two Minutes Break Player';
+  return 'Two Minute Break Player';
 }
 
 export function formatJoinedMonth(isoStr) {
@@ -148,7 +148,7 @@ export function computeProfileAchievements(profile) {
     {
       id: 'all-rounder',
       title: 'All-Rounder',
-      description: 'Compete across 8 Two Minutes Break games',
+      description: 'Compete across 8 Two Minute Break games',
       icon: Layers,
       unlocked: distinctTitles >= 8,
       progressLabel: `${Math.min(8, distinctTitles)} / 8 games`,
@@ -206,7 +206,7 @@ function buildLocalGameBests(bestScores = {}) {
 
 function normalizeServerProfile(
   raw,
-  fallbackName = 'Two Minutes Break Player',
+  fallbackName = 'Two Minute Break Player',
   fallbackAvatarUrl = null
 ) {
   const data = raw?.profile || raw || {};
@@ -566,7 +566,7 @@ export function ProfilePage() {
                 Sign in to view player profiles
               </h1>
               <p className="text-xs sm:text-sm text-paper-muted dark:text-graphite-muted max-w-md mx-auto">
-                Player profiles, avatars, and match histories are restricted to signed-in Two Minutes Break members.
+                Player profiles, avatars, and match histories are restricted to signed-in Two Minute Break members.
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -607,7 +607,7 @@ export function ProfilePage() {
             </h1>
             <p className="text-xs sm:text-sm text-paper-muted dark:text-graphite-muted max-w-md mx-auto">
               {error?.status === 404
-                ? 'This Two Minutes Break profile is unavailable or has not synced any games yet.'
+                ? 'This Two Minute Break profile is unavailable or has not synced any games yet.'
                 : error?.message || 'Please check your connection and try again.'}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -1140,7 +1140,7 @@ export function ProfilePage() {
 
                       {profile.gameBests.length === 0 ? (
                         <div className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface p-4 text-xs text-paper-muted dark:text-graphite-muted">
-                          No personal bests recorded yet. Complete a match in any Two Minutes Break game to post your first record.
+                          No personal bests recorded yet. Complete a match in any Two Minute Break game to post your first record.
                         </div>
                       ) : (
                         <div className={activeTab === 'overview' ? 'space-y-2' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3'}>

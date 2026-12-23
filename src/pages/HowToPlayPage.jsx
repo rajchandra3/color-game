@@ -127,11 +127,11 @@ export function HowToPlayPage() {
             How to Play
           </h1>
           <p className="text-[13px] sm:text-sm leading-relaxed text-pretty text-paper-muted dark:text-graphite-muted">
-            Rules, controls, and quick tips for all twelve games on Two Minutes Break.
+            Rules, controls, and quick tips for all twelve games on Two Minute Break.
           </p>
         </div>
 
-        {/* Guide to All Twelve Two Minutes Break Games */}
+        {/* Guide to All Twelve Two Minute Break Games */}
         <section
           data-testid="all-games-guide"
           aria-labelledby="all-games-guide-heading"

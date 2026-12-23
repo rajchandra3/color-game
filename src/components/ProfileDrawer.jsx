@@ -57,7 +57,7 @@ export function ProfileDrawer({
 
   const stats = statsData?.stats || null;
   const recent = statsData?.recentGameplays || [];
-  const displayName = user?.name?.fullName || user?.name || 'Two Minutes Break Player';
+  const displayName = user?.name?.fullName || user?.name || 'Two Minute Break Player';
   const levelInfo = getLevelProgress(sbProfile?.xp || 0);
 
   return (
@@ -121,7 +121,7 @@ export function ProfileDrawer({
                 Playing as Guest
               </p>
               <p className="mt-1 text-xs text-paper-muted dark:text-graphite-muted">
-                Sign in with your Two Minutes Break account to save streaks, unlock global rankings, and sync Daily Challenge history across devices.
+                Sign in with your Two Minute Break account to save streaks, unlock global rankings, and sync Daily Challenge history across devices.
               </p>
               <button
                 type="button"
@@ -171,7 +171,7 @@ export function ProfileDrawer({
                     {displayName}
                   </div>
                   <div className="text-xs text-paper-muted dark:text-graphite-muted">
-                    Synced Two Minutes Break Account
+                    Synced Two Minute Break Account
                   </div>
                 </div>
               </div>

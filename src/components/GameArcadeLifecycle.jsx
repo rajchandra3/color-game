@@ -178,7 +178,7 @@ export function GameIntroOverlay({
         >
           <StudyBreakLogo size={20} showWordmark={false} />
           <span className="font-display text-xs sm:text-sm font-bold tracking-tight">
-            Two Minutes Break
+            Two Minute Break
           </span>
         </div>
 

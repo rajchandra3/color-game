@@ -418,7 +418,7 @@ describe('GameCubeRunner3DPage — Prism Rush 5-state UI & gameplay flows', () =
     expect(screen.queryByTestId('arena-fullscreen-header')).not.toBeInTheDocument();
     expect(screen.getByTestId('cube-runner-stage')).toHaveAttribute('data-status', 'INTRO');
     expect(screen.getByTestId('prism-intro-screen')).toBeInTheDocument();
-    expect(screen.getByTestId('prism-intro-brand')).toHaveTextContent('Two Minutes Break');
+    expect(screen.getByTestId('prism-intro-brand')).toHaveTextContent('Two Minute Break');
     expect(screen.getByTestId('prism-intro-tagline')).toHaveTextContent('Dodge. Collect. Survive.');
     expect(screen.getByTestId('prism-intro-howto')).toHaveTextContent('Swipe left / right');
     expect(startSpy).not.toHaveBeenCalled();

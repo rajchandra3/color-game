@@ -221,14 +221,14 @@ describe('shareCard service', () => {
   it('runs the share waterfall across file share, text share, clipboard, cancel, and failure', async () => {
     const moment = buildShareMoment({ gameId: 'snake-zen', score: 370, challenge: null });
     const blob = new Blob(['png'], { type: 'image/png' });
-    expect(buildShareFileName(moment)).toBe('gaming-hub-snake-zen-370.png');
-    expect(buildShareFileName(null)).toBe('gaming-hub-game-0.png');
+    expect(buildShareFileName(moment)).toBe('two-minute-break-snake-zen-370.png');
+    expect(buildShareFileName(null)).toBe('two-minute-break-game-0.png');
     expect(buildWhatsAppUrl(moment)).toContain('https://wa.me/?text=');
     expect(buildWhatsAppUrl(null)).toBe('https://wa.me/?text=');
 
     const fileNav = { share: vi.fn().mockResolvedValue(), canShare: () => true };
     expect(await shareMoment(moment, blob, fileNav)).toBe('web_share_image');
-    expect(fileNav.share.mock.calls[0][0].files[0].name).toBe('gaming-hub-snake-zen-370.png');
+    expect(fileNav.share.mock.calls[0][0].files[0].name).toBe('two-minute-break-snake-zen-370.png');
 
     const textNav = { share: vi.fn().mockResolvedValue(), canShare: () => false };
     expect(await shareMoment(moment, blob, textNav)).toBe('web_share_text');

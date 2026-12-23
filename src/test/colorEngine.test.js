@@ -197,7 +197,7 @@ describe('colorEngine', () => {
         2: { correct: false, attemptsUsed: 2 },
       },
     });
-    expect(txt).toContain('Study Break · Color Tile Daily #12 · 2/5 (340 pts)');
+    expect(txt).toContain('Two Minute Break · Color Tile Daily #12 · 2/5 (340 pts)');
     expect(txt).toContain('🟩🟨🟥⬜⬜');
     expect(txt).toContain('https://games.rajchandra.me/daily/');
   });

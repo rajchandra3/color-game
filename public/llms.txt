@@ -1,10 +1,10 @@
-# Two Minutes Break
+# Two Minute Break
 
-> Two Minutes Break (2MB, formerly Gaming Hub) is a free browser mini-arcade of twelve instant-play games (five in 3D) designed for quick 1-to-3-minute sessions on mobile and desktop. Zero downloads, zero sign-up required, hosted at https://games.rajchandra.me.
+> Two Minute Break (2MB, formerly Gaming Hub) is a free browser mini-arcade of twelve instant-play games (five in 3D) designed for quick 1-to-3-minute sessions on mobile and desktop. Zero downloads, zero sign-up required, hosted at https://games.rajchandra.me.
 
 ## Core Facts
 - Canonical URL: https://games.rajchandra.me/
-- Brand & Aliases: Two Minutes Break (compact monogram: 2MB; formerly Gaming Hub / Color Tile Study Break)
+- Brand & Aliases: Two Minute Break (compact monogram: 2MB; formerly Two Minutes Break / Gaming Hub / Color Tile Study Break)
 - Legacy domain redirect: https://color-tile.rajchandra.me/ permanently redirects (301) to https://games.rajchandra.me/
 - Price: 100% free with zero subscriptions, paywalls, or full-screen gameplay ads
 - Account requirement: Guest-first (scores, daily streaks, and Break XP save locally; optional Google sign-in syncs verified personal bests to per-game and Top 50 global leaderboards)

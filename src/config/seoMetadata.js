@@ -1,10 +1,11 @@
 export const SITE_ORIGIN = 'https://games.rajchandra.me';
-export const SITE_NAME = 'Two Minutes Break';
+export const SITE_NAME = 'Two Minute Break';
 export const SITE_SHORT_NAME = '2MB';
 export const OG_IMAGE_URL = `${SITE_ORIGIN}/images/og/gaming-hub.png`;
 export const BRAND_ICON_512_URL = `${SITE_ORIGIN}/images/icons/icon-512x512.png`;
 export const TWITTER_CREATOR = '@raj_chandra3';
-export const LASTMOD_DATE = '2026-12-20';
+export const LASTMOD_DATE = '2026-12-23';
+export const OG_IMAGE_CACHE_VERSION = '2';
 
 const ROUTE_OG_SLUGS = Object.freeze({
   'index.html': 'gaming-hub',
@@ -58,7 +59,7 @@ function buildGameFaqs(entry) {
   const game = entry.game;
   return [
     {
-      question: `How do you play ${game.name} on Two Minutes Break?`,
+      question: `How do you play ${game.name} on Two Minute Break?`,
       answer: `${entry.leadAnswer} Controls: ${game.controls}`,
     },
     {
@@ -83,7 +84,7 @@ export const ORGANIZATION_ENTITY = Object.freeze({
   '@type': 'Organization',
   '@id': `${SITE_ORIGIN}/#organization`,
   name: SITE_NAME,
-  alternateName: [SITE_SHORT_NAME, 'Gaming Hub'],
+  alternateName: [SITE_SHORT_NAME, 'Two Minutes Break', 'Gaming Hub'],
   url: `${SITE_ORIGIN}/`,
   logo: Object.freeze({
     '@type': 'ImageObject',
@@ -96,14 +97,14 @@ export const ORGANIZATION_ENTITY = Object.freeze({
 
 export const HUB_FAQS = Object.freeze([
   Object.freeze({
-    question: 'What is Two Minutes Break?',
+    question: 'What is Two Minute Break?',
     answer:
-      'Two Minutes Break (2MB, hosted at games.rajchandra.me) is a free browser mini-arcade of twelve instant-play games — including five in 3D — built for quick 1-to-3-minute breaks on mobile and desktop with no downloads or accounts required.',
+      'Two Minute Break (2MB, hosted at games.rajchandra.me) is a free browser mini-arcade of twelve instant-play games — including five in 3D — built for quick 1-to-3-minute breaks on mobile and desktop with no downloads or accounts required.',
   }),
   Object.freeze({
-    question: 'Which games are included on Two Minutes Break?',
+    question: 'Which games are included on Two Minute Break?',
     answer:
-      'Two Minutes Break includes Prism Rush (3D endless runner), World Cricket League (3D batting & bowling), Color Tile (Classic 3D Studio, Daily 5, and Blitz 60s), Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Marble Tilt 3D (50 stages), Block Fit, Tile Match, Memory Pulse, and Reaction Tap.',
+      'Two Minute Break includes Prism Rush (3D endless runner), World Cricket League (3D batting & bowling), Color Tile (Classic 3D Studio, Daily 5, and Blitz 60s), Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Marble Tilt 3D (50 stages), Block Fit, Tile Match, Memory Pulse, and Reaction Tap.',
   }),
   Object.freeze({
     question: 'Do I need an account to play or save scores?',
@@ -111,9 +112,9 @@ export const HUB_FAQS = Object.freeze([
       'No. All twelve games launch immediately in your browser and save personal bests, daily streaks, and Break XP locally. Signing in is optional and syncs your verified scores to per-game leaderboards and the Top 50 Global Leaderboard.',
   }),
   Object.freeze({
-    question: 'Do Two Minutes Break games work on mobile phones and offline?',
+    question: 'Do Two Minute Break games work on mobile phones and offline?',
     answer:
-      'Yes. Every game is mobile-first with touch gestures or tactile on-screen pads alongside desktop keyboard controls, and installs as a Progressive Web App (PWA) for fast repeat loading.',
+      'Yes. Every game is mobile-first with direct touch gestures and full-screen responsive controls alongside desktop keyboard shortcuts, and installs as a Progressive Web App (PWA) for fast repeat loading.',
   }),
   Object.freeze({
     question: 'How do you play Color Tile?',
@@ -121,7 +122,7 @@ export const HUB_FAQS = Object.freeze([
       'Color Tile shows Red, Green, and Blue light percentages (or raw 0 to 255 channel values on Hard) and asks you to pick the exact matching swatch on a color-calibrated neutral #f7f7f7 / #161616 studio stage.',
   }),
   Object.freeze({
-    question: 'Are Two Minutes Break games free?',
+    question: 'Are Two Minute Break games free?',
     answer:
       'Yes. All twelve games and modes — including Daily 5, Word Sprint Daily, Prism Rush, and World Cricket League — are 100% free to play in your browser with zero subscriptions or paywalls.',
   }),
@@ -164,7 +165,7 @@ export const GUIDE_GAME_SUMMARIES = Object.freeze([
     category: 'Reflex',
     duration: '2 min',
     summary: 'Glide. Grow. Flow. Guide a smooth 60fps emerald snake across a 16x16 grid in wrap-around Zen or Classic wall mode with golden bonus apples.',
-    controls: 'Arrow keys or WASD to steer; Space to pause; swipe or D-pad on touch.',
+    controls: 'Arrow keys or WASD to steer; P or Space to pause; swipe or glide anywhere on touch.',
     tip: 'Leave one open lane along the edge when your tail grows past 20 segments.',
   }),
   Object.freeze({
@@ -174,7 +175,7 @@ export const GUIDE_GAME_SUMMARIES = Object.freeze([
     category: 'Puzzle',
     duration: '3 min',
     summary: 'Slide. Merge. Double. Combine numbered tiles on a 4x4 board from 2 up to 2048 and beyond with step undo support.',
-    controls: 'Arrow keys, WASD, directional buttons, or swipe anywhere on the grid.',
+    controls: 'Arrow keys, WASD, pointer drag, or swipe anywhere on the grid.',
     tip: 'Anchor your highest tile in one corner and feed descending values beside it.',
   }),
   Object.freeze({
@@ -214,7 +215,7 @@ export const GUIDE_GAME_SUMMARIES = Object.freeze([
     category: '3D · Zen',
     duration: '3 min',
     summary: 'Tilt. Balance. Roll. Angle 50 progressive 3D wooden labyrinth stages to steer a rolling brass marble past holes, collect stars, and reach the goal pocket.',
-    controls: 'Arrow keys, WASD, pointer drag across the 3D tabletop, or the on-screen tilt pad.',
+    controls: 'Arrow keys, WASD, device tilt, or pointer drag across the 3D tabletop.',
     tip: 'Use small opposite counter-tilts before narrow corners to brake marble momentum cleanly.',
   }),
   Object.freeze({
@@ -272,31 +273,31 @@ export const GUIDE_GAME_SUMMARIES = Object.freeze([
 export const ROUTE_SEO = Object.freeze({
   'index.html': Object.freeze({
     path: '/',
-    title: 'Two Minutes Break — 12 Free Browser Games (5 in 3D)',
+    title: 'Two Minute Break — 12 Free Browser Games (5 in 3D)',
     description:
       'Take a two-minute break with 12 free browser games — 5 in 3D — including Prism Rush, World Cricket League, Color Tile, 2048 Chill, and Snake Zen. No sign-up.',
-    ogAlt: 'Two Minutes Break (2MB) — Playful mini arcade of 12 free browser games at games.rajchandra.me',
-    h1: 'Two Minutes Break — 12 Free Browser Games (5 in 3D)',
+    ogAlt: 'Two Minute Break (2MB) — Playful mini arcade of 12 free browser games at games.rajchandra.me',
+    h1: 'Two Minute Break — 12 Free Browser Games (5 in 3D)',
     leadAnswer:
-      'Two Minutes Break (2MB) is a free browser mini-arcade of twelve instant-play games — five in 3D — built for quick 1-to-3-minute breaks on desktop and mobile with zero downloads or sign-in required.',
+      'Two Minute Break (2MB) is a free browser mini-arcade of twelve instant-play games — five in 3D — built for quick 1-to-3-minute breaks on desktop and mobile with zero downloads or sign-in required.',
     changefreq: 'weekly',
     priority: '1.0',
-    breadcrumbs: [{ name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` }],
+    breadcrumbs: [{ name: 'Two Minute Break', url: `${SITE_ORIGIN}/` }],
     kind: 'hub',
   }),
   'games/snake-zen/index.html': Object.freeze({
     path: '/games/snake-zen/',
-    title: 'Play Snake Zen Free Online — Two Minutes Break',
+    title: 'Play Snake Zen Free Online — Two Minute Break',
     description:
       'Play Snake Zen free in your browser with smooth 60fps glide, wrap-around Zen walls or Classic walls, golden bonus fruit, and keyboard or swipe controls.',
-    ogAlt: 'Snake Zen on Two Minutes Break (2MB) — smooth 60fps browser arcade snake with Zen Wrap mode',
+    ogAlt: 'Snake Zen on Two Minute Break (2MB) — smooth 60fps browser arcade snake with Zen Wrap mode',
     h1: 'Snake Zen — Smooth Free Browser Snake',
     leadAnswer:
       'Glide across a 16x16 grid in Snake Zen with wrap-around Zen borders or Classic solid walls, golden bonus apples, live leaderboard rankings, and instant touch or keyboard controls.',
     changefreq: 'weekly',
     priority: '0.9',
     breadcrumbs: [
-      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minute Break', url: `${SITE_ORIGIN}/` },
       { name: 'Snake Zen', url: `${SITE_ORIGIN}/games/snake-zen/` },
     ],
     kind: 'game',
@@ -304,7 +305,7 @@ export const ROUTE_SEO = Object.freeze({
       name: 'Snake Zen',
       genre: 'Arcade',
       modes: ['Zen Wrap', 'Classic Walls'],
-      controls: 'Arrow keys, WASD, swipe gestures, or on-screen D-pad; Space to pause.',
+      controls: 'Arrow keys, WASD, or touch swipe and glide gestures; P or Space to pause.',
       sessionLength: 'PT2M',
       howToSteps: [
         { name: 'Choose wall mode', text: 'Select Zen Wrap to pass safely through opposite edges or Classic Walls for a traditional boundary challenge.' },
@@ -315,17 +316,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'games/2048/index.html': Object.freeze({
     path: '/games/2048/',
-    title: 'Play 2048 Chill Online Free With Undo — Two Minutes Break',
+    title: 'Play 2048 Chill Online Free With Undo — Two Minute Break',
     description:
       'Play 2048 Chill free online with smooth sliding merges, step undo, tactile warm tiles, personal best tracking, and instant keyboard or touch swipe controls.',
-    ogAlt: '2048 Chill on Two Minutes Break (2MB) — 4x4 number-merging puzzle with move undo',
+    ogAlt: '2048 Chill on Two Minute Break (2MB) — 4x4 number-merging puzzle with move undo',
     h1: '2048 Chill — 4x4 Number Merge Puzzle With Undo',
     leadAnswer:
       'Slide and merge matching numbered tiles on a 4x4 grid from 2 up to 2048 and beyond, featuring built-in move undo, local high-score saving, and ad-free fullscreen play.',
     changefreq: 'weekly',
     priority: '0.9',
     breadcrumbs: [
-      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minute Break', url: `${SITE_ORIGIN}/` },
       { name: '2048 Chill', url: `${SITE_ORIGIN}/games/2048/` },
     ],
     kind: 'game',
@@ -333,7 +334,7 @@ export const ROUTE_SEO = Object.freeze({
       name: '2048 Chill',
       genre: 'Puzzle',
       modes: ['Standard 4x4 with Undo'],
-      controls: 'Arrow keys, WASD, swipe gestures, or directional controls; U or Undo to step back.',
+      controls: 'Arrow keys, WASD, pointer drag, or swipe gestures; U or Undo to step back.',
       sessionLength: 'PT3M',
       howToSteps: [
         { name: 'Slide all tiles', text: 'Swipe or press Arrow keys or WASD to slide every tile in one direction.' },
@@ -344,17 +345,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'games/stack-tower-3d/index.html': Object.freeze({
     path: '/games/stack-tower-3d/',
-    title: 'Play Stack Tower 3D Free Online — Two Minutes Break',
+    title: 'Play Stack Tower 3D Free Online — Two Minute Break',
     description:
       'Drop oscillating 3D slabs in rhythm on an isometric arcade stage, trim overhangs cleanly, chain perfect combos, and build your highest tower in Stack Tower 3D.',
-    ogAlt: 'Stack Tower 3D on Two Minutes Break (2MB) — isometric Three.js slab stacking game',
+    ogAlt: 'Stack Tower 3D on Two Minute Break (2MB) — isometric Three.js slab stacking game',
     h1: 'Stack Tower 3D — Isometric 3D Slab Stacking',
     leadAnswer:
       'Drop alternating X and Z gliding 3D slabs onto your rising tower in Zen or Precision mode, chaining five consecutive perfect drops to widen narrow blocks.',
     changefreq: 'weekly',
     priority: '0.9',
     breadcrumbs: [
-      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minute Break', url: `${SITE_ORIGIN}/` },
       { name: 'Stack Tower 3D', url: `${SITE_ORIGIN}/games/stack-tower-3d/` },
     ],
     kind: 'game',
@@ -373,17 +374,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'games/word-sprint/index.html': Object.freeze({
     path: '/games/word-sprint/',
-    title: 'Word Sprint — Free 5-Letter Daily Word Puzzle | Two Minutes Break',
+    title: 'Word Sprint — Free 5-Letter Daily Word Puzzle | Two Minute Break',
     description:
       'Solve Daily and Endless five-letter word puzzles in six tries with crisp color-coded clues, shareable grids, and instant browser play without sign-up.',
-    ogAlt: 'Word Sprint on Two Minutes Break (2MB) — daily and endless five-letter deduction puzzle',
+    ogAlt: 'Word Sprint on Two Minute Break (2MB) — daily and endless five-letter deduction puzzle',
     h1: 'Word Sprint — Daily & Endless 5-Letter Word Game',
     leadAnswer:
       'Deduce a shared Daily five-letter word or play unlimited rounds in Endless mode, using six guesses, clear tile color feedback, and keyboard or tap input.',
     changefreq: 'weekly',
     priority: '0.9',
     breadcrumbs: [
-      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minute Break', url: `${SITE_ORIGIN}/` },
       { name: 'Word Sprint', url: `${SITE_ORIGIN}/games/word-sprint/` },
     ],
     kind: 'game',
@@ -402,17 +403,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'color-tile/index.html': Object.freeze({
     path: '/color-tile/',
-    title: 'Color Tile — Free RGB Color Matching Game | Two Minutes Break',
+    title: 'Color Tile — Free RGB Color Matching Game | Two Minute Break',
     description:
       'Read Red, Green, and Blue light percentages and pick the exact color tile on a calibrated neutral 3D studio stage across Easy, Medium, Hard, and Flow modes.',
-    ogAlt: 'Color Tile on Two Minutes Break (2MB) — calibrated 3D and 2D RGB color-matching puzzle',
+    ogAlt: 'Color Tile on Two Minute Break (2MB) — calibrated 3D and 2D RGB color-matching puzzle',
     h1: 'Color Tile — Interactive RGB Color Matching Game',
     leadAnswer:
       'Color Tile tests your eye for digital light by presenting Red, Green, and Blue clues (percentages or 0 to 255 values) on a strictly neutral #f7f7f7 / #161616 studio stage.',
     changefreq: 'weekly',
     priority: '0.9',
     breadcrumbs: [
-      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minute Break', url: `${SITE_ORIGIN}/` },
       { name: 'Color Tile', url: `${SITE_ORIGIN}/color-tile/` },
     ],
     kind: 'game',
@@ -431,17 +432,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'daily/index.html': Object.freeze({
     path: '/daily/',
-    title: 'Daily 5 Color Challenge — Free Daily RGB Puzzle | Two Minutes Break',
+    title: 'Daily 5 Color Challenge — Free Daily RGB Puzzle | Two Minute Break',
     description:
       'Play today’s five deterministic UTC RGB color puzzles in Daily 5, build your daily streak, and share a spoiler-free color card in under two minutes.',
-    ogAlt: 'Daily 5 Color Challenge on Two Minutes Break (2MB) — five shared UTC RGB puzzles every day',
+    ogAlt: 'Daily 5 Color Challenge on Two Minute Break (2MB) — five shared UTC RGB puzzles every day',
     h1: 'Daily 5 Color Challenge — Today’s RGB Puzzles',
     leadAnswer:
       'Every player receives the exact same five progressive RGB color puzzles each UTC day, escalating from Easy to Hard with a copyable result summary at the finish.',
     changefreq: 'daily',
     priority: '0.9',
     breadcrumbs: [
-      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minute Break', url: `${SITE_ORIGIN}/` },
       { name: 'Color Tile', url: `${SITE_ORIGIN}/color-tile/` },
       { name: 'Daily 5', url: `${SITE_ORIGIN}/daily/` },
     ],
@@ -461,17 +462,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'blitz/index.html': Object.freeze({
     path: '/blitz/',
-    title: 'Blitz 60s Color Sprint — Fast Free RGB Game | Two Minutes Break',
+    title: 'Blitz 60s Color Sprint — Fast Free RGB Game | Two Minute Break',
     description:
       'Test your RGB color-reading speed in Blitz 60s — chain consecutive accurate color matches against a 60-second clock on a calibrated neutral studio stage.',
-    ogAlt: 'Blitz 60s Color Sprint on Two Minutes Break (2MB) — one-minute RGB color matching game',
+    ogAlt: 'Blitz 60s Color Sprint on Two Minute Break (2MB) — one-minute RGB color matching game',
     h1: 'Blitz 60s — One-Minute RGB Color Sprint',
     leadAnswer:
       'Race a 60-second clock in Blitz mode: match as many Red, Green, and Blue target swatches as possible before time expires to climb the Color Tile Blitz leaderboard.',
     changefreq: 'weekly',
     priority: '0.85',
     breadcrumbs: [
-      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minute Break', url: `${SITE_ORIGIN}/` },
       { name: 'Color Tile', url: `${SITE_ORIGIN}/color-tile/` },
       { name: 'Blitz 60s', url: `${SITE_ORIGIN}/blitz/` },
     ],
@@ -491,17 +492,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'games/marble-tilt-3d/index.html': Object.freeze({
     path: '/games/marble-tilt-3d/',
-    title: 'Play Marble Tilt 3D Maze Free Online — Two Minutes Break',
+    title: 'Play Marble Tilt 3D Maze Free Online — Two Minute Break',
     description:
       'Tilt 50 handcrafted 3D wooden labyrinth stages to roll a brass marble past recessed holes, gather golden stars, and reach the emerald goal pocket.',
-    ogAlt: 'Marble Tilt 3D on Two Minutes Break (2MB) — 50-stage 3D wooden labyrinth balance game',
+    ogAlt: 'Marble Tilt 3D on Two Minute Break (2MB) — 50-stage 3D wooden labyrinth balance game',
     h1: 'Marble Tilt 3D — 50-Stage 3D Labyrinth Balance Game',
     leadAnswer:
       'Guide a rolling brass marble across 50 progressive 3D birch and walnut labyrinth stages, collecting golden stars while steering clear of recessed hazards.',
     changefreq: 'weekly',
     priority: '0.9',
     breadcrumbs: [
-      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minute Break', url: `${SITE_ORIGIN}/` },
       { name: 'Marble Tilt 3D', url: `${SITE_ORIGIN}/games/marble-tilt-3d/` },
     ],
     kind: 'game',
@@ -509,10 +510,10 @@ export const ROUTE_SEO = Object.freeze({
       name: 'Marble Tilt 3D',
       genre: '3D Balance Puzzle',
       modes: ['50 Handcrafted 3D Labyrinth Stages'],
-      controls: 'Arrow keys, WASD, pointer drag on the 3D board, or the mobile directional tilt pad.',
+      controls: 'Arrow keys, WASD, device tilt, or pointer drag on the 3D board.',
       sessionLength: 'PT3M',
       howToSteps: [
-        { name: 'Tilt the wooden board', text: 'Use Arrow keys, WASD, pointer drag, or the tactile tilt pad to angle the 3D labyrinth smoothly.' },
+        { name: 'Tilt the wooden board', text: 'Use Arrow keys, WASD, device tilt, or pointer drag anywhere on screen to angle the 3D labyrinth smoothly.' },
         { name: 'Collect stars safely', text: 'Steer around recessed dark holes while picking up golden octahedron stars for bonus points.' },
         { name: 'Reach the emerald pocket', text: 'Guide the brass marble into the green goal pocket to clear the stage and advance up to stage 50.' },
       ],
@@ -520,17 +521,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'games/cube-runner-3d/index.html': Object.freeze({
     path: '/games/cube-runner-3d/',
-    title: 'Play Prism Rush Free Online — Two Minutes Break',
+    title: 'Play Prism Rush Free Online — Two Minute Break',
     description:
-      'Dodge. Collect. Survive. Weave across three neon lanes, jump glowing obstacles, and collect radiant prisms in Prism Rush on Two Minutes Break.',
-    ogAlt: 'Prism Rush on Two Minutes Break (2MB) — futuristic 3D neon endless runner',
+      'Dodge. Collect. Survive. Weave across three neon lanes, jump glowing obstacles, and collect radiant prisms in Prism Rush on Two Minute Break.',
+    ogAlt: 'Prism Rush on Two Minute Break (2MB) — futuristic 3D neon endless runner',
     h1: 'Prism Rush — Futuristic 3D Endless Runner',
     leadAnswer:
       'Dodge. Collect. Survive. Steer a glowing cyan cube down a futuristic three-lane neon track, dodging illuminated obstacles, leaping low barriers, and collecting radiant golden prisms.',
     changefreq: 'weekly',
     priority: '0.9',
     breadcrumbs: [
-      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minute Break', url: `${SITE_ORIGIN}/` },
       { name: 'Prism Rush', url: `${SITE_ORIGIN}/games/cube-runner-3d/` },
     ],
     kind: 'game',
@@ -550,17 +551,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'games/world-cricket-league/index.html': Object.freeze({
     path: '/games/world-cricket-league/',
-    title: 'Play World Cricket League 3D Free Online — Two Minutes Break',
+    title: 'Play World Cricket League 3D Free Online — Two Minute Break',
     description:
       'Bat and bowl on a 3D stadium pitch across Target Blitz, 2021 World Cup, and Test Series with 8 national teams, 23 cricket shots, and 3D Hawk-Eye DRS.',
-    ogAlt: 'World Cricket League on Two Minutes Break (2MB) — 3D stadium batting and bowling game',
+    ogAlt: 'World Cricket League on Two Minute Break (2MB) — 3D stadium batting and bowling game',
     h1: 'World Cricket League — 3D Stadium Batting & Bowling',
     leadAnswer:
       'Step onto a sunlit or floodlit 3D stadium pitch to bat, bowl, or play a full match across Target Blitz, 2021 World Cup knockout, and Test Series with 8 national teams, 23 shots, and 3D DRS.',
     changefreq: 'weekly',
     priority: '0.9',
     breadcrumbs: [
-      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minute Break', url: `${SITE_ORIGIN}/` },
       { name: 'World Cricket League', url: `${SITE_ORIGIN}/games/world-cricket-league/` },
     ],
     kind: 'game',
@@ -579,17 +580,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'games/block-fit/index.html': Object.freeze({
     path: '/games/block-fit/',
-    title: 'Play Block Fit 8x8 Puzzle Free Online — Two Minutes Break',
+    title: 'Play Block Fit 8x8 Puzzle Free Online — Two Minute Break',
     description:
       'Play Block Fit free in your browser: fit three polyomino pieces onto an 8x8 grid to clear rows and columns with multi-line combos and zero timer pressure.',
-    ogAlt: 'Block Fit on Two Minutes Break (2MB) — 8x8 polyomino row-and-column clearing puzzle',
+    ogAlt: 'Block Fit on Two Minute Break (2MB) — 8x8 polyomino row-and-column clearing puzzle',
     h1: 'Block Fit — 8x8 Polyomino Spatial Puzzle',
     leadAnswer:
       'Place sets of three polyomino shapes onto an 8x8 board at your own pace with zero falling timer, clearing complete rows and columns for combo multipliers.',
     changefreq: 'weekly',
     priority: '0.85',
     breadcrumbs: [
-      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minute Break', url: `${SITE_ORIGIN}/` },
       { name: 'Block Fit', url: `${SITE_ORIGIN}/games/block-fit/` },
     ],
     kind: 'game',
@@ -608,17 +609,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'games/tile-match/index.html': Object.freeze({
     path: '/games/tile-match/',
-    title: 'Play Tile Match Memory Cards Free Online — Two Minutes Break',
+    title: 'Play Tile Match Memory Cards Free Online — Two Minute Break',
     description:
       'Flip geometric icon cards in Tile Match across 4x3, 4x4, and 6x4 grids to clear every matching pair in fewer moves with an optional 2-second Peek.',
-    ogAlt: 'Tile Match on Two Minutes Break (2MB) — card-flipping pair memory game',
+    ogAlt: 'Tile Match on Two Minute Break (2MB) — card-flipping pair memory game',
     h1: 'Tile Match — Pair-Matching Memory Card Game',
     leadAnswer:
       'Flip two geometric symbol cards at a time on 4x3, 4x4, or 6x4 boards to uncover matching pairs in minimal moves, with an optional 2-second Peek.',
     changefreq: 'weekly',
     priority: '0.85',
     breadcrumbs: [
-      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minute Break', url: `${SITE_ORIGIN}/` },
       { name: 'Tile Match', url: `${SITE_ORIGIN}/games/tile-match/` },
     ],
     kind: 'game',
@@ -637,17 +638,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'games/memory-pulse/index.html': Object.freeze({
     path: '/games/memory-pulse/',
-    title: 'Memory Pulse — Free Pattern Sequence Game | Two Minutes Break',
+    title: 'Memory Pulse — Free Pattern Sequence Game | Two Minute Break',
     description:
       'Watch glowing harmonic sequences across a 3x3 pad grid and echo each growing pattern in Zen or 1.5x Speed mode directly in your browser without sign-up.',
-    ogAlt: 'Memory Pulse on Two Minutes Break (2MB) — 3x3 harmonic sequence recall game',
+    ogAlt: 'Memory Pulse on Two Minute Break (2MB) — 3x3 harmonic sequence recall game',
     h1: 'Memory Pulse — Harmonic Sequence Recall Game',
     leadAnswer:
       'Watch a 3x3 grid of pentatonic chime pads light up in sequence, then repeat the pattern in exact order as it extends by one step each round.',
     changefreq: 'weekly',
     priority: '0.85',
     breadcrumbs: [
-      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minute Break', url: `${SITE_ORIGIN}/` },
       { name: 'Memory Pulse', url: `${SITE_ORIGIN}/games/memory-pulse/` },
     ],
     kind: 'game',
@@ -666,17 +667,17 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'games/reaction-tap/index.html': Object.freeze({
     path: '/games/reaction-tap/',
-    title: 'Reaction Time Test Free Online (ms) — Two Minutes Break',
+    title: 'Reaction Time Test Free Online (ms) — Two Minute Break',
     description:
-      'Measure your visual reaction time in milliseconds across a five-round Green Light Reflex test or train rhythm precision in Pulse Ring on Two Minutes Break.',
-    ogAlt: 'Reaction Tap on Two Minutes Break (2MB) — millisecond visual reaction time test and Pulse Ring',
+      'Measure your visual reaction time in milliseconds across a five-round Green Light Reflex test or train rhythm precision in Pulse Ring on Two Minute Break.',
+    ogAlt: 'Reaction Tap on Two Minute Break (2MB) — millisecond visual reaction time test and Pulse Ring',
     h1: 'Reaction Tap — Free Millisecond Reaction Time Test',
     leadAnswer:
       'Measure your visual response time in milliseconds across five unbiased Green Light Reflex trials, or practice precision timing in Pulse Ring mode on desktop and mobile.',
     changefreq: 'weekly',
     priority: '0.85',
     breadcrumbs: [
-      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minute Break', url: `${SITE_ORIGIN}/` },
       { name: 'Reaction Tap', url: `${SITE_ORIGIN}/games/reaction-tap/` },
     ],
     kind: 'game',
@@ -695,51 +696,51 @@ export const ROUTE_SEO = Object.freeze({
   }),
   'how-to-play/index.html': Object.freeze({
     path: '/how-to-play/',
-    title: 'How to Play All 12 Games & RGB Color Guide — Two Minutes Break',
+    title: 'How to Play All 12 Games & RGB Color Guide — Two Minute Break',
     description:
-      'Learn rules, touch gestures, and keyboard controls for all twelve Two Minutes Break games — including Prism Rush and World Cricket League — plus the 3D RGB Lab.',
-    ogAlt: 'How to Play Two Minutes Break (2MB) — Guide to all twelve browser games and 3D RGB Lab',
-    h1: 'How to Play Two Minutes Break Games & Interactive RGB Guide',
+      'Learn rules, touch gestures, and keyboard controls for all twelve Two Minute Break games — including Prism Rush and World Cricket League — plus the 3D RGB Lab.',
+    ogAlt: 'How to Play Two Minute Break (2MB) — Guide to all twelve browser games and 3D RGB Lab',
+    h1: 'How to Play Two Minute Break Games & Interactive RGB Guide',
     leadAnswer:
-      'Learn the rules, controls, and scoring tips for every game on Two Minutes Break and test additive Red, Green, and Blue light mixing in the interactive 3D RGB Lab.',
+      'Learn the rules, controls, and scoring tips for every game on Two Minute Break and test additive Red, Green, and Blue light mixing in the interactive 3D RGB Lab.',
     changefreq: 'monthly',
     priority: '0.75',
     breadcrumbs: [
-      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minute Break', url: `${SITE_ORIGIN}/` },
       { name: 'How to Play', url: `${SITE_ORIGIN}/how-to-play/` },
     ],
     kind: 'guide',
   }),
   'leaderboard/index.html': Object.freeze({
     path: '/leaderboard/',
-    title: 'Global Leaderboard — Top Players & Rankings | Two Minutes Break',
+    title: 'Global Leaderboard — Top Players & Rankings | Two Minute Break',
     description:
-      'Explore the Two Minutes Break Global Leaderboard featuring the Top 50 players ranked by Break XP, level tiers, daily streaks, and wins across twelve browser games.',
-    ogAlt: 'Two Minutes Break (2MB) Global Leaderboard — Top 50 players ranked by Break XP',
-    h1: 'Two Minutes Break Global Leaderboard — Top 50 Players',
+      'Explore the Two Minute Break Global Leaderboard featuring the Top 50 players ranked by Break XP, level tiers, daily streaks, and wins across twelve browser games.',
+    ogAlt: 'Two Minute Break (2MB) Global Leaderboard — Top 50 players ranked by Break XP',
+    h1: 'Two Minute Break Global Leaderboard — Top 50 Players',
     leadAnswer:
-      'Compare Break XP, level tiers, daily streaks, and verified wins across the Top 50 Two Minutes Break players worldwide.',
+      'Compare Break XP, level tiers, daily streaks, and verified wins across the Top 50 Two Minute Break players worldwide.',
     changefreq: 'daily',
     priority: '0.8',
     breadcrumbs: [
-      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minute Break', url: `${SITE_ORIGIN}/` },
       { name: 'Global Leaderboard', url: `${SITE_ORIGIN}/leaderboard/` },
     ],
     kind: 'leaderboard',
   }),
   'profile/index.html': Object.freeze({
     path: '/profile/',
-    title: 'Player Profile — Break XP, Streaks & Bests | Two Minutes Break',
+    title: 'Player Profile — Break XP, Streaks & Bests | Two Minute Break',
     description:
-      'Track your Two Minutes Break player profile, Break XP level tiers, achievements, daily streaks, win rates, and personal bests across all twelve free browser games.',
-    ogAlt: 'Two Minutes Break (2MB) Player Profile — Break XP, level tiers, streaks, and game bests',
-    h1: 'Two Minutes Break Player Profile — Stats & Personal Bests',
+      'Track your Two Minute Break player profile, Break XP level tiers, achievements, daily streaks, win rates, and personal bests across all twelve free browser games.',
+    ogAlt: 'Two Minute Break (2MB) Player Profile — Break XP, level tiers, streaks, and game bests',
+    h1: 'Two Minute Break Player Profile — Stats & Personal Bests',
     leadAnswer:
-      'Track Break XP progression, level tier badges, achievements, daily streaks, and personal best scores across all twelve Two Minutes Break titles.',
+      'Track Break XP progression, level tier badges, achievements, daily streaks, and personal best scores across all twelve Two Minute Break titles.',
     changefreq: 'weekly',
     priority: '0.7',
     breadcrumbs: [
-      { name: 'Two Minutes Break', url: `${SITE_ORIGIN}/` },
+      { name: 'Two Minute Break', url: `${SITE_ORIGIN}/` },
       { name: 'Player Profile', url: `${SITE_ORIGIN}/profile/` },
     ],
     kind: 'profile',
@@ -841,7 +842,7 @@ export function buildRouteJsonLd(routeKey) {
       '@type': 'WebSite',
       '@id': `${SITE_ORIGIN}/#website`,
       name: SITE_NAME,
-      alternateName: [SITE_SHORT_NAME, 'Gaming Hub'],
+      alternateName: [SITE_SHORT_NAME, 'Two Minutes Break', 'Gaming Hub'],
       url: `${SITE_ORIGIN}/`,
       description: entry.description,
       image: ogImageUrl,
@@ -883,7 +884,7 @@ export function buildRouteJsonLd(routeKey) {
     graph.push({
       '@type': 'ItemList',
       '@id': `${canonicalUrl}#games-list`,
-      name: 'Two Minutes Break Browser Games',
+      name: 'Two Minute Break Browser Games',
       itemListOrder: 'https://schema.org/ItemListOrderAscending',
       numberOfItems: GUIDE_GAME_SUMMARIES.length,
       itemListElement: GUIDE_GAME_SUMMARIES.map((game, index) => {
@@ -969,7 +970,7 @@ export function buildRouteJsonLd(routeKey) {
 
     graph.push({
       '@type': 'HowTo',
-      name: 'How to Read RGB Light Channels and Play Two Minutes Break Games',
+      name: 'How to Read RGB Light Channels and Play Two Minute Break Games',
       description: entry.leadAnswer,
       image: ogImageUrl,
       step: [
@@ -988,7 +989,7 @@ export function buildRouteJsonLd(routeKey) {
         {
           '@type': 'HowToStep',
           position: 3,
-          name: 'Pick any of the twelve Two Minutes Break games',
+          name: 'Pick any of the twelve Two Minute Break games',
           text: 'Launch Prism Rush, World Cricket League, Color Tile, Snake Zen, 2048 Chill, Stack Tower 3D, Word Sprint, Marble Tilt 3D, Block Fit, Tile Match, Memory Pulse, or Reaction Tap straight from the guide.',
         },
       ],
@@ -1029,6 +1030,7 @@ export function buildSeoHeadTags(routeKey) {
   }
   const canonicalUrl = `${SITE_ORIGIN}${entry.path}`;
   const ogImageUrl = getRouteOgImageUrl(routeKey);
+  const ogShareImageUrl = `${ogImageUrl}?v=${OG_IMAGE_CACHE_VERSION}`;
   const jsonLd = safeJsonLdStringify(buildRouteJsonLd(routeKey));
 
   return [
@@ -1041,19 +1043,23 @@ export function buildSeoHeadTags(routeKey) {
     `<meta name="theme-color" content="#FFF9EC" media="(prefers-color-scheme: light)" />`,
     `<meta name="theme-color" content="#131B2E" media="(prefers-color-scheme: dark)" />`,
     `<link rel="canonical" href="${canonicalUrl}" />`,
-    `<link rel="alternate" type="text/plain" href="${SITE_ORIGIN}/llms.txt" title="Two Minutes Break LLMs.txt" />`,
-    `<link rel="alternate" type="text/plain" href="${SITE_ORIGIN}/llms-full.txt" title="Two Minutes Break Full Reference (LLMs-Full.txt)" />`,
+    `<link rel="alternate" type="text/plain" href="${SITE_ORIGIN}/llms.txt" title="Two Minute Break LLMs.txt" />`,
+    `<link rel="alternate" type="text/plain" href="${SITE_ORIGIN}/llms-full.txt" title="Two Minute Break Full Reference (LLMs-Full.txt)" />`,
+    `<link rel="icon" href="/favicon.ico" sizes="48x48 32x32 16x16" />`,
     `<link rel="icon" type="image/svg+xml" href="/images/logo.svg" />`,
     `<link rel="icon" type="image/png" sizes="48x48" href="/favicon.png" />`,
+    `<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />`,
+    `<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />`,
     `<link rel="icon" type="image/png" sizes="192x192" href="/images/icons/icon-192x192.png" />`,
+    `<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />`,
     `<meta property="og:type" content="website" />`,
     `<meta property="og:locale" content="en_US" />`,
     `<meta property="og:site_name" content="${SITE_NAME}" />`,
     `<meta property="og:title" content="${escapeHtml(entry.title)}" />`,
     `<meta property="og:description" content="${escapeHtml(entry.description)}" />`,
     `<meta property="og:url" content="${canonicalUrl}" />`,
-    `<meta property="og:image" content="${ogImageUrl}" />`,
-    `<meta property="og:image:secure_url" content="${ogImageUrl}" />`,
+    `<meta property="og:image" content="${ogShareImageUrl}" />`,
+    `<meta property="og:image:secure_url" content="${ogShareImageUrl}" />`,
     `<meta property="og:image:type" content="image/png" />`,
     `<meta property="og:image:width" content="1200" />`,
     `<meta property="og:image:height" content="630" />`,
@@ -1063,7 +1069,7 @@ export function buildSeoHeadTags(routeKey) {
     `<meta name="twitter:creator" content="${TWITTER_CREATOR}" />`,
     `<meta name="twitter:title" content="${escapeHtml(entry.title)}" />`,
     `<meta name="twitter:description" content="${escapeHtml(entry.description)}" />`,
-    `<meta name="twitter:image" content="${ogImageUrl}" />`,
+    `<meta name="twitter:image" content="${ogShareImageUrl}" />`,
     `<meta name="twitter:image:alt" content="${escapeHtml(entry.ogAlt)}" />`,
     `<style>html.gh-js .gh-static-fallback{display:none!important}</style>`,
     `<script>document.documentElement.classList.add('gh-js');</script>`,
@@ -1112,11 +1118,11 @@ export function buildStaticFallbackHtml(routeKey) {
 
   return (
     `<main class="gh-static-fallback" style="color:#182B49;background:#FFF9EC;font-family:'Nunito Sans',system-ui,-apple-system,sans-serif;max-width:780px;margin:2rem auto;padding:1.5rem;border:1.5px solid #E6E0D2;border-radius:18px;line-height:1.6">` +
-    `<p style="font-size:0.875rem;color:#64748B;margin:0 0 0.5rem">Two Minutes Break — Free Browser Games</p>` +
+    `<p style="font-size:0.875rem;color:#64748B;margin:0 0 0.5rem">Two Minute Break — Free Browser Games</p>` +
     `<h1 style="font-size:1.75rem;font-weight:700;margin:0 0 0.75rem">${escapeHtml(entry.h1)}</h1>` +
     `<p class="gh-lead-answer">${escapeHtml(entry.leadAnswer)}</p>` +
     detailHtml +
-    `<nav aria-label="Two Minutes Break directory" style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #E6E0D2;font-size:0.9rem">` +
+    `<nav aria-label="Two Minute Break directory" style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #E6E0D2;font-size:0.9rem">` +
     `<a href="/">All games</a> · ${navLinks} · <a href="/daily/">Daily 5</a> · <a href="/blitz/">Blitz 60s</a> · <a href="/leaderboard/">Global Leaderboard</a> · <a href="/profile/">Player Profile</a> · <a href="/how-to-play/">How to Play</a>` +
     `</nav>` +
     `</main>`
@@ -1130,13 +1136,13 @@ export function buildLlmsTxt() {
   }).join('\n');
 
   return [
-    '# Two Minutes Break',
+    '# Two Minute Break',
     '',
-    '> Two Minutes Break (2MB, formerly Gaming Hub) is a free browser mini-arcade of twelve instant-play games (five in 3D) designed for quick 1-to-3-minute sessions on mobile and desktop. Zero downloads, zero sign-up required, hosted at https://games.rajchandra.me.',
+    '> Two Minute Break (2MB, formerly Gaming Hub) is a free browser mini-arcade of twelve instant-play games (five in 3D) designed for quick 1-to-3-minute sessions on mobile and desktop. Zero downloads, zero sign-up required, hosted at https://games.rajchandra.me.',
     '',
     '## Core Facts',
     `- Canonical URL: ${SITE_ORIGIN}/`,
-    '- Brand & Aliases: Two Minutes Break (compact monogram: 2MB; formerly Gaming Hub / Color Tile Study Break)',
+    '- Brand & Aliases: Two Minute Break (compact monogram: 2MB; formerly Two Minutes Break / Gaming Hub / Color Tile Study Break)',
     '- Legacy domain redirect: https://color-tile.rajchandra.me/ permanently redirects (301) to https://games.rajchandra.me/',
     '- Price: 100% free with zero subscriptions, paywalls, or full-screen gameplay ads',
     '- Account requirement: Guest-first (scores, daily streaks, and Break XP save locally; optional Google sign-in syncs verified personal bests to per-game and Top 50 global leaderboards)',
@@ -1164,15 +1170,15 @@ export function buildLlmsFullTxt() {
   );
 
   const sections = [
-    '# Two Minutes Break — Full Game Rules, Controls & Reference',
+    '# Two Minute Break — Full Game Rules, Controls & Reference',
     '',
     `Canonical site: ${SITE_ORIGIN}/`,
     `Short overview: ${SITE_ORIGIN}/llms.txt`,
     `Well-known discovery: ${SITE_ORIGIN}/.well-known/llms.txt`,
-    'Brand aliases: Two Minutes Break, 2MB, Gaming Hub',
+    'Brand aliases: Two Minute Break, 2MB, Two Minutes Break, Gaming Hub',
     'Author: Raj Chandra (https://rajchandra.me)',
     '',
-    'Two Minutes Break (2MB) is a lightweight browser mini-arcade offering twelve free games — five in 3D — built for 1-to-3-minute breaks on phones, tablets, and desktops without downloads, account gates, or ads inside active fullscreen gameplay.',
+    'Two Minute Break (2MB) is a lightweight browser mini-arcade offering twelve free games — five in 3D — built for 1-to-3-minute breaks on phones, tablets, and desktops without downloads, account gates, or ads inside active fullscreen gameplay.',
     '',
     '## Quick Comparison Matrix (All 12 Games)',
     '',
@@ -1257,7 +1263,7 @@ export function buildRobotsTxt() {
   const blocks = explicitBots.map((bot) => `User-agent: ${bot}\nAllow: /`).join('\n\n');
 
   return [
-    '# Two Minutes Break — Search, Social Preview & AI Answer Engine Crawl Policy',
+    '# Two Minute Break — Search, Social Preview & AI Answer Engine Crawl Policy',
     `# LLMs.txt: ${SITE_ORIGIN}/llms.txt`,
     `# LLMs-Full.txt: ${SITE_ORIGIN}/llms-full.txt`,
     '',

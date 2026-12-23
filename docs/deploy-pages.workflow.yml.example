@@ -1,4 +1,4 @@
-name: Deploy Color Tile to GitHub Pages
+name: Deploy Two Minute Break to GitHub Pages
 
 on:
   push:

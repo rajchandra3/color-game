@@ -1,4 +1,4 @@
-const CACHE_NAME = 'two-minutes-break-v5.47.0';
+const CACHE_NAME = 'two-minute-break-v5.48.0';
 
 const PRECACHE_URLS = [
   '/',
@@ -20,7 +20,10 @@ const PRECACHE_URLS = [
   '/games/reaction-tap/',
   '/games/snake-zen/',
   '/manifest.json',
+  '/favicon.ico',
   '/favicon.png',
+  '/favicon-32x32.png',
+  '/apple-touch-icon.png',
   '/images/logo.svg',
   '/images/favicon.png',
   '/images/icons/icon-96x96.png',
@@ -71,7 +74,8 @@ self.addEventListener('activate', (event) => {
                 (key.startsWith('color-tile-') ||
                   key.startsWith('study-break-') ||
                   key.startsWith('gaming-hub-') ||
-                  key.startsWith('two-minutes-break-')) &&
+                  key.startsWith('two-minutes-break-') ||
+                  key.startsWith('two-minute-break-')) &&
                 key !== CACHE_NAME
             )
             .map((key) => caches.delete(key))

@@ -616,7 +616,7 @@ export function DailyPage() {
     try {
       if (typeof navigator.share === 'function') {
         await navigator.share({
-          title: `Two Minutes Break · Color Tile Daily #${dailyMeta.dayNumber}`,
+          title: `Two Minute Break · Color Tile Daily #${dailyMeta.dayNumber}`,
           text,
         });
         trackEvent('daily_shared', { method: 'web_share' });

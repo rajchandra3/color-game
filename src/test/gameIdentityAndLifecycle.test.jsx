@@ -245,7 +245,7 @@ describe('GameIdentityMark & 12-game identity specs', () => {
         surface="neutral"
       />
     );
-    expect(screen.getByTestId('arcade-intro-brand')).toHaveTextContent('Two Minutes Break');
+    expect(screen.getByTestId('arcade-intro-brand')).toHaveTextContent('Two Minute Break');
     fireEvent.click(screen.getByTestId('arcade-intro-back-btn'));
     expect(onBack).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('arcade-intro-start-btn')).toHaveTextContent('Start Color Tile');

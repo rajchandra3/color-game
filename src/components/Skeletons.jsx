@@ -172,7 +172,7 @@ export function HubPageSkeleton() {
     <div
       data-testid="hub-page-skeleton"
       aria-busy="true"
-      aria-label="Loading Two Minutes Break games"
+      aria-label="Loading Two Minute Break games"
       className="space-y-6 sm:space-y-8 pt-1 sm:pt-2"
     >
       {/* Compact Playful Hero Banner Skeleton */}

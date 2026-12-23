@@ -1142,7 +1142,7 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                       >
                         <StudyBreakLogo size={22} showWordmark={false} />
                         <span className="font-display text-sm font-bold tracking-tight text-[#F7F9FF]">
-                          Two Minutes Break
+                          Two Minute Break
                         </span>
                       </div>
 

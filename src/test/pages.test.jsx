@@ -647,12 +647,12 @@ describe('Multi-page routes smoke & interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders Two Minutes Break v5.47.0 shell branding, guest header Sign In, simplified drawer, and suppresses personal promo cards across pages', async () => {
+  it('renders Two Minute Break v5.48.0 shell branding, guest header Sign In, simplified drawer, and suppresses personal promo cards across pages', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<HowToPlayPage />);
 
-    expect(screen.getByLabelText('Two Minutes Break Home')).toHaveAttribute('href', '/');
-    expect(screen.getByText('v5.47.0')).toBeInTheDocument();
+    expect(screen.getByLabelText('Two Minute Break Home')).toHaveAttribute('href', '/');
+    expect(screen.getByText('v5.48.0')).toBeInTheDocument();
     expect(document.querySelectorAll('.ad-slot')).toHaveLength(0);
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(document.querySelectorAll('a[href*="day20.rajchandra.me"]')).toHaveLength(0);
@@ -663,7 +663,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
     expect(screen.getByTestId('mobile-drawer-guest')).toHaveTextContent('Make your play count');
     expect(screen.getByTestId('drawer-signin-btn')).toBeInTheDocument();
     expect(screen.getByTestId('drawer-signup-btn')).toBeInTheDocument();
-    expect(screen.getByTestId('mobile-menu-drawer')).toHaveTextContent('Two Minutes Break');
+    expect(screen.getByTestId('mobile-menu-drawer')).toHaveTextContent('Two Minute Break');
 
     vi.unstubAllGlobals();
   });

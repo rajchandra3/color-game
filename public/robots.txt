@@ -1,4 +1,4 @@
-# Two Minutes Break — Search, Social Preview & AI Answer Engine Crawl Policy
+# Two Minute Break — Search, Social Preview & AI Answer Engine Crawl Policy
 # LLMs.txt: https://games.rajchandra.me/llms.txt
 # LLMs-Full.txt: https://games.rajchandra.me/llms-full.txt
 

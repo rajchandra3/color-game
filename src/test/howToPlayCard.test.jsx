@@ -109,20 +109,20 @@ describe('HowToPlayCard', () => {
   });
 });
 
-describe('StudyBreakLogo and AppShell v5.47.0', () => {
-  it('renders StudyBreakLogo with Two Minutes Break wordmark, compact 2MB monogram, and icon variants', () => {
+describe('StudyBreakLogo and AppShell v5.48.0', () => {
+  it('renders StudyBreakLogo with Two Minute Break wordmark, compact 2MB monogram, and icon variants', () => {
     const { rerender } = render(<StudyBreakLogo size={36} showWordmark={true} />);
     const svg = screen.getByTestId('study-break-logo-svg');
     expect(svg).toHaveAttribute('width', '36');
-    expect(screen.getByText('Two Minutes Break')).toBeInTheDocument();
+    expect(screen.getByText('Two Minute Break')).toBeInTheDocument();
 
     rerender(<StudyBreakLogo size={24} variant="compact" />);
     expect(screen.getByTestId('brand-monogram-2mb')).toHaveTextContent('2MB');
-    expect(screen.queryByText('Two Minutes Break')).not.toBeInTheDocument();
+    expect(screen.queryByText('Two Minute Break')).not.toBeInTheDocument();
 
     rerender(<StudyBreakLogo size={0} showWordmark={false} compact />);
     expect(screen.getByTestId('study-break-logo-svg')).toHaveAttribute('width', '28');
-    expect(screen.queryByText('Two Minutes Break')).not.toBeInTheDocument();
+    expect(screen.queryByText('Two Minute Break')).not.toBeInTheDocument();
     expect(screen.queryByTestId('brand-monogram-2mb')).not.toBeInTheDocument();
   });
 
@@ -132,7 +132,7 @@ describe('StudyBreakLogo and AppShell v5.47.0', () => {
     expect(url.searchParams.get('returnTo')).toBe('https://games.rajchandra.me/games/cube-runner-3d/');
   });
 
-  it('renders 3-link guest nav, header Sign In CTA, mobile bottom nav, simplified guest drawer, and v5.47.0 footer', async () => {
+  it('renders 3-link guest nav, header Sign In CTA, mobile bottom nav, simplified guest drawer, and v5.48.0 footer', async () => {
     const fetchMock = vi.fn().mockRejectedValue(new Error('offline'));
     vi.stubGlobal('fetch', fetchMock);
 
@@ -166,13 +166,13 @@ describe('StudyBreakLogo and AppShell v5.47.0', () => {
     const rails = screen.getAllByTestId('quick-switch-games-card');
     expect(rails.length).toBeGreaterThanOrEqual(1);
     expect(rails[0]).not.toHaveTextContent('Break XP');
-    expect(screen.getByText('v5.47.0')).toBeInTheDocument();
+    expect(screen.getByText('v5.48.0')).toBeInTheDocument();
     expect(document.querySelectorAll('.ad-slot')).toHaveLength(0);
 
     fireEvent.click(screen.getByTestId('mobile-menu-btn'));
     const drawer = screen.getByTestId('mobile-menu-drawer');
     expect(drawer).toBeInTheDocument();
-    expect(drawer).toHaveTextContent('Two Minutes Break');
+    expect(drawer).toHaveTextContent('Two Minute Break');
     expect(screen.getByTestId('mobile-drawer-guest')).toHaveTextContent('Make your play count');
     expect(screen.getByTestId('drawer-signin-btn')).toBeInTheDocument();
     expect(screen.getByTestId('drawer-signup-btn')).toBeInTheDocument();

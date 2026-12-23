@@ -35,8 +35,8 @@ describe('static & built artifacts compliance', () => {
     expect(existsSync(resolve(PUBLIC_DIR, '.nojekyll'))).toBe(true);
 
     const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
-    expect(pkg.version).toBe('5.47.0');
-    expect(pkg.description).toContain('Two Minutes Break');
+    expect(pkg.version).toBe('5.48.0');
+    expect(pkg.description).toContain('Two Minute Break');
 
     const deployScript = readFileSync(resolve(ROOT, 'scripts/deploy-gh-pages.sh'), 'utf8');
     expect(deployScript).toContain('G-MCNWDRV68J');
@@ -45,7 +45,7 @@ describe('static & built artifacts compliance', () => {
     expect(deployScript).toContain('gh-pages');
     expect(deployScript).toContain('.nojekyll');
     expect(deployScript).toContain('dist/${required}');
-    expect(deployScript).toContain('deploy: Two Minutes Break v${VERSION_STR}');
+    expect(deployScript).toContain('deploy: Two Minute Break v${VERSION_STR}');
     for (const r of ALL_ROUTES) {
       expect(deployScript).toContain(r);
     }
@@ -54,10 +54,15 @@ describe('static & built artifacts compliance', () => {
     expect(readFileSync(resolve(PUBLIC_DIR, 'ads.txt'), 'utf8').trim()).toBe(
       'google.com, pub-8598751574376549, DIRECT, f08c47fec0942fa0'
     );
+    expect(existsSync(resolve(PUBLIC_DIR, 'favicon.ico'))).toBe(true);
+    expect(existsSync(resolve(PUBLIC_DIR, 'favicon-32x32.png'))).toBe(true);
+    expect(existsSync(resolve(PUBLIC_DIR, 'favicon-16x16.png'))).toBe(true);
+    expect(existsSync(resolve(PUBLIC_DIR, 'apple-touch-icon.png'))).toBe(true);
     expect(existsSync(resolve(PUBLIC_DIR, 'images/og-study-break.png'))).toBe(true);
     expect(existsSync(resolve(PUBLIC_DIR, '.well-known/llms.txt'))).toBe(true);
     for (const ogSlug of [
       'gaming-hub',
+      'two-minute-break',
       'two-minutes-break',
       'leaderboard',
       'profile',
@@ -104,7 +109,7 @@ describe('static & built artifacts compliance', () => {
     expect(robots).toContain('GPTBot');
 
     const llms = readFileSync(resolve(PUBLIC_DIR, 'llms.txt'), 'utf8');
-    expect(llms).toContain('# Two Minutes Break');
+    expect(llms).toContain('# Two Minute Break');
     expect(llms).toContain('https://games.rajchandra.me/games/snake-zen/');
     expect(llms).toContain('https://games.rajchandra.me/games/stack-tower-3d/');
     expect(llms).toContain('https://games.rajchandra.me/games/marble-tilt-3d/');
@@ -112,10 +117,10 @@ describe('static & built artifacts compliance', () => {
     expect(llms).toContain('https://games.rajchandra.me/games/world-cricket-league/');
 
     const llmsFull = readFileSync(resolve(PUBLIC_DIR, 'llms-full.txt'), 'utf8');
-    expect(llmsFull).toContain('Two Minutes Break — Full Game Rules, Controls & Reference');
+    expect(llmsFull).toContain('Two Minute Break — Full Game Rules, Controls & Reference');
 
     const manifest = JSON.parse(readFileSync(resolve(PUBLIC_DIR, 'manifest.json'), 'utf8'));
-    expect(manifest.name).toBe('Two Minutes Break');
+    expect(manifest.name).toBe('Two Minute Break');
     expect(manifest.short_name).toBe('2MB');
     expect(manifest.start_url).toBe('/?pwa_launch=homescreen');
     expect(manifest.shortcuts.map((s) => s.url)).toEqual([
@@ -127,11 +132,12 @@ describe('static & built artifacts compliance', () => {
     expect(JSON.stringify(manifest)).not.toMatch(/utm_/i);
 
     const sw = readFileSync(resolve(PUBLIC_DIR, 'serviceWorker.js'), 'utf8');
-    expect(sw).toContain("const CACHE_NAME = 'two-minutes-break-v5.47.0'");
+    expect(sw).toContain("const CACHE_NAME = 'two-minute-break-v5.48.0'");
     expect(sw).toContain("key.startsWith('color-tile-')");
     expect(sw).toContain("key.startsWith('study-break-')");
     expect(sw).toContain("key.startsWith('gaming-hub-')");
     expect(sw).toContain("key.startsWith('two-minutes-break-')");
+    expect(sw).toContain("key.startsWith('two-minute-break-')");
     expect(sw).toContain('/color-tile/');
     expect(sw).toContain('/leaderboard/');
     expect(sw).toContain('/profile/');
@@ -149,7 +155,7 @@ describe('static & built artifacts compliance', () => {
     expect(sw).toContain('api.rajchandra.me');
 
     const sitemap = readFileSync(resolve(PUBLIC_DIR, 'sitemap.xml'), 'utf8');
-    expect(sitemap).toContain('<lastmod>2026-12-20</lastmod>');
+    expect(sitemap).toContain('<lastmod>2026-12-23</lastmod>');
     expect(sitemap).toContain('https://games.rajchandra.me/');
     expect(sitemap).toContain('https://games.rajchandra.me/color-tile/');
     expect(sitemap).toContain('https://games.rajchandra.me/daily/');
@@ -189,7 +195,12 @@ describe('static & built artifacts compliance', () => {
       expect(html.match(/<title>/gi)?.length).toBe(1);
       expect(html.match(/<link rel="canonical"/gi)?.length).toBe(1);
       expect(html.match(/<meta name="description"/gi)?.length).toBe(1);
+      expect(html.match(/<link rel="apple-touch-icon"/gi)?.length).toBe(1);
+      expect(html).toContain('/favicon.ico');
+      expect(html).toContain('/apple-touch-icon.png');
       expect(html).toContain('/images/og/');
+      expect(html).toContain('?v=2"');
+      expect(html).toContain('<meta property="og:site_name" content="Two Minute Break" />');
       expect(html).toContain('content="summary_large_image"');
       expect(html).toContain('type="text/plain" href="https://games.rajchandra.me/llms.txt"');
 
@@ -222,7 +233,7 @@ describe('static & built artifacts compliance', () => {
     expect(readFileSync(resolve(DIST_DIR, 'ads.txt'), 'utf8').trim()).toContain('pub-8598751574376549');
 
     const version = JSON.parse(readFileSync(resolve(DIST_DIR, 'version.json'), 'utf8'));
-    expect(version.version).toBe('5.47.0');
+    expect(version.version).toBe('5.48.0');
 
     const assetFiles = readdirSync(resolve(DIST_DIR, 'assets')).filter((f) => f.endsWith('.js'));
     const allJs = assetFiles.map((f) => readFileSync(resolve(DIST_DIR, 'assets', f), 'utf8')).join('\n');

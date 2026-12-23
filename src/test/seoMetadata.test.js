@@ -46,7 +46,7 @@ const EXPECTED_ROUTES = [
 
 describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt builders', () => {
   it('defines SEO/AEO metadata for all 18 routes without exclamation marks or oversized titles', () => {
-    expect(SITE_NAME).toBe('Two Minutes Break');
+    expect(SITE_NAME).toBe('Two Minute Break');
     expect(SITE_SHORT_NAME).toBe('2MB');
     expect(BRAND_ICON_512_URL).toBe('https://games.rajchandra.me/images/icons/icon-512x512.png');
     expect(ORGANIZATION_ENTITY['@type']).toBe('Organization');
@@ -171,7 +171,12 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
       expect(head).toContain('content="summary_large_image"');
       expect(head).toContain('type="text/plain" href="https://games.rajchandra.me/llms.txt"');
       expect(head).toContain('type="text/plain" href="https://games.rajchandra.me/llms-full.txt"');
+      expect(head).toContain('<link rel="icon" href="/favicon.ico" sizes="48x48 32x32 16x16" />');
       expect(head).toContain('<link rel="icon" type="image/svg+xml" href="/images/logo.svg" />');
+      expect(head).toContain('<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />');
+      expect(head).toContain(`${expectedOg}?v=2`);
+      expect(head).toContain('<meta property="og:site_name" content="Two Minute Break" />');
+      expect(head).not.toContain('content="Two Minutes Break"');
       expect(head).toContain('<meta name="twitter:site" content="@raj_chandra3" />');
       expect(head).toContain('html.gh-js .gh-static-fallback{display:none!important}');
       expect(head).toContain("document.documentElement.classList.add('gh-js')");
@@ -179,14 +184,15 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
 
       const fallback = buildStaticFallbackHtml(key);
       expect(fallback).toContain('<main class="gh-static-fallback"');
-      expect(fallback).toContain('Two Minutes Break — Free Browser Games');
+      expect(fallback).toContain('Two Minute Break — Free Browser Games');
+      expect(fallback).not.toContain('Two Minutes Break');
       expect(fallback).toContain('<h1');
       expect(fallback).toContain('/games/snake-zen/');
       expect(fallback).toContain('/how-to-play/');
     }
 
     const llms = buildLlmsTxt();
-    expect(llms).toContain('# Two Minutes Break');
+    expect(llms).toContain('# Two Minute Break');
     expect(llms).toContain('twelve instant-play games (five in 3D)');
     expect(llms).toContain('Prism Rush (formerly Cube Runner 3D)');
     expect(llms).toContain('https://games.rajchandra.me/leaderboard/');
@@ -199,14 +205,14 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
     expect(llms).toContain('https://games.rajchandra.me/llms-full.txt');
 
     const llmsFull = buildLlmsFullTxt();
-    expect(llmsFull).toContain('# Two Minutes Break — Full Game Rules, Controls & Reference');
+    expect(llmsFull).toContain('# Two Minute Break — Full Game Rules, Controls & Reference');
     expect(llmsFull).toContain('### Snake Zen');
     expect(llmsFull).toContain('### World Cricket League');
     expect(llmsFull).toContain('## Frequently Asked Questions');
-    expect(llmsFull).toContain('What is Two Minutes Break?');
+    expect(llmsFull).toContain('What is Two Minute Break?');
 
     const robots = buildRobotsTxt();
-    expect(robots).toContain('# Two Minutes Break — Search, Social Preview & AI Answer Engine Crawl Policy');
+    expect(robots).toContain('# Two Minute Break — Search, Social Preview & AI Answer Engine Crawl Policy');
     expect(robots).toContain('User-agent: OAI-SearchBot');
     expect(robots).toContain('User-agent: PerplexityBot');
     expect(robots).toContain('User-agent: ClaudeBot');
@@ -219,7 +225,7 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
       expect(sitemap).toContain(`<loc>${SITE_ORIGIN}${ROUTE_SEO[key].path}</loc>`);
       expect(sitemap).toContain(`<image:loc>${getRouteOgImageUrl(key)}</image:loc>`);
     }
-    expect(sitemap).toContain('<lastmod>2026-12-20</lastmod>');
+    expect(sitemap).toContain('<lastmod>2026-12-23</lastmod>');
     expect(OG_IMAGE_URL).toBe('https://games.rajchandra.me/images/og/gaming-hub.png');
   });
 });

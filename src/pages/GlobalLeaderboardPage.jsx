@@ -178,7 +178,7 @@ export function GlobalLeaderboardPage() {
                       Global Leaderboard
                     </h1>
                     <p className="text-xs sm:text-sm text-paper-muted dark:text-graphite-muted">
-                      Top 50 Two Minutes Break players ranked by Break XP, wins, and daily streaks.
+                      Top 50 Two Minute Break players ranked by Break XP, wins, and daily streaks.
                     </p>
                   </div>
                 </div>
@@ -391,7 +391,7 @@ export function GlobalLeaderboardPage() {
                   >
                     <table className="w-full text-left text-xs sm:text-sm border-collapse">
                       <caption id={captionId} className="sr-only">
-                        Top 50 Two Minutes Break players ranked by Break XP
+                        Top 50 Two Minute Break players ranked by Break XP
                       </caption>
                       <thead>
                         <tr className="border-b border-paper-border dark:border-graphite-border bg-paper-surface/80 dark:bg-graphite-surface/80 text-[11px] font-bold uppercase tracking-wider text-paper-muted dark:text-graphite-muted">

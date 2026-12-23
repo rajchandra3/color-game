@@ -57,7 +57,7 @@ export function readCgpaArrivalContext(
 }
 
 /**
- * Compact study-break welcome banner rendered on Two Minutes Break for CGPA Calculator referrals.
+ * Compact study-break welcome banner rendered on Two Minute Break for CGPA Calculator referrals.
  */
 export function CgpaWelcomeBanner() {
   const [dismissed, setDismissed] = useState(() => readDismissedFlag());

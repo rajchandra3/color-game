@@ -81,7 +81,7 @@ function QuickSwitchGamesCard({ activeRouteKey }) {
   return (
     <section
       data-testid="quick-switch-games-card"
-      aria-label="Two Minutes Break Games"
+      aria-label="Two Minute Break Games"
       className="gh-card p-4 space-y-3"
     >
       <div className="flex items-center gap-1.5">
@@ -282,14 +282,14 @@ export function AppShell({
 
   return (
     <div className="min-h-dvh flex flex-col sb-desk-canvas text-paper-ink dark:text-graphite-ink">
-      {/* Two Minutes Break — Minimal Header (Guest vs Authenticated) */}
+      {/* Two Minute Break — Minimal Header (Guest vs Authenticated) */}
       <header className="relative z-30 border-b border-paper-border dark:border-graphite-border bg-paper-bg/95 dark:bg-graphite-bg/95 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-[1520px] items-center justify-between gap-3 px-3.5 sm:px-6">
           <a
             href="/"
             onClick={() => trackUsageAction('nav_game_clicked', { target_key: 'hub', from_route: routeKey })}
             className="flex items-center gap-2 shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring-focus)] rounded-xl"
-            aria-label="Two Minutes Break Home"
+            aria-label="Two Minute Break Home"
           >
             <StudyBreakLogo size={30} showWordmark={true} compact />
           </a>
@@ -333,7 +333,7 @@ export function AppShell({
               type="button"
               onClick={handleOpenMobileMenu}
               data-testid="mobile-menu-btn"
-              aria-label="Open Two Minutes Break Menu"
+              aria-label="Open Two Minute Break Menu"
               aria-expanded={mobileMenuOpen}
               className="gh-btn-secondary h-9 w-9 !p-0 rounded-full"
             >
@@ -530,7 +530,7 @@ export function AppShell({
       <footer className="border-t border-paper-border dark:border-graphite-border bg-paper-surface/75 dark:bg-graphite-surface/75 pb-20 lg:pb-0">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-paper-muted dark:text-graphite-muted sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-display font-bold text-paper-ink dark:text-graphite-ink">Two Minutes Break</span>
+            <span className="font-display font-bold text-paper-ink dark:text-graphite-ink">Two Minute Break</span>
             <span aria-hidden="true">·</span>
             <span>Free browser games</span>
             <span aria-hidden="true">·</span>
@@ -593,7 +593,7 @@ export function AppShell({
       <StudioDrawer
         open={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
-        title="Two Minutes Break"
+        title="Two Minute Break"
         titleId="mobile-menu-drawer-title"
         testId="mobile-menu-drawer"
         closeButtonTestId="mobile-menu-close-btn"

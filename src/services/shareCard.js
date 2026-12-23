@@ -200,7 +200,7 @@ export function buildShareMoment({
     playerName: name,
     challengeLine,
     url,
-    title: `${game.name} · ${scoreText} ${unitText}`,
+    title: `${game.name} · ${scoreText} ${unitText} | Two Minute Break`,
     text,
   };
 }
@@ -517,7 +517,7 @@ export function renderShareCard(canvas, moment) {
   ctx.font = `700 34px ${FONT_DISPLAY}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('Two Minutes Break', 156, 100);
+  ctx.fillText('Two Minute Break', 156, 100);
 
   // Motif
   drawMotif(ctx, moment.motif, W - 72 - 80, 100, 160, accent);
@@ -649,7 +649,7 @@ export async function generateShareCardBlob(moment, doc = typeof document !== 'u
 
 export function buildShareFileName(moment) {
   const slug = String(moment?.gameId || 'game').replace(/[^a-z0-9-]/gi, '');
-  return `gaming-hub-${slug}-${Math.round(Number(moment?.score) || 0)}.png`;
+  return `two-minute-break-${slug}-${Math.round(Number(moment?.score) || 0)}.png`;
 }
 
 export function buildWhatsAppUrl(moment) {

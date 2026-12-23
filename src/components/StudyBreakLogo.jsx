@@ -66,11 +66,12 @@ export function StudyBreakLogo({
             compact ? 'text-[15px] sm:text-lg' : 'text-lg sm:text-xl'
           }`}
         >
-          Two Minutes Break
+          Two Minute Break
         </span>
       )}
     </span>
   );
 }
 
+export const TwoMinuteBreakLogo = StudyBreakLogo;
 export const TwoMinutesBreakLogo = StudyBreakLogo;

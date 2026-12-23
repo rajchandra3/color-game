@@ -3182,7 +3182,7 @@ function CricketTutorialOverlay({ step, onBack, onNext, onSkip, onStartPractice 
       className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/45 dark:bg-slate-950/60 backdrop-blur-sm p-3 sm:p-5 overflow-y-auto overscroll-contain"
     >
       <div className="sb-tile-pop my-auto w-full max-w-[460px] rounded-2xl border border-[#15803D]/35 bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur-md p-4 sm:p-5 shadow-xl space-y-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1.5">
             {WCL_TUTORIAL_STEPS.map((item, idx) => (
               <span
@@ -3202,7 +3202,7 @@ function CricketTutorialOverlay({ step, onBack, onNext, onSkip, onStartPractice 
             </span>
           </div>
 
-          <div className="inline-flex items-center gap-1">
+          <div className="inline-flex flex-wrap items-center gap-1">
             <button
               type="button"
               data-testid="cricket-tutorial-shotbook-btn"

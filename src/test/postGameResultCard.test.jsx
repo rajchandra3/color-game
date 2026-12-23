@@ -82,14 +82,36 @@ describe('PostGameResultCard', () => {
       <PostGameResultCard
         variant="dark"
         headline="Dark Stage Cleared"
+        headlineTestId="custom-headline-id"
+        subheadline="Won by 5 wickets"
+        subheadlineTestId="custom-subheadline-id"
         score={900}
-        personalBest="1,200"
+        scoreValueTestId="custom-score-id"
+        scoreUnit="runs"
+        personalBest="75%"
+        bestLabel="Win Rate"
+        bestUnit="3W-1L"
+        highlights={[
+          {
+            label: 'Longest Six',
+            labelTestId: 'custom-longest-label',
+            value: '104m',
+            valueTestId: 'custom-longest-val',
+          },
+        ]}
         onExitFullscreen={onExitFullscreen}
         primaryAction={<button type="button" data-testid="dark-next-btn">Next</button>}
         onPlayAgain={onPlayAgain}
         onRevive={vi.fn()}
       />
     );
+    expect(screen.getByTestId('custom-headline-id')).toHaveTextContent('Dark Stage Cleared');
+    expect(screen.getByTestId('custom-subheadline-id')).toHaveTextContent('Won by 5 wickets');
+    expect(screen.getByTestId('custom-score-id')).toHaveTextContent('900');
+    expect(screen.getByTestId('postgame-result-card')).toHaveTextContent('Win Rate');
+    expect(screen.getByTestId('postgame-result-card')).toHaveTextContent('3W-1L');
+    expect(screen.getByTestId('custom-longest-label')).toHaveTextContent('Longest Six');
+    expect(screen.getByTestId('custom-longest-val')).toHaveTextContent('104m');
     fireEvent.click(screen.getByTestId('postgame-exit-fullscreen-btn'));
     expect(onExitFullscreen).toHaveBeenCalledTimes(2);
   });

@@ -672,10 +672,12 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(stage).toHaveAttribute('data-loft', 'false');
     expect(trackGameStarted).not.toHaveBeenCalled();
 
-    // Enter fullscreen via unified Play CTA -> Pre-Match Confirmation Nudge opens inside Top Layer
+    // Enter fullscreen via unified Play CTA -> Unified GameIntroOverlay Start screen opens inside Top Layer
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
     expect(screen.getByTestId('cricket-prematch-nudge')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-intro-overlay')).toHaveTextContent('Two Minute Break');
+    expect(screen.getByTestId('cricket-intro-overlay')).toHaveTextContent('Read. Time. Six.');
     expect(screen.getByTestId('cricket-prematch-summary')).toHaveTextContent(
       'Target Blitz · 2 ov (3W) · Sporting Track · India vs Australia · Bat Chase · Medium'
     );
@@ -688,10 +690,10 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
       mode: 'blitz',
       restart: false,
     });
-    // Top header is uncluttered (zero stacked Runs/Overs metrics)
+    // Chromeless top stage: no legacy arena-fullscreen-header; top-right circular yellow Pause button mounted cleanly
+    expect(screen.queryByTestId('arena-fullscreen-header')).not.toBeInTheDocument();
     expect(screen.queryByTestId('arena-metrics')).not.toBeInTheDocument();
-    expect(screen.getByTestId('arena-fullscreen-header')).not.toHaveTextContent('Runs');
-    expect(screen.getByTestId('arena-fullscreen-header')).not.toHaveTextContent('Overs');
+    expect(screen.getByTestId('cricket-pause-btn')).toBeInTheDocument();
 
     // Translucent Dynamic Bottom Broadcast Strip (100% pure TV data) + Retro Sticky Action Dock
     const broadcastStrip = screen.getByTestId('cricket-broadcast-strip');
@@ -759,7 +761,7 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     for (const op of opacityMatches) {
       expect(op % 5).toBe(0);
     }
-    expect(screen.getByTestId('cricket-setup-btn')).toHaveClass('shrink-0', 'px-2.5');
+    expect(screen.getByTestId('cricket-pause-btn')).toHaveClass('rounded-full');
     expect(screen.getByTestId('cricket-opponent-dot')).toHaveClass('ring-1', 'ring-white/50');
     expect(screen.queryByTestId('cricket-pitch-length-badge')).not.toBeInTheDocument();
     expect(screen.getByTestId('cricket-over-ball-0')).toHaveClass('border-white/30');
@@ -774,29 +776,39 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(radarToggle).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('cricket-field-radar')).toBeInTheDocument();
 
-    // Exit via Escape -> auto-pauses inline with Resume + End Game
+    // Escape during chromeless active play opens in-fullscreen GamePauseOverlay (staying in fullscreen)
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
-    expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('cricket-paused-overlay')).toBeInTheDocument();
 
     // Inputs ignored while paused
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     expect(stage).toHaveAttribute('data-aim', '0');
 
-    // Resume re-enters fullscreen
+    // Second Escape while paused (or Exit Full Screen) drops to inline paused card
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
+
+    // Resume re-enters fullscreen (with 3-2-1-GO! countdown)
     fireEvent.click(screen.getByTestId('arena-resume-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getByTestId('cricket-countdown-overlay')).toBeInTheDocument();
 
-    // Exit button -> End Game resets to inline gate
-    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    // Pause via keyboard P / button -> Exit Full Screen -> inline End Game resets to inline gate
+    fireEvent.keyDown(window, { key: 'p' });
+    expect(screen.getByTestId('cricket-paused-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('cricket-pause-exit-btn'));
     expect(screen.getByTestId('arena-paused-overlay')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('arena-end-game-btn'));
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
 
-    // Enter again & use HUD End button directly
+    // Enter again -> Start -> Pause -> End Game at 0 progress exits cleanly to inline gate
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'true');
-    fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
+    fireEvent.click(screen.getByTestId('cricket-prematch-start-btn'));
+    fireEvent.click(screen.getByTestId('cricket-pause-btn'));
+    fireEvent.click(screen.getByTestId('cricket-pause-end-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
 
@@ -833,13 +845,15 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
 
     const { container } = render(<GameWorldCricketLeaguePage initialState={baseFlightState} />);
 
-    // Landing stays clean without setup button; Match Setup opens inside fullscreen arena
+    // Landing stays clean without setup button; Match Setup opens inside fullscreen via Pause menu
     expect(screen.queryByTestId('cricket-landing-setup-btn')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('cricket-pause-btn'));
     fireEvent.click(screen.getByTestId('cricket-setup-btn'));
     expect(screen.getByTestId('cricket-setup-overlay')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('cricket-setup-close-btn'));
     expect(screen.queryByTestId('cricket-setup-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-paused-overlay')).toBeInTheDocument();
     const stage = screen.getByTestId('world-cricket-stage');
 
     // Open in-stage Match Setup -> verify 4-Tab Stepper, 3 chase formats (Endless removed!), custom overs/wickets, 5 global pitches & 2021 WC XI customizer
@@ -918,6 +932,7 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(screen.getByTestId('cricket-stage-chip')).toHaveTextContent('Qualifier');
 
     // Switch to Test Series (5 / 10 / 15 / 20 overs) and apply (verifying summary line first)
+    fireEvent.click(screen.getByTestId('cricket-pause-btn'));
     fireEvent.click(screen.getByTestId('cricket-setup-btn'));
     expect(screen.getByTestId('cricket-setup-summary')).toHaveTextContent('2021 World Cup · 10 ov (8W) · Green Seamer · Australia');
     fireEvent.click(screen.getByTestId('cricket-mode-test_series'));
@@ -931,18 +946,17 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(stage).toHaveAttribute('data-pitch', 'dusty');
     expect(screen.getByTestId('cricket-stage-chip')).toHaveTextContent('1st Test');
 
-    // Open setup -> test toggle close, resume, Escape, and restart buttons
-    fireEvent.click(screen.getByTestId('cricket-setup-btn'));
-    fireEvent.click(screen.getByTestId('cricket-setup-btn'));
-    expect(screen.queryByTestId('cricket-setup-overlay')).not.toBeInTheDocument();
-
+    // Open setup from Pause -> test Escape, Back to Pitch (restoring Pause), and Restart buttons
+    fireEvent.click(screen.getByTestId('cricket-pause-btn'));
     fireEvent.click(screen.getByTestId('cricket-setup-btn'));
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByTestId('cricket-setup-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-paused-overlay')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('cricket-setup-btn'));
     fireEvent.click(screen.getByTestId('cricket-setup-resume-btn'));
     expect(screen.queryByTestId('cricket-setup-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-paused-overlay')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('cricket-setup-btn'));
     fireEvent.click(screen.getByTestId('cricket-setup-restart-btn'));
@@ -1246,20 +1260,28 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     });
     expect(screen.getByTestId('cricket-shot-callout')).toHaveTextContent('Edged · 68 km/h · Edge');
 
-    // Frame 6: victory -> summary overlay with Win banner, Full Batting Scorecard, career W/L & Win% standings submission
+    // Frame 6: victory -> PostGameResultCard hero first, plus Full Scorecard button opening 5-tab Match Center
     await act(async () => {
       vi.advanceTimersByTime(16);
     });
-    expect(screen.getByTestId('cricket-summary-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-result-card')).toBeInTheDocument();
     expect(screen.getByTestId('cricket-result-banner')).toHaveTextContent('Won by 5 wickets');
     expect(screen.getByTestId('cricket-summary-heading')).toHaveTextContent('Qualifier Won');
     expect(screen.getByTestId('cricket-summary-longest-label')).toHaveTextContent('Longest Six');
     expect(screen.getByTestId('cricket-summary-longest')).toHaveTextContent('104m');
+    expect(screen.getByTestId('cricket-result-card')).toHaveTextContent('+25 XP');
+
+    // Open Full Scorecard & Match Center modal -> inspect Wagon Wheel, Over-by-Over, and Scorecard, then return to Result
+    fireEvent.click(screen.getByTestId('cricket-open-scorecard-btn'));
+    expect(screen.getByTestId('cricket-summary-overlay')).toBeInTheDocument();
     expect(screen.getByTestId('cricket-wagon-wheel')).toBeInTheDocument();
     expect(screen.getAllByTestId('cricket-wagon-ray')).toHaveLength(3);
     expect(screen.getByTestId('cricket-summary-over-1')).toBeInTheDocument();
     expect(screen.getByTestId('cricket-scorecard-table')).toBeInTheDocument();
     expect(screen.getByTestId('cricket-bowling-card')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('cricket-summary-back-btn'));
+    expect(screen.queryByTestId('cricket-summary-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-result-card')).toBeInTheDocument();
     expect(runCompletedListener).toHaveBeenCalledTimes(1);
     expect(runCompletedListener.mock.calls[0][0].detail).toMatchObject({
       gameId: 'world-cricket-league-world-cup',
@@ -1281,7 +1303,7 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
 
     // Click Next Match -> advances to Quarter-Final carrying score
     fireEvent.click(screen.getByTestId('cricket-next-stage-btn'));
-    expect(screen.queryByTestId('cricket-summary-overlay')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cricket-result-card')).not.toBeInTheDocument();
     expect(screen.getByTestId('cricket-stage-chip')).toHaveTextContent('QF');
 
     window.removeEventListener(GAMING_HUB_RUN_COMPLETED_EVENT, runCompletedListener);
@@ -1377,12 +1399,13 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
       vi.advanceTimersByTime(20);
     });
 
-    expect(screen.getByTestId('cricket-summary-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-result-card')).toBeInTheDocument();
     expect(screen.getByTestId('cricket-result-banner')).toHaveTextContent('Lost by 4 runs');
     expect(screen.getByTestId('cricket-summary-heading')).toHaveTextContent('Chased Short');
     expect(screen.getByTestId('cricket-summary-runs')).toHaveTextContent('34/3');
     expect(screen.getByTestId('cricket-summary-longest-label')).toHaveTextContent('Longest Shot');
     expect(screen.getByTestId('cricket-summary-longest')).toHaveTextContent('88m');
+    expect(screen.getByTestId('cricket-result-card')).toHaveTextContent('+10 XP');
     expect(screen.queryByTestId('cricket-next-stage-btn')).not.toBeInTheDocument();
     expect(unlockActionAds).toHaveBeenCalledWith({ trigger: 'world_cricket_innings_over' });
     expect(readCricketCareerRecord().blitz).toEqual({ wins: 0, losses: 1 });
@@ -1405,7 +1428,7 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     fireEvent.click(screen.getByTestId('share-score-close-btn'));
     expect(screen.queryByTestId('share-score-sheet')).not.toBeInTheDocument();
 
-    // Open Match Setup from summary overlay & verify summary pointerDown stops propagation
+    // Open Match Setup from result card & verify summary backdrop pointerDown stops propagation
     fireEvent.pointerDown(screen.getByTestId('cricket-summary-backdrop'), { clientX: 100, clientY: 100 });
     fireEvent.click(screen.getByTestId('cricket-summary-setup-btn'));
     expect(screen.getByTestId('cricket-setup-overlay')).toBeInTheDocument();
@@ -1413,7 +1436,7 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
 
     // Click Play Again
     fireEvent.click(screen.getByTestId('cricket-play-again-btn'));
-    expect(screen.queryByTestId('cricket-summary-overlay')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cricket-result-card')).not.toBeInTheDocument();
     unmount();
 
     // Case 2: 2021 World Cup Champions final victory
@@ -1435,10 +1458,10 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(screen.getByTestId('cricket-result-banner')).toHaveTextContent('Won by 4 wickets');
     expect(screen.queryByTestId('cricket-next-stage-btn')).not.toBeInTheDocument();
 
-    // End Game from summary overlay resets the match and returns to the inline Play gate (exits fullscreen)
+    // Game Page button from result card resets the match and returns to the inline Play gate (exits fullscreen)
     fireEvent.click(screen.getByTestId('cricket-summary-end-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
-    expect(screen.queryByTestId('cricket-summary-overlay')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cricket-result-card')).not.toBeInTheDocument();
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
     unmountChamp();
 
@@ -1852,7 +1875,7 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     fireEvent.keyDown(window, { key: ' ', code: 'Space' });
     expect(skipSpy).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('cricket-summary-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-result-card')).toBeInTheDocument();
     unmountSpace();
 
     skipSpy.mockReset();
@@ -1864,7 +1887,7 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(skipSpy).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('cricket-summary-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-result-card')).toBeInTheDocument();
     unmountEnter();
 
     // Case C: Too early (< 450ms) does NOT skip ball_result
@@ -2392,11 +2415,13 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     });
     expect(stepSpy).toHaveBeenCalled();
 
-    // Header ? Help button reopens tutorial at Step 1 anytime, and Skip dismisses it
+    // Pause menu Practice & Shots button reopens tutorial at Step 1 anytime, and Skip returns cleanly to Pause
+    fireEvent.click(screen.getByTestId('cricket-pause-btn'));
     fireEvent.click(screen.getByTestId('cricket-tutorial-replay-btn'));
     expect(screen.getByTestId('cricket-tutorial-overlay')).toHaveAttribute('data-step', '1');
     fireEvent.click(screen.getByTestId('cricket-tutorial-skip'));
     expect(screen.queryByTestId('cricket-tutorial-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-paused-overlay')).toBeInTheDocument();
     unmount();
 
     // Returning player (localStorage flag set) does NOT auto-see tutorial on fullscreen entry
@@ -2614,9 +2639,10 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(screen.getByTestId('cricket-drama-banner')).toHaveAttribute('data-tone', 'milestone');
     expect(screen.getByTestId('cricket-shot-callout')).toHaveTextContent('Century · 100 Runs');
 
-    // Difficulty selector inside Match Setup (Easy / Medium / Hard)
+    // Difficulty selector inside Match Setup (Easy / Medium / Hard) accessed via Pause
     const stage = screen.getByTestId('world-cricket-stage');
     expect(stage).toHaveAttribute('data-difficulty', 'medium');
+    fireEvent.click(screen.getByTestId('cricket-pause-btn'));
     fireEvent.click(screen.getByTestId('cricket-setup-btn'));
     expect(screen.getByTestId('cricket-setup-summary')).toHaveTextContent('Medium (International)');
     expect(screen.getByTestId('cricket-difficulty-easy')).toHaveTextContent('Easy · Club');
@@ -2629,6 +2655,7 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(stage).toHaveAttribute('data-difficulty', 'hard');
     expect(createSpy).toHaveBeenLastCalledWith(expect.objectContaining({ difficulty: 'hard' }));
 
+    fireEvent.click(screen.getByTestId('cricket-pause-btn'));
     fireEvent.click(screen.getByTestId('cricket-setup-btn'));
     expect(screen.getByTestId('cricket-setup-summary')).toHaveTextContent('Hard (Legend)');
     fireEvent.click(screen.getByTestId('cricket-difficulty-easy'));
@@ -2714,7 +2741,8 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     fireEvent.click(screen.getByTestId('cricket-prematch-start-btn'));
 
-    // Open ? Help anytime -> click "Practice 3 Balls" quick button
+    // Open Pause -> Practice & Shots -> click "Practice 3 Balls" quick button
+    fireEvent.click(screen.getByTestId('cricket-pause-btn'));
     fireEvent.click(screen.getByTestId('cricket-tutorial-replay-btn'));
     fireEvent.click(screen.getByTestId('cricket-tutorial-practice-quick'));
     expect(practiceSpy).toHaveBeenCalledWith(expect.objectContaining({ difficulty: 'easy' }));
@@ -2936,7 +2964,8 @@ describe('buildCricketShareMoment', () => {
     expect(screen.queryByTestId('cricket-tutorial-overlay')).not.toBeInTheDocument();
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
 
-    // In-fullscreen Match Setup modal renders inside GamePlayArena Top Layer with pan-y scroll
+    // In-fullscreen Match Setup modal (from Pause) renders inside GamePlayArena Top Layer with pan-y scroll
+    fireEvent.click(screen.getByTestId('cricket-pause-btn'));
     fireEvent.click(screen.getByTestId('cricket-setup-btn'));
     const setupOverlayModal = screen.getByTestId('cricket-setup-overlay');
     expect(arena.contains(setupOverlayModal)).toBe(true);
@@ -2946,7 +2975,7 @@ describe('buildCricketShareMoment', () => {
     expect(screen.getByTestId('cricket-setup-body')).toHaveAttribute('data-scrollable', 'true');
     expect(screen.getByTestId('cricket-setup-body').style.touchAction).toBe('pan-y');
     fireEvent.touchMove(setupOverlayModal);
-    fireEvent.click(screen.getByTestId('cricket-setup-close-btn'));
+    fireEvent.click(screen.getByTestId('cricket-setup-apply-btn'));
     expect(screen.queryByTestId('cricket-setup-overlay')).not.toBeInTheDocument();
 
     // Live fullscreen gameplay locks stage touchAction to 'none' for responsive swipes
@@ -2991,7 +3020,8 @@ describe('buildCricketShareMoment', () => {
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
     expect(stage.style.touchAction).toBe('none');
 
-    // Fullscreen Match Setup modal also renders INSIDE GamePlayArena Top Layer + Escape stays in fullscreen
+    // Fullscreen Match Setup modal also renders INSIDE GamePlayArena Top Layer + Escape returns to Pause in fullscreen
+    fireEvent.click(screen.getByTestId('cricket-pause-btn'));
     fireEvent.click(screen.getByTestId('cricket-setup-btn'));
     const fsSetupModal = screen.getByTestId('cricket-setup-overlay');
     expect(arena.contains(fsSetupModal)).toBe(true);
@@ -3000,9 +3030,12 @@ describe('buildCricketShareMoment', () => {
     expect(stage.style.touchAction).toBe('pan-y');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByTestId('cricket-setup-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-paused-overlay')).toBeInTheDocument();
     expect(arena).toHaveAttribute('data-fullscreen', 'true');
+    fireEvent.click(screen.getByTestId('cricket-setup-btn'));
+    fireEvent.click(screen.getByTestId('cricket-setup-apply-btn'));
 
-    // Active pointer capture is released cleanly when End Game is clicked
+    // Active pointer capture is released cleanly when Pause / End Game is clicked
     const dispatchPointer = (target, type, init) => {
       const evt = new window.PointerEvent(type, { bubbles: true, ...init });
       if (init.pointerId !== undefined) {
@@ -3018,23 +3051,26 @@ describe('buildCricketShareMoment', () => {
     stage.releasePointerCapture = releaseCapture;
     dispatchPointer(stage, 'pointerdown', { clientX: 180, clientY: 400, pointerId: 7 });
     expect(setCapture).toHaveBeenCalledWith(7);
-    fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
+    fireEvent.click(screen.getByTestId('cricket-pause-btn'));
     expect(releaseCapture).toHaveBeenCalledWith(7);
+    fireEvent.click(screen.getByTestId('cricket-pause-end-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
     expect(stage.style.touchAction).toBe('pan-y');
 
-    // Re-enter and verify throwing releasePointerCapture on cancel/exit is swallowed safely
+    // Re-enter and verify throwing releasePointerCapture on pause/exit is swallowed safely
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('cricket-prematch-start-btn'));
     stage.releasePointerCapture = vi.fn(() => {
       throw new Error('capture already released');
     });
     dispatchPointer(stage, 'pointerdown', { clientX: 180, clientY: 400, pointerId: 9 });
-    fireEvent.click(screen.getByTestId('arena-exit-btn'));
+    fireEvent.click(screen.getByTestId('cricket-pause-btn'));
+    fireEvent.click(screen.getByTestId('cricket-pause-exit-btn'));
     expect(arena).toHaveAttribute('data-fullscreen', 'false');
     expect(stage.style.touchAction).toBe('pan-y');
     unmount();
 
-    // Post-game Match Summary: pan-y scroll enabled, dialog role, controls hidden, Exit & X close exit cleanly
+    // Post-game Result Card + Full Scorecard modal: pan-y scroll enabled, dialog role, controls hidden, Game Page & Escape exit cleanly
     const endedState = {
       ...engineModule.createCricketMatchState({ mode: 'blitz', playerTeamId: 'ind', seed: 42 }),
       phase: 'innings_over',
@@ -3058,10 +3094,14 @@ describe('buildCricketShareMoment', () => {
     expect(screen.queryByTestId('cricket-desktop-controls-bar')).not.toBeInTheDocument();
 
     const summaryBackdrop = screen.getByTestId('cricket-summary-backdrop');
-    const summaryOverlay = screen.getByTestId('cricket-summary-overlay');
     expect(summaryBackdrop).toHaveAttribute('data-scrollable', 'true');
     expect(summaryBackdrop.style.touchAction).toBe('pan-y');
     expect(summaryBackdrop).toHaveClass('z-20');
+    expect(screen.getByTestId('cricket-result-card')).toBeInTheDocument();
+
+    // Open Full Scorecard 5-tab Match Center modal -> verify pan-y scroll & dialog semantics -> X returns to result card
+    fireEvent.click(screen.getByTestId('cricket-open-scorecard-btn'));
+    const summaryOverlay = screen.getByTestId('cricket-summary-overlay');
     expect(summaryOverlay).toHaveAttribute('data-scrollable', 'true');
     expect(summaryOverlay).toHaveAttribute('role', 'dialog');
     expect(summaryOverlay).toHaveAttribute('aria-modal', 'true');
@@ -3070,23 +3110,24 @@ describe('buildCricketShareMoment', () => {
     fireEvent.touchMove(summaryBackdrop);
     fireEvent.touchMove(summaryOverlay);
 
-    // Clicking top-right Exit while match is ended invokes handleEndGame so summary never squashes inline
-    fireEvent.click(screen.getByTestId('arena-exit-btn'));
-    expect(endedArena).toHaveAttribute('data-fullscreen', 'false');
+    // Escape closes Full Scorecard back to PostGameResultCard while staying in fullscreen
+    fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByTestId('cricket-summary-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-result-card')).toBeInTheDocument();
+    expect(endedArena).toHaveAttribute('data-fullscreen', 'true');
+
+    // Reopen Full Scorecard and close via X button -> returns to PostGameResultCard -> Game Page exits cleanly
+    fireEvent.click(screen.getByTestId('cricket-open-scorecard-btn'));
+    fireEvent.click(screen.getByTestId('cricket-summary-close-btn'));
+    expect(screen.queryByTestId('cricket-summary-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-result-card')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('cricket-summary-end-btn'));
+    expect(endedArena).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.queryByTestId('cricket-result-card')).not.toBeInTheDocument();
     expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
     expect(endedStage.style.touchAction).toBe('pan-y');
     unmountEnded();
-
-    // Clicking summary's own X close button also exits fullscreen & unlocks scroll cleanly
-    const { unmount: unmountEnded2 } = render(
-      <GameWorldCricketLeaguePage initialState={endedState} force2DFallback={true} />
-    );
-    fireEvent.click(screen.getByTestId('cricket-summary-close-btn'));
-    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
-    expect(screen.queryByTestId('cricket-summary-overlay')).not.toBeInTheDocument();
-    expect(screen.getByTestId('arena-inline-gate')).toBeInTheDocument();
-    unmountEnded2();
   });
 });
 
@@ -3386,12 +3427,9 @@ describe('Wave 11 Grand Slam features (Commentary, Timing Bar, LHB, DRS, Super O
 
     const { container, unmount } = render(<GameWorldCricketLeaguePage force2DFallback={true} />);
 
-    // Enter fullscreen, open Match Setup, and select Bowl & Defend
+    // Enter fullscreen -> Customize Setup from Start screen -> select Bowl & Defend
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
-    if (screen.queryByTestId('cricket-tutorial-skip')) {
-      fireEvent.click(screen.getByTestId('cricket-tutorial-skip'));
-    }
-    fireEvent.click(screen.getByTestId('cricket-setup-btn'));
+    fireEvent.click(screen.getByTestId('cricket-prematch-customize-btn'));
     expect(screen.getByTestId('cricket-role-bat')).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByTestId('cricket-role-bowl'));
     expect(screen.getByTestId('cricket-role-bowl')).toHaveAttribute('aria-checked', 'true');
@@ -3606,7 +3644,8 @@ describe('Wave 11 Grand Slam features (Commentary, Timing Bar, LHB, DRS, Super O
     });
     expect(setupChallengeBtn).toHaveTextContent('Challenge Friend');
     fireEvent.click(screen.getByTestId('cricket-setup-close-btn'));
-    fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
+    fireEvent.click(screen.getByTestId('cricket-pause-btn'));
+    fireEvent.click(screen.getByTestId('cricket-pause-end-btn'));
 
     // Dismiss challenge banner
     fireEvent.click(screen.getByTestId('cricket-challenge-dismiss-btn'));
@@ -3849,8 +3888,9 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
     expect(stage).toHaveAttribute('data-pitch', 'flat');
     expect(stage).toHaveAttribute('data-team', 'eng');
 
-    // End Game -> Play again -> Escape dismisses Pre-Match Nudge cleanly while staying in fullscreen
-    fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
+    // End Game (via Pause at 0 balls) -> Play again -> Escape dismisses Start screen cleanly while staying in fullscreen
+    fireEvent.click(screen.getByTestId('cricket-pause-btn'));
+    fireEvent.click(screen.getByTestId('cricket-pause-end-btn'));
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     expect(screen.getByTestId('cricket-prematch-nudge')).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -3907,7 +3947,8 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
       'Challenge from Priya: Beat 8 runs — Target 9'
     );
 
-    // Restart Innings via Setup & keyboard 'r' MUST keep exact Target 9
+    // Restart Innings via Pause -> Setup & keyboard 'r' MUST keep exact Target 9
+    fireEvent.click(screen.getByTestId('cricket-pause-btn'));
     fireEvent.click(screen.getByTestId('cricket-setup-btn'));
     fireEvent.click(screen.getByTestId('cricket-setup-restart-btn'));
     expect(screen.getByTestId('cricket-target-badge')).toHaveTextContent('Target 9');
@@ -3916,7 +3957,8 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
     expect(screen.getByTestId('cricket-target-badge')).toHaveTextContent('Target 9');
 
     // End Game -> Play again MUST still chase Target 9 while challenge is active
-    fireEvent.click(screen.getByTestId('arena-hud-end-btn'));
+    fireEvent.click(screen.getByTestId('cricket-pause-btn'));
+    fireEvent.click(screen.getByTestId('cricket-pause-end-btn'));
     fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
     fireEvent.click(screen.getByTestId('cricket-prematch-start-btn'));
     expect(screen.getByTestId('cricket-target-badge')).toHaveTextContent('Target 9');
@@ -4376,6 +4418,8 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
     act(() => {
       vi.advanceTimersByTime(20);
     });
+    expect(screen.getByTestId('cricket-result-card')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('cricket-open-scorecard-btn'));
     expect(screen.getByTestId('cricket-summary-overlay')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('cricket-mc-tab-commentary'));
     expect(screen.getByTestId('cricket-match-center-skeleton')).toBeInTheDocument();
@@ -4431,7 +4475,8 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
     fireEvent.keyDown(window, { key: 'v' });
     expect(intentSpy).toHaveBeenCalledWith(expect.any(Object), 'defend');
 
-    // 4. Open Help -> Shot Book (23) displays all 5 categories and 23 shots
+    // 4. Open Pause -> Practice & Shots -> Shot Book (23) displays all 5 categories and 23 shots
+    fireEvent.click(screen.getByTestId('cricket-pause-btn'));
     fireEvent.click(screen.getByTestId('cricket-tutorial-replay-btn'));
     const shotBookToggle = screen.getByTestId('cricket-tutorial-shotbook-btn');
     expect(shotBookToggle).toHaveTextContent('Shot Book (23)');
@@ -4595,5 +4640,110 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
       expect(Number(m[1]) % 5).toBe(0);
     }
     unmount();
+  });
+
+  it('covers unified 5-stage lifecycle: Start format tabs/tutorial/back, Pause Resume 3-2-1-GO! & tab-blur auto-pause, Pause Scorecard return, and Pause -> End Game Session Complete card', () => {
+    window.history.replaceState({}, '', '/');
+    mock2DCanvasContext();
+    vi.useFakeTimers();
+
+    // 1. Start screen quick format switcher, Practice & Shots trigger, and <- Back button
+    const { unmount } = render(<GameWorldCricketLeaguePage force2DFallback={true} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.getByTestId('cricket-intro-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('cricket-intro-mode-world_cup'));
+    expect(screen.getByTestId('cricket-prematch-summary')).toHaveTextContent('2021 World Cup');
+    fireEvent.click(screen.getByTestId('cricket-intro-mode-test_series'));
+    expect(screen.getByTestId('cricket-prematch-summary')).toHaveTextContent('Test Series');
+    fireEvent.click(screen.getByTestId('cricket-intro-mode-blitz'));
+    expect(screen.getByTestId('cricket-prematch-summary')).toHaveTextContent('Target Blitz');
+
+    // Open Tutorial directly from Start screen -> Skip starts match cleanly
+    fireEvent.click(screen.getByTestId('cricket-intro-tutorial-btn'));
+    expect(screen.queryByTestId('cricket-prematch-nudge')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-tutorial-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('cricket-tutorial-skip'));
+    expect(screen.queryByTestId('cricket-tutorial-overlay')).not.toBeInTheDocument();
+
+    // Pause -> Resume runs 3 -> 2 -> 1 -> GO! countdown; keyboard P toggles pause/resume; tab blur cancels countdown & pauses
+    fireEvent.click(screen.getByTestId('cricket-pause-btn'));
+    expect(screen.getByTestId('cricket-paused-overlay')).toBeInTheDocument();
+
+    // Open Live Scorecard from Pause -> closing Scorecard restores Pause menu
+    fireEvent.click(screen.getByTestId('cricket-pause-scorecard-btn'));
+    expect(screen.getByTestId('cricket-scorecard-modal')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('cricket-scorecard-close-btn'));
+    expect(screen.getByTestId('cricket-paused-overlay')).toBeInTheDocument();
+
+    // Resume via keyboard P -> 3 -> 2 -> 1 -> GO!
+    fireEvent.keyDown(window, { key: 'P' });
+    expect(screen.getByTestId('cricket-countdown-value')).toHaveTextContent('3');
+    act(() => {
+      vi.advanceTimersByTime(680);
+    });
+    expect(screen.getByTestId('cricket-countdown-value')).toHaveTextContent('2');
+    act(() => {
+      vi.advanceTimersByTime(680);
+    });
+    expect(screen.getByTestId('cricket-countdown-value')).toHaveTextContent('1');
+    act(() => {
+      vi.advanceTimersByTime(680);
+    });
+    expect(screen.getByTestId('cricket-countdown-value')).toHaveTextContent('GO!');
+    act(() => {
+      vi.advanceTimersByTime(360);
+    });
+    expect(screen.queryByTestId('cricket-countdown-overlay')).not.toBeInTheDocument();
+
+    // Browser tab visibility loss during active gameplay auto-pauses; during countdown also cancels & pauses
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(screen.getByTestId('cricket-paused-overlay')).toBeInTheDocument();
+
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+    fireEvent.click(screen.getByTestId('cricket-resume-btn'));
+    expect(screen.getByTestId('cricket-countdown-overlay')).toBeInTheDocument();
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(screen.queryByTestId('cricket-countdown-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-paused-overlay')).toBeInTheDocument();
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+    unmount();
+
+    // 2. Start screen <- Back button exits fullscreen cleanly
+    const { unmount: unmountBack } = render(<GameWorldCricketLeaguePage force2DFallback={true} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('cricket-intro-back-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    unmountBack();
+
+    // 3. Pause -> End Game when match has progress (> 0 balls/runs) shows Session Complete PostGameResultCard + Full Scorecard modal
+    const inProgress = {
+      ...engineModule.createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 99 }),
+      runs: 12,
+      wickets: 1,
+      ballsBowled: 4,
+      oversText: '0.4',
+    };
+    const { unmount: unmountSession } = render(
+      <GameWorldCricketLeaguePage initialState={inProgress} force2DFallback={true} />
+    );
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('cricket-pause-btn'));
+    fireEvent.click(screen.getByTestId('cricket-pause-end-btn'));
+    expect(screen.getByTestId('cricket-result-card')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-summary-heading')).toHaveTextContent('Session Complete');
+    expect(screen.getByTestId('cricket-summary-runs')).toHaveTextContent('12/1');
+
+    // Open Full Scorecard from Session Complete card and end game from modal footer
+    fireEvent.click(screen.getByTestId('cricket-open-scorecard-btn'));
+    expect(screen.getByTestId('cricket-summary-overlay')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('cricket-summary-end-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    unmountSession();
   });
 });

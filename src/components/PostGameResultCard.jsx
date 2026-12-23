@@ -7,11 +7,16 @@ export function PostGameResultCard({
   gameId = '',
   gameTitle = '',
   headline = 'Great Run',
+  headlineTestId = '',
   subheadline = '',
+  subheadlineTestId = '',
   scoreLabel = 'Your Score',
   score = 0,
+  scoreValueTestId = '',
   scoreUnit = 'pts',
   personalBest = null,
+  bestLabel = 'Personal Best',
+  bestUnit = undefined,
   isNewBest = false,
   newBestTestId = '',
   newBestLabel = 'New personal best',
@@ -45,6 +50,7 @@ export function PostGameResultCard({
         ? personalBest.toLocaleString()
         : String(personalBest)
       : null;
+  const resolvedBestUnit = bestUnit !== undefined ? bestUnit : scoreUnit;
   const isDark = variant === 'dark';
 
   return (
@@ -72,6 +78,7 @@ export function PostGameResultCard({
       {/* Headline & Game Identity */}
       <div className="space-y-0.5">
         <h2
+          data-testid={headlineTestId || undefined}
           style={{ textWrap: 'balance' }}
           className={`font-display text-xl sm:text-[26px] font-bold leading-tight ${
             isDark ? 'text-[#F7F9FF]' : 'text-paper-ink dark:text-[#F7F9FF]'
@@ -88,7 +95,10 @@ export function PostGameResultCard({
           </p>
         )}
         {subheadline && (
-          <p className={`text-[11px] sm:text-xs ${isDark ? 'text-[#A8B3CE]' : 'text-paper-muted dark:text-[#A8B3CE]'}`}>
+          <p
+            data-testid={subheadlineTestId || undefined}
+            className={`text-[11px] sm:text-xs ${isDark ? 'text-[#A8B3CE]' : 'text-paper-muted dark:text-[#A8B3CE]'}`}
+          >
             {subheadline}
           </p>
         )}
@@ -116,6 +126,7 @@ export function PostGameResultCard({
           </span>
           <div className="flex items-baseline justify-center gap-1">
             <span
+              data-testid={scoreValueTestId || undefined}
               className={`font-display text-2xl sm:text-3xl font-bold tabular-nums leading-none ${
                 isDark ? 'text-[#F7F9FF]' : 'text-[#182B49] dark:text-[#F7F9FF]'
               }`}
@@ -157,7 +168,7 @@ export function PostGameResultCard({
               }`}
             >
               <Crown className="h-3.5 w-3.5 shrink-0 text-[#FFC943]" aria-hidden="true" />
-              <span className="truncate">Personal Best</span>
+              <span className="truncate">{bestLabel}</span>
             </span>
             <div className="flex items-baseline justify-center gap-1">
               <span
@@ -167,13 +178,13 @@ export function PostGameResultCard({
               >
                 {resolvedBest}
               </span>
-              {scoreUnit && (
+              {resolvedBestUnit && (
                 <span
                   className={`font-mono text-[11px] ${
                     isDark ? 'text-[#A8B3CE]' : 'text-paper-muted dark:text-[#A8B3CE]'
                   }`}
                 >
-                  {scoreUnit}
+                  {resolvedBestUnit}
                 </span>
               )}
             </div>
@@ -203,6 +214,7 @@ export function PostGameResultCard({
               }
             >
               <div
+                data-testid={h.labelTestId || undefined}
                 className={`text-[10px] font-semibold truncate ${
                   isDark ? 'text-[#A8B3CE]' : 'text-paper-muted dark:text-[#A8B3CE]'
                 }`}
@@ -210,6 +222,7 @@ export function PostGameResultCard({
                 {h.label}
               </div>
               <div
+                data-testid={h.valueTestId || undefined}
                 className={`font-mono text-xs sm:text-sm font-bold tabular-nums truncate ${
                   isDark ? 'text-[#F7F9FF]' : 'text-paper-ink dark:text-[#F7F9FF]'
                 }`}

@@ -23,10 +23,11 @@ import { useRewardedShowcase } from '../hooks/useRewardedShowcase.js';
 import { unlockActionAds } from '../services/adsManager.js';
 import { trackGameCompleted, trackGameStarted, trackUsageAction } from '../services/analytics.js';
 import {
+  BONUS_FRUIT_TTL_TICKS,
   SNAKE_GRID_SIZE,
   SNAKE_MODES,
+  computeSnakeBoardLayout,
   createSnakeState,
-  getSnakeMode,
   getTickIntervalMs,
   queueDirection,
   reviveSnakeState,
@@ -44,6 +45,17 @@ import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakP
 const CANVAS_SIZE = 384;
 const CELL_PX = CANVAS_SIZE / SNAKE_GRID_SIZE;
 const BEST_SCORE_STORAGE_KEY = 'sb_snake_zen_best';
+
+const DIRECTION_ANGLES = Object.freeze({
+  right: 0,
+  down: Math.PI / 2,
+  left: Math.PI,
+  up: -Math.PI / 2,
+});
+
+function nowMs() {
+  return performance.now();
+}
 
 function readInitialBestScore() {
   let localBest = 0;
@@ -81,23 +93,417 @@ function isDarkThemeActive() {
   }
 }
 
+function lerpRgb(c1, c2, t) {
+  const k = Math.max(0, Math.min(1, t));
+  const r = Math.round(c1[0] + (c2[0] - c1[0]) * k);
+  const g = Math.round(c1[1] + (c2[1] - c1[1]) * k);
+  const b = Math.round(c1[2] + (c2[2] - c1[2]) * k);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+function sampleBodyColor(u) {
+  // Smooth emerald-jade gradient from neck (#34D399) -> mid (#10B981) -> tail (#047857)
+  const NECK = [52, 211, 153];
+  const MID = [16, 185, 129];
+  const TAIL = [5, 135, 98];
+  if (u <= 0.45) {
+    return lerpRgb(NECK, MID, u / 0.45);
+  }
+  return lerpRgb(MID, TAIL, (u - 0.45) / 0.55);
+}
+
+function sampleBodyRadiusRatio(u, distFromTailCells) {
+  // Subtle neck waist behind head, consistent sleek athletic body, graceful tapered tail tip
+  if (u < 0.06) {
+    return 0.345 + (u / 0.06) * 0.015;
+  }
+  const taperZoneCells = 2.2;
+  if (distFromTailCells < taperZoneCells) {
+    const tailT = 1 - Math.max(0, distFromTailCells / taperZoneCells);
+    return 0.36 * (1 - 0.54 * Math.pow(tailT, 1.3));
+  }
+  return 0.36;
+}
+
+function shortestTorusStep(fromCell, toCell, cols, rows) {
+  const rawDx = toCell.x - fromCell.x;
+  const rawDy = toCell.y - fromCell.y;
+  if (Math.abs(rawDx) + Math.abs(rawDy) === 1) {
+    return { dx: rawDx, dy: rawDy };
+  }
+  if (rawDy === 0 && Math.abs(rawDx) === cols - 1) {
+    return { dx: rawDx > 0 ? -1 : 1, dy: 0 };
+  }
+  if (rawDx === 0 && Math.abs(rawDy) === rows - 1) {
+    return { dx: 0, dy: rawDy > 0 ? -1 : 1 };
+  }
+  return null;
+}
+
+/**
+ * Unwraps the snake on the 2D board torus into a single continuous polyline (Head -> Tail)
+ * with smooth rounded 90-degree corners, exact sub-tick head/tail motion, and periodic
+ * tile shifts so Zen edge-wraps glide seamlessly without gaps or 2x2 corner bulges.
+ */
+export function buildInterpolatedSnakeGeometry(currSnake, prevSnake, direction, alpha, cols, rows) {
+  if (!Array.isArray(currSnake) || currSnake.length === 0) {
+    return { samples: [], shifts: [{ sx: 0, sy: 0 }], headAngle: 0 };
+  }
+
+  const clampedAlpha = Math.max(0, Math.min(1, alpha));
+  const unwrapped = [{ x: currSnake[0].x, y: currSnake[0].y }];
+
+  for (let i = 1; i < currSnake.length; i += 1) {
+    const step = shortestTorusStep(currSnake[i - 1], currSnake[i], cols, rows);
+    const prevPt = unwrapped[unwrapped.length - 1];
+    if (step) {
+      unwrapped.push({ x: prevPt.x + step.dx, y: prevPt.y + step.dy });
+    } else {
+      unwrapped.push({ x: currSnake[i].x, y: currSnake[i].y });
+    }
+  }
+
+  let headAngle = DIRECTION_ANGLES[direction] ?? 0;
+
+  if (clampedAlpha < 1 && unwrapped.length >= 2 && Array.isArray(prevSnake) && prevSnake.length > 0) {
+    const headMatchesNeck =
+      prevSnake[0].x === currSnake[1].x && prevSnake[0].y === currSnake[1].y;
+    if (headMatchesNeck) {
+      const neck = unwrapped[1];
+      const targetHead = unwrapped[0];
+      const currHeadingAngle = Math.atan2(neck.y - targetHead.y, neck.x - targetHead.x) + Math.PI;
+      // Smoothly blend head orientation across 90-degree corner turns during early sub-tick
+      if (unwrapped.length >= 3) {
+        const afterNeck = unwrapped[2];
+        const prevHeadingAngle = Math.atan2(neck.y - afterNeck.y, neck.x - afterNeck.x);
+        let deltaAngle = currHeadingAngle - prevHeadingAngle;
+        while (deltaAngle > Math.PI) deltaAngle -= Math.PI * 2;
+        while (deltaAngle < -Math.PI) deltaAngle += Math.PI * 2;
+        const turnBlend = Math.min(1, clampedAlpha / 0.42);
+        headAngle = prevHeadingAngle + deltaAngle * turnBlend;
+      } else {
+        headAngle = DIRECTION_ANGLES[direction] ?? 0;
+      }
+
+      unwrapped[0] = {
+        x: neck.x + (targetHead.x - neck.x) * clampedAlpha,
+        y: neck.y + (targetHead.y - neck.y) * clampedAlpha,
+      };
+    }
+
+    // Interpolate vacating tail smoothly when not growing on this tick
+    if (prevSnake.length === currSnake.length) {
+      const currTail = currSnake[currSnake.length - 1];
+      const prevTail = prevSnake[prevSnake.length - 1];
+      const tailStep = shortestTorusStep(currTail, prevTail, cols, rows);
+      if (tailStep && (1 - clampedAlpha) > 0.001) {
+        const lastUnwrapped = unwrapped[unwrapped.length - 1];
+        unwrapped.push({
+          x: lastUnwrapped.x + tailStep.dx * (1 - clampedAlpha),
+          y: lastUnwrapped.y + tailStep.dy * (1 - clampedAlpha),
+        });
+      }
+    }
+  }
+
+  // Filter near-zero duplicate vertices (e.g. alpha === 0 where head === neck)
+  const cleanVertices = [unwrapped[0]];
+  for (let i = 1; i < unwrapped.length; i += 1) {
+    const prev = cleanVertices[cleanVertices.length - 1];
+    const pt = unwrapped[i];
+    if (Math.hypot(pt.x - prev.x, pt.y - prev.y) > 0.002) {
+      cleanVertices.push(pt);
+    }
+  }
+
+  // Sample smooth polyline with rounded 90-degree quadratic Bezier bends
+  const densePts = [];
+  if (cleanVertices.length === 1) {
+    densePts.push({ x: cleanVertices[0].x + 0.5, y: cleanVertices[0].y + 0.5 });
+  } else {
+    const pushUnique = (x, y) => {
+      const last = densePts[densePts.length - 1];
+      if (!last || Math.hypot(x - last.x, y - last.y) > 0.002) {
+        densePts.push({ x, y });
+      }
+    };
+
+    pushUnique(cleanVertices[0].x + 0.5, cleanVertices[0].y + 0.5);
+
+    for (let i = 1; i < cleanVertices.length - 1; i += 1) {
+      const pPrev = cleanVertices[i - 1];
+      const pCurr = cleanVertices[i];
+      const pNext = cleanVertices[i + 1];
+
+      const v1x = pCurr.x - pPrev.x;
+      const v1y = pCurr.y - pPrev.y;
+      const len1 = Math.hypot(v1x, v1y);
+      const v2x = pNext.x - pCurr.x;
+      const v2y = pNext.y - pCurr.y;
+      const len2 = Math.hypot(v2x, v2y);
+
+      const u1x = v1x / (len1 || 1);
+      const u1y = v1y / (len1 || 1);
+      const u2x = v2x / (len2 || 1);
+      const u2y = v2y / (len2 || 1);
+      const isTurn = Math.abs(u1x * u2y - u1y * u2x) > 0.15;
+
+      if (isTurn && len1 > 0.02 && len2 > 0.02) {
+        const r = Math.min(0.42, len1 * 0.48, len2 * 0.48);
+        const entryX = pCurr.x - u1x * r + 0.5;
+        const entryY = pCurr.y - u1y * r + 0.5;
+        const ctrlX = pCurr.x + 0.5;
+        const ctrlY = pCurr.y + 0.5;
+        const exitX = pCurr.x + u2x * r + 0.5;
+        const exitY = pCurr.y + u2y * r + 0.5;
+
+        // Subdivide straight segment leading into the corner
+        const last = densePts[densePts.length - 1];
+        const straightDist = Math.hypot(entryX - last.x, entryY - last.y);
+        const straightSteps = Math.max(1, Math.ceil(straightDist / 0.25));
+        for (let s = 1; s <= straightSteps; s += 1) {
+          const t = s / straightSteps;
+          pushUnique(last.x + (entryX - last.x) * t, last.y + (entryY - last.y) * t);
+        }
+
+        // Sample smooth quadratic curve around the 90-degree bend
+        const curveSteps = 5;
+        for (let s = 1; s <= curveSteps; s += 1) {
+          const t = s / curveSteps;
+          const mt = 1 - t;
+          const qx = mt * mt * entryX + 2 * mt * t * ctrlX + t * t * exitX;
+          const qy = mt * mt * entryY + 2 * mt * t * ctrlY + t * t * exitY;
+          pushUnique(qx, qy);
+        }
+      } else {
+        const targetX = pCurr.x + 0.5;
+        const targetY = pCurr.y + 0.5;
+        const last = densePts[densePts.length - 1];
+        const dist = Math.hypot(targetX - last.x, targetY - last.y);
+        const steps = Math.max(1, Math.ceil(dist / 0.25));
+        for (let s = 1; s <= steps; s += 1) {
+          const t = s / steps;
+          pushUnique(last.x + (targetX - last.x) * t, last.y + (targetY - last.y) * t);
+        }
+      }
+    }
+
+    const endPt = cleanVertices[cleanVertices.length - 1];
+    const prevEndPt = cleanVertices[Math.max(0, cleanVertices.length - 2)];
+    const tailDirX = endPt.x - prevEndPt.x;
+    const tailDirY = endPt.y - prevEndPt.y;
+    const tailDirLen = Math.hypot(tailDirX, tailDirY);
+    const tailExt = tailDirLen > 0.001 ? 0.24 : 0;
+    const endX = endPt.x + 0.5 + (tailDirLen > 0.001 ? (tailDirX / tailDirLen) * tailExt : 0);
+    const endY = endPt.y + 0.5 + (tailDirLen > 0.001 ? (tailDirY / tailDirLen) * tailExt : 0);
+    const last = densePts[densePts.length - 1];
+    const endDist = Math.hypot(endX - last.x, endY - last.y);
+    const endSteps = Math.max(1, Math.ceil(endDist / 0.22));
+    for (let s = 1; s <= endSteps; s += 1) {
+      const t = s / endSteps;
+      pushUnique(last.x + (endX - last.x) * t, last.y + (endY - last.y) * t);
+    }
+  }
+
+  // Arc-length parameterize samples from Head (u = 0) to Tail (u = 1)
+  const cumLen = [0];
+  let totalLen = 0;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+
+  for (let i = 0; i < densePts.length; i += 1) {
+    const p = densePts[i];
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+    if (i > 0) {
+      totalLen += Math.hypot(p.x - densePts[i - 1].x, p.y - densePts[i - 1].y);
+      cumLen.push(totalLen);
+    }
+  }
+
+  const samples = densePts.map((p, idx) => {
+    const u = totalLen > 0.0001 ? cumLen[idx] / totalLen : 0;
+    const prev = densePts[Math.max(0, idx - 1)];
+    const next = densePts[Math.min(densePts.length - 1, idx + 1)];
+    const angle =
+      next.x !== prev.x || next.y !== prev.y
+        ? Math.atan2(next.y - prev.y, next.x - prev.x)
+        : headAngle + Math.PI;
+    return {
+      x: p.x,
+      y: p.y,
+      u,
+      arcCells: cumLen[idx],
+      distFromTail: Math.max(0, totalLen - cumLen[idx]),
+      angle,
+    };
+  });
+
+  // Compute torus tile shifts whose bounding box overlaps [0, cols] x [0, rows]
+  const pad = 0.75;
+  const sxMin = Math.ceil((-pad - maxX) / cols);
+  const sxMax = Math.floor((cols + pad - minX) / cols);
+  const syMin = Math.ceil((-pad - maxY) / rows);
+  const syMax = Math.floor((rows + pad - minY) / rows);
+  const shifts = [];
+  for (let sy = syMin; sy <= syMax; sy += 1) {
+    for (let sx = sxMin; sx <= sxMax; sx += 1) {
+      shifts.push({ sx: sx * cols, sy: sy * rows });
+    }
+  }
+  if (shifts.length === 0) {
+    shifts.push({ sx: 0, sy: 0 });
+  }
+
+  return { samples, shifts, headAngle };
+}
+
 function drawRoundedRect(ctx, x, y, w, h, r) {
   const radius = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
-  if (typeof ctx.roundRect === 'function') {
-    ctx.roundRect(x, y, w, h, radius);
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
+function traceSerpentHeadPath(ctx, s, ox, oy, scale = 1) {
+  const lenF = s * 0.46 * scale;
+  const lenB = s * 0.34 * scale;
+  const cheekW = s * 0.385 * scale;
+  const neckW = s * 0.345 * scale;
+  const snoutW = s * 0.18 * scale;
+  ctx.beginPath();
+  ctx.moveTo(ox + lenF, oy);
+  ctx.bezierCurveTo(
+    ox + lenF,
+    oy + snoutW,
+    ox + s * 0.12 * scale,
+    oy + cheekW,
+    ox - s * 0.1 * scale,
+    oy + cheekW * 0.96
+  );
+  ctx.bezierCurveTo(
+    ox - lenB,
+    oy + neckW,
+    ox - lenB,
+    oy - neckW,
+    ox - s * 0.1 * scale,
+    oy - cheekW * 0.96
+  );
+  ctx.bezierCurveTo(
+    ox + s * 0.12 * scale,
+    oy - cheekW,
+    ox + lenF,
+    oy - snoutW,
+    ox + lenF,
+    oy
+  );
+  ctx.closePath();
+}
+
+function drawSculptedHeadBase(ctx, hx, hy, angle, cellPx, mode, shadowOffsetY, contourPad) {
+  ctx.save();
+  ctx.translate(hx, hy);
+  ctx.rotate(angle);
+  if (mode === 'shadow') {
+    // Rotate shadow offset back into world +Y direction
+    const sx = Math.sin(angle) * shadowOffsetY;
+    const sy = Math.cos(angle) * shadowOffsetY;
+    traceSerpentHeadPath(ctx, cellPx, sx, sy, 1 + contourPad / cellPx);
+    ctx.fill();
   } else {
-    ctx.moveTo(x + radius, y);
-    ctx.lineTo(x + w - radius, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
-    ctx.lineTo(x + w, y + h - radius);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-    ctx.lineTo(x + radius, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
-    ctx.lineTo(x, y + radius);
-    ctx.quadraticCurveTo(x, y, x + radius, y);
-    ctx.closePath();
+    ctx.fillStyle = '#053B2C';
+    traceSerpentHeadPath(ctx, cellPx, 0, 0, 1 + (contourPad * 1.15) / cellPx);
+    ctx.fill();
   }
+  ctx.restore();
+}
+
+function drawSculptedHead(ctx, hx, hy, angle, cellPx, nowTs, nearFood) {
+  ctx.save();
+  ctx.translate(hx, hy);
+  ctx.rotate(angle);
+
+  const s = cellPx;
+  const flickWave = Math.sin((nowTs || 0) * 0.0085);
+  const showTongue = nearFood ? flickWave > 0.1 : flickWave > 0.78;
+
+  // Crisp forked coral tongue flicking forward when sensing fruit or periodically
+  if (showTongue) {
+    const ext = s * (nearFood ? 0.2 : 0.15);
+    const tipX = s * 0.44 + ext;
+    const forkX = tipX + s * 0.085;
+    const forkY = s * 0.055;
+    ctx.strokeStyle = '#FB7185';
+    ctx.lineWidth = Math.max(1.2, s * 0.055);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(s * 0.36, 0);
+    ctx.lineTo(tipX, 0);
+    ctx.moveTo(tipX, 0);
+    ctx.lineTo(forkX, -forkY);
+    ctx.moveTo(tipX, 0);
+    ctx.lineTo(forkX, forkY);
+    ctx.stroke();
+  }
+
+  // Seamless emerald head fill (neck base matches sampleBodyColor(0) = #34D399 so zero collar seam!)
+  const headGrad = ctx.createLinearGradient(s * 0.46, 0, -s * 0.34, 0);
+  headGrad.addColorStop(0, '#4ADE80');
+  headGrad.addColorStop(0.45, '#34D399');
+  headGrad.addColorStop(1, '#34D399');
+  ctx.fillStyle = headGrad;
+  traceSerpentHeadPath(ctx, s, 0, 0, 1);
+  ctx.fill();
+
+  // Subtle crown specular sheen
+  ctx.fillStyle = 'rgba(236, 253, 245, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(s * 0.1, -s * 0.04, s * 0.2, s * 0.085, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Sleek directional obsidian eyes with subtle mint iris & crisp catchlight
+  for (const sign of [-1, 1]) {
+    const ex = s * 0.11;
+    const ey = sign * s * 0.215;
+
+    ctx.fillStyle = '#A7F3D0';
+    ctx.beginPath();
+    ctx.ellipse(ex, ey, s * 0.088, s * 0.068, sign * 0.24, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#051510';
+    ctx.beginPath();
+    ctx.ellipse(ex + s * 0.012, ey, s * 0.07, s * 0.054, sign * 0.24, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(ex + s * 0.032, ey - s * 0.015, Math.max(0.9, s * 0.022), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Tiny snout nostrils
+  ctx.fillStyle = 'rgba(5, 59, 44, 0.55)';
+  for (const sign of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(s * 0.34, sign * s * 0.068, Math.max(0.75, s * 0.018), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
 }
 
 export function buildSnakeShareMoment(gameState, { isNewBest = false } = {}) {
@@ -106,10 +512,14 @@ export function buildSnakeShareMoment(gameState, { isNewBest = false } = {}) {
   const bonus = gameState?.bonusEaten || 0;
   const modeLabel = gameState?.mode === 'classic' ? 'Classic' : 'Zen';
   const won = gameState?.status === 'won';
+  const cols = gameState?.gridCols || gameState?.gridSize || SNAKE_GRID_SIZE;
+  const rows = gameState?.gridRows || gameState?.gridSize || SNAKE_GRID_SIZE;
+  const gridLabel = `${cols}x${rows}`;
+  const totalCells = cols * rows;
 
   let headline;
   if (won) {
-    headline = 'Cleared the 16x16 board';
+    headline = `Cleared the ${gridLabel} board`;
   } else if (length >= 40) {
     headline = `Length ${length} serpent`;
   } else if (length >= 20) {
@@ -122,7 +532,7 @@ export function buildSnakeShareMoment(gameState, { isNewBest = false } = {}) {
 
   let highlight;
   if (won) {
-    highlight = `Filled all 256 cells in ${modeLabel} mode`;
+    highlight = `Filled all ${totalCells} cells in ${modeLabel} mode`;
   } else if (bonus >= 3) {
     highlight = `Snagged ${bonus} golden fruit across ${apples} apples`;
   } else if (bonus >= 1) {
@@ -130,7 +540,7 @@ export function buildSnakeShareMoment(gameState, { isNewBest = false } = {}) {
   } else if (apples > 0) {
     highlight = `Ate ${apples} ${apples === 1 ? 'apple' : 'apples'} in ${modeLabel} mode`;
   } else {
-    highlight = `Quick ${modeLabel} warm-up on the 16x16 grid`;
+    highlight = `Quick ${modeLabel} warm-up on the ${gridLabel} grid`;
   }
 
   const stats = [
@@ -147,6 +557,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
   const rewarded = useRewardedShowcase();
   const { isFullscreen, enterFullscreen, exitFullscreen } = useGameFullscreen(false);
 
+  const hasCustomInitialStateRef = useRef(Boolean(initialState));
   const [gameState, setGameState] = useState(() =>
     initialState || createSnakeState(initialMode === 'classic' ? 'classic' : 'zen')
   );
@@ -162,8 +573,12 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     cssH: CANVAS_SIZE,
     boardX: 0,
     boardY: 0,
-    boardSize: CANVAS_SIZE,
+    boardW: CANVAS_SIZE,
+    boardH: CANVAS_SIZE,
+    cols: SNAKE_GRID_SIZE,
+    rows: SNAKE_GRID_SIZE,
     cellPx: CELL_PX,
+    hudExcludeCells: [],
   });
   const stateRef = useRef(gameState);
   stateRef.current = gameState;
@@ -184,7 +599,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     cancelCountdown,
   } = useGameResumeCountdown({
     onComplete: () => {
-      lastStepAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      lastStepAtRef.current = nowMs();
     },
     onTabHidden: () => {
       if (isFullscreenRef.current && stateRef.current.status === 'playing') {
@@ -198,28 +613,43 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
   const bestScoreRef = useRef(bestScore);
   bestScoreRef.current = bestScore;
 
+  const getActiveFullscreenGridSpec = useCallback(() => {
+    const host = stageContainerRef.current;
+    const w = host?.clientWidth || 0;
+    const h = host?.clientHeight || 0;
+    if (w > 0 && h > 0) {
+      const layout = computeSnakeBoardLayout(w, h);
+      return {
+        cols: layout.cols,
+        rows: layout.rows,
+        hudExcludeCells: layout.hudExcludeCells,
+      };
+    }
+    return SNAKE_GRID_SIZE;
+  }, []);
+
   const spawnEatParticles = useCallback((cell, isBonus) => {
     if (!cell) return;
     const gx = cell.x + 0.5;
     const gy = cell.y + 0.5;
-    const count = isBonus ? 18 : 12;
+    const count = isBonus ? 16 : 10;
     const colors = isBonus
-      ? ['#F59E0B', '#FBBF24', '#FEF08A', '#10B981']
-      : ['#E5484D', '#F87171', '#10B981', '#F59E0B'];
+      ? ['#FACC15', '#FDE047', '#F59E0B', '#34D399']
+      : ['#F43F5E', '#FB7185', '#34D399', '#FBBF24'];
     const spawned = Array.from({ length: count }, (_, idx) => {
       const angle = (Math.PI * 2 * idx) / count + (idx % 2) * 0.15;
-      const speed = (isBonus ? 1.8 : 1.3) + (idx % 3) * 0.65;
+      const speed = (isBonus ? 1.7 : 1.25) + (idx % 3) * 0.55;
       return {
         gx,
         gy,
         gvx: (Math.cos(angle) * speed) / CELL_PX,
         gvy: (Math.sin(angle) * speed) / CELL_PX,
         alpha: 1,
-        radiusRatio: (isBonus ? 3.5 : 2.8) / CELL_PX,
+        radiusRatio: (isBonus ? 3.2 : 2.5) / CELL_PX,
         color: colors[idx % colors.length],
       };
     });
-    particlesRef.current = [...particlesRef.current.slice(-36), ...spawned];
+    particlesRef.current = [...particlesRef.current.slice(-32), ...spawned];
   }, []);
 
   const handleFinishRun = useCallback((endedState, won, { manual = false } = {}) => {
@@ -290,251 +720,331 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
           : 1;
 
     const m = canvasMetricsRef.current;
-    const cellPx = m.cellPx || CELL_PX;
+    const cols = curr.gridCols || SNAKE_GRID_SIZE;
+    const rows = curr.gridRows || SNAKE_GRID_SIZE;
+    const { cellPx, boardX, boardY, boardW, boardH } = m;
     const cellScale = cellPx / CELL_PX;
     const dpr = canvas.width && m.cssW ? canvas.width / m.cssW : 1;
 
     ctx.save();
-    ctx.setTransform?.(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const themeDark = isDarkThemeActive();
     const dark = isFullscreenRef.current || themeDark;
-    ctx.fillStyle = isFullscreenRef.current ? '#071318' : themeDark ? '#081514' : '#F2F7F4';
+
+    // Quiet deep obsidian-slate playfield so the emerald snake & crimson/gold fruit pop cleanly
+    const bgBase = dark ? '#0B1118' : '#F2F5F3';
+    const cellEven = dark ? '#0D151F' : '#F4F7F5';
+    const cellOdd = dark ? '#101A26' : '#ECF1EE';
+    ctx.fillStyle = bgBase;
     ctx.fillRect(0, 0, m.cssW, m.cssH);
 
-    // Cohesive modern arcade 16x16 checkerboard playfield
-    const cellEven = dark ? '#0D221E' : '#ECF5EF';
-    const cellOdd = dark ? '#112A25' : '#E2EFE7';
-    for (let gy = 0; gy < SNAKE_GRID_SIZE; gy += 1) {
-      for (let gx = 0; gx < SNAKE_GRID_SIZE; gx += 1) {
-        ctx.fillStyle = (gx + gy) % 2 === 0 ? cellEven : cellOdd;
-        ctx.fillRect(m.boardX + gx * cellPx, m.boardY + gy * cellPx, cellPx, cellPx);
+    // Extend subtle tile rhythm edge-to-edge in Zen mode so sub-pixel viewport remainders stay seamless
+    const minTileX = curr.mode === 'zen' ? -1 : 0;
+    const maxTileX = curr.mode === 'zen' ? cols + 1 : cols;
+    const minTileY = curr.mode === 'zen' ? -1 : 0;
+    const maxTileY = curr.mode === 'zen' ? rows + 1 : rows;
+    for (let gy = minTileY; gy < maxTileY; gy += 1) {
+      for (let gx = minTileX; gx < maxTileX; gx += 1) {
+        const parity = ((gx % 2) + 2 + ((gy % 2) + 2)) % 2;
+        ctx.fillStyle = parity === 0 ? cellEven : cellOdd;
+        ctx.fillRect(boardX + gx * cellPx, boardY + gy * cellPx, cellPx + 0.35, cellPx + 0.35);
       }
     }
 
-    // Crisp arcade board border frame (brighter emerald rim in Classic solid-wall mode)
-    ctx.strokeStyle =
-      curr.mode === 'classic'
-        ? dark
-          ? 'rgba(52, 211, 153, 0.55)'
-          : 'rgba(16, 185, 129, 0.48)'
-        : dark
-          ? 'rgba(167, 243, 208, 0.22)'
-          : 'rgba(16, 185, 129, 0.24)';
-    ctx.lineWidth = curr.mode === 'classic' ? 2.2 : 1.4;
-    drawRoundedRect(ctx, m.boardX - 1, m.boardY - 1, m.boardSize + 2, m.boardSize + 2, 12);
-    ctx.stroke?.();
+    // Clip gameplay entities cleanly to the playable board rectangle
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(boardX, boardY, boardW, boardH);
+    ctx.clip();
 
-    const pulsePhase = (nowTs || 0) * 0.006;
+    const pulsePhase = (nowTs || 0) * 0.005;
 
-    // Radiant pulsing crimson-coral apple with soft glow & leaf
+    // Crisp sculpted crimson apple with ground shadow, stem, mint leaf & clean catchlight
     if (curr.food) {
-      const fx = m.boardX + (curr.food.x + 0.5) * cellPx;
-      const fy = m.boardY + (curr.food.y + 0.5) * cellPx;
-      const pulseR = cellPx * 0.35 + Math.sin(pulsePhase) * 1.3 * cellScale;
+      const fx = boardX + (curr.food.x + 0.5) * cellPx;
+      const fy = boardY + (curr.food.y + 0.5) * cellPx;
+      const appleR = cellPx * 0.33 * (1 + Math.sin(pulsePhase) * 0.035);
 
-      ctx.fillStyle = dark ? 'rgba(255, 77, 94, 0.26)' : 'rgba(229, 72, 77, 0.2)';
+      // Ground contact shadow (no blurry neon glow ring)
+      ctx.fillStyle = dark ? 'rgba(2, 6, 12, 0.45)' : 'rgba(15, 23, 42, 0.14)';
       ctx.beginPath();
-      ctx.arc(fx, fy, pulseR + 4.2 * cellScale, 0, Math.PI * 2);
+      ctx.ellipse(fx, fy + appleR * 0.78, appleR * 0.85, appleR * 0.34, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      if (typeof ctx.createRadialGradient === 'function') {
-        const appleGrad = ctx.createRadialGradient(
-          fx - pulseR * 0.3,
-          fy - pulseR * 0.3,
-          pulseR * 0.12,
-          fx,
-          fy,
-          pulseR
-        );
-        appleGrad.addColorStop(0, '#FF8FA3');
-        appleGrad.addColorStop(0.55, '#FF4D5E');
-        appleGrad.addColorStop(1, '#DC2626');
-        ctx.fillStyle = appleGrad;
-      } else {
-        ctx.fillStyle = '#FF4D5E';
-      }
+      // Apple body
+      const appleGrad = ctx.createRadialGradient(
+        fx - appleR * 0.32,
+        fy - appleR * 0.32,
+        appleR * 0.1,
+        fx,
+        fy,
+        appleR
+      );
+      appleGrad.addColorStop(0, '#FB7185');
+      appleGrad.addColorStop(0.45, '#E11D48');
+      appleGrad.addColorStop(1, '#9F1239');
+      ctx.fillStyle = appleGrad;
       ctx.beginPath();
-      ctx.arc(fx, fy, pulseR, 0, Math.PI * 2);
+      ctx.arc(fx, fy + cellPx * 0.02, appleR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Specular shine + emerald leaf
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-      ctx.beginPath();
-      ctx.arc(fx - pulseR * 0.32, fy - pulseR * 0.32, 1.7 * cellScale, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.strokeStyle = dark ? '#4C0519' : '#881337';
+      ctx.lineWidth = Math.max(1, 1.1 * cellScale);
+      ctx.stroke();
 
+      // Tiny curved stem
+      ctx.strokeStyle = '#92400E';
+      ctx.lineWidth = Math.max(1.2, 1.5 * cellScale);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(fx - 0.4 * cellScale, fy - appleR * 0.72);
+      ctx.quadraticCurveTo(
+        fx - 0.8 * cellScale,
+        fy - appleR - 2.6 * cellScale,
+        fx + 1.2 * cellScale,
+        fy - appleR - 3.2 * cellScale
+      );
+      ctx.stroke();
+
+      // Mint leaf
       ctx.fillStyle = '#34D399';
       ctx.beginPath();
       ctx.ellipse(
-        fx + 2.2 * cellScale,
-        fy - pulseR + 0.8 * cellScale,
-        3.4 * cellScale,
-        1.9 * cellScale,
-        -0.5,
+        fx + appleR * 0.34,
+        fy - appleR * 0.88,
+        appleR * 0.4,
+        appleR * 0.2,
+        -0.45,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+
+      // Clean specular catchlight
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.76)';
+      ctx.beginPath();
+      ctx.ellipse(
+        fx - appleR * 0.34,
+        fy - appleR * 0.28,
+        appleR * 0.19,
+        appleR * 0.11,
+        -0.6,
         0,
         Math.PI * 2
       );
       ctx.fill();
     }
 
-    // Golden bonus orb every 5 apples with dual aura halo
+    // Golden bonus fruit with crisp functional TTL countdown ring instead of blurry glow halos
     if (curr.bonusFood) {
-      const bx = m.boardX + (curr.bonusFood.x + 0.5) * cellPx;
-      const by = m.boardY + (curr.bonusFood.y + 0.5) * cellPx;
-      const bonusR = cellPx * 0.39 + Math.sin(pulsePhase * 1.6) * 1.8 * cellScale;
+      const bx = boardX + (curr.bonusFood.x + 0.5) * cellPx;
+      const by = boardY + (curr.bonusFood.y + 0.5) * cellPx;
+      const bonusR = cellPx * 0.34 * (1 + Math.sin(pulsePhase * 1.4) * 0.04);
+      const ttlFrac = Math.max(
+        0.05,
+        Math.min(1, (Number(curr.bonusFood.ttl) || BONUS_FRUIT_TTL_TICKS) / BONUS_FRUIT_TTL_TICKS)
+      );
 
-      ctx.fillStyle = 'rgba(255, 201, 40, 0.16)';
+      // Ground contact shadow
+      ctx.fillStyle = dark ? 'rgba(2, 6, 12, 0.48)' : 'rgba(15, 23, 42, 0.16)';
       ctx.beginPath();
-      ctx.arc(bx, by, bonusR + 7 * cellScale, 0, Math.PI * 2);
+      ctx.ellipse(bx, by + bonusR * 0.82, bonusR * 0.86, bonusR * 0.34, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.3)';
+      // Thin TTL ring track + remaining arc
+      const ringR = bonusR + Math.max(2.2, 2.8 * cellScale);
+      ctx.strokeStyle = dark ? 'rgba(250, 204, 21, 0.2)' : 'rgba(217, 119, 6, 0.22)';
+      ctx.lineWidth = Math.max(1.4, 1.8 * cellScale);
       ctx.beginPath();
-      ctx.arc(bx, by, bonusR + 3.8 * cellScale, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(bx, by, ringR, 0, Math.PI * 2);
+      ctx.stroke();
 
-      if (typeof ctx.createRadialGradient === 'function') {
-        const bonusGrad = ctx.createRadialGradient(
-          bx - bonusR * 0.28,
-          by - bonusR * 0.28,
-          bonusR * 0.1,
-          bx,
-          by,
-          bonusR
-        );
-        bonusGrad.addColorStop(0, '#FFF6B3');
-        bonusGrad.addColorStop(0.5, '#FFC928');
-        bonusGrad.addColorStop(1, '#D97706');
-        ctx.fillStyle = bonusGrad;
-      } else {
-        ctx.fillStyle = '#FFC928';
-      }
+      ctx.strokeStyle = '#FACC15';
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(bx, by, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ttlFrac);
+      ctx.stroke();
+
+      const bonusGrad = ctx.createRadialGradient(
+        bx - bonusR * 0.3,
+        by - bonusR * 0.3,
+        bonusR * 0.1,
+        bx,
+        by,
+        bonusR
+      );
+      bonusGrad.addColorStop(0, '#FEF9C3');
+      bonusGrad.addColorStop(0.5, '#FACC15');
+      bonusGrad.addColorStop(1, '#CA8A04');
+      ctx.fillStyle = bonusGrad;
       ctx.beginPath();
       ctx.arc(bx, by, bonusR, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = '#FFFBEB';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
       ctx.beginPath();
-      ctx.arc(bx - 2.3 * cellScale, by - 2.3 * cellScale, 2.2 * cellScale, 0, Math.PI * 2);
+      ctx.arc(bx - bonusR * 0.32, by - bonusR * 0.32, bonusR * 0.18, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Compute interpolated segment coordinates once per frame
-    const segCoords = curr.snake.map((seg, idx) => {
-      const prevSeg = prevSnake[idx] || seg;
-      const wrapped = Math.abs(seg.x - prevSeg.x) > 1 || Math.abs(seg.y - prevSeg.y) > 1;
-      return {
-        ix: wrapped ? seg.x : prevSeg.x + (seg.x - prevSeg.x) * alpha,
-        iy: wrapped ? seg.y : prevSeg.y + (seg.y - prevSeg.y) * alpha,
-      };
-    });
+    // Continuous torus-unwrapped, curved, tapered emerald serpent
+    const { samples, shifts, headAngle } = buildInterpolatedSnakeGeometry(
+      curr.snake,
+      prevSnake,
+      curr.direction,
+      alpha,
+      cols,
+      rows
+    );
 
-    // Smooth emerald body bridges between adjacent non-wrapped segments
-    for (let i = segCoords.length - 1; i >= 1; i -= 1) {
-      const a = segCoords[i];
-      const b = segCoords[i - 1];
-      if (Math.abs(a.ix - b.ix) <= 1.2 && Math.abs(a.iy - b.iy) <= 1.2) {
-        const t = segCoords.length > 1 ? i / (segCoords.length - 1) : 0;
-        const pad = 3.1 * cellScale;
-        const minX = m.boardX + Math.min(a.ix, b.ix) * cellPx + pad;
-        const minY = m.boardY + Math.min(a.iy, b.iy) * cellPx + pad;
-        const spanW = Math.abs(a.ix - b.ix) * cellPx + (cellPx - pad * 2);
-        const spanH = Math.abs(a.iy - b.iy) * cellPx + (cellPx - pad * 2);
-        ctx.fillStyle = t < 0.45 ? '#10B981' : '#059669';
-        drawRoundedRect(ctx, minX, minY, spanW, spanH, 6 * cellScale);
-        ctx.fill();
-      }
-    }
+    const headCell = curr.snake[0];
+    const nearTarget = [curr.food, curr.bonusFood].some(
+      (f) => f && headCell && Math.hypot(f.x - headCell.x, f.y - headCell.y) <= 3.5
+    );
 
-    // Glowing emerald serpent segments (tail -> head so head renders on top)
-    for (let i = segCoords.length - 1; i >= 0; i -= 1) {
-      const { ix, iy } = segCoords[i];
-      const isHead = i === 0;
-      const pad = (isHead ? 1.4 : 2.4) * cellScale;
-      const size = cellPx - pad * 2;
-      const px = m.boardX + ix * cellPx + pad;
-      const py = m.boardY + iy * cellPx + pad;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
 
-      if (isHead) {
-        ctx.fillStyle = dark ? 'rgba(52, 211, 153, 0.24)' : 'rgba(16, 185, 129, 0.2)';
+    const shadowOffsetY = Math.max(1.4, 2.2 * cellScale);
+    const contourPad = Math.max(1.1, 1.5 * cellScale);
+
+    // Pass 1: Unified ground contact shadow (single continuous path -> zero alpha overlap dots)
+    if (samples.length >= 2) {
+      const shadowColor = dark ? 'rgba(2, 6, 12, 0.42)' : 'rgba(15, 23, 42, 0.14)';
+      ctx.strokeStyle = shadowColor;
+      ctx.fillStyle = shadowColor;
+      for (const { sx, sy } of shifts) {
+        const ox = boardX + sx * cellPx;
+        const oy = boardY + sy * cellPx;
+        ctx.lineWidth = (0.34 * cellPx + contourPad) * 2;
         ctx.beginPath();
-        ctx.arc(
-          m.boardX + (ix + 0.5) * cellPx,
-          m.boardY + (iy + 0.5) * cellPx,
-          cellPx * 0.58,
-          0,
-          Math.PI * 2
-        );
-        ctx.fill();
-      }
-
-      const t = segCoords.length > 1 ? i / (segCoords.length - 1) : 0;
-      ctx.fillStyle = isHead
-        ? '#34D399'
-        : t < 0.4
-          ? '#10B981'
-          : t < 0.75
-            ? '#059669'
-            : '#047857';
-      drawRoundedRect(ctx, px, py, size, size, (isHead ? 8 : 6.5) * cellScale);
-      ctx.fill();
-
-      // Subtle mint dorsal sheen on head & upper segments
-      if (i < Math.min(8, segCoords.length)) {
-        ctx.fillStyle = isHead ? 'rgba(209, 250, 229, 0.34)' : 'rgba(167, 243, 208, 0.18)';
-        const sheenInset = 3.2 * cellScale;
-        drawRoundedRect(
-          ctx,
-          px + sheenInset,
-          py + sheenInset * 0.75,
-          Math.max(2, size - sheenInset * 2),
-          Math.max(2, size * 0.34),
-          3 * cellScale
-        );
-        ctx.fill();
-      }
-
-      if (isHead) {
-        const cx = m.boardX + ix * cellPx + cellPx / 2;
-        const cy = m.boardY + iy * cellPx + cellPx / 2;
-        const eyeOffset = 4.3 * cellScale;
-        const eyeSide = 3.2 * cellScale;
-        let e1x = cx + eyeSide;
-        let e1y = cy - eyeOffset;
-        let e2x = cx + eyeSide;
-        let e2y = cy + eyeOffset;
-        if (curr.direction === 'left') {
-          e1x = cx - eyeSide;
-          e2x = cx - eyeSide;
-        } else if (curr.direction === 'up') {
-          e1x = cx - eyeOffset;
-          e1y = cy - eyeSide;
-          e2x = cx + eyeOffset;
-          e2y = cy - eyeSide;
-        } else if (curr.direction === 'down') {
-          e1x = cx - eyeOffset;
-          e1y = cy + eyeSide;
-          e2x = cx + eyeOffset;
-          e2y = cy + eyeSide;
+        ctx.moveTo(ox + samples[0].x * cellPx, oy + samples[0].y * cellPx + shadowOffsetY);
+        for (let i = 1; i < samples.length; i += 1) {
+          ctx.lineTo(ox + samples[i].x * cellPx, oy + samples[i].y * cellPx + shadowOffsetY);
         }
-        ctx.fillStyle = '#FFFFFF';
-        ctx.beginPath();
-        ctx.arc(e1x, e1y, 2.6 * cellScale, 0, Math.PI * 2);
-        ctx.arc(e2x, e2y, 2.6 * cellScale, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.stroke();
+        drawSculptedHeadBase(
+          ctx,
+          ox + samples[0].x * cellPx,
+          oy + samples[0].y * cellPx,
+          headAngle,
+          cellPx,
+          'shadow',
+          shadowOffsetY,
+          contourPad
+        );
+      }
+    }
 
-        ctx.fillStyle = '#071A14';
-        ctx.beginPath();
-        ctx.arc(e1x, e1y, 1.3 * cellScale, 0, Math.PI * 2);
-        ctx.arc(e2x, e2y, 1.3 * cellScale, 0, Math.PI * 2);
-        ctx.fill();
+    // Pass 2: Crisp deep forest-jade outer contour (body + head unified underneath emerald fills -> zero neck seam!)
+    if (samples.length >= 2) {
+      ctx.strokeStyle = '#053B2C';
+      for (const { sx, sy } of shifts) {
+        const ox = boardX + sx * cellPx;
+        const oy = boardY + sy * cellPx;
+        for (let i = samples.length - 1; i >= 1; i -= 1) {
+          const a = samples[i];
+          const b = samples[i - 1];
+          const rMid =
+            sampleBodyRadiusRatio((a.u + b.u) * 0.5, (a.distFromTail + b.distFromTail) * 0.5) *
+            cellPx;
+          ctx.lineWidth = (rMid + contourPad) * 2;
+          ctx.beginPath();
+          ctx.moveTo(ox + a.x * cellPx, oy + a.y * cellPx);
+          ctx.lineTo(ox + b.x * cellPx, oy + b.y * cellPx);
+          ctx.stroke();
+        }
+        drawSculptedHeadBase(
+          ctx,
+          ox + samples[0].x * cellPx,
+          oy + samples[0].y * cellPx,
+          headAngle,
+          cellPx,
+          'contour',
+          shadowOffsetY,
+          contourPad
+        );
+      }
+    }
 
-        ctx.fillStyle = '#ECFDF5';
+    // Pass 3: Seamless tapered emerald-jade body + subtle scale chevrons & single-stroke dorsal sheen
+    for (const { sx, sy } of shifts) {
+      const ox = boardX + sx * cellPx;
+      const oy = boardY + sy * cellPx;
+
+      for (let i = samples.length - 1; i >= 1; i -= 1) {
+        const a = samples[i];
+        const b = samples[i - 1];
+        const uMid = (a.u + b.u) * 0.5;
+        const rMid =
+          sampleBodyRadiusRatio(uMid, (a.distFromTail + b.distFromTail) * 0.5) * cellPx;
+        ctx.strokeStyle = sampleBodyColor(uMid);
+        ctx.lineWidth = rMid * 2;
         ctx.beginPath();
-        ctx.arc(e1x - 0.5 * cellScale, e1y - 0.5 * cellScale, 0.55 * cellScale, 0, Math.PI * 2);
-        ctx.arc(e2x - 0.5 * cellScale, e2y - 0.5 * cellScale, 0.55 * cellScale, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(ox + a.x * cellPx, oy + a.y * cellPx);
+        ctx.lineTo(ox + b.x * cellPx, oy + b.y * cellPx);
+        ctx.stroke();
+      }
+
+      // Subtle rhythmic diamond dorsal scale markings spaced evenly along spine arc-length
+      let nextMarkCells = 0.78;
+      for (let i = 1; i < samples.length - 1; i += 1) {
+        const sp = samples[i];
+        if (sp.arcCells >= nextMarkCells && sp.distFromTail > 0.65) {
+          nextMarkCells += 0.85;
+          const r = sampleBodyRadiusRatio(sp.u, sp.distFromTail) * cellPx;
+          ctx.save();
+          ctx.translate(ox + sp.x * cellPx, oy + sp.y * cellPx);
+          ctx.rotate(sp.angle);
+          ctx.fillStyle = 'rgba(5, 59, 44, 0.24)';
+          const mw = r * 0.36;
+          const mh = r * 0.42;
+          ctx.beginPath();
+          ctx.moveTo(-mw, 0);
+          ctx.lineTo(0, -mh);
+          ctx.lineTo(mw, 0);
+          ctx.lineTo(0, mh);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // Single continuous dorsal highlight ribbon (zero per-vertex overlap beads!)
+      const highlightEndIdx = samples.findIndex((sp) => sp.distFromTail < 0.55);
+      const maxHighlightIdx =
+        highlightEndIdx === -1 ? samples.length - 1 : Math.max(1, highlightEndIdx);
+      if (maxHighlightIdx >= 2) {
+        ctx.strokeStyle = 'rgba(220, 252, 231, 0.22)';
+        ctx.lineWidth = Math.max(1.1, cellPx * 0.1);
+        const lightOffset = -cellPx * 0.055;
+        ctx.beginPath();
+        ctx.moveTo(
+          ox + samples[0].x * cellPx + lightOffset * 0.5,
+          oy + samples[0].y * cellPx + lightOffset
+        );
+        for (let i = 1; i <= maxHighlightIdx; i += 1) {
+          ctx.lineTo(
+            ox + samples[i].x * cellPx + lightOffset * 0.5,
+            oy + samples[i].y * cellPx + lightOffset
+          );
+        }
+        ctx.stroke();
+      }
+
+      // Sculpted directional head merging seamlessly into the neck
+      if (samples.length > 0) {
+        const headPt = samples[0];
+        drawSculptedHead(
+          ctx,
+          ox + headPt.x * cellPx,
+          oy + headPt.y * cellPx,
+          headAngle,
+          cellPx,
+          nowTs,
+          nearTarget
+        );
       }
     }
 
@@ -544,13 +1054,13 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       for (const p of particlesRef.current) {
         p.gx += p.gvx;
         p.gy += p.gvy;
-        p.alpha -= 0.045;
+        p.alpha -= 0.048;
         if (p.alpha > 0.05) {
           ctx.save();
           ctx.globalAlpha = Math.max(0, p.alpha);
           ctx.fillStyle = p.color;
           ctx.beginPath();
-          ctx.arc(m.boardX + p.gx * cellPx, m.boardY + p.gy * cellPx, p.radiusRatio * cellPx, 0, Math.PI * 2);
+          ctx.arc(boardX + p.gx * cellPx, boardY + p.gy * cellPx, p.radiusRatio * cellPx, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
           nextParticles.push(p);
@@ -559,10 +1069,26 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       particlesRef.current = nextParticles;
     }
 
+    ctx.restore(); // Release board clip
+
+    // Crisp wall boundary treatment: unmistakable inner border in Classic Walls, whisper-quiet edge in Zen
+    if (curr.mode === 'classic') {
+      const inset = 1.5;
+      ctx.strokeStyle = dark ? '#34D399' : '#059669';
+      ctx.lineWidth = 2.6;
+      drawRoundedRect(ctx, boardX + inset, boardY + inset, boardW - inset * 2, boardH - inset * 2, isFullscreenRef.current ? 4 : 10);
+      ctx.stroke();
+    } else if (!isFullscreenRef.current) {
+      ctx.strokeStyle = dark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(15, 23, 42, 0.1)';
+      ctx.lineWidth = 1.2;
+      drawRoundedRect(ctx, boardX + 0.6, boardY + 0.6, boardW - 1.2, boardH - 1.2, 10);
+      ctx.stroke();
+    }
+
     ctx.restore();
   }, []);
 
-  // Size canvas cleanly to full stage viewport in fullscreen mode (preserving 384x384 in inline/jsdom)
+  // Size canvas & adaptive grid to 100% of full-screen viewport across all devices (preserving 384x384 inline/jsdom)
   useEffect(() => {
     const syncCanvasMetrics = () => {
       const canvas = canvasRef.current;
@@ -577,37 +1103,51 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
           cssH: CANVAS_SIZE,
           boardX: 0,
           boardY: 0,
-          boardSize: CANVAS_SIZE,
+          boardW: CANVAS_SIZE,
+          boardH: CANVAS_SIZE,
+          cols: SNAKE_GRID_SIZE,
+          rows: SNAKE_GRID_SIZE,
           cellPx: CELL_PX,
+          hudExcludeCells: [],
         };
         if (canvas.width !== CANVAS_SIZE) canvas.width = CANVAS_SIZE;
         if (canvas.height !== CANVAS_SIZE) canvas.height = CANVAS_SIZE;
-        drawFrame(typeof performance !== 'undefined' ? performance.now() : Date.now(), 1);
+        drawFrame(nowMs(), 1);
         return;
       }
 
-      const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2);
-      const reservedTop = 76;
-      const reservedBottom = 24;
-      const availH = Math.max(220, h - reservedTop - reservedBottom);
-      const availW = Math.max(220, w - (w < 768 ? 16 : 24));
-      const boardSize = Math.floor(Math.min(availW, availH));
-      const boardX = Math.floor((w - boardSize) / 2);
-      const boardY = Math.max(reservedTop, Math.floor(reservedTop + (availH - boardSize) / 2));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const curr = stateRef.current;
+      const lockExistingGrid =
+        hasCustomInitialStateRef.current || curr.status !== 'ready';
+      const layout = lockExistingGrid
+        ? computeSnakeBoardLayout(w, h, {
+            cols: curr.gridCols || SNAKE_GRID_SIZE,
+            rows: curr.gridRows || SNAKE_GRID_SIZE,
+          })
+        : computeSnakeBoardLayout(w, h);
 
-      canvasMetricsRef.current = {
-        cssW: w,
-        cssH: h,
-        boardX,
-        boardY,
-        boardSize,
-        cellPx: boardSize / SNAKE_GRID_SIZE,
-      };
+      canvasMetricsRef.current = layout;
+
+      if (
+        !lockExistingGrid &&
+        (curr.gridCols !== layout.cols || curr.gridRows !== layout.rows)
+      ) {
+        const adaptedReady = createSnakeState(curr.mode, Math.random, {
+          cols: layout.cols,
+          rows: layout.rows,
+          hudExcludeCells: layout.hudExcludeCells,
+        });
+        prevSnakeRef.current = adaptedReady.snake;
+        stateRef.current = adaptedReady;
+        setGameState(adaptedReady);
+      }
+
       const targetW = Math.max(1, Math.round(w * dpr));
       const targetH = Math.max(1, Math.round(h * dpr));
       if (canvas.width !== targetW) canvas.width = targetW;
       if (canvas.height !== targetH) canvas.height = targetH;
-      drawFrame(typeof performance !== 'undefined' ? performance.now() : Date.now(), 1);
+      drawFrame(nowMs(), 1);
     };
 
     syncCanvasMetrics();
@@ -627,7 +1167,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
 
   // 60fps interpolated simulation & render loop
   useEffect(() => {
-    drawFrame(typeof performance !== 'undefined' ? performance.now() : Date.now(), 1);
+    drawFrame(nowMs(), 1);
   }, [drawFrame, gameState]);
 
   useEffect(() => {
@@ -639,7 +1179,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       return undefined;
     }
 
-    lastStepAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    lastStepAtRef.current = nowMs();
 
     const loop = (ts) => {
       const now = typeof ts === 'number' ? ts : Date.now();
@@ -692,26 +1232,41 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     const curr = stateRef.current;
     playClickSound();
     cancelCountdown();
-    prevSnakeRef.current = curr.snake;
+    let baseState = curr;
+    if (!hasCustomInitialStateRef.current) {
+      const gridSpec = getActiveFullscreenGridSpec();
+      if (
+        typeof gridSpec === 'object' &&
+        (curr.gridCols !== gridSpec.cols || curr.gridRows !== gridSpec.rows)
+      ) {
+        baseState = createSnakeState(curr.mode, Math.random, gridSpec);
+      }
+    }
+    const started = { ...baseState, status: 'playing' };
+    prevSnakeRef.current = started.snake;
+    stateRef.current = started;
     particlesRef.current = [];
     startedAtRef.current = Date.now();
     gameOverRecordedRef.current = false;
     completionTrackedRef.current = false;
     setIsNewBest(false);
-    setGameState((prev) => ({ ...prev, status: 'playing' }));
+    setGameState(started);
     enterFullscreen();
-    trackGameStarted({ gameId: 'snake-zen', mode: curr.mode, restart: false });
-  }, [cancelCountdown, enterFullscreen]);
+    trackGameStarted({ gameId: 'snake-zen', mode: started.mode, restart: false });
+  }, [cancelCountdown, enterFullscreen, getActiveFullscreenGridSpec]);
 
   const startRun = useCallback(
     (targetMode = stateRef.current.mode) => {
       playClickSound();
       cancelCountdown();
+      hasCustomInitialStateRef.current = false;
+      const gridSpec = getActiveFullscreenGridSpec();
       const fresh = {
-        ...createSnakeState(targetMode),
+        ...createSnakeState(targetMode, Math.random, gridSpec),
         status: 'playing',
       };
       prevSnakeRef.current = fresh.snake;
+      stateRef.current = fresh;
       particlesRef.current = [];
       startedAtRef.current = Date.now();
       gameOverRecordedRef.current = false;
@@ -721,14 +1276,16 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       enterFullscreen();
       trackGameStarted({ gameId: 'snake-zen', mode: targetMode, restart: true });
     },
-    [cancelCountdown, enterFullscreen]
+    [cancelCountdown, enterFullscreen, getActiveFullscreenGridSpec]
   );
 
   const handleEndGame = useCallback(() => {
     playClickSound();
     cancelCountdown();
+    hasCustomInitialStateRef.current = false;
     const fresh = createSnakeState(stateRef.current.mode);
     prevSnakeRef.current = fresh.snake;
+    stateRef.current = fresh;
     particlesRef.current = [];
     gameOverRecordedRef.current = false;
     completionTrackedRef.current = false;
@@ -755,7 +1312,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     cancelCountdown();
     const curr = stateRef.current;
     if (curr.status === 'paused') {
-      lastStepAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      lastStepAtRef.current = nowMs();
       const resumed = { ...curr, status: 'playing' };
       stateRef.current = resumed;
       setGameState(resumed);
@@ -788,7 +1345,15 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       if (nextMode === stateRef.current.mode && stateRef.current.status === 'ready') return;
       playClickSound();
       cancelCountdown();
-      const fresh = createSnakeState(nextMode);
+      const curr = stateRef.current;
+      const gridSpec = hasCustomInitialStateRef.current
+        ? {
+            cols: curr.gridCols || SNAKE_GRID_SIZE,
+            rows: curr.gridRows || SNAKE_GRID_SIZE,
+            hudExcludeCells: curr.hudExcludeCells || [],
+          }
+        : getActiveFullscreenGridSpec();
+      const fresh = createSnakeState(nextMode, Math.random, gridSpec);
       prevSnakeRef.current = fresh.snake;
       particlesRef.current = [];
       gameOverRecordedRef.current = false;
@@ -797,11 +1362,11 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       stateRef.current = fresh;
       setGameState(fresh);
     },
-    [cancelCountdown]
+    [cancelCountdown, getActiveFullscreenGridSpec]
   );
 
   const handleResumeFromPauseOverlay = useCallback(() => {
-    lastStepAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    lastStepAtRef.current = nowMs();
     setGameState((prev) => (prev.status === 'paused' ? { ...prev, status: 'playing' } : prev));
     startCountdown();
   }, [startCountdown]);
@@ -815,7 +1380,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       setGameState((prev) => ({ ...prev, status: 'paused' }));
     } else if (curr.status === 'paused') {
       playClickSound();
-      lastStepAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      lastStepAtRef.current = nowMs();
       setGameState((prev) => ({ ...prev, status: 'playing' }));
       startCountdown();
     }
@@ -886,7 +1451,8 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     const dy = touch.clientY - start.y;
     const absX = Math.abs(dx);
     const absY = Math.abs(dy);
-    if (Math.max(absX, absY) < 28) return;
+    const glideThreshold = Math.max(20, Math.min(28, (canvasMetricsRef.current.cellPx || 24) * 0.9));
+    if (Math.max(absX, absY) < glideThreshold) return;
 
     if (absX > absY) {
       handleDirectionInput(dx > 0 ? 'right' : 'left');
@@ -908,7 +1474,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     const dy = touch.clientY - start.y;
     const absX = Math.abs(dx);
     const absY = Math.abs(dy);
-    if (Math.max(absX, absY) < 20) return;
+    if (Math.max(absX, absY) < 18) return;
 
     if (absX > absY) {
       handleDirectionInput(dx > 0 ? 'right' : 'left');
@@ -932,7 +1498,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     prevSnakeRef.current = revived.snake;
     stateRef.current = revived;
     gameOverRecordedRef.current = false;
-    lastStepAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    lastStepAtRef.current = nowMs();
     setGameState(revived);
     startCountdown();
     trackUsageAction('snake_zen_revived', {
@@ -941,6 +1507,9 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       revive_count: revived.reviveCount || 1,
     });
   }, [cancelCountdown, rewarded, startCountdown]);
+
+  const activeCols = gameState.gridCols || gameState.gridSize || SNAKE_GRID_SIZE;
+  const activeRows = gameState.gridRows || gameState.gridSize || SNAKE_GRID_SIZE;
 
   return (
     <AppShell
@@ -963,10 +1532,10 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
             icon={Leaf}
             iconClassName="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
             title="Snake Zen"
-            description="Glide across a 16×16 board, eat red apples and golden bonus fruit, and build your streak."
+            description="Glide across a full-screen board, eat red apples and golden bonus fruit, and build your streak."
           />
 
-          {/* 16x16 Smooth Canvas Stage inside GamePlayArena */}
+          {/* Full-Screen Smooth Canvas Stage inside GamePlayArena */}
           <GamePlayArena
             gameId="snake-zen"
             active={isFullscreen}
@@ -985,7 +1554,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
             onExit={handleExitFullscreen}
             isAuthenticated={auth?.isAuthenticated}
             onSignIn={auth?.signIn}
-            stageClassName={isFullscreen ? 'relative w-full h-full bg-[#071318]' : ''}
+            stageClassName={isFullscreen ? 'relative w-full h-full bg-[#0B1118]' : ''}
           >
             <div
               ref={stageContainerRef}
@@ -996,13 +1565,15 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
               data-apples={gameState.applesEaten}
               data-length={gameState.snake.length}
               data-direction={gameState.direction}
+              data-cols={activeCols}
+              data-rows={activeRows}
               onTouchStart={handleTouchStart}
               onTouchMove={handleTouchMove}
               onTouchEnd={handleTouchEnd}
               style={{ touchAction: 'none' }}
               className={`relative mx-auto overflow-hidden sb-play-surface touch-none overscroll-none ${
                 isFullscreen
-                  ? 'w-full h-full rounded-none border-0 bg-[#071318]'
+                  ? 'w-full h-full rounded-none border-0 bg-[#0B1118]'
                   : 'w-full max-w-[384px] aspect-square rounded-2xl border-2 border-paper-border dark:border-graphite-border bg-paper-surface dark:bg-graphite-surface'
               }`}
             >
@@ -1011,7 +1582,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                 width={CANVAS_SIZE}
                 height={CANVAS_SIZE}
                 data-testid="snake-canvas"
-                aria-label="Snake Zen 16 by 16 game board"
+                aria-label={`Snake Zen ${activeCols} by ${activeRows} game board`}
                 className="block w-full h-full"
               />
 
@@ -1047,7 +1618,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                   startTestId="snake-start-btn"
                   startLabel="Start Run"
                   heading="Ready to glide"
-                  objective="Guide the emerald snake across the 16x16 board to collect apples and bonus orbs."
+                  objective="Guide the emerald snake across the full-screen board to collect apples and golden fruit."
                   controlsHint="Swipe anywhere to steer · Arrow keys or WASD on desktop · P to pause"
                   surface="dark"
                   onBack={handleEndGame}
@@ -1106,7 +1677,12 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                   }}
                   onChangeMode={() => {
                     cancelCountdown();
-                    const fresh = createSnakeState(gameState.mode);
+                    hasCustomInitialStateRef.current = false;
+                    const fresh = createSnakeState(
+                      gameState.mode,
+                      Math.random,
+                      getActiveFullscreenGridSpec()
+                    );
                     prevSnakeRef.current = fresh.snake;
                     particlesRef.current = [];
                     gameOverRecordedRef.current = false;
@@ -1201,14 +1777,14 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
           <HowToPlayCard
             storageKey="snake"
             title="How to play"
-            goal="Guide the snake around the 16x16 board to eat red apples and golden bonus fruit without running into your own tail or the walls in Classic mode."
+            goal="Guide the snake around the full-screen board to eat red apples and golden bonus fruit without running into your own tail or the walls in Classic mode."
             controls={[
               { label: 'Steer', value: 'Swipe anywhere on the screen, or press Arrow keys / WASD' },
               { label: 'Pause or resume', value: 'Space, P, or the Pause button' },
               { label: 'Modes', value: 'Zen Wrap edges loop around; Classic Walls add solid borders and 1.5x points' },
             ]}
             tips={[
-              'Every 5 apples spawns a temporary golden fruit worth extra points.',
+              'Every 5 apples spawns a timed golden fruit worth extra points.',
               'Quick two-key turns are buffered safely so you will not reverse into yourself.',
             ]}
           />

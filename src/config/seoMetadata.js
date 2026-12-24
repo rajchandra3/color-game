@@ -164,7 +164,7 @@ export const GUIDE_GAME_SUMMARIES = Object.freeze([
     href: '/games/snake-zen/',
     category: 'Reflex',
     duration: '2 min',
-    summary: 'Glide. Grow. Flow. Guide a smooth 60fps emerald snake across a 16x16 grid in wrap-around Zen or Classic wall mode with golden bonus apples.',
+    summary: 'Glide. Grow. Flow. Guide a smooth 60fps emerald snake across a full-screen grid in wrap-around Zen or Classic wall mode with golden bonus apples.',
     controls: 'Arrow keys or WASD to steer; P or Space to pause; swipe or glide anywhere on touch.',
     tip: 'Leave one open lane along the edge when your tail grows past 20 segments.',
   }),
@@ -293,7 +293,7 @@ export const ROUTE_SEO = Object.freeze({
     ogAlt: 'Snake Zen on Two Minute Break (2MB) — smooth 60fps browser arcade snake with Zen Wrap mode',
     h1: 'Snake Zen — Smooth Free Browser Snake',
     leadAnswer:
-      'Glide across a 16x16 grid in Snake Zen with wrap-around Zen borders or Classic solid walls, golden bonus apples, live leaderboard rankings, and instant touch or keyboard controls.',
+      'Glide across a full-screen grid in Snake Zen with wrap-around Zen borders or Classic solid walls, golden bonus apples, live leaderboard rankings, and instant touch or keyboard controls.',
     changefreq: 'weekly',
     priority: '0.9',
     breadcrumbs: [
@@ -310,7 +310,7 @@ export const ROUTE_SEO = Object.freeze({
       howToSteps: [
         { name: 'Choose wall mode', text: 'Select Zen Wrap to pass safely through opposite edges or Classic Walls for a traditional boundary challenge.' },
         { name: 'Steer and eat fruit', text: 'Use Arrow keys, WASD, or swipes to collect red apples for points and golden bonus apples that appear every five harvests.' },
-        { name: 'Build streak length', text: 'Avoid crossing your own tail as the snake grows longer across the 16x16 board.' },
+        { name: 'Build streak length', text: 'Avoid crossing your own tail as the snake grows longer across the full-screen board.' },
       ],
     },
   }),

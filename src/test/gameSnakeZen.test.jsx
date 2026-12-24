@@ -5,10 +5,12 @@ import {
   BONUS_FRUIT_INTERVAL,
   SNAKE_GRID_SIZE,
   SNAKE_MODES,
+  computeSnakeBoardLayout,
   createSnakeState,
   getSnakeMode,
   getTickIntervalMs,
   isOppositeDirection,
+  normalizeGridDimensions,
   queueDirection,
   reviveSnakeState,
   spawnFoodCell,
@@ -20,7 +22,11 @@ import * as h5Ads from '../services/h5Ads.js';
 import * as sound from '../services/sound.js';
 import * as profileSvc from '../services/studyBreakProfile.js';
 import { markOnboardingSeen } from '../services/onboarding.js';
-import { GameSnakeZenPage, buildSnakeShareMoment } from '../pages/GameSnakeZenPage.jsx';
+import {
+  GameSnakeZenPage,
+  buildInterpolatedSnakeGeometry,
+  buildSnakeShareMoment,
+} from '../pages/GameSnakeZenPage.jsx';
 
 describe('snakeZenEngine', () => {
   it('initializes 16x16 board with food strictly outside snake body', () => {
@@ -236,6 +242,141 @@ describe('snakeZenEngine', () => {
     expect(revivedAgain.reviveCount).toBe(2);
     expect(revivedAgain.snake.length).toBeGreaterThanOrEqual(3);
   });
+
+  it('computes full-screen adaptive grids across mobile, tablet, and desktop viewports with HUD food exclusions', () => {
+    expect(normalizeGridDimensions(null)).toEqual({ cols: 16, rows: 16, hudExcludeCells: [] });
+    expect(normalizeGridDimensions({ cols: 15, rows: 32 })).toEqual({
+      cols: 15,
+      rows: 32,
+      hudExcludeCells: [],
+    });
+
+    const fallback = computeSnakeBoardLayout(0, 0);
+    expect(fallback.cols).toBe(16);
+    expect(fallback.rows).toBe(16);
+    expect(fallback.boardW).toBe(384);
+
+    const fixed = computeSnakeBoardLayout(390, 844, { cols: 16, rows: 16 });
+    expect(fixed.cols).toBe(16);
+    expect(fixed.rows).toBe(16);
+
+    const viewports = [
+      { w: 360, h: 800, orientation: 'portrait' },
+      { w: 390, h: 844, orientation: 'portrait' },
+      { w: 430, h: 932, orientation: 'portrait' },
+      { w: 768, h: 1024, orientation: 'portrait' },
+      { w: 1024, h: 768, orientation: 'landscape' },
+      { w: 1440, h: 900, orientation: 'landscape' },
+    ];
+
+    for (const vp of viewports) {
+      const layout = computeSnakeBoardLayout(vp.w, vp.h);
+      const fillRatio = (layout.boardW * layout.boardH) / (vp.w * vp.h);
+      expect(fillRatio).toBeGreaterThanOrEqual(0.98);
+      if (vp.orientation === 'portrait') {
+        expect(layout.rows).toBeGreaterThan(layout.cols);
+      } else {
+        expect(layout.cols).toBeGreaterThan(layout.rows);
+      }
+      expect(layout.hudExcludeCells.length).toBeGreaterThan(0);
+
+      // Food never spawns inside HUD/Pause zones when non-HUD cells exist
+      const rectState = createSnakeState('zen', () => 0, {
+        cols: layout.cols,
+        rows: layout.rows,
+        hudExcludeCells: layout.hudExcludeCells,
+      });
+      const hudKeys = new Set(layout.hudExcludeCells.map((c) => `${c.x},${c.y}`));
+      expect(hudKeys.has(`${rectState.food.x},${rectState.food.y}`)).toBe(false);
+    }
+
+    // Fallback when every non-HUD cell is occupied still finds remaining HUD cell for board-full completion
+    const tinySnake = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }];
+    const hudOnlyCell = spawnFoodCell(tinySnake, [], () => 0, {
+      cols: 2,
+      rows: 2,
+      hudExcludeCells: [{ x: 1, y: 1 }],
+    });
+    expect(hudOnlyCell).toEqual({ x: 1, y: 1 });
+  });
+
+  it('builds continuous curved & torus-wrapped snake geometry without corner lumps or edge gaps', () => {
+    expect(buildInterpolatedSnakeGeometry([], [], 'right', 0.5, 16, 16).samples).toEqual([]);
+    expect(buildInterpolatedSnakeGeometry([{ x: 4, y: 4 }], [{ x: 4, y: 4 }], 'right', 1, 16, 16).samples).toHaveLength(1);
+
+    // 90-degree corner turn stays strictly inside the two orthogonal grid lanes (never cuts diagonally into (3, 4))
+    const prevCorner = [
+      { x: 4, y: 5 },
+      { x: 3, y: 5 },
+      { x: 2, y: 5 },
+    ];
+    const currCorner = [
+      { x: 4, y: 4 },
+      { x: 4, y: 5 },
+      { x: 3, y: 5 },
+    ];
+    const cornerGeo = buildInterpolatedSnakeGeometry(currCorner, prevCorner, 'up', 0.25, 16, 16);
+    expect(cornerGeo.samples.length).toBeGreaterThan(6);
+    for (const pt of cornerGeo.samples) {
+      // Every spine point stays inside x in [2.25, 4.5] and y in [4.5, 5.5] without bulging outside
+      expect(pt.x).toBeGreaterThanOrEqual(2.25);
+      expect(pt.x).toBeLessThanOrEqual(4.51);
+      expect(pt.y).toBeGreaterThanOrEqual(4.5);
+      expect(pt.y).toBeLessThanOrEqual(5.51);
+    }
+
+    // Horizontal & vertical Zen edge wraps emit dual torus tile shifts for seamless dual-edge glide
+    const wrappedX = buildInterpolatedSnakeGeometry(
+      [{ x: 0, y: 8 }, { x: 15, y: 8 }, { x: 14, y: 8 }],
+      [{ x: 15, y: 8 }, { x: 14, y: 8 }, { x: 13, y: 8 }],
+      'right',
+      0.5,
+      16,
+      32
+    );
+    expect(wrappedX.shifts.length).toBeGreaterThanOrEqual(2);
+
+    const wrappedY = buildInterpolatedSnakeGeometry(
+      [{ x: 5, y: 31 }, { x: 5, y: 0 }, { x: 5, y: 1 }],
+      [{ x: 5, y: 0 }, { x: 5, y: 1 }, { x: 5, y: 2 }],
+      'up',
+      0.4,
+      16,
+      32
+    );
+    expect(wrappedY.shifts.length).toBeGreaterThanOrEqual(2);
+
+    // Covers angle-wrap turns (+/-2*PI), 2-segment snake, growing snake, and disjoint fallback
+    const turnWrap = buildInterpolatedSnakeGeometry(
+      [{ x: 3, y: 5 }, { x: 4, y: 5 }, { x: 4, y: 6 }],
+      [{ x: 4, y: 5 }, { x: 4, y: 6 }, { x: 4, y: 7 }],
+      'left',
+      0.2,
+      16,
+      16
+    );
+    expect(turnWrap.samples.length).toBeGreaterThan(4);
+
+    const twoSeg = buildInterpolatedSnakeGeometry(
+      [{ x: 5, y: 5 }, { x: 4, y: 5 }],
+      [{ x: 4, y: 5 }, { x: 3, y: 5 }],
+      'right',
+      0.5,
+      16,
+      16
+    );
+    expect(twoSeg.samples.length).toBeGreaterThan(2);
+
+    const disjoint = buildInterpolatedSnakeGeometry(
+      [{ x: 8, y: 8 }, { x: 1, y: 1 }],
+      [{ x: 1, y: 1 }],
+      'right',
+      0.5,
+      16,
+      16
+    );
+    expect(disjoint.samples.length).toBeGreaterThan(2);
+  });
 });
 
 describe('GameSnakeZenPage interactive flows', () => {
@@ -247,19 +388,28 @@ describe('GameSnakeZenPage interactive flows', () => {
       fillStyle: '',
       strokeStyle: '',
       lineWidth: 1,
+      lineCap: 'round',
+      lineJoin: 'round',
       globalAlpha: 1,
+      setTransform: vi.fn(),
+      translate: vi.fn(),
+      rotate: vi.fn(),
+      rect: vi.fn(),
+      clip: vi.fn(),
       fillRect: vi.fn(),
       beginPath: vi.fn(),
       closePath: vi.fn(),
       moveTo: vi.fn(),
       lineTo: vi.fn(),
       quadraticCurveTo: vi.fn(),
+      bezierCurveTo: vi.fn(),
       roundRect: vi.fn(),
       arc: vi.fn(),
       ellipse: vi.fn(),
       fill: vi.fn(),
       stroke: vi.fn(),
       createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+      createLinearGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
       save: vi.fn(),
       restore: vi.fn(),
     }));
@@ -397,7 +547,7 @@ describe('GameSnakeZenPage interactive flows', () => {
     // HowToPlayCard renders goal/controls/tips with zero D-pad mention and toggles persistence
     const htpToggle = screen.getByTestId('how-to-play-toggle-snake');
     expect(htpToggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText(/Guide the snake around the 16x16 board/i)).toBeInTheDocument();
+    expect(screen.getByText(/Guide the snake around the full-screen board/i)).toBeInTheDocument();
     expect(screen.getByTestId('how-to-play-body-snake')).not.toHaveTextContent(/D-pad/i);
     fireEvent.click(htpToggle);
     expect(htpToggle).toHaveAttribute('aria-expanded', 'false');
@@ -693,7 +843,7 @@ describe('GameSnakeZenPage interactive flows', () => {
     expect(stage).toHaveAttribute('data-status', 'ready');
     fireEvent.click(screen.getByTestId('snake-start-btn'));
     expect(stage).toHaveAttribute('data-status', 'playing');
-    expect(stage.className).toContain('bg-[#071318]');
+    expect(stage.className).toContain('bg-[#0B1118]');
     expect(screen.getByTestId('snake-canvas')).toBe(canvasBefore);
     act(() => {
       window.dispatchEvent(new Event('resize'));
@@ -811,5 +961,41 @@ describe('GameSnakeZenPage interactive flows', () => {
     fireEvent.click(screen.getByTestId('snake-pause-restart-btn'));
     expect(screen.queryByTestId('snake-paused-overlay')).not.toBeInTheDocument();
     expect(screen.getByTestId('snake-stage')).toHaveAttribute('data-apples', '0');
+  });
+
+  it('adapts playable grid cols x rows to fill full-screen mobile portrait and desktop landscape viewports', async () => {
+    await act(async () => {
+      render(<GameSnakeZenPage initialMode="zen" />);
+    });
+
+    const stage = screen.getByTestId('snake-stage');
+    expect(stage).toHaveAttribute('data-cols', '16');
+    expect(stage).toHaveAttribute('data-rows', '16');
+
+    // Mobile portrait 390x844 -> tall rectangular full-screen grid (rows > cols)
+    Object.defineProperty(stage, 'clientWidth', { configurable: true, value: 390 });
+    Object.defineProperty(stage, 'clientHeight', { configurable: true, value: 844 });
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+
+    const mobileCols = Number(stage.getAttribute('data-cols'));
+    const mobileRows = Number(stage.getAttribute('data-rows'));
+    expect(mobileRows).toBeGreaterThan(mobileCols);
+    expect(mobileRows).toBeGreaterThanOrEqual(30);
+
+    // Switch to Classic Walls on Intro -> preserves full-screen portrait dimensions
+    fireEvent.click(screen.getByTestId('snake-mode-classic'));
+    expect(Number(stage.getAttribute('data-rows'))).toBe(mobileRows);
+
+    // Resize to desktop widescreen 1440x900 while on Ready Intro -> adapts to wide landscape grid (cols > rows)
+    Object.defineProperty(stage, 'clientWidth', { configurable: true, value: 1440 });
+    Object.defineProperty(stage, 'clientHeight', { configurable: true, value: 900 });
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+
+    const desktopCols = Number(stage.getAttribute('data-cols'));
+    const desktopRows = Number(stage.getAttribute('data-rows'));
+    expect(desktopCols).toBeGreaterThan(desktopRows);
+    expect(desktopCols).toBeGreaterThanOrEqual(28);
   });
 });

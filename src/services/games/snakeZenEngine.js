@@ -1,4 +1,6 @@
 export const SNAKE_GRID_SIZE = 16;
+export const SNAKE_TARGET_CELLS = 520;
+export const SNAKE_MIN_AXIS_CELLS = 12;
 
 export const SNAKE_MODES = Object.freeze({
   zen: Object.freeze({
@@ -50,7 +52,165 @@ export function isOppositeDirection(dirA, dirB) {
   return OPPOSITE_DIR[dirA] === dirB;
 }
 
-export function spawnFoodCell(snake = [], excludeCells = [], rng = Math.random, gridSize = SNAKE_GRID_SIZE) {
+export function normalizeGridDimensions(grid = SNAKE_GRID_SIZE) {
+  if (typeof grid === 'number' && Number.isFinite(grid)) {
+    const size = Math.max(2, Math.floor(grid));
+    return { cols: size, rows: size, hudExcludeCells: [] };
+  }
+  if (grid && typeof grid === 'object') {
+    const cols = Math.max(
+      2,
+      Math.floor(Number(grid.cols || grid.gridCols || grid.gridSize) || SNAKE_GRID_SIZE)
+    );
+    const rows = Math.max(
+      2,
+      Math.floor(Number(grid.rows || grid.gridRows || grid.gridSize) || cols)
+    );
+    const hudExcludeCells = Array.isArray(grid.hudExcludeCells) ? grid.hudExcludeCells : [];
+    return { cols, rows, hudExcludeCells };
+  }
+  return { cols: SNAKE_GRID_SIZE, rows: SNAKE_GRID_SIZE, hudExcludeCells: [] };
+}
+
+function buildHudExcludeCells(cols, rows, boardX, boardY, cellPx, cssW, cssH) {
+  if (cssW <= 0 || cssH <= 0 || cellPx <= 0) return [];
+  const zones = [
+    // Top-left Apples HUD pill
+    { x0: 0, y0: 0, x1: Math.min(cssW * 0.34, 118), y1: Math.min(cssH * 0.14, 68) },
+    // Top-center Score HUD pill
+    { x0: cssW / 2 - 84, y0: 0, x1: cssW / 2 + 84, y1: Math.min(cssH * 0.14, 70) },
+    // Bottom-right circular Pause button
+    { x0: Math.max(0, cssW - 88), y0: Math.max(0, cssH - 92), x1: cssW, y1: cssH },
+  ];
+
+  const excluded = [];
+  for (let gy = 0; gy < rows; gy += 1) {
+    const cy = boardY + (gy + 0.5) * cellPx;
+    const r = cellPx * 0.38;
+    for (let gx = 0; gx < cols; gx += 1) {
+      const cx = boardX + (gx + 0.5) * cellPx;
+      const overlapsHud = zones.some(
+        (z) => cx + r > z.x0 && cx - r < z.x1 && cy + r > z.y0 && cy - r < z.y1
+      );
+      if (overlapsHud) {
+        excluded.push({ x: gx, y: gy });
+      }
+    }
+  }
+  return excluded;
+}
+
+/**
+ * Computes an edge-to-edge full-screen square-cell grid (cols x rows) that fills ~99-100%
+ * of any portrait phone, tablet, or landscape desktop viewport while keeping total playable
+ * cells balanced (~480-640) across devices and excluding floating HUD/Pause zones from food spawns.
+ */
+export function computeSnakeBoardLayout(viewportW, viewportH, fixedGrid = null) {
+  const w = Number(viewportW) || 0;
+  const h = Number(viewportH) || 0;
+  if (w <= 0 || h <= 0) {
+    const fallbackSize = 384;
+    const cellPx = fallbackSize / SNAKE_GRID_SIZE;
+    return {
+      cols: SNAKE_GRID_SIZE,
+      rows: SNAKE_GRID_SIZE,
+      cellPx,
+      boardW: fallbackSize,
+      boardH: fallbackSize,
+      boardX: 0,
+      boardY: 0,
+      cssW: fallbackSize,
+      cssH: fallbackSize,
+      hudExcludeCells: [],
+    };
+  }
+
+  if (fixedGrid && fixedGrid.cols && fixedGrid.rows) {
+    const cols = Math.max(2, Math.floor(fixedGrid.cols));
+    const rows = Math.max(2, Math.floor(fixedGrid.rows));
+    const cellPx = Math.min(w / cols, h / rows);
+    const boardW = cols * cellPx;
+    const boardH = rows * cellPx;
+    const boardX = (w - boardW) / 2;
+    const boardY = (h - boardH) / 2;
+    return {
+      cols,
+      rows,
+      cellPx,
+      boardW,
+      boardH,
+      boardX,
+      boardY,
+      cssW: w,
+      cssH: h,
+      hudExcludeCells: buildHudExcludeCells(cols, rows, boardX, boardY, cellPx, w, h),
+    };
+  }
+
+  const minAxis = Math.max(4, Math.min(SNAKE_MIN_AXIS_CELLS, Math.floor(Math.min(w, h) / 14)));
+  const aspect = w / h;
+  const idealCols = Math.max(minAxis, Math.round(Math.sqrt(SNAKE_TARGET_CELLS * aspect)));
+
+  let best = null;
+  const consider = (cols, rows, cellPx) => {
+    if (cols < minAxis || rows < minAxis || cellPx <= 0) return;
+    const boardW = cols * cellPx;
+    const boardH = rows * cellPx;
+    if (boardW > w + 0.05 || boardH > h + 0.05) return;
+    const fillRatio = (boardW * boardH) / (w * h);
+    const cellPenalty = Math.abs(cols * rows - SNAKE_TARGET_CELLS) * 0.00008;
+    const score = fillRatio - cellPenalty;
+    if (!best || score > best.score) {
+      best = { cols, rows, cellPx, boardW, boardH, score };
+    }
+  };
+
+  const minC = Math.max(minAxis, idealCols - 3);
+  const maxC = idealCols + 3;
+  for (let c = minC; c <= maxC; c += 1) {
+    const cellFromW = w / c;
+    const rFromW = Math.max(minAxis, Math.floor(h / cellFromW));
+    consider(c, rFromW, cellFromW);
+
+    const rTarget = Math.max(minAxis, Math.round(h / cellFromW));
+    for (let r = Math.max(minAxis, rTarget - 1); r <= rTarget + 1; r += 1) {
+      const cellFromH = h / r;
+      const cFromH = Math.max(minAxis, Math.floor(w / cellFromH));
+      consider(cFromH, r, cellFromH);
+    }
+  }
+
+  const boardX = (w - best.boardW) / 2;
+  const boardY = (h - best.boardH) / 2;
+  return {
+    cols: best.cols,
+    rows: best.rows,
+    cellPx: best.cellPx,
+    boardW: best.boardW,
+    boardH: best.boardH,
+    boardX,
+    boardY,
+    cssW: w,
+    cssH: h,
+    hudExcludeCells: buildHudExcludeCells(
+      best.cols,
+      best.rows,
+      boardX,
+      boardY,
+      best.cellPx,
+      w,
+      h
+    ),
+  };
+}
+
+export function spawnFoodCell(
+  snake = [],
+  excludeCells = [],
+  rng = Math.random,
+  grid = SNAKE_GRID_SIZE
+) {
+  const { cols, rows, hudExcludeCells } = normalizeGridDimensions(grid);
   const occupied = new Set();
   for (const seg of snake) {
     occupied.add(`${seg.x},${seg.y}`);
@@ -61,33 +221,56 @@ export function spawnFoodCell(snake = [], excludeCells = [], rng = Math.random, 
     }
   }
 
-  const empty = [];
-  for (let y = 0; y < gridSize; y += 1) {
-    for (let x = 0; x < gridSize; x += 1) {
-      if (!occupied.has(`${x},${y}`)) {
-        empty.push({ x, y });
+  const hudSet = new Set();
+  for (const cell of hudExcludeCells) {
+    if (cell && typeof cell.x === 'number' && typeof cell.y === 'number') {
+      hudSet.add(`${cell.x},${cell.y}`);
+    }
+  }
+
+  const preferredEmpty = [];
+  const allEmpty = [];
+  for (let y = 0; y < rows; y += 1) {
+    for (let x = 0; x < cols; x += 1) {
+      const key = `${x},${y}`;
+      if (!occupied.has(key)) {
+        const pt = { x, y };
+        allEmpty.push(pt);
+        if (!hudSet.has(key)) {
+          preferredEmpty.push(pt);
+        }
       }
     }
   }
 
-  if (empty.length === 0) return null;
+  const pool = preferredEmpty.length > 0 ? preferredEmpty : allEmpty;
+  if (pool.length === 0) return null;
   const roll = Math.min(Math.max(Number(rng?.()) || 0, 0), 0.999999999);
-  return empty[Math.floor(roll * empty.length)];
+  return pool[Math.floor(roll * pool.length)];
 }
 
-export function createSnakeState(mode = 'zen', rng = Math.random) {
+export function createSnakeState(mode = 'zen', rng = Math.random, grid = SNAKE_GRID_SIZE) {
   const cfg = getSnakeMode(mode);
-  const midY = Math.floor(SNAKE_GRID_SIZE / 2);
+  const { cols, rows, hudExcludeCells } = normalizeGridDimensions(grid);
+  const midY = Math.floor(rows / 2);
+  const headX = Math.max(2, Math.min(cols - 2, Math.floor(cols / 2) - 1));
   const snake = [
-    { x: 7, y: midY },
-    { x: 6, y: midY },
-    { x: 5, y: midY },
+    { x: headX, y: midY },
+    { x: headX - 1, y: midY },
+    { x: headX - 2, y: midY },
   ];
-  const food = spawnFoodCell(snake, [], rng, SNAKE_GRID_SIZE) || { x: 11, y: midY };
+  const food =
+    spawnFoodCell(snake, [], rng, { cols, rows, hudExcludeCells }) || {
+      x: Math.min(cols - 1, headX + 4),
+      y: midY,
+    };
 
   return {
     mode: cfg.key,
-    gridSize: SNAKE_GRID_SIZE,
+    gridSize: cols,
+    gridCols: cols,
+    gridRows: rows,
+    hudExcludeCells,
     snake,
     direction: 'right',
     turnQueue: [],
@@ -134,7 +317,13 @@ export function stepSnake(state, rng = Math.random) {
   }
 
   const cfg = getSnakeMode(state.mode);
-  const gridSize = state.gridSize || SNAKE_GRID_SIZE;
+  const cols = state.gridCols || state.gridSize || SNAKE_GRID_SIZE;
+  const rows = state.gridRows || state.gridSize || SNAKE_GRID_SIZE;
+  const gridSpec = {
+    cols,
+    rows,
+    hudExcludeCells: Array.isArray(state.hudExcludeCells) ? state.hudExcludeCells : [],
+  };
   const queue = Array.isArray(state.turnQueue) ? state.turnQueue : [];
   const nextDir = queue.length > 0 && DIRECTIONS[queue[0]] ? queue[0] : state.direction;
   const restQueue = queue.length > 0 ? queue.slice(1) : [];
@@ -145,9 +334,9 @@ export function stepSnake(state, rng = Math.random) {
   let nextY = head.y + vec.dy;
 
   if (cfg.wrapWalls) {
-    nextX = (nextX + gridSize) % gridSize;
-    nextY = (nextY + gridSize) % gridSize;
-  } else if (nextX < 0 || nextX >= gridSize || nextY < 0 || nextY >= gridSize) {
+    nextX = (nextX + cols) % cols;
+    nextY = (nextY + rows) % rows;
+  } else if (nextX < 0 || nextX >= cols || nextY < 0 || nextY >= rows) {
     return {
       state: {
         ...state,
@@ -209,12 +398,12 @@ export function stepSnake(state, rng = Math.random) {
     nextScore += cfg.applePoints;
     ate = { type: 'apple', points: cfg.applePoints, cell: nextHead };
     if (nextApples % BONUS_FRUIT_INTERVAL === 0 && !nextBonusFood) {
-      const bonusCell = spawnFoodCell(nextSnake, [], rng, gridSize);
+      const bonusCell = spawnFoodCell(nextSnake, [], rng, gridSpec);
       if (bonusCell) {
         nextBonusFood = { ...bonusCell, ttl: BONUS_FRUIT_TTL_TICKS };
       }
     }
-    nextFood = spawnFoodCell(nextSnake, nextBonusFood ? [nextBonusFood] : [], rng, gridSize);
+    nextFood = spawnFoodCell(nextSnake, nextBonusFood ? [nextBonusFood] : [], rng, gridSpec);
   } else if (ateBonus) {
     nextBonusEaten += 1;
     nextScore += cfg.bonusPoints;
@@ -222,12 +411,14 @@ export function stepSnake(state, rng = Math.random) {
     ate = { type: 'bonus', points: cfg.bonusPoints, cell: nextHead };
   }
 
-  const won = nextSnake.length >= gridSize * gridSize || (ateRegular && !nextFood);
+  const won = nextSnake.length >= cols * rows || (ateRegular && !nextFood);
   const nextStatus = won ? 'won' : state.status === 'ready' ? 'playing' : state.status;
 
   return {
     state: {
       ...state,
+      gridCols: cols,
+      gridRows: rows,
       snake: nextSnake,
       direction: nextDir,
       turnQueue: restQueue,
@@ -253,7 +444,8 @@ export function stepSnake(state, rng = Math.random) {
 export function reviveSnakeState(state) {
   if (!state || state.status !== 'gameover') return state;
   const cfg = getSnakeMode(state.mode);
-  const gridSize = state.gridSize || SNAKE_GRID_SIZE;
+  const cols = state.gridCols || state.gridSize || SNAKE_GRID_SIZE;
+  const rows = state.gridRows || state.gridSize || SNAKE_GRID_SIZE;
   const trimmedCount = Math.max(3, state.snake.length - 3);
   let nextSnake = state.snake.slice(0, trimmedCount);
   const head = nextSnake[0];
@@ -267,9 +459,9 @@ export function reviveSnakeState(state) {
     let nx = head.x + vec.dx;
     let ny = head.y + vec.dy;
     if (cfg.wrapWalls) {
-      nx = (nx + gridSize) % gridSize;
-      ny = (ny + gridSize) % gridSize;
-    } else if (nx < 0 || nx >= gridSize || ny < 0 || ny >= gridSize) {
+      nx = (nx + cols) % cols;
+      ny = (ny + rows) % rows;
+    } else if (nx < 0 || nx >= cols || ny < 0 || ny >= rows) {
       continue;
     }
     if (!body.some((seg) => seg.x === nx && seg.y === ny)) {
@@ -280,8 +472,8 @@ export function reviveSnakeState(state) {
 
   // If the head was completely boxed in by walls + body coils, uncoil safely near center
   if (!safeDir) {
-    const midY = Math.floor(gridSize / 2);
-    const midX = Math.max(trimmedCount, Math.floor(gridSize / 2));
+    const midY = Math.floor(rows / 2);
+    const midX = Math.max(trimmedCount, Math.floor(cols / 2));
     nextSnake = Array.from({ length: Math.min(trimmedCount, midX) }, (_, idx) => ({
       x: midX - idx,
       y: midY,
@@ -291,6 +483,8 @@ export function reviveSnakeState(state) {
 
   return {
     ...state,
+    gridCols: cols,
+    gridRows: rows,
     snake: nextSnake,
     direction: safeDir,
     turnQueue: [],

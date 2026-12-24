@@ -37,7 +37,7 @@ export const STUDY_BREAK_GAMES = Object.freeze([
     iconSrc: '/images/app-icons/snake-zen.webp',
     subtitle: 'Glide. Grow. Flow.',
     description:
-      'Steer an emerald snake across a 16x16 board in wrap-around Zen or Classic wall mode.',
+      'Steer an emerald snake across a full-screen board in wrap-around Zen or Classic wall mode.',
     href: '/games/snake-zen/',
     featured: false,
     is3D: false,

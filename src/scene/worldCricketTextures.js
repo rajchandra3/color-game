@@ -69,23 +69,25 @@ export function createPitchTextures() {
   const H = aCanvas.height;
   const rand = createSeededNoise(202601);
 
-  // Base rolled clay gradient (authentic Lord's warm loam-tan with dark-emerald grass verge)
+  // Base rolled clay gradient (natural, luminous English/ICC sandstone-straw loam with soft feathered turf verge)
   const baseGrad = aCtx.createLinearGradient(0, 0, W, 0);
-  baseGrad.addColorStop(0, '#294c20');
-  baseGrad.addColorStop(0.055, '#7e724f');
-  baseGrad.addColorStop(0.13, '#ac8f62');
-  baseGrad.addColorStop(0.5, '#bc9f72');
-  baseGrad.addColorStop(0.87, '#aa8d60');
-  baseGrad.addColorStop(0.945, '#7a6e4c');
-  baseGrad.addColorStop(1, '#294c20');
+  baseGrad.addColorStop(0, '#366f2f');
+  baseGrad.addColorStop(0.045, '#598245');
+  baseGrad.addColorStop(0.085, '#b6aa7d');
+  baseGrad.addColorStop(0.14, '#dfd0ae');
+  baseGrad.addColorStop(0.5, '#ebdec0');
+  baseGrad.addColorStop(0.86, '#e2d2b0');
+  baseGrad.addColorStop(0.915, '#b4a87b');
+  baseGrad.addColorStop(0.955, '#578043');
+  baseGrad.addColorStop(1, '#366f2f');
   aCtx.fillStyle = baseGrad;
   aCtx.fillRect(0, 0, W, H);
 
   // Subtle sun-baked batting-crease dust highlight strictly along the popping crease corridor
   const batPopY = H * (0.5 + (10.06 - 1.22) / 23.2);
-  const dustGrad = aCtx.createRadialGradient(W * 0.5, batPopY, 6, W * 0.5, batPopY, W * 0.32);
-  dustGrad.addColorStop(0, 'rgba(218, 198, 162, 0.08)');
-  dustGrad.addColorStop(1, 'rgba(218, 198, 162, 0)');
+  const dustGrad = aCtx.createRadialGradient(W * 0.5, batPopY, 6, W * 0.5, batPopY, W * 0.34);
+  dustGrad.addColorStop(0, 'rgba(246, 236, 212, 0.14)');
+  dustGrad.addColorStop(1, 'rgba(246, 236, 212, 0)');
   aCtx.fillStyle = dustGrad;
   aCtx.fillRect(W * 0.14, batPopY - H * 0.035, W * 0.72, H * 0.07);
 
@@ -93,21 +95,21 @@ export function createPitchTextures() {
   for (let i = 0; i < 14; i += 1) {
     const x = W * (0.1 + (i / 14) * 0.8);
     const bandW = W * (0.03 + rand() * 0.04);
-    aCtx.fillStyle = i % 2 === 0 ? 'rgba(202, 178, 138, 0.04)' : 'rgba(92, 68, 38, 0.065)';
+    aCtx.fillStyle = i % 2 === 0 ? 'rgba(250, 240, 216, 0.07)' : 'rgba(138, 112, 74, 0.055)';
     aCtx.fillRect(x, 0, bandW, H);
   }
 
-  // Subtle organic clay mottling and grass tufts near edges & ends
+  // Subtle organic clay mottling and feathered grass tufts near edges & ends
   for (let i = 0; i < 1600; i += 1) {
     const x = rand() * W;
     const y = rand() * H;
     const edgeFactor = Math.min(x / W, 1 - x / W);
     const endFactor = Math.min(y / H, 1 - y / H);
-    if (edgeFactor < 0.14 || endFactor < 0.05) {
-      aCtx.fillStyle = rand() > 0.45 ? 'rgba(54, 96, 40, 0.28)' : 'rgba(110, 118, 60, 0.22)';
+    if (edgeFactor < 0.13 || endFactor < 0.045) {
+      aCtx.fillStyle = rand() > 0.45 ? 'rgba(66, 118, 52, 0.24)' : 'rgba(136, 146, 82, 0.2)';
       aCtx.fillRect(x, y, 2 + rand() * 5, 2 + rand() * 8);
     } else {
-      aCtx.fillStyle = rand() > 0.5 ? 'rgba(112, 86, 52, 0.15)' : 'rgba(186, 162, 122, 0.09)';
+      aCtx.fillStyle = rand() > 0.5 ? 'rgba(156, 130, 92, 0.11)' : 'rgba(232, 218, 186, 0.1)';
       aCtx.fillRect(x, y, 2 + rand() * 4, 2 + rand() * 6);
     }
   }
@@ -259,7 +261,7 @@ export function createPitchTextures() {
 
 /**
  * Mowed lush stadium outfield textures (albedo + anisotropic mowing-stripe roughness).
- * Mapped onto a 152m × 152m ground disc (radius 76m; boundary rope at r = 68m).
+ * Mapped onto a 152m × 152m ground disc (radius 76m: playing field 0..68m, visible mowed turf apron 68..75.5m).
  */
 export function createOutfieldTextures(isDark = false) {
   const albedoPair = createCanvas2D(1024, 1024);
@@ -271,11 +273,14 @@ export function createOutfieldTextures(isDark = false) {
   const W = aCanvas.width;
   const H = aCanvas.height;
   const rand = createSeededNoise(isDark ? 8842 : 4412);
+  const cx = W * 0.5;
+  const cy = H * 0.5;
+  const metersToPx = W / 152;
 
-  // Two-tone natural turf mowing stripes centered symmetrically on middle stump
-  const lightStripe = isDark ? '#1d653a' : '#388435';
-  const darkStripe = isDark ? '#134327' : '#286d2c';
-  const stripeCount = 25;
+  // 1. Broadcast-grade two-tone N-S mowed turf stripes centered symmetrically on middle stump
+  const lightStripe = isDark ? '#237544' : '#43963c';
+  const darkStripe = isDark ? '#185430' : '#2f7a30';
+  const stripeCount = 23;
   const stripeW = W / stripeCount;
 
   for (let i = 0; i < stripeCount; i += 1) {
@@ -283,67 +288,98 @@ export function createOutfieldTextures(isDark = false) {
     aCtx.fillRect(i * stripeW, 0, stripeW + 1, H);
   }
 
-  // Subtle concentric mowing ring sheen (classic Test match circular mowing overlay)
-  const cx = W * 0.5;
-  const cy = H * 0.5;
-  for (let r = 80; r < W * 0.5; r += 36) {
-    aCtx.strokeStyle = r % 72 === 8
-      ? (isDark ? 'rgba(64, 152, 92, 0.08)' : 'rgba(164, 214, 102, 0.09)')
-      : 'rgba(10, 32, 14, 0.085)';
-    aCtx.lineWidth = 18;
+  // 2. Authentic international cross-cut E-W mowed bands creating a crisp stadium checkerboard/diamond pattern
+  const crossBandCount = 23;
+  const crossBandH = H / crossBandCount;
+  for (let j = 0; j < crossBandCount; j += 1) {
+    aCtx.fillStyle = j % 2 === 0
+      ? (isDark ? 'rgba(62, 166, 98, 0.16)' : 'rgba(154, 218, 96, 0.18)')
+      : (isDark ? 'rgba(10, 38, 22, 0.17)' : 'rgba(22, 68, 26, 0.14)');
+    aCtx.fillRect(0, j * crossBandH, W, crossBandH + 1);
+  }
+
+  // 3. Crisp concentric circular mowing rings radiating from center square (classic Lord's / ICC broadcast pattern)
+  for (let r = 56; r < 67.5 * metersToPx; r += 34) {
+    const isLightRing = Math.round(r / 34) % 2 === 0;
+    aCtx.strokeStyle = isLightRing
+      ? (isDark ? 'rgba(84, 186, 118, 0.14)' : 'rgba(176, 228, 114, 0.16)')
+      : (isDark ? 'rgba(8, 32, 18, 0.13)' : 'rgba(20, 58, 24, 0.11)');
+    aCtx.lineWidth = 17;
     aCtx.beginPath();
     aCtx.arc(cx, cy, r, 0, Math.PI * 2);
     aCtx.stroke();
   }
 
-  // Fine organic grass micro-grain
-  for (let i = 0; i < 3800; i += 1) {
+  // 4. Fine organic grass micro-grain
+  for (let i = 0; i < 3600; i += 1) {
     const gx = rand() * W;
     const gy = rand() * H;
     aCtx.fillStyle = rand() > 0.5
-      ? (isDark ? 'rgba(56, 132, 82, 0.14)' : 'rgba(116, 174, 82, 0.14)')
-      : 'rgba(10, 34, 14, 0.16)';
+      ? (isDark ? 'rgba(66, 152, 94, 0.13)' : 'rgba(136, 196, 92, 0.14)')
+      : 'rgba(12, 40, 18, 0.14)';
     aCtx.fillRect(gx, gy, 2, 2 + rand() * 3);
   }
 
-  // Dramatic radial turf lighting vignette so the bright central pitch & athletes pop immediately
-  const vig = aCtx.createRadialGradient(cx, cy, W * 0.09, cx, cy, W * 0.52);
+  // 5. Gentle radial lighting focus (keeps outer mowing patterns and perimeter apron crisp & clearly visible!)
+  const vig = aCtx.createRadialGradient(cx, cy, W * 0.12, cx, cy, W * 0.52);
   if (isDark) {
-    vig.addColorStop(0, 'rgba(72, 168, 108, 0.15)');
-    vig.addColorStop(0.58, 'rgba(8, 28, 18, 0.12)');
-    vig.addColorStop(1, 'rgba(4, 14, 10, 0.56)');
+    vig.addColorStop(0, 'rgba(82, 184, 118, 0.12)');
+    vig.addColorStop(0.68, 'rgba(10, 32, 20, 0.06)');
+    vig.addColorStop(1, 'rgba(6, 20, 14, 0.22)');
   } else {
-    vig.addColorStop(0, 'rgba(255, 246, 206, 0.11)');
-    vig.addColorStop(0.56, 'rgba(18, 46, 24, 0.06)');
-    vig.addColorStop(1, 'rgba(16, 42, 24, 0.34)');
+    vig.addColorStop(0, 'rgba(255, 248, 214, 0.1)');
+    vig.addColorStop(0.7, 'rgba(22, 54, 28, 0.04)');
+    vig.addColorStop(1, 'rgba(18, 46, 24, 0.14)');
   }
   aCtx.fillStyle = vig;
   aCtx.fillRect(0, 0, W, H);
 
-  // Center turf square slightly lighter closely mown table (scaled for 82m outfield radius = 164m diameter)
-  const metersToPx = W / 164;
-  const sqW = 14 * metersToPx;
-  const sqH = 26 * metersToPx;
-  aCtx.fillStyle = isDark ? 'rgba(84, 132, 72, 0.18)' : 'rgba(140, 174, 90, 0.18)';
+  // 6. Authentic multi-strip center pitch square (closely mown table with flanking unused/practice strips)
+  const sqW = 16.5 * metersToPx;
+  const sqH = 25.4 * metersToPx;
+  aCtx.fillStyle = isDark ? 'rgba(98, 148, 84, 0.22)' : 'rgba(164, 198, 106, 0.24)';
   aCtx.fillRect(cx - sqW / 2, cy - sqH / 2, sqW, sqH);
+  const sideStripOffsetsM = [-5.4, -2.7, 2.7, 5.4];
+  const sideStripW = 2.1 * metersToPx;
+  const sideStripH = 22.8 * metersToPx;
+  for (const offM of sideStripOffsetsM) {
+    aCtx.fillStyle = isDark ? 'rgba(148, 146, 102, 0.16)' : 'rgba(196, 186, 134, 0.22)';
+    aCtx.fillRect(cx + offM * metersToPx - sideStripW * 0.5, cy - sideStripH * 0.5, sideStripW, sideStripH);
+  }
 
-  // Subtle darker mowed apron ring outside the 68m boundary rope to separate rope from LED board & stands
+  // 7. Distinct, clearly VISIBLE closely-mown perimeter turf apron outside the 68m boundary rope (68.0m -> 75.6m)
+  // Bright enough in both Day and Night so the space between boundary rope and perimeter LED board reads immediately!
   const rBoundaryPx = 68 * metersToPx;
+  const apronWidthPx = (76 - 68) * metersToPx;
   aCtx.save();
-  aCtx.strokeStyle = isDark ? 'rgba(6, 20, 12, 0.36)' : 'rgba(16, 44, 20, 0.24)';
-  aCtx.lineWidth = (82 - 68) * metersToPx;
+  aCtx.strokeStyle = isDark ? '#1c633b' : '#4fa145';
+  aCtx.lineWidth = apronWidthPx;
   aCtx.beginPath();
-  aCtx.arc(cx, cy, rBoundaryPx + ((82 - 68) * metersToPx) * 0.5, 0, Math.PI * 2);
+  aCtx.arc(cx, cy, rBoundaryPx + apronWidthPx * 0.5, 0, Math.PI * 2);
+  aCtx.stroke();
+
+  // Subtle concentric perimeter mower pass & service track stripe inside the 68..75.5m grass apron
+  aCtx.strokeStyle = isDark ? 'rgba(84, 182, 120, 0.22)' : 'rgba(194, 234, 132, 0.28)';
+  aCtx.lineWidth = 2.4 * metersToPx;
+  aCtx.beginPath();
+  aCtx.arc(cx, cy, 71.8 * metersToPx, 0, Math.PI * 2);
+  aCtx.stroke();
+
+  // Crisp subtle seam line right inside the 75.5m LED board base
+  aCtx.strokeStyle = isDark ? 'rgba(12, 30, 22, 0.45)' : 'rgba(30, 56, 30, 0.32)';
+  aCtx.lineWidth = 1.0 * metersToPx;
+  aCtx.beginPath();
+  aCtx.arc(cx, cy, 75.2 * metersToPx, 0, Math.PI * 2);
   aCtx.stroke();
   aCtx.restore();
 
-  // 30-yard dashed white fielding circle (27.43m semicircles around z = ±10.06m)
+  // 8. Crisp 30-yard dashed white fielding circle (27.43m semicircles around z = ±10.06m)
   const r30 = 27.43 * metersToPx;
   const stumpOffsetPx = 10.06 * metersToPx;
   aCtx.save();
-  aCtx.strokeStyle = isDark ? 'rgba(232, 240, 234, 0.78)' : 'rgba(250, 250, 245, 0.85)';
-  aCtx.lineWidth = 3.2;
-  aCtx.setLineDash([11, 10]);
+  aCtx.strokeStyle = isDark ? 'rgba(240, 248, 242, 0.84)' : 'rgba(252, 252, 248, 0.9)';
+  aCtx.lineWidth = 3.4;
+  aCtx.setLineDash([12, 10]);
   aCtx.beginPath();
   aCtx.arc(cx, cy - stumpOffsetPx, r30, Math.PI, 0, false);
   aCtx.lineTo(cx + r30, cy + stumpOffsetPx);
@@ -352,30 +388,27 @@ export function createOutfieldTextures(isDark = false) {
   aCtx.stroke();
   aCtx.restore();
 
-  // Crisp boundary chalk line at 67.6m (just inside the 68m rope cushions)
-  aCtx.strokeStyle = isDark ? 'rgba(235, 242, 238, 0.72)' : 'rgba(252, 251, 246, 0.84)';
-  aCtx.lineWidth = 3.6;
+  // 9. Crisp boundary chalk line at 67.55m (just inside the 68m white padded rope cushions)
+  aCtx.strokeStyle = isDark ? 'rgba(242, 248, 244, 0.82)' : 'rgba(254, 253, 248, 0.9)';
+  aCtx.lineWidth = 3.8;
   aCtx.beginPath();
-  aCtx.arc(cx, cy, 67.6 * metersToPx, 0, Math.PI * 2);
+  aCtx.arc(cx, cy, 67.55 * metersToPx, 0, Math.PI * 2);
   aCtx.stroke();
 
-  // Outer warm dark warning-track apron outside boundary (r > 69m)
-  aCtx.strokeStyle = isDark ? 'rgba(4, 14, 10, 0.56)' : 'rgba(16, 42, 24, 0.45)';
-  aCtx.lineWidth = 8 * metersToPx;
-  aCtx.beginPath();
-  aCtx.arc(cx, cy, 73 * metersToPx, 0, Math.PI * 2);
-  aCtx.stroke();
-
-  // Roughness map encoding alternating mowing-direction anisotropic lawn sheen
+  // Roughness map encoding alternating cross-cut checkerboard anisotropic lawn sheen
   let roughnessMap = null;
   if (roughPair) {
     const rCtx = roughPair.ctx;
     const rW = roughPair.canvas.width;
     const rH = roughPair.canvas.height;
     const rStripeW = rW / stripeCount;
+    const rBandH = rH / crossBandCount;
     for (let i = 0; i < stripeCount; i += 1) {
-      rCtx.fillStyle = i % 2 === 0 ? '#9a9a9a' : '#e6e6e6';
-      rCtx.fillRect(i * rStripeW, 0, rStripeW + 1, rH);
+      for (let j = 0; j < crossBandCount; j += 1) {
+        const isBright = (i + j) % 2 === 0;
+        rCtx.fillStyle = isBright ? '#969696' : '#e4e4e4';
+        rCtx.fillRect(i * rStripeW, j * rBandH, rStripeW + 1, rBandH + 1);
+      }
     }
     roughnessMap = toTexture(roughPair.canvas, { srgb: false, anisotropy: 4 });
   }
@@ -767,8 +800,8 @@ export function createAshStumpTextures() {
  * so typography renders at 1:1 natural font aspect ratio (zero horizontal stretching or compression).
  */
 export function computeLedRibbonRepeatX(radius, height, canvasW = 1024, canvasH = 128) {
-  const r = Number(radius) || 73.5;
-  const h = Math.max(0.25, Number(height) || 1.65);
+  const r = Number(radius) || 75.5;
+  const h = Math.max(0.25, Number(height) || 1.28);
   const aspect = Math.max(1, (Number(canvasW) || 1024) / Math.max(1, Number(canvasH) || 128));
   return Math.max(12, Math.round((2 * Math.PI * r) / (h * aspect)));
 }
@@ -779,7 +812,7 @@ export function computeLedRibbonRepeatX(radius, height, canvasW = 1024, canvasH 
  */
 export function createBoundaryRibbonTexture(
   isDark = false,
-  repeatX = computeLedRibbonRepeatX(73.5, 1.65, 1024, 128)
+  repeatX = computeLedRibbonRepeatX(75.5, 1.28, 1024, 128)
 ) {
   const pair = createCanvas2D(1024, 128);
   if (!pair) return null;
@@ -918,7 +951,7 @@ export function createStadiumCrowdTexture(isDark = false) {
  */
 export function createLedFasciaTexture(
   isDark = false,
-  repeatX = computeLedRibbonRepeatX(83.4, 1.75, 1024, 128)
+  repeatX = computeLedRibbonRepeatX(95.2, 1.75, 1024, 128)
 ) {
   const pair = createCanvas2D(1024, 128);
   if (!pair) return null;

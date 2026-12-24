@@ -219,7 +219,7 @@ export function getCricketThemePalette(isDark = false) {
       stumpLedEmissive: 0xff4d1a,
       stumpLedIntensity: 0.55,
       stumpBaseColor: 0xe7d6b8,
-      pitchTint: 0xae9672,
+      pitchTint: 0xe4d9c4,
       pitchRoughness: 0.84,
       jumboEmissiveIntensity: 0.95,
       fasciaEmissiveIntensity: 0.58,
@@ -258,7 +258,7 @@ export function getCricketThemePalette(isDark = false) {
     stumpLedEmissive: 0x000000,
     stumpLedIntensity: 0,
     stumpBaseColor: 0xf2e4ca,
-    pitchTint: 0xc2a87e,
+    pitchTint: 0xe8dcc2,
     pitchRoughness: 0.9,
     jumboEmissiveIntensity: 0.62,
     fasciaEmissiveIntensity: 0.24,
@@ -272,37 +272,37 @@ export const TEST_RED_BALL_HEX = 0x7e1116;
 export const PITCH_VISUAL_PRESETS = Object.freeze({
   flat: Object.freeze({
     id: 'flat',
-    lightColor: 0xc2a87e,
-    darkColor: 0xc2ab8a,
-    lightRoughness: 0.88,
+    lightColor: 0xf0e4ca,
+    darkColor: 0xebe0ca,
+    lightRoughness: 0.86,
     darkRoughness: 0.78,
   }),
   green: Object.freeze({
     id: 'green',
-    lightColor: 0x8ea46f,
-    darkColor: 0x8a9c6e,
-    lightRoughness: 0.9,
+    lightColor: 0xc2d4a6,
+    darkColor: 0xbad0a2,
+    lightRoughness: 0.88,
     darkRoughness: 0.8,
   }),
   dusty: Object.freeze({
     id: 'dusty',
-    lightColor: 0xb28a58,
-    darkColor: 0xb09068,
-    lightRoughness: 0.96,
-    darkRoughness: 0.88,
+    lightColor: 0xdcc296,
+    darkColor: 0xd8c09a,
+    lightRoughness: 0.94,
+    darkRoughness: 0.86,
   }),
   bouncy: Object.freeze({
     id: 'bouncy',
-    lightColor: 0xaa7b58,
-    darkColor: 0xa87e60,
-    lightRoughness: 0.88,
+    lightColor: 0xd8b694,
+    darkColor: 0xd4b698,
+    lightRoughness: 0.86,
     darkRoughness: 0.78,
   }),
   balanced: Object.freeze({
     id: 'balanced',
-    lightColor: 0xb89a6e,
-    darkColor: 0xb8a180,
-    lightRoughness: 0.92,
+    lightColor: 0xe8dcc2,
+    darkColor: 0xe4d9c4,
+    lightRoughness: 0.9,
     darkRoughness: 0.82,
   }),
 });
@@ -3206,12 +3206,12 @@ export class WorldCricketLeague3DScene {
       ballLight: createCricketBallTextures(false),
       ballDark: createCricketBallTextures(true),
       stump: createAshStumpTextures(),
-      boundaryLight: createBoundaryRibbonTexture(false, computeLedRibbonRepeatX(73.5, 1.65, 1024, 128)),
-      boundaryDark: createBoundaryRibbonTexture(true, computeLedRibbonRepeatX(73.5, 1.65, 1024, 128)),
+      boundaryLight: createBoundaryRibbonTexture(false, computeLedRibbonRepeatX(75.5, 1.28, 1024, 128)),
+      boundaryDark: createBoundaryRibbonTexture(true, computeLedRibbonRepeatX(75.5, 1.28, 1024, 128)),
       crowdLight: createStadiumCrowdTexture(false),
       crowdDark: createStadiumCrowdTexture(true),
-      fasciaLight: createLedFasciaTexture(false, computeLedRibbonRepeatX(89.2, 1.75, 1024, 128)),
-      fasciaDark: createLedFasciaTexture(true, computeLedRibbonRepeatX(89.2, 1.75, 1024, 128)),
+      fasciaLight: createLedFasciaTexture(false, computeLedRibbonRepeatX(95.2, 1.75, 1024, 128)),
+      fasciaDark: createLedFasciaTexture(true, computeLedRibbonRepeatX(95.2, 1.75, 1024, 128)),
       floodHeadLight: createFloodlightHeadTexture(false),
       floodHeadDark: createFloodlightHeadTexture(true),
       skyLight: createSkyDomeTexture(false),
@@ -3335,11 +3335,11 @@ export class WorldCricketLeague3DScene {
     this.nightStarfield.visible = this.isDark;
     this.scene.add(this.nightStarfield);
 
-    // Mowed circular outfield ground (radius 82m; boundary rope at 68m -> lush 5.5m buffer to rotating LED board at 73.5m -> walkway -> stands at 77m!)
-    const outfieldGeo = new THREE.CircleGeometry(82, 72);
+    // Mowed circular outfield ground (radius 76m: 0..68m broadcast patterned turf + 68..75.5m clearly visible mowed turf apron!)
+    const outfieldGeo = new THREE.CircleGeometry(76, 72);
     this.outfieldMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.9,
+      roughness: 0.88,
       metalness: 0.01,
     });
     this.outfieldMesh = new THREE.Mesh(outfieldGeo, this.outfieldMat);
@@ -3348,22 +3348,60 @@ export class WorldCricketLeague3DScene {
     this.outfieldMesh.receiveShadow = true;
     this.scene.add(this.outfieldMesh);
 
-    // Subtle walkway concrete concourse ring separating rotating LED board (73.5m) from seated audience lower bowl (77m)
-    const apronGeo = new THREE.RingGeometry(73.4, 77.6, 72);
+    // Clearly visible architectural concrete concourse ring separating perimeter LED board (75.5m) from audience stands (82.5m)
+    const apronGeo = new THREE.RingGeometry(75.4, 83.2, 72);
     this.stadiumApronMat = new THREE.MeshStandardMaterial({
-      color: this.isDark ? 0x262d38 : 0xb8b2a6,
-      roughness: 0.92,
+      color: this.isDark ? 0x364152 : 0xc8c2b6,
+      roughness: 0.9,
       metalness: 0.02,
       side: THREE.DoubleSide,
     });
     const apronMesh = new THREE.Mesh(apronGeo, this.stadiumApronMat);
     apronMesh.rotation.x = -Math.PI / 2;
-    apronMesh.position.y = 0.02;
+    apronMesh.position.y = 0.025;
     this.scene.add(apronMesh);
 
-    // Rotating perimeter LED advertising board (radius 73.5m — 5.5m authentic Lord's margin outside the 68m rope!).
+    // Subtle concourse inner walkway curb highlight right behind the 75.5m LED ring
+    const curbGeo = new THREE.RingGeometry(75.55, 76.25, 72);
+    this.concourseCurbMat = new THREE.MeshStandardMaterial({
+      color: this.isDark ? 0x4b5a70 : 0xdad4c8,
+      roughness: 0.84,
+      metalness: 0.04,
+      side: THREE.DoubleSide,
+    });
+    const curbMesh = new THREE.Mesh(curbGeo, this.concourseCurbMat);
+    curbMesh.rotation.x = -Math.PI / 2;
+    curbMesh.position.y = 0.035;
+    this.scene.add(curbMesh);
+
+    // Raised stadium front retaining wall + handrail (r = 82.4m, height = 1.45m) lifting lower audience stands above the concourse
+    const standWallGeo = new THREE.CylinderGeometry(82.4, 82.4, 1.45, 72, 1, true);
+    standWallGeo.scale(-1, 1, 1);
+    standWallGeo.computeVertexNormals();
+    this.standWallMat = new THREE.MeshStandardMaterial({
+      color: this.isDark ? 0x222c3c : 0xd6d0c4,
+      roughness: 0.85,
+      metalness: 0.05,
+      side: THREE.FrontSide,
+    });
+    const standWallMesh = new THREE.Mesh(standWallGeo, this.standWallMat);
+    standWallMesh.position.y = 0.725;
+    this.scene.add(standWallMesh);
+
+    const standRailGeo = new THREE.TorusGeometry(82.25, 0.08, 6, 72);
+    this.standRailMat = new THREE.MeshStandardMaterial({
+      color: this.isDark ? 0x94a3b8 : 0xf4f1ea,
+      roughness: 0.45,
+      metalness: 0.35,
+    });
+    const standRailMesh = new THREE.Mesh(standRailGeo, this.standRailMat);
+    standRailMesh.rotation.x = Math.PI / 2;
+    standRailMesh.position.y = 1.5;
+    this.scene.add(standRailMesh);
+
+    // Rotating perimeter LED advertising board (radius 75.5m, sleek broadcast height 1.28m — 7.5m visible turf gap outside 68m rope!).
     // Negative X-scale flips triangle winding inward AND reverses horizontal UVs so LED text reads left-to-right!
-    const boundaryGeo = new THREE.CylinderGeometry(73.5, 73.5, 1.65, 72, 1, true);
+    const boundaryGeo = new THREE.CylinderGeometry(75.5, 75.5, 1.28, 72, 1, true);
     boundaryGeo.scale(-1, 1, 1);
     boundaryGeo.computeVertexNormals();
     this.boundaryMat = new THREE.MeshStandardMaterial({
@@ -3373,41 +3411,74 @@ export class WorldCricketLeague3DScene {
       side: THREE.FrontSide,
     });
     this.boundaryMesh = new THREE.Mesh(boundaryGeo, this.boundaryMat);
-    this.boundaryMesh.position.y = 0.825;
+    this.boundaryMesh.position.y = 0.64;
     this.scene.add(this.boundaryMesh);
 
-    // White padded boundary rope firmly on the 68.0m turf line (crisp visibility separated from rotating LED board!)
-    const ropeGeo = new THREE.TorusGeometry(68.0, 0.25, 10, 72);
+    // Sleek dark metallic top & bottom bezel trim framing the perimeter LED board
+    const ledTrimMat = new THREE.MeshStandardMaterial({
+      color: 0x111827,
+      roughness: 0.45,
+      metalness: 0.4,
+    });
+    for (const trimY of [0.04, 1.29]) {
+      const trimRing = new THREE.Mesh(new THREE.TorusGeometry(75.46, 0.055, 6, 72), ledTrimMat);
+      trimRing.rotation.x = Math.PI / 2;
+      trimRing.position.y = trimY;
+      this.scene.add(trimRing);
+    }
+
+    // White padded boundary rope firmly on the 68.0m turf line (crisp visibility separated from 75.5m rotating LED board!)
+    const ropeGeo = new THREE.TorusGeometry(68.0, 0.28, 10, 72);
     this.ropeMat = new THREE.MeshStandardMaterial({
       color: 0xfaf8f2,
-      roughness: 0.6,
+      roughness: 0.58,
       metalness: 0.04,
     });
     const ropeMesh = new THREE.Mesh(ropeGeo, this.ropeMat);
     ropeMesh.rotation.x = Math.PI / 2;
-    ropeMesh.position.y = 0.22;
+    ropeMesh.position.y = 0.24;
     this.scene.add(ropeMesh);
 
-    // Multi-tier Lord's-style stadium seating bowl (starts at 77m — clear walkway beyond rotating LED board!)
+    // 24 broadcast padded boundary cushion markers (Toblerone wedges) evenly spaced along the 68.0m rope (1 draw call!)
+    const cushionGeo = new THREE.BoxGeometry(1.65, 0.34, 0.48);
+    const cushionMat = new THREE.MeshStandardMaterial({
+      color: 0x142642,
+      roughness: 0.52,
+      metalness: 0.12,
+    });
+    const cushionCount = 24;
+    this.boundaryCushionsInstanced = new THREE.InstancedMesh(cushionGeo, cushionMat, cushionCount);
+    const cDummy = new THREE.Object3D();
+    for (let i = 0; i < cushionCount; i += 1) {
+      const ang = (i / cushionCount) * Math.PI * 2 + Math.PI / cushionCount;
+      cDummy.position.set(Math.sin(ang) * 68.02, 0.21, Math.cos(ang) * 68.02);
+      cDummy.rotation.set(0, ang, 0);
+      cDummy.updateMatrix();
+      this.boundaryCushionsInstanced.setMatrixAt(i, cDummy.matrix);
+    }
+    this.boundaryCushionsInstanced.instanceMatrix.needsUpdate = true;
+    this.scene.add(this.boundaryCushionsInstanced);
+
+    // Multi-tier Lord's-style stadium seating bowl (starts at r=82.5m, y=1.45m — clear 7m concourse beyond 75.5m LED board!)
     this.crowdMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       roughness: 0.92,
       metalness: 0.03,
       side: THREE.BackSide,
     });
-    const lowerBowlGeo = new THREE.CylinderGeometry(89, 77, 9.6, 64, 1, true);
+    const lowerBowlGeo = new THREE.CylinderGeometry(95, 82.5, 9.8, 64, 1, true);
     this.lowerBowl = new THREE.Mesh(lowerBowlGeo, this.crowdMat);
-    this.lowerBowl.position.y = 4.8;
+    this.lowerBowl.position.y = 6.35;
     this.scene.add(this.lowerBowl);
 
     // Upper seating deck with wide open-sky Lord's Pavilion arch behind Batter-End & Bowler-End horizons
-    const upperBowlGeo = new THREE.CylinderGeometry(100.5, 90, 9.8, 64, 1, true, 0.46, Math.PI * 2 - 0.92);
+    const upperBowlGeo = new THREE.CylinderGeometry(107, 96, 9.8, 64, 1, true, 0.46, Math.PI * 2 - 0.92);
     this.upperBowl = new THREE.Mesh(upperBowlGeo, this.crowdMat);
-    this.upperBowl.position.y = 14.8;
+    this.upperBowl.position.y = 17.5;
     this.scene.add(this.upperBowl);
 
-    // Mid-concourse 360-degree rotating LED stadium fascia ribbon (radius 89.2m, height 1.75m, flipped inward)
-    const fasciaGeo = new THREE.CylinderGeometry(89.2, 89.2, 1.75, 64, 1, true);
+    // Mid-concourse 360-degree rotating LED stadium fascia ribbon (radius 95.2m, height 1.75m, flipped inward)
+    const fasciaGeo = new THREE.CylinderGeometry(95.2, 95.2, 1.75, 64, 1, true);
     fasciaGeo.scale(-1, 1, 1);
     fasciaGeo.computeVertexNormals();
     this.fasciaMat = new THREE.MeshStandardMaterial({
@@ -3419,11 +3490,11 @@ export class WorldCricketLeague3DScene {
       side: THREE.FrontSide,
     });
     const fascia = new THREE.Mesh(fasciaGeo, this.fasciaMat);
-    fascia.position.y = 9.85;
+    fascia.position.y = 11.75;
     this.scene.add(fascia);
 
-    // Cantilevered Lord's-style stadium roof canopy ring (inner 79m, outer 103m)
-    const canopyGeo = new THREE.RingGeometry(79, 103, 64, 1, Math.PI * 0.5 + 0.46, Math.PI * 2 - 0.92);
+    // Cantilevered Lord's-style stadium roof canopy ring (inner 85m, outer 109.5m)
+    const canopyGeo = new THREE.RingGeometry(85, 109.5, 64, 1, Math.PI * 0.5 + 0.46, Math.PI * 2 - 0.92);
     this.roofMat = new THREE.MeshStandardMaterial({
       color: pal.roofHex,
       roughness: 0.48,
@@ -3432,8 +3503,29 @@ export class WorldCricketLeague3DScene {
     });
     const canopy = new THREE.Mesh(canopyGeo, this.roofMat);
     canopy.rotation.x = Math.PI / 2;
-    canopy.position.y = 20.1;
+    canopy.position.y = 22.7;
     this.scene.add(canopy);
+
+    // 12 architectural cantilevered roof support columns grounding the upper canopy rim (1 draw call!)
+    const colGeo = new THREE.CylinderGeometry(0.42, 0.56, 11.2, 8);
+    const colMat = new THREE.MeshStandardMaterial({
+      color: this.isDark ? 0x334155 : 0xcbd5e1,
+      roughness: 0.5,
+      metalness: 0.35,
+    });
+    const colCount = 12;
+    const roofColumns = new THREE.InstancedMesh(colGeo, colMat, colCount);
+    const colDummy = new THREE.Object3D();
+    for (let i = 0; i < colCount; i += 1) {
+      const frac = (i + 0.5) / colCount;
+      const theta = 0.54 + frac * (Math.PI * 2 - 1.08);
+      colDummy.position.set(Math.sin(theta) * 107.2, 17.1, Math.cos(theta) * 107.2);
+      colDummy.rotation.set(0, theta, 0);
+      colDummy.updateMatrix();
+      roofColumns.setMatrixAt(i, colDummy.matrix);
+    }
+    roofColumns.instanceMatrix.needsUpdate = true;
+    this.scene.add(roofColumns);
 
     // Heritage Lord's Pavilion architectural facade (Victorian brick/arches + dark green balconies + pitched slate roofs + twin turrets + Father Time!)
     this.lordsPavilionGroup = new THREE.Group();
@@ -3479,38 +3571,38 @@ export class WorldCricketLeague3DScene {
       roughness: 0.42,
       metalness: 0.1,
     });
-    // Main pavilion wings flanking the prominent northern live Jumbotron (cleanly above mid-tier LED fascia y=10.75!)
+    // Main pavilion wings flanking the prominent northern live Jumbotron (cleanly above mid-tier LED fascia y=12.6!)
     for (const side of [-1, 1]) {
       const wing = new THREE.Mesh(new THREE.BoxGeometry(19.5, 9.8, 6.2), this.pavilionWingMat);
-      wing.position.set(side * 24.5, 15.85, -91.2);
+      wing.position.set(side * 24.5, 17.75, -96.8);
       this.lordsPavilionGroup.add(wing);
 
       const lowerBalcony = new THREE.Mesh(new THREE.BoxGeometry(20.4, 0.95, 7.0), pavGreenMat);
-      lowerBalcony.position.set(side * 24.5, 11.4, -90.6);
+      lowerBalcony.position.set(side * 24.5, 13.3, -96.2);
       this.lordsPavilionGroup.add(lowerBalcony);
 
       const upperBalcony = new THREE.Mesh(new THREE.BoxGeometry(20.4, 0.95, 7.0), pavGreenMat);
-      upperBalcony.position.set(side * 24.5, 15.8, -90.6);
+      upperBalcony.position.set(side * 24.5, 17.7, -96.2);
       this.lordsPavilionGroup.add(upperBalcony);
 
       // Heritage dark-green canvas eaves / angled awning overhangs & crisp ivory balustrades on both tiers
-      for (const tierY of [11.9, 16.3]) {
+      for (const tierY of [13.8, 18.2]) {
         const eave = new THREE.Mesh(new THREE.BoxGeometry(20.8, 0.22, 1.8), pavGreenMat);
-        eave.position.set(side * 24.5, tierY + 1.95, -87.15);
+        eave.position.set(side * 24.5, tierY + 1.95, -92.75);
         eave.rotation.x = 0.28;
         this.lordsPavilionGroup.add(eave);
 
         const eaveTrim = new THREE.Mesh(new THREE.BoxGeometry(20.9, 0.18, 0.16), pavTrimMat);
-        eaveTrim.position.set(side * 24.5, tierY + 1.66, -86.32);
+        eaveTrim.position.set(side * 24.5, tierY + 1.66, -91.92);
         this.lordsPavilionGroup.add(eaveTrim);
 
         // Victorian balcony balustrade top rail + posts
         const rail = new THREE.Mesh(new THREE.BoxGeometry(20.2, 0.16, 0.18), pavTrimMat);
-        rail.position.set(side * 24.5, tierY + 0.62, -87.18);
+        rail.position.set(side * 24.5, tierY + 0.62, -92.78);
         this.lordsPavilionGroup.add(rail);
         for (let bx = -9.2; bx <= 9.2; bx += 2.3) {
           const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.66, 0.18), pavTrimMat);
-          post.position.set(side * 24.5 + bx, tierY + 0.28, -87.18);
+          post.position.set(side * 24.5 + bx, tierY + 0.28, -92.78);
           this.lordsPavilionGroup.add(post);
         }
       }
@@ -3521,38 +3613,38 @@ export class WorldCricketLeague3DScene {
       pitchedRoofGeo.rotateZ(Math.PI / 2);
       const roofCap = new THREE.Mesh(pitchedRoofGeo, pavSlateMat);
       roofCap.scale.set(1.0, 0.48, 0.82);
-      roofCap.position.set(side * 24.5, 21.65, -91.2);
+      roofCap.position.set(side * 24.5, 23.55, -96.8);
       this.lordsPavilionGroup.add(roofCap);
 
       const roofRidge = new THREE.Mesh(new THREE.BoxGeometry(20.6, 0.34, 0.34), pavTrimMat);
-      roofRidge.position.set(side * 24.5, 23.45, -91.2);
+      roofRidge.position.set(side * 24.5, 25.35, -96.8);
       this.lordsPavilionGroup.add(roofRidge);
 
       // Twin Lord's turret cupola spires flanking the pavilion + detailed clock dial & Father Time brass weathervane finial
       const turretBase = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.4, 4.4, 8), pavCreamMat);
-      turretBase.position.set(side * 33.2, 22.4, -90.5);
+      turretBase.position.set(side * 33.2, 24.3, -96.1);
       this.lordsPavilionGroup.add(turretBase);
 
       // Prominent ivory & brass clock face mounted facing +Z across the ground
       const clockBezel = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.12, 8, 20), pavGoldMat);
-      clockBezel.position.set(side * 33.2, 22.7, -88.2);
+      clockBezel.position.set(side * 33.2, 24.6, -93.8);
       this.lordsPavilionGroup.add(clockBezel);
 
       const clockDial = new THREE.Mesh(new THREE.CircleGeometry(1.15, 20), this.pavilionClockMat);
-      clockDial.position.set(side * 33.2, 22.7, -88.18);
+      clockDial.position.set(side * 33.2, 24.6, -93.78);
       this.lordsPavilionGroup.add(clockDial);
 
       const turretSpire = new THREE.Mesh(new THREE.ConeGeometry(2.45, 5.2, 8), pavSlateMat);
-      turretSpire.position.set(side * 33.2, 27.2, -90.5);
+      turretSpire.position.set(side * 33.2, 29.1, -96.1);
       this.lordsPavilionGroup.add(turretSpire);
 
       // Brass cupola orb & iconic Lord's Father Time weathervane finial (mast + crossbeam + curved scythe + bails silhouette!)
       const spireOrb = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 8), pavGoldMat);
-      spireOrb.position.set(side * 33.2, 29.85, -90.5);
+      spireOrb.position.set(side * 33.2, 31.75, -96.1);
       this.lordsPavilionGroup.add(spireOrb);
 
       const vaneGroup = new THREE.Group();
-      vaneGroup.position.set(side * 33.2, 30.0, -90.5);
+      vaneGroup.position.set(side * 33.2, 31.9, -96.1);
       const vaneMast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.085, 1.9, 6), pavGoldMat);
       vaneMast.position.y = 0.9;
       vaneGroup.add(vaneMast);
@@ -3577,7 +3669,7 @@ export class WorldCricketLeague3DScene {
       // Dark green arched colonnade bays across pavilion face
       for (const bx of [-6.0, 0, 6.0]) {
         const bay = new THREE.Mesh(new THREE.BoxGeometry(4.0, 2.8, 0.5), pavGreenMat);
-        bay.position.set(side * 24.5 + bx, 13.7, -87.95);
+        bay.position.set(side * 24.5 + bx, 15.6, -93.55);
         this.lordsPavilionGroup.add(bay);
       }
     }
@@ -3591,21 +3683,21 @@ export class WorldCricketLeague3DScene {
     });
     const mediaPod = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 18.0, 16), mediaPodMat);
     mediaPod.rotation.z = Math.PI / 2;
-    mediaPod.position.set(22.0, 14.5, 88.5);
+    mediaPod.position.set(22.0, 16.0, 94.0);
     this.lordsPavilionGroup.add(mediaPod);
     const mediaGlass = new THREE.Mesh(
       new THREE.BoxGeometry(15.5, 2.2, 0.8),
       new THREE.MeshStandardMaterial({ color: 0x16293d, roughness: 0.18, metalness: 0.65 })
     );
-    mediaGlass.position.set(22.0, 14.6, 85.4);
+    mediaGlass.position.set(22.0, 16.1, 90.9);
     this.lordsPavilionGroup.add(mediaGlass);
     for (const mx of [17.0, 27.0]) {
-      const mLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.95, 11.5, 10), pavSlateMat);
-      mLeg.position.set(mx, 6.2, 88.5);
+      const mLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.95, 13.0, 10), pavSlateMat);
+      mLeg.position.set(mx, 7.0, 94.0);
       this.lordsPavilionGroup.add(mLeg);
     }
 
-    // Giant broadcast sightscreen cleanly behind 68m boundary rope (z = ±71.2) in front of 73.5m LED board
+    // Giant broadcast sightscreen cleanly centered in the 68m..75.5m turf apron (z = ±72.0) in front of 75.5m LED board
     this.sightscreenMat = new THREE.MeshStandardMaterial({
       color: pal.sightscreenHex,
       roughness: 0.85,
@@ -3613,7 +3705,7 @@ export class WorldCricketLeague3DScene {
     });
     const sightGeo = new THREE.BoxGeometry(15.5, 6.2, 0.45);
     this.sightscreenMesh = new THREE.Mesh(sightGeo, this.sightscreenMat);
-    this.sightscreenMesh.position.set(0, 3.15, -71.2);
+    this.sightscreenMesh.position.set(0, 3.15, -72.0);
     this.scene.add(this.sightscreenMesh);
 
     const sightFrameMat = new THREE.MeshStandardMaterial({
@@ -3623,25 +3715,25 @@ export class WorldCricketLeague3DScene {
     });
     const sightFrameGeo = new THREE.BoxGeometry(16.1, 6.6, 0.3);
     const sightFrame = new THREE.Mesh(sightFrameGeo, sightFrameMat);
-    sightFrame.position.set(0, 3.15, -71.5);
+    sightFrame.position.set(0, 3.15, -72.3);
     this.scene.add(sightFrame);
 
     // Batter-End sightscreen hidden in tv_front telephoto so packed crowd bowl, boundary LEDs & fascia frame batsman cleanly!
     this.batterSightscreenGroup = new THREE.Group();
     const batterSightGeo = new THREE.BoxGeometry(15.5, 5.4, 0.45);
     this.batterSightscreenMesh = new THREE.Mesh(batterSightGeo, this.sightscreenMat);
-    this.batterSightscreenMesh.position.set(0, 2.75, 71.2);
+    this.batterSightscreenMesh.position.set(0, 2.75, 72.0);
     this.batterSightscreenGroup.add(this.batterSightscreenMesh);
 
     const batterSightFrame = new THREE.Mesh(new THREE.BoxGeometry(16.1, 5.8, 0.3), sightFrameMat);
-    batterSightFrame.position.set(0, 2.75, 71.5);
+    batterSightFrame.position.set(0, 2.75, 72.3);
     this.batterSightscreenGroup.add(batterSightFrame);
     this.batterSightscreenGroup.visible = this.cameraMode === 'behind';
     this.scene.add(this.batterSightscreenGroup);
 
     // Prominent enlarged stadium live LED Jumbotron framed cleanly unclipped above Northern sightscreen (facing +Z for 'behind' cam)
     const jumboFrame = new THREE.Mesh(new THREE.BoxGeometry(25.6, 9.6, 0.9), sightFrameMat);
-    jumboFrame.position.set(0, 12.2, -83.8);
+    jumboFrame.position.set(0, 13.8, -89.8);
     this.scene.add(jumboFrame);
 
     this.jumboScreenMat = new THREE.MeshStandardMaterial({
@@ -3652,23 +3744,23 @@ export class WorldCricketLeague3DScene {
       metalness: 0.05,
     });
     const jumboScreen = new THREE.Mesh(new THREE.PlaneGeometry(24.4, 8.6), this.jumboScreenMat);
-    jumboScreen.position.set(0, 12.2, -83.3);
+    jumboScreen.position.set(0, 13.8, -89.3);
     this.scene.add(jumboScreen);
 
-    // Enlarged Live Batter-End LED Jumbotron mounted cleanly ABOVE lowerBowl/fascia (y=11.0, unclipped in Front cam!)
+    // Enlarged Live Batter-End LED Jumbotron mounted cleanly ABOVE lowerBowl/fascia (y=13.1, unclipped in Front cam!)
     const batterJumboFrame = new THREE.Mesh(new THREE.BoxGeometry(19.6, 5.4, 0.85), sightFrameMat);
-    batterJumboFrame.position.set(0, 11.4, 84.4);
+    batterJumboFrame.position.set(0, 13.1, 90.0);
     this.scene.add(batterJumboFrame);
 
     // Twin steel stanchion supports anchoring the Jumbotron onto the mid-tier concourse deck
     for (const px of [-6.4, 6.4]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.0, 0.45), sightFrameMat);
-      post.position.set(px, 8.8, 84.55);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.2, 0.45), sightFrameMat);
+      post.position.set(px, 10.4, 90.15);
       this.scene.add(post);
     }
 
     this.batterJumboScreen = new THREE.Mesh(new THREE.PlaneGeometry(18.6, 4.8), this.jumboScreenMat);
-    this.batterJumboScreen.position.set(0, 11.4, 83.92);
+    this.batterJumboScreen.position.set(0, 13.1, 89.52);
     this.batterJumboScreen.rotation.y = Math.PI;
     this.scene.add(this.batterJumboScreen);
 
@@ -3747,9 +3839,9 @@ export class WorldCricketLeague3DScene {
             normTheta > Math.PI * 2 - 0.21);
         const isHidden = inSouthernNotch || nearSightscreenEdge;
 
-        // Nestle seated human silhouettes cleanly onto sloped lowerBowl (r: 77->89, y: 0->9.6) & upperBowl (r: 90->100.5, y: 10->19.8)
-        const radius = tier === 0 ? 77.0 + rowFrac * 11.4 - 0.3 : 90.0 + rowFrac * 9.8 - 0.3;
-        const baseY = isHidden ? -20 : tier === 0 ? 0.55 + rowFrac * 7.9 : 10.55 + rowFrac * 7.9;
+        // Nestle seated human silhouettes cleanly onto sloped lowerBowl (r: 82.5->95, y: 1.45->11.25) & upperBowl (r: 96->107, y: 12.6->22.4)
+        const radius = tier === 0 ? 82.5 + rowFrac * 11.9 - 0.3 : 96.0 + rowFrac * 10.2 - 0.3;
+        const baseY = isHidden ? -20 : tier === 0 ? 2.0 + rowFrac * 8.1 : 13.15 + rowFrac * 8.1;
         const sinRot = Math.sin(theta);
         const cosRot = Math.cos(theta);
         const x = sinRot * radius;
@@ -3851,8 +3943,8 @@ export class WorldCricketLeague3DScene {
         hidden = inSouthernNotch || nearSightscreenEdge;
         // Mount flagpoles cleanly along the front concourse & mid-tier railings (grounded, never floating!)
         const rowFrac = tier === 0 ? 0.14 + (f % 4) * 0.22 : 0.18 + (f % 3) * 0.28;
-        const radius = tier === 0 ? 77.1 + rowFrac * 11.2 : 90.1 + rowFrac * 9.4;
-        baseY = hidden ? -20 : (tier === 0 ? 0.9 + rowFrac * 7.8 : 10.9 + rowFrac * 7.8);
+        const radius = tier === 0 ? 82.6 + rowFrac * 11.7 : 96.1 + rowFrac * 9.9;
+        baseY = hidden ? -20 : (tier === 0 ? 2.35 + rowFrac * 8.0 : 13.5 + rowFrac * 8.0);
         x = Math.sin(theta) * radius;
         z = Math.cos(theta) * radius;
         rotY = theta + Math.PI * 0.5;
@@ -3867,8 +3959,8 @@ export class WorldCricketLeague3DScene {
         const slotX = ((localIdx % 3) - 1) * 7.2;
         sectorIdx = side < 0 ? 5 : 6;
         x = side * 24.5 + slotX;
-        baseY = isUpper ? 16.55 : 12.15;
-        z = -87.15;
+        baseY = isUpper ? 18.45 : 14.05;
+        z = -92.75;
         rotY = side * 0.25;
         scale = 1.08;
       }
@@ -3944,12 +4036,12 @@ export class WorldCricketLeague3DScene {
       depthWrite: false,
     });
 
-    // All 4 towers sit strictly OUTSIDE the 103m stadium roof canopy (radius ~106m).
+    // All 4 towers sit strictly OUTSIDE the 109.5m stadium roof canopy (radius ~112m).
     const towerCoords = [
-      { x: -24.5, z: -104, h: 28.4, isNorthern: true },
-      { x: 24.5, z: -104, h: 28.4, isNorthern: true },
-      { x: -16.0, z: 104, h: 23.5, isNorthern: false },
-      { x: 16.0, z: 104, h: 23.5, isNorthern: false },
+      { x: -25.5, z: -110.5, h: 30.2, isNorthern: true },
+      { x: 25.5, z: -110.5, h: 30.2, isNorthern: true },
+      { x: -16.5, z: 110.5, h: 25.5, isNorthern: false },
+      { x: 16.5, z: 110.5, h: 25.5, isNorthern: false },
     ];
 
     this.floodlightTowers = [];
@@ -4007,18 +4099,18 @@ export class WorldCricketLeague3DScene {
   }
 
   _buildPitchAndCrease() {
-    const pitchGeo = new THREE.BoxGeometry(3.3, 0.024, 23.2);
+    const pitchGeo = new THREE.BoxGeometry(3.3, 0.014, 23.2);
     this.pitchMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: this._textures.pitch.map || null,
       roughnessMap: this._textures.pitch.roughnessMap || null,
       bumpMap: this._textures.pitch.bumpMap || null,
-      bumpScale: 0.012,
+      bumpScale: 0.01,
       roughness: 0.84,
       metalness: 0.02,
     });
     this.pitchMesh = new THREE.Mesh(pitchGeo, this.pitchMat);
-    this.pitchMesh.position.set(0, 0.008, 0);
+    this.pitchMesh.position.set(0, 0.005, 0);
     this.pitchMesh.receiveShadow = true;
     this.scene.add(this.pitchMesh);
   }
@@ -6807,6 +6899,23 @@ export class WorldCricketLeague3DScene {
     this.outfieldMat.roughnessMap = outfieldSet.roughnessMap || null;
     this.outfieldMat.color.setHex(outfieldSet.map ? 0xffffff : (isDark ? 0x1e5225 : 0x347534));
     this.outfieldMat.needsUpdate = true;
+
+    if (this.stadiumApronMat) {
+      this.stadiumApronMat.color.setHex(isDark ? 0x364152 : 0xc8c2b6);
+      this.stadiumApronMat.needsUpdate = true;
+    }
+    if (this.concourseCurbMat) {
+      this.concourseCurbMat.color.setHex(isDark ? 0x4b5a70 : 0xdad4c8);
+      this.concourseCurbMat.needsUpdate = true;
+    }
+    if (this.standWallMat) {
+      this.standWallMat.color.setHex(isDark ? 0x222c3c : 0xd6d0c4);
+      this.standWallMat.needsUpdate = true;
+    }
+    if (this.standRailMat) {
+      this.standRailMat.color.setHex(isDark ? 0x94a3b8 : 0xf4f1ea);
+      this.standRailMat.needsUpdate = true;
+    }
 
     const boundaryTex = isDark ? this._textures.boundaryDark : this._textures.boundaryLight;
     this.boundaryRibbonTex = boundaryTex || null;

@@ -258,7 +258,7 @@ describe('worldCricketTextures', () => {
     const boundaryL = createBoundaryRibbonTexture(false);
     const boundaryD = createBoundaryBoardTexture(true);
     expect(createBoundaryRibbonTexture).toBe(createBoundaryBoardTexture);
-    expect(boundaryL.repeat.x).toBe(35);
+    expect(boundaryL.repeat.x).toBe(46);
     expect(boundaryL.anisotropy).toBe(4);
     expect(boundaryD.wrapS).toBe(THREE.RepeatWrapping);
 
@@ -270,7 +270,7 @@ describe('worldCricketTextures', () => {
     const fasciaL = createLedFasciaTexture(false);
     const fasciaD = createFasciaRibbonTexture(true);
     expect(createLedFasciaTexture).toBe(createFasciaRibbonTexture);
-    expect(fasciaL.repeat.x).toBe(37);
+    expect(fasciaL.repeat.x).toBe(43);
     expect(fasciaL.anisotropy).toBe(4);
     expect(fasciaD).toBeInstanceOf(THREE.CanvasTexture);
 
@@ -700,12 +700,16 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.batterBails).toHaveLength(2);
     expect(scene.getCameraMode()).toBe('behind');
     expect(scene.batterSightscreenMesh).toBeTruthy();
-    expect(scene.batterSightscreenMesh.position.z).toBeCloseTo(71.2, 1);
+    expect(scene.batterSightscreenMesh.position.z).toBeCloseTo(72.0, 1);
     expect(scene.batterSightscreenGroup.visible).toBe(true); // visible in default behind-stumps mode
     expect(scene.batterJumboScreen).toBeTruthy();
-    expect(scene.batterJumboScreen.position.y).toBeGreaterThan(10.5); // cleanly above lowerBowl (9.8m) -> zero seat clipping
-    expect(scene.batterJumboScreen.position.z).toBeCloseTo(83.92, 2);
+    expect(scene.batterJumboScreen.position.y).toBeGreaterThan(12.0); // cleanly above lowerBowl (11.25m) -> zero seat clipping
+    expect(scene.batterJumboScreen.position.z).toBeCloseTo(89.52, 2);
     expect(scene.batterJumboScreen.rotation.y).toBeCloseTo(Math.PI, 4);
+    expect(scene.boundaryCushionsInstanced?.count).toBe(24);
+    expect(scene.stadiumApronMat).toBeTruthy();
+    expect(scene.standWallMat).toBeTruthy();
+    expect(scene.standRailMat).toBeTruthy();
     expect(scene.batterHelmetGrilleBars).toHaveLength(5);
     expect(scene.grilleMat.color.getHex()).toBe(0xdce4ee); // crisp brushed silver-titanium grille contrast
     expect(scene.batterForearmGuard).toBeTruthy();
@@ -2410,11 +2414,11 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
 
     // 1. Pure helper checks: all 5 pitch visual presets (light & night floodlit dark mode)
     expect(Object.keys(PITCH_VISUAL_PRESETS)).toEqual(['flat', 'green', 'dusty', 'bouncy', 'balanced']);
-    expect(getPitchSurfaceVisuals('flat', false)).toEqual({ id: 'flat', colorHex: 0xc2a87e, roughness: 0.88 });
-    expect(getPitchSurfaceVisuals('green', false)).toEqual({ id: 'green', colorHex: 0x8ea46f, roughness: 0.9 });
-    expect(getPitchSurfaceVisuals('dusty', false)).toEqual({ id: 'dusty', colorHex: 0xb28a58, roughness: 0.96 });
-    expect(getPitchSurfaceVisuals('bouncy', false)).toEqual({ id: 'bouncy', colorHex: 0xaa7b58, roughness: 0.88 });
-    expect(getPitchSurfaceVisuals('balanced', false)).toEqual({ id: 'balanced', colorHex: 0xb89a6e, roughness: 0.92 });
+    expect(getPitchSurfaceVisuals('flat', false)).toEqual({ id: 'flat', colorHex: 0xf0e4ca, roughness: 0.86 });
+    expect(getPitchSurfaceVisuals('green', false)).toEqual({ id: 'green', colorHex: 0xc2d4a6, roughness: 0.88 });
+    expect(getPitchSurfaceVisuals('dusty', false)).toEqual({ id: 'dusty', colorHex: 0xdcc296, roughness: 0.94 });
+    expect(getPitchSurfaceVisuals('bouncy', false)).toEqual({ id: 'bouncy', colorHex: 0xd8b694, roughness: 0.86 });
+    expect(getPitchSurfaceVisuals('balanced', false)).toEqual({ id: 'balanced', colorHex: 0xe8dcc2, roughness: 0.9 });
     expect(getPitchSurfaceVisuals('flat', true).roughness).toBeLessThan(getPitchSurfaceVisuals('dusty', true).roughness);
     expect(getPitchSurfaceVisuals(null, false, { id: 'green' }).id).toBe('green');
     expect(getPitchSurfaceVisuals('unknown', false).id).toBe('balanced');
@@ -2452,11 +2456,11 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     });
 
     const expectedLightPitches = [
-      ['flat', 0xc2a87e, 0.88],
-      ['green', 0x8ea46f, 0.9],
-      ['dusty', 0xb28a58, 0.96],
-      ['bouncy', 0xaa7b58, 0.88],
-      ['balanced', 0xb89a6e, 0.92],
+      ['flat', 0xf0e4ca, 0.86],
+      ['green', 0xc2d4a6, 0.88],
+      ['dusty', 0xdcc296, 0.94],
+      ['bouncy', 0xd8b694, 0.86],
+      ['balanced', 0xe8dcc2, 0.9],
     ];
     for (const [pitchId, hex, rough] of expectedLightPitches) {
       scene.syncState({
@@ -2476,10 +2480,12 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     // Immediate snap when paused & dark mode floodlight pitch adjustment
     scene.setPaused(true);
     scene.syncState({ phase: 'ready', pitchConfig: { id: 'green' } });
-    expect(scene.pitchMat.color.getHex()).toBe(0x8ea46f);
+    expect(scene.pitchMat.color.getHex()).toBe(0xc2d4a6);
     scene.setTheme(true);
     expect(scene.pitchMat.color.getHex()).toBe(PITCH_VISUAL_PRESETS.green.darkColor);
     expect(scene.pitchMat.roughness).toBeCloseTo(PITCH_VISUAL_PRESETS.green.darkRoughness, 2);
+    expect(scene.stadiumApronMat.color.getHex()).toBe(0x364152);
+    expect(scene.standWallMat.color.getHex()).toBe(0x222c3c);
     // In dark mode blitz, limited-overs uses white T20 ball
     expect(scene.ballMat.map).toBe(scene._textures.ballDark.map);
     expect(scene.isTestWhitesMode).toBe(false);
@@ -2593,7 +2599,7 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     });
     expect(headlessTestScene.isTestWhitesMode).toBe(true);
     expect(headlessTestScene.ballMat.color.getHex()).toBe(TEST_RED_BALL_HEX);
-    expect(headlessTestScene.pitchMat.color.getHex()).toBe(0xb28a58);
+    expect(headlessTestScene.pitchMat.color.getHex()).toBe(0xdcc296);
     expect(headlessTestScene.playerTorsoMat.color.getHex()).toBe(TEST_WHITES_HEX);
     headlessTestScene.setTheme(true);
     expect(headlessTestScene.ballMat.color.getHex()).toBe(TEST_RED_BALL_HEX);
@@ -3046,8 +3052,8 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     // 4. Continuous 360° counter-scrolling stadium LEDs (games.rajchandra.me, exact 1:1 repeatX)
     expect(scene.boundaryRibbonTex).toBeInstanceOf(THREE.CanvasTexture);
     expect(scene.ledFasciaTex).toBeInstanceOf(THREE.CanvasTexture);
-    expect(scene.boundaryRibbonTex.repeat.x).toBe(35);
-    expect(scene.ledFasciaTex.repeat.x).toBe(40);
+    expect(scene.boundaryRibbonTex.repeat.x).toBe(46);
+    expect(scene.ledFasciaTex.repeat.x).toBe(43);
     const bStart = scene.boundaryRibbonTex.offset.x;
     const fStart = scene.ledFasciaTex.offset.x;
     scene._update(0.5);

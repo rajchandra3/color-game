@@ -12,7 +12,7 @@
 
 ## Games (12 Titles · 5 in 3D)
 - [Prism Rush (formerly Cube Runner 3D)](https://games.rajchandra.me/games/cube-runner-3d/): Dodge. Collect. Survive. Weave across three neon lanes, leap glowing obstacles, and collect radiant prisms on a futuristic 3D track. (3D · Reflex, 2 min)
-- [Snake Zen](https://games.rajchandra.me/games/snake-zen/): Glide. Grow. Flow. Guide a smooth 60fps emerald snake across a 16x16 grid in wrap-around Zen or Classic wall mode with golden bonus apples. (Reflex, 2 min)
+- [Snake Zen](https://games.rajchandra.me/games/snake-zen/): Glide. Grow. Flow. Guide a smooth 60fps emerald snake across a full-screen grid in wrap-around Zen or Classic wall mode with golden bonus apples. (Reflex, 2 min)
 - [2048 Chill](https://games.rajchandra.me/games/2048/): Slide. Merge. Double. Combine numbered tiles on a 4x4 board from 2 up to 2048 and beyond with step undo support. (Puzzle, 3 min)
 - [Stack Tower 3D](https://games.rajchandra.me/games/stack-tower-3d/): Time. Drop. Ascend. Drop alternating X and Z gliding 3D slabs cleanly onto the tower below to trim overhangs and chain perfect streaks. (3D · Reflex, 2 min)
 - [Word Sprint](https://games.rajchandra.me/games/word-sprint/): Deduce. Spell. Solve. Guess the hidden five-letter English word in six tries using green, amber, and slate tile clues in Daily or Endless mode. (Puzzle, 2 min)

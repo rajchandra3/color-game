@@ -44,7 +44,7 @@ Two Minute Break (2MB) is a lightweight browser mini-arcade offering twelve free
 ### Snake Zen
 - URL: https://games.rajchandra.me/games/snake-zen/
 - Category: Reflex | Typical break: 2 min
-- Summary: Glide. Grow. Flow. Guide a smooth 60fps emerald snake across a 16x16 grid in wrap-around Zen or Classic wall mode with golden bonus apples.
+- Summary: Glide. Grow. Flow. Guide a smooth 60fps emerald snake across a full-screen grid in wrap-around Zen or Classic wall mode with golden bonus apples.
 - Controls: Arrow keys or WASD to steer; P or Space to pause; swipe or glide anywhere on touch.
 - Tip: Leave one open lane along the edge when your tail grows past 20 segments.
 

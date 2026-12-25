@@ -1,4 +1,4 @@
-const CACHE_NAME = 'two-minute-break-v5.51.0';
+const CACHE_NAME = 'two-minute-break-v5.52.0';
 
 const PRECACHE_URLS = [
   '/',
@@ -134,6 +134,14 @@ self.addEventListener('fetch', (event) => {
         }
         return networkResponse;
       })
-      .catch(() => caches.match(`${requestUrl.origin}${requestUrl.pathname}`))
+      .catch(async () => {
+        const exact = await caches.match(`${requestUrl.origin}${requestUrl.pathname}`);
+        if (exact) return exact;
+        if (/\/play\/?$/i.test(requestUrl.pathname)) {
+          const parentPath = requestUrl.pathname.replace(/play\/?$/i, '');
+          return caches.match(`${requestUrl.origin}${parentPath}`);
+        }
+        return undefined;
+      })
   );
 });

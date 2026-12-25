@@ -110,13 +110,6 @@ export function GamePlayArena({
     };
     document.addEventListener('fullscreenchange', onFullscreenChange);
 
-    const isMobileViewport =
-      typeof window !== 'undefined' &&
-      (window.innerWidth < 768 || Boolean(window.matchMedia?.('(pointer: coarse)')?.matches));
-    if (isMobileViewport && el && typeof el.requestFullscreen === 'function' && !document.fullscreenElement) {
-      el.requestFullscreen().catch(() => {});
-    }
-
     try {
       window.scrollTo?.(0, 0);
     } catch {
@@ -167,9 +160,6 @@ export function GamePlayArena({
         stageEl.removeEventListener('touchmove', preventStageScroll);
       }
       window.removeEventListener('keydown', onKeyDown);
-      if (document.fullscreenElement === el && typeof document.exitFullscreen === 'function') {
-        document.exitFullscreen().catch(() => {});
-      }
     };
   }, [active]);
 

@@ -15,6 +15,7 @@ import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOverlay.jsx';
+import { isDirectPlayLocation, useFocusPlayUrlSync } from '../hooks/useGameFullscreen.js';
 import {
   ArcadeGameplayHud,
   ArcadePauseButton,
@@ -171,9 +172,7 @@ export function DailyPage() {
       ? '3d'
       : '2d'
   );
-  const [focusMode, setFocusMode] = useState(() =>
-    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('focus') === '1' : false
-  );
+  const [focusMode, setFocusMode] = useState(() => isDirectPlayLocation());
   const [sessionStarted, setSessionStarted] = useState(false);
   const [introOpen, setIntroOpen] = useState(true);
   const [isPaused, setIsPaused] = useState(false);
@@ -218,6 +217,16 @@ export function DailyPage() {
   isPausedInFullscreenRef.current = isPausedInFullscreen;
   const showSummaryRef = useRef(showSummary);
   showSummaryRef.current = showSummary;
+
+  useFocusPlayUrlSync(focusMode, setFocusMode, {
+    onPopExit: () => {
+      userExitedFocusRef.current = true;
+      setIsPausedInFullscreen(false);
+      if (sessionStartedRef.current && !dailyMeta?.completed) {
+        setIsPaused(true);
+      }
+    },
+  });
 
   useEffect(() => {
     const onVaultChange = (e) => {

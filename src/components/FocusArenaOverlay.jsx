@@ -127,11 +127,6 @@ export function FocusArenaOverlay({
     document.documentElement.style.overscrollBehavior = 'none';
     document.body.style.overscrollBehavior = 'none';
 
-    const el = containerRef.current;
-    if (el && typeof el.requestFullscreen === 'function' && !document.fullscreenElement) {
-      el.requestFullscreen().catch(() => {});
-    }
-
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
         if (moreOpen) {
@@ -157,9 +152,6 @@ export function FocusArenaOverlay({
       document.documentElement.style.overscrollBehavior = prevHtmlOverscroll;
       document.body.style.overscrollBehavior = prevBodyOverscroll;
       window.removeEventListener('keydown', onKeyDown);
-      if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
-        document.exitFullscreen().catch(() => {});
-      }
       if (enteredAtRef.current) {
         const durationSec = Math.max(1, Math.round((Date.now() - enteredAtRef.current) / 1000));
         trackEvent('focus_mode_exited', { mode: activeMode, duration_sec: durationSec });

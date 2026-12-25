@@ -85,4 +85,63 @@ describe('All 14 individual game description pages consistency audit', () => {
       expect(gameSection).not.toContainElement(howToPlay);
     }
   );
+
+  it.each([
+    {
+      name: 'Snake Zen /games/snake-zen/play/',
+      playPath: '/games/snake-zen/play/',
+      Component: GameSnakeZenPage,
+      startTestId: 'snake-start-btn',
+      detailsTestId: 'arcade-intro-details',
+    },
+    {
+      name: 'Prism Rush /games/cube-runner-3d/play/',
+      playPath: '/games/cube-runner-3d/play/',
+      Component: GameCubeRunner3DPage,
+      startTestId: 'cube-start-btn',
+      detailsTestId: 'prism-intro-howto',
+    },
+    {
+      name: 'World Cricket League /games/world-cricket-league/play/',
+      playPath: '/games/world-cricket-league/play/',
+      Component: GameWorldCricketLeaguePage,
+      startTestId: 'cricket-prematch-start-btn',
+      detailsTestId: 'cricket-prematch-summary',
+    },
+    {
+      name: 'Color Tile Studio /color-tile/play/',
+      playPath: '/color-tile/play/',
+      Component: ClassicPage,
+      startTestId: 'classic-start-btn',
+      detailsTestId: 'arcade-intro-details',
+    },
+    {
+      name: 'Daily 5 /daily/play/',
+      playPath: '/daily/play/',
+      Component: DailyPage,
+      startTestId: 'daily-start-btn',
+      detailsTestId: 'arcade-intro-details',
+    },
+    {
+      name: 'Blitz 60s /blitz/play/',
+      playPath: '/blitz/play/',
+      Component: BlitzPage,
+      startTestId: 'blitz-start-btn',
+      detailsTestId: 'arcade-intro-details',
+    },
+  ])(
+    'mounts $name directly into fullscreen play screen with Start button above details',
+    async ({ playPath, Component, startTestId, detailsTestId }) => {
+      window.history.replaceState({}, '', playPath);
+      render(<Component />);
+
+      const startBtn = await screen.findByTestId(startTestId);
+      const detailsEl = await screen.findByTestId(detailsTestId);
+      expect(startBtn).toBeInTheDocument();
+      expect(detailsEl).toBeInTheDocument();
+      expect(
+        Boolean(startBtn.compareDocumentPosition(detailsEl) & Node.DOCUMENT_POSITION_FOLLOWING)
+      ).toBe(true);
+    }
+  );
 });

@@ -9,22 +9,36 @@ const DIST_DIR = resolve(ROOT, 'dist');
 const ALL_ROUTES = [
   'index.html',
   'color-tile/index.html',
+  'color-tile/play/index.html',
   'daily/index.html',
+  'daily/play/index.html',
   'blitz/index.html',
+  'blitz/play/index.html',
   'leaderboard/index.html',
   'profile/index.html',
   'how-to-play/index.html',
   'games/2048/index.html',
+  'games/2048/play/index.html',
   'games/stack-tower-3d/index.html',
+  'games/stack-tower-3d/play/index.html',
   'games/block-fit/index.html',
+  'games/block-fit/play/index.html',
   'games/word-sprint/index.html',
+  'games/word-sprint/play/index.html',
   'games/marble-tilt-3d/index.html',
+  'games/marble-tilt-3d/play/index.html',
   'games/cube-runner-3d/index.html',
+  'games/cube-runner-3d/play/index.html',
   'games/world-cricket-league/index.html',
+  'games/world-cricket-league/play/index.html',
   'games/memory-pulse/index.html',
+  'games/memory-pulse/play/index.html',
   'games/tile-match/index.html',
+  'games/tile-match/play/index.html',
   'games/reaction-tap/index.html',
+  'games/reaction-tap/play/index.html',
   'games/snake-zen/index.html',
+  'games/snake-zen/play/index.html',
 ];
 
 describe('static & built artifacts compliance', () => {
@@ -35,7 +49,7 @@ describe('static & built artifacts compliance', () => {
     expect(existsSync(resolve(PUBLIC_DIR, '.nojekyll'))).toBe(true);
 
     const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
-    expect(pkg.version).toBe('5.50.0');
+    expect(pkg.version).toBe('5.52.0');
     expect(pkg.description).toContain('Two Minute Break');
 
     const deployScript = readFileSync(resolve(ROOT, 'scripts/deploy-gh-pages.sh'), 'utf8');
@@ -132,7 +146,7 @@ describe('static & built artifacts compliance', () => {
     expect(JSON.stringify(manifest)).not.toMatch(/utm_/i);
 
     const sw = readFileSync(resolve(PUBLIC_DIR, 'serviceWorker.js'), 'utf8');
-    expect(sw).toContain("const CACHE_NAME = 'two-minute-break-v5.50.0'");
+    expect(sw).toContain("const CACHE_NAME = 'two-minute-break-v5.52.0'");
     expect(sw).toContain("key.startsWith('color-tile-')");
     expect(sw).toContain("key.startsWith('study-break-')");
     expect(sw).toContain("key.startsWith('gaming-hub-')");
@@ -155,7 +169,7 @@ describe('static & built artifacts compliance', () => {
     expect(sw).toContain('api.rajchandra.me');
 
     const sitemap = readFileSync(resolve(PUBLIC_DIR, 'sitemap.xml'), 'utf8');
-    expect(sitemap).toContain('<lastmod>2026-12-23</lastmod>');
+    expect(sitemap).toContain('<lastmod>2026-12-25</lastmod>');
     expect(sitemap).toContain('https://games.rajchandra.me/');
     expect(sitemap).toContain('https://games.rajchandra.me/color-tile/');
     expect(sitemap).toContain('https://games.rajchandra.me/daily/');
@@ -233,7 +247,7 @@ describe('static & built artifacts compliance', () => {
     expect(readFileSync(resolve(DIST_DIR, 'ads.txt'), 'utf8').trim()).toContain('pub-8598751574376549');
 
     const version = JSON.parse(readFileSync(resolve(DIST_DIR, 'version.json'), 'utf8'));
-    expect(version.version).toBe('5.50.0');
+    expect(version.version).toBe('5.52.0');
 
     const assetFiles = readdirSync(resolve(DIST_DIR, 'assets')).filter((f) => f.endsWith('.js'));
     const allJs = assetFiles.map((f) => readFileSync(resolve(DIST_DIR, 'assets', f), 'utf8')).join('\n');

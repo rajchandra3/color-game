@@ -4,7 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOverlay.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { AdSlot } from '../components/AdSlot.jsx';
-import { useGameFullscreen } from '../hooks/useGameFullscreen.js';
+import {
+  PLAYABLE_BASE_PATHS,
+  buildDirectPlayUrl,
+  isDirectPlayLocation,
+  resolvePlayableRoute,
+  syncPlayUrl,
+  useFocusPlayUrlSync,
+  useGameFullscreen,
+} from '../hooks/useGameFullscreen.js';
 import { isMusicMuted, resetMusicEngineForTest, setMusicMuted } from '../services/music.js';
 
 function ChildProbe({ onMount, onUnmount, nodeRef }) {
@@ -53,6 +61,113 @@ describe('useGameFullscreen', () => {
       result.current.requestAutoFullscreen();
     });
     expect(result.current.isFullscreen).toBe(true);
+  });
+
+  it('supports direct /play/ URLs, pushState/replaceState URL sync, popstate navigation, and useFocusPlayUrlSync across all 14 game routes', () => {
+    expect(PLAYABLE_BASE_PATHS).toHaveLength(14);
+    expect(resolvePlayableRoute('')).toBeNull();
+    expect(resolvePlayableRoute('/leaderboard/')).toBeNull();
+    expect(resolvePlayableRoute('games/snake-zen/index.html')).toEqual({
+      basePath: '/games/snake-zen/',
+      playPath: '/games/snake-zen/play/',
+      isPlayPath: false,
+    });
+    expect(resolvePlayableRoute('/games/snake-zen/play')).toEqual({
+      basePath: '/games/snake-zen/',
+      playPath: '/games/snake-zen/play/',
+      isPlayPath: true,
+    });
+
+    expect(isDirectPlayLocation(null)).toBe(false);
+    expect(
+      buildDirectPlayUrl({ location: { pathname: '/', origin: 'null' } }, { gameId: 'world-cricket-league' })
+    ).toBe('https://games.rajchandra.me/games/world-cricket-league/play/');
+
+    // Mount directly on /games/snake-zen/play/?challenge=370
+    window.history.replaceState({}, '', '/games/snake-zen/play/?challenge=370#go');
+    expect(isDirectPlayLocation(window)).toBe(true);
+    expect(buildDirectPlayUrl(window, { gameId: 'snake-zen' })).toContain(
+      '/games/snake-zen/play/?challenge=370#go'
+    );
+
+    const onPopExit = vi.fn();
+    const { result, unmount } = renderHook(() => useGameFullscreen(false, { onPopExit }));
+    expect(result.current.isFullscreen).toBe(true);
+
+    // Exiting fullscreen returns URL to /games/snake-zen/?challenge=370#go
+    act(() => {
+      result.current.exitFullscreen();
+    });
+    expect(result.current.isFullscreen).toBe(false);
+    expect(window.location.pathname).toBe('/games/snake-zen/');
+    expect(window.location.search).toBe('?challenge=370');
+    expect(window.location.hash).toBe('#go');
+
+    // Entering fullscreen pushes /games/snake-zen/play/?challenge=370#go
+    act(() => {
+      result.current.enterFullscreen();
+    });
+    expect(result.current.isFullscreen).toBe(true);
+    expect(window.location.pathname).toBe('/games/snake-zen/play/');
+    expect(window.location.search).toBe('?challenge=370');
+
+    // Duplicate syncPlayUrl call is a no-op
+    expect(syncPlayUrl(true, window)).toBe(false);
+    expect(syncPlayUrl(true, null)).toBe(false);
+
+    // Browser Back (popstate) to /games/snake-zen/ exits fullscreen and invokes onPopExit
+    act(() => {
+      window.history.replaceState({}, '', '/games/snake-zen/?challenge=370');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(result.current.isFullscreen).toBe(false);
+    expect(onPopExit).toHaveBeenCalledTimes(1);
+
+    // Browser Forward (popstate) to /games/snake-zen/play/ re-enters fullscreen
+    act(() => {
+      window.history.replaceState({}, '', '/games/snake-zen/play/?challenge=370');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(result.current.isFullscreen).toBe(true);
+
+    // requestAutoFullscreen cleans ?focus=1 into /play/
+    act(() => {
+      result.current.exitFullscreen();
+      window.history.replaceState({}, '', '/games/snake-zen/?focus=1&utm_source=x');
+      result.current.resetExitPreference();
+      result.current.requestAutoFullscreen();
+    });
+    expect(window.location.pathname).toBe('/games/snake-zen/play/');
+    expect(window.location.search).toBe('?utm_source=x');
+    unmount();
+
+    // useFocusPlayUrlSync for Color Tile modes (/daily/ <-> /daily/play/)
+    window.history.replaceState({}, '', '/daily/');
+    const onFocusPopExit = vi.fn();
+    function FocusHarness() {
+      const [focus, setFocus] = React.useState(() => isDirectPlayLocation());
+      useFocusPlayUrlSync(focus, setFocus, { onPopExit: onFocusPopExit });
+      return (
+        <button type="button" data-testid="toggle-focus" onClick={() => setFocus((p) => !p)}>
+          {String(focus)}
+        </button>
+      );
+    }
+    const { unmount: unmountFocus } = render(<FocusHarness />);
+    expect(screen.getByTestId('toggle-focus')).toHaveTextContent('false');
+    fireEvent.click(screen.getByTestId('toggle-focus'));
+    expect(window.location.pathname).toBe('/daily/play/');
+
+    act(() => {
+      window.history.replaceState({}, '', '/daily/');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(screen.getByTestId('toggle-focus')).toHaveTextContent('false');
+    expect(onFocusPopExit).toHaveBeenCalledTimes(1);
+    unmountFocus();
+
+    // Restore default root URL for subsequent tests
+    window.history.replaceState({}, '', '/');
   });
 });
 
@@ -236,7 +351,7 @@ describe('GamePlayArena', () => {
     const origMatchMedia = window.matchMedia;
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
     window.matchMedia = () => ({ matches: true });
-    const reqFs = vi.fn().mockRejectedValue(new Error('denied'));
+    const reqFs = vi.fn().mockResolvedValue(undefined);
     const exitFs = vi.fn().mockResolvedValue(undefined);
     HTMLElement.prototype.requestFullscreen = reqFs;
     document.exitFullscreen = exitFs;
@@ -254,16 +369,12 @@ describe('GamePlayArena', () => {
       </GamePlayArena>
     );
     expect(resizeSpy).toHaveBeenCalled();
-    expect(reqFs).toHaveBeenCalledTimes(1);
+    // Must NEVER trigger Android Chrome native Fullscreen API toast popup automatically
+    expect(reqFs).not.toHaveBeenCalled();
     expect(screen.getByTestId('arena-controls')).toHaveClass('absolute', 'bottom-0', 'pointer-events-none');
-    Object.defineProperty(document, 'fullscreenElement', {
-      configurable: true,
-      value: screen.getByTestId('game-play-arena'),
-    });
     unmount();
-    expect(exitFs).toHaveBeenCalledTimes(1);
+    expect(exitFs).not.toHaveBeenCalled();
 
-    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
     delete HTMLElement.prototype.requestFullscreen;
     delete document.exitFullscreen;
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth });
@@ -389,9 +500,9 @@ describe('GamePlayArena', () => {
     fireEvent.click(screen.getByText('SFX On'));
     expect(onToggleMute).toHaveBeenCalledTimes(1);
 
-    // Cover vault update event, pointerdown outside More menu, mode switcher click, onOpenVault, viewMode='2d', muted=true, and fullscreen enter/exit
+    // Cover vault update event, pointerdown outside More menu, mode switcher click, onOpenVault, viewMode='2d', muted=true, and absence of native requestFullscreen popup
     const onOpenVault = vi.fn();
-    const focusReqFs = vi.fn().mockRejectedValue(new Error('denied'));
+    const focusReqFs = vi.fn().mockResolvedValue(undefined);
     const focusExitFs = vi.fn().mockResolvedValue(undefined);
     HTMLElement.prototype.requestFullscreen = focusReqFs;
     document.exitFullscreen = focusExitFs;
@@ -441,19 +552,14 @@ describe('GamePlayArena', () => {
     // Escape exits when More popover is closed
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onExit).toHaveBeenCalledTimes(1);
+    expect(focusReqFs).not.toHaveBeenCalled();
 
-    // Fullscreen exit cleanup on close
-    Object.defineProperty(document, 'fullscreenElement', {
-      configurable: true,
-      value: screen.getByTestId('focus-arena-overlay'),
-    });
     rerender(
       <FocusArenaOverlay open={false} activeMode="classic" onExit={onExit}>
         <div>Focus Child</div>
       </FocusArenaOverlay>
     );
-    expect(focusExitFs).toHaveBeenCalled();
-    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
+    expect(focusExitFs).not.toHaveBeenCalled();
     delete HTMLElement.prototype.requestFullscreen;
     delete document.exitFullscreen;
 

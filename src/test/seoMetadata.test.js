@@ -6,6 +6,7 @@ import {
   HUB_FAQS,
   OG_IMAGE_URL,
   ORGANIZATION_ENTITY,
+  PLAY_ROUTE_PARENTS,
   ROUTE_SEO,
   SITE_NAME,
   SITE_ORIGIN,
@@ -20,6 +21,8 @@ import {
   escapeHtml,
   getRouteAppIconUrl,
   getRouteOgImageUrl,
+  isPlaySubrouteKey,
+  resolveCanonicalRouteKey,
   safeJsonLdStringify,
 } from '../config/seoMetadata.js';
 
@@ -225,7 +228,27 @@ describe('seoMetadata registry, structured data, AEO fallbacks, and llms.txt bui
       expect(sitemap).toContain(`<loc>${SITE_ORIGIN}${ROUTE_SEO[key].path}</loc>`);
       expect(sitemap).toContain(`<image:loc>${getRouteOgImageUrl(key)}</image:loc>`);
     }
-    expect(sitemap).toContain('<lastmod>2026-12-23</lastmod>');
+    expect(sitemap).toContain('<lastmod>2026-12-25</lastmod>');
     expect(OG_IMAGE_URL).toBe('https://games.rajchandra.me/images/og/gaming-hub.png');
+
+    // Direct /play/ subroutes inherit rich OG cards while canonicalizing to parent game routes
+    expect(Object.keys(PLAY_ROUTE_PARENTS)).toHaveLength(14);
+    expect(isPlaySubrouteKey('games/snake-zen/play/index.html')).toBe(true);
+    expect(isPlaySubrouteKey('games/snake-zen/index.html')).toBe(false);
+    expect(resolveCanonicalRouteKey('games/snake-zen/play/index.html')).toBe(
+      'games/snake-zen/index.html'
+    );
+    for (const [playKey, parentKey] of Object.entries(PLAY_ROUTE_PARENTS)) {
+      const playHead = buildSeoHeadTags(playKey);
+      const parentPath = ROUTE_SEO[parentKey].path;
+      expect(playHead).toContain(`<link rel="canonical" href="${SITE_ORIGIN}${parentPath}" />`);
+      expect(playHead).toContain(`<meta property="og:url" content="${SITE_ORIGIN}${parentPath}play/" />`);
+      expect(playHead).toContain('content="noindex, follow, max-image-preview:large');
+      expect(playHead).toContain(`${getRouteOgImageUrl(parentKey)}?v=2`);
+      expect(buildStaticFallbackHtml(playKey)).toContain(escapeHtml(ROUTE_SEO[parentKey].h1));
+      expect(buildRouteJsonLd(playKey)['@context']).toBe('https://schema.org');
+      // Sitemap excludes /play/ subroutes so Google indexes only canonical game pages
+      expect(sitemap).not.toContain(`<loc>${SITE_ORIGIN}${parentPath}play/</loc>`);
+    }
   });
 });

@@ -4,6 +4,7 @@ import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOverlay.jsx';
+import { isDirectPlayLocation, useFocusPlayUrlSync } from '../hooks/useGameFullscreen.js';
 import {
   ArcadeGameplayHud,
   ArcadePauseButton,
@@ -65,12 +66,7 @@ const BLITZ_PREVIEW_ROUND = {
 };
 
 function getInitialFocusQuery() {
-  if (typeof window === 'undefined') return false;
-  try {
-    return new URLSearchParams(window.location.search).get('focus') === '1';
-  } catch {
-    return false;
-  }
+  return isDirectPlayLocation();
 }
 
 export function buildBlitzShareMoment({
@@ -180,6 +176,20 @@ export function BlitzPage() {
   isCountingDownRef.current = isCountingDown;
   const rewardedOpenRef = useRef(rewarded.modalState.open);
   rewardedOpenRef.current = rewarded.modalState.open;
+
+  useFocusPlayUrlSync(focusMode, setFocusMode, {
+    onPopExit: () => {
+      userExitedFocusRef.current = true;
+      cancelCountdown();
+      setIsPausedInFullscreen(false);
+      if (phaseRef.current === 'playing') {
+        setIsPaused(true);
+      } else if (phaseRef.current === 'intro' || phaseRef.current === 'summary') {
+        setPhase('idle');
+        phaseRef.current = 'idle';
+      }
+    },
+  });
 
   useEffect(() => {
     const onVaultChange = (e) => {

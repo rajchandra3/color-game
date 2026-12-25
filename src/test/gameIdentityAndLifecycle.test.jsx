@@ -113,7 +113,13 @@ describe('GameIdentityMark & 12-game identity specs', () => {
     );
     expect(screen.getByTestId('game-intro-overlay')).toHaveTextContent('Glide. Grow. Flow.');
     expect(screen.getByTestId('custom-modes')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('arcade-intro-start-btn'));
+    const startBtn = screen.getByTestId('arcade-intro-start-btn');
+    const detailsCard = screen.getByTestId('arcade-intro-details');
+    // Start button MUST appear above (before in DOM order) the details card
+    expect(
+      Boolean(startBtn.compareDocumentPosition(detailsCard) & Node.DOCUMENT_POSITION_FOLLOWING)
+    ).toBe(true);
+    fireEvent.click(startBtn);
     expect(onStart).toHaveBeenCalledTimes(1);
 
     rerender(
@@ -222,7 +228,7 @@ describe('GameIdentityMark & 12-game identity specs', () => {
     expect(screen.getByTestId('next-action')).toBeInTheDocument();
   });
 
-  it('covers ArcadeGameplayHud, ArcadePauseButton, neutral/adaptive GameIntroOverlay + onBack, GamePauseOverlay audio/mode/end actions, and chromeless Escape-to-pause', () => {
+  it('covers ArcadeGameplayHud, ArcadePauseButton, neutral/adaptive GameIntroOverlay + onBack, GamePauseOverlay audio/mode/end actions, and chromeless Escape-to-pause', async () => {
     resetMusicEngineForTest();
     setSoundMuted(false);
 
@@ -249,6 +255,35 @@ describe('GameIdentityMark & 12-game identity specs', () => {
     fireEvent.click(screen.getByTestId('arcade-intro-back-btn'));
     expect(onBack).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('arcade-intro-start-btn')).toHaveTextContent('Start Color Tile');
+
+    // DirectPlayShareButton: clipboard copy fallback & Web Share path
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    const origShare = navigator.share;
+    Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+    window.history.replaceState({}, '', '/color-tile/play/');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('arcade-intro-share-btn'));
+    });
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('/color-tile/play/'));
+    expect(screen.getByTestId('arcade-intro-share-btn')).toHaveAttribute(
+      'aria-label',
+      'Direct play link copied'
+    );
+
+    const shareMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'share', { configurable: true, value: shareMock });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('arcade-intro-share-btn'));
+    });
+    expect(shareMock).toHaveBeenCalledWith(
+      expect.objectContaining({ url: expect.stringContaining('/color-tile/play/') })
+    );
+    Object.defineProperty(navigator, 'share', { configurable: true, value: origShare });
+    window.history.replaceState({}, '', '/');
 
     rerender(
       <GameIntroOverlay

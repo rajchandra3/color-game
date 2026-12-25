@@ -33,9 +33,10 @@ export function shouldAutoShowOnboarding({
   win = typeof window !== 'undefined' ? window : null,
 } = {}) {
   if (!AUTO_OPEN_ROUTES.has(routeKey)) return false;
+  if (/\/play\/?$/i.test(String(win?.location?.pathname || ''))) return false;
   try {
     const params = new URLSearchParams(search || '');
-    if (params.get('focus') === '1') return false;
+    if (params.get('focus') === '1' || params.get('play') === '1') return false;
   } catch {
     // Ignore malformed query string
   }

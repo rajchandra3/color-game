@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
-import { GamePauseOverlay } from '../components/GameArcadeLifecycle.jsx';
+import { DirectPlayShareButton, GamePauseOverlay } from '../components/GameArcadeLifecycle.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
@@ -341,7 +341,24 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
     enterFullscreen,
     exitFullscreen,
     resetExitPreference,
-  } = useGameFullscreen(false);
+  } = useGameFullscreen(false, {
+    onPopExit: () => {
+      if (countdownTimerRef.current !== null) {
+        clearTimeout(countdownTimerRef.current);
+        countdownTimerRef.current = null;
+      }
+      countdownTokenRef.current += 1;
+      const currStatus = normalizeRunnerStatus(stateRef.current.status);
+      if (
+        currStatus === PRISM_RUSH_STATES.PLAYING ||
+        currStatus === PRISM_RUSH_STATES.RESUMING_COUNTDOWN
+      ) {
+        const paused = transitionRunnerStatus(stateRef.current, PRISM_RUSH_STATES.PAUSED);
+        stateRef.current = paused;
+        setGameState(paused);
+      }
+    },
+  });
 
   const [webglSupported, setWebglSupported] = useState(() => isWebGLAvailable());
   const [gameState, setGameState] = useState(() =>
@@ -1121,36 +1138,41 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
               {isFullscreen && status === PRISM_RUSH_STATES.INTRO && (
                 <div
                   data-testid="prism-intro-screen"
-                  className="absolute inset-0 z-20 flex flex-col justify-between bg-gradient-to-b from-[#080F27]/75 via-transparent to-[#080F27]/90 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+                  className="absolute inset-0 z-20 flex flex-col overflow-y-auto bg-gradient-to-b from-[#080F27]/75 via-[#080F27]/55 to-[#080F27]/90 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]"
                 >
-                  {/* Top Header + Upper Prism Rush Hero Block */}
-                  <div className="space-y-3 sm:space-y-4">
-                    <div className="mx-auto flex w-full max-w-md items-center justify-between">
-                      <button
-                        type="button"
-                        data-testid="prism-intro-back-btn"
-                        aria-label="Back to game page"
-                        onClick={handleEndGame}
-                        className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-[#0D1738]/75 text-[#F7F9FF] backdrop-blur-md transition-colors hover:bg-[#162454]"
-                      >
-                        <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-                      </button>
+                  {/* Top Safe-Area Navigation + Brand + Direct Share Bar */}
+                  <div className="mx-auto flex w-full max-w-md items-center justify-between gap-2 shrink-0">
+                    <button
+                      type="button"
+                      data-testid="prism-intro-back-btn"
+                      aria-label="Back to game page"
+                      onClick={handleEndGame}
+                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-[#0D1738]/75 text-[#F7F9FF] backdrop-blur-md transition-colors hover:bg-[#162454]"
+                    >
+                      <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+                    </button>
 
-                      <div
-                        data-testid="prism-intro-brand"
-                        className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#0D1738]/75 px-3.5 py-1.5 backdrop-blur-md"
-                      >
-                        <StudyBreakLogo size={22} showWordmark={false} />
-                        <span className="font-display text-sm font-bold tracking-tight text-[#F7F9FF]">
-                          Two Minute Break
-                        </span>
-                      </div>
-
-                      <span aria-hidden="true" className="h-11 w-11" />
+                    <div
+                      data-testid="prism-intro-brand"
+                      className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#0D1738]/75 px-3.5 py-1.5 backdrop-blur-md"
+                    >
+                      <StudyBreakLogo size={22} showWordmark={false} />
+                      <span className="font-display text-sm font-bold tracking-tight text-[#F7F9FF]">
+                        Two Minute Break
+                      </span>
                     </div>
 
-                    {/* Prominent Prism Rush Logo & Tagline in Upper Band */}
-                    <div className="mx-auto flex max-w-md flex-col items-center text-center pt-1">
+                    <DirectPlayShareButton
+                      gameId="cube-runner-3d"
+                      gameTitle="Prism Rush"
+                      testId="prism-intro-share-btn"
+                      pillClass="border-white/15 bg-[#0D1738]/75 text-[#F7F9FF]"
+                    />
+                  </div>
+
+                  {/* Centered Prism Rush Identity + Primary Start Run CTA UP + How to Play Details BELOW */}
+                  <div className="my-auto mx-auto flex w-full max-w-[380px] flex-col items-center gap-4 py-4 text-center">
+                    <div className="flex flex-col items-center text-center">
                       <PrismDiamondEmblem
                         size={44}
                         className="mb-1 drop-shadow-[0_0_18px_rgba(255,201,40,0.8)]"
@@ -1182,13 +1204,20 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                         Dodge. Collect. Survive.
                       </p>
                     </div>
-                  </div>
 
-                  {/* Bottom How to Play Panel + Prominent Start Run CTA */}
-                  <div className="mx-auto w-full max-w-[380px] space-y-3.5">
+                    <button
+                      type="button"
+                      data-testid="cube-start-btn"
+                      onClick={handleStartFromIntro}
+                      className="inline-flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-full border-2 border-[#FFF1A8]/85 bg-gradient-to-b from-[#FFE259] to-[#FFB81C] px-8 py-3 font-display text-lg font-bold text-[#080F27] shadow-[0_4px_0_#C48200,0_10px_28px_rgba(255,201,40,0.42)] transition-transform duration-150 hover:brightness-105 active:translate-y-0.5 active:scale-[0.99]"
+                    >
+                      <Play className="h-5 w-5 fill-current" aria-hidden="true" />
+                      <span>Start Run</span>
+                    </button>
+
                     <div
                       data-testid="prism-intro-howto"
-                      className="rounded-[20px] border border-[#986BFF]/40 bg-[#0D1638]/90 px-4 py-3.5 text-center backdrop-blur-md shadow-[0_14px_34px_rgba(4,8,22,0.68)]"
+                      className="w-full rounded-[20px] border border-[#986BFF]/40 bg-[#0D1638]/90 px-4 py-3.5 text-center backdrop-blur-md shadow-[0_14px_34px_rgba(4,8,22,0.68)]"
                     >
                       <div className="text-xs font-bold tracking-wide text-[#F7F9FF] mb-2.5">
                         How to Play
@@ -1225,16 +1254,6 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                         Desktop: Arrow keys or A / D · Space or Up to jump
                       </p>
                     </div>
-
-                    <button
-                      type="button"
-                      data-testid="cube-start-btn"
-                      onClick={handleStartFromIntro}
-                      className="inline-flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-full border-2 border-[#FFF1A8]/85 bg-gradient-to-b from-[#FFE259] to-[#FFB81C] px-8 py-3 font-display text-lg font-bold text-[#080F27] shadow-[0_4px_0_#C48200,0_10px_28px_rgba(255,201,40,0.42)] transition-transform duration-150 hover:brightness-105 active:translate-y-0.5 active:scale-[0.99]"
-                    >
-                      <Play className="h-5 w-5 fill-current" aria-hidden="true" />
-                      <span>Start Run</span>
-                    </button>
                   </div>
                 </div>
               )}

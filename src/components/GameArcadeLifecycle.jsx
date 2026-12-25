@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Check,
   Home,
   Music,
   Pause,
   Play,
   RotateCcw,
+  Share2,
   SlidersHorizontal,
   Square,
   Trophy,
@@ -14,6 +16,7 @@ import {
 } from 'lucide-react';
 import { GameIdentityMark, getGameIdentitySpec } from './GameIdentityMark.jsx';
 import { StudyBreakLogo } from './StudyBreakLogo.jsx';
+import { buildDirectPlayUrl } from '../hooks/useGameFullscreen.js';
 import { AUDIO_CHANGE_EVENT, isMusicMuted, toggleMusicMuted } from '../services/music.js';
 import { isSoundMuted, playClickSound, playTilePressSound, setSoundMuted } from '../services/sound.js';
 
@@ -108,6 +111,68 @@ export function useGameResumeCountdown({
   };
 }
 
+export function DirectPlayShareButton({
+  gameId = 'cube-runner-3d',
+  gameTitle = '',
+  testId = 'arcade-intro-share-btn',
+  pillClass = 'border-white/15 bg-[#0D1738]/80 text-[#F7F9FF]',
+}) {
+  const [copied, setCopied] = useState(false);
+  const copyResetRef = useRef(null);
+
+  useEffect(
+    () => () => {
+      if (copyResetRef.current) clearTimeout(copyResetRef.current);
+    },
+    []
+  );
+
+  const handleSharePlayLink = async () => {
+    playClickSound();
+    const url = buildDirectPlayUrl(typeof window !== 'undefined' ? window : null, { gameId });
+    const resolvedTitle = gameTitle || getGameIdentitySpec(gameId).title;
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share({
+          title: `Play ${resolvedTitle} — Two Minute Break`,
+          url,
+        });
+        return;
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+    }
+
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.clipboard?.writeText === 'function') {
+        await navigator.clipboard.writeText(url);
+        setCopied(true);
+        if (copyResetRef.current) clearTimeout(copyResetRef.current);
+        copyResetRef.current = setTimeout(() => setCopied(false), 1800);
+      }
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      aria-label={copied ? 'Direct play link copied' : `Share direct link to ${gameTitle || 'game'}`}
+      title={copied ? 'Link copied' : 'Share direct play link'}
+      onClick={handleSharePlayLink}
+      className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border backdrop-blur-md transition-colors hover:brightness-105 ${pillClass}`}
+    >
+      {copied ? (
+        <Check className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+      ) : (
+        <Share2 className="h-4 w-4" aria-hidden="true" />
+      )}
+    </button>
+  );
+}
+
 /**
  * Shared Screen 1: Full-Screen Start / Mode Selection overlay.
  */
@@ -117,11 +182,13 @@ export function GameIntroOverlay({
   startTestId = 'arcade-intro-start-btn',
   backTestId = 'arcade-intro-back-btn',
   brandTestId = 'arcade-intro-brand',
+  shareTestId = 'arcade-intro-share-btn',
   startLabel = 'Start Game',
   heading = '',
   objective = '',
   controlsHint = '',
   modeSelector = null,
+  detailsSlot = null,
   onStart,
   onBack = null,
   surface = 'dark', // 'dark' | 'adaptive' | 'neutral'
@@ -151,9 +218,9 @@ export function GameIntroOverlay({
   return (
     <div
       data-testid={testId}
-      className={`absolute inset-0 z-20 flex flex-col justify-between overflow-y-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] backdrop-blur-md ${backdropClass}`}
+      className={`absolute inset-0 z-20 flex flex-col overflow-y-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] backdrop-blur-md ${backdropClass}`}
     >
-      {/* Top Safe-Area Navigation + Brand Bar */}
+      {/* Top Safe-Area Navigation + Brand + Direct Share Bar */}
       <div className="mx-auto flex w-full max-w-md items-center justify-between gap-2 shrink-0">
         {onBack ? (
           <button
@@ -182,20 +249,40 @@ export function GameIntroOverlay({
           </span>
         </div>
 
-        <span aria-hidden="true" className="h-11 w-11 shrink-0" />
+        <DirectPlayShareButton
+          gameId={gameId}
+          gameTitle={spec.title}
+          testId={shareTestId}
+          pillClass={topPillClass}
+        />
       </div>
 
-      {/* Center Game Identity Lockup + Optional Mode/Difficulty/Stage Picker */}
-      <div className="my-auto mx-auto flex w-full max-w-[388px] flex-col items-center gap-3.5 py-3 text-center">
+      {/* Centered Identity + Mode Picker + Primary Start CTA UP + Details Card BELOW */}
+      <div className="my-auto mx-auto flex w-full max-w-[388px] flex-col items-center gap-3.5 py-4 text-center">
         <GameIdentityMark gameId={gameId} variant="lockup" size={50} showTagline={true} />
         {heading ? <span className="sr-only">{heading}</span> : null}
         {modeSelector ? <div className="w-full">{modeSelector}</div> : null}
-      </div>
 
-      {/* Bottom Controls Brief + Primary Start CTA */}
-      <div className="mx-auto w-full max-w-[380px] space-y-3 shrink-0">
+        <button
+          type="button"
+          data-testid={startTestId}
+          onClick={() => {
+            playClickSound();
+            onStart?.();
+          }}
+          className="gh-btn-primary min-h-[52px] w-full max-w-[380px] px-8 py-3 text-base sm:text-lg shadow-[0_4px_0_#C48200,0_10px_24px_rgba(255,201,40,0.34)]"
+        >
+          <Play className="h-5 w-5 fill-current" aria-hidden="true" />
+          <span>{startLabel || `Start ${spec.title}`}</span>
+        </button>
+
+        {detailsSlot ? <div className="w-full max-w-[380px]">{detailsSlot}</div> : null}
+
         {(objective || controlsHint) && (
-          <div className={`w-full rounded-[20px] border px-4 py-3 text-center space-y-1.5 backdrop-blur-md ${cardClass}`}>
+          <div
+            data-testid="arcade-intro-details"
+            className={`w-full max-w-[380px] rounded-[20px] border px-4 py-3 text-center space-y-1.5 backdrop-blur-md ${cardClass}`}
+          >
             {objective && (
               <p style={{ textWrap: 'pretty' }} className="text-xs font-semibold leading-snug">
                 {objective}
@@ -213,19 +300,6 @@ export function GameIntroOverlay({
             )}
           </div>
         )}
-
-        <button
-          type="button"
-          data-testid={startTestId}
-          onClick={() => {
-            playClickSound();
-            onStart?.();
-          }}
-          className="gh-btn-primary min-h-[52px] w-full px-8 py-3 text-base sm:text-lg shadow-[0_4px_0_#C48200,0_10px_24px_rgba(255,201,40,0.34)]"
-        >
-          <Play className="h-5 w-5 fill-current" aria-hidden="true" />
-          <span>{startLabel || `Start ${spec.title}`}</span>
-        </button>
       </div>
     </div>
   );

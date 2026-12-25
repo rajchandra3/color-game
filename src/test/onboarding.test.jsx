@@ -30,6 +30,14 @@ describe('LumiMascot, onboarding service & OnboardingGuide', () => {
     expect(shouldAutoShowOnboarding({ routeKey: 'hub', search: '' })).toBe(false);
     expect(shouldAutoShowOnboarding({ routeKey: 'how-to-play', search: '' })).toBe(false);
     expect(shouldAutoShowOnboarding({ routeKey: 'classic', search: '?focus=1' })).toBe(false);
+    expect(shouldAutoShowOnboarding({ routeKey: 'classic', search: '?play=1' })).toBe(false);
+    expect(
+      shouldAutoShowOnboarding({
+        routeKey: 'classic',
+        search: '',
+        win: { location: { pathname: '/color-tile/play/' }, localStorage: window.localStorage },
+      })
+    ).toBe(false);
 
     markOnboardingSeen();
     expect(hasSeenOnboarding()).toBe(true);

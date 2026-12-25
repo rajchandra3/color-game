@@ -4,7 +4,7 @@ export const SITE_SHORT_NAME = '2MB';
 export const OG_IMAGE_URL = `${SITE_ORIGIN}/images/og/gaming-hub.png`;
 export const BRAND_ICON_512_URL = `${SITE_ORIGIN}/images/icons/icon-512x512.png`;
 export const TWITTER_CREATOR = '@raj_chandra3';
-export const LASTMOD_DATE = '2026-12-23';
+export const LASTMOD_DATE = '2026-12-25';
 export const OG_IMAGE_CACHE_VERSION = '2';
 
 const ROUTE_OG_SLUGS = Object.freeze({
@@ -45,13 +45,40 @@ const ROUTE_APP_ICON_SLUGS = Object.freeze({
   'games/reaction-tap/index.html': 'reaction-tap',
 });
 
+export const PLAY_ROUTE_PARENTS = Object.freeze({
+  'color-tile/play/index.html': 'color-tile/index.html',
+  'daily/play/index.html': 'daily/index.html',
+  'blitz/play/index.html': 'blitz/index.html',
+  'games/snake-zen/play/index.html': 'games/snake-zen/index.html',
+  'games/2048/play/index.html': 'games/2048/index.html',
+  'games/stack-tower-3d/play/index.html': 'games/stack-tower-3d/index.html',
+  'games/word-sprint/play/index.html': 'games/word-sprint/index.html',
+  'games/marble-tilt-3d/play/index.html': 'games/marble-tilt-3d/index.html',
+  'games/cube-runner-3d/play/index.html': 'games/cube-runner-3d/index.html',
+  'games/world-cricket-league/play/index.html': 'games/world-cricket-league/index.html',
+  'games/block-fit/play/index.html': 'games/block-fit/index.html',
+  'games/tile-match/play/index.html': 'games/tile-match/index.html',
+  'games/memory-pulse/play/index.html': 'games/memory-pulse/index.html',
+  'games/reaction-tap/play/index.html': 'games/reaction-tap/index.html',
+});
+
+export function resolveCanonicalRouteKey(routeKey) {
+  return PLAY_ROUTE_PARENTS[routeKey] || routeKey;
+}
+
+export function isPlaySubrouteKey(routeKey) {
+  return Object.prototype.hasOwnProperty.call(PLAY_ROUTE_PARENTS, routeKey);
+}
+
 export function getRouteOgImageUrl(routeKey) {
-  const slug = ROUTE_OG_SLUGS[routeKey] || 'gaming-hub';
+  const canonicalKey = resolveCanonicalRouteKey(routeKey);
+  const slug = ROUTE_OG_SLUGS[canonicalKey] || 'gaming-hub';
   return `${SITE_ORIGIN}/images/og/${slug}.png`;
 }
 
 export function getRouteAppIconUrl(routeKey) {
-  const slug = ROUTE_APP_ICON_SLUGS[routeKey];
+  const canonicalKey = resolveCanonicalRouteKey(routeKey);
+  const slug = ROUTE_APP_ICON_SLUGS[canonicalKey];
   return slug ? `${SITE_ORIGIN}/images/app-icons/${slug}.webp` : BRAND_ICON_512_URL;
 }
 
@@ -826,13 +853,14 @@ function makeVideoGameNode(gameEntry) {
 }
 
 export function buildRouteJsonLd(routeKey) {
-  const entry = ROUTE_SEO[routeKey];
+  const canonicalKey = resolveCanonicalRouteKey(routeKey);
+  const entry = ROUTE_SEO[canonicalKey];
   if (!entry) {
     throw new Error(`Unknown SEO route key: ${routeKey}`);
   }
   const canonicalUrl = `${SITE_ORIGIN}${entry.path}`;
-  const ogImageUrl = getRouteOgImageUrl(routeKey);
-  const appIconUrl = getRouteAppIconUrl(routeKey);
+  const ogImageUrl = getRouteOgImageUrl(canonicalKey);
+  const appIconUrl = getRouteAppIconUrl(canonicalKey);
   const graph = [];
 
   if (entry.kind === 'hub') {
@@ -1024,19 +1052,25 @@ export function buildRouteJsonLd(routeKey) {
 }
 
 export function buildSeoHeadTags(routeKey) {
-  const entry = ROUTE_SEO[routeKey];
+  const canonicalKey = resolveCanonicalRouteKey(routeKey);
+  const isPlayRoute = isPlaySubrouteKey(routeKey);
+  const entry = ROUTE_SEO[canonicalKey];
   if (!entry) {
     throw new Error(`Unknown SEO route key: ${routeKey}`);
   }
   const canonicalUrl = `${SITE_ORIGIN}${entry.path}`;
-  const ogImageUrl = getRouteOgImageUrl(routeKey);
+  const ogPageUrl = isPlayRoute ? `${SITE_ORIGIN}${entry.path}play/` : canonicalUrl;
+  const robotsDirective = isPlayRoute
+    ? 'noindex, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
+    : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+  const ogImageUrl = getRouteOgImageUrl(canonicalKey);
   const ogShareImageUrl = `${ogImageUrl}?v=${OG_IMAGE_CACHE_VERSION}`;
-  const jsonLd = safeJsonLdStringify(buildRouteJsonLd(routeKey));
+  const jsonLd = safeJsonLdStringify(buildRouteJsonLd(canonicalKey));
 
   return [
     `<title>${escapeHtml(entry.title)}</title>`,
     `<meta name="description" content="${escapeHtml(entry.description)}" />`,
-    `<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />`,
+    `<meta name="robots" content="${robotsDirective}" />`,
     `<meta name="author" content="Raj Chandra" />`,
     `<meta name="application-name" content="${SITE_NAME}" />`,
     `<meta name="apple-mobile-web-app-title" content="${SITE_SHORT_NAME}" />`,
@@ -1057,7 +1091,7 @@ export function buildSeoHeadTags(routeKey) {
     `<meta property="og:site_name" content="${SITE_NAME}" />`,
     `<meta property="og:title" content="${escapeHtml(entry.title)}" />`,
     `<meta property="og:description" content="${escapeHtml(entry.description)}" />`,
-    `<meta property="og:url" content="${canonicalUrl}" />`,
+    `<meta property="og:url" content="${ogPageUrl}" />`,
     `<meta property="og:image" content="${ogShareImageUrl}" />`,
     `<meta property="og:image:secure_url" content="${ogShareImageUrl}" />`,
     `<meta property="og:image:type" content="image/png" />`,
@@ -1078,7 +1112,8 @@ export function buildSeoHeadTags(routeKey) {
 }
 
 export function buildStaticFallbackHtml(routeKey) {
-  const entry = ROUTE_SEO[routeKey];
+  const canonicalKey = resolveCanonicalRouteKey(routeKey);
+  const entry = ROUTE_SEO[canonicalKey];
   if (!entry) {
     throw new Error(`Unknown SEO route key: ${routeKey}`);
   }

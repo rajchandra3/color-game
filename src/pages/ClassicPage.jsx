@@ -15,6 +15,7 @@ import { AppShell } from '../components/AppShell.jsx';
 import { Board2DLite } from '../components/Board2DLite.jsx';
 import { CelebrationBurst } from '../components/CelebrationBurst.jsx';
 import { FocusArenaOverlay, FocusInlineGate } from '../components/FocusArenaOverlay.jsx';
+import { isDirectPlayLocation, useFocusPlayUrlSync } from '../hooks/useGameFullscreen.js';
 import {
   ArcadeGameplayHud,
   ArcadePauseButton,
@@ -147,12 +148,7 @@ function getInitialViewMode() {
 }
 
 function getInitialFocusMode() {
-  if (typeof window === 'undefined') return false;
-  try {
-    return new URLSearchParams(window.location.search).get('focus') === '1';
-  } catch {
-    return false;
-  }
+  return isDirectPlayLocation();
 }
 
 function getInitialDifficulty() {
@@ -258,6 +254,16 @@ export function ClassicPage() {
   sessionStartedRef.current = sessionStarted;
   const isPausedRef = useRef(isPaused);
   isPausedRef.current = isPaused;
+
+  useFocusPlayUrlSync(focusMode, setFocusMode, {
+    onPopExit: () => {
+      userExitedFocusRef.current = true;
+      setIsPausedInFullscreen(false);
+      if (sessionStartedRef.current) {
+        setIsPaused(true);
+      }
+    },
+  });
   const introOpenRef = useRef(introOpen);
   introOpenRef.current = introOpen;
   const isPausedInFullscreenRef = useRef(isPausedInFullscreen);
@@ -1447,7 +1453,7 @@ export function ClassicPage() {
         className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start"
       >
         {/* Stage */}
-        {!round ? (
+        {!round && !focusMode ? (
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
             <StudioStageSkeleton />
           </div>

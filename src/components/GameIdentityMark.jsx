@@ -217,35 +217,118 @@ function renderGameMotif(gameId) {
     case 'snake-zen':
       return (
         <g>
-          {/* Smooth rounded coiled arcade snake */}
+          {/* Back coil loop & graceful curled tail tip on left */}
           <path
-            d="M15 47C15 40 21 40 28 40H38C45 40 49 36 49 31C49 26 45 23 38 23H26C20 23 16 19 16 15"
-            fill="none"
-            stroke="#065F46"
-            strokeWidth="11.5"
-            strokeLinecap="round"
+            d="M8.5 45.5C6.5 43.2 7.8 39.8 11 40.5C13.2 41 14.8 43 18 43H37C42.2 43 45 45.4 45 48.6C45 52 41.4 54.2 35.2 54.2H18.5C12.8 54.2 9.8 51.6 10.5 48.2"
+            fill="#064E3B"
           />
           <path
-            d="M15 46C15 39 21 39 28 39H38C45 39 49 35 49 30C49 25 45 22 38 22H26C20 22 16 18 16 14"
-            fill="none"
-            stroke="#34D399"
-            strokeWidth="9"
-            strokeLinecap="round"
+            d="M9.8 45C8.5 43.4 9.4 41.4 11.3 41.8C13.2 42.2 14.8 44 18.5 44H36.5C41 44 43.6 45.8 43.6 48.5C43.6 51.3 40.3 53 34.8 53H18.8C13.8 53 11.2 50.8 11.8 48.2C12.3 46.2 14.8 45.2 18.5 45.2"
+            fill="#059669"
           />
-          {/* Highlight spine */}
+
+          {/* Flared upright Cobra Hood silhouette curving seamlessly into front coil */}
           <path
-            d="M21 39H37M27 22H38"
+            d="M27 8.8C18.4 8.8 11.4 15.3 11.4 23.3C11.4 29.4 15.4 33.9 19.4 38.5L20.3 45.8C20.5 48.2 23.4 49.8 27 49.8C30.6 49.8 33.5 48.2 33.7 45.8L34.6 38.5C38.6 33.9 42.6 29.4 42.6 23.3C42.6 15.3 35.6 8.8 27 8.8Z"
+            fill="#064E3B"
+          />
+          <path
+            d="M27 10C19.1 10 12.9 15.9 12.9 23.2C12.9 28.7 16.5 32.9 20.3 37.4L21.3 45.4C21.5 47.3 23.9 48.6 27 48.6C30.1 48.6 32.5 47.3 32.7 45.4L33.7 37.4C37.5 32.9 41.1 28.7 41.1 23.2C41.1 15.9 34.9 10 27 10Z"
+            fill="#10B981"
+            stroke="#6EE7B7"
+            strokeWidth="1.2"
+            strokeLinejoin="round"
+          />
+
+          {/* Sculpted inner hood wing highlights */}
+          <path
+            d="M16.2 21.4C15.5 25.1 17.2 29.1 19.8 32.1"
+            stroke="#6EE7B7"
+            strokeWidth="2"
+            strokeLinecap="round"
+            opacity="0.75"
+          />
+          <path
+            d="M37.8 21.4C38.5 25.1 36.8 29.1 34.2 32.1"
+            stroke="#6EE7B7"
+            strokeWidth="2"
+            strokeLinecap="round"
+            opacity="0.75"
+          />
+
+          {/* Pale yellow-green upright Cobra Belly Plates (scutes) with rounded base */}
+          <path
+            d="M22.2 25.4C22.2 23.4 24.3 22.1 27 22.1C29.7 22.1 31.8 23.4 31.8 25.4L31.2 45.2C31.1 46.9 29.3 48 27 48C24.7 48 22.9 46.9 22.8 45.2L22.2 25.4Z"
+            fill="#FDE68A"
+            stroke="#047857"
+            strokeWidth="1"
+          />
+          <path
+            d="M22.6 29.4H31.4M22.7 33.7H31.3M22.8 38H31.2M23 42.3H31"
+            stroke="#D97706"
+            strokeWidth="1.2"
+            strokeLinecap="round"
+            opacity="0.78"
+          />
+
+          {/* Front emerald coil wrapping smoothly across the cobra base */}
+          <path
+            d="M12.2 49.2C12.2 46.6 15.8 45 21 45H35.5C39.8 45 42.8 46.7 42.8 49.2C42.8 51.7 39.6 53.3 34.8 53.3H19.8C15.2 53.3 12.2 51.6 12.2 49.2Z"
+            fill="#10B981"
+            stroke="#047857"
+            strokeWidth="1.1"
+          />
+          <path
+            d="M16.5 48.4H34.5"
             stroke="#A7F3D0"
-            strokeWidth="2.2"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            opacity="0.75"
+          />
+
+          {/* Broad rounded Cobra Head & sculpted brow crown */}
+          <path
+            d="M27 11.1C21.2 11.1 17.2 14.5 17.2 19.1C17.2 23.3 21.2 26.1 27 26.1C32.8 26.1 36.8 23.3 36.8 19.1C36.8 14.5 32.8 11.1 27 11.1Z"
+            fill="#34D399"
+            stroke="#A7F3D0"
+            strokeWidth="1.1"
+          />
+          <ellipse cx="27" cy="14.1" rx="5.2" ry="1.8" fill="#D1FAE5" opacity="0.55" />
+
+          {/* Expressive glossy Cobra eyes with angled brows & crisp catchlights */}
+          <ellipse cx="22.3" cy="18.7" rx="2.7" ry="2.9" fill="#F8FAFC" />
+          <ellipse cx="31.7" cy="18.7" rx="2.7" ry="2.9" fill="#F8FAFC" />
+          <circle cx="22.7" cy="18.9" r="1.75" fill="#051B14" />
+          <circle cx="31.3" cy="18.9" r="1.75" fill="#051B14" />
+          <circle cx="23.3" cy="18.1" r="0.7" fill="#FFFFFF" />
+          <circle cx="31.9" cy="18.1" r="0.7" fill="#FFFFFF" />
+          <path
+            d="M19.2 16.4C20.6 15.1 23 15.2 24.8 16.5M34.8 16.4C33.4 15.1 31 15.2 29.2 16.5"
+            stroke="#065F46"
+            strokeWidth="1.4"
             strokeLinecap="round"
           />
-          {/* Snake head & friendly eyes */}
-          <rect x="11" y="9" width="13" height="11" rx="5.5" fill="#34D399" stroke="#A7F3D0" strokeWidth="1.2" />
-          <circle cx="15.5" cy="13.8" r="1.5" fill="#081C15" />
-          <circle cx="20" cy="13.8" r="1.5" fill="#081C15" />
-          {/* Golden-crimson apple orb */}
-          <circle cx="46" cy="48" r="6.5" fill="#FF6B4A" stroke="#FFD43B" strokeWidth="1.8" />
-          <path d="M46 40.5C47.5 38.5 49.5 38.5 50.5 39.5" stroke="#6EE7B7" strokeWidth="2" strokeLinecap="round" />
+
+          {/* Tiny white fangs & flicking coral-pink forked cobra tongue */}
+          <polygon points="23.8,25.2 24.6,27.5 25.4,25.3" fill="#FFFFFF" />
+          <polygon points="28.6,25.3 29.4,27.5 30.2,25.2" fill="#FFFFFF" />
+          <path
+            d="M27 25.5V30.3M27 30.3L24.8 32.7M27 30.3L29.2 32.7"
+            stroke="#FB7185"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+
+          {/* Glossy crimson-gold arcade apple accent */}
+          <circle cx="49" cy="48.5" r="6.5" fill="#F43F5E" stroke="#FFC943" strokeWidth="1.8" />
+          <circle cx="46.8" cy="46.3" r="1.7" fill="#FFE4E6" />
+          <path
+            d="M49 41C50.5 38.8 52.8 38.8 54 40"
+            stroke="#34D399"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+          />
         </g>
       );
 

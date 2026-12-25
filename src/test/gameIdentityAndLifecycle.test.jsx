@@ -92,6 +92,15 @@ describe('GameIdentityMark & 12-game identity specs', () => {
     expect(getGameIdentitySpec('color-tile-daily').id).toBe('color-tile-daily');
     expect(getGameIdentitySpec('color-tile-blitz').id).toBe('color-tile-blitz');
     expect(getGameIdentitySpec('unknown-id').id).toBe('cube-runner-3d');
+
+    // Verify Snake Zen renders the Cobra emblem (hood, golden belly scutes, white fangs & forked tongue)
+    const { container: snakeContainer, unmount: uSnake } = render(
+      <GameIdentityMark gameId="snake-zen" variant="tile" size={64} />
+    );
+    expect(snakeContainer.querySelector('path[fill="#FDE68A"]')).not.toBeNull();
+    expect(snakeContainer.querySelector('path[stroke="#FB7185"]')).not.toBeNull();
+    expect(snakeContainer.querySelectorAll('polygon[fill="#FFFFFF"]').length).toBe(2);
+    uSnake();
   });
 
   it('renders GameIntroOverlay and GamePauseOverlay in dark and adaptive surfaces with callbacks', () => {

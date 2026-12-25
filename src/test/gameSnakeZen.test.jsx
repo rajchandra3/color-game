@@ -21,6 +21,7 @@ import * as analytics from '../services/analytics.js';
 import * as h5Ads from '../services/h5Ads.js';
 import * as sound from '../services/sound.js';
 import * as profileSvc from '../services/studyBreakProfile.js';
+import * as snake3dModule from '../scene/SnakeZen3DScene.js';
 import { markOnboardingSeen } from '../services/onboarding.js';
 import {
   GameSnakeZenPage,
@@ -997,5 +998,70 @@ describe('GameSnakeZenPage interactive flows', () => {
     const desktopRows = Number(stage.getAttribute('data-rows'));
     expect(desktopCols).toBeGreaterThan(desktopRows);
     expect(desktopCols).toBeGreaterThanOrEqual(28);
+  });
+
+  it('delegates rendering, apple eat bursts, and collision recoil to SnakeZen3DScene when WebGL is available and falls back on init error', async () => {
+    vi.useFakeTimers();
+    const mockScene = {
+      resize: vi.fn(),
+      renderState: vi.fn(),
+      triggerEatEffect: vi.fn(),
+      triggerCollisionEffect: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const availSpy = vi.spyOn(snake3dModule, 'isWebGLAvailable').mockReturnValue(true);
+    const sceneSpy = vi
+      .spyOn(snake3dModule, 'SnakeZen3DScene')
+      .mockImplementation(function Mock3DScene() {
+        return mockScene;
+      });
+
+    const eatAndCrashState = {
+      ...createSnakeState('classic'),
+      snake: [
+        { x: 14, y: 8 },
+        { x: 13, y: 8 },
+        { x: 12, y: 8 },
+      ],
+      direction: 'right',
+      food: { x: 15, y: 8 },
+      bonusFood: null,
+    };
+
+    const { unmount } = render(
+      <GameSnakeZenPage initialMode="classic" initialState={eatAndCrashState} />
+    );
+
+    expect(sceneSpy).toHaveBeenCalledTimes(1);
+    expect(mockScene.renderState).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('snake-start-btn'));
+
+    // Tick 1: eats apple at (15,8) -> triggers 3D eat burst
+    await act(async () => {
+      vi.advanceTimersByTime(180);
+    });
+    expect(mockScene.triggerEatEffect).toHaveBeenCalledWith({ x: 15, y: 8 }, false);
+
+    // Tick 2: hits Classic right wall at x=16 -> triggers 3D collision recoil
+    await act(async () => {
+      vi.advanceTimersByTime(180);
+    });
+    expect(mockScene.triggerCollisionEffect).toHaveBeenCalledTimes(1);
+
+    unmount();
+    expect(mockScene.dispose).toHaveBeenCalledTimes(1);
+
+    // Verify graceful fallback to 2D canvas if WebGL context creation throws
+    sceneSpy.mockImplementationOnce(function Broken3DScene() {
+      throw new Error('WebGL context blocked');
+    });
+    const { unmount: unmountFallback } = render(<GameSnakeZenPage initialMode="zen" />);
+    expect(screen.getByTestId('snake-canvas')).toHaveClass('block');
+    unmountFallback();
+
+    sceneSpy.mockRestore();
+    availSpy.mockRestore();
   });
 });

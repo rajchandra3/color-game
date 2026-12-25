@@ -41,6 +41,7 @@ import {
   playWinSound,
 } from '../services/sound.js';
 import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
+import { SnakeZen3DScene, isWebGLAvailable } from '../scene/SnakeZen3DScene.js';
 
 const CANVAS_SIZE = 384;
 const CELL_PX = CANVAS_SIZE / SNAKE_GRID_SIZE;
@@ -378,31 +379,31 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
 }
 
 function traceSerpentHeadPath(ctx, s, ox, oy, scale = 1) {
-  const lenF = s * 0.46 * scale;
-  const lenB = s * 0.34 * scale;
-  const cheekW = s * 0.385 * scale;
-  const neckW = s * 0.345 * scale;
-  const snoutW = s * 0.18 * scale;
+  const lenF = s * 0.5 * scale;
+  const lenB = s * 0.36 * scale;
+  const cheekW = s * 0.46 * scale;
+  const neckW = s * 0.33 * scale;
+  const snoutW = s * 0.22 * scale;
   ctx.beginPath();
   ctx.moveTo(ox + lenF, oy);
   ctx.bezierCurveTo(
     ox + lenF,
     oy + snoutW,
-    ox + s * 0.12 * scale,
+    ox + s * 0.14 * scale,
     oy + cheekW,
-    ox - s * 0.1 * scale,
-    oy + cheekW * 0.96
+    ox - s * 0.08 * scale,
+    oy + cheekW * 0.98
   );
   ctx.bezierCurveTo(
     ox - lenB,
     oy + neckW,
     ox - lenB,
     oy - neckW,
-    ox - s * 0.1 * scale,
-    oy - cheekW * 0.96
+    ox - s * 0.08 * scale,
+    oy - cheekW * 0.98
   );
   ctx.bezierCurveTo(
-    ox + s * 0.12 * scale,
+    ox + s * 0.14 * scale,
     oy - cheekW,
     ox + lenF,
     oy - snoutW,
@@ -437,69 +438,97 @@ function drawSculptedHead(ctx, hx, hy, angle, cellPx, nowTs, nearFood) {
 
   const s = cellPx;
   const flickWave = Math.sin((nowTs || 0) * 0.0085);
-  const showTongue = nearFood ? flickWave > 0.1 : flickWave > 0.78;
+  const ext = s * (nearFood ? 0.22 : 0.16 + Math.max(0, flickWave) * 0.05);
+  const tipX = s * 0.46 + ext;
+  const forkX = tipX + s * 0.095;
+  const forkY = s * 0.065;
 
-  // Crisp forked coral tongue flicking forward when sensing fruit or periodically
-  if (showTongue) {
-    const ext = s * (nearFood ? 0.2 : 0.15);
-    const tipX = s * 0.44 + ext;
-    const forkX = tipX + s * 0.085;
-    const forkY = s * 0.055;
-    ctx.strokeStyle = '#FB7185';
-    ctx.lineWidth = Math.max(1.2, s * 0.055);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
+  // Pale yellow-green cobra throat scutes peeking beneath the upright neck collar
+  ctx.fillStyle = '#EFE795';
+  ctx.beginPath();
+  ctx.ellipse(-s * 0.22, 0, s * 0.22, s * 0.28, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#A89F52';
+  ctx.lineWidth = Math.max(1, s * 0.035);
+  for (const scuteX of [-0.32, -0.22, -0.12]) {
     ctx.beginPath();
-    ctx.moveTo(s * 0.36, 0);
-    ctx.lineTo(tipX, 0);
-    ctx.moveTo(tipX, 0);
-    ctx.lineTo(forkX, -forkY);
-    ctx.moveTo(tipX, 0);
-    ctx.lineTo(forkX, forkY);
+    ctx.moveTo(s * scuteX, -s * 0.22);
+    ctx.lineTo(s * scuteX, s * 0.22);
     ctx.stroke();
   }
 
-  // Seamless emerald head fill (neck base matches sampleBodyColor(0) = #34D399 so zero collar seam!)
-  const headGrad = ctx.createLinearGradient(s * 0.46, 0, -s * 0.34, 0);
-  headGrad.addColorStop(0, '#4ADE80');
-  headGrad.addColorStop(0.45, '#34D399');
-  headGrad.addColorStop(1, '#34D399');
+  // Pink forked cobra tongue emerging from smiling mouth
+  ctx.strokeStyle = '#FF5474';
+  ctx.lineWidth = Math.max(1.3, s * 0.065);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(s * 0.34, 0);
+  ctx.lineTo(tipX, 0);
+  ctx.moveTo(tipX, 0);
+  ctx.lineTo(forkX, -forkY);
+  ctx.moveTo(tipX, 0);
+  ctx.lineTo(forkX, forkY);
+  ctx.stroke();
+
+  // Two tiny friendly white fangs peeking at the upper mouth corners
+  ctx.fillStyle = '#FFFFFF';
+  for (const sign of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(s * 0.43, sign * s * 0.13, Math.max(1, s * 0.038), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Broad rounded emerald cobra head fill
+  const headGrad = ctx.createLinearGradient(s * 0.5, 0, -s * 0.36, 0);
+  headGrad.addColorStop(0, '#36DA7E');
+  headGrad.addColorStop(0.5, '#19BA61');
+  headGrad.addColorStop(1, '#16A355');
   ctx.fillStyle = headGrad;
   traceSerpentHeadPath(ctx, s, 0, 0, 1);
   ctx.fill();
 
-  // Subtle crown specular sheen
-  ctx.fillStyle = 'rgba(236, 253, 245, 0.22)';
+  // Glossy 3D crown highlight
+  ctx.fillStyle = 'rgba(236, 253, 245, 0.26)';
   ctx.beginPath();
-  ctx.ellipse(s * 0.1, -s * 0.04, s * 0.2, s * 0.085, 0, 0, Math.PI * 2);
+  ctx.ellipse(s * 0.06, -s * 0.05, s * 0.22, s * 0.11, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Sleek directional obsidian eyes with subtle mint iris & crisp catchlight
+  // Large expressive glossy white eyes + dark pupils + dual catchlights + emerald brow ridges
   for (const sign of [-1, 1]) {
     const ex = s * 0.11;
-    const ey = sign * s * 0.215;
+    const ey = sign * s * 0.23;
 
-    ctx.fillStyle = '#A7F3D0';
+    // Brow ridge shadow/arch
+    ctx.fillStyle = '#0D8A45';
     ctx.beginPath();
-    ctx.ellipse(ex, ey, s * 0.088, s * 0.068, sign * 0.24, 0, Math.PI * 2);
+    ctx.ellipse(ex - s * 0.02, ey * 1.06, s * 0.13, s * 0.105, sign * 0.2, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#051510';
+    // White sclera
+    ctx.fillStyle = '#F8FAFC';
     ctx.beginPath();
-    ctx.ellipse(ex + s * 0.012, ey, s * 0.07, s * 0.054, sign * 0.24, 0, Math.PI * 2);
+    ctx.ellipse(ex, ey, s * 0.115, s * 0.095, sign * 0.18, 0, Math.PI * 2);
     ctx.fill();
 
+    // Glossy dark pupil
+    ctx.fillStyle = '#09160E';
+    ctx.beginPath();
+    ctx.ellipse(ex + s * 0.024, ey * 0.96, s * 0.075, s * 0.066, sign * 0.16, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Primary & secondary catchlights
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.arc(ex + s * 0.032, ey - s * 0.015, Math.max(0.9, s * 0.022), 0, Math.PI * 2);
+    ctx.arc(ex + s * 0.045, ey - s * 0.024, Math.max(1, s * 0.028), 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Tiny snout nostrils
-  ctx.fillStyle = 'rgba(5, 59, 44, 0.55)';
+  // Subtle snout nostrils
+  ctx.fillStyle = 'rgba(6, 66, 35, 0.65)';
   for (const sign of [-1, 1]) {
     ctx.beginPath();
-    ctx.arc(s * 0.34, sign * s * 0.068, Math.max(0.75, s * 0.018), 0, Math.PI * 2);
+    ctx.arc(s * 0.37, sign * s * 0.075, Math.max(0.8, s * 0.02), 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -567,6 +596,9 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
   const [burstVariant, setBurstVariant] = useState('win');
 
   const canvasRef = useRef(null);
+  const webglMountRef = useRef(null);
+  const scene3DRef = useRef(null);
+  const [webglReady, setWebglReady] = useState(() => isWebGLAvailable());
   const stageContainerRef = useRef(null);
   const canvasMetricsRef = useRef({
     cssW: CANVAS_SIZE,
@@ -705,10 +737,6 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
   }, []);
 
   const drawFrame = useCallback((nowTs, alphaOverride = null) => {
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext?.('2d');
-    if (!canvas || !ctx) return;
-
     const curr = stateRef.current;
     const prevSnake = prevSnakeRef.current || curr.snake;
     const tickMs = getTickIntervalMs(curr);
@@ -719,18 +747,41 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
           ? Math.max(0, Math.min(1, (nowTs - lastStepAtRef.current) / tickMs))
           : 1;
 
-    const m = canvasMetricsRef.current;
     const cols = curr.gridCols || SNAKE_GRID_SIZE;
     const rows = curr.gridRows || SNAKE_GRID_SIZE;
+    const themeDark = isDarkThemeActive();
+    const dark = isFullscreenRef.current || themeDark;
+
+    const geometryData = buildInterpolatedSnakeGeometry(
+      curr.snake,
+      prevSnake,
+      curr.direction,
+      alpha,
+      cols,
+      rows
+    );
+
+    if (scene3DRef.current) {
+      scene3DRef.current.renderState({
+        gameState: curr,
+        geometryData,
+        nowTs,
+        isDark: dark,
+      });
+      return;
+    }
+
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext?.('2d');
+    if (!canvas || !ctx) return;
+
+    const m = canvasMetricsRef.current;
     const { cellPx, boardX, boardY, boardW, boardH } = m;
     const cellScale = cellPx / CELL_PX;
     const dpr = canvas.width && m.cssW ? canvas.width / m.cssW : 1;
 
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    const themeDark = isDarkThemeActive();
-    const dark = isFullscreenRef.current || themeDark;
 
     // Quiet deep obsidian-slate playfield so the emerald snake & crimson/gold fruit pop cleanly
     const bgBase = dark ? '#0B1118' : '#F2F5F3';
@@ -889,14 +940,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     }
 
     // Continuous torus-unwrapped, curved, tapered emerald serpent
-    const { samples, shifts, headAngle } = buildInterpolatedSnakeGeometry(
-      curr.snake,
-      prevSnake,
-      curr.direction,
-      alpha,
-      cols,
-      rows
-    );
+    const { samples, shifts, headAngle } = geometryData;
 
     const headCell = curr.snake[0];
     const nearTarget = [curr.food, curr.bonusFood].some(
@@ -1088,6 +1132,27 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     ctx.restore();
   }, []);
 
+  // Mount Three.js 3D Cobra Scene when WebGL is available (falls back cleanly to 2D canvas)
+  useEffect(() => {
+    if (!webglReady || !webglMountRef.current) return undefined;
+    let scene = null;
+    try {
+      const dark = isFullscreenRef.current || isDarkThemeActive();
+      scene = new SnakeZen3DScene(webglMountRef.current, { isDark: dark });
+      scene3DRef.current = scene;
+      const host = stageContainerRef.current;
+      scene.resize(host?.clientWidth || CANVAS_SIZE, host?.clientHeight || CANVAS_SIZE);
+      drawFrame(nowMs(), 1);
+    } catch {
+      scene3DRef.current = null;
+      setWebglReady(false);
+    }
+    return () => {
+      scene3DRef.current = null;
+      scene?.dispose();
+    };
+  }, [drawFrame, webglReady]);
+
   // Size canvas & adaptive grid to 100% of full-screen viewport across all devices (preserving 384x384 inline/jsdom)
   useEffect(() => {
     const syncCanvasMetrics = () => {
@@ -1112,6 +1177,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
         };
         if (canvas.width !== CANVAS_SIZE) canvas.width = CANVAS_SIZE;
         if (canvas.height !== CANVAS_SIZE) canvas.height = CANVAS_SIZE;
+        scene3DRef.current?.resize(w > 0 ? w : CANVAS_SIZE, h > 0 ? h : CANVAS_SIZE);
         drawFrame(nowMs(), 1);
         return;
       }
@@ -1147,6 +1213,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       const targetH = Math.max(1, Math.round(h * dpr));
       if (canvas.width !== targetW) canvas.width = targetW;
       if (canvas.height !== targetH) canvas.height = targetH;
+      scene3DRef.current?.resize(w, h);
       drawFrame(nowMs(), 1);
     };
 
@@ -1197,7 +1264,11 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
         if (res.ate) {
           const isBonus = res.ate.type === 'bonus';
           playEatFruitSound(isBonus, res.state.applesEaten);
-          spawnEatParticles(res.ate.cell, isBonus);
+          if (scene3DRef.current) {
+            scene3DRef.current.triggerEatEffect(res.ate.cell, isBonus);
+          } else {
+            spawnEatParticles(res.ate.cell, isBonus);
+          }
           if (isBonus) {
             setBurstVariant('combo');
             setBurstTick((t) => t + 1);
@@ -1209,6 +1280,9 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
         }
 
         if (res.gameOver || res.won) {
+          if (res.gameOver && !res.won) {
+            scene3DRef.current?.triggerCollisionEffect();
+          }
           handleFinishRun(res.state, res.won);
           drawFrame(now, 1);
           return;
@@ -1583,7 +1657,13 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                 height={CANVAS_SIZE}
                 data-testid="snake-canvas"
                 aria-label={`Snake Zen ${activeCols} by ${activeRows} game board`}
-                className="block w-full h-full"
+                className={webglReady ? 'sr-only pointer-events-none' : 'block w-full h-full'}
+              />
+              <div
+                ref={webglMountRef}
+                data-testid="snake-3d-mount"
+                aria-hidden="true"
+                className={webglReady ? 'absolute inset-0 z-0 w-full h-full' : 'hidden'}
               />
 
               {/* Chromeless Floating Gameplay HUD */}

@@ -94,6 +94,7 @@ import {
   getOpponentTeam,
   getShotStyle,
   getTeamSquad,
+  getDetailedTimingCategory,
   getTimingEvaluation,
   getWicketsForOvers,
   moveBatterPosition,
@@ -2556,7 +2557,7 @@ describe('worldCricketLeagueEngine', () => {
   });
 
   it('exports WCL_DIFFICULTIES, scales timing/reach/pace/fielders, populates pitch turn metadata, and dynamically escalates deliveries', () => {
-    expect(WCL_DIFFICULTIES).toEqual({
+    expect(WCL_DIFFICULTIES).toMatchObject({
       easy: {
         id: 'easy',
         label: 'Easy',
@@ -5367,5 +5368,132 @@ describe('worldCricketLeagueEngine', () => {
     expect(ballsSimulated).toBeGreaterThanOrEqual(3);
     expect(wicketsLost + (ballsSimulated - boundariesHit)).toBeGreaterThan(0);
     expect(match.runs).toBeLessThan(match.targetRuns + 30);
+  });
+
+  it('exposes tunable difficulty balance config, 6-tier timing categories, contact types, caught behind, slip cordon mirroring, and single-registration dismissals', () => {
+    // 1. Centralized tunable difficulty config separation across Easy -> Medium -> Hard
+    expect(WCL_DIFFICULTIES.easy.bowlingAccuracy).toBeLessThan(WCL_DIFFICULTIES.medium.bowlingAccuracy);
+    expect(WCL_DIFFICULTIES.medium.bowlingAccuracy).toBeLessThan(WCL_DIFFICULTIES.hard.bowlingAccuracy);
+    expect(WCL_DIFFICULTIES.easy.variationFrequency).toBeLessThan(WCL_DIFFICULTIES.hard.variationFrequency);
+    expect(WCL_DIFFICULTIES.easy.aiAdaptationStrength).toBeLessThan(WCL_DIFFICULTIES.hard.aiAdaptationStrength);
+    expect(WCL_DIFFICULTIES.easy.fielderReactionSec).toBeGreaterThan(WCL_DIFFICULTIES.hard.fielderReactionSec);
+    expect(WCL_DIFFICULTIES.easy.catchProbabilityScale).toBeLessThan(WCL_DIFFICULTIES.hard.catchProbabilityScale);
+    expect(WCL_DIFFICULTIES.easy.loftSixPowerScale).toBeGreaterThan(WCL_DIFFICULTIES.hard.loftSixPowerScale);
+    expect(WCL_DIFFICULTIES.easy.goodLengthLoftPenalty).toBeGreaterThan(WCL_DIFFICULTIES.hard.goodLengthLoftPenalty);
+
+    // 2. Granular 6-tier timing categories (+ miss)
+    expect(getDetailedTimingCategory(0).category).toBe('perfect');
+    expect(getDetailedTimingCategory(90).category).toBe('good');
+    expect(getDetailedTimingCategory(-145).category).toBe('slightly_early');
+    expect(getDetailedTimingCategory(145).category).toBe('slightly_late');
+    expect(getDetailedTimingCategory(-205).category).toBe('very_early');
+    expect(getDetailedTimingCategory(205).category).toBe('very_late');
+    expect(getDetailedTimingCategory(280).category).toBe('miss');
+    expect(getDetailedTimingCategory(null).category).toBe('miss');
+
+    // 3. Bowler attributes & dynamic slip cordon (RHB positive X vs LHB mirrored negative X)
+    const rhbState = createCricketMatchState({ mode: 'blitz', difficulty: 'hard', seed: 404 });
+    expect(rhbState.delivery.bowlerAttributes).toEqual(
+      expect.objectContaining({
+        accuracy: expect.any(Number),
+        pace: expect.any(Number),
+        swing: expect.any(Number),
+        spin: expect.any(Number),
+        control: expect.any(Number),
+        consistency: expect.any(Number),
+        variation: expect.any(Number),
+      })
+    );
+    const rhbSlip = rhbState.fielders.find((f) => /slip/i.test(f.role));
+    expect(rhbSlip).toBeTruthy();
+    expect(rhbSlip.homeX).toBeGreaterThan(0);
+
+    const lhbState = prepareNextDelivery({
+      ...rhbState,
+      activeBatter: { ...(rhbState.activeBatter || {}), handedness: 'LHB' },
+      activeBatterHandedness: 'LHB',
+    });
+    const lhbSlip = lhbState.fielders.find((f) => /slip/i.test(f.role));
+    expect(lhbSlip).toBeTruthy();
+    expect(lhbSlip.homeX).toBeLessThan(0);
+
+    // 4. Caught Behind (Wicketkeeper) on outside edge traveling behind the crease
+    const baseFlight = stepUntil(rhbState, (s) => s.phase === 'flight', { dt: 0.04, maxSteps: 80 }).state;
+    const caughtBehindSetup = {
+      ...baseFlight,
+      phase: 'ball_in_play',
+      ballInPlayElapsedSec: 0.14,
+      keeper: { ...baseFlight.keeper, x: 0.35, z: 16.0 },
+      ball: {
+        ...baseFlight.ball,
+        x: 0.45,
+        y: 1.05,
+        z: 15.8,
+        vx: 1.2,
+        vy: -0.4,
+        vz: 14.5,
+        hasBouncedInPlay: false,
+        bounceCountInPlay: 0,
+        shotDistanceM: 7.4,
+      },
+      activeShotContext: {
+        shotName: 'Edged',
+        exactShotId: 'edged',
+        shotStyle: 'drive',
+        loft: false,
+        isEdge: true,
+        contactType: 'outside_edge',
+        timingGrade: 'edge',
+        timingCategory: 'very_late',
+        contactQuality: 'edged',
+        exitSpeedKmh: 62,
+        launchAngleDeg: 14,
+        shotDirDeg: 166,
+      },
+      fielding: {
+        phase: 'chase',
+        activeFielderId: null,
+        phaseElapsedSec: 0,
+        isDivingCatch: false,
+        interceptPos: null,
+        throwFrom: null,
+        throwTo: null,
+        throwDurationSec: 0,
+        throwProgress: 0,
+      },
+    };
+    const wkCatchStart = stepCricketSimulation(caughtBehindSetup, 0.02, () => 0.1);
+    expect(wkCatchStart.state.fielding.phase).toBe('catching');
+    expect(wkCatchStart.state.fielding.activeFielderId).toBe('keeper');
+    expect(wkCatchStart.events.some((e) => e.type === 'wicket_caught' && e.isCaughtBehind === true && e.catchZone === 'keeper')).toBe(true);
+    const wkCatchFinal = stepUntil(wkCatchStart.state, (s) => s.phase === 'ball_result', { dt: 0.05, maxSteps: 40 });
+    expect(wkCatchFinal.state.wickets).toBe(1);
+    expect(wkCatchFinal.state.lastShot.isCaughtBehind).toBe(true);
+    expect(wkCatchFinal.state.lastShot.caughtBy).toBe('Wicketkeeper');
+    expect(wkCatchFinal.state.lastShot.contactType).toBe('outside_edge');
+    expect(wkCatchFinal.state.ballBanner.headline).toBe('CAUGHT BEHIND');
+
+    // 5. Slip Catch on outside edge flying to First Slip
+    const firstSlip = baseFlight.fielders.find((f) => f.role === 'First Slip') || baseFlight.fielders[0];
+    const slipCatchSetup = {
+      ...caughtBehindSetup,
+      keeper: { ...baseFlight.keeper, x: -0.6, z: 18.0 },
+      ball: {
+        ...caughtBehindSetup.ball,
+        x: firstSlip.x + 0.15,
+        y: 1.15,
+        z: firstSlip.z - 0.1,
+        vx: 2.2,
+        vy: -0.3,
+        vz: 11.0,
+      },
+    };
+    const slipStart = stepCricketSimulation(slipCatchSetup, 0.02, () => 0.1);
+    expect(slipStart.state.fielding.phase).toBe('catching');
+    expect(slipStart.events.some((e) => e.type === 'wicket_caught' && e.isSlipCatch === true && e.catchZone === 'slip')).toBe(true);
+    const slipFinal = stepUntil(slipStart.state, (s) => s.phase === 'ball_result', { dt: 0.05, maxSteps: 40 });
+    expect(slipFinal.state.wickets).toBe(1);
+    expect(slipFinal.state.lastShot.isSlipCatch).toBe(true);
+    expect(slipFinal.state.ballBanner.headline).toBe('SLIP CATCH');
   });
 });

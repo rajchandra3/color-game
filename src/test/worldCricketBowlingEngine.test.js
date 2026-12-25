@@ -733,5 +733,29 @@ describe('worldCricketBowlingEngine', () => {
       expect(unknownPhase.state.phase).toBe('custom_unknown');
       expect(unknownPhase.events).toEqual([]);
     });
+
+    it('positions First Slip and Second Slip dynamically and mirrors slips for LHB batters', () => {
+      const rhbBowling = createBowlingInningsState({ overs: 2, difficulty: 'medium', seed: 901 });
+      const firstSlip = rhbBowling.fielders.find((f) => f.role === 'First Slip');
+      const secondSlip = rhbBowling.fielders.find((f) => f.role === 'Second Slip');
+      expect(firstSlip).toBeTruthy();
+      expect(secondSlip).toBeTruthy();
+      if (rhbBowling.activeBatterHandedness === 'RHB') {
+        expect(firstSlip.homeX).toBeGreaterThan(0);
+        expect(secondSlip.homeX).toBeGreaterThan(firstSlip.homeX);
+      }
+
+      const lhbOpponents = rhbBowling.opponentXI.map((p, idx) => (idx === 0 ? { ...p, handedness: 'LHB' } : p));
+      const lhbBowling = createBowlingInningsState({
+        overs: 2,
+        difficulty: 'hard',
+        opponentXI: lhbOpponents,
+        seed: 902,
+      });
+      const lhbFirstSlip = lhbBowling.fielders.find((f) => f.role === 'First Slip');
+      const lhbSecondSlip = lhbBowling.fielders.find((f) => f.role === 'Second Slip');
+      expect(lhbFirstSlip.homeX).toBeLessThan(0);
+      expect(lhbSecondSlip.homeX).toBeLessThan(lhbFirstSlip.homeX);
+    });
   });
 });

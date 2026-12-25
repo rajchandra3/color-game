@@ -1,13 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
+  BATSMAN_PHASE_WINDOWS,
+  BATSMAN_SHOT_PROFILES,
+  BOWLER_PHASE_WINDOWS,
+  BOWLER_STYLE_PROFILES,
+  KEEPER_SLIP_PHASES,
+  blendPoseFrames,
+  computeBatsman7PhasePose,
+  computeBowler8PhasePose,
+  computeSlipFielder5PhasePose,
+  computeSmoothPhaseWeight,
+  computeWicketkeeper5PhasePose,
   createProCricketShoeGeometry,
   createSculptedBattingPadGeometry,
   createSculptedHeadGeometry,
+  createSculptedKeeperGauntletGeometry,
   createSeamlessSkinnedLimbGeometry,
   createSeamlessSkinnedTorsoGeometry,
+  createSeatedFanGeometry,
+  createUmpireCoatSkirtGeometry,
+  createWavingFlagGeometry,
   disposeSkinnedRigGeometries,
   orientSkinnedArmToIK,
+  resolveBatsmanShotProfile,
+  resolveBowlerStyleProfile,
 } from '../scene/worldCricketSkinnedRig.js';
 
 describe('worldCricketSkinnedRig', () => {
@@ -173,5 +190,155 @@ describe('worldCricketSkinnedRig', () => {
       geo.dispose();
     }
     expect(padGeo.getIndex().count).toBeGreaterThan(100);
+  });
+
+  it('enforces <= 120 triangles per fan in createSeatedFanGeometry and validates keeper/umpire/flag geometries', () => {
+    for (const cheering of [false, true]) {
+      const fanGeo = createSeatedFanGeometry({ cheering });
+      const triCount = fanGeo.getIndex().count / 3;
+      expect(triCount).toBeGreaterThan(20);
+      expect(triCount).toBeLessThanOrEqual(120);
+      fanGeo.dispose();
+    }
+
+    const leftMitt = createSculptedKeeperGauntletGeometry({ isLeft: true });
+    const rightMitt = createSculptedKeeperGauntletGeometry({ isLeft: false });
+    const skirt = createUmpireCoatSkirtGeometry();
+    const flag = createWavingFlagGeometry({ swallowtail: true });
+    for (const geo of [leftMitt, rightMitt, skirt, flag]) {
+      expect(geo.getAttribute('position').count).toBeGreaterThan(40);
+      expect(geo.getIndex().count).toBeGreaterThan(60);
+      geo.dispose();
+    }
+  });
+
+  it('smoothly blends pose frames and phase weights without NaN or abrupt snapping', () => {
+    expect(computeSmoothPhaseWeight(0.5, 0, 1)).toBeCloseTo(0.5, 5);
+    expect(computeSmoothPhaseWeight(NaN, 0, 1)).toBe(0);
+    expect(blendPoseFrames(null, null, 0.5)).toEqual({});
+    expect(blendPoseFrames({ pelvisY: 0.8 }, null, 0.5)).toEqual({ pelvisY: 0.8 });
+    expect(blendPoseFrames(null, { pelvisY: 0.9 }, 0.5)).toEqual({ pelvisY: 0.9 });
+
+    const blended = blendPoseFrames(
+      { pelvisY: 0.6, spineRot: [0, 0, 0], label: 'a' },
+      { pelvisY: 1.0, spineRot: [1, 2, 3], label: 'b' },
+      0.5,
+      { smooth: false }
+    );
+    expect(blended.pelvisY).toBeCloseTo(0.8, 5);
+    expect(blended.spineRot).toEqual([0.5, 1, 1.5]);
+    expect(blended.label).toBe('b');
+  });
+
+  it('computes continuous 7-phase batting kinematics with distinct biomechanical profiles for all major shots', () => {
+    expect(BATSMAN_PHASE_WINDOWS).toHaveLength(7);
+    expect(BATSMAN_PHASE_WINDOWS[0].start).toBe(0);
+    expect(BATSMAN_PHASE_WINDOWS[6].end).toBe(1);
+
+    const shotIds = Object.keys(BATSMAN_SHOT_PROFILES);
+    expect(shotIds.length).toBeGreaterThanOrEqual(12);
+    expect(resolveBatsmanShotProfile('drive').id).toBe('cover_drive');
+    expect(resolveBatsmanShotProfile('square_cut').id).toBe('back_foot_cut');
+    expect(resolveBatsmanShotProfile('slog').id).toBe('big_hit');
+    expect(resolveBatsmanShotProfile('defend').id).toBe('forward_defense');
+
+    // Kohli-style cover drive benchmark: front-foot stride, high head stability, high follow-through
+    const coverContact = computeBatsman7PhasePose('cover_drive', 0.52, { elapsedTime: 0.5 });
+    const coverFollow = computeBatsman7PhasePose('cover_drive', 0.72, { elapsedTime: 0.5 });
+    const pullContact = computeBatsman7PhasePose('pull', 0.52, { elapsedTime: 0.5 });
+    const cutContact = computeBatsman7PhasePose('back_foot_cut', 0.52, { elapsedTime: 0.5 });
+    const sweepContact = computeBatsman7PhasePose('sweep', 0.52, { elapsedTime: 0.5 });
+    const revSweepContact = computeBatsman7PhasePose('reverse_sweep', 0.52, { elapsedTime: 0.5 });
+    const defenseContact = computeBatsman7PhasePose('forward_defense', 0.52, { elapsedTime: 0.5 });
+
+    expect(coverContact.phase).toBe('contact');
+    expect(coverContact.headStability).toBeGreaterThanOrEqual(0.95);
+    expect(coverContact.groupPos[2]).toBeLessThan(8.6); // Front-foot stride toward bowler (-Z)
+    expect(pullContact.groupPos[2]).toBeGreaterThan(8.9); // Back-foot weight shift (+Z)
+    expect(cutContact.pelvisRot[1]).toBeLessThan(0); // Opens off-side for cut
+    expect(pullContact.pelvisRot[1]).toBeGreaterThan(0.4); // Rotates leg-side for pull
+    expect(sweepContact.pelvisY).toBeLessThan(0.72); // Low kneeling sweep posture
+    expect(revSweepContact.pelvisRot[1]).toBeLessThan(-0.2); // Opposite rotation to orthodox sweep
+    expect(coverFollow.batPos[1]).toBeGreaterThan(defenseContact.batPos[1] + 0.3);
+
+    // Continuous 7-phase sweep across every shot produces strictly finite coordinates & no jumps
+    for (const id of shotIds) {
+      let prev = null;
+      for (let i = 0; i <= 20; i += 1) {
+        const pose = computeBatsman7PhasePose(id, i / 20, { elapsedTime: i * 0.08, loft: id === 'lofted_drive' });
+        expect(Number.isFinite(pose.pelvisY)).toBe(true);
+        expect(pose.batPos.every(Number.isFinite)).toBe(true);
+        expect(pose.batRot.every(Number.isFinite)).toBe(true);
+        if (prev) {
+          expect(Math.abs(pose.pelvisY - prev.pelvisY)).toBeLessThan(0.18);
+        }
+        prev = pose;
+      }
+    }
+
+    // Idle breathing + bat tap varies subtly over time during ready_stance
+    const idleA = computeBatsman7PhasePose('cover_drive', 0.02, { elapsedTime: 0.2 });
+    const idleB = computeBatsman7PhasePose('cover_drive', 0.02, { elapsedTime: 0.7 });
+    expect(idleA.phase).toBe('ready_stance');
+    expect(idleA.batPos[1]).not.toBeCloseTo(idleB.batPos[1], 4);
+  });
+
+  it('computes 8-phase bowler delivery poses with distinct Fast, Medium, and Spin variations', () => {
+    expect(BOWLER_PHASE_WINDOWS).toHaveLength(8);
+    expect(Object.keys(BOWLER_STYLE_PROFILES)).toEqual(['fast', 'medium', 'spin']);
+    expect(resolveBowlerStyleProfile('off_spin').id).toBe('spin');
+    expect(resolveBowlerStyleProfile('medium').id).toBe('medium');
+    expect(resolveBowlerStyleProfile('fast').id).toBe('fast');
+
+    const fastJump = computeBowler8PhasePose(0.56, { style: 'fast' });
+    const medJump = computeBowler8PhasePose(0.56, { style: 'medium' });
+    const spinJump = computeBowler8PhasePose(0.56, { style: 'spin' });
+    expect(fastJump.phase).toBe('jump_load');
+    expect(fastJump.pelvisY).toBeGreaterThan(medJump.pelvisY);
+    expect(medJump.pelvisY).toBeGreaterThan(spinJump.pelvisY);
+
+    const fastRelease = computeBowler8PhasePose(0.76, { style: 'fast', hand: 'right' });
+    const spinRelease = computeBowler8PhasePose(0.76, { style: 'spin', hand: 'left' });
+    expect(fastRelease.phase).toBe('release');
+    expect(fastRelease.releaseBlend).toBeGreaterThan(0.8);
+    expect(fastRelease.armElevationRad).toBeGreaterThan(2.5);
+    expect(spinRelease.wristSnap).toBeGreaterThan(0.8);
+
+    // Traverse all 8 phases continuously
+    const seenPhases = new Set();
+    for (let i = 0; i <= 25; i += 1) {
+      const pose = computeBowler8PhasePose(i / 25, { style: 'fast', stridePhase: i * 0.7 });
+      seenPhases.add(pose.phase);
+      expect(Number.isFinite(pose.pelvisY)).toBe(true);
+      expect(pose.rightShoulder.every(Number.isFinite)).toBe(true);
+    }
+    expect(seenPhases.size).toBe(8);
+  });
+
+  it('computes 5-phase wicketkeeper and slip fielder poses cleanly across all phases', () => {
+    expect(KEEPER_SLIP_PHASES).toEqual(['ready', 'react', 'catch', 'secure', 'celebrate']);
+
+    for (const phase of KEEPER_SLIP_PHASES) {
+      const wkLeft = computeWicketkeeper5PhasePose(phase, { progress: 0.75, lateralDir: -1, ballHeight: 0.9, elapsedTime: 1.2 });
+      const wkRight = computeWicketkeeper5PhasePose(phase, { progress: 0.75, lateralDir: 1, ballHeight: 0.9, elapsedTime: 1.2 });
+      expect(wkLeft.phase).toBe(phase);
+      expect(Number.isFinite(wkLeft.pelvisY)).toBe(true);
+      if (phase === 'react' || phase === 'catch') {
+        expect(wkLeft.lateralOffsetX).toBeLessThan(0);
+        expect(wkRight.lateralOffsetX).toBeGreaterThan(0);
+      }
+
+      const slip1 = computeSlipFielder5PhasePose(phase, { progress: 0.75, lateralDir: 1, slipPosition: 1, elapsedTime: 1.0 });
+      const slip3 = computeSlipFielder5PhasePose(phase, { progress: 0.75, lateralDir: 1, slipPosition: 3, elapsedTime: 1.0 });
+      expect(slip1.phase).toBe(phase);
+      expect(Number.isFinite(slip1.pelvisY)).toBe(true);
+      if (phase === 'ready') {
+        expect(slip3.pelvisY).toBeGreaterThan(slip1.pelvisY);
+      }
+    }
+
+    // Fallback to 'ready' on unknown phase name
+    expect(computeWicketkeeper5PhasePose('unknown').phase).toBe('ready');
+    expect(computeSlipFielder5PhasePose('unknown').phase).toBe('ready');
   });
 });

@@ -121,6 +121,15 @@ export const WCL_DIFFICULTIES = Object.freeze({
     showTrajectoryHint: true,
     autoFootworkMaxM: 0.2,
     fielderSpeedScale: 0.86,
+    bowlingAccuracy: 0.56,
+    variationFrequency: 0.38,
+    aiAdaptationStrength: 0.35,
+    fielderReactionSec: 0.22,
+    catchProbabilityScale: 0.72,
+    shotVarianceDeg: 4.5,
+    edgeRiskScale: 0.65,
+    loftSixPowerScale: 1.0,
+    goodLengthLoftPenalty: 0.96,
   }),
   medium: Object.freeze({
     id: 'medium',
@@ -131,6 +140,15 @@ export const WCL_DIFFICULTIES = Object.freeze({
     showTrajectoryHint: true,
     autoFootworkMaxM: 0.12,
     fielderSpeedScale: 1.0,
+    bowlingAccuracy: 0.78,
+    variationFrequency: 0.72,
+    aiAdaptationStrength: 0.75,
+    fielderReactionSec: 0.11,
+    catchProbabilityScale: 0.9,
+    shotVarianceDeg: 8.5,
+    edgeRiskScale: 1.0,
+    loftSixPowerScale: 0.89,
+    goodLengthLoftPenalty: 0.8,
   }),
   hard: Object.freeze({
     id: 'hard',
@@ -141,6 +159,15 @@ export const WCL_DIFFICULTIES = Object.freeze({
     showTrajectoryHint: false,
     autoFootworkMaxM: 0.07,
     fielderSpeedScale: 1.15,
+    bowlingAccuracy: 0.93,
+    variationFrequency: 0.92,
+    aiAdaptationStrength: 1.0,
+    fielderReactionSec: 0.04,
+    catchProbabilityScale: 0.98,
+    shotVarianceDeg: 13.0,
+    edgeRiskScale: 1.28,
+    loftSixPowerScale: 0.84,
+    goodLengthLoftPenalty: 0.78,
   }),
 });
 
@@ -470,14 +497,14 @@ export const WCL_FIELD_PRESETS = Object.freeze({
     label: 'Attacking Ring',
     shortLabel: 'Attacking',
     fielders: Object.freeze([
-      Object.freeze({ id: 'f1', role: 'Slip', x: 5.5, z: 16.5 }),
-      Object.freeze({ id: 'f2', role: 'Point', x: 23.0, z: 6.0 }),
+      Object.freeze({ id: 'f1', role: 'First Slip', x: 2.15, z: 16.2 }),
+      Object.freeze({ id: 'f2', role: 'Second Slip', x: 3.45, z: 15.6 }),
       Object.freeze({ id: 'f3', role: 'Cover', x: 22.0, z: -10.5 }),
       Object.freeze({ id: 'f4', role: 'Mid-Off', x: 11.5, z: -22.5 }),
       Object.freeze({ id: 'f5', role: 'Mid-On', x: -11.5, z: -22.5 }),
       Object.freeze({ id: 'f6', role: 'Mid-Wicket', x: -22.5, z: -9.5 }),
       Object.freeze({ id: 'f7', role: 'Square Leg', x: -23.0, z: 6.5 }),
-      Object.freeze({ id: 'f8', role: 'Fine Leg', x: -26.0, z: 36.0 }),
+      Object.freeze({ id: 'f8', role: 'Point', x: 23.0, z: 6.0 }),
       Object.freeze({ id: 'f9', role: 'Deep Mid-Wicket', x: -46.0, z: -30.0 }),
     ]),
   }),
@@ -486,7 +513,7 @@ export const WCL_FIELD_PRESETS = Object.freeze({
     label: 'Balanced',
     shortLabel: 'Balanced',
     fielders: Object.freeze([
-      Object.freeze({ id: 'f1', role: 'Third Man', x: 34.0, z: 42.0 }),
+      Object.freeze({ id: 'f1', role: 'First Slip', x: 2.25, z: 16.0 }),
       Object.freeze({ id: 'f2', role: 'Point', x: 24.5, z: 5.5 }),
       Object.freeze({ id: 'f3', role: 'Extra Cover', x: 25.0, z: -15.0 }),
       Object.freeze({ id: 'f4', role: 'Long-Off', x: 20.0, z: -55.0 }),
@@ -518,7 +545,7 @@ export const WCL_FIELD_PRESETS = Object.freeze({
     label: 'Spin Catching',
     shortLabel: 'Spin Ring',
     fielders: Object.freeze([
-      Object.freeze({ id: 'f1', role: 'Slip', x: 4.5, z: 15.5 }),
+      Object.freeze({ id: 'f1', role: 'First Slip', x: 1.85, z: 12.2 }),
       Object.freeze({ id: 'f2', role: 'Short Cover', x: 16.5, z: -4.0 }),
       Object.freeze({ id: 'f3', role: 'Extra Cover', x: 25.0, z: -15.5 }),
       Object.freeze({ id: 'f4', role: 'Long-Off', x: 19.0, z: -54.0 }),
@@ -1368,21 +1395,72 @@ function enrichEvents(events, state) {
   return events.map((evt) => enrichEventPayload(evt, state));
 }
 
+const SLIP_CORDON_ROLE_RE = /\b(slip|gully)\b/i;
+
+function isSlipRole(role = '') {
+  return SLIP_CORDON_ROLE_RE.test(String(role || ''));
+}
+
+function resolveDynamicFielderPos(rawTarget, presetKey, handedness = 'RHB', delivery = null) {
+  const isLhb = handedness === 'LHB';
+  const shouldMirror = isLhb && (presetKey === 'off_side_pack' || isSlipRole(rawTarget.role));
+  let fx = rawTarget.x * (shouldMirror ? -1 : 1);
+  let fz = rawTarget.z;
+
+  if (isSlipRole(rawTarget.role) && delivery) {
+    const isSpin = Boolean(BOWLER_STYLES[delivery.bowlerStyle]?.isSpin);
+    if (isSpin && fz > 13.5) {
+      // Bring slips closer to the bat for spinners
+      fz = round2(12.2 - Math.max(0, Math.abs(fx) - 2.0) * 0.25);
+    } else if (!isSpin && fz < 14.0 && /slip/i.test(rawTarget.role)) {
+      fz = round2(16.0 - Math.max(0, Math.abs(fx) - 2.0) * 0.35);
+    }
+    // Shift slip cordon subtly wider when delivery targets wide outside off
+    const lineX = Number(delivery.pitchSpot?.x) || 0;
+    const wideChannelShift = isLhb
+      ? clamp(-lineX * 0.65, -0.15, 0.35)
+      : clamp(lineX * 0.65, -0.15, 0.35);
+    fx = round2(fx + (shouldMirror ? -wideChannelShift : wideChannelShift));
+  }
+
+  return { x: fx, z: fz };
+}
+
 function selectFieldPresetId(state, delivery, tendencies = null) {
   if (state.guidedPractice?.active) {
     return 'attacking';
   }
   const t = tendencies || analyzeBatterTendencies(state);
+  const diffCfg = state.difficultyConfig || getCricketDifficulty(state.difficulty);
+  const adaptStrength = Number.isFinite(Number(diffCfg.aiAdaptationStrength))
+    ? Number(diffCfg.aiAdaptationStrength)
+    : 0.75;
+  const isSpin = Boolean(BOWLER_STYLES[delivery?.bowlerStyle]?.isSpin);
   const isDeathOver = state.maxBalls !== null
     && state.ballsRemaining !== null
     && state.ballsRemaining <= 4;
   if (state.drama?.hatTrickBall && !isDeathOver && state.streakBoundaries < 2) {
-    return BOWLER_STYLES[delivery?.bowlerStyle]?.isSpin ? 'spin_ring' : 'attacking';
+    return isSpin ? 'spin_ring' : 'attacking';
+  }
+  // Test series or seam-friendly pitch against a new/struggling batter packs the attacking slip cordon
+  if (
+    !isSpin
+    && !isDeathOver
+    && (
+      (state.mode === 'test_series' && (t.isNewBatter || t.consecutiveDots >= 2))
+      || (t.isNewBatter && state.pitchId === 'green' && adaptStrength >= 0.6)
+      || (t.consecutiveDots >= 3 && adaptStrength >= 0.7)
+    )
+  ) {
+    return 'attacking';
   }
   // Tactical ALWAYS-TRY-TO-WIN presets when opponent reads batter tendencies or defends tight death overs
   if (
-    (!t.isNewBatter && delivery?.variation === 'wide_yorker')
-    || (!t.isNewBatter && t.dominantZone === 'off' && (t.predictableShot || t.offSideRuns >= 6))
+    adaptStrength >= 0.5
+    && (
+      (!t.isNewBatter && delivery?.variation === 'wide_yorker')
+      || (!t.isNewBatter && t.dominantZone === 'off' && (t.predictableShot || t.offSideRuns >= 6))
+    )
   ) {
     return 'off_side_pack';
   }
@@ -1411,7 +1489,7 @@ function selectFieldPresetId(state, delivery, tendencies = null) {
   ) {
     return 'spread';
   }
-  if (BOWLER_STYLES[delivery?.bowlerStyle]?.isSpin) {
+  if (isSpin) {
     return 'spin_ring';
   }
   if (state.ballsBowled < 4 && (state.leagueStage?.difficulty || 0) < 3) {
@@ -1420,23 +1498,22 @@ function selectFieldPresetId(state, delivery, tendencies = null) {
   return 'balanced';
 }
 
-function createFielders(presetKey = 'attacking', handedness = 'RHB') {
+function createFielders(presetKey = 'attacking', handedness = 'RHB', delivery = null) {
   const preset = WCL_FIELD_PRESETS[presetKey] || WCL_FIELD_PRESETS.attacking;
-  const mirrorX = handedness === 'LHB' && presetKey === 'off_side_pack' ? -1 : 1;
   return preset.fielders.map((f) => {
-    const fx = f.x * mirrorX;
+    const pos = resolveDynamicFielderPos(f, presetKey, handedness, delivery);
     return {
       id: f.id,
       role: f.role,
-      homeX: fx,
-      homeZ: f.z,
-      x: fx,
-      z: f.z,
+      homeX: pos.x,
+      homeZ: pos.z,
+      x: pos.x,
+      z: pos.z,
       vx: 0,
       vz: 0,
       speedMps: 0,
       stridePhase: 0,
-      facingRad: Math.atan2(-fx, BAT_CONTACT_Z - f.z),
+      facingRad: Math.atan2(-pos.x, BAT_CONTACT_Z - pos.z),
       isChasing: false,
       action: 'ready',
       actionProgress: 0,
@@ -1444,21 +1521,21 @@ function createFielders(presetKey = 'attacking', handedness = 'RHB') {
   });
 }
 
-function buildFieldersForNextDelivery(state, presetKey) {
+function buildFieldersForNextDelivery(state, presetKey, delivery = null) {
   const preset = WCL_FIELD_PRESETS[presetKey] || WCL_FIELD_PRESETS.attacking;
   const handedness = state?.activeBatterHandedness || resolveBatterHandedness(state?.activeBatter);
-  const mirrorX = handedness === 'LHB' && presetKey === 'off_side_pack' ? -1 : 1;
   const prevFielders = state?.fielders;
   if (
     state?.phase !== 'ball_result'
     || !Array.isArray(prevFielders)
     || prevFielders.length !== preset.fielders.length
   ) {
-    return createFielders(presetKey, handedness);
+    return createFielders(presetKey, handedness, delivery);
   }
   const samePreset = state.fieldPreset?.id === preset.id;
   return preset.fielders.map((rawTarget, idx) => {
-    const target = mirrorX === -1 ? { ...rawTarget, x: rawTarget.x * mirrorX } : rawTarget;
+    const pos = resolveDynamicFielderPos(rawTarget, presetKey, handedness, delivery);
+    const target = { ...rawTarget, x: pos.x, z: pos.z };
     const prev = prevFielders[idx];
     const distToNewHome = Math.hypot(target.x - prev.x, target.z - prev.z);
     if (samePreset || distToNewHome <= 6.0) {
@@ -1521,6 +1598,7 @@ function buildTimingFeedback({
   deltaMs = 0,
   timingScale = 1,
   grade = 'miss',
+  timingCategory = null,
   label = 'Miss',
   shotName = 'Play and Miss',
   ballKey = 'b-1',
@@ -1530,14 +1608,56 @@ function buildTimingFeedback({
     : 1;
   const safeDeltaMs = Number.isFinite(Number(deltaMs)) ? Math.round(Number(deltaMs)) : 0;
   const maxWindowMs = Math.max(120, CONTACT_WINDOW_SEC * 1000 * safeScale);
+  const resolvedCategory = timingCategory || getDetailedTimingCategory(safeDeltaMs, safeScale).category;
   return {
     deltaMs: safeDeltaMs,
     normalizedPos: round3(clamp(safeDeltaMs / maxWindowMs, -1, 1)),
     grade,
+    timingCategory: resolvedCategory,
     label,
     shotName,
     ballKey,
   };
+}
+
+export function getDetailedTimingCategory(deltaMs, timingScale = 1) {
+  if (deltaMs === null || deltaMs === undefined || !Number.isFinite(Number(deltaMs))) {
+    return { category: 'miss', label: 'Miss', severity: 4, deltaMs: null };
+  }
+  const safeScale = Number.isFinite(Number(timingScale)) && Number(timingScale) > 0
+    ? Number(timingScale)
+    : 1;
+  const perfectWin = 65 * safeScale;
+  const goodWin = 115 * safeScale;
+  const slightWin = 175 * safeScale;
+  const contactWin = 240 * safeScale;
+  const signed = Number(deltaMs);
+  const absDelta = Math.abs(signed);
+  if (absDelta <= perfectWin) {
+    return { category: 'perfect', label: 'Perfect', severity: 0, deltaMs: Math.round(signed) };
+  }
+  if (absDelta <= goodWin) {
+    return { category: 'good', label: 'Good', severity: 1, deltaMs: Math.round(signed) };
+  }
+  if (absDelta <= slightWin) {
+    const isEarly = signed < 0;
+    return {
+      category: isEarly ? 'slightly_early' : 'slightly_late',
+      label: isEarly ? 'Slightly Early' : 'Slightly Late',
+      severity: 2,
+      deltaMs: Math.round(signed),
+    };
+  }
+  if (absDelta <= contactWin) {
+    const isEarly = signed < 0;
+    return {
+      category: isEarly ? 'very_early' : 'very_late',
+      label: isEarly ? 'Very Early' : 'Very Late',
+      severity: 3,
+      deltaMs: Math.round(signed),
+    };
+  }
+  return { category: 'miss', label: 'Miss', severity: 4, deltaMs: Math.round(signed) };
 }
 
 export function getTimingEvaluation(deltaMs, timingScale = 1) {
@@ -2291,6 +2411,12 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
 
   const variations = WCL_DELIVERY_VARIATIONS[style.id] || WCL_DELIVERY_VARIATIONS.swing;
   const lastSubLength = lastDelivery?.pitchSpot?.subLength || lastDelivery?.pitchSpot?.length || null;
+  const aiAdapt = clamp(Number(diffCfg.aiAdaptationStrength ?? 0.75), 0.15, 1.15);
+  const variationFreq = clamp(Number(diffCfg.variationFrequency ?? 0.72), 0.2, 1.0);
+  const bowlingAccuracy = clamp(Number(diffCfg.bowlingAccuracy ?? 0.78), 0.35, 0.98);
+  const bowlerControl = clamp(Number(bowlerAttrs?.control ?? 76), 20, 99);
+  const effectiveAccuracy = clamp(bowlingAccuracy * (0.86 + (bowlerControl / 100) * 0.18), 0.35, 0.98);
+
   const weighted = [];
   for (const v of variations) {
     // Hard anti-repeat rule: never bowl back-to-back short balls or identical variation twice in a row
@@ -2304,57 +2430,71 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
     ) {
       continue;
     }
+    const isDeceptiveVariation = v.speedDelta <= -10
+      || Boolean(v.wideTesting)
+      || Boolean(v.isGoogly)
+      || v.id === 'doosra'
+      || v.id === 'flipper'
+      || v.id === 'slider'
+      || v.id === 'arm_ball'
+      || v.subLength === 'yorker';
     let w = v.isShort ? 0.78 : 1.0;
+    if (isDeceptiveVariation) {
+      w *= 0.45 + variationFreq * 0.85;
+    } else if (v.subLength === 'half_volley' || v.subLength === 'full') {
+      // Easier difficulties offer more hittable full/half-volley deliveries
+      w *= 0.75 + (1 - effectiveAccuracy) * 1.4;
+    }
     const isEasySlot = v.subLength === 'half_volley' || v.id === 'flighted_loop';
     if (isEasySlot && (isDeathOvers || isCloseChase || lastWasBoundary)) {
-      w *= 0.1;
+      w *= clamp(0.45 - effectiveAccuracy * 0.36, 0.08, 0.45);
     }
     if (isDeathOvers) {
-      w += (v.deathWeight || 0) * 1.15;
+      w += (v.deathWeight || 0) * (0.55 + aiAdapt * 0.7);
     }
     if (isCloseChase || lastWasBoundary) {
-      w += (v.closeWeight || 0) * 0.9;
+      w += (v.closeWeight || 0) * (0.45 + aiAdapt * 0.55);
     }
     if (lastWasBoundary && (v.subLength === 'yorker' || v.speedDelta <= -12 || v.isGoogly || v.id === 'flipper' || v.id === 'hard_length')) {
-      w += 1.6;
+      w += 1.6 * aiAdapt;
     }
     if (isNewBatter || isHatTrickHunt) {
-      w += (v.newBatterWeight || 0) * 0.75;
+      w += (v.newBatterWeight || 0) * (0.45 + aiAdapt * 0.4);
     }
     // Counter lofted slogging with pace-off cutters, slower balls, wide yorkers, googlies, flippers/sliders
     if (loftBias) {
       if (v.speedDelta <= -8 || v.wideTesting || v.subLength === 'yorker' || v.isGoogly || v.id === 'flipper' || v.id === 'slider') {
-        w += 2.5;
+        w += 2.6 * aiAdapt;
       } else if (v.subLength === 'half_volley' || v.subLength === 'full') {
-        w *= 0.25;
+        w *= clamp(1 - 0.75 * aiAdapt, 0.22, 0.85);
       }
     }
     // Punish predictable or dominant off-side / leg-side / straight scoring zones
     if ((predictableShot || tendencies.offSideRuns >= 4) && dominantZone === 'off') {
       if (v.wideTesting || v.id === 'inswinger' || v.id === 'off_cutter' || v.isGoogly || v.id === 'arm_ball') {
-        w += 1.9;
+        w += 1.9 * aiAdapt;
       }
     }
     if ((predictableShot || tendencies.legSideRuns >= 4) && dominantZone === 'leg') {
       if (v.wideTesting || v.id === 'outswinger' || v.id === 'off_break' || v.id === 'slider' || v.id === 'good_seam') {
-        w += 1.9;
+        w += 1.9 * aiAdapt;
       }
     }
     if ((predictableShot || tendencies.straightRuns >= 4) && dominantZone === 'straight') {
       if (v.speedDelta <= -12 || v.subLength === 'back_of_length' || v.isGoogly || v.id === 'flipper') {
-        w += 1.7;
+        w += 1.7 * aiAdapt;
       }
     }
     // Exploit batter skill weaknesses
     if (weakAgainstShort && v.isShort && !lastWasShort) {
-      w += 1.5;
+      w += 1.5 * aiAdapt;
     }
     if ((style.isSpin && weakAgainstSpin) || (!style.isSpin && weakAgainstPace)) {
       if (v.isGoogly || v.id === 'doosra' || v.id === 'arm_ball' || v.id === 'outswinger' || v.id === 'inswinger') {
-        w += 1.5;
+        w += 1.5 * aiAdapt;
       }
     }
-    weighted.push({ v, w });
+    weighted.push({ v, w: Math.max(0.05, w) });
   }
   const poolToPick = weighted.length > 0 ? weighted : variations.map((v) => ({ v, w: 1 }));
   const totalWeight = poolToPick.reduce((sum, item) => sum + item.w, 0);
@@ -2371,13 +2511,14 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
   const subLength = chosen.subLength || 'good';
   const length = SUB_LENGTH_TO_CANONICAL[subLength] || 'good';
   const lineRoll = drawRand(rngCtx, customRng);
-  // Tighten tactical execution under pressure (death overs / close chase / hat-trick / comeback ball)
-  const plannedLineChance = (isDeathOvers || isCloseChase || isHatTrickHunt || lastWasBoundary) ? 0.9 : 0.76;
+  // Tighten tactical execution under pressure scaled by difficulty bowling accuracy
+  const baseLineChance = (isDeathOvers || isCloseChase || isHatTrickHunt || lastWasBoundary) ? 0.92 : 0.78;
+  const plannedLineChance = clamp(baseLineChance * (0.68 + effectiveAccuracy * 0.36), 0.48, 0.96);
   let plannedLine = chosen.line || 'off';
-  if ((predictableShot || tendencies.legSideRuns >= 4) && dominantZone === 'leg') {
+  if ((predictableShot || tendencies.legSideRuns >= 4) && dominantZone === 'leg' && aiAdapt >= 0.45) {
     // Starve leg-side hitters by pushing outside their off stump
     plannedLine = isLhb ? 'leg' : 'off';
-  } else if ((predictableShot || tendencies.offSideRuns >= 4) && dominantZone === 'off' && !chosen.wideTesting) {
+  } else if ((predictableShot || tendencies.offSideRuns >= 4) && dominantZone === 'off' && !chosen.wideTesting && aiAdapt >= 0.45) {
     // Cramp off-side hitters onto middle/stumps
     plannedLine = 'middle';
   } else if (isLhb && chosen.line === 'off') {
@@ -2402,7 +2543,9 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
   const targetZone = isWideTesting
     ? (maxX < 0 ? 'wide_leg' : 'wide_off')
     : line;
-  const pitchZ = round2(randRange(minZ, maxZ, rngCtx, customRng));
+  // Lower bowling accuracy (e.g. Easy) introduces slight length drift toward hittable slots
+  const accuracyDriftZ = (1 - effectiveAccuracy) * 0.65 * (length === 'good' || length === 'short' ? 1 : 0.35);
+  const pitchZ = round2(clamp(randRange(minZ, maxZ, rngCtx, customRng) + accuracyDriftZ, -1.3, 7.65));
   const pitchX = round2(randRange(minX, maxX, rngCtx, customRng));
 
   const paceOffset = diffCfg.paceOffsetKmh || 0;
@@ -2521,6 +2664,15 @@ function buildDeliveryPlan(state, rngCtx, customRng) {
     bowlerId: state.activeBowler?.playerId || null,
     bowlerName: state.activeBowler?.name || null,
     bowlerShortName: state.activeBowler?.shortName || null,
+    bowlerAttributes: {
+      accuracy: round2(effectiveAccuracy),
+      pace: clamp(Number(bowlerAttrs?.pace ?? (style.isSpin ? 52 : 82)), 20, 99),
+      swing: round2(style.swingStrength * pitchSeamMult),
+      spin: round2(style.spinStrength * pitchSpinMult),
+      control: bowlerControl,
+      consistency: round2(clamp(effectiveAccuracy * 100, 35, 99)),
+      variation: clamp(Number(bowlerAttrs?.variation ?? 72), 20, 99),
+    },
     pitchId: pitchCfg.id,
     bowlerX,
     speedKmh,
@@ -3055,7 +3207,7 @@ export function prepareNextDelivery(state, rng) {
     },
     fielding: createInitialFieldingState(),
     pendingFieldingOutcome: null,
-    fielders: buildFieldersForNextDelivery(state, presetKey),
+    fielders: buildFieldersForNextDelivery(state, presetKey, delivery),
     hawkEyeDelivery: [],
     hawkEyeShot: [],
     ballBanner: null,
@@ -3435,6 +3587,7 @@ export function triggerBatSwing(state, { directionDeg, loft, shotIntent, timesta
 
   const deltaMs = deltaSec * 1000;
   const evaluation = getTimingEvaluation(deltaMs, timingScale);
+  const detailedTiming = getDetailedTimingCategory(deltaMs, timingScale);
   const predictedShotName = classifyCricketShot({
     directionDeg: nextDir,
     loft: nextLoft,
@@ -3463,7 +3616,8 @@ export function triggerBatSwing(state, { directionDeg, loft, shotIntent, timesta
     deltaMs: evaluation.deltaMs,
     timingScale,
     grade: evaluation.grade,
-    label: evaluation.label,
+    timingCategory: detailedTiming.category,
+    label: detailedTiming.label,
     shotName: predictedShotName,
     ballKey,
   });
@@ -3497,6 +3651,7 @@ export function triggerBatSwing(state, { directionDeg, loft, shotIntent, timesta
       exactShotName: swingShotName,
       reflexPose: evaluation.grade === 'miss' ? 'beaten_flinch' : 'stroke_play',
       timingGrade: evaluation.grade,
+      timingCategory: detailedTiming.category,
       timingDeltaMs: evaluation.deltaMs,
       missReason: evaluation.grade === 'miss' ? 'timing_miss' : null,
       pendingContact: evaluation.grade !== 'miss',
@@ -4186,7 +4341,9 @@ function computeShotLaunch(
   customRng,
   reach = null,
   timingScale = 1,
-  batterMods = { timingMult: 1, powerMult: 1, edgeRiskDelta: 0 }
+  batterMods = { timingMult: 1, powerMult: 1, edgeRiskDelta: 0 },
+  diffCfg = WCL_DIFFICULTIES.medium,
+  handedness = 'RHB'
 ) {
   const alignmentBonus = reach?.contactQuality === 'middled' ? (reach.alignmentBonus || 0) : 0;
   let effectiveTimingDeltaMs = bat.timingDeltaMs;
@@ -4198,15 +4355,30 @@ function computeShotLaunch(
       : rawDeltaMs - Math.sign(rawDeltaMs) * assistMs;
   }
   const evalObj = getTimingEvaluation(effectiveTimingDeltaMs, timingScale);
+  const detailedTiming = getDetailedTimingCategory(effectiveTimingDeltaMs, timingScale);
+  const timingCategory = detailedTiming.category;
+  const isVeryMistimed = timingCategory === 'very_early' || timingCategory === 'very_late';
+  const isSlightlyMistimed = timingCategory === 'slightly_early' || timingCategory === 'slightly_late';
+  const isLhb = handedness === 'LHB';
+  const offSign = isLhb ? -1 : 1;
+
   const length = delivery.pitchSpot.length;
+  const subLength = delivery.pitchSpot.subLength || length;
   const line = delivery.pitchSpot.line || 'middle';
   const loft = bat.swingLoft;
   const batIntent = VALID_SHOT_INTENT_SET.has(bat.shotIntent) ? bat.shotIntent : loft ? 'loft' : 'ground';
   let dirDeg = bat.swingDirectionDeg;
   const isReachEdged = reach?.contactQuality === 'edged';
 
+  const edgeRiskScale = clamp(Number(diffCfg?.edgeRiskScale ?? 1.0), 0.4, 1.6);
+  const shotVarianceDeg = clamp(Number(diffCfg?.shotVarianceDeg ?? 8.5), 2, 18);
+  const loftSixPowerScale = clamp(Number(diffCfg?.loftSixPowerScale ?? 0.86), 0.65, 1.05);
+  const goodLengthLoftPenalty = clamp(Number(diffCfg?.goodLengthLoftPenalty ?? 0.83), 0.68, 1.0);
+
   const isLineMatched = (line === 'off' && dirDeg >= -12) || (line === 'leg' && dirDeg <= 12);
   const isHardCrossLine = (line === 'off' && dirDeg < -28) || (line === 'leg' && dirDeg > 28);
+  const isDisciplinedGoodLength = (length === 'good' || subLength === 'back_of_length')
+    && Math.abs(Number(delivery.pitchSpot?.x) || 0) <= 0.24;
 
   const predictedForMatchup = classifyCricketShot({
     directionDeg: dirDeg,
@@ -4230,7 +4402,7 @@ function computeShotLaunch(
   const nearDeepFielder = Array.isArray(fielders) && fielders.some((f) => {
     if (Math.hypot(f.homeX, f.homeZ) < 42) return false;
     const fAngleDeg = (Math.atan2(f.homeX, BAT_CONTACT_Z - f.homeZ) * 180) / Math.PI;
-    return Math.abs(dirDeg - fAngleDeg) <= 14;
+    return Math.abs(dirDeg - fAngleDeg) <= 16;
   });
 
   const isDefensiveStroke = predictedForMatchup === 'Forward Defense' || predictedForMatchup === 'Backward Defense';
@@ -4244,25 +4416,53 @@ function computeShotLaunch(
     )
   );
 
-  // Cross-line or risky matchup ground swings on 'good' timing carry real outside/leading-edge risk
-  if (!isEdge && !isDefensiveStroke && !loft && evalObj.grade === 'good' && (isHardCrossLine || matchup.shotQualityTag === 'risky')) {
-    const baseEdgeThreshold = (length === 'yorker' || length === 'short') ? 0.34 : 0.22;
-    const edgeThreshold = clamp(
-      baseEdgeThreshold + matchup.edgeRiskDelta + (batterMods?.edgeRiskDelta || 0),
-      0.04,
-      0.72
-    );
-    if (drawRand(rngCtx, customRng) < edgeThreshold) {
-      isEdge = true;
+  // Cross-line, disciplined good-length slogs, or risky matchup swings carry genuine edge risk
+  if (!isEdge && !isDefensiveStroke && (evalObj.grade === 'good' || isSlightlyMistimed || isVeryMistimed)) {
+    let baseEdgeChance = 0;
+    if (isVeryMistimed && loft && (isHardCrossLine || isDisciplinedGoodLength)) {
+      baseEdgeChance = 0.42;
+    } else if (isSlightlyMistimed && loft && (isDisciplinedGoodLength || length === 'yorker' || isHardCrossLine)) {
+      baseEdgeChance = 0.28;
+    } else if (!loft && evalObj.grade === 'good' && (isHardCrossLine || matchup.shotQualityTag === 'risky')) {
+      baseEdgeChance = (length === 'yorker' || length === 'short') ? 0.34 : 0.22;
+    } else if (loft && evalObj.grade === 'good' && isHardCrossLine && isDisciplinedGoodLength) {
+      baseEdgeChance = 0.24;
+    } else if (evalObj.grade === 'good' && (batterMods?.edgeRiskDelta || 0) >= 0.08) {
+      baseEdgeChance = batterMods.edgeRiskDelta;
     }
-  } else if (!isEdge && !isDefensiveStroke && evalObj.grade === 'good' && (batterMods?.edgeRiskDelta || 0) >= 0.08) {
-    // Low-batting tail-enders carry tangible edge risk even on routine good-timed swings
-    if (drawRand(rngCtx, customRng) < batterMods.edgeRiskDelta) {
-      isEdge = true;
+    if (baseEdgeChance > 0) {
+      const edgeThreshold = clamp(
+        (baseEdgeChance + matchup.edgeRiskDelta + (batterMods?.edgeRiskDelta || 0)) * edgeRiskScale,
+        0.04,
+        0.78
+      );
+      if (drawRand(rngCtx, customRng) < edgeThreshold) {
+        isEdge = true;
+      }
     }
   }
 
-  // Hard cross-line or risky length/line mistimed lofts risk top-edging
+  // Classify concrete contactType: middle, outside_edge, inside_edge, top_edge, leading_edge
+  let contactType = 'middle';
+  if (isEdge) {
+    const reachErr = Number(reach?.reachErrorM) || 0;
+    const isShortOrPull = length === 'short' || predictedForMatchup === 'Pull Shot' || predictedForMatchup === 'Hook Shot' || predictedForMatchup === 'Sweep';
+    if ((loft || isShortOrPull) && (length === 'short' || isSlightlyMistimed || isVeryMistimed) && timingCategory !== 'very_late' && !isReachEdged) {
+      contactType = (timingCategory === 'very_early' || timingCategory === 'slightly_early') && !isShortOrPull
+        ? 'leading_edge'
+        : 'top_edge';
+    } else if (timingCategory === 'very_early' || (timingCategory === 'slightly_early' && (dirDeg * offSign < 8 || isHardCrossLine))) {
+      contactType = 'leading_edge';
+    } else if (isReachEdged && reachErr * offSign < -0.05) {
+      contactType = 'inside_edge';
+    } else if (line === 'leg' && !isLhb && dirDeg < -18 && !isReachEdged) {
+      contactType = 'inside_edge';
+    } else {
+      contactType = 'outside_edge';
+    }
+  }
+
+  // Hard cross-line, disciplined good-length lofts, or risky length/line mistimed lofts carry high catch risk
   const isRiskyLoftLength = length === 'yorker' || length === 'short' || length === 'full';
   const isUnorthodoxLoftShot = predictedForMatchup === 'Dilscoop'
     || predictedForMatchup === 'Upper Cut'
@@ -4270,6 +4470,7 @@ function computeShotLaunch(
     || predictedForMatchup === 'Slog';
   const isHighCatchRisk = Boolean(
     isReachEdged
+    || isEdge
     || (
       (loft || isUnorthodoxLoftShot)
       && (
@@ -4294,12 +4495,30 @@ function computeShotLaunch(
   if (evalObj.grade === 'perfect' || evalObj.grade === 'good') {
     synergy *= matchup.multiplier;
     if (matchup.shotQualityTag === 'neutral' && isLineMatched) {
-      synergy *= 1.05;
+      synergy *= 1.04;
     } else if (matchup.shotQualityTag === 'neutral' && isHardCrossLine) {
-      synergy *= evalObj.grade === 'perfect' ? 0.94 : 0.88;
+      synergy *= evalObj.grade === 'perfect' ? 0.92 : 0.85;
     }
   } else if (matchup.shotQualityTag === 'risky') {
     synergy *= matchup.multiplier;
+  }
+
+  // Disciplined good-length / back-of-a-length balls resist blind lofted slogging
+  if ((loft || shotName === 'Slog') && isDisciplinedGoodLength) {
+    const lengthPenalty = evalObj.grade === 'perfect' && isLineMatched
+      ? 0.96
+      : evalObj.grade === 'perfect' && !isHardCrossLine
+        ? (1 + goodLengthLoftPenalty) * 0.5
+        : goodLengthLoftPenalty;
+    synergy *= lengthPenalty;
+  }
+  if ((loft || shotName === 'Slog') && length === 'yorker' && shotName !== 'Helicopter Shot') {
+    synergy *= Math.min(0.86, goodLengthLoftPenalty);
+  }
+  if (isSlightlyMistimed && evalObj.grade !== 'good') {
+    synergy *= 0.88;
+  } else if (isVeryMistimed) {
+    synergy *= 0.72;
   }
 
   // Manual crease alignment behind the ball's line adds up to +6% clean sweet-spot power
@@ -4307,66 +4526,105 @@ function computeShotLaunch(
     synergy *= 1 + alignmentBonus * 0.06;
   }
 
-  const paceTransfer = clamp((delivery.speedKmh - 80) / 72, 0, 1) * 10;
+  // Directional variance scaled by timing accuracy and difficulty (perfect timing keeps exact aim)
+  if (!isEdge && !isDefensiveStroke && timingCategory !== 'perfect' && shotName !== 'Dilscoop' && shotName !== 'Upper Cut' && shotName !== 'Paddle Sweep') {
+    const varMult = timingCategory === 'good'
+      ? (loft ? 0.55 : 0.22)
+      : isSlightlyMistimed
+        ? (loft ? 1.15 : 0.75)
+        : 1.45;
+    const scatter = (drawRand(rngCtx, customRng) * 2 - 1) * shotVarianceDeg * varMult;
+    const timingPullBias = (timingCategory === 'slightly_early' || timingCategory === 'very_early')
+      ? -offSign * 7
+      : (timingCategory === 'slightly_late' || timingCategory === 'very_late')
+        ? offSign * 7
+        : 0;
+    dirDeg = clamp(dirDeg + scatter + timingPullBias, -88, 88);
+  }
+
+  const paceTransfer = clamp((delivery.speedKmh - 80) / 72, 0, 1) * 9;
   let exitSpeedKmh;
   let launchAngleDeg;
 
   if (shotName === 'Forward Defense' || shotName === 'Backward Defense' || shotName === 'Defensive Push') {
     exitSpeedKmh = randRange(18, 36, rngCtx, customRng);
     launchAngleDeg = randRange(1, 5, rngCtx, customRng);
-  } else if (shotName === 'Edged') {
-    const reachScale = isReachEdged ? 0.86 : 1.0;
-    exitSpeedKmh = randRange(54, 78, rngCtx, customRng) * reachScale;
-    launchAngleDeg = isReachEdged && loft
-      ? randRange(34, 48, rngCtx, customRng)
-      : randRange(12, 28, rngCtx, customRng);
-    if (isReachEdged && (reach?.reachErrorM || 0) < 0) {
-      dirDeg = clamp(dirDeg - randRange(24, 44, rngCtx, customRng), -118, -28);
+  } else if (shotName === 'Edged' || isEdge) {
+    if (contactType === 'outside_edge') {
+      // Outside edge travels behind the bat toward Wicketkeeper (180°) and 1st/2nd/3rd Slip (145°-172°)
+      const reachScale = isReachEdged ? 0.92 : 1.0;
+      const paceCarry = clamp((delivery.speedKmh - 75) / 75, 0, 1) * 22;
+      exitSpeedKmh = (randRange(46, 68, rngCtx, customRng) + paceCarry) * reachScale;
+      launchAngleDeg = isReachEdged && loft
+        ? randRange(34, 48, rngCtx, customRng)
+        : randRange(7, 21, rngCtx, customRng);
+      dirDeg = offSign * randRange(144, 174, rngCtx, customRng);
+    } else if (contactType === 'inside_edge') {
+      exitSpeedKmh = randRange(42, 66, rngCtx, customRng);
+      launchAngleDeg = isReachEdged && loft
+        ? randRange(34, 48, rngCtx, customRng)
+        : randRange(4, 16, rngCtx, customRng);
+      dirDeg = -offSign * randRange(136, 170, rngCtx, customRng);
+    } else if (contactType === 'top_edge') {
+      exitSpeedKmh = randRange(44, 68, rngCtx, customRng);
+      launchAngleDeg = randRange(54, 70, rngCtx, customRng);
+      dirDeg = clamp(dirDeg + (drawRand(rngCtx, customRng) * 2 - 1) * 35, -145, 145);
     } else {
-      dirDeg = clamp(dirDeg + randRange(26, 48, rngCtx, customRng), 32, 118);
+      // leading_edge pops off the closed bat face into the off-side ring
+      exitSpeedKmh = randRange(46, 70, rngCtx, customRng);
+      launchAngleDeg = randRange(36, 54, rngCtx, customRng);
+      dirDeg = offSign * randRange(14, 64, rngCtx, customRng);
     }
   } else if (shotName === 'Dilscoop') {
     const signSide = dirDeg >= 0 ? 1 : -1;
     dirDeg = signSide * randRange(166, 178, rngCtx, customRng);
-    exitSpeedKmh = (evalObj.grade === 'perfect' ? randRange(102, 122, rngCtx, customRng) : randRange(82, 102, rngCtx, customRng)) + paceTransfer * 0.7;
+    exitSpeedKmh = (evalObj.grade === 'perfect' ? randRange(100, 118, rngCtx, customRng) : randRange(78, 98, rngCtx, customRng)) + paceTransfer * 0.65;
     launchAngleDeg = randRange(31, 41, rngCtx, customRng);
   } else if (shotName === 'Upper Cut') {
-    dirDeg = randRange(118, 146, rngCtx, customRng);
-    exitSpeedKmh = (evalObj.grade === 'perfect' ? randRange(106, 126, rngCtx, customRng) : randRange(86, 106, rngCtx, customRng)) + paceTransfer * 0.75;
+    dirDeg = offSign * randRange(118, 146, rngCtx, customRng);
+    exitSpeedKmh = (evalObj.grade === 'perfect' ? randRange(102, 122, rngCtx, customRng) : randRange(82, 102, rngCtx, customRng)) + paceTransfer * 0.7;
     launchAngleDeg = randRange(29, 39, rngCtx, customRng);
   } else if (shotName === 'Paddle Sweep') {
-    dirDeg = -randRange(122, 146, rngCtx, customRng);
+    dirDeg = -offSign * randRange(122, 146, rngCtx, customRng);
     exitSpeedKmh = (evalObj.grade === 'perfect' ? randRange(82, 102, rngCtx, customRng) : randRange(64, 84, rngCtx, customRng)) * synergy;
     launchAngleDeg = randRange(6, 14, rngCtx, customRng);
   } else if (shotName === 'Late Cut' && (evalObj.grade === 'perfect' || evalObj.grade === 'good')) {
-    dirDeg = randRange(78, 112, rngCtx, customRng);
-    exitSpeedKmh = (evalObj.grade === 'perfect' ? randRange(102, 120, rngCtx, customRng) : randRange(86, 104, rngCtx, customRng)) * synergy;
+    dirDeg = offSign * randRange(78, 112, rngCtx, customRng);
+    exitSpeedKmh = (evalObj.grade === 'perfect' ? randRange(100, 118, rngCtx, customRng) : randRange(84, 102, rngCtx, customRng)) * synergy;
     launchAngleDeg = randRange(4, 10, rngCtx, customRng);
   } else if (shotName === 'Reverse Sweep') {
-    dirDeg = clamp(Math.max(46, Math.abs(dirDeg)), 46, 92);
-    exitSpeedKmh = (evalObj.grade === 'perfect' ? randRange(108, 126, rngCtx, customRng) : randRange(88, 106, rngCtx, customRng)) * synergy;
+    dirDeg = offSign * clamp(Math.max(46, Math.abs(dirDeg)), 46, 92);
+    exitSpeedKmh = (evalObj.grade === 'perfect' ? randRange(104, 122, rngCtx, customRng) : randRange(84, 102, rngCtx, customRng)) * synergy;
     launchAngleDeg = loft ? randRange(24, 34, rngCtx, customRng) : randRange(6, 14, rngCtx, customRng);
   } else if (shotName === 'Switch Hit') {
-    dirDeg = clamp(Math.max(32, Math.abs(dirDeg)), 32, 74);
-    exitSpeedKmh = (evalObj.grade === 'perfect' ? randRange(122, 138, rngCtx, customRng) : randRange(96, 116, rngCtx, customRng)) * synergy;
-    launchAngleDeg = evalObj.grade === 'perfect' ? randRange(26, 35, rngCtx, customRng) : randRange(30, 42, rngCtx, customRng);
+    dirDeg = offSign * clamp(Math.max(32, Math.abs(dirDeg)), 32, 74);
+    exitSpeedKmh = (evalObj.grade === 'perfect' ? randRange(116, 132, rngCtx, customRng) : randRange(90, 110, rngCtx, customRng)) * synergy * loftSixPowerScale;
+    launchAngleDeg = evalObj.grade === 'perfect' ? randRange(26, 35, rngCtx, customRng) : randRange(32, 44, rngCtx, customRng);
   } else if (loft || shotName === 'Slog') {
-    const slogMult = shotName === 'Slog' && evalObj.grade === 'perfect' ? 1.06 : 1.0;
+    const slogMult = shotName === 'Slog' && evalObj.grade === 'perfect' ? 1.04 : 1.0;
+    const isHittableLength = length === 'full' || subLength === 'half_volley' || (length === 'short' && isLineMatched);
+    const hittableBonus = isHittableLength ? 1.08 : 1.0;
     if (evalObj.grade === 'perfect') {
-      exitSpeedKmh = (randRange(120, 138, rngCtx, customRng) + paceTransfer * 0.55) * synergy * slogMult;
-      launchAngleDeg = randRange(27, 36, rngCtx, customRng);
+      const perfCap = diffCfg?.id === 'hard' ? 0.86 : 0.99;
+      const perfLoftScale = !isHardCrossLine
+        ? Math.max(loftSixPowerScale, perfCap)
+        : loftSixPowerScale;
+      exitSpeedKmh = (randRange(120, 138, rngCtx, customRng) + paceTransfer * 0.55) * synergy * slogMult * perfLoftScale * hittableBonus;
+      launchAngleDeg = isDisciplinedGoodLength && isHardCrossLine
+        ? randRange(35, 44, rngCtx, customRng)
+        : randRange(27, 36, rngCtx, customRng);
     } else if (evalObj.grade === 'good') {
       if (isHighCatchRisk) {
-        exitSpeedKmh = (randRange(92, 106, rngCtx, customRng) + paceTransfer * 0.25) * clamp(synergy, 0.84, 1.04);
-        launchAngleDeg = randRange(37, 46, rngCtx, customRng);
+        exitSpeedKmh = (randRange(84, 100, rngCtx, customRng) + paceTransfer * 0.22) * clamp(synergy, 0.78, 1.0) * loftSixPowerScale;
+        launchAngleDeg = randRange(38, 48, rngCtx, customRng);
       } else {
-        exitSpeedKmh = (randRange(94, 114, rngCtx, customRng) + paceTransfer * 0.35) * synergy;
-        launchAngleDeg = randRange(31, 41, rngCtx, customRng) + (isHardCrossLine ? 5 : 0);
+        exitSpeedKmh = (randRange(90, 108, rngCtx, customRng) + paceTransfer * 0.3) * synergy * loftSixPowerScale * hittableBonus;
+        launchAngleDeg = randRange(32, 42, rngCtx, customRng) + (isHardCrossLine ? 6 : 0);
       }
     } else {
       // Mistimed loft → steeper skier with high catch risk
-      exitSpeedKmh = randRange(56, 76, rngCtx, customRng);
-      launchAngleDeg = randRange(50, 64, rngCtx, customRng);
+      exitSpeedKmh = randRange(52, 72, rngCtx, customRng);
+      launchAngleDeg = randRange(50, 65, rngCtx, customRng);
     }
   } else if (evalObj.grade === 'perfect') {
     exitSpeedKmh = (randRange(114, 132, rngCtx, customRng) + paceTransfer * 0.5) * synergy;
@@ -4375,12 +4633,12 @@ function computeShotLaunch(
     exitSpeedKmh = (randRange(95, 115, rngCtx, customRng) + paceTransfer * 0.35) * synergy;
     launchAngleDeg = randRange(4.5, 10.5, rngCtx, customRng);
   } else {
-    exitSpeedKmh = randRange(52, 74, rngCtx, customRng);
-    launchAngleDeg = randRange(7, 16, rngCtx, customRng);
+    exitSpeedKmh = randRange(48, 70, rngCtx, customRng);
+    launchAngleDeg = randRange(8, 18, rngCtx, customRng);
   }
 
   const powerMult = Number.isFinite(Number(batterMods?.powerMult)) ? Number(batterMods.powerMult) : 1;
-  if (!isDefensiveStroke && shotName !== 'Defensive Push' && shotName !== 'Edged') {
+  if (!isDefensiveStroke && shotName !== 'Defensive Push' && shotName !== 'Edged' && !isEdge) {
     exitSpeedKmh *= powerMult;
   }
 
@@ -4395,6 +4653,7 @@ function computeShotLaunch(
     shotStyle: getShotStyle(shotName),
     loft,
     isEdge,
+    contactType,
     isHighCatchRisk,
     lineMatched: isLineMatched,
     crossLine: isHardCrossLine,
@@ -4406,6 +4665,7 @@ function computeShotLaunch(
     batterPowerMult: powerMult,
     batterTimingMult: Number.isFinite(Number(batterMods?.timingMult)) ? Number(batterMods.timingMult) : 1,
     timingGrade: evalObj.grade,
+    timingCategory,
     timingDeltaMs: bat.timingDeltaMs ?? evalObj.deltaMs,
     exitSpeedKmh: Math.round(exitSpeedKmh),
     launchAngleDeg: Math.round(launchAngleDeg * 10) / 10,
@@ -4446,7 +4706,13 @@ function buildBallBanner(state, outcome, runsScored, token, roundedDistM, exactS
       headline = 'OUT! LBW';
       subline = `Plumb in front • ${state.delivery?.speedKmh || 0} km/h`;
     } else if (dismissalType === 'caught') {
-      headline = outcome.isDivingCatch ? 'DIVING CATCH' : 'OUT! CAUGHT';
+      headline = outcome.isCaughtBehind
+        ? 'CAUGHT BEHIND'
+        : outcome.isSlipCatch
+          ? 'SLIP CATCH'
+          : outcome.isDivingCatch
+            ? 'DIVING CATCH'
+            : 'OUT! CAUGHT';
       subline = outcome.caughtBy
         ? `${outcome.isDivingCatch ? 'Diving catch' : 'Caught'} by ${outcome.caughtBy} • ${shotName}`
         : shotName;
@@ -4506,6 +4772,16 @@ function buildBallBanner(state, outcome, runsScored, token, roundedDistM, exactS
 }
 
 function finalizeBallOutcome(state, outcome, events) {
+  // Single-registration guard: prevent duplicate scoring or double dismissal on an already-resolved ball
+  if (
+    state?.phase === 'ball_result'
+    || state?.phase === 'innings_over'
+    || state?.phase === 'victory'
+    || state?.phase === 'stage_won'
+    || state?.phase === 'super_over_ready'
+  ) {
+    return state;
+  }
   const isPractice = Boolean(state.guidedPractice?.active);
   const nextBallsBowled = state.ballsBowled + 1;
   const runsScored = outcome.isWicket ? 0 : outcome.runs;
@@ -4651,8 +4927,10 @@ function finalizeBallOutcome(state, outcome, events) {
     exactShotId,
     shotQualityTag: enrichedOutcome.shotQualityTag || null,
     timingGrade: enrichedOutcome.timingGrade,
+    timingCategory: enrichedOutcome.timingCategory ?? state.bat?.timingCategory ?? null,
     timingDeltaMs: enrichedOutcome.timingDeltaMs,
     contactQuality,
+    contactType: enrichedOutcome.contactType ?? state.bat?.contactType ?? (contactQuality === 'out_of_reach' ? 'miss' : 'middle'),
     missReason,
     exitSpeedKmh: enrichedOutcome.exitSpeedKmh || 0,
     launchAngleDeg: enrichedOutcome.launchAngleDeg || 0,
@@ -4664,6 +4942,9 @@ function finalizeBallOutcome(state, outcome, events) {
     isWicket: Boolean(enrichedOutcome.isWicket),
     dismissalType: enrichedOutcome.dismissalType || null,
     caughtBy: enrichedOutcome.caughtBy || null,
+    isCaughtBehind: Boolean(enrichedOutcome.isCaughtBehind),
+    isSlipCatch: Boolean(enrichedOutcome.isSlipCatch),
+    catchZone: enrichedOutcome.catchZone || null,
     isDivingCatch: Boolean(enrichedOutcome.isDivingCatch),
     variationLabel,
     bowlerCelebration,
@@ -5594,6 +5875,7 @@ function stepFieldingLifecycle(cur, dt, events) {
 
   if (fielding.phase === 'catching') {
     const totalCatchSec = CATCHING_DURATION_SEC + CATCH_CELEBRATE_DURATION_SEC;
+    const isKeeperCatch = fielding.activeFielderId === 'keeper';
     const nextReplaySample = (cur.replaySampleTimerSec || 0) + dt;
     const nextBowler = stepBowlerFollowthrough(cur.bowler, dt);
     const shouldSampleReplay = Boolean(cur.wicketReplay) && nextReplaySample >= WICKET_REPLAY_SAMPLE_INTERVAL_SEC;
@@ -5607,6 +5889,31 @@ function stepFieldingLifecycle(cur, dt, events) {
     if (nextPhaseElapsed < CATCHING_DURATION_SEC) {
       const p = clamp(nextPhaseElapsed / CATCHING_DURATION_SEC, 0, 1);
       const isDive = Boolean(fielding.isDivingCatch);
+      if (isKeeperCatch) {
+        const ballX = round2(cur.keeper.x);
+        const ballZ = round2(cur.keeper.z - 0.35);
+        const ballY = isDive ? round2(0.72 - 0.32 * p) : round2(1.18 - 0.16 * p);
+        const catchKeeper = {
+          ...cur.keeper,
+          gloveY: ballY,
+          actionProgress: round2(p),
+        };
+        const fielders = cur.fielders.map((f) => stepNonActiveFielder(f, ballX, ballZ, dt));
+        return {
+          state: {
+            ...cur,
+            ballInPlayElapsedSec: elapsed,
+            bowler: nextBowler,
+            wicketReplay: updatedWicketReplay,
+            replaySampleTimerSec: updatedReplayTimer,
+            ball: { ...cur.ball, x: ballX, y: ballY, z: ballZ, vx: 0, vy: 0, vz: 0 },
+            keeper: catchKeeper,
+            fielders,
+            fielding: { ...fielding, phaseElapsedSec: nextPhaseElapsed },
+          },
+          events,
+        };
+      }
       const ballX = activeFielder.x + Math.sin(activeFielder.facingRad) * (isDive ? 0.52 : 0.22);
       const ballZ = activeFielder.z + Math.cos(activeFielder.facingRad) * (isDive ? 0.52 : 0.22);
       const ballY = isDive ? round2(0.75 - 0.42 * p) : round2(1.6 - 0.28 * p);
@@ -5641,6 +5948,32 @@ function stepFieldingLifecycle(cur, dt, events) {
 
     if (nextPhaseElapsed < totalCatchSec) {
       const celebP = clamp((nextPhaseElapsed - CATCHING_DURATION_SEC) / CATCH_CELEBRATE_DURATION_SEC, 0, 1);
+      if (isKeeperCatch) {
+        const ballX = round2(cur.keeper.x);
+        const ballZ = round2(cur.keeper.z - 0.25);
+        const ballY = round2(1.42 + Math.sin(celebP * Math.PI) * 0.48);
+        const appealKeeper = {
+          ...cur.keeper,
+          gloveY: ballY,
+          action: 'appeal',
+          actionProgress: round2(celebP),
+          facingRad: Math.PI,
+        };
+        return {
+          state: {
+            ...cur,
+            ballInPlayElapsedSec: elapsed,
+            bowler: nextBowler,
+            wicketReplay: updatedWicketReplay,
+            replaySampleTimerSec: updatedReplayTimer,
+            ball: { ...cur.ball, x: ballX, y: ballY, z: ballZ, vx: 0, vy: 0, vz: 0 },
+            keeper: appealKeeper,
+            fielders: cur.fielders,
+            fielding: { ...fielding, phaseElapsedSec: nextPhaseElapsed },
+          },
+          events,
+        };
+      }
       const ballX = activeFielder.x + Math.sin(activeFielder.facingRad) * 0.2;
       const ballZ = activeFielder.z + Math.cos(activeFielder.facingRad) * 0.2;
       const ballY = round2(1.42 + Math.sin(celebP * Math.PI) * 0.42);
@@ -5665,11 +5998,13 @@ function stepFieldingLifecycle(cur, dt, events) {
       };
     }
 
-    const fielders = cur.fielders.map((f) => (
-      f.id === activeFielder.id
-        ? { ...f, vx: 0, vz: 0, speedMps: 0, isChasing: false, action: 'celebrate', actionProgress: 1 }
-        : f
-    ));
+    const fielders = isKeeperCatch
+      ? cur.fielders
+      : cur.fielders.map((f) => (
+        f.id === activeFielder.id
+          ? { ...f, vx: 0, vz: 0, speedMps: 0, isChasing: false, action: 'celebrate', actionProgress: 1 }
+          : f
+      ));
     const finished = finalizeBallOutcome(
       {
         ...cur,
@@ -5677,7 +6012,9 @@ function stepFieldingLifecycle(cur, dt, events) {
         bowler: nextBowler,
         wicketReplay: updatedWicketReplay,
         replaySampleTimerSec: updatedReplayTimer,
-        keeper: stepKeeperInPlay(cur.keeper, cur.ball, fielding, dt),
+        keeper: isKeeperCatch
+          ? { ...cur.keeper, action: 'appeal', actionProgress: 1, facingRad: Math.PI }
+          : stepKeeperInPlay(cur.keeper, cur.ball, fielding, dt),
         fielders,
         fielding: { ...fielding, phase: 'returned', phaseElapsedSec: 0 },
       },
@@ -6443,7 +6780,9 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
           rng,
           reach,
           timingScale,
-          batterMods
+          batterMods,
+          cur.difficultyConfig || getCricketDifficulty(cur.difficulty),
+          cur.activeBatterHandedness || 'RHB'
         );
         ball = {
           ...ball,
@@ -6468,10 +6807,12 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         events.push({
           type: launch.isEdge || !isSweet ? 'bat_edge' : 'bat_sweet',
           timingGrade: launch.timingGrade,
+          timingCategory: launch.timingCategory,
           loft: cur.bat.swingLoft,
           shotName: launch.shotName,
           exactShotId: launch.exactShotId,
           contactQuality: launch.contactQuality,
+          contactType: launch.contactType,
           reachErrorM: launch.reachErrorM,
           exitSpeedKmh: launch.exitSpeedKmh,
           x: ball.x,
@@ -6503,6 +6844,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
           deltaMs: launch.timingDeltaMs ?? cur.lastTimingFeedback?.deltaMs ?? 0,
           timingScale,
           grade: launch.timingGrade,
+          timingCategory: launch.timingCategory,
           label: launch.isEdge ? 'Edged' : feedbackEval.label,
           shotName: launch.shotName,
           ballKey: cur.lastTimingFeedback?.ballKey || `m-${cur.ballsBowled + 1}`,
@@ -6537,9 +6879,11 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
             exactShotId: launch.exactShotId,
             exactShotName: launch.shotName,
             timingGrade: launch.timingGrade,
+            timingCategory: launch.timingCategory,
             contactPoint,
             reachErrorM: reach.reachErrorM,
             contactQuality: reach.contactQuality,
+            contactType: launch.contactType,
             missReason: null,
             reflexPose: 'stroke_play',
             weightTransfer: impactWeight,
@@ -6981,12 +7325,20 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
 
     const horizSpeed = Math.hypot(vx, vz);
     const ballStoppedOnGrass = hasBouncedInPlay && horizSpeed < 1.35;
-    const fielderSpeedScale = cur.difficultyConfig?.fielderSpeedScale || 1;
+    const diffCfg = cur.difficultyConfig || getCricketDifficulty(cur.difficulty);
+    const fielderSpeedScale = diffCfg.fielderSpeedScale || 1;
+    const fielderReactionSec = Number.isFinite(Number(diffCfg.fielderReactionSec))
+      ? Number(diffCfg.fielderReactionSec)
+      : 0.11;
+    const catchProbScale = clamp(Number(diffCfg.catchProbabilityScale ?? 0.9), 0.55, 1.0);
+    const effectiveSprintSpeed = elapsed < fielderReactionSec
+      ? 0
+      : (ballStoppedOnGrass ? 8.2 : FIELDER_SPRINT_MPS) * fielderSpeedScale;
     const chaseResult = updateFieldersChase(
       cur.fielders,
       nextBall,
       playDt,
-      (ballStoppedOnGrass ? 8.2 : FIELDER_SPRINT_MPS) * fielderSpeedScale
+      effectiveSprintSpeed
     );
     const nextFielders = chaseResult.fielders;
     const leadFielder = chaseResult.leadFielder;
@@ -7034,9 +7386,150 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
       return withReflex(updated);
     }
 
-    // B. Check Catch on the full -> catching (0.38s) -> celebrate (0.45s) -> ball_result
-    const minCatchElapsed = shotCtx.isEdge ? 0.22 : 0.24;
-    if (!hasBouncedInPlay && elapsed >= minCatchElapsed && y >= 0.25 && y <= 2.48 && vy < 4.5) {
+    // B0. Check Caught Behind (Wicketkeeper) on edges traveling behind the crease
+    if (
+      !hasBouncedInPlay
+      && !cur.fielding?.catchDroppedThisBall
+      && shotCtx.isEdge
+      && vz > 0.5
+      && elapsed >= 0.05
+      && y >= 0.22
+      && y <= 2.18
+      && Math.abs(z - nextKeeper.z) <= 1.45
+    ) {
+      const keeperLatDist = Math.abs(x - nextKeeper.x);
+      const keeperReachM = 1.65 * (0.85 + catchProbScale * 0.22);
+      if (keeperLatDist <= keeperReachM) {
+        const isDivingCatch = keeperLatDist >= 0.72;
+        const baseCatchProb = isDivingCatch ? 0.8 : 0.95;
+        const catchProb = clamp(baseCatchProb * catchProbScale, 0.45, 0.99);
+        if (drawRand(rngCtx, rng) < catchProb) {
+          const caughtDrama = ensureDramaState(cur);
+          const caughtCelebration = selectBowlerCelebration({
+            dismissalType: 'caught',
+            bowlerStyle: cur.delivery?.bowlerStyle || 'swing',
+            wicketStreak: (caughtDrama.wicketStreak || 0) + 1,
+            ballsBowled: cur.ballsBowled + 1,
+            isDivingCatch,
+            isCloseChase: Boolean(caughtDrama.closeChase || (cur.requiredRunRate || 0) >= 9),
+          });
+          const lateralDiff = x - nextKeeper.x;
+          const keeperAction = isDivingCatch
+            ? (lateralDiff < 0 ? 'dive_left' : 'dive_right')
+            : 'catch';
+          const caughtKeeperX = round2(clamp(x, -2.2, 2.2));
+          const caughtBall = {
+            ...nextBall,
+            x: caughtKeeperX,
+            y: round2(clamp(y, 0.4, 1.85)),
+            z: round2(nextKeeper.z - 0.35),
+            vx: 0,
+            vy: 0,
+            vz: 0,
+          };
+          const caughtReplay = buildWicketReplay({
+            dismissalType: 'caught',
+            bowlerCelebration: caughtCelebration,
+            buffer: replayBuffer,
+            state: { ...cur, ball: caughtBall, ballInPlayElapsedSec: elapsed },
+            simTimeSec: (cur.delivery?.flightElapsedSec || 0) + elapsed,
+            focusPoint: { x: round3(caughtBall.x), y: round3(caughtBall.y), z: round3(caughtBall.z) },
+          });
+          events.push({
+            type: 'wicket_caught',
+            fielderRole: 'Wicketkeeper',
+            shotName: shotCtx.shotName,
+            contactType: shotCtx.contactType || 'outside_edge',
+            distanceM: Math.round(shotDistanceM),
+            wickets: cur.wickets + 1,
+            maxWickets: cur.maxWickets,
+            isDivingCatch,
+            isCaughtBehind: true,
+            isSlipCatch: false,
+            catchZone: 'keeper',
+            bowlerCelebration: caughtCelebration,
+            wicketReplay: caughtReplay,
+          });
+          const celebratingBowler = {
+            ...nextBowler,
+            motionPhase: 'celebrate',
+            celebrationStyle: caughtCelebration,
+            celebrationTimerSec: BOWLER_CELEBRATION_DURATION_SEC,
+          };
+          return withReflex({
+            ...cur,
+            rngState: rngCtx.seed,
+            ballInPlayElapsedSec: elapsed,
+            bowler: celebratingBowler,
+            bowlerCelebration: caughtCelebration,
+            wicketReplay: caughtReplay,
+            replayBuffer,
+            replaySampleTimerSec,
+            ball: caughtBall,
+            keeper: {
+              ...nextKeeper,
+              x: caughtKeeperX,
+              gloveY: caughtBall.y,
+              action: keeperAction,
+              actionProgress: 0,
+              facingRad: Math.PI,
+            },
+            fielders: nextFielders,
+            hawkEyeShot,
+            fielding: {
+              phase: 'catching',
+              activeFielderId: 'keeper',
+              phaseElapsedSec: 0,
+              isDivingCatch,
+              interceptPos: { x: caughtKeeperX, z: round2(nextKeeper.z) },
+              throwFrom: null,
+              throwTo: null,
+              throwDurationSec: 0,
+              throwProgress: 0,
+            },
+            pendingFieldingOutcome: {
+              ...shotCtx,
+              distanceM: Math.round(shotDistanceM),
+              runs: 0,
+              isWicket: true,
+              dismissalType: 'caught',
+              caughtBy: 'Wicketkeeper',
+              isCaughtBehind: true,
+              isSlipCatch: false,
+              catchZone: 'keeper',
+              isDivingCatch,
+              bowlerCelebration: caughtCelebration,
+              wicketReplay: caughtReplay,
+            },
+            drama: {
+              ...caughtDrama,
+              crowdMood: 'sad',
+            },
+          });
+        }
+        // Dropped sharp chance behind the stumps — ball deflects off gloves
+        events.push({
+          type: 'catch_dropped',
+          fielderRole: 'Wicketkeeper',
+          catchZone: 'keeper',
+          x: round2(x),
+          y: round2(y),
+          z: round2(z),
+        });
+        cur = {
+          ...cur,
+          rngState: rngCtx.seed,
+          fielding: { ...cur.fielding, catchDroppedThisBall: true },
+        };
+        nextBall.vx *= 0.45;
+        nextBall.vz *= 0.45;
+        nextBall.vy = 1.1;
+      }
+    }
+
+    // B. Check Catch on the full (Slips, Inner Ring, Outfield, Boundary) -> catching (0.38s) -> celebrate (0.45s) -> ball_result
+    const minCatchElapsed = shotCtx.isEdge ? 0.06 : 0.22;
+    if (!hasBouncedInPlay && !cur.fielding?.catchDroppedThisBall && elapsed >= minCatchElapsed && y >= 0.25 && y <= 2.48 && vy < 4.5) {
       const catchRadius = (shotCtx.isEdge || shotCtx.timingGrade === 'early' || shotCtx.timingGrade === 'late')
         ? 2.55
         : shotCtx.timingGrade === 'good' && shotCtx.loft
@@ -7049,105 +7542,147 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         const catchDist = Math.hypot(catcher.x - x, catcher.z - z);
         const isDivingCatch = catchDist >= catchRadius * 0.55
           || ((shotCtx.exitSpeedKmh || 0) >= 92 && catchDist >= catchRadius * 0.35);
-        const caughtDrama = ensureDramaState(cur);
-        const caughtCelebration = selectBowlerCelebration({
-          dismissalType: 'caught',
-          bowlerStyle: cur.delivery?.bowlerStyle || 'swing',
-          wicketStreak: (caughtDrama.wicketStreak || 0) + 1,
-          ballsBowled: cur.ballsBowled + 1,
-          isDivingCatch,
-          isCloseChase: Boolean(caughtDrama.closeChase || (cur.requiredRunRate || 0) >= 9),
-        });
-        const catchFacing = isDivingCatch && catchDist > 0.1
-          ? Math.atan2(x - catcher.x, z - catcher.z)
-          : Math.atan2(-catcher.x, BAT_CONTACT_Z - catcher.z);
-        const caughtBall = {
-          ...nextBall,
-          x: catcher.x + Math.sin(catchFacing) * (isDivingCatch ? 0.52 : 0.22),
-          y: isDivingCatch ? 0.75 : 1.6,
-          z: catcher.z + Math.cos(catchFacing) * (isDivingCatch ? 0.52 : 0.22),
-          vx: 0,
-          vy: 0,
-          vz: 0,
-        };
-        const caughtReplay = buildWicketReplay({
-          dismissalType: 'caught',
-          bowlerCelebration: caughtCelebration,
-          buffer: replayBuffer,
-          state: { ...cur, ball: caughtBall, ballInPlayElapsedSec: elapsed },
-          simTimeSec: (cur.delivery?.flightElapsedSec || 0) + elapsed,
-          focusPoint: { x: round3(caughtBall.x), y: round3(caughtBall.y), z: round3(caughtBall.z) },
-        });
-        events.push({
-          type: 'wicket_caught',
-          fielderRole: catcher.role,
-          shotName: shotCtx.shotName,
-          distanceM: Math.round(shotDistanceM),
-          wickets: cur.wickets + 1,
-          maxWickets: cur.maxWickets,
-          isDivingCatch,
-          bowlerCelebration: caughtCelebration,
-          wicketReplay: caughtReplay,
-        });
-        const celebratingBowler = {
-          ...nextBowler,
-          motionPhase: 'celebrate',
-          celebrationStyle: caughtCelebration,
-          celebrationTimerSec: BOWLER_CELEBRATION_DURATION_SEC,
-        };
-        const catchFielders = nextFielders.map((f) => (
-          f.id === catcher.id
-            ? {
-              ...f,
-              vx: 0,
-              vz: 0,
-              speedMps: 0,
-              isChasing: false,
-              facingRad: catchFacing,
-              action: isDivingCatch ? 'dive_catch' : 'catch',
-              actionProgress: 0,
-            }
-            : stepNonActiveFielder(f, catcher.x, catcher.z, dt)
-        ));
-        return withReflex({
-          ...cur,
-          ballInPlayElapsedSec: elapsed,
-          bowler: celebratingBowler,
-          bowlerCelebration: caughtCelebration,
-          wicketReplay: caughtReplay,
-          replayBuffer,
-          replaySampleTimerSec,
-          ball: caughtBall,
-          keeper: nextKeeper,
-          fielders: catchFielders,
-          hawkEyeShot,
-          fielding: {
-            phase: 'catching',
-            activeFielderId: catcher.id,
-            phaseElapsedSec: 0,
-            isDivingCatch,
-            interceptPos: { x: round2(catcher.x), z: round2(catcher.z) },
-            throwFrom: null,
-            throwTo: null,
-            throwDurationSec: 0,
-            throwProgress: 0,
-          },
-          pendingFieldingOutcome: {
-            ...shotCtx,
-            distanceM: Math.round(shotDistanceM),
-            runs: 0,
-            isWicket: true,
+        const isSlipCatch = isSlipRole(catcher.role);
+        const catcherRadial = Math.hypot(catcher.homeX, catcher.homeZ);
+        const catchZone = isSlipCatch
+          ? 'slip'
+          : catcherRadial >= 48
+            ? 'boundary'
+            : catcherRadial >= INNER_CIRCLE_RADIUS_M
+              ? 'outfield'
+              : 'inner_ring';
+        const baseCatchProb = isDivingCatch
+          ? 0.78
+          : isSlipCatch
+            ? 0.9
+            : 0.96;
+        const catchProb = clamp(baseCatchProb * catchProbScale, 0.48, 0.995);
+        if (isDivingCatch && catchProbScale < 0.95 && drawRand(rngCtx, rng) >= catchProb) {
+          events.push({
+            type: 'catch_dropped',
+            fielderRole: catcher.role,
+            catchZone,
+            x: round2(x),
+            y: round2(y),
+            z: round2(z),
+          });
+          cur = {
+            ...cur,
+            rngState: rngCtx.seed,
+            fielding: { ...cur.fielding, catchDroppedThisBall: true },
+          };
+          nextBall.vx *= 0.48;
+          nextBall.vz *= 0.48;
+          nextBall.vy = 1.25;
+        } else {
+          const caughtDrama = ensureDramaState(cur);
+          const caughtCelebration = selectBowlerCelebration({
             dismissalType: 'caught',
-            caughtBy: catcher.role,
+            bowlerStyle: cur.delivery?.bowlerStyle || 'swing',
+            wicketStreak: (caughtDrama.wicketStreak || 0) + 1,
+            ballsBowled: cur.ballsBowled + 1,
             isDivingCatch,
+            isCloseChase: Boolean(caughtDrama.closeChase || (cur.requiredRunRate || 0) >= 9),
+          });
+          const catchFacing = isDivingCatch && catchDist > 0.1
+            ? Math.atan2(x - catcher.x, z - catcher.z)
+            : Math.atan2(-catcher.x, BAT_CONTACT_Z - catcher.z);
+          const caughtBall = {
+            ...nextBall,
+            x: catcher.x + Math.sin(catchFacing) * (isDivingCatch ? 0.52 : 0.22),
+            y: isDivingCatch ? 0.75 : 1.6,
+            z: catcher.z + Math.cos(catchFacing) * (isDivingCatch ? 0.52 : 0.22),
+            vx: 0,
+            vy: 0,
+            vz: 0,
+          };
+          const caughtReplay = buildWicketReplay({
+            dismissalType: 'caught',
+            bowlerCelebration: caughtCelebration,
+            buffer: replayBuffer,
+            state: { ...cur, ball: caughtBall, ballInPlayElapsedSec: elapsed },
+            simTimeSec: (cur.delivery?.flightElapsedSec || 0) + elapsed,
+            focusPoint: { x: round3(caughtBall.x), y: round3(caughtBall.y), z: round3(caughtBall.z) },
+          });
+          events.push({
+            type: 'wicket_caught',
+            fielderRole: catcher.role,
+            shotName: shotCtx.shotName,
+            contactType: shotCtx.contactType || 'middle',
+            distanceM: Math.round(shotDistanceM),
+            wickets: cur.wickets + 1,
+            maxWickets: cur.maxWickets,
+            isDivingCatch,
+            isCaughtBehind: false,
+            isSlipCatch,
+            catchZone,
             bowlerCelebration: caughtCelebration,
             wicketReplay: caughtReplay,
-          },
-          drama: {
-            ...caughtDrama,
-            crowdMood: 'sad',
-          },
-        });
+          });
+          const celebratingBowler = {
+            ...nextBowler,
+            motionPhase: 'celebrate',
+            celebrationStyle: caughtCelebration,
+            celebrationTimerSec: BOWLER_CELEBRATION_DURATION_SEC,
+          };
+          const catchFielders = nextFielders.map((f) => (
+            f.id === catcher.id
+              ? {
+                ...f,
+                vx: 0,
+                vz: 0,
+                speedMps: 0,
+                isChasing: false,
+                facingRad: catchFacing,
+                action: isDivingCatch ? 'dive_catch' : 'catch',
+                actionProgress: 0,
+              }
+              : stepNonActiveFielder(f, catcher.x, catcher.z, dt)
+          ));
+          return withReflex({
+            ...cur,
+            rngState: rngCtx.seed,
+            ballInPlayElapsedSec: elapsed,
+            bowler: celebratingBowler,
+            bowlerCelebration: caughtCelebration,
+            wicketReplay: caughtReplay,
+            replayBuffer,
+            replaySampleTimerSec,
+            ball: caughtBall,
+            keeper: nextKeeper,
+            fielders: catchFielders,
+            hawkEyeShot,
+            fielding: {
+              phase: 'catching',
+              activeFielderId: catcher.id,
+              phaseElapsedSec: 0,
+              isDivingCatch,
+              interceptPos: { x: round2(catcher.x), z: round2(catcher.z) },
+              throwFrom: null,
+              throwTo: null,
+              throwDurationSec: 0,
+              throwProgress: 0,
+            },
+            pendingFieldingOutcome: {
+              ...shotCtx,
+              distanceM: Math.round(shotDistanceM),
+              runs: 0,
+              isWicket: true,
+              dismissalType: 'caught',
+              caughtBy: catcher.role,
+              isCaughtBehind: false,
+              isSlipCatch,
+              catchZone,
+              isDivingCatch,
+              bowlerCelebration: caughtCelebration,
+              wicketReplay: caughtReplay,
+            },
+            drama: {
+              ...caughtDrama,
+              crowdMood: 'sad',
+            },
+          });
+        }
       }
     }
 

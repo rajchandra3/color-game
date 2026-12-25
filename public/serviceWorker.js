@@ -1,4 +1,4 @@
-const CACHE_NAME = 'two-minute-break-v5.54.0';
+const CACHE_NAME = 'two-minute-break-v5.55.0';
 
 const PRECACHE_URLS = [
   '/',

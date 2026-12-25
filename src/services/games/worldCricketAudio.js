@@ -188,12 +188,14 @@ export function playPitchBounceSound(
 
 /**
  * Physical English willow bat strike synthesizer:
- * - Sweet-spot ('perfect' | 'good'): deep woody knock + resonant willow body + crisp leather crack
- * - Edge / mistime ('early' | 'late' | 'edge'): thin high-pitched wooden clack
- * - Miss ('miss'): subtle bat swing whoosh
+ * - Sweet-spot / clean middle ('perfect' | 'good' | contactQuality 'middle'): deep woody knock + resonant willow body + crisp leather crack
+ * - Defensive dead-bat tap ('Forward Defense' | 'Backward Defense' | 'Defensive Push' | 'Defend'): soft muffled block
+ * - Mishit / splice / top-edge ('mishit' | 'top_edge' | 'leading_edge' | 'very_early' | 'very_late'): hollow off-center woody clunk + rattle
+ * - Edge nick ('early' | 'late' | 'slightly_early' | 'slightly_late' | 'edge' | 'outside_edge' | 'inside_edge'): crisp high-pitched wooden nick
+ * - Miss ('miss'): subtle bat swing whoosh + crowd gasp
  */
 export function playWillowHitSound(
-  { timingGrade = 'good', loft = false, shotName = '' } = {},
+  { timingGrade = 'good', timingCategory = '', loft = false, shotName = '', contactQuality = '', contactType = '' } = {},
   win = typeof window !== 'undefined' ? window : null
 ) {
   if (isSoundMuted(win)) return false;
@@ -201,10 +203,32 @@ export function playWillowHitSound(
   const ctx = getCricketAudioContext(win);
   if (!ctx) return false;
 
-  const isDefense = shotName === 'Forward Defense' || shotName === 'Backward Defense' || shotName === 'Defensive Push';
-  const isSweet = timingGrade === 'perfect' || timingGrade === 'good';
-  const isPerfect = timingGrade === 'perfect';
-  const isMiss = timingGrade === 'miss';
+  const qualityKey = String(contactQuality || contactType || '').trim().toLowerCase();
+  const timingKey = String(timingCategory || timingGrade || 'good').trim().toLowerCase();
+  const isDefense =
+    qualityKey === 'defensive' ||
+    shotName === 'Forward Defense' ||
+    shotName === 'Backward Defense' ||
+    shotName === 'Defensive Push' ||
+    shotName === 'Defend';
+  const isMiss = timingKey === 'miss' || qualityKey === 'miss';
+  const isMishit =
+    qualityKey === 'mishit' ||
+    qualityKey === 'top_edge' ||
+    qualityKey === 'leading_edge' ||
+    qualityKey === 'splice' ||
+    timingKey === 'mishit' ||
+    timingKey === 'very_early' ||
+    timingKey === 'very_late';
+  const isEdgeQuality =
+    qualityKey === 'edge' ||
+    qualityKey === 'outside_edge' ||
+    qualityKey === 'inside_edge';
+  const isSweet =
+    !isMishit &&
+    !isEdgeQuality &&
+    (qualityKey === 'middle' || qualityKey === 'sweet' || timingKey === 'perfect' || timingKey === 'good');
+  const isPerfect = isSweet && (timingKey === 'perfect' || qualityKey === 'middle');
   const isHelicopter = shotName === 'Helicopter Shot';
 
   try {
@@ -343,7 +367,40 @@ export function playWillowHitSound(
       return true;
     }
 
-    // Thin outside/inside edge clack
+    if (isMishit) {
+      // Hollow off-center splice/toe-end mishit clunk + woody rattle
+      scheduleTone(ctx, {
+        freq: 198,
+        endFreq: 86,
+        duration: 0.075,
+        type: 'triangle',
+        gain: 0.08,
+        attack: 0.003,
+      });
+      scheduleTone(ctx, {
+        freq: 430,
+        endFreq: 185,
+        duration: 0.052,
+        type: 'sawtooth',
+        gain: 0.036,
+        delay: 0.004,
+        attack: 0.003,
+      });
+      scheduleFilteredNoise(ctx, {
+        kind: 'white',
+        filterType: 'bandpass',
+        freq: 1020,
+        endFreq: 480,
+        q: 2.0,
+        duration: 0.048,
+        attack: 0.003,
+        peakGain: 0.068,
+      });
+      triggerHaptic('miss', win);
+      return true;
+    }
+
+    // Crisp outside/inside edge nick clack
     scheduleTone(ctx, {
       freq: 1720,
       endFreq: 840,
@@ -351,6 +408,14 @@ export function playWillowHitSound(
       type: 'triangle',
       gain: 0.065,
       attack: 0.002,
+    });
+    scheduleTone(ctx, {
+      freq: 2680,
+      endFreq: 1480,
+      duration: 0.018,
+      type: 'sine',
+      gain: 0.038,
+      attack: 0.001,
     });
     scheduleFilteredNoise(ctx, {
       kind: 'white',
@@ -1695,6 +1760,32 @@ export function playBowlerCelebrationStingSound(
 }
 
 /**
+ * Subtle broadcast TV replay transition whoosh + crisp two-tone stinger.
+ */
+export function playReplayWhooshSound(win = typeof window !== 'undefined' ? window : null) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+  try {
+    wakeContext(ctx);
+    scheduleFilteredNoise(ctx, {
+      kind: 'white',
+      filterType: 'bandpass',
+      freq: 420,
+      endFreq: 2200,
+      q: 1.8,
+      duration: 0.18,
+      attack: 0.035,
+      peakGain: 0.048,
+    });
+    scheduleTone(ctx, { freq: 523.25, endFreq: 783.99, duration: 0.14, type: 'sine', gain: 0.028, delay: 0.04 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Dispatches any simulation event (or array of events) from stepCricketSimulation to physical foley audio.
  */
 export function playCricketEventAudio(event, win = typeof window !== 'undefined' ? window : null) {
@@ -1716,12 +1807,36 @@ export function playCricketEventAudio(event, win = typeof window !== 'undefined'
       return playPitchBounceSound(event.intensity, win);
     case 'bat_sweet':
       return playWillowHitSound(
-        { timingGrade: event.timingGrade || 'perfect', loft: Boolean(event.loft), shotName: event.shotName || '' },
+        {
+          timingGrade: event.timingGrade || 'perfect',
+          timingCategory: event.timingCategory || '',
+          loft: Boolean(event.loft),
+          shotName: event.shotName || '',
+          contactQuality: event.contactQuality || '',
+          contactType: event.contactType || '',
+        },
         win
       );
     case 'bat_edge':
       return playWillowHitSound(
-        { timingGrade: 'edge', loft: Boolean(event.loft), shotName: event.shotName || '' },
+        {
+          timingGrade: 'edge',
+          timingCategory: event.timingCategory || '',
+          loft: Boolean(event.loft),
+          shotName: event.shotName || '',
+          contactQuality: event.contactQuality || event.contactType || 'outside_edge',
+        },
+        win
+      );
+    case 'bat_mishit':
+      return playWillowHitSound(
+        {
+          timingGrade: event.timingGrade || 'mishit',
+          timingCategory: event.timingCategory || '',
+          loft: Boolean(event.loft),
+          shotName: event.shotName || '',
+          contactQuality: event.contactQuality || event.contactType || 'mishit',
+        },
         win
       );
     case 'bat_miss':
@@ -1755,7 +1870,9 @@ export function playCricketEventAudio(event, win = typeof window !== 'undefined'
       }
       return timber;
     }
-    case 'wicket_caught': {
+    case 'wicket_caught':
+    case 'wicket_caught_behind':
+    case 'wicket_slip_catch': {
       const clap = playCatchClapSound(win);
       playCrowdCheerSound({ kind: 'wicket' }, win);
       playWicketCrowdRoarSound(win);
@@ -1794,6 +1911,7 @@ export function playCricketEventAudio(event, win = typeof window !== 'undefined'
     case 'bouncer_duck':
       return playBouncerWhooshSound(win);
     case 'near_miss_gasp':
+    case 'catch_dropped':
       return playNearMissGaspSound(win);
     case 'hat_trick_tension':
     case 'hat_trick_ball':
@@ -1815,6 +1933,9 @@ export function playCricketEventAudio(event, win = typeof window !== 'undefined'
       return playPracticeCueSound(win);
     case 'practice_success':
       return playPracticeSuccessSound(event.ballIndex, win);
+    case 'replay_start':
+    case 'replay_whoosh':
+      return playReplayWhooshSound(win);
     case 'milestone':
     case 'stage_won':
       return playCrowdCheerSound({ kind: 'milestone' }, win);

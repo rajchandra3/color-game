@@ -56,8 +56,8 @@ const DEFAULT_TEAMS = Object.freeze({
 });
 
 const FIELD_SPOTS = Object.freeze([
-  Object.freeze({ id: 'f1', role: 'Slip', x: 5.2, z: 16.0 }),
-  Object.freeze({ id: 'f2', role: 'Point', x: 23.5, z: 5.5 }),
+  Object.freeze({ id: 'f1', role: 'First Slip', x: 2.15, z: 16.0 }),
+  Object.freeze({ id: 'f2', role: 'Second Slip', x: 3.45, z: 15.4 }),
   Object.freeze({ id: 'f3', role: 'Cover', x: 22.5, z: -11.5 }),
   Object.freeze({ id: 'f4', role: 'Mid-Off', x: 12.5, z: -24.0 }),
   Object.freeze({ id: 'f5', role: 'Mid-On', x: -12.5, z: -24.0 }),
@@ -313,23 +313,28 @@ function stepStumpDebris(stumpDebris, dt) {
   return anyHit ? next : stumpDebris;
 }
 
-function createFielders() {
-  return FIELD_SPOTS.map((f) => ({
-    id: f.id,
-    role: f.role,
-    homeX: f.x,
-    homeZ: f.z,
-    x: f.x,
-    z: f.z,
-    vx: 0,
-    vz: 0,
-    speedMps: 0,
-    stridePhase: 0,
-    facingRad: round3(Math.atan2(-f.x, BAT_CONTACT_Z - f.z)),
-    isChasing: false,
-    action: 'ready',
-    actionProgress: 0,
-  }));
+function createFielders(handedness = 'RHB') {
+  const isLhb = handedness === 'LHB';
+  return FIELD_SPOTS.map((f) => {
+    const mirrorSlip = isLhb && /slip/i.test(f.role);
+    const fx = mirrorSlip ? -f.x : f.x;
+    return {
+      id: f.id,
+      role: f.role,
+      homeX: fx,
+      homeZ: f.z,
+      x: fx,
+      z: f.z,
+      vx: 0,
+      vz: 0,
+      speedMps: 0,
+      stridePhase: 0,
+      facingRad: round3(Math.atan2(-fx, BAT_CONTACT_Z - f.z)),
+      isChasing: false,
+      action: 'ready',
+      actionProgress: 0,
+    };
+  });
 }
 
 function createInitialKeeper(style) {
@@ -676,7 +681,7 @@ export function createBowlingInningsState({
     delivery: null,
     bowler,
     ball: createHandBall(bowler),
-    fielders: createFielders(),
+    fielders: createFielders(activeBatter?.handedness === 'LHB' ? 'LHB' : 'RHB'),
     fielding: createInitialFielding(),
     keeper: createInitialKeeper(activeBowler.style),
     bat: createFreshBat(bowler),
@@ -973,7 +978,7 @@ export function releaseBowlingDelivery(state, rng) {
     bat: createFreshBat(bowler),
     stumpDebris: createIntactStumpDebris(),
     fielding: createInitialFielding(),
-    fielders: createFielders(),
+    fielders: createFielders(state.activeBatterHandedness || 'RHB'),
     keeper: createInitialKeeper(state.activeBowler.style),
     hawkEyeDelivery: [],
     hawkEyeShot: [],

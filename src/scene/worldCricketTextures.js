@@ -504,7 +504,7 @@ export function createWillowBatTextures() {
 
   bCtx.fillStyle = '#d7b76a';
   bCtx.font = '500 18px "Plus Jakarta Sans", system-ui, sans-serif';
-  bCtx.fillText('GRADE ONE WILLOW', W * 0.5, bandTop + bandH * 0.68);
+  bCtx.fillText('TMB GRADE ONE WILLOW', W * 0.5, bandTop + bandH * 0.68);
 
   // Subtle seasoned leather ball impact scuff marks near sweet spot
   for (let i = 0; i < 14; i += 1) {
@@ -1608,13 +1608,16 @@ export function createBatterJerseyTexture(
   ctx.font = '600 16px "IBM Plex Mono", monospace';
   ctx.fillText(cleanCode, crestX, crestY + 1);
 
-  // Subtle right-chest WCL kit emblem
+  // Subtle right-chest WCL kit emblem + TMB heritage mark beneath collar
   const logoX = frontX - 86;
   ctx.fillStyle = 'rgba(248, 250, 252, 0.94)';
   ctx.font = '600 18px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillText('WCL', logoX, crestY);
   ctx.fillStyle = accentCss;
   ctx.fillRect(logoX - 22, crestY + 13, 44, 4);
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.9)';
+  ctx.font = '600 15px "IBM Plex Mono", monospace';
+  ctx.fillText('TMB', frontX, H * 0.285);
 
   // Bold country name across the center chest (clearly legible in TV Front & Front-3/4 Contact Cam!)
   const nameFontSize = cleanName.length > 9 ? 40 : cleanName.length > 7 ? 46 : 56;
@@ -1708,11 +1711,18 @@ export function createBattingPadTexture(accentHex = 0xf58220) {
     aCtx.fillRect(0, ry + rollHeight - 2, W, 2);
   }
 
-  // Team-accent piping along top arch & knee trim
+  // Team-accent piping along top arch & knee trim + crisp TMB heritage knee-tab
   aCtx.fillStyle = accentCss;
   aCtx.fillRect(0, 0, W, 14);
   aCtx.fillRect(0, H * 0.19, W, 5);
   aCtx.fillRect(0, H * 0.43, W, 5);
+  aCtx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+  aCtx.fillRect(W * 0.34, H * 0.055, W * 0.32, 22);
+  aCtx.fillStyle = '#f8fafc';
+  aCtx.font = '600 13px "IBM Plex Mono", monospace';
+  aCtx.textAlign = 'center';
+  aCtx.textBaseline = 'middle';
+  aCtx.fillText('TMB', W * 0.5, H * 0.055 + 11);
 
   // Subtle rolled-clay instep scuff wear along bottom ankle cuff
   const scuffGrad = aCtx.createLinearGradient(0, H * 0.84, 0, H);
@@ -2081,4 +2091,133 @@ export function createLordsPavilionTexture(isDark = false) {
     wrapT: THREE.ClampToEdgeWrapping,
     anisotropy: 8,
   });
+}
+
+/**
+ * Pro cricket batting glove textures (albedo + bump) with white leather palm,
+ * segmented sausage-finger impact bolsters, and team-accent TMB wrist cuff tab (Ref 1).
+ */
+export function createBattingGloveTexture(accentHex = 0xf58220) {
+  const albedoPair = createCanvas2D(256, 256);
+  if (!albedoPair) {
+    return { map: null, bumpMap: null };
+  }
+  const bumpPair = createCanvas2D(256, 256);
+  const { canvas: aCanvas, ctx: aCtx } = albedoPair;
+  const W = aCanvas.width;
+  const H = aCanvas.height;
+
+  const n = Number(accentHex);
+  const accentCss = Number.isFinite(n)
+    ? `#${(n & 0xffffff).toString(16).padStart(6, '0')}`
+    : '#f58220';
+
+  // Crisp off-white sheepskin leather base
+  const grad = aCtx.createLinearGradient(0, 0, W, H);
+  grad.addColorStop(0, '#f9f8f4');
+  grad.addColorStop(0.55, '#efede6');
+  grad.addColorStop(1, '#dedbd2');
+  aCtx.fillStyle = grad;
+  aCtx.fillRect(0, 0, W, H);
+
+  // 4 vertical segmented finger bolsters with knuckle crease lines
+  const fingers = 4;
+  const fw = W / fingers;
+  for (let i = 0; i < fingers; i += 1) {
+    const x = i * fw;
+    aCtx.fillStyle = 'rgba(100, 110, 124, 0.28)';
+    aCtx.fillRect(x, 0, 3, H * 0.68);
+    aCtx.fillStyle = 'rgba(255, 255, 255, 0.52)';
+    aCtx.fillRect(x + 5, 6, fw * 0.34, H * 0.6);
+  }
+  for (const ky of [H * 0.24, H * 0.46, H * 0.68]) {
+    aCtx.fillStyle = 'rgba(72, 82, 96, 0.34)';
+    aCtx.fillRect(0, ky, W, 3);
+  }
+
+  // Team-accent elasticated terry-cloth wrist cuff + TMB tab
+  aCtx.fillStyle = accentCss;
+  aCtx.fillRect(0, H * 0.74, W, H * 0.26);
+  aCtx.fillStyle = '#0f172a';
+  aCtx.fillRect(W * 0.28, H * 0.8, W * 0.44, H * 0.14);
+  aCtx.fillStyle = '#f8fafc';
+  aCtx.font = '600 18px "IBM Plex Mono", monospace';
+  aCtx.textAlign = 'center';
+  aCtx.textBaseline = 'middle';
+  aCtx.fillText('TMB', W * 0.5, H * 0.87);
+
+  let bumpMap = null;
+  if (bumpPair) {
+    const bCtx = bumpPair.ctx;
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, W, H);
+    for (let i = 0; i < fingers; i += 1) {
+      bCtx.fillStyle = '#3c3c3c';
+      bCtx.fillRect(i * fw, 0, 4, H * 0.68);
+      bCtx.fillStyle = '#e0e0e0';
+      bCtx.fillRect(i * fw + 8, 6, fw - 16, H * 0.6);
+    }
+    for (const ky of [H * 0.24, H * 0.46, H * 0.68]) {
+      bCtx.fillStyle = '#363636';
+      bCtx.fillRect(0, ky, W, 4);
+    }
+    bumpMap = toTexture(bumpPair.canvas, { srgb: false, anisotropy: 4 });
+  }
+
+  const map = toTexture(aCanvas, { srgb: true, anisotropy: 4 });
+  return { map, bumpMap };
+}
+
+/**
+ * Pro matte-shell cricket helmet texture with subtle vent ports, gold-rimmed front crest,
+ * and team accent trim (Ref 1 Head Position detail).
+ */
+export function createHelmetTexture(primaryHex = 0x1b5fd1, accentHex = 0xf58220) {
+  const pair = createCanvas2D(256, 256);
+  if (!pair) return null;
+  const { canvas, ctx } = pair;
+  const W = canvas.width;
+  const H = canvas.height;
+
+  const toCss = (hex, fallback) => {
+    const n = Number(hex);
+    if (!Number.isFinite(n)) return fallback;
+    return `#${(n & 0xffffff).toString(16).padStart(6, '0')}`;
+  };
+  const primaryCss = toCss(primaryHex, '#1b5fd1');
+  const accentCss = toCss(accentHex, '#f58220');
+
+  // Matte navy/team helmet cloth shell with subtle top crown sheen
+  const shellGrad = ctx.createLinearGradient(0, 0, 0, H);
+  shellGrad.addColorStop(0, primaryCss);
+  shellGrad.addColorStop(0.7, primaryCss);
+  shellGrad.addColorStop(1, '#0f172a');
+  ctx.fillStyle = shellGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle top ventilation slots
+  ctx.fillStyle = 'rgba(8, 12, 22, 0.58)';
+  for (let i = -1; i <= 1; i += 1) {
+    ctx.fillRect(W * 0.5 + i * 32 - 8, 26, 16, 24);
+  }
+
+  // Front crest emblem centered at u = 0.5
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.arc(W * 0.5, H * 0.52, 22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#eab308';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '600 13px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('TMB', W * 0.5, H * 0.52);
+
+  // Lower visor brim accent piping
+  ctx.fillStyle = accentCss;
+  ctx.fillRect(0, H * 0.82, W, 10);
+
+  return toTexture(canvas, { srgb: true, anisotropy: 4 });
 }

@@ -29,6 +29,7 @@ import {
   BALL_RADIUS_VISUAL,
   BASE_BATTER_X,
   BOWLER_CELEBRATION_STYLES,
+  CAMERA_DIRECTOR_MODES,
   CONTACT_HITSTOP_SEC,
   EXACT_SHOT_IDS,
   IMPACT_SWING_SNAP_PROGRESS,
@@ -64,6 +65,7 @@ import {
   resolveBatterHandednessSign,
   resolveBatterShotStyle,
   resolveBowlerCelebrationStyle,
+  resolveCameraDirectorMode,
   resolveCrowdMood,
   resolveStrikerAppearance,
   resolveTeamKitPalette,
@@ -1121,6 +1123,7 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     let sawBallInPlay = false;
     let sawRibbon = false;
     let sawContactSnap = false;
+    let maxFollowCamY = 0;
     for (let i = 0; i < 160; i += 1) {
       const res = stepCricketSimulation(state, 0.02);
       state = res.state;
@@ -1132,6 +1135,9 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
         }
       }
       scene._update(0.02);
+      if (state.phase === 'ball_in_play') {
+        maxFollowCamY = Math.max(maxFollowCamY, scene.camera.position.y);
+      }
       if (state.phase === 'ball_in_play' && scene.hawkEyeMesh) {
         sawRibbon = true;
       }
@@ -1142,7 +1148,8 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(sawContactSnap).toBe(true);
     expect(sawRibbon).toBe(true);
     expect(scene.bounceMarkerGroup.visible).toBe(false);
-    expect(scene.camera.position.y).toBeGreaterThan(2.4);
+    expect(maxFollowCamY).toBeGreaterThan(2.4);
+    expect(scene.camera.position.y).toBeGreaterThan(1.2);
 
     // Step particles until expired & cleaned up
     for (let i = 0; i < 95; i += 1) {
@@ -3587,6 +3594,123 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     });
     for (let i = 0; i < 24; i += 1) scene._update(0.05);
     expect(scene.camera.position.z).toBeLessThan(0); // swung smoothly to frame the celebrating bowler!
+
+    scene.dispose();
+  });
+
+  it('resolves all 8 Camera Director modes, supports skippable highlight replays, slip/keeper 5-phase & bowler style poses, and enforces <= 5 SkinnedMesh cap', () => {
+    expect(CAMERA_DIRECTOR_MODES).toEqual([
+      'main',
+      'bowler_delivery',
+      'batting_action',
+      'ball_tracking',
+      'boundary',
+      'wicket',
+      'catching',
+      'replay',
+    ]);
+    expect(resolveCameraDirectorMode({ phase: 'ready' })).toBe('main');
+    expect(resolveCameraDirectorMode({ phase: 'runup' })).toBe('bowler_delivery');
+    expect(resolveCameraDirectorMode({ phase: 'ball_in_play', isBigHit: true, ballInPlayTime: 0.15 })).toBe('batting_action');
+    expect(resolveCameraDirectorMode({ phase: 'ball_in_play', isBigHit: true, ballInPlayTime: 0.6 })).toBe('ball_tracking');
+    expect(resolveCameraDirectorMode({ phase: 'ball_result', isBoundaryResult: true })).toBe('boundary');
+    expect(resolveCameraDirectorMode({ phase: 'bowled' })).toBe('wicket');
+    expect(resolveCameraDirectorMode({ phase: 'caught' })).toBe('catching');
+    expect(resolveCameraDirectorMode({ phase: 'ball_result', highlightReplayActive: true })).toBe('replay');
+
+    // Bowler fast/medium/spin style poses + recovery phase
+    const fastBound = computeBowlerPose('gather', { runup: 0.83, bowlingStyle: 'fast' });
+    const spinBound = computeBowlerPose('gather', { runup: 0.83, bowlingStyle: 'spin' });
+    const medRelease = computeBowlerPose('release', { runup: 0.96, bowlingStyle: 'medium' });
+    const recoveryPose = computeBowlerPose('recovery', { bowlingStyle: 'fast', elapsedTime: 1.0 });
+    expect(fastBound.pelvisY).toBeGreaterThan(spinBound.pelvisY);
+    expect(medRelease.leftShoulder[0]).toBeLessThan(0);
+    expect(recoveryPose.pelvisY).toBeGreaterThan(0.75);
+
+    // Wicketkeeper 5-phase poses (react, catch, secure, celebrate) & Slip cordon poses
+    const wkReact = computeWicketkeeperPose('react', { actionProgress: 0.5, lateralDir: 1, gloveY: 0.9 });
+    const wkCatch = computeWicketkeeperPose('catch', { actionProgress: 0.6, lateralDir: -1, gloveY: 0.85 });
+    const wkSecure = computeWicketkeeperPose('secure', { actionProgress: 1.0, gloveY: 0.85 });
+    const wkCelebrate = computeWicketkeeperPose('celebrate', { actionProgress: 0.5, elapsedTime: 0.2 });
+    expect(wkReact.pelvisRot[2]).toBeLessThan(0);
+    expect(wkCatch.leftElbow[0]).toBeLessThan(0);
+    expect(wkSecure.pelvisY).toBeGreaterThan(0.5);
+    expect(wkCelebrate.rightShoulder[0]).toBeLessThan(-1.5);
+
+    const slipReady = computeFielderPose('slip_ready', { fielderIndex: 0, elapsedTime: 0.4 });
+    const slipCatch = computeFielderPose('slip_catch', { fielderIndex: 1, actionProgress: 0.5, diveDir: 1 });
+    expect(slipReady.pelvisY).toBeLessThan(0.72);
+    expect(slipCatch.pelvisRot[2]).toBeLessThan(0);
+
+    // Live scene verification: <= 5 SkinnedMesh cap, highlight replay ring buffer, skipReplay(), and Front camera z < -18 invariant
+    const { factory } = createFakeRendererFactory();
+    const container = createSizedContainer(1280, 720);
+    const scene = new WorldCricketLeague3DScene(container, {
+      isDark: true,
+      cameraMode: 'behind',
+      rendererFactory: factory,
+    });
+
+    let skinnedMeshCount = 0;
+    scene.scene.traverse((obj) => {
+      if (obj.isSkinnedMesh) skinnedMeshCount += 1;
+    });
+    expect(skinnedMeshCount).toBeLessThanOrEqual(5);
+
+    // Feed flight & ball_in_play frames to populate zero-allocation highlight buffer, plus a slip fielder
+    scene.syncState({
+      phase: 'flight',
+      ballsBowled: 1,
+      delivery: { ballNumber: 1, speedKmh: 138, bowlerStyle: 'spin', isSpin: true },
+      ball: { x: 0.2, y: 1.1, z: 3.2 },
+      fielders: [{ id: 'f1', role: 'first_slip', x: 1.8, z: 12.8, action: 'ready' }],
+      bat: { isSwinging: true, swingProgress: 0.08, exactShotId: 'cover_drive', swingDirectionDeg: 28 },
+    });
+    scene._update(0.02);
+    scene.syncState({
+      phase: 'ball_in_play',
+      ballsBowled: 1,
+      delivery: { ballNumber: 1 },
+      ball: { x: 12.5, y: 7.4, z: -24.0 },
+      activeShotContext: { launchAngleDeg: 32, exitSpeedKmh: 132 },
+      fielding: { phase: 'none' },
+    });
+    scene._update(0.05);
+    expect(scene._highlightCount).toBeGreaterThanOrEqual(2);
+    expect(scene.getCameraDirectorState().mode).toBe('batting_action');
+
+    // Trigger skippable highlight replay for a Six
+    expect(scene.triggerHighlightReplay('six', 1.4)).toBe(true);
+    scene._update(0.2);
+    const replayDirState = scene.getCameraDirectorState();
+    expect(replayDirState.mode).toBe('replay');
+    expect(replayDirState.replayActive).toBe(true);
+    expect(replayDirState.replayKind).toBe('six');
+    expect(replayDirState.replaySkippable).toBe(true);
+    expect(replayDirState.replayProgress).toBeGreaterThan(0);
+
+    // Front camera stays strictly anchored on z < -18 even during highlight replay
+    scene.setCameraMode('front');
+    for (let i = 0; i < 12; i += 1) scene._update(0.05);
+    expect(scene.camera.position.z).toBeLessThan(-18);
+
+    // Skip replay returns cleanly to live mode
+    expect(scene.skipReplay()).toBe(true);
+    scene._update(0.05);
+    expect(scene.getCameraDirectorState().replayActive).toBe(false);
+
+    // Caught dismissal camera in behind mode
+    scene.setCameraMode('behind');
+    scene.syncState({
+      phase: 'caught',
+      ballsBowled: 2,
+      delivery: { ballNumber: 2 },
+      fielding: { activeFielderId: 'f1', phase: 'catching' },
+      fielders: [{ id: 'f1', role: 'first_slip', x: 2.2, z: 13.0, action: 'slip_catch', actionProgress: 0.6 }],
+      lastShot: { isWicket: true, dismissalType: 'caught_behind' },
+    });
+    scene._update(0.05);
+    expect(scene.getCameraDirectorState().mode).toBe('catching');
 
     scene.dispose();
   });

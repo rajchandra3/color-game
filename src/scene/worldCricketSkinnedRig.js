@@ -958,3 +958,1140 @@ export function disposeSkinnedRigGeometries(geos) {
     }
   }
 }
+
+/* ============================================================================
+ * CRICKET KINEMATICS & PROCEDURAL ANIMATION SOLVERS
+ * Smooth, non-robotic multi-phase pose generators for:
+ *  - Batsman 7-phase batting kinematics & 12+ shot profiles (Ref 1 & Ref 6)
+ *  - Bowler 8-phase delivery action with Fast / Medium / Spin styles (Ref 2)
+ *  - Wicketkeeper & Slip Fielder 5-phase catch/appeal sequences (Ref 3)
+ * ============================================================================ */
+
+export function computeSmoothPhaseWeight(progress, start, end) {
+  const p = Number(progress);
+  if (!Number.isFinite(p)) return 0;
+  return smoothstep(start, end, p);
+}
+
+function lerp3(a, b, t) {
+  return [
+    THREE.MathUtils.lerp(a[0], b[0], t),
+    THREE.MathUtils.lerp(a[1], b[1], t),
+    THREE.MathUtils.lerp(a[2], b[2], t),
+  ];
+}
+
+/**
+ * Smoothly blends two pose objects (scalar fields and 3-tuple Euler/position arrays).
+ * Prevents abrupt robotic snapping across idle, batting, bowling, and fielding transitions.
+ */
+export function blendPoseFrames(poseA, poseB, alpha = 0.5, { smooth = true } = {}) {
+  if (!poseA && !poseB) return {};
+  if (!poseA) return { ...poseB };
+  if (!poseB) return { ...poseA };
+
+  const rawT = Math.max(0, Math.min(1, Number(alpha) || 0));
+  const t = smooth ? rawT * rawT * (3 - 2 * rawT) : rawT;
+  const out = {};
+  const keys = new Set([...Object.keys(poseA), ...Object.keys(poseB)]);
+
+  for (const key of keys) {
+    const va = poseA[key];
+    const vb = poseB[key];
+    if (Array.isArray(va) && Array.isArray(vb) && va.length === vb.length) {
+      out[key] = va.map((n, idx) => THREE.MathUtils.lerp(Number(n) || 0, Number(vb[idx]) || 0, t));
+    } else if (typeof va === 'number' && typeof vb === 'number' && Number.isFinite(va) && Number.isFinite(vb)) {
+      out[key] = THREE.MathUtils.lerp(va, vb, t);
+    } else {
+      out[key] = t < 0.5 ? (va !== undefined ? va : vb) : (vb !== undefined ? vb : va);
+    }
+  }
+  return out;
+}
+
+/**
+ * Canonical 7-phase batting timeline windows (normalized 0..1):
+ * 1. Ready Stance -> 2. Trigger Movement -> 3. Front-foot Stride ->
+ * 4. Backswing -> 5. Contact -> 6. Follow-through -> 7. Recovery
+ */
+export const BATSMAN_PHASE_WINDOWS = Object.freeze([
+  Object.freeze({ id: 'ready_stance', start: 0.0, end: 0.1 }),
+  Object.freeze({ id: 'trigger_movement', start: 0.1, end: 0.2 }),
+  Object.freeze({ id: 'front_foot_stride', start: 0.2, end: 0.32 }),
+  Object.freeze({ id: 'backswing', start: 0.32, end: 0.44 }),
+  Object.freeze({ id: 'contact', start: 0.44, end: 0.56 }),
+  Object.freeze({ id: 'follow_through', start: 0.56, end: 0.82 }),
+  Object.freeze({ id: 'recovery', start: 0.82, end: 1.0 }),
+]);
+
+/**
+ * Distinct biomechanical profiles for all major cricket shots (Ref 1 & Ref 6).
+ * Side-on RHB batsman frame: chest faces +X (off-side), front foot strides -Z (bowler),
+ * back foot braces +Z (keeper). LHB mirroring is handled cleanly by rig scale.x = -1.
+ */
+export const BATSMAN_SHOT_PROFILES = Object.freeze({
+  cover_drive: Object.freeze({
+    id: 'cover_drive',
+    label: 'Cover Drive',
+    footwork: 'front',
+    strideZ: -0.44,
+    strideX: 0.16,
+    pelvisDip: -0.095,
+    pelvisYawContact: 0.28,
+    pelvisYawFollow: 0.42,
+    backliftPos: [-0.24, 1.38, 0.34],
+    backliftRot: [1.18, -0.22, 0.18],
+    contactBatPos: [0.12, 0.92, -0.44],
+    contactBatRot: [-0.14, -0.34, 0.08],
+    followBatPos: [-0.08, 1.56, -0.34],
+    followBatRot: [-2.05, -0.44, 0.22],
+    contactFrontHip: [0.46, -0.06, 0.56],
+    contactFrontKnee: [0, 0, -0.88],
+    contactBackHip: [-0.42, 0.1, 0.22],
+    contactBackKnee: [0, 0, -0.36],
+    contactTorso: [-0.16, 0.22, -0.34],
+    followTorso: [-0.08, 0.34, -0.22],
+    headStability: 0.96,
+  }),
+  straight_drive: Object.freeze({
+    id: 'straight_drive',
+    label: 'Straight Drive',
+    footwork: 'front',
+    strideZ: -0.46,
+    strideX: 0.04,
+    pelvisDip: -0.09,
+    pelvisYawContact: 0.18,
+    pelvisYawFollow: 0.26,
+    backliftPos: [-0.22, 1.36, 0.32],
+    backliftRot: [1.14, -0.08, 0.1],
+    contactBatPos: [0.02, 0.94, -0.48],
+    contactBatRot: [-0.12, -0.06, 0.04],
+    followBatPos: [-0.04, 1.62, -0.38],
+    followBatRot: [-2.12, -0.1, 0.1],
+    contactFrontHip: [0.48, -0.02, 0.54],
+    contactFrontKnee: [0, 0, -0.86],
+    contactBackHip: [-0.44, 0.06, 0.2],
+    contactBackKnee: [0, 0, -0.34],
+    contactTorso: [-0.14, 0.14, -0.32],
+    followTorso: [-0.06, 0.22, -0.2],
+    headStability: 0.98,
+  }),
+  on_drive: Object.freeze({
+    id: 'on_drive',
+    label: 'On Drive',
+    footwork: 'front',
+    strideZ: -0.42,
+    strideX: -0.08,
+    pelvisDip: -0.088,
+    pelvisYawContact: 0.34,
+    pelvisYawFollow: 0.48,
+    backliftPos: [-0.24, 1.34, 0.32],
+    backliftRot: [1.1, 0.12, 0.12],
+    contactBatPos: [-0.08, 0.95, -0.44],
+    contactBatRot: [-0.16, 0.24, -0.06],
+    followBatPos: [-0.24, 1.54, -0.26],
+    followBatRot: [-1.98, 0.42, -0.18],
+    contactFrontHip: [0.44, 0.06, 0.52],
+    contactFrontKnee: [0, 0, -0.84],
+    contactBackHip: [-0.4, 0.12, 0.22],
+    contactBackKnee: [0, 0, -0.38],
+    contactTorso: [-0.12, 0.28, -0.3],
+    followTorso: [-0.06, 0.4, -0.18],
+    headStability: 0.94,
+  }),
+  back_foot_cut: Object.freeze({
+    id: 'back_foot_cut',
+    label: 'Back-foot Cut',
+    footwork: 'back',
+    strideZ: 0.24,
+    strideX: -0.1,
+    pelvisDip: -0.052,
+    pelvisYawContact: -0.22,
+    pelvisYawFollow: -0.36,
+    backliftPos: [-0.26, 1.44, 0.26],
+    backliftRot: [1.26, -0.58, 0.56],
+    contactBatPos: [0.28, 1.18, 0.06],
+    contactBatRot: [0.08, -1.08, 0.88],
+    followBatPos: [0.12, 1.06, -0.28],
+    followBatRot: [-0.42, -1.48, 0.96],
+    contactFrontHip: [0.22, 0.12, 0.24],
+    contactFrontKnee: [0, 0, -0.38],
+    contactBackHip: [-0.3, -0.14, 0.44],
+    contactBackKnee: [0, 0, -0.68],
+    contactTorso: [0.06, -0.26, -0.24],
+    followTorso: [0.04, -0.38, -0.18],
+    headStability: 0.88,
+  }),
+  pull: Object.freeze({
+    id: 'pull',
+    label: 'Pull Shot',
+    footwork: 'back',
+    strideZ: 0.2,
+    strideX: -0.12,
+    pelvisDip: -0.042,
+    pelvisYawContact: 0.62,
+    pelvisYawFollow: 0.96,
+    backliftPos: [-0.2, 1.46, 0.3],
+    backliftRot: [1.34, 0.36, -0.44],
+    contactBatPos: [-0.06, 1.24, -0.14],
+    contactBatRot: [-0.28, 0.94, -0.92],
+    followBatPos: [-0.36, 1.38, 0.24],
+    followBatRot: [-0.62, 1.62, -1.08],
+    contactFrontHip: [0.28, 0.14, 0.32],
+    contactFrontKnee: [0, 0, -0.46],
+    contactBackHip: [-0.26, -0.16, 0.4],
+    contactBackKnee: [0, 0, -0.62],
+    contactTorso: [0.08, 0.52, -0.2],
+    followTorso: [0.1, 0.84, -0.12],
+    headStability: 0.84,
+  }),
+  hook: Object.freeze({
+    id: 'hook',
+    label: 'Hook Shot',
+    footwork: 'back',
+    strideZ: 0.26,
+    strideX: -0.16,
+    pelvisDip: -0.025,
+    pelvisYawContact: 0.72,
+    pelvisYawFollow: 1.08,
+    backliftPos: [-0.22, 1.54, 0.28],
+    backliftRot: [1.48, 0.42, -0.58],
+    contactBatPos: [-0.14, 1.44, -0.08],
+    contactBatRot: [-0.42, 1.08, -1.16],
+    followBatPos: [-0.42, 1.52, 0.28],
+    followBatRot: [-0.88, 1.78, -1.24],
+    contactFrontHip: [0.34, 0.18, 0.26],
+    contactFrontKnee: [0, 0, -0.34],
+    contactBackHip: [-0.24, -0.18, 0.42],
+    contactBackKnee: [0, 0, -0.66],
+    contactTorso: [0.16, 0.62, -0.14],
+    followTorso: [0.18, 0.92, -0.06],
+    headStability: 0.78,
+  }),
+  lofted_drive: Object.freeze({
+    id: 'lofted_drive',
+    label: 'Lofted Drive',
+    footwork: 'front',
+    strideZ: -0.42,
+    strideX: 0.1,
+    pelvisDip: -0.102,
+    pelvisYawContact: 0.32,
+    pelvisYawFollow: 0.54,
+    backliftPos: [-0.24, 1.46, 0.38],
+    backliftRot: [1.36, -0.18, 0.16],
+    contactBatPos: [0.08, 0.96, -0.44],
+    contactBatRot: [-0.36, -0.22, 0.08],
+    followBatPos: [-0.12, 1.72, -0.28],
+    followBatRot: [-2.32, -0.28, 0.18],
+    contactFrontHip: [0.44, -0.04, 0.58],
+    contactFrontKnee: [0, 0, -0.92],
+    contactBackHip: [-0.4, 0.1, 0.24],
+    contactBackKnee: [0, 0, -0.42],
+    contactTorso: [-0.08, 0.26, -0.26],
+    followTorso: [0.06, 0.44, -0.12],
+    headStability: 0.88,
+  }),
+  inside_out: Object.freeze({
+    id: 'inside_out',
+    label: 'Inside-out Loft',
+    footwork: 'front',
+    strideZ: -0.38,
+    strideX: -0.16,
+    pelvisDip: -0.084,
+    pelvisYawContact: -0.12,
+    pelvisYawFollow: 0.16,
+    backliftPos: [-0.28, 1.44, 0.34],
+    backliftRot: [1.3, -0.32, 0.26],
+    contactBatPos: [0.18, 1.0, -0.38],
+    contactBatRot: [-0.34, -0.48, 0.24],
+    followBatPos: [-0.06, 1.66, -0.24],
+    followBatRot: [-2.22, -0.58, 0.32],
+    contactFrontHip: [0.4, -0.1, 0.5],
+    contactFrontKnee: [0, 0, -0.8],
+    contactBackHip: [-0.36, 0.08, 0.26],
+    contactBackKnee: [0, 0, -0.44],
+    contactTorso: [-0.1, -0.08, -0.26],
+    followTorso: [0.04, 0.12, -0.14],
+    headStability: 0.9,
+  }),
+  sweep: Object.freeze({
+    id: 'sweep',
+    label: 'Sweep / Paddle',
+    footwork: 'front',
+    strideZ: -0.34,
+    strideX: 0.12,
+    pelvisDip: -0.24,
+    pelvisYawContact: 0.56,
+    pelvisYawFollow: 0.88,
+    backliftPos: [-0.24, 1.18, 0.28],
+    backliftRot: [0.96, 0.34, -0.52],
+    contactBatPos: [0.02, 0.68, -0.34],
+    contactBatRot: [-0.22, 0.92, -1.04],
+    followBatPos: [-0.34, 0.94, 0.12],
+    followBatRot: [-0.58, 1.56, -1.16],
+    contactFrontHip: [0.56, 0.08, 0.96],
+    contactFrontKnee: [0, 0, -1.52],
+    contactBackHip: [-0.36, 0.12, 0.88],
+    contactBackKnee: [0, 0, -1.68],
+    contactTorso: [-0.14, 0.44, -0.48],
+    followTorso: [-0.08, 0.72, -0.34],
+    headStability: 0.86,
+  }),
+  reverse_sweep: Object.freeze({
+    id: 'reverse_sweep',
+    label: 'Reverse Sweep',
+    footwork: 'front',
+    strideZ: -0.3,
+    strideX: -0.08,
+    pelvisDip: -0.22,
+    pelvisYawContact: -0.48,
+    pelvisYawFollow: -0.78,
+    backliftPos: [-0.22, 1.18, 0.26],
+    backliftRot: [0.92, -0.46, 0.58],
+    contactBatPos: [0.16, 0.72, -0.28],
+    contactBatRot: [-0.18, -0.98, 1.06],
+    followBatPos: [0.34, 1.04, 0.1],
+    followBatRot: [-0.52, -1.58, 1.14],
+    contactFrontHip: [0.52, -0.08, 0.92],
+    contactFrontKnee: [0, 0, -1.46],
+    contactBackHip: [-0.34, -0.1, 0.84],
+    contactBackKnee: [0, 0, -1.62],
+    contactTorso: [-0.12, -0.42, -0.44],
+    followTorso: [-0.06, -0.68, -0.3],
+    headStability: 0.82,
+  }),
+  big_hit: Object.freeze({
+    id: 'big_hit',
+    label: 'Big Hit',
+    footwork: 'front',
+    strideZ: -0.38,
+    strideX: -0.06,
+    pelvisDip: -0.11,
+    pelvisYawContact: 0.52,
+    pelvisYawFollow: 0.94,
+    backliftPos: [-0.28, 1.52, 0.4],
+    backliftRot: [1.54, 0.24, -0.24],
+    contactBatPos: [0.02, 1.02, -0.36],
+    contactBatRot: [-0.46, 0.52, -0.36],
+    followBatPos: [-0.38, 1.66, 0.16],
+    followBatRot: [-2.36, 1.18, -0.58],
+    contactFrontHip: [0.46, 0.04, 0.62],
+    contactFrontKnee: [0, 0, -0.96],
+    contactBackHip: [-0.38, 0.14, 0.3],
+    contactBackKnee: [0, 0, -0.52],
+    contactTorso: [0.02, 0.48, -0.22],
+    followTorso: [0.14, 0.86, -0.08],
+    headStability: 0.8,
+  }),
+  forward_defense: Object.freeze({
+    id: 'forward_defense',
+    label: 'Defensive Forward Block',
+    footwork: 'front',
+    strideZ: -0.26,
+    strideX: 0.04,
+    pelvisDip: -0.068,
+    pelvisYawContact: 0.12,
+    pelvisYawFollow: 0.14,
+    backliftPos: [-0.18, 1.2, 0.2],
+    backliftRot: [0.72, -0.08, 0.06],
+    contactBatPos: [-0.04, 0.98, -0.26],
+    contactBatRot: [-0.14, -0.12, 0.04],
+    followBatPos: [-0.06, 1.02, -0.2],
+    followBatRot: [-0.18, -0.14, 0.04],
+    contactFrontHip: [0.34, -0.04, 0.44],
+    contactFrontKnee: [0, 0, -0.7],
+    contactBackHip: [-0.28, 0.06, 0.24],
+    contactBackKnee: [0, 0, -0.44],
+    contactTorso: [-0.12, 0.12, -0.38],
+    followTorso: [-0.1, 0.14, -0.34],
+    headStability: 0.99,
+  }),
+  backward_defense: Object.freeze({
+    id: 'backward_defense',
+    label: 'Defensive Back-foot Block',
+    footwork: 'back',
+    strideZ: 0.16,
+    strideX: -0.04,
+    pelvisDip: -0.046,
+    pelvisYawContact: 0.08,
+    pelvisYawFollow: 0.1,
+    backliftPos: [-0.18, 1.24, 0.22],
+    backliftRot: [0.78, -0.06, 0.06],
+    contactBatPos: [-0.06, 1.08, 0.04],
+    contactBatRot: [-0.08, -0.1, 0.04],
+    followBatPos: [-0.08, 1.12, 0.08],
+    followBatRot: [-0.12, -0.12, 0.04],
+    contactFrontHip: [0.16, 0.12, 0.26],
+    contactFrontKnee: [0, 0, -0.44],
+    contactBackHip: [-0.24, -0.12, 0.36],
+    contactBackKnee: [0, 0, -0.6],
+    contactTorso: [-0.06, 0.08, -0.26],
+    followTorso: [-0.04, 0.1, -0.22],
+    headStability: 0.97,
+  }),
+});
+
+const BATSMAN_SHOT_ALIASES = Object.freeze({
+  cover_drive: 'cover_drive',
+  drive: 'cover_drive',
+  front_foot_drive: 'cover_drive',
+  straight_drive: 'straight_drive',
+  on_drive: 'on_drive',
+  cut: 'back_foot_cut',
+  square_cut: 'back_foot_cut',
+  late_cut: 'back_foot_cut',
+  back_foot_cut: 'back_foot_cut',
+  pull: 'pull',
+  pull_shot: 'pull',
+  hook: 'hook',
+  hook_shot: 'hook',
+  loft: 'lofted_drive',
+  lofted_drive: 'lofted_drive',
+  lofted_shot: 'lofted_drive',
+  inside_out: 'inside_out',
+  sweep: 'sweep',
+  paddle: 'sweep',
+  paddle_sweep: 'sweep',
+  slog_sweep: 'sweep',
+  reverse_sweep: 'reverse_sweep',
+  big_hit: 'big_hit',
+  slog: 'big_hit',
+  six_attempt: 'big_hit',
+  helicopter: 'big_hit',
+  defend: 'forward_defense',
+  block: 'forward_defense',
+  defensive_block: 'forward_defense',
+  forward_defense: 'forward_defense',
+  backward_defense: 'backward_defense',
+  back_foot_defense: 'backward_defense',
+});
+
+export function resolveBatsmanShotProfile(shotId = 'cover_drive') {
+  const key = String(shotId || 'cover_drive')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+  const canonical = BATSMAN_SHOT_ALIASES[key] || 'cover_drive';
+  return BATSMAN_SHOT_PROFILES[canonical];
+}
+
+function resolvePhaseFromWindows(windows, progress) {
+  const p = Math.max(0, Math.min(1, Number(progress) || 0));
+  for (let i = 0; i < windows.length; i += 1) {
+    const w = windows[i];
+    if (p <= w.end || i === windows.length - 1) {
+      const span = Math.max(1e-5, w.end - w.start);
+      return {
+        phase: w.id,
+        phaseIndex: i,
+        phaseProgress: Math.max(0, Math.min(1, (p - w.start) / span)),
+      };
+    }
+  }
+  return { phase: windows[0].id, phaseIndex: 0, phaseProgress: 0 };
+}
+
+/**
+ * Computes a smooth, continuous 7-phase batting pose across:
+ * ready_stance -> trigger_movement -> front_foot_stride -> backswing -> contact -> follow_through -> recovery.
+ * Designed for direct integration into WorldCricketLeague3DScene.js with subtle breathing and bat-tap idle.
+ */
+export function computeBatsman7PhasePose(
+  shotId = 'cover_drive',
+  progress = 0,
+  {
+    elapsedTime = 0,
+    directionDeg = 0,
+    creaseOffsetX = 0,
+    loft = false,
+    baseBatterX = -0.46,
+    poppingCreaseZ = 8.84,
+  } = {}
+) {
+  const p = Math.max(0, Math.min(1, Number(progress) || 0));
+  const tSec = Number(elapsedTime) || 0;
+  const dirRad = THREE.MathUtils.degToRad(Math.max(-75, Math.min(75, Number(directionDeg) || 0)));
+  const cx = Math.max(-0.55, Math.min(0.55, Number(creaseOffsetX) || 0));
+  const profile = resolveBatsmanShotProfile(shotId);
+  const { phase, phaseProgress } = resolvePhaseFromWindows(BATSMAN_PHASE_WINDOWS, p);
+
+  // Subtle idle breathing & rhythmic double bat-tap in ready stance (fades out cleanly during trigger)
+  const idleFade = 1 - smoothstep(0.06, 0.18, p);
+  const breath = Math.sin(tSec * 2.8) * 0.011 * idleFade;
+  const tapClock = (tSec * 1.9) % 2.4;
+  const tap1 = tapClock >= 0.15 && tapClock <= 0.5 ? Math.sin(((tapClock - 0.15) / 0.35) * Math.PI) : 0;
+  const tap2 = tapClock >= 0.68 && tapClock <= 1.03 ? Math.sin(((tapClock - 0.68) / 0.35) * Math.PI) : 0;
+  const batTap = Math.max(tap1, tap2) * 0.045 * idleFade;
+
+  const readyPose = {
+    groupPos: [baseBatterX + cx, 0, poppingCreaseZ],
+    pelvisY: 0.885 + breath,
+    pelvisRot: [0, 0.04, -0.02],
+    torsoRot: [-0.04, 0.06, -0.24 - breath * 1.4],
+    headRot: [-0.05, 0.04, 0.22],
+    batPos: [baseBatterX + cx + 0.2, 0.94 + batTap, poppingCreaseZ + 0.12],
+    batRot: [0.46 + batTap * 2.2, -0.14, 0.1],
+    frontHipRot: [0.18, 0.04, 0.22],
+    frontKneeRot: [0, 0, -0.36],
+    frontFootRot: [-0.18, 0, 0.14],
+    backHipRot: [-0.18, -0.04, 0.2],
+    backKneeRot: [0, 0, -0.34],
+    backFootRot: [0.18, 0, 0.14],
+  };
+
+  const triggerPose = {
+    groupPos: [baseBatterX + cx + (profile.footwork === 'back' ? -0.04 : 0.03), 0, poppingCreaseZ + (profile.footwork === 'back' ? 0.06 : -0.05)],
+    pelvisY: 0.86,
+    pelvisRot: [0, 0.06, -0.03],
+    torsoRot: [-0.06, 0.08, -0.28],
+    headRot: [-0.04, 0.02, 0.25],
+    batPos: [baseBatterX + cx + 0.14, 1.14, poppingCreaseZ + 0.22],
+    batRot: [0.84, -0.18, 0.14],
+    frontHipRot: [0.22, 0.02, 0.28],
+    frontKneeRot: [0, 0, -0.44],
+    frontFootRot: [-0.22, 0, 0.16],
+    backHipRot: [-0.22, -0.04, 0.26],
+    backKneeRot: [0, 0, -0.42],
+    backFootRot: [0.22, 0, 0.16],
+  };
+
+  const stridePose = {
+    groupPos: [baseBatterX + cx + profile.strideX * 0.72, 0, poppingCreaseZ + profile.strideZ * 0.72],
+    pelvisY: 0.885 + profile.pelvisDip * 0.65,
+    pelvisRot: [0, profile.pelvisYawContact * 0.35, -0.04],
+    torsoRot: lerp3(triggerPose.torsoRot, profile.contactTorso, 0.55),
+    headRot: [-0.04, -profile.pelvisYawContact * 0.25, 0.26 * profile.headStability],
+    batPos: [
+      baseBatterX + cx + profile.backliftPos[0] * 0.65 + 0.08,
+      profile.backliftPos[1] * 0.94,
+      poppingCreaseZ + profile.backliftPos[2] * 0.75,
+    ],
+    batRot: lerp3(triggerPose.batRot, profile.backliftRot, 0.65),
+    frontHipRot: lerp3(triggerPose.frontHipRot, profile.contactFrontHip, 0.72),
+    frontKneeRot: lerp3(triggerPose.frontKneeRot, profile.contactFrontKnee, 0.72),
+    frontFootRot: [-profile.contactFrontHip[0] * 0.72, 0, -(profile.contactFrontHip[2] + profile.contactFrontKnee[2]) * 0.72],
+    backHipRot: lerp3(triggerPose.backHipRot, profile.contactBackHip, 0.72),
+    backKneeRot: lerp3(triggerPose.backKneeRot, profile.contactBackKnee, 0.72),
+    backFootRot: [-profile.contactBackHip[0] * 0.72, 0, -(profile.contactBackHip[2] + profile.contactBackKnee[2]) * 0.72],
+  };
+
+  const backswingPose = {
+    groupPos: [baseBatterX + cx + profile.strideX * 0.92, 0, poppingCreaseZ + profile.strideZ * 0.92],
+    pelvisY: 0.885 + profile.pelvisDip * 0.88,
+    pelvisRot: [0, profile.pelvisYawContact * 0.52, -0.05],
+    torsoRot: lerp3(triggerPose.torsoRot, profile.contactTorso, 0.78),
+    headRot: [-0.03, -profile.pelvisYawContact * 0.42, 0.28 * profile.headStability],
+    batPos: [
+      baseBatterX + cx + profile.backliftPos[0] + 0.22,
+      profile.backliftPos[1] + (loft ? 0.06 : 0),
+      poppingCreaseZ + profile.backliftPos[2],
+    ],
+    batRot: [profile.backliftRot[0] + (loft ? 0.14 : 0), profile.backliftRot[1] - dirRad * 0.14, profile.backliftRot[2]],
+    frontHipRot: lerp3(triggerPose.frontHipRot, profile.contactFrontHip, 0.92),
+    frontKneeRot: lerp3(triggerPose.frontKneeRot, profile.contactFrontKnee, 0.92),
+    frontFootRot: [-profile.contactFrontHip[0] * 0.92, 0, -(profile.contactFrontHip[2] + profile.contactFrontKnee[2]) * 0.92],
+    backHipRot: lerp3(triggerPose.backHipRot, profile.contactBackHip, 0.92),
+    backKneeRot: lerp3(triggerPose.backKneeRot, profile.contactBackKnee, 0.92),
+    backFootRot: [-profile.contactBackHip[0] * 0.92, 0, -(profile.contactBackHip[2] + profile.contactBackKnee[2]) * 0.92],
+  };
+
+  const contactPose = {
+    groupPos: [baseBatterX + cx + profile.strideX, 0, poppingCreaseZ + profile.strideZ],
+    pelvisY: 0.885 + profile.pelvisDip,
+    pelvisRot: [0, profile.pelvisYawContact + dirRad * 0.16, -0.05],
+    torsoRot: [profile.contactTorso[0], profile.contactTorso[1] + dirRad * 0.18, profile.contactTorso[2]],
+    headRot: [-0.04, -(profile.pelvisYawContact + profile.contactTorso[1]) * 0.65 * profile.headStability, -profile.contactTorso[2] * 0.85 * profile.headStability],
+    batPos: [
+      baseBatterX + cx + profile.contactBatPos[0] + 0.46,
+      profile.contactBatPos[1] + (loft ? 0.04 : 0),
+      poppingCreaseZ + profile.contactBatPos[2],
+    ],
+    batRot: [profile.contactBatRot[0] - (loft ? 0.18 : 0), profile.contactBatRot[1] - dirRad * 0.22, profile.contactBatRot[2]],
+    frontHipRot: [...profile.contactFrontHip],
+    frontKneeRot: [...profile.contactFrontKnee],
+    frontFootRot: [-profile.contactFrontHip[0], 0, -(profile.contactFrontHip[2] + profile.contactFrontKnee[2])],
+    backHipRot: [...profile.contactBackHip],
+    backKneeRot: [...profile.contactBackKnee],
+    backFootRot: [-profile.contactBackHip[0], 0, -(profile.contactBackHip[2] + profile.contactBackKnee[2])],
+  };
+
+  const followPose = {
+    groupPos: [baseBatterX + cx + profile.strideX * 1.04, 0, poppingCreaseZ + profile.strideZ * 1.04],
+    pelvisY: 0.885 + profile.pelvisDip * 0.72,
+    pelvisRot: [0, profile.pelvisYawFollow + dirRad * 0.2, -0.03],
+    torsoRot: [profile.followTorso[0], profile.followTorso[1] + dirRad * 0.22, profile.followTorso[2]],
+    headRot: [-0.08, -(profile.pelvisYawFollow + profile.followTorso[1]) * 0.55 * profile.headStability, -profile.followTorso[2] * 0.78 * profile.headStability],
+    batPos: [
+      baseBatterX + cx + profile.followBatPos[0] + 0.46,
+      profile.followBatPos[1] + (loft ? 0.1 : 0),
+      poppingCreaseZ + profile.followBatPos[2],
+    ],
+    batRot: [profile.followBatRot[0] - (loft ? 0.18 : 0), profile.followBatRot[1] - dirRad * 0.24, profile.followBatRot[2]],
+    frontHipRot: lerp3(profile.contactFrontHip, readyPose.frontHipRot, 0.14),
+    frontKneeRot: lerp3(profile.contactFrontKnee, readyPose.frontKneeRot, 0.14),
+    frontFootRot: lerp3(contactPose.frontFootRot, readyPose.frontFootRot, 0.14),
+    backHipRot: lerp3(profile.contactBackHip, readyPose.backHipRot, 0.18),
+    backKneeRot: lerp3(profile.contactBackKnee, readyPose.backKneeRot, 0.18),
+    backFootRot: lerp3(contactPose.backFootRot, readyPose.backFootRot, 0.18),
+  };
+
+  let blended;
+  if (phase === 'ready_stance') {
+    blended = readyPose;
+  } else if (phase === 'trigger_movement') {
+    blended = blendPoseFrames(readyPose, triggerPose, phaseProgress);
+  } else if (phase === 'front_foot_stride') {
+    blended = blendPoseFrames(triggerPose, stridePose, phaseProgress);
+  } else if (phase === 'backswing') {
+    blended = blendPoseFrames(stridePose, backswingPose, phaseProgress);
+  } else if (phase === 'contact') {
+    blended = blendPoseFrames(backswingPose, contactPose, phaseProgress);
+  } else if (phase === 'follow_through') {
+    blended = blendPoseFrames(contactPose, followPose, phaseProgress);
+  } else {
+    blended = blendPoseFrames(followPose, readyPose, phaseProgress);
+  }
+
+  const weightTransfer = profile.footwork === 'back'
+    ? -smoothstep(0.18, 0.52, p) * (1 - smoothstep(0.82, 1.0, p))
+    : smoothstep(0.18, 0.52, p) * (1 - smoothstep(0.82, 1.0, p));
+
+  return {
+    ...blended,
+    phase,
+    phaseProgress,
+    shotId: profile.id,
+    footwork: profile.footwork,
+    headStability: profile.headStability,
+    weightTransfer,
+  };
+}
+
+/**
+ * Canonical 8-phase bowler delivery timeline (Ref 2):
+ * 1. Run-up Start -> 2. Mid Run-up -> 3. Gather -> 4. Jump/Load ->
+ * 5. Delivery Stride -> 6. Release -> 7. Follow-through -> 8. Recovery
+ */
+export const BOWLER_PHASE_WINDOWS = Object.freeze([
+  Object.freeze({ id: 'runup_start', start: 0.0, end: 0.16 }),
+  Object.freeze({ id: 'mid_runup', start: 0.16, end: 0.36 }),
+  Object.freeze({ id: 'gather', start: 0.36, end: 0.48 }),
+  Object.freeze({ id: 'jump_load', start: 0.48, end: 0.6 }),
+  Object.freeze({ id: 'delivery_stride', start: 0.6, end: 0.72 }),
+  Object.freeze({ id: 'release', start: 0.72, end: 0.8 }),
+  Object.freeze({ id: 'follow_through', start: 0.8, end: 0.92 }),
+  Object.freeze({ id: 'recovery', start: 0.92, end: 1.0 }),
+]);
+
+export const BOWLER_STYLE_PROFILES = Object.freeze({
+  fast: Object.freeze({
+    id: 'fast',
+    label: 'Fast Bowler (High Arm)',
+    runupStrideAmp: 0.96,
+    jumpHeight: 0.24,
+    kneeDrive: 1.24,
+    coilYaw: 0.88,
+    releaseArmPitch: -3.06,
+    releaseArmSplay: 0.12,
+    releaseLean: 0.42,
+    wristSnapBoost: 1.0,
+    followLean: 0.56,
+  }),
+  medium: Object.freeze({
+    id: 'medium',
+    label: 'Medium Pacer (Smooth Action)',
+    runupStrideAmp: 0.76,
+    jumpHeight: 0.15,
+    kneeDrive: 0.92,
+    coilYaw: 0.68,
+    releaseArmPitch: -2.86,
+    releaseArmSplay: 0.24,
+    releaseLean: 0.3,
+    wristSnapBoost: 0.72,
+    followLean: 0.4,
+  }),
+  spin: Object.freeze({
+    id: 'spin',
+    label: 'Spin Bowler (Off/Leg Spin Loop)',
+    runupStrideAmp: 0.5,
+    jumpHeight: 0.08,
+    kneeDrive: 0.64,
+    coilYaw: 0.96,
+    releaseArmPitch: -2.62,
+    releaseArmSplay: 0.52,
+    releaseLean: 0.22,
+    wristSnapBoost: 1.18,
+    followLean: 0.3,
+  }),
+});
+
+export function resolveBowlerStyleProfile(style = 'fast') {
+  const key = String(style || 'fast').trim().toLowerCase();
+  if (key.includes('spin') || key === 'off_spin' || key === 'leg_spin' || key === 'offspin' || key === 'legspin') {
+    return BOWLER_STYLE_PROFILES.spin;
+  }
+  if (key.includes('med') || key === 'seam') {
+    return BOWLER_STYLE_PROFILES.medium;
+  }
+  return BOWLER_STYLE_PROFILES.fast;
+}
+
+/**
+ * Computes a smooth, athletic 8-phase bowler delivery pose supporting Fast, Medium, and Spin styles.
+ * Local +Z faces down the pitch toward the batter; local +X arm is the right bowling arm (mirrors for 'left').
+ */
+export function computeBowler8PhasePose(
+  progress = 0,
+  { style = 'fast', stridePhase = 0, elapsedTime = 0, hand = 'right' } = {}
+) {
+  const p = Math.max(0, Math.min(1, Number(progress) || 0));
+  const profile = resolveBowlerStyleProfile(style);
+  const { phase, phaseProgress } = resolvePhaseFromWindows(BOWLER_PHASE_WINDOWS, p);
+  const isLeftArm = String(hand || 'right').toLowerCase() === 'left';
+  const armSign = isLeftArm ? -1 : 1;
+  const sp = Number(stridePhase) || p * 18;
+  const s = Math.sin(sp);
+  const c = Math.cos(sp);
+  const breathe = Math.sin((Number(elapsedTime) || 0) * 2.4) * 0.008;
+
+  const makeRunupPose = (intensity) => {
+    const amp = profile.runupStrideAmp * intensity;
+    return {
+      pelvisY: 0.87 + Math.abs(c) * 0.065 * amp + breathe,
+      pelvisRot: [0, s * 0.14 * amp, -s * 0.04 * amp],
+      spineRot: [0.16 + 0.16 * amp, -s * 0.18 * amp, 0],
+      chestRot: [0.05, -s * 0.08 * amp, 0],
+      headRot: [-0.14 - 0.1 * amp, s * 0.08 * amp, 0],
+      leftHip: [-0.12 - s * 0.72 * amp, 0, 0.04],
+      leftKnee: [Math.max(0.14, (0.48 - c * 0.52 + Math.max(0, -s) * 0.36) * amp), 0, 0],
+      leftFoot: [s * 0.24 * amp, 0, 0],
+      rightHip: [-0.12 + s * 0.72 * amp, 0, -0.04],
+      rightKnee: [Math.max(0.14, (0.48 + c * 0.52 + Math.max(0, s) * 0.36) * amp), 0, 0],
+      rightFoot: [-s * 0.24 * amp, 0, 0],
+      leftShoulder: [s * 0.76 * amp, 0, 0.1],
+      leftElbow: [-1.36 - Math.max(0, -s) * 0.22, 0, 0],
+      rightShoulder: [-s * 0.76 * amp, 0, -0.1],
+      rightElbow: [-1.36 - Math.max(0, s) * 0.22, 0, 0],
+    };
+  };
+
+  const gatherPose = {
+    pelvisY: 0.86,
+    pelvisRot: [0, armSign * profile.coilYaw * 0.48, -armSign * 0.06],
+    spineRot: [0.22, armSign * profile.coilYaw * 0.36, -armSign * 0.08],
+    chestRot: [0.06, armSign * profile.coilYaw * 0.22, 0],
+    headRot: [-0.16, -armSign * profile.coilYaw * 0.62, armSign * 0.06],
+    leftHip: [-0.46, 0, 0.08],
+    leftKnee: [0.76, 0, 0],
+    leftFoot: [0.18, 0, 0],
+    rightHip: [0.24, 0, -0.08],
+    rightKnee: [0.32, 0, 0],
+    rightFoot: [-0.12, 0, 0],
+    leftShoulder: isLeftArm ? [-1.08, 0, 0.24] : [-1.22, 0, -0.26],
+    leftElbow: [-1.52, 0, 0],
+    rightShoulder: isLeftArm ? [-1.22, 0, 0.26] : [-1.08, 0, -0.24],
+    rightElbow: [-1.52, 0, 0],
+  };
+
+  const jumpLoadPose = {
+    pelvisY: 0.88 + profile.jumpHeight,
+    pelvisRot: [-0.06, armSign * profile.coilYaw * 0.78, -armSign * 0.14],
+    spineRot: [0.1, armSign * profile.coilYaw * 0.56, -armSign * 0.16],
+    chestRot: [-0.04, armSign * profile.coilYaw * 0.32, 0],
+    headRot: [-0.08, -armSign * profile.coilYaw * 0.84, armSign * 0.12],
+    leftHip: isLeftArm ? [0.28, 0, 0.1] : [-profile.kneeDrive, 0, 0.12],
+    leftKnee: isLeftArm ? [0.36, 0, 0] : [1.46, 0, 0],
+    leftFoot: [0.24, 0, 0],
+    rightHip: isLeftArm ? [-profile.kneeDrive, 0, -0.12] : [0.28, 0, -0.1],
+    rightKnee: isLeftArm ? [1.46, 0, 0] : [0.36, 0, 0],
+    rightFoot: [0.24, 0, 0],
+    leftShoulder: isLeftArm ? [-0.62, 0, 0.42] : [-1.96, 0, 0.18],
+    leftElbow: isLeftArm ? [-1.18, 0, 0] : [-0.62, 0, 0],
+    rightShoulder: isLeftArm ? [-1.96, 0, -0.18] : [-0.62, 0, -0.42],
+    rightElbow: isLeftArm ? [-0.62, 0, 0] : [-1.18, 0, 0],
+  };
+
+  const deliveryStridePose = {
+    pelvisY: 0.79,
+    pelvisRot: [0.06, armSign * profile.coilYaw * 0.34, -armSign * 0.1],
+    spineRot: [profile.releaseLean * 0.72, armSign * profile.coilYaw * 0.18, -armSign * 0.18],
+    chestRot: [0.08, 0, -armSign * 0.1],
+    headRot: [-profile.releaseLean * 0.65, -armSign * profile.coilYaw * 0.34, armSign * 0.14],
+    leftHip: isLeftArm ? [0.42, 0, 0.12] : [-0.74, 0, 0.12],
+    leftKnee: isLeftArm ? [0.46, 0, 0] : [0.22, 0, 0],
+    leftFoot: [0.16, 0, 0],
+    rightHip: isLeftArm ? [-0.74, 0, -0.12] : [0.42, 0, -0.12],
+    rightKnee: isLeftArm ? [0.22, 0, 0] : [0.46, 0, 0],
+    rightFoot: [-0.22, 0, 0],
+    leftShoulder: isLeftArm ? [profile.releaseArmPitch * 0.86, 0, profile.releaseArmSplay] : [-1.18, 0, 0.34],
+    leftElbow: isLeftArm ? [-0.14, 0, 0] : [-1.34, 0, 0],
+    rightShoulder: isLeftArm ? [-1.18, 0, -0.34] : [profile.releaseArmPitch * 0.86, 0, -profile.releaseArmSplay],
+    rightElbow: isLeftArm ? [-1.34, 0, 0] : [-0.14, 0, 0],
+  };
+
+  const releasePose = {
+    pelvisY: 0.81,
+    pelvisRot: [0.08, -armSign * 0.14, -armSign * 0.08],
+    spineRot: [profile.releaseLean, -armSign * 0.24, -armSign * 0.22],
+    chestRot: [0.1, -armSign * 0.14, -armSign * 0.12],
+    headRot: [-profile.releaseLean * 0.76, armSign * 0.24, armSign * 0.18],
+    leftHip: isLeftArm ? [0.46, 0, 0.1] : [-0.66, 0, 0.1],
+    leftKnee: isLeftArm ? [0.58, 0, 0] : [0.16, 0, 0],
+    leftFoot: [0.14, 0, 0],
+    rightHip: isLeftArm ? [-0.66, 0, -0.1] : [0.46, 0, -0.1],
+    rightKnee: isLeftArm ? [0.16, 0, 0] : [0.58, 0, 0],
+    rightFoot: [-0.28, 0, 0],
+    leftShoulder: isLeftArm ? [profile.releaseArmPitch, 0, profile.releaseArmSplay] : [-0.52, 0, 0.38],
+    leftElbow: isLeftArm ? [-0.08, 0, 0] : [-1.58, 0, 0],
+    rightShoulder: isLeftArm ? [-0.52, 0, -0.38] : [profile.releaseArmPitch, 0, -profile.releaseArmSplay],
+    rightElbow: isLeftArm ? [-1.58, 0, 0] : [-0.08, 0, 0],
+  };
+
+  const followThroughPose = {
+    pelvisY: 0.83,
+    pelvisRot: [0.12, -armSign * 0.36, armSign * 0.08],
+    spineRot: [profile.followLean, -armSign * 0.42, -armSign * 0.14],
+    chestRot: [0.12, -armSign * 0.22, 0],
+    headRot: [-profile.followLean * 0.62, armSign * 0.38, armSign * 0.1],
+    leftHip: isLeftArm ? [-0.52, 0, 0.08] : [0.36, 0, 0.08],
+    leftKnee: isLeftArm ? [0.64, 0, 0] : [0.84, 0, 0],
+    leftFoot: [0.18, 0, 0],
+    rightHip: isLeftArm ? [0.36, 0, -0.08] : [-0.52, 0, -0.08],
+    rightKnee: isLeftArm ? [0.84, 0, 0] : [0.64, 0, 0],
+    rightFoot: [0.18, 0, 0],
+    leftShoulder: isLeftArm ? [0.62, 0, -0.36] : [0.44, 0, 0.28],
+    leftElbow: isLeftArm ? [-0.74, 0, 0] : [-0.94, 0, 0],
+    rightShoulder: isLeftArm ? [0.44, 0, -0.28] : [0.62, 0, 0.36],
+    rightElbow: isLeftArm ? [-0.94, 0, 0] : [-0.74, 0, 0],
+  };
+
+  const recoveryPose = {
+    pelvisY: 0.88 + breathe,
+    pelvisRot: [0, 0, 0],
+    spineRot: [0.12, 0, 0],
+    chestRot: [0.04, 0, 0],
+    headRot: [-0.1, 0, 0],
+    leftHip: [-0.1, 0, 0.06],
+    leftKnee: [0.2, 0, 0],
+    leftFoot: [-0.08, 0, 0],
+    rightHip: [-0.1, 0, -0.06],
+    rightKnee: [0.2, 0, 0],
+    rightFoot: [-0.08, 0, 0],
+    leftShoulder: [-0.18, 0, 0.12],
+    leftElbow: [-0.46, 0, 0],
+    rightShoulder: [-0.18, 0, -0.12],
+    rightElbow: [-0.46, 0, 0],
+  };
+
+  let blended;
+  if (phase === 'runup_start') {
+    blended = makeRunupPose(THREE.MathUtils.lerp(0.45, 0.8, phaseProgress));
+  } else if (phase === 'mid_runup') {
+    blended = makeRunupPose(THREE.MathUtils.lerp(0.8, 1.0, phaseProgress));
+  } else if (phase === 'gather') {
+    blended = blendPoseFrames(makeRunupPose(0.95), gatherPose, phaseProgress);
+  } else if (phase === 'jump_load') {
+    blended = blendPoseFrames(gatherPose, jumpLoadPose, phaseProgress);
+  } else if (phase === 'delivery_stride') {
+    blended = blendPoseFrames(jumpLoadPose, deliveryStridePose, phaseProgress);
+  } else if (phase === 'release') {
+    blended = blendPoseFrames(deliveryStridePose, releasePose, phaseProgress);
+  } else if (phase === 'follow_through') {
+    blended = blendPoseFrames(releasePose, followThroughPose, phaseProgress);
+  } else {
+    blended = blendPoseFrames(followThroughPose, recoveryPose, phaseProgress);
+  }
+
+  const releaseBlend = smoothstep(0.68, 0.76, p) * (1 - smoothstep(0.79, 0.85, p));
+  const wristSnap = releaseBlend * profile.wristSnapBoost;
+  const bowlingShoulder = isLeftArm ? blended.leftShoulder : blended.rightShoulder;
+
+  return {
+    ...blended,
+    phase,
+    phaseProgress,
+    style: profile.id,
+    releaseBlend,
+    wristSnap,
+    armElevationRad: Math.abs(bowlingShoulder[0]),
+  };
+}
+
+/**
+ * Canonical 5-phase sequence for Wicketkeeper & Slip Fielders (Ref 3):
+ * 1. ready -> 2. react -> 3. catch -> 4. secure -> 5. celebrate
+ */
+export const KEEPER_SLIP_PHASES = Object.freeze([
+  'ready',
+  'react',
+  'catch',
+  'secure',
+  'celebrate',
+]);
+
+/**
+ * Computes a smooth 5-phase Wicketkeeper pose (crouched ready stance -> lateral react/move ->
+ * soft-hands catch -> secure into chest -> appeal/celebrate).
+ * Compatible with WorldCricketLeague3DScene.js keeperRig bone layout.
+ */
+export function computeWicketkeeper5PhasePose(
+  phase = 'ready',
+  { progress = 0, lateralDir = 0, ballHeight = 0.85, elapsedTime = 0 } = {}
+) {
+  const safePhase = KEEPER_SLIP_PHASES.includes(phase) ? phase : 'ready';
+  const p = Math.max(0, Math.min(1, Number(progress) || 0));
+  const dir = Math.max(-1, Math.min(1, Number(lateralDir) || 0));
+  const hNorm = Math.max(0, Math.min(1, ((Number(ballHeight) || 0.85) - 0.45) / 1.1));
+  const tSec = Number(elapsedTime) || 0;
+  const breathe = Math.sin(tSec * 2.8) * 0.01;
+  const sway = Math.sin(tSec * 1.9) * 0.022;
+
+  const readyPose = {
+    pelvisY: 0.54 + breathe,
+    pelvisRot: [0, sway * 0.25, sway * 0.4],
+    spineRot: [0.62 + breathe * 1.2, 0, -sway * 0.22],
+    chestRot: [0.14, 0, 0],
+    headRot: [-0.58, -sway * 0.3, 0],
+    leftHip: [-0.96, 0, 0.28],
+    leftKnee: [1.34, 0, 0],
+    leftFoot: [-0.36, 0, 0],
+    rightHip: [-0.96, 0, -0.28],
+    rightKnee: [1.34, 0, 0],
+    rightFoot: [-0.36, 0, 0],
+    leftShoulder: [-0.82 + breathe * 1.3, 0, -0.18],
+    leftElbow: [-0.94, 0, 0],
+    rightShoulder: [-0.82 + breathe * 1.3, 0, 0.18],
+    rightElbow: [-0.94, 0, 0],
+  };
+
+  if (safePhase === 'ready') {
+    return { ...readyPose, phase: 'ready', phaseProgress: p, lateralOffsetX: 0 };
+  }
+
+  const reactPose = {
+    pelvisY: THREE.MathUtils.lerp(0.58, 0.72, hNorm) - Math.abs(dir) * 0.06,
+    pelvisRot: [0, -dir * 0.16, -dir * 0.18],
+    spineRot: [THREE.MathUtils.lerp(0.52, 0.34, hNorm), -dir * 0.12, -dir * 0.14],
+    chestRot: [0.1, 0, 0],
+    headRot: [THREE.MathUtils.lerp(-0.46, -0.28, hNorm), dir * 0.22, dir * 0.16],
+    leftHip: [-0.82 - (dir > 0 ? 0.18 : 0), 0, 0.3 + Math.abs(dir) * 0.08],
+    leftKnee: [1.14, 0, 0],
+    leftFoot: [-0.3, 0, 0],
+    rightHip: [-0.82 - (dir < 0 ? 0.18 : 0), 0, -0.3 - Math.abs(dir) * 0.08],
+    rightKnee: [1.14, 0, 0],
+    rightFoot: [-0.3, 0, 0],
+    leftShoulder: [THREE.MathUtils.lerp(-0.98, -1.52, hNorm), 0, -0.16 + dir * 0.24],
+    leftElbow: [-0.76, 0, 0],
+    rightShoulder: [THREE.MathUtils.lerp(-0.98, -1.52, hNorm), 0, 0.16 + dir * 0.24],
+    rightElbow: [-0.76, 0, 0],
+  };
+
+  const catchPose = {
+    pelvisY: THREE.MathUtils.lerp(0.62, 0.84, hNorm) - Math.abs(dir) * 0.08,
+    pelvisRot: [0, -dir * 0.22, -dir * 0.28],
+    spineRot: [THREE.MathUtils.lerp(0.38, 0.18, hNorm), -dir * 0.16, -dir * 0.18],
+    chestRot: [0.08, 0, 0],
+    headRot: [THREE.MathUtils.lerp(-0.34, -0.16, hNorm), dir * 0.26, dir * 0.22],
+    leftHip: [THREE.MathUtils.lerp(-0.74, -0.44, hNorm), 0, 0.26 + Math.abs(dir) * 0.1],
+    leftKnee: [THREE.MathUtils.lerp(1.06, 0.62, hNorm), 0, 0],
+    leftFoot: [-0.26, 0, 0],
+    rightHip: [THREE.MathUtils.lerp(-0.74, -0.44, hNorm), 0, -0.26 - Math.abs(dir) * 0.1],
+    rightKnee: [THREE.MathUtils.lerp(1.06, 0.62, hNorm), 0, 0],
+    rightFoot: [-0.26, 0, 0],
+    // Soft-hands cupped gloves reaching smoothly into ball line
+    leftShoulder: [THREE.MathUtils.lerp(-1.08, -1.82, hNorm), 0, -0.22 + dir * 0.34],
+    leftElbow: [-0.54, 0, 0],
+    rightShoulder: [THREE.MathUtils.lerp(-1.08, -1.82, hNorm), 0, 0.22 + dir * 0.34],
+    rightElbow: [-0.54, 0, 0],
+  };
+
+  const securePose = {
+    pelvisY: THREE.MathUtils.lerp(0.6, 0.78, hNorm),
+    pelvisRot: [0, -dir * 0.1, -dir * 0.08],
+    spineRot: [0.28, -dir * 0.06, 0],
+    chestRot: [0.08, 0, 0],
+    headRot: [-0.2, dir * 0.08, 0],
+    leftHip: [-0.62, 0, 0.22],
+    leftKnee: [0.88, 0, 0],
+    leftFoot: [-0.24, 0, 0],
+    rightHip: [-0.62, 0, -0.22],
+    rightKnee: [0.88, 0, 0],
+    rightFoot: [-0.24, 0, 0],
+    // Cushion ball cleanly into chest
+    leftShoulder: [-0.78, 0, -0.28],
+    leftElbow: [-1.54, 0, 0],
+    rightShoulder: [-0.78, 0, 0.28],
+    rightElbow: [-1.54, 0, 0],
+  };
+
+  const hop = Math.abs(Math.sin(p * Math.PI * 2)) * 0.14;
+  const celebratePose = {
+    pelvisY: 0.88 + hop,
+    pelvisRot: [0, 0.08 * Math.sin(p * Math.PI * 2), 0],
+    spineRot: [-0.08, 0, 0],
+    chestRot: [-0.06, 0, 0],
+    headRot: [-0.24, 0, 0],
+    leftHip: [-0.14 - hop * 0.65, 0, 0.12],
+    leftKnee: [0.24 + hop * 1.05, 0, 0],
+    leftFoot: [0.06, 0, 0],
+    rightHip: [-0.14 - hop * 0.65, 0, -0.12],
+    rightKnee: [0.24 + hop * 1.05, 0, 0],
+    rightFoot: [0.06, 0, 0],
+    // Iconic keeper appeal/celebrate: high raised glove arm
+    leftShoulder: [-0.92, 0, 0.24],
+    leftElbow: [-1.18, 0, 0],
+    rightShoulder: [-2.76, 0, -0.32],
+    rightElbow: [-0.26, 0, 0],
+  };
+
+  let blended;
+  if (safePhase === 'react') {
+    blended = blendPoseFrames(readyPose, reactPose, p);
+  } else if (safePhase === 'catch') {
+    blended = blendPoseFrames(reactPose, catchPose, p);
+  } else if (safePhase === 'secure') {
+    blended = blendPoseFrames(catchPose, securePose, p);
+  } else {
+    blended = blendPoseFrames(securePose, celebratePose, p);
+  }
+
+  return {
+    ...blended,
+    phase: safePhase,
+    phaseProgress: p,
+    lateralOffsetX: dir * (safePhase === 'react' ? 0.32 * p : safePhase === 'catch' ? 0.32 + 0.26 * p : 0.48),
+  };
+}
+
+/**
+ * Computes a smooth 5-phase Slip Fielder pose (low athletic slip stance -> react to edge ->
+ * two-handed catch -> secure catch -> team celebration).
+ * Compatible with WorldCricketLeague3DScene.js fielderRig bone layout.
+ */
+export function computeSlipFielder5PhasePose(
+  phase = 'ready',
+  { progress = 0, lateralDir = 0, catchHeight = 0.88, slipPosition = 1, elapsedTime = 0 } = {}
+) {
+  const safePhase = KEEPER_SLIP_PHASES.includes(phase) ? phase : 'ready';
+  const p = Math.max(0, Math.min(1, Number(progress) || 0));
+  const dir = Math.max(-1, Math.min(1, Number(lateralDir) || 0));
+  const hNorm = Math.max(0, Math.min(1, ((Number(catchHeight) || 0.88) - 0.35) / 1.15));
+  const slot = Math.max(1, Math.min(3, Math.floor(Number(slipPosition) || 1)));
+  const tSec = Number(elapsedTime) || 0;
+  const breathe = Math.sin(tSec * 2.5 + slot * 0.9) * 0.01;
+
+  // Slip cordon crouches slightly higher as we step from 1st slip -> 3rd slip
+  const stanceRise = (slot - 1) * 0.025;
+  const readyPose = {
+    pelvisY: 0.64 + stanceRise + breathe,
+    pelvisRot: [0, 0, 0],
+    spineRot: [0.54 - stanceRise * 1.4 + breathe, 0, 0],
+    chestRot: [0.1, 0, 0],
+    headRot: [-0.46 + stanceRise, 0, 0],
+    leftHip: [-0.78 + stanceRise * 1.2, 0, 0.2],
+    leftKnee: [1.1 - stanceRise * 1.6, 0, 0],
+    leftFoot: [-0.28, 0, 0],
+    rightHip: [-0.78 + stanceRise * 1.2, 0, -0.2],
+    rightKnee: [1.1 - stanceRise * 1.6, 0, 0],
+    rightFoot: [-0.28, 0, 0],
+    leftShoulder: [-0.62 + breathe, 0, -0.14],
+    leftElbow: [-0.78, 0, 0],
+    rightShoulder: [-0.62 + breathe, 0, 0.14],
+    rightElbow: [-0.78, 0, 0],
+  };
+
+  if (safePhase === 'ready') {
+    return { ...readyPose, phase: 'ready', phaseProgress: p, slipPosition: slot };
+  }
+
+  const reactPose = {
+    pelvisY: THREE.MathUtils.lerp(0.62, 0.78, hNorm) - Math.abs(dir) * 0.08,
+    pelvisRot: [0, -dir * 0.2, -dir * 0.24],
+    spineRot: [THREE.MathUtils.lerp(0.56, 0.32, hNorm), -dir * 0.16, -dir * 0.16],
+    chestRot: [0.08, 0, 0],
+    headRot: [THREE.MathUtils.lerp(-0.46, -0.24, hNorm), dir * 0.24, dir * 0.18],
+    leftHip: [-0.74 - (dir > 0 ? 0.2 : 0), 0, 0.26 + Math.abs(dir) * 0.1],
+    leftKnee: [1.04, 0, 0],
+    leftFoot: [-0.26, 0, 0],
+    rightHip: [-0.74 - (dir < 0 ? 0.2 : 0), 0, -0.26 - Math.abs(dir) * 0.1],
+    rightKnee: [1.04, 0, 0],
+    rightFoot: [-0.26, 0, 0],
+    leftShoulder: [THREE.MathUtils.lerp(-0.96, -1.62, hNorm), 0, -0.14 + dir * 0.28],
+    leftElbow: [-0.64, 0, 0],
+    rightShoulder: [THREE.MathUtils.lerp(-0.96, -1.62, hNorm), 0, 0.14 + dir * 0.28],
+    rightElbow: [-0.64, 0, 0],
+  };
+
+  const catchPose = {
+    pelvisY: THREE.MathUtils.lerp(0.58, 0.84, hNorm) - Math.abs(dir) * 0.12,
+    pelvisRot: [0, -dir * 0.26, -dir * 0.38],
+    spineRot: [THREE.MathUtils.lerp(0.46, 0.2, hNorm), -dir * 0.2, -dir * 0.22],
+    chestRot: [0.08, 0, 0],
+    headRot: [THREE.MathUtils.lerp(-0.36, -0.16, hNorm), dir * 0.28, dir * 0.26],
+    leftHip: [THREE.MathUtils.lerp(-0.76, -0.44, hNorm), 0, 0.28 + Math.abs(dir) * 0.12],
+    leftKnee: [THREE.MathUtils.lerp(1.08, 0.64, hNorm), 0, 0],
+    leftFoot: [-0.24, 0, 0],
+    rightHip: [THREE.MathUtils.lerp(-0.76, -0.44, hNorm), 0, -0.28 - Math.abs(dir) * 0.12],
+    rightKnee: [THREE.MathUtils.lerp(1.08, 0.64, hNorm), 0, 0],
+    rightFoot: [-0.24, 0, 0],
+    leftShoulder: [THREE.MathUtils.lerp(-1.12, -1.88, hNorm), 0, -0.2 + dir * 0.38],
+    leftElbow: [-0.48, 0, 0],
+    rightShoulder: [THREE.MathUtils.lerp(-1.12, -1.88, hNorm), 0, 0.2 + dir * 0.38],
+    rightElbow: [-0.48, 0, 0],
+  };
+
+  const securePose = {
+    pelvisY: 0.72,
+    pelvisRot: [0, -dir * 0.1, -dir * 0.08],
+    spineRot: [0.26, 0, 0],
+    chestRot: [0.06, 0, 0],
+    headRot: [-0.2, 0, 0],
+    leftHip: [-0.54, 0, 0.2],
+    leftKnee: [0.78, 0, 0],
+    leftFoot: [-0.22, 0, 0],
+    rightHip: [-0.54, 0, -0.2],
+    rightKnee: [0.78, 0, 0],
+    rightFoot: [-0.22, 0, 0],
+    leftShoulder: [-0.74, 0, -0.26],
+    leftElbow: [-1.5, 0, 0],
+    rightShoulder: [-0.74, 0, 0.26],
+    rightElbow: [-1.5, 0, 0],
+  };
+
+  const pump = Math.sin(p * Math.PI * 3);
+  const celebratePose = {
+    pelvisY: 0.88 + Math.abs(pump) * 0.12,
+    pelvisRot: [0, 0.14 * pump, 0],
+    spineRot: [-0.06, -0.14 * pump, 0],
+    chestRot: [-0.06, 0, 0],
+    headRot: [-0.18, 0.08 * pump, 0],
+    leftHip: [-0.18, 0, 0.12],
+    leftKnee: [0.3, 0, 0],
+    leftFoot: [0.06, 0, 0],
+    rightHip: [-0.18, 0, -0.12],
+    rightKnee: [0.3, 0, 0],
+    rightFoot: [0.06, 0, 0],
+    leftShoulder: [-1.12 - pump * 0.42, 0, 0.26],
+    leftElbow: [-1.42, 0, 0],
+    rightShoulder: [-2.42 + pump * 0.28, 0, -0.3],
+    rightElbow: [-0.42, 0, 0],
+  };
+
+  let blended;
+  if (safePhase === 'react') {
+    blended = blendPoseFrames(readyPose, reactPose, p);
+  } else if (safePhase === 'catch') {
+    blended = blendPoseFrames(reactPose, catchPose, p);
+  } else if (safePhase === 'secure') {
+    blended = blendPoseFrames(catchPose, securePose, p);
+  } else {
+    blended = blendPoseFrames(securePose, celebratePose, p);
+  }
+
+  return {
+    ...blended,
+    phase: safePhase,
+    phaseProgress: p,
+    slipPosition: slot,
+  };
+}

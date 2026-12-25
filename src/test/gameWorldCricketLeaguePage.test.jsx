@@ -19,6 +19,7 @@ import {
   canSkipCricketPhase,
   classifySwipeGesture,
   cleanCricketCopy,
+  computeLiveRunRates,
   computeOverallCareerStats,
   computeRadarAimDeg,
   computeSwipeDirectionDeg,
@@ -36,6 +37,7 @@ import {
   formatShotCallout,
   formatTimingFeedback,
   getCommentaryBadgeClass,
+  getCricketDifficultyMeta,
   getCricketModeLeaderboard,
   getDrsChipClass,
   getFieldPresetDisplay,
@@ -4745,5 +4747,105 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
     fireEvent.click(screen.getByTestId('cricket-summary-end-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
     unmountSession();
+  });
+
+  it('delivers Workstream 10 Match Intro difficulty picker, live CRR/RRR & difficulty HUD, Cut/Pull/Defend shot controls, highlight replay badge, and Match Result meta strip', () => {
+    mock2DCanvasContext();
+
+    // Helper coverage: computeLiveRunRates & getCricketDifficultyMeta
+    expect(computeLiveRunRates({ runs: 0, ballsBowled: 0, targetRuns: 20, runsNeeded: 20, ballsRemaining: 12 })).toMatchObject({
+      crrText: '0.00',
+      rrrText: '10.00',
+      hasTarget: true,
+    });
+    expect(computeLiveRunRates({ runs: 15, ballsBowled: 10, targetRuns: 20, runsNeeded: 5, ballsRemaining: 2 })).toMatchObject({
+      crrText: '9.00',
+      rrrText: '15.00',
+      hasTarget: true,
+    });
+    expect(computeLiveRunRates({ runs: 18, ballsBowled: 6, targetRuns: null })).toMatchObject({
+      crrText: '18.00',
+      rrrText: null,
+      hasTarget: false,
+    });
+    expect(getCricketDifficultyMeta('easy').shortSub).toBe('Club');
+    expect(getCricketDifficultyMeta('medium').shortSub).toBe('Intl');
+    expect(getCricketDifficultyMeta('hard').shortSub).toBe('Legend');
+    expect(getCricketDifficultyMeta('unknown').id).toBe('medium');
+
+    // Highlight replay badge support (six / four / catch / wicket / fallback)
+    expect(getWicketReplayBadge({ phase: 'ball_result', shotReplay: { active: true, kind: 'six' } })?.label).toBe('Replay · Six');
+    expect(getWicketReplayBadge({ phase: 'ball_result', replay: { active: true, type: 'four' } })?.label).toBe('Replay · Four');
+    expect(getWicketReplayBadge({ phase: 'ball_result', shotReplay: { playing: true, kind: 'catch' } })?.label).toBe('Replay · Catch');
+    expect(getWicketReplayBadge({ phase: 'ball_result', replay: { isPlaying: true } })?.label).toBe('Replay · Highlight');
+
+    // Engine Workstream 2-7 additive contract support (caught behind, slip catch, detailed timing categories)
+    expect(
+      formatShotCallout({ isWicket: true, dismissalType: 'caught', isCaughtBehind: true, caughtBy: 'Wicketkeeper' })
+    ).toEqual({ tone: 'wicket', headline: 'OUT · Caught Behind · Wicketkeeper' });
+    expect(
+      formatShotCallout({ isWicket: true, dismissalType: 'caught', isSlipCatch: true, caughtBy: 'First Slip' })
+    ).toEqual({ tone: 'wicket', headline: 'OUT · Slip Catch · First Slip' });
+    expect(
+      formatBallOutcomeCard({ kind: 'wicket', token: 'W', dismissalType: 'caught', headline: 'CAUGHT BEHIND' })?.subline
+    ).toBe('Caught Behind · Wicketkeeper');
+    expect(
+      formatBallOutcomeCard({ kind: 'wicket', token: 'W', dismissalType: 'caught', isSlipCatch: true, caughtBy: 'Second Slip' })?.subline
+    ).toBe('Slip Catch · Second Slip');
+    expect(formatTimingFeedback({ grade: 'early', timingCategory: 'slightly_early', normalizedPos: -0.3 })?.label).toBe('Slightly Early');
+    expect(formatTimingFeedback({ grade: 'late', timingCategory: 'very_late', normalizedPos: 0.85 })?.label).toBe('Very Late');
+
+    // Match Intro difficulty quick-selector updates difficulty & summary before Start Match
+    const swingSpy = vi.spyOn(engineModule, 'triggerBatSwing');
+    const { container, unmount } = render(<GameWorldCricketLeaguePage force2DFallback={true} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.getByTestId('cricket-intro-difficulty-group')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-intro-difficulty-medium')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('cricket-intro-difficulty-desc')).toHaveTextContent('Balanced challenge');
+
+    fireEvent.click(screen.getByTestId('cricket-intro-difficulty-hard'));
+    expect(screen.getByTestId('cricket-intro-difficulty-hard')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('cricket-prematch-summary')).toHaveTextContent('Hard');
+    expect(screen.getByTestId('cricket-intro-difficulty-desc')).toHaveTextContent('Tight timing');
+
+    fireEvent.click(screen.getByTestId('cricket-prematch-start-btn'));
+
+    // Live Broadcast HUD shows CRR/RRR and active Difficulty badge
+    expect(screen.getByTestId('cricket-run-rates')).toHaveTextContent(/RR 0\.00.*RRR \d+\.\d{2}/);
+    expect(screen.getByTestId('cricket-difficulty-badge')).toHaveTextContent('Hard');
+
+    // Desktop Cut & Pull quick-shot buttons + Mobile Defend button trigger swings cleanly
+    fireEvent.click(screen.getByTestId('cricket-btn-cut'));
+    fireEvent.click(screen.getByTestId('cricket-btn-pull'));
+    fireEvent.click(screen.getByTestId('cricket-mobile-defend-btn'));
+    expect(swingSpy).toHaveBeenCalled();
+
+    // Pause -> End Game -> verify Result Card meta strip + zero exclamation marks
+    const stage = screen.getByTestId('world-cricket-stage');
+    expect(stage).toHaveAttribute('data-difficulty', 'hard');
+    expect(container.textContent).not.toContain('!');
+    unmount();
+
+    // Verify Match Result meta strip on completed innings (via Pause -> End Game with progress)
+    const inProgressHard = {
+      ...engineModule.createCricketMatchState({ mode: 'blitz', teamId: 'ind', difficulty: 'hard', seed: 123 }),
+      runs: 22,
+      wickets: 1,
+      ballsBowled: 9,
+      oversText: '1.3',
+      targetRuns: 20,
+    };
+    const { unmount: unmountResult } = render(
+      <GameWorldCricketLeaguePage initialState={inProgressHard} initialDifficulty="hard" force2DFallback={true} />
+    );
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('cricket-pause-btn'));
+    fireEvent.click(screen.getByTestId('cricket-pause-end-btn'));
+    const metaStrip = screen.getByTestId('cricket-result-meta-strip');
+    expect(metaStrip).toHaveTextContent('Wickets 1/3');
+    expect(metaStrip).toHaveTextContent('Overs 1.3/2');
+    expect(metaStrip).toHaveTextContent('RR 14.67');
+    expect(metaStrip).toHaveTextContent('Hard');
+    unmountResult();
   });
 });

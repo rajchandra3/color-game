@@ -1409,4 +1409,74 @@ describe('worldCricketBroadcast — Shareable Match Challenge Link Codec', () =>
     expect(variationBeaten).toContain('Dusty Turner');
     expect(variationBeaten).not.toContain('!');
   });
+
+  it('generates distinct zero-exclamation commentary for caught behind, slip catches, inside edges, and mishits', () => {
+    const caughtBehindA = generateCricketCommentary({
+      type: 'wicket',
+      dismissalType: 'caught_behind',
+      batterName: 'KL Rahul',
+      bowlerName: 'Josh Hazlewood',
+      fielderName: 'Alex Carey',
+      ballNumber: 1,
+    });
+    const caughtBehindB = generateCricketCommentary({
+      type: 'wicket',
+      dismissalType: 'caught_behind',
+      batterName: 'KL Rahul',
+      bowlerName: 'Josh Hazlewood',
+      fielderName: 'Alex Carey',
+      ballNumber: 2,
+    });
+    expect(caughtBehindA).not.toBe(caughtBehindB);
+    expect(caughtBehindA).toContain('Alex Carey');
+    expect(caughtBehindA).not.toContain('!');
+    expect(caughtBehindB).not.toContain('!');
+
+    const slipCatch = generateCricketCommentary({
+      type: 'wicket',
+      dismissalType: 'slip_catch',
+      batterName: 'Rohit Sharma',
+      bowlerName: 'Mitchell Starc',
+      fielderName: 'First Slip',
+      ballNumber: 3,
+    });
+    expect(slipCatch).toContain('First Slip');
+    expect(slipCatch).toMatch(/slip/i);
+    expect(slipCatch).not.toContain('!');
+
+    const insideEdgeFour = generateCricketCommentary({
+      type: 'shot',
+      runs: 4,
+      isBoundary4: true,
+      contactQuality: 'inside_edge',
+      strikerName: 'Virat Kohli',
+      bowlerName: 'Trent Boult',
+    });
+    expect(insideEdgeFour).toContain('inside edge');
+    expect(insideEdgeFour).toContain('four');
+    expect(insideEdgeFour).not.toContain('!');
+
+    const topEdgeSingle = generateCricketCommentary({
+      type: 'shot',
+      runs: 1,
+      contactQuality: 'top_edge',
+      timingGrade: 'very_early',
+      strikerName: 'Rishabh Pant',
+      bowlerName: 'Pat Cummins',
+    });
+    expect(topEdgeSingle).toContain('top edge');
+    expect(topEdgeSingle).toContain('a single');
+    expect(topEdgeSingle).not.toContain('!');
+
+    const leadingEdgeDot = generateCricketCommentary({
+      type: 'shot',
+      runs: 0,
+      contactQuality: 'leading_edge',
+      strikerName: 'Shubman Gill',
+      bowlerName: 'Kagiso Rabada',
+    });
+    expect(leadingEdgeDot).toContain('leading edge');
+    expect(leadingEdgeDot).toContain('dot ball');
+    expect(leadingEdgeDot).not.toContain('!');
+  });
 });

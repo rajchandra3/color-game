@@ -24,6 +24,7 @@ import {
   playPitchBounceSound,
   playPracticeCueSound,
   playPracticeSuccessSound,
+  playReplayWhooshSound,
   playStadiumHornFanfareSound,
   playStumpShatterSound,
   playTensionPulseSound,
@@ -589,5 +590,51 @@ describe('worldCricketAudio', () => {
     expect(playLedFanfarePulseSound('six', throwWin)).toBe(false);
     expect(playWicketCrowdRoarSound(throwWin)).toBe(false);
     expect(playBowlerCelebrationStingSound('roar', throwWin)).toBe(false);
+  });
+
+  it('distinguishes clean middle contact, crisp edge nick, mishit splice clunk, caught-behind/slip catches, and replay whoosh', () => {
+    expect(playReplayWhooshSound(null)).toBe(false);
+    expect(playReplayWhooshSound()).toBe(false);
+
+    const { win, oscCalls, noiseCalls, vibrate } = createMockCricketAudioWin({ state: 'running' });
+    setSoundMuted(true, win);
+    expect(playReplayWhooshSound(win)).toBe(false);
+    setSoundMuted(false, win);
+
+    // Clean middle contact -> 'confirm' haptic
+    resetHapticsForTest();
+    expect(playWillowHitSound({ contactQuality: 'middle', timingGrade: 'perfect', shotName: 'Cover Drive' }, win)).toBe(true);
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.confirm);
+
+    // Mishit / top-edge / very_early -> distinct hollow clunk + 'miss' haptic
+    resetHapticsForTest();
+    const oscBeforeMishit = oscCalls.length;
+    expect(playWillowHitSound({ contactQuality: 'top_edge', timingGrade: 'very_early', shotName: 'Pull Shot' }, win)).toBe(true);
+    expect(oscCalls.length - oscBeforeMishit).toBe(2);
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.miss);
+
+    // Crisp outside edge nick -> high-frequency nick + 'miss' haptic
+    resetHapticsForTest();
+    const oscBeforeEdge = oscCalls.length;
+    expect(playWillowHitSound({ contactQuality: 'outside_edge', timingGrade: 'slightly_late' }, win)).toBe(true);
+    expect(oscCalls.length - oscBeforeEdge).toBe(2);
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.miss);
+
+    // Defensive dead-bat tap via contactQuality or 'Defend'
+    resetHapticsForTest();
+    expect(playWillowHitSound({ contactQuality: 'defensive', shotName: 'Defend' }, win)).toBe(true);
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.tap);
+
+    // Event dispatch for bat_mishit, wicket_caught_behind, wicket_slip_catch, replay_start, replay_whoosh
+    expect(playCricketEventAudio({ type: 'bat_mishit', contactQuality: 'leading_edge' }, win)).toBe(true);
+    expect(playCricketEventAudio({ type: 'wicket_caught_behind', bowlerCelebration: 'roar' }, win)).toBe(true);
+    expect(playCricketEventAudio({ type: 'wicket_slip_catch' }, win)).toBe(true);
+    expect(playCricketEventAudio({ type: 'replay_start' }, win)).toBe(true);
+    expect(playCricketEventAudio({ type: 'replay_whoosh' }, win)).toBe(true);
+    expect(noiseCalls.length).toBeGreaterThan(5);
+
+    resetCricketAudioForTest();
+    const { win: throwWin } = createMockCricketAudioWin({ throwOnCreateOsc: true });
+    expect(playReplayWhooshSound(throwWin)).toBe(false);
   });
 });

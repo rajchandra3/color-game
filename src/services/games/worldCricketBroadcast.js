@@ -380,12 +380,25 @@ function formatShotCommentary(event) {
   const bowler = cleanText(event.bowlerName, 'the bowler');
   const shot = cleanText(event.shotName, 'stroke');
   const pitch = cleanText(event.pitchLabel, '');
-  const timing = cleanText(event.timingGrade, '').toLowerCase();
+  const timing = cleanText(event.timingCategory || event.timingGrade, '').toLowerCase();
   const distanceM = Math.round(toFinite(event.distanceM, 0));
   const exitSpeedKmh = Math.round(toFinite(event.exitSpeedKmh, 0));
   const isSix = Boolean(event.isSix) || runs >= 6;
   const isBoundary4 = !isSix && (Boolean(event.isBoundary4) || runs === 4);
-  const isEdged = Boolean(event.isEdged);
+  const contactQuality = cleanText(event.contactQuality || event.contactType, '').toLowerCase();
+  const isInsideEdge = contactQuality === 'inside_edge';
+  const isEdged =
+    Boolean(event.isEdged) ||
+    contactQuality === 'outside_edge' ||
+    isInsideEdge ||
+    contactQuality === 'edge';
+  const isMishit =
+    contactQuality === 'mishit' ||
+    contactQuality === 'top_edge' ||
+    contactQuality === 'leading_edge' ||
+    timing === 'very_early' ||
+    timing === 'very_late';
+  const edgeKind = isInsideEdge ? 'inside edge' : 'outside edge';
   const tension = getTensionSuffix(event);
   const tacticalNote = getTacticalClause(event);
   const tacticalTag = tacticalNote ? `, ${tacticalNote}` : '';
@@ -431,9 +444,10 @@ function formatShotCommentary(event) {
 
   if (isBoundary4) {
     if (isEdged) {
-      return cleanText(
-        `${striker} gets a thick outside edge off ${bowler} that flies past the grasping slip cordon and races to the fence for four.${tension}`,
-      );
+      const edgeLine = isInsideEdge
+        ? `${striker} gets a fine inside edge off ${bowler} that sneaks past leg stump and races away to the fine-leg rope for four.`
+        : `${striker} gets a thick outside edge off ${bowler} that flies past the grasping slip cordon and races to the fence for four.`;
+      return cleanText(`${edgeLine}${tension}`);
     }
     if (timing === 'perfect') {
       const surface = pitch ? `across the ${pitch} surface` : 'across the outfield';
@@ -473,7 +487,18 @@ function formatShotCommentary(event) {
   if (runs >= 1 && runs <= 3) {
     if (isEdged) {
       return cleanText(
-        `${striker} steers an outside edge off ${bowler} into open space past the cordon to collect ${formatRunWord(runs)}.${tension}`,
+        `${striker} steers an ${edgeKind} off ${bowler} into open space past the cordon to collect ${formatRunWord(runs)}.${tension}`,
+      );
+    }
+    if (isMishit) {
+      const contactCue =
+        contactQuality === 'top_edge'
+          ? 'top edge'
+          : contactQuality === 'leading_edge'
+            ? 'leading edge'
+            : 'mistimed splice';
+      return cleanText(
+        `${striker} skews a ${contactCue} off ${bowler} that drops safely into open outfield for ${formatRunWord(runs)}.${tension}`,
       );
     }
     if (runs === 3) {
@@ -498,11 +523,29 @@ function formatShotCommentary(event) {
 
   if (isEdged) {
     return cleanText(
-      `${striker} flashes an outside edge off ${bowler} that dies just short of the diving cordon for no run.${tension}`,
+      `${striker} flashes an ${edgeKind} off ${bowler} that dies just short of the diving cordon for no run.${tension}`,
     );
   }
 
-  if (timing === 'miss' || timing === 'early' || timing === 'late') {
+  if (isMishit) {
+    const contactCue =
+      contactQuality === 'top_edge'
+        ? 'top edge'
+        : contactQuality === 'leading_edge'
+          ? 'leading edge'
+          : 'thick mishit off the splice';
+    return cleanText(
+      `${striker} checks a ${contactCue} off ${bowler} straight back down the pitch for a dot ball${tacticalTag}.${tension}`,
+    );
+  }
+
+  if (
+    timing === 'miss' ||
+    timing === 'early' ||
+    timing === 'late' ||
+    timing === 'slightly_early' ||
+    timing === 'slightly_late'
+  ) {
     const surface = pitch ? ` on this ${pitch}` : '';
     const varNote = getVariationClause(event);
     const varTag = varNote ? `, ${varNote}` : tacticalTag;
@@ -538,22 +581,68 @@ function formatWicketCommentary(event) {
     );
   }
 
-  if (dismissalType === 'bowled') {
-    return cleanText(
-      `${bowler} crashes right through the gate and shatters the stumps, dismissing ${batter}${craftTag}.${celebTag}${tension}`,
+  const catchZone = cleanText(event.catchZone, '').toLowerCase();
+  if (
+    dismissalType === 'caught_behind' ||
+    Boolean(event.isCaughtBehind) ||
+    (dismissalType === 'caught' && catchZone === 'keeper')
+  ) {
+    const keeperLabel = cleanText(event.fielderName, 'the keeper');
+    const line = pickVariant(
+      [
+        `A faint edge off ${bowler}, and ${keeperLabel} pouches it cleanly behind the stumps to dismiss ${batter}${craftTag}.`,
+        `${bowler} finds the outside edge of ${batter}'s bat and ${keeperLabel} completes a crisp catch behind the timber${craftTag}.`,
+      ],
+      event,
     );
+    return cleanText(`${line}${celebTag}${tension}`);
+  }
+
+  if (
+    dismissalType === 'slip_catch' ||
+    (dismissalType === 'caught' && (Boolean(event.isSlipCatch) || catchZone === 'slip' || /slip/i.test(fielder)))
+  ) {
+    const line = pickVariant(
+      [
+        `${batter} edges ${bowler} into the cordon and ${fielder} holds a sharp catch in the slips${craftTag}.`,
+        `Thick outside edge off ${bowler} flying straight to the cordon, where ${fielder} takes it cleanly at slip to remove ${batter}${craftTag}.`,
+      ],
+      event,
+    );
+    return cleanText(`${line}${celebTag}${tension}`);
+  }
+
+  if (dismissalType === 'bowled') {
+    const line = pickVariant(
+      [
+        `${bowler} crashes right through the gate and shatters the stumps, dismissing ${batter}${craftTag}.`,
+        `What a delivery from ${bowler}, bursting past the inside edge as it shatters the stumps to send ${batter} back${craftTag}.`,
+      ],
+      event,
+    );
+    return cleanText(`${line}${celebTag}${tension}`);
   }
 
   if (dismissalType === 'lbw') {
-    return cleanText(
-      `${bowler} traps ${batter} plumb in front of the stumps${craftTag}, and the finger goes up for LBW.${celebTag}${tension}`,
+    const line = pickVariant(
+      [
+        `${bowler} traps ${batter} plumb in front of the stumps${craftTag}, and the finger goes up for LBW.`,
+        `${bowler} beats the bat to strike ${batter} dead in front of middle${craftTag}, given out LBW.`,
+      ],
+      event,
     );
+    return cleanText(`${line}${celebTag}${tension}`);
   }
 
   if (dismissalType === 'caught') {
-    return cleanText(
-      `${batter} mistimes straight to ${fielder} off ${bowler}${craftTag}, a timely breakthrough for the bowling side.${celebTag}${tension}`,
+    const line = pickVariant(
+      [
+        `${batter} mistimes straight to ${fielder} off ${bowler}${craftTag}, a timely breakthrough for the bowling side.`,
+        `${batter} slices the loft off ${bowler} and ${fielder} settles underneath for a composed breakthrough catch${craftTag}.`,
+      ],
+      event,
     );
+    return cleanText(`${line}${celebTag}${tension}`);
   }
 
   return cleanText(

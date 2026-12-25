@@ -1232,6 +1232,22 @@ export function createCricketerJerseyTexture({
   ctx.arc(153, 70, 4.0, 0, Math.PI * 2);
   ctx.fill();
 
+  // 4b. Refined right-chest Two Minute Break (TMB) heritage kit emblem (u ≈ 0.41)
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  ctx.fillRect(92, 63, 20, 12);
+  ctx.strokeStyle = rgbaStr(accentLightRgb, 0.9);
+  ctx.lineWidth = 1.0;
+  ctx.strokeRect(92, 63, 20, 12);
+  ctx.fillStyle = rgbaStr(accentRgb, 1);
+  ctx.fillRect(95, 66, 14, 2.2);
+  ctx.fillStyle = '#F8FAFC';
+  ctx.fillRect(95, 70, 10, 2.2);
+
+  // Subtle under-arm breathable mesh ventilation shading
+  ctx.fillStyle = rgbaStr(primaryDarkRgb, 0.22);
+  ctx.fillRect(58, 76, 14, 96);
+  ctx.fillRect(184, 76, 14, 96);
+
   // 5. Front chest bold team code banner (u = 0.5, x = 128)
   ctx.save();
   ctx.font = 'bold 26px "Arial Black", Impact, sans-serif';

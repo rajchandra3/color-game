@@ -1478,5 +1478,49 @@ describe('worldCricketBroadcast — Shareable Match Challenge Link Codec', () =>
     expect(leadingEdgeDot).toContain('leading edge');
     expect(leadingEdgeDot).toContain('dot ball');
     expect(leadingEdgeDot).not.toContain('!');
+
+    // Real engine payload shape: contactQuality is 'edged' while contactType is 'inside_edge'
+    const insideEdgeTwoRuns = generateCricketCommentary({
+      type: 'shot',
+      runs: 2,
+      isEdged: true,
+      contactQuality: 'edged',
+      contactType: 'inside_edge',
+      strikerName: 'Surya',
+      bowlerName: 'Cummins',
+    });
+    expect(insideEdgeTwoRuns).toContain('inside edge');
+    expect(insideEdgeTwoRuns).not.toContain('outside edge');
+    expect(insideEdgeTwoRuns).not.toContain('!');
+
+    // Caught behind with dismissalType: 'caught' + fielderName: 'Wicketkeeper' + isCaughtBehind: true
+    const wkCaughtBehind = generateCricketCommentary({
+      type: 'wicket',
+      dismissalType: 'caught',
+      batterName: 'Kohli',
+      bowlerName: 'Cummins',
+      fielderName: 'Wicketkeeper',
+      isCaughtBehind: true,
+      catchZone: 'keeper',
+    });
+    expect(wkCaughtBehind).toMatch(/behind the (stumps|timber)/i);
+    expect(wkCaughtBehind).toContain('the wicketkeeper');
+    expect(wkCaughtBehind).not.toContain('mistimes straight to Wicketkeeper');
+    expect(wkCaughtBehind).not.toContain('!');
+
+    // Six bat exitSpeedKmh is clearly labeled off the bat before bowler attribution (never "off Cummins at 163 km/h")
+    const sixBatSpeed = generateCricketCommentary({
+      type: 'shot',
+      runs: 6,
+      isSix: true,
+      shotName: 'Slog',
+      strikerName: 'Surya',
+      bowlerName: 'Cummins',
+      distanceM: 120,
+      exitSpeedKmh: 163,
+    });
+    expect(sixBatSpeed).toContain('(163 km/h off the bat) off Cummins');
+    expect(sixBatSpeed).not.toContain('off Cummins at 163 km/h');
+    expect(sixBatSpeed).not.toContain('!');
   });
 });

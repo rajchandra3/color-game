@@ -1971,14 +1971,34 @@ export function stepBowlingSimulation(state, dtSec, rng) {
   return { state, events };
 }
 
-export function skipBowlingBallResult(state, rng) {
+export function skipBowlingBallResult(state, rng, options = {}) {
   if (!state || !state.isUserBowling || state.status !== 'playing') {
     return { state, events: [] };
   }
+  const forceReplaySkip = Boolean(options && options.forceReplaySkip);
+  if (forceReplaySkip && state.phase === 'ball_in_play' && state.pendingOutcome) {
+    const events = [];
+    const finalized = finalizeBallOutcome(
+      { ...state, wicketReplay: null, shotReplay: null },
+      state.pendingOutcome,
+      events,
+    );
+    if (finalized.status !== 'playing' || finalized.phase !== 'ball_result') {
+      return { state: { ...finalized, wicketReplay: null, shotReplay: null }, events };
+    }
+    const nextAim = prepareNextBowlingAim({ ...finalized, wicketReplay: null, shotReplay: null });
+    return { state: nextAim, events };
+  }
   if (state.phase !== 'ball_result') {
+    if (forceReplaySkip && (state.wicketReplay || state.shotReplay || state.replay)) {
+      return {
+        state: { ...state, wicketReplay: null, shotReplay: null, replay: null },
+        events: [],
+      };
+    }
     return { state, events: [] };
   }
-  const nextState = prepareNextBowlingAim(state);
+  const nextState = prepareNextBowlingAim({ ...state, wicketReplay: null, shotReplay: null });
   if (typeof rng === 'function') {
     const draw = clamp(Number(rng()), 0, 0.999999);
     nextState.rngState = ((nextState.rngState ^ Math.floor(draw * 0x7fffffff)) >>> 0);

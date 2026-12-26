@@ -3356,6 +3356,9 @@ export class WorldCricketLeague3DScene {
       this._wicketReplayState.elapsedSec = 0;
       this._wicketReplayState.stage = null;
     }
+    if (this._cameraDirectorMode === 'replay') {
+      this._cameraDirectorMode = 'main';
+    }
     return wasActive;
   }
 

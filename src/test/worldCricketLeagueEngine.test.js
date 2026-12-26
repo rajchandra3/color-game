@@ -5496,4 +5496,236 @@ describe('worldCricketLeagueEngine', () => {
     expect(slipFinal.state.lastShot.isSlipCatch).toBe(true);
     expect(slipFinal.state.ballBanner.headline).toBe('SLIP CATCH');
   });
+
+  it('prevents First Slip from starving Wicketkeeper caught_behind on pace outside edges, interpolates LBW pad corridor across creaseOffsetX/dt=0.05, and caps express pace <= 160 km/h', () => {
+    // 1. Full-flight pace outside edges from BAT_CONTACT_Z at browser RAF dt = 0.05s:
+    // fine edges carry to Wicketkeeper (caught_behind) while wider edges go to First/Second Slip
+    let paceMatch = createCricketMatchState({
+      mode: 'blitz',
+      overs: 2,
+      pitchId: 'green',
+      playerTeamId: 'ind',
+      opponentTeamId: 'aus',
+      difficulty: 'hard',
+      seed: 7711,
+    });
+    const paceFlight = stepUntil(paceMatch, (s) => s.phase === 'flight', { dt: 0.04, maxSteps: 80 }).state;
+    expect(['express_pace', 'swing']).toContain(paceFlight.delivery.bowlerStyle);
+    expect(paceFlight.keeper.z).toBeCloseTo(KEEPER_PACE_HOME_Z, 1);
+
+    let keeperCatches = 0;
+    let slipCatches = 0;
+    const edgeAnglesDeg = [177, 175, 173, 171, 169, 166, 163, 160, 157, 154];
+    for (const edgeAngle of edgeAnglesDeg) {
+      const exitSpeedMps = 76 / 3.6;
+      const launchRad = (10 * Math.PI) / 180;
+      const dirRad = (edgeAngle * Math.PI) / 180;
+      const horiz = exitSpeedMps * Math.cos(launchRad);
+      let edgeState = {
+        ...paceFlight,
+        phase: 'ball_in_play',
+        ballInPlayElapsedSec: 0,
+        ball: {
+          ...paceFlight.ball,
+          x: 0.18,
+          y: 0.78,
+          z: BAT_CONTACT_Z,
+          vx: horiz * Math.sin(dirRad),
+          vy: exitSpeedMps * Math.sin(launchRad),
+          vz: -horiz * Math.cos(dirRad),
+          hasBouncedInPlay: false,
+          bounceCountInPlay: 0,
+          shotDistanceM: 0,
+        },
+        activeShotContext: {
+          shotName: 'Edged',
+          exactShotId: 'edged',
+          shotStyle: 'drive',
+          loft: false,
+          isEdge: true,
+          contactType: 'outside_edge',
+          timingGrade: 'edge',
+          timingCategory: 'slightly_late',
+          contactQuality: 'edged',
+          exitSpeedKmh: 76,
+          launchAngleDeg: 10,
+          shotDirDeg: edgeAngle,
+        },
+      };
+      for (let step = 0; step < 60; step += 1) {
+        edgeState = stepCricketSimulation(edgeState, 0.05, () => 0.1).state;
+        if (edgeState.phase === 'ball_result') break;
+      }
+      if (edgeState.lastShot?.isCaughtBehind) keeperCatches += 1;
+      if (edgeState.lastShot?.isSlipCatch) slipCatches += 1;
+    }
+    expect(keeperCatches).toBeGreaterThanOrEqual(3);
+    expect(slipCatches).toBeGreaterThanOrEqual(3);
+
+    // 2. LBW pad-corridor & dt=0.05 plane-crossing:
+    // (a) Straight middle-stump ball (x = 0.00) on Mid guard (creaseOffsetX = 0) with Leave (X) & knee-roll y = 0.56 -> LBW
+    const baseLbwFlight = {
+      ...paceFlight,
+      drs: { ...paceFlight.drs, reviewsLeft: 0 },
+      delivery: {
+        ...paceFlight.delivery,
+        hasBounced: true,
+        pitchSpot: { ...paceFlight.delivery.pitchSpot, x: 0.02, z: 5.4, length: 'full', line: 'middle' },
+        projectedAtStumps: { x: 0.0, y: 0.62 },
+      },
+      ball: {
+        ...paceFlight.ball,
+        x: 0.0,
+        y: 0.58,
+        z: BAT_CONTACT_Z + 0.15,
+        vx: 0,
+        vy: -0.6,
+        vz: 21,
+      },
+    };
+    const leftMiddle = triggerLeaveBall(baseLbwFlight);
+    const lbwMiddleDone = stepUntil(
+      leftMiddle,
+      (s) => s.phase === 'lbw' || s.phase === 'bowled' || s.phase === 'ball_result',
+      { dt: 0.05, maxSteps: 20 }
+    );
+    expect(lbwMiddleDone.state.phase).toBe('lbw');
+    expect(lbwMiddleDone.state.lastShot.dismissalType).toBe('lbw');
+    expect(lbwMiddleDone.state.delivery.lbwImpact.z).toBeCloseTo(BATTER_CREASE_Z + 0.25, 2);
+
+    // (b) Stepping aside to Leg guard (creaseOffsetX = -0.32) exposes middle stump -> BOWLED
+    const steppedAside = triggerLeaveBall(setBatterPosition(baseLbwFlight, -0.32));
+    const bowledExposed = stepUntil(
+      steppedAside,
+      (s) => s.phase === 'lbw' || s.phase === 'bowled' || s.phase === 'ball_result',
+      { dt: 0.05, maxSteps: 20 }
+    );
+    expect(bowledExposed.state.phase).toBe('bowled');
+    expect(bowledExposed.state.lastShot.dismissalType).toBe('bowled');
+
+    // (c) Shuffling across to Off guard (creaseOffsetX = +0.18) and shouldering arms on off stump (x = 0.10) -> LBW
+    const shuffledAcross = triggerLeaveBall(
+      setBatterPosition(
+        {
+          ...baseLbwFlight,
+          delivery: {
+            ...baseLbwFlight.delivery,
+            projectedAtStumps: { x: 0.09, y: 0.48 },
+          },
+          ball: {
+            ...baseLbwFlight.ball,
+            x: 0.1,
+            y: 0.46,
+          },
+        },
+        0.18
+      )
+    );
+    const lbwOffShuffle = stepUntil(
+      shuffledAcross,
+      (s) => s.phase === 'lbw' || s.phase === 'bowled' || s.phase === 'ball_result',
+      { dt: 0.05, maxSteps: 20 }
+    );
+    expect(lbwOffShuffle.state.phase).toBe('lbw');
+    expect(lbwOffShuffle.state.lastShot.dismissalType).toBe('lbw');
+
+    // 3. Realistic <= 160 km/h express-pace ceiling across Hard Green & Hard Bouncy (including late-over escalation)
+    let sumEasy = 0;
+    let sumMed = 0;
+    let sumHard = 0;
+    const samples = 60;
+    for (let i = 0; i < samples; i += 1) {
+      const pitchId = i % 2 === 0 ? 'green' : 'bouncy';
+      const easyS = createCricketMatchState({
+        mode: 'world_cup',
+        overs: 10,
+        pitchId,
+        playerTeamId: 'ind',
+        opponentTeamId: 'aus',
+        difficulty: 'easy',
+        seed: 9500 + i,
+      });
+      const medS = createCricketMatchState({
+        mode: 'world_cup',
+        overs: 10,
+        pitchId,
+        playerTeamId: 'ind',
+        opponentTeamId: 'aus',
+        difficulty: 'medium',
+        seed: 9500 + i,
+      });
+      const hardS = createCricketMatchState({
+        mode: 'world_cup',
+        overs: 10,
+        pitchId,
+        playerTeamId: 'ind',
+        opponentTeamId: 'aus',
+        difficulty: 'hard',
+        seed: 9500 + i,
+      });
+      const hardEscalated = prepareNextDelivery({
+        ...hardS,
+        ballsBowled: 30,
+        runs: 64,
+      });
+      expect(hardS.delivery.speedKmh).toBeLessThanOrEqual(160);
+      expect(hardEscalated.delivery.speedKmh).toBeLessThanOrEqual(160);
+      sumEasy += easyS.delivery.speedKmh;
+      sumMed += medS.delivery.speedKmh;
+      sumHard += hardS.delivery.speedKmh;
+    }
+    expect(sumEasy / samples).toBeLessThan(sumMed / samples);
+    expect(sumMed / samples).toBeLessThan(sumHard / samples);
+
+    // 4. forceReplaySkip fast-forwards bowled / lbw / catching / ball_result at phaseTimerSec = 0 and clears wicketReplay
+    const skippedBowled = skipBallResult(bowledExposed.state, undefined, { forceReplaySkip: true });
+    expect(skippedBowled.state.phase).toBe('ready');
+    expect(skippedBowled.state.wicketReplay).toBeNull();
+
+    const skippedLbw = skipBallResult(lbwMiddleDone.state, undefined, { forceReplaySkip: true });
+    expect(skippedLbw.state.phase).toBe('ready');
+    expect(skippedLbw.state.wicketReplay).toBeNull();
+
+    // 5. End-to-end engine commentary preserves inside_edge & caught_behind wicketkeeper prose
+    let wkCatchState = {
+      ...paceFlight,
+      phase: 'ball_in_play',
+      ballInPlayElapsedSec: 0.14,
+      keeper: { ...paceFlight.keeper, x: 0.35, z: 16.0 },
+      ball: {
+        ...paceFlight.ball,
+        x: 0.42,
+        y: 1.05,
+        z: 15.8,
+        vx: 1.0,
+        vy: -0.3,
+        vz: 14.5,
+        hasBouncedInPlay: false,
+        bounceCountInPlay: 0,
+        shotDistanceM: 7.4,
+      },
+      activeShotContext: {
+        shotName: 'Edged',
+        exactShotId: 'edged',
+        shotStyle: 'drive',
+        loft: false,
+        isEdge: true,
+        contactType: 'outside_edge',
+        contactQuality: 'edged',
+        timingGrade: 'edge',
+        timingCategory: 'slightly_late',
+        exitSpeedKmh: 72,
+        launchAngleDeg: 10,
+        shotDirDeg: 174,
+      },
+    };
+    const wkCatchStep = stepCricketSimulation(wkCatchState, 0.02, () => 0.1);
+    expect(wkCatchStep.state.fielding.phase).toBe('catching');
+    // Force-skipping mid-catch finalizes the caught-behind wicket with keeper commentary and advances to next ball
+    const wkSkippedMidCatch = skipBallResult(wkCatchStep.state, undefined, { forceReplaySkip: true });
+    expect(wkSkippedMidCatch.state.wickets).toBe(1);
+    expect(wkSkippedMidCatch.state.phase).toBe('ready');
+    expect(wkSkippedMidCatch.state.wicketReplay).toBeNull();
+    expect(wkSkippedMidCatch.state.commentary).toMatch(/behind the (stumps|timber)/i);
+  });
 });

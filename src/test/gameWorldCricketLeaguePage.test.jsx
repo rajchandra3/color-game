@@ -2295,8 +2295,8 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     expect(stage).toHaveClass('w-full', 'h-full', 'rounded-none', 'border-0');
     expect(stage).not.toHaveClass('md:max-w-[1440px]');
 
-    // Desktop quick-shot & crease bar is hidden on mobile (< md) and sleek floating inline-flex on desktop (md+)
-    expect(screen.getByTestId('cricket-desktop-controls-bar')).toHaveClass('hidden', 'md:inline-flex');
+    // Desktop quick-shot & crease bar is hidden below lg (< 1024px, incl. 844x390 landscape) and sleek floating inline-flex on desktop (lg+)
+    expect(screen.getByTestId('cricket-desktop-controls-bar')).toHaveClass('hidden', 'lg:inline-flex');
     expect(screen.getByTestId('cricket-shot-controls')).toBeInTheDocument();
     expect(screen.getByTestId('cricket-crease-controls')).toBeInTheDocument();
 
@@ -2307,8 +2307,8 @@ describe('GameWorldCricketLeaguePage interactive flows', () => {
     const retroDock = screen.getByTestId('cricket-retro-dock');
     const mobileLoft = within(retroDock).getByTestId('cricket-mobile-loft-toggle');
     const mobileGuard = within(retroDock).getByTestId('cricket-mobile-guard-pill');
-    expect(mobileLoft).toHaveClass('md:hidden');
-    expect(mobileGuard).toHaveClass('md:hidden');
+    expect(mobileLoft).toHaveClass('lg:hidden');
+    expect(mobileGuard).toHaveClass('lg:hidden');
     expect(mobileLoft).toHaveAttribute('aria-pressed', 'false');
     expect(mobileLoft).toHaveTextContent('Ground');
     expect(mobileGuard).toHaveTextContent('Mid');
@@ -4846,6 +4846,33 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
     expect(metaStrip).toHaveTextContent('Overs 1.3/2');
     expect(metaStrip).toHaveTextContent('RR 14.67');
     expect(metaStrip).toHaveTextContent('Hard');
+    fireEvent.click(screen.getByTestId('cricket-open-scorecard-btn'));
+    const summaryOverlay = screen.getByTestId('cricket-summary-overlay');
+    expect(summaryOverlay.className).toContain('[@media(max-height:520px)]:max-h-none');
     unmountResult();
+
+    // Real (unmocked) skipBallResult on cricket-wicket-replay-pill during phase='bowled' at timer=0 immediately dismisses pill & advances
+    const realBowledReplay = {
+      ...engineModule.createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 444 }),
+      phase: 'bowled',
+      phaseTimerSec: 0,
+      wickets: 1,
+      ballsBowled: 1,
+      wicketReplay: {
+        dismissalType: 'bowled',
+        frames: [{ t: 0 }, { t: 0.1 }],
+        durationSec: 1.4,
+      },
+      bowlerCelebration: 'fist_pump',
+    };
+    const { unmount: unmountSkip } = render(
+      <GameWorldCricketLeaguePage initialState={realBowledReplay} force2DFallback={true} />
+    );
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    const livePill = screen.getByTestId('cricket-wicket-replay-pill');
+    fireEvent.click(livePill);
+    expect(screen.queryByTestId('cricket-wicket-replay-pill')).not.toBeInTheDocument();
+    expect(screen.getByTestId('world-cricket-stage')).toHaveAttribute('data-phase', 'ready');
+    unmountSkip();
   });
 });

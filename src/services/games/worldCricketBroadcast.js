@@ -385,7 +385,11 @@ function formatShotCommentary(event) {
   const exitSpeedKmh = Math.round(toFinite(event.exitSpeedKmh, 0));
   const isSix = Boolean(event.isSix) || runs >= 6;
   const isBoundary4 = !isSix && (Boolean(event.isBoundary4) || runs === 4);
-  const contactQuality = cleanText(event.contactQuality || event.contactType, '').toLowerCase();
+  const rawContactType = cleanText(event.contactType, '').toLowerCase();
+  const contactQuality =
+    rawContactType && rawContactType !== 'middle'
+      ? rawContactType
+      : cleanText(event.contactType || event.contactQuality, '').toLowerCase();
   const isInsideEdge = contactQuality === 'inside_edge';
   const isEdged =
     Boolean(event.isEdged) ||
@@ -404,7 +408,7 @@ function formatShotCommentary(event) {
   const tacticalTag = tacticalNote ? `, ${tacticalNote}` : '';
 
   const distTag = distanceM > 0 ? ` ${distanceM}m` : '';
-  const speedTag = exitSpeedKmh > 0 ? ` at ${exitSpeedKmh} km/h` : '';
+  const batSpeedTag = exitSpeedKmh > 0 ? ` (${exitSpeedKmh} km/h off the bat)` : '';
 
   if (shot === 'Leave' || shot === 'Left Alone') {
     return cleanText(
@@ -423,9 +427,9 @@ function formatShotCommentary(event) {
     if (distanceM >= 95) {
       const line = pickVariant(
         [
-          `${striker} launches a monstrous${distTag} ${shot} off ${bowler}${speedTag} deep into the upper tier for six.`,
-          `${striker} holds the pose as a towering${distTag} ${shot} off ${bowler}${speedTag} sails high over the pavilion tier for six.`,
-          `Pure willow thunder from ${striker}, sending a colossal${distTag} ${shot} off ${bowler}${speedTag} deep into the stands for six.`,
+          `${striker} launches a monstrous${distTag} ${shot}${batSpeedTag} off ${bowler} deep into the upper tier for six.`,
+          `${striker} holds the pose as a towering${distTag} ${shot}${batSpeedTag} off ${bowler} sails high over the pavilion tier for six.`,
+          `Pure willow thunder from ${striker}, sending a colossal${distTag} ${shot}${batSpeedTag} off ${bowler} deep into the stands for six.`,
         ],
         event,
       );
@@ -433,9 +437,9 @@ function formatShotCommentary(event) {
     }
     const line = pickVariant(
       [
-        `${striker} lifts a crisp${distTag} ${shot} off ${bowler}${speedTag} cleanly over the rope for six.`,
-        `${striker} picks the length early and dispatches a fluid${distTag} ${shot} off ${bowler}${speedTag} beyond the boundary for six.`,
-        `${striker} swings through the arc with effortless poise, clearing the fence with a${distTag} ${shot} off ${bowler}${speedTag} for six.`,
+        `${striker} lifts a crisp${distTag} ${shot}${batSpeedTag} off ${bowler} cleanly over the rope for six.`,
+        `${striker} picks the length early and dispatches a fluid${distTag} ${shot}${batSpeedTag} off ${bowler} beyond the boundary for six.`,
+        `${striker} swings through the arc with effortless poise, clearing the fence with a${distTag} ${shot}${batSpeedTag} off ${bowler} for six.`,
       ],
       event,
     );
@@ -575,19 +579,25 @@ function formatWicketCommentary(event) {
   const craftTag = tacticalNote ? `, ${tacticalNote}` : '';
   const tension = getTensionSuffix(event);
 
+  const catchZone = cleanText(event.catchZone, '').toLowerCase();
+  const isKeeperFielder = /^wicketkeeper$|^keeper$/i.test(fielder);
+  const isKeeperCatch =
+    dismissalType === 'caught_behind' ||
+    Boolean(event.isCaughtBehind) ||
+    (dismissalType === 'caught' && (catchZone === 'keeper' || isKeeperFielder));
+
   if (isDivingCatch) {
+    const divingFielder = isKeeperFielder ? 'The wicketkeeper' : fielder;
+    const divingWhere = isKeeperCatch ? ' behind the stumps' : '';
     return cleanText(
-      `${fielder} flies full-stretch to hold a sensational diving catch, sending ${batter} back off ${bowler}${craftTag}.${celebTag}${tension}`,
+      `${divingFielder} flies full-stretch to hold a sensational diving catch${divingWhere}, sending ${batter} back off ${bowler}${craftTag}.${celebTag}${tension}`,
     );
   }
 
-  const catchZone = cleanText(event.catchZone, '').toLowerCase();
-  if (
-    dismissalType === 'caught_behind' ||
-    Boolean(event.isCaughtBehind) ||
-    (dismissalType === 'caught' && catchZone === 'keeper')
-  ) {
-    const keeperLabel = cleanText(event.fielderName, 'the keeper');
+  if (isKeeperCatch) {
+    const keeperLabel = isKeeperFielder
+      ? 'the wicketkeeper'
+      : cleanText(event.fielderName, 'the keeper');
     const line = pickVariant(
       [
         `A faint edge off ${bowler}, and ${keeperLabel} pouches it cleanly behind the stumps to dismiss ${batter}${craftTag}.`,

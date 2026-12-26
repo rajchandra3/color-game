@@ -2052,6 +2052,9 @@ export function formatCelebrationLabel(style) {
 export function getWicketReplayBadge(simState) {
   if (!simState || typeof simState !== 'object') return null;
   const replay = simState.wicketReplay;
+  if (replay && typeof replay === 'object' && replay.active === false) {
+    return null;
+  }
   const isWicketPhase =
     simState.phase === 'bowled' ||
     simState.phase === 'lbw' ||
@@ -2413,7 +2416,7 @@ function CricketMatchCenterHeader({
   return (
     <div
       data-testid="cricket-match-center-header"
-      className="shrink-0 w-full border-b border-paper-border dark:border-graphite-border bg-gradient-to-b from-[#15803D]/10 via-paper-card to-paper-card dark:from-[#52B788]/10 dark:via-graphite-card dark:to-graphite-card px-3 sm:px-4 pt-2.5 sm:pt-3 pb-2.5 text-left"
+      className="shrink-0 w-full border-b border-paper-border dark:border-graphite-border bg-gradient-to-b from-[#15803D]/10 via-paper-card to-paper-card dark:from-[#52B788]/10 dark:via-graphite-card dark:to-graphite-card px-3 sm:px-4 pt-2.5 sm:pt-3 pb-2.5 [@media(max-height:520px)]:py-1.5 text-left"
     >
       {/* Top Broadcast Meta Row */}
       <div className="flex items-start justify-between gap-2">
@@ -2449,7 +2452,7 @@ function CricketMatchCenterHeader({
           {variant === 'summary' && summaryHeading && (
             <h2
               data-testid="cricket-summary-heading"
-              className="font-display text-lg sm:text-xl font-medium leading-tight text-paper-ink dark:text-graphite-ink"
+              className="font-display text-lg sm:text-xl [@media(max-height:520px)]:text-base font-medium leading-tight text-paper-ink dark:text-graphite-ink"
             >
               {summaryHeading}
             </h2>
@@ -2468,7 +2471,7 @@ function CricketMatchCenterHeader({
       </div>
 
       {/* Main Cricbuzz Scoreboard Band */}
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+      <div className="mt-2 [@media(max-height:520px)]:mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="flex min-w-0 items-baseline gap-2">
           <span
             className="h-5 w-1.5 shrink-0 self-center rounded-full"
@@ -2521,7 +2524,7 @@ function CricketMatchCenterHeader({
       {(striker || bowler) && (
         <div
           data-testid="cricket-mc-matchup-strip"
-          className="mt-2 grid grid-cols-1 gap-1.5 rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/80 dark:bg-graphite-surface/80 px-2.5 py-1.5 sm:grid-cols-2 sm:items-center"
+          className="mt-2 [@media(max-height:520px)]:mt-1 grid grid-cols-1 gap-1.5 [@media(max-height:520px)]:gap-1 rounded-xl border border-paper-border/80 dark:border-graphite-border/80 bg-paper-surface/80 dark:bg-graphite-surface/80 px-2.5 py-1.5 [@media(max-height:520px)]:py-1 sm:grid-cols-2 sm:items-center"
         >
           <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[11px] tabular-nums">
             {striker && (
@@ -3229,7 +3232,7 @@ function CricketMatchCenterTabBar({ activeTab, onTabChange, variant = 'modal' })
       data-testid="cricket-match-center-tabs"
       role="tablist"
       aria-label="Match center sections"
-      className="flex shrink-0 min-h-[42px] w-full items-stretch justify-between gap-0.5 sm:gap-1 border-b border-paper-border dark:border-graphite-border bg-paper-surface/60 dark:bg-graphite-surface/60 px-1.5 sm:px-3 overflow-hidden"
+      className="flex shrink-0 min-h-[42px] [@media(max-height:520px)]:min-h-[34px] w-full items-stretch justify-between gap-0.5 sm:gap-1 border-b border-paper-border dark:border-graphite-border bg-paper-surface/60 dark:bg-graphite-surface/60 px-1.5 sm:px-3 overflow-hidden"
     >
       {MATCH_CENTER_TABS.map((tab) => {
         const isActive = activeTab === tab.id;
@@ -3244,7 +3247,7 @@ function CricketMatchCenterTabBar({ activeTab, onTabChange, variant = 'modal' })
             aria-selected={isActive}
             aria-label={label}
             onClick={() => onTabChange(tab.id)}
-            className={`touch-manipulation relative flex min-w-0 flex-1 items-center justify-center whitespace-nowrap border-b-2 px-1 sm:px-2.5 py-2.5 text-[11px] sm:text-xs font-medium transition-colors ${
+            className={`touch-manipulation relative flex min-w-0 flex-1 items-center justify-center whitespace-nowrap border-b-2 px-1 sm:px-2.5 py-2.5 [@media(max-height:520px)]:py-1.5 text-[11px] sm:text-xs font-medium transition-colors ${
               isActive
                 ? 'border-[#15803D] bg-[#15803D]/10 text-[#15803D] dark:border-[#52B788] dark:bg-[#52B788]/15 dark:text-[#52B788]'
                 : 'border-transparent bg-transparent text-paper-muted dark:text-graphite-muted hover:bg-paper-card/70 dark:hover:bg-graphite-card/70 hover:text-paper-ink dark:hover:text-graphite-ink'
@@ -4662,9 +4665,9 @@ function CricketScorecardModal({
       onPointerDown={(e) => e.stopPropagation()}
       onTouchMove={(e) => e.stopPropagation()}
       style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
-      className={`${inFullscreen ? 'absolute' : 'fixed'} inset-0 z-[70] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-2 sm:p-5 overflow-y-auto overscroll-contain`}
+      className={`${inFullscreen ? 'absolute' : 'fixed'} inset-0 z-[70] flex items-center [@media(max-height:520px)]:items-start justify-center bg-slate-950/60 backdrop-blur-sm p-2 sm:p-5 [@media(max-height:520px)]:p-1.5 overflow-y-auto overscroll-contain`}
     >
-      <div className="sb-tile-pop my-auto w-full max-w-[680px] max-h-[90dvh] flex flex-col rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card shadow-xl overflow-hidden">
+      <div className="sb-tile-pop my-auto [@media(max-height:520px)]:my-0 w-full max-w-[680px] max-h-[90dvh] [@media(max-height:520px)]:max-h-none flex flex-col rounded-2xl border border-paper-border dark:border-graphite-border bg-paper-card dark:bg-graphite-card shadow-xl overflow-hidden">
         <CricketMatchCenterHeader
           simState={simState}
           variant="modal"
@@ -4683,7 +4686,7 @@ function CricketScorecardModal({
           data-testid="cricket-scorecard-body"
           data-scrollable="true"
           style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
-          className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-4"
+          className="flex-1 min-h-[160px] overflow-y-auto overscroll-contain p-3 sm:p-4 [@media(max-height:520px)]:p-2.5"
         >
           {activeTab === 'summary' && (
             <CricketLiveOverviewTab
@@ -7481,8 +7484,8 @@ export function GameWorldCricketLeaguePage({
     }
     const curr = simRef.current;
     const { state: next, events } = curr.isUserBowling
-      ? skipBowlingBallResult(curr)
-      : skipBallResult(curr);
+      ? skipBowlingBallResult(curr, undefined, { forceReplaySkip: true })
+      : skipBallResult(curr, undefined, { forceReplaySkip: true });
     if (!next || next === curr) return hadSceneReplay;
     simRef.current = next;
     setSimState(next);
@@ -8720,13 +8723,13 @@ export function GameWorldCricketLeaguePage({
                   !isInningsBreak &&
                   !isSuperOverReady &&
                   !prematchOpen && (
-                    <div className="w-full max-w-[1440px] mx-auto px-2 sm:px-3 mb-1.5 flex items-center justify-end md:justify-between gap-2">
-                      <div className="hidden lg:block w-[210px] shrink-0" aria-hidden="true" />
+                    <div className="w-full max-w-[1440px] mx-auto px-2 sm:px-3 mb-1.5 flex items-center justify-end lg:justify-between gap-2">
+                      <div className="hidden xl:block w-[210px] shrink-0" aria-hidden="true" />
 
                       {!isUserBowling ? (
                         <div
                           data-testid="cricket-desktop-controls-bar"
-                          className="pointer-events-auto hidden md:inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#0F172A]/75 backdrop-blur-md px-2.5 py-1 text-white shadow-md"
+                          className="pointer-events-auto hidden lg:inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#0F172A]/75 backdrop-blur-md px-2.5 py-1 text-white shadow-md"
                         >
                           <div
                             data-testid="cricket-crease-controls"
@@ -8922,7 +8925,7 @@ export function GameWorldCricketLeaguePage({
                           </div>
                         </div>
                       ) : (
-                        <div className="hidden md:block flex-1" aria-hidden="true" />
+                        <div className="hidden lg:block flex-1" aria-hidden="true" />
                       )}
 
                       {/* Retro Sticky Action Dock (Mid, Ground/Loft, Behind/Front, Field, Card) */}
@@ -8940,7 +8943,7 @@ export function GameWorldCricketLeaguePage({
                             data-crease-x={creaseOffsetX.toFixed(2)}
                             aria-label={`Batsman guard ${creaseGuardLabel}, tap to reset to middle stump`}
                             onClick={handleResetCrease}
-                            className={`touch-manipulation inline-flex md:hidden h-7 items-center rounded-lg border border-b-2 px-1 sm:px-1.5 font-mono text-[9px] sm:text-[10px] font-medium leading-none tabular-nums active:translate-y-[1px] transition-colors whitespace-nowrap ${
+                            className={`touch-manipulation inline-flex lg:hidden h-7 items-center rounded-lg border border-b-2 px-1 sm:px-1.5 font-mono text-[9px] sm:text-[10px] font-medium leading-none tabular-nums active:translate-y-[1px] transition-colors whitespace-nowrap ${
                               creaseGuardLabel !== 'Mid'
                                 ? 'border-[#52B788]/70 bg-[#15803D]/40 text-emerald-200'
                                 : 'border-white/25 bg-white/10 text-slate-200 hover:bg-white/20'
@@ -8960,7 +8963,7 @@ export function GameWorldCricketLeaguePage({
                                 : 'Ground shot selected, toggle to loft shot'
                             }
                             onClick={() => handleToggleLoft()}
-                            className={`touch-manipulation inline-flex md:hidden h-7 items-center gap-0.5 rounded-lg border border-b-2 px-1 sm:px-1.5 font-mono text-[9px] sm:text-[10px] font-medium active:translate-y-[1px] transition-colors whitespace-nowrap ${
+                            className={`touch-manipulation inline-flex lg:hidden h-7 items-center gap-0.5 rounded-lg border border-b-2 px-1 sm:px-1.5 font-mono text-[9px] sm:text-[10px] font-medium active:translate-y-[1px] transition-colors whitespace-nowrap ${
                               simState.shotLoft
                                 ? 'border-amber-400 bg-amber-500 text-slate-950'
                                 : isPracticeNeedsLoft
@@ -8987,7 +8990,7 @@ export function GameWorldCricketLeaguePage({
                                 : 'Enable 360 unorthodox shots'
                             }
                             onClick={() => handleToggleShotIntent('unorthodox')}
-                            className={`touch-manipulation inline-flex md:hidden h-7 items-center gap-0.5 rounded-lg border border-b-2 px-1 sm:px-1.5 font-mono text-[9px] sm:text-[10px] font-medium active:translate-y-[1px] transition-colors whitespace-nowrap ${
+                            className={`touch-manipulation inline-flex lg:hidden h-7 items-center gap-0.5 rounded-lg border border-b-2 px-1 sm:px-1.5 font-mono text-[9px] sm:text-[10px] font-medium active:translate-y-[1px] transition-colors whitespace-nowrap ${
                               simState.shotIntent === 'unorthodox'
                                 ? 'border-sky-400 bg-sky-500 text-slate-950'
                                 : 'border-white/25 bg-white/10 text-slate-200 hover:bg-white/20'
@@ -9002,7 +9005,7 @@ export function GameWorldCricketLeaguePage({
                             data-testid="cricket-mobile-defend-btn"
                             aria-label="Play defensive block"
                             onClick={() => applyShotSwing(0, undefined, 'defend')}
-                            className="touch-manipulation inline-flex md:hidden h-7 items-center gap-0.5 rounded-lg border border-b-2 border-white/25 bg-white/10 px-1 sm:px-1.5 font-mono text-[9px] sm:text-[10px] font-medium text-slate-200 hover:bg-white/20 active:translate-y-[1px] transition-colors whitespace-nowrap"
+                            className="touch-manipulation inline-flex lg:hidden h-7 items-center gap-0.5 rounded-lg border border-b-2 border-white/25 bg-white/10 px-1 sm:px-1.5 font-mono text-[9px] sm:text-[10px] font-medium text-slate-200 hover:bg-white/20 active:translate-y-[1px] transition-colors whitespace-nowrap"
                           >
                             <Shield className="h-3 w-3 shrink-0" aria-hidden="true" />
                             <span className="hidden sm:inline">Defend</span>
@@ -9014,7 +9017,7 @@ export function GameWorldCricketLeaguePage({
                             data-testid="cricket-mobile-leave-btn"
                             aria-label="Leave the delivery alone"
                             onClick={handleLeaveBall}
-                            className="touch-manipulation inline-flex md:hidden h-7 items-center rounded-lg border border-b-2 border-white/25 bg-white/10 px-1 sm:px-1.5 font-mono text-[9px] sm:text-[10px] font-medium text-slate-200 hover:bg-white/20 active:translate-y-[1px] transition-colors whitespace-nowrap"
+                            className="touch-manipulation inline-flex lg:hidden h-7 items-center rounded-lg border border-b-2 border-white/25 bg-white/10 px-1 sm:px-1.5 font-mono text-[9px] sm:text-[10px] font-medium text-slate-200 hover:bg-white/20 active:translate-y-[1px] transition-colors whitespace-nowrap"
                           >
                             <span>Leave</span>
                           </button>
@@ -9232,18 +9235,18 @@ export function GameWorldCricketLeaguePage({
 
                     <div
                       data-testid="cricket-bottom-scorecard"
-                      className="mx-auto flex w-full max-w-[1440px] flex-col gap-1 md:flex-row md:items-center md:justify-between md:gap-3"
+                      className="mx-auto flex w-full max-w-[1440px] flex-col gap-1 [@media(max-height:460px)]:gap-0.5 lg:flex-row lg:items-center lg:justify-between lg:gap-3"
                     >
-                      {/* Mobile Row 1: Team Score + Overs | Highlighted Target Pill (dissolves on md+) */}
-                      <div className="flex min-w-0 items-center justify-between gap-1 sm:gap-1.5 md:contents">
+                      {/* Mobile/Tablet Row 1: Team Score + Overs | Highlighted Target Pill (dissolves on lg+) */}
+                      <div className="flex min-w-0 items-center justify-between gap-1 sm:gap-1.5 lg:contents">
                         {/* Left: Team Accent + Score + Overs */}
                         <div
                           data-testid="cricket-score-block"
-                          className="flex min-w-0 items-center gap-1 sm:gap-1.5 shrink-0 md:order-1"
+                          className="flex min-w-0 items-center gap-1 sm:gap-1.5 shrink-0 lg:order-1"
                         >
                           <span
                             data-testid="cricket-team-accent"
-                            className="h-4 md:h-5 w-1.5 shrink-0 rounded-full"
+                            className="h-4 lg:h-5 w-1.5 shrink-0 rounded-full"
                             style={{ backgroundColor: battingTeamDisplay.primaryHex }}
                             aria-hidden="true"
                           />
@@ -9281,7 +9284,7 @@ export function GameWorldCricketLeaguePage({
                         </div>
 
                         {/* Center: Highlighted Broadcast Target Pill + Desktop Partnership */}
-                        <div className="flex min-w-0 shrink items-center gap-1.5 md:gap-2 md:order-3">
+                        <div className="flex min-w-0 shrink items-center gap-1.5 lg:gap-2 lg:order-3">
                           {simState.targetRuns !== null && simState.targetRuns !== undefined ? (
                             <span
                               data-testid="cricket-target-badge"
@@ -9316,10 +9319,10 @@ export function GameWorldCricketLeaguePage({
                         </div>
                       </div>
 
-                      {/* Mobile Row 2: Striker + Partnership | Bowler Figures + Pitch Length (dissolves on md+) */}
-                      <div className="flex min-w-0 items-center justify-between gap-1 sm:gap-2 border-t border-white/10 pt-1 md:contents">
+                      {/* Mobile/Tablet Row 2: Striker + Partnership | Bowler Figures + Pitch Length (dissolves on lg+) */}
+                      <div className="flex min-w-0 items-center justify-between gap-1 sm:gap-2 border-t border-white/10 pt-1 [@media(max-height:460px)]:pt-0.5 lg:contents">
                         {/* Center-Left: Live Batters (Desktop/Tablet) & Compact Striker+P'ship (Mobile) */}
-                        <div className="flex min-w-0 shrink items-center md:order-2">
+                        <div className="flex min-w-0 shrink items-center lg:order-2">
                           <div
                             data-testid="cricket-live-batters"
                             className="hidden sm:flex items-center gap-2 min-w-0 font-mono text-[11px] tabular-nums"
@@ -9375,7 +9378,7 @@ export function GameWorldCricketLeaguePage({
                         {/* Active Bowler Figures & Pitch Length Badge */}
                         <div
                           data-testid="cricket-bowler-pill"
-                          className="flex min-w-0 flex-1 justify-end md:flex-initial md:justify-start items-center gap-1 overflow-hidden pr-1 text-[10px] md:text-[11px] font-medium text-slate-100 md:order-4"
+                          className="flex min-w-0 flex-1 justify-end lg:flex-initial lg:justify-start items-center gap-1 overflow-hidden pr-1 text-[10px] lg:text-[11px] font-medium text-slate-100 lg:order-4"
                         >
                           <span
                             data-testid="cricket-opponent-dot"
@@ -9405,7 +9408,7 @@ export function GameWorldCricketLeaguePage({
                           {!pitchLengthBadge && (
                             <span
                               data-testid="cricket-bowler-style-mobile"
-                              className="hidden sm:inline md:hidden font-mono text-[10px] text-slate-300 truncate"
+                              className="hidden sm:inline lg:hidden font-mono text-[10px] text-slate-300 truncate"
                             >
                               {compactBowlerStyle}
                             </span>
@@ -9421,12 +9424,12 @@ export function GameWorldCricketLeaguePage({
                         </div>
                       </div>
 
-                      {/* Pure Broadcast Over Strip, Run Rates & Field Preset (dissolves on md+) */}
-                      <div className="flex min-w-0 items-center justify-between gap-1.5 sm:gap-2 border-t border-white/10 pt-1 md:contents">
+                      {/* Pure Broadcast Over Strip, Run Rates & Field Preset (dissolves on lg+) */}
+                      <div className="flex min-w-0 items-center justify-between gap-1.5 sm:gap-2 border-t border-white/10 pt-1 [@media(max-height:460px)]:pt-0.5 lg:contents">
                         <div
                           data-testid="cricket-over-strip"
                           aria-label="Current over ball outcomes"
-                          className="inline-flex shrink-0 items-center gap-0.5 md:order-5"
+                          className="inline-flex shrink-0 items-center gap-0.5 lg:order-5"
                         >
                           {currentOverSlots.map((tok, idx) => (
                             <span
@@ -9446,7 +9449,7 @@ export function GameWorldCricketLeaguePage({
 
                         <span
                           data-testid="cricket-run-rates"
-                          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-400/35 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] sm:text-[10px] font-semibold leading-tight tabular-nums text-amber-200 whitespace-nowrap md:order-3"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-400/35 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] sm:text-[10px] font-semibold leading-tight tabular-nums text-amber-200 whitespace-nowrap lg:order-3"
                         >
                           <span>RR {liveRunRates.crrText}</span>
                           {liveRunRates.rrrText !== null && (
@@ -9461,13 +9464,13 @@ export function GameWorldCricketLeaguePage({
 
                         <span
                           data-testid="cricket-field-preset"
-                          className="inline-flex items-center rounded-full border border-white/15 bg-white/10 px-1.5 py-0.5 font-mono text-[9px] sm:text-[10px] font-medium leading-none text-slate-300 whitespace-nowrap md:order-6"
+                          className="inline-flex items-center rounded-full border border-white/15 bg-white/10 px-1.5 py-0.5 font-mono text-[9px] sm:text-[10px] font-medium leading-none text-slate-300 whitespace-nowrap lg:order-6"
                         >
                           {fieldPresetDisplay.shortLabel}
                         </span>
                         <span
                           data-testid="cricket-difficulty-badge"
-                          className={`hidden sm:inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 font-mono text-[9px] sm:text-[10px] font-medium leading-none whitespace-nowrap md:order-7 ${activeDiffMeta.badgeClass}`}
+                          className={`hidden sm:inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 font-mono text-[9px] sm:text-[10px] font-medium leading-none whitespace-nowrap lg:order-7 ${activeDiffMeta.badgeClass}`}
                         >
                           <span
                             className={`h-1.5 w-1.5 shrink-0 rounded-full ${activeDiffMeta.dotClass}`}
@@ -9768,7 +9771,7 @@ export function GameWorldCricketLeaguePage({
                   onPointerDown={(e) => e.stopPropagation()}
                   onTouchMove={(e) => e.stopPropagation()}
                   style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
-                  className="absolute inset-0 z-20 flex items-center justify-center bg-[#060C22]/70 backdrop-blur-md p-2.5 sm:p-4 overflow-y-auto overscroll-contain"
+                  className="absolute inset-0 z-20 flex items-center [@media(max-height:520px)]:items-start justify-center bg-[#060C22]/70 backdrop-blur-md p-2.5 sm:p-4 [@media(max-height:520px)]:p-1.5 overflow-y-auto overscroll-contain"
                 >
                   {!fullScorecardOpen ? (
                     <PostGameResultCard
@@ -9946,7 +9949,7 @@ export function GameWorldCricketLeaguePage({
                       onPointerDown={(e) => e.stopPropagation()}
                       onTouchMove={(e) => e.stopPropagation()}
                       style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
-                      className="sb-tile-pop relative my-auto w-full max-w-[680px] max-h-full overflow-hidden mx-auto flex flex-col rounded-2xl border border-[#15803D]/35 bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur-md shadow-xl"
+                      className="sb-tile-pop relative my-auto [@media(max-height:520px)]:my-0 w-full max-w-[680px] max-h-full [@media(max-height:520px)]:max-h-none overflow-hidden mx-auto flex flex-col rounded-2xl border border-[#15803D]/35 bg-paper-card/95 dark:bg-graphite-card/95 backdrop-blur-md shadow-xl"
                     >
                       <CricketMatchCenterHeader
                         simState={simState}
@@ -9978,7 +9981,7 @@ export function GameWorldCricketLeaguePage({
                       <div
                         data-scrollable="true"
                         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
-                        className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-4 space-y-3"
+                        className="flex-1 min-h-[170px] overflow-y-auto overscroll-contain p-3 sm:p-4 [@media(max-height:520px)]:p-2.5 space-y-3"
                       >
                         {summaryTab === 'summary' && (
                           <div className="w-full space-y-3">
@@ -10126,7 +10129,7 @@ export function GameWorldCricketLeaguePage({
                         )}
                       </div>
 
-                      <div className="flex shrink-0 flex-wrap items-center justify-center gap-1.5 sm:gap-2 border-t border-paper-border dark:border-graphite-border bg-paper-surface/60 dark:bg-graphite-surface/60 px-2.5 sm:px-4 py-2 sm:py-2.5">
+                      <div className="flex shrink-0 flex-wrap items-center justify-center gap-1.5 sm:gap-2 border-t border-paper-border dark:border-graphite-border bg-paper-surface/60 dark:bg-graphite-surface/60 px-2.5 sm:px-4 py-2 sm:py-2.5 [@media(max-height:520px)]:py-1.5">
                         <button
                           type="button"
                           data-testid="cricket-summary-back-btn"

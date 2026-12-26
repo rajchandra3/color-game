@@ -47,14 +47,28 @@ export const STUMP_HALF_WIDTH_M = 0.1143;
 export const GRAVITY_MPS2 = 9.81;
 
 export const READY_BEAT_SEC = 1.05;
+export const OVER_BREAK_DURATION_SEC = 2.5;
+export const BATTER_WALK_IN_DURATION_SEC = 1.9;
 export const RUNUP_DURATION_SEC = 0.85;
 export const WICKET_DRAMATIC_BEAT_SEC = 1.15;
 export const BOWLER_CELEBRATION_DURATION_SEC = 5.0;
+export const WICKET_LIVE_CELEBRATION_DURATION_SEC = 2.0;
+export const WICKET_REPLAY_WIPE_DURATION_SEC = 0.45;
+export const WICKET_DELIVERY_REPLAY_DURATION_SEC = 2.8;
+export const WICKET_LIVE_WIPE_DURATION_SEC = 0.45;
+export const WICKET_BALL_RESULT_DURATION_SEC = 5.7;
 export const WICKET_IMPACT_REPLAY_DURATION_SEC = 1.8;
 export const WICKET_CELEBRATION_SHOWCASE_DURATION_SEC = 2.0;
-export const WICKET_REPLAY_WINDOW_SEC = 1.4;
+export const WICKET_REPLAY_WINDOW_SEC = 6.5;
 export const WICKET_REPLAY_SAMPLE_INTERVAL_SEC = 0.04;
-export const WICKET_REPLAY_MAX_FRAMES = 36;
+export const WICKET_REPLAY_MAX_FRAMES = 180;
+export const WICKET_SEQUENCE_STAGES = Object.freeze([
+  'live_celebration',
+  'replay_wipe_in',
+  'delivery_replay',
+  'live_wipe_out',
+  'batter_walk_in',
+]);
 export const DRS_PROMPT_DURATION_SEC = 4.5;
 export const DRS_REVIEW_DURATION_SEC = 3.2;
 export const BALL_RESULT_DURATION_SEC = 2.6;
@@ -1225,24 +1239,265 @@ export function selectBowlerCelebration({
   return WCL_BOWLER_CELEBRATIONS[ballIdx % WCL_BOWLER_CELEBRATIONS.length];
 }
 
-function createWicketReplayFrame(state, simTimeSec = 0) {
-  const ball = state?.ball || { x: 0, y: 0, z: 0 };
+function buildBatterReplayMeta(player, cardRow = null, index = 0, extra = {}) {
+  if (!player && !cardRow) return null;
+  const src = player || cardRow;
+  const runs = Number(extra.runs !== undefined ? extra.runs : (cardRow?.runs ?? src?.runs ?? 0)) || 0;
+  const balls = Number(extra.balls !== undefined ? extra.balls : (cardRow?.balls ?? src?.balls ?? 0)) || 0;
+  const fours = Number(extra.fours !== undefined ? extra.fours : (cardRow?.fours ?? src?.fours ?? 0)) || 0;
+  const sixes = Number(extra.sixes !== undefined ? extra.sixes : (cardRow?.sixes ?? src?.sixes ?? 0)) || 0;
+  const handedness = src?.handedness === 'LHB' || cardRow?.handedness === 'LHB' ? 'LHB' : 'RHB';
+  const id = src?.id || src?.playerId || cardRow?.id || cardRow?.playerId || `batter_${index}`;
+  return {
+    ...(player || {}),
+    id,
+    playerId: src?.playerId || id,
+    name: src?.name || cardRow?.name || 'Batter',
+    shortName: src?.shortName || cardRow?.shortName || src?.name || 'Batter',
+    handedness,
+    index,
+    runs,
+    balls,
+    fours,
+    sixes,
+    strikeRate: computeStrikeRate(runs, balls),
+    dismissalText: extra.dismissalText !== undefined ? extra.dismissalText : (cardRow?.dismissalText || ''),
+    appearance: src?.appearance || cardRow?.appearance || null,
+    ...extra,
+  };
+}
+
+function startBowlerCelebrationRun(bowler, celebrationStyle, context = {}) {
+  const base = bowler || { x: 0.34, y: 0, z: BOWLER_RELEASE_Z };
+  const style = celebrationStyle || 'fist_pump';
+  const catcherX = Number(context.catcherX);
+  const arcSign = Number.isFinite(catcherX) && Math.abs(catcherX) > 2.0
+    ? (catcherX >= 0 ? 1 : -1)
+    : (context.handedness === 'LHB' ? -1 : 1);
+  const peakSpeed = style === 'airplane'
+    ? 6.3
+    : style === 'fist_pump'
+      ? 5.9
+      : style === 'roar'
+        ? 5.8
+        : style === 'finger_point'
+          ? 5.5
+          : 5.0;
+  const initSpeed = round2(clamp(Math.max(2.8, Number(base.speedMps ?? base.speed) || 3.0), 2.6, peakSpeed));
+  const initFacing = round3(0.24 * arcSign);
+  const vx = round3(Math.sin(initFacing) * initSpeed);
+  const vz = round3(Math.cos(initFacing) * initSpeed);
+  const baseRunPhase = Number.isFinite(Number(base.celebrationRunPhase))
+    ? Number(base.celebrationRunPhase)
+    : (Number(base.stridePhase) || 0);
+  return {
+    ...base,
+    y: 0,
+    vx,
+    vz,
+    facingRad: initFacing,
+    speed: initSpeed,
+    speedMps: initSpeed,
+    celebrationRunPhase: round3(baseRunPhase),
+    stridePhase: round3(Number(base.stridePhase) || 0),
+    bankAngleRad: round3(0.1 * arcSign),
+    motionPhase: 'celebrate',
+    celebrationActive: true,
+    celebrationStyle: style,
+    celebrationArcSign: arcSign,
+    celebrationPeakSpeedMps: peakSpeed,
+    celebrationElapsedSec: 0,
+    celebrationProgress: 0,
+    celebrationTimerSec: BOWLER_CELEBRATION_DURATION_SEC,
+  };
+}
+
+function stepBowlerCelebrationRun(bowler, dt, nextCelebTimer) {
+  const style = bowler.celebrationStyle || 'fist_pump';
+  const arcSign = bowler.celebrationArcSign === -1 ? -1 : 1;
+  const peakSpeed = Number(bowler.celebrationPeakSpeedMps) || (
+    style === 'airplane'
+      ? 6.3
+      : style === 'fist_pump'
+        ? 5.9
+        : style === 'roar'
+          ? 5.8
+          : 5.3
+  );
+  const prevElapsed = Number(bowler.celebrationElapsedSec) || 0;
+  const nextElapsed = round3(prevElapsed + dt);
+  const curveProgress = clamp(nextElapsed / 2.6, 0, 1);
+  const targetAngle = (0.28 + 1.12 * Math.pow(curveProgress, 0.82)) * arcSign;
+  const prevFacing = Number.isFinite(Number(bowler.facingRad))
+    ? Number(bowler.facingRad)
+    : round3(0.24 * arcSign);
+  const facingRad = rotateAngleToward(prevFacing, targetAngle, 7.2 * dt);
+  const turnDelta = normalizeAngleRad(targetAngle - prevFacing);
+  const bankAngleRad = round3(clamp(turnDelta * 0.45, -0.24, 0.24));
+
+  const rawPrevSpeed = Number(bowler.speedMps ?? bowler.speed);
+  const prevSpeed = Number.isFinite(rawPrevSpeed) && rawPrevSpeed > 0 ? rawPrevSpeed : 2.8;
+  const desiredSpeed = nextElapsed < 2.95
+    ? peakSpeed
+    : nextElapsed < 4.0
+      ? Math.max(1.2, peakSpeed * (1 - ((nextElapsed - 2.95) / 1.05) * 0.78))
+      : 0.9;
+  const nextSpeed = prevSpeed < desiredSpeed
+    ? Math.min(desiredSpeed, prevSpeed + 15.5 * dt)
+    : Math.max(desiredSpeed, prevSpeed - 6.5 * dt);
+
+  let leapY = 0;
+  if (style === 'roar' && nextElapsed >= 0.28 && nextElapsed <= 0.72) {
+    leapY = Math.sin(((nextElapsed - 0.28) / 0.44) * Math.PI) * 0.28;
+  } else if (style === 'fist_pump' && nextElapsed >= 0.22 && nextElapsed <= 0.58) {
+    leapY = Math.sin(((nextElapsed - 0.22) / 0.36) * Math.PI) * 0.22;
+  }
+
+  const vx = Math.sin(facingRad) * nextSpeed;
+  const vz = Math.cos(facingRad) * nextSpeed;
+  let nx = (Number(bowler.x) || 0) + vx * dt;
+  let nz = (Number(bowler.z) || BOWLER_RELEASE_Z) + vz * dt;
+  const radial = Math.hypot(nx, nz);
+  const maxCelebRadius = INNER_CIRCLE_RADIUS_M - 1.5;
+  if (radial > maxCelebRadius) {
+    nx = (nx / radial) * maxCelebRadius;
+    nz = (nz / radial) * maxCelebRadius;
+  }
+  const phaseStep = nextSpeed * dt * 2.18;
+  const nextRunPhase = round3((Number(bowler.celebrationRunPhase) || 0) + phaseStep);
+  const nextStride = round3((Number(bowler.stridePhase) || 0) + phaseStep);
+
+  return {
+    ...bowler,
+    x: round3(nx),
+    y: round3(leapY),
+    z: round3(nz),
+    vx: round3(vx),
+    vz: round3(vz),
+    facingRad: round3(facingRad),
+    speed: round2(nextSpeed),
+    speedMps: round2(nextSpeed),
+    celebrationRunPhase: nextRunPhase,
+    stridePhase: nextStride,
+    bankAngleRad,
+    motionPhase: 'celebrate',
+    celebrationActive: true,
+    celebrationStyle: style,
+    celebrationArcSign: arcSign,
+    celebrationPeakSpeedMps: peakSpeed,
+    celebrationElapsedSec: nextElapsed,
+    celebrationProgress: round3(curveProgress),
+    celebrationTimerSec: nextCelebTimer,
+  };
+}
+
+function createWicketReplayFrame(state, simTimeSec = 0, phaseOverride = null) {
+  const rawPhase = phaseOverride
+    || (state?.fielding?.phase === 'catching' ? 'catching' : (state?.phase || 'flight'));
+  const delivery = state?.delivery || null;
+  const rawBowler = state?.bowler || null;
   const bat = state?.bat || {};
+  const keeper = state?.keeper || null;
   const debris = Array.isArray(state?.stumpDebris) ? state.stumpDebris : [];
+
+  const isRunupFrame = rawPhase === 'runup';
+  const handBall = isRunupFrame ? getBowlerHandTarget(rawBowler, delivery) : null;
+  const ballSrc = handBall || state?.ball || { x: 0, y: 0, z: 0 };
+
+  const isBowlerCelebrating = rawBowler?.motionPhase === 'celebrate';
+  const replayBowlerZ = isBowlerCelebrating
+    ? round3(clamp(BOWLER_RELEASE_Z + 1.55, BOWLER_RELEASE_Z, -6.4))
+    : round3(rawBowler?.z ?? (isRunupFrame ? BOWLER_RUNUP_START_Z : BOWLER_RELEASE_Z));
+  const replayBowlerX = isBowlerCelebrating
+    ? round3(delivery?.bowlerX ?? 0.34)
+    : round3(rawBowler?.x ?? delivery?.bowlerX ?? 0.34);
+
+  let catcher = null;
+  const activeFielderId = state?.fielding?.activeFielderId || null;
+  if (activeFielderId === 'keeper' && keeper) {
+    catcher = {
+      id: 'keeper',
+      role: 'Wicketkeeper',
+      x: round3(keeper.x || 0),
+      z: round3(keeper.z || KEEPER_PACE_HOME_Z),
+      gloveY: round3(keeper.gloveY || 0.82),
+      facingRad: round3(keeper.facingRad ?? Math.PI),
+      action: keeper.action || 'catch',
+      actionProgress: round3(keeper.actionProgress || 0),
+      isDivingCatch: Boolean(state?.fielding?.isDivingCatch),
+    };
+  } else if (activeFielderId && Array.isArray(state?.fielders)) {
+    const f = state.fielders.find((item) => item.id === activeFielderId);
+    if (f) {
+      catcher = {
+        id: f.id,
+        role: f.role,
+        x: round3(f.x || 0),
+        z: round3(f.z || 0),
+        facingRad: round3(f.facingRad || 0),
+        action: f.action || 'catch',
+        actionProgress: round3(f.actionProgress || 0),
+        isDivingCatch: Boolean(state?.fielding?.isDivingCatch),
+      };
+    }
+  }
+
   return {
     t: round3(simTimeSec),
-    phase: state?.phase || 'flight',
+    phase: rawPhase,
     ball: {
-      x: round3(ball.x || 0),
-      y: round3(ball.y || 0),
-      z: round3(ball.z || 0),
+      x: round3(ballSrc.x || 0),
+      y: round3(ballSrc.y || 0),
+      z: round3(ballSrc.z || 0),
+      vx: round3(isRunupFrame ? 0 : (state?.ball?.vx || 0)),
+      vy: round3(isRunupFrame ? 0 : (state?.ball?.vy || 0)),
+      vz: round3(isRunupFrame ? 0 : (state?.ball?.vz || 0)),
+      visible: !isRunupFrame && state?.ball?.visible !== false,
+      inHand: isRunupFrame,
+      hasBounced: Boolean(delivery?.hasBounced || state?.ball?.hasBouncedInPlay),
+    },
+    bowler: {
+      x: replayBowlerX,
+      y: isBowlerCelebrating ? 0 : round3(rawBowler?.y || 0),
+      z: replayBowlerZ,
+      runupProgress: isBowlerCelebrating ? 1 : round3(rawBowler?.runupProgress ?? 1),
+      stridePhase: round3(rawBowler?.stridePhase || 0),
+      armAngleRad: isBowlerCelebrating ? 0 : round3(rawBowler?.armAngleRad || 0),
+      motionPhase: isBowlerCelebrating ? 'followthrough' : (rawBowler?.motionPhase || (isRunupFrame ? 'runup' : 'followthrough')),
+      speedMps: isBowlerCelebrating ? 0.6 : round2(rawBowler?.speedMps || 0),
+      style: delivery?.bowlerStyle || state?.activeBowler?.style || 'swing',
     },
     batter: {
       x: round3(bat.creaseOffsetX || 0),
+      creaseOffsetX: round3(bat.creaseOffsetX || 0),
+      handedness: state?.activeBatterHandedness || (state?.activeBatter?.handedness === 'LHB' ? 'LHB' : 'RHB'),
       footworkStrideM: round3(bat.footworkStrideM || 0),
+      weightTransfer: round3(bat.weightTransfer || 0),
+      swingPhase: bat.swingPhase || 'idle',
       swingProgress: round3(bat.swingProgress || 0),
+      backliftFactor: round3(bat.backliftFactor || 0),
+      shotStyle: bat.shotStyle || 'drive',
+      exactShotId: bat.exactShotId || null,
+      swingDirectionDeg: round2(bat.swingDirectionDeg || 0),
+      swingLoft: Boolean(bat.swingLoft),
+      isFrontFoot: bat.isFrontFoot !== false,
+      isSwinging: Boolean(bat.isSwinging),
+      isLeaving: Boolean(bat.isLeaving),
       reflexPose: bat.reflexPose || 'guard',
+      contactType: bat.contactType || state?.activeShotContext?.contactType || null,
     },
+    keeper: keeper
+      ? {
+        x: round3(keeper.x || 0),
+        y: round3(keeper.y || 0),
+        z: round3(keeper.z || KEEPER_PACE_HOME_Z),
+        gloveY: round3(keeper.gloveY || 0.82),
+        action: keeper.action || 'crouch',
+        actionProgress: round3(keeper.actionProgress || 0),
+        facingRad: round3(keeper.facingRad ?? Math.PI),
+      }
+      : null,
+    catcher,
     stumps: {
       hit: debris.some((p) => p.hit),
       zingLit: debris.some((p) => p.zingLit),
@@ -1275,10 +1530,45 @@ function trimReplayFrames(frames) {
   return windowed;
 }
 
-function appendWicketReplayFrame(buffer, state, simTimeSec) {
+function appendWicketReplayFrame(buffer, state, simTimeSec, phaseOverride = null) {
   const prev = Array.isArray(buffer) ? buffer : [];
-  const frame = createWicketReplayFrame(state, simTimeSec);
+  const safeT = prev.length > 0
+    ? Math.max(round3(simTimeSec), round3(prev[prev.length - 1].t + 0.004))
+    : round3(Math.max(0, simTimeSec));
+  const frame = createWicketReplayFrame(state, safeT, phaseOverride);
   return trimReplayFrames([...prev, frame]);
+}
+
+function buildWicketSequenceFromReplay(wicketReplay, overrides = {}) {
+  if (!wicketReplay) return null;
+  return {
+    active: true,
+    stage: wicketReplay.stage,
+    stageElapsedSec: wicketReplay.stageElapsedSec,
+    stageDurationSec: wicketReplay.stageDurationSec,
+    stageProgress: wicketReplay.stageProgress,
+    elapsedSec: wicketReplay.elapsedSec,
+    totalDurationSec: wicketReplay.totalDurationSec,
+    broadcastMode: wicketReplay.broadcastMode || 'live',
+    isReplay: Boolean(wicketReplay.isReplay),
+    uiTransition: wicketReplay.uiTransition || null,
+    wipeProgress: wicketReplay.wipeProgress || 0,
+    replayProgress: wicketReplay.replayProgress || 0,
+    walkInProgress: wicketReplay.walkInProgress || 0,
+    showDismissedBatter: wicketReplay.showDismissedBatter !== false,
+    dismissedBatter: wicketReplay.dismissedBatter || null,
+    incomingBatter: wicketReplay.incomingBatter || null,
+    visibleBatter: wicketReplay.visibleBatter || wicketReplay.dismissedBatter || null,
+    dismissalType: wicketReplay.dismissalType,
+    bowlerCelebration: wicketReplay.bowlerCelebration,
+    bowlerName: wicketReplay.bowlerName,
+    caughtBy: wicketReplay.caughtBy || null,
+    isCaughtBehind: Boolean(wicketReplay.isCaughtBehind),
+    isSlipCatch: Boolean(wicketReplay.isSlipCatch),
+    isDivingCatch: Boolean(wicketReplay.isDivingCatch),
+    focusPoint: wicketReplay.focusPoint || null,
+    ...overrides,
+  };
 }
 
 function buildWicketReplay({
@@ -1288,6 +1578,10 @@ function buildWicketReplay({
   state,
   simTimeSec = 0,
   focusPoint = null,
+  caughtBy = null,
+  isCaughtBehind = false,
+  isSlipCatch = false,
+  isDivingCatch = false,
 }) {
   const frames = appendWicketReplayFrame(buffer, state, simTimeSec);
   const firstT = frames.length > 0 ? frames[0].t : simTimeSec;
@@ -1309,23 +1603,58 @@ function buildWicketReplay({
     || state?.activeBowler?.shortName
     || state?.activeBowler?.name
     || 'Bowler';
-  const totalDurationSec = round2(
-    WICKET_IMPACT_REPLAY_DURATION_SEC + WICKET_CELEBRATION_SHOWCASE_DURATION_SEC
-  );
+
+  const strikerIdx = state?.strikerIndex ?? 0;
+  const strikerRow = Array.isArray(state?.scorecard) ? state.scorecard[strikerIdx] : null;
+  const rawDismissed = state?.activeBatter || (Array.isArray(state?.userXI) ? state.userXI[strikerIdx] : null) || strikerRow;
+  const dismissedBatter = buildBatterReplayMeta(rawDismissed, strikerRow, strikerIdx, {
+    balls: (strikerRow?.balls ?? 0) + 1,
+    dismissalType,
+  });
+
+  const nextWickets = (state?.wickets || 0) + 1;
+  const nextBatterIdx = state?.nextBatterIndex ?? (strikerIdx + 1);
+  const hasIncoming = !state?.guidedPractice?.active
+    && nextWickets < (state?.maxWickets ?? 10)
+    && Array.isArray(state?.userXI)
+    && nextBatterIdx < state.userXI.length;
+  const incomingRow = hasIncoming && Array.isArray(state?.scorecard) ? state.scorecard[nextBatterIdx] : null;
+  const incomingBatter = hasIncoming
+    ? buildBatterReplayMeta(state.userXI[nextBatterIdx], incomingRow, nextBatterIdx, { runs: 0, balls: 0 })
+    : null;
+
   return {
     active: true,
-    stage: 'impact_replay',
+    stage: 'live_celebration',
     stageElapsedSec: 0,
-    stageDurationSec: WICKET_IMPACT_REPLAY_DURATION_SEC,
+    stageDurationSec: WICKET_LIVE_CELEBRATION_DURATION_SEC,
     stageProgress: 0,
     elapsedSec: 0,
-    totalDurationSec,
-    impactReplayDurationSec: WICKET_IMPACT_REPLAY_DURATION_SEC,
-    celebrationDurationSec: WICKET_CELEBRATION_SHOWCASE_DURATION_SEC,
+    totalDurationSec: WICKET_BALL_RESULT_DURATION_SEC,
+    liveCelebrationDurationSec: WICKET_LIVE_CELEBRATION_DURATION_SEC,
+    replayWipeDurationSec: WICKET_REPLAY_WIPE_DURATION_SEC,
+    deliveryReplayDurationSec: WICKET_DELIVERY_REPLAY_DURATION_SEC,
+    liveWipeDurationSec: WICKET_LIVE_WIPE_DURATION_SEC,
+    impactReplayDurationSec: WICKET_DELIVERY_REPLAY_DURATION_SEC,
+    celebrationDurationSec: WICKET_LIVE_CELEBRATION_DURATION_SEC,
+    broadcastMode: 'live',
+    isReplay: false,
+    uiTransition: null,
+    wipeProgress: 0,
+    replayProgress: 0,
+    walkInProgress: 0,
     progress: 0,
+    showDismissedBatter: true,
+    dismissedBatter,
+    incomingBatter,
+    visibleBatter: dismissedBatter,
     dismissalType,
     bowlerCelebration,
     bowlerName,
+    caughtBy,
+    isCaughtBehind: Boolean(isCaughtBehind),
+    isSlipCatch: Boolean(isSlipCatch),
+    isDivingCatch: Boolean(isDivingCatch),
     durationSec: round2(Math.max(0.04, lastT - firstT)),
     impactTimeSec: round3(simTimeSec),
     focusPoint: resolvedFocus,
@@ -1335,47 +1664,261 @@ function buildWicketReplay({
 
 function advanceWicketReplayStage(wicketReplay, elapsedSec) {
   if (!wicketReplay) return wicketReplay;
-  const impactDur = Math.max(0.4, Number(wicketReplay.impactReplayDurationSec) || WICKET_IMPACT_REPLAY_DURATION_SEC);
-  const celebDur = Math.max(0.4, Number(wicketReplay.celebrationDurationSec) || WICKET_CELEBRATION_SHOWCASE_DURATION_SEC);
-  const totalDur = round2(impactDur + celebDur);
+  const celebDur = Math.max(0.4, Number(wicketReplay.liveCelebrationDurationSec) || WICKET_LIVE_CELEBRATION_DURATION_SEC);
+  const wipeInDur = Math.max(0.15, Number(wicketReplay.replayWipeDurationSec) || WICKET_REPLAY_WIPE_DURATION_SEC);
+  const replayDur = Math.max(0.6, Number(wicketReplay.deliveryReplayDurationSec) || WICKET_DELIVERY_REPLAY_DURATION_SEC);
+  const wipeOutDur = Math.max(0.15, Number(wicketReplay.liveWipeDurationSec) || WICKET_LIVE_WIPE_DURATION_SEC);
+  const totalDur = round2(celebDur + wipeInDur + replayDur + wipeOutDur);
   const safeElapsed = round3(clamp(Number(elapsedSec) || 0, 0, totalDur));
-  if (safeElapsed < impactDur) {
-    const stageProgress = round3(clamp(safeElapsed / impactDur, 0, 1));
+  const dismissed = wicketReplay.dismissedBatter || null;
+  const incoming = wicketReplay.incomingBatter || null;
+
+  const tWipeInStart = celebDur;
+  const tReplayStart = celebDur + wipeInDur;
+  const tWipeOutStart = tReplayStart + replayDur;
+
+  if (safeElapsed < tWipeInStart) {
+    const stageProgress = round3(clamp(safeElapsed / celebDur, 0, 1));
     return {
       ...wicketReplay,
       active: true,
-      stage: 'impact_replay',
+      stage: 'live_celebration',
       stageElapsedSec: safeElapsed,
-      stageDurationSec: impactDur,
+      stageDurationSec: celebDur,
       stageProgress,
       elapsedSec: safeElapsed,
       totalDurationSec: totalDur,
-      progress: stageProgress,
+      broadcastMode: 'live',
+      isReplay: false,
+      uiTransition: null,
+      wipeProgress: 0,
+      replayProgress: 0,
+      progress: 0,
+      showDismissedBatter: true,
+      visibleBatter: dismissed,
     };
   }
-  const celebElapsed = round3(clamp(safeElapsed - impactDur, 0, celebDur));
-  const stageProgress = round3(clamp(celebElapsed / celebDur, 0, 1));
+
+  if (safeElapsed < tReplayStart) {
+    const stElapsed = round3(clamp(safeElapsed - tWipeInStart, 0, wipeInDur));
+    const stageProgress = round3(clamp(stElapsed / wipeInDur, 0, 1));
+    return {
+      ...wicketReplay,
+      active: true,
+      stage: 'replay_wipe_in',
+      stageElapsedSec: stElapsed,
+      stageDurationSec: wipeInDur,
+      stageProgress,
+      elapsedSec: safeElapsed,
+      totalDurationSec: totalDur,
+      broadcastMode: 'replay',
+      isReplay: true,
+      uiTransition: 'wipe_to_replay',
+      wipeProgress: stageProgress,
+      replayProgress: 0,
+      progress: 0,
+      showDismissedBatter: true,
+      visibleBatter: dismissed,
+    };
+  }
+
+  if (safeElapsed < tWipeOutStart) {
+    const stElapsed = round3(clamp(safeElapsed - tReplayStart, 0, replayDur));
+    const stageProgress = round3(clamp(stElapsed / replayDur, 0, 1));
+    return {
+      ...wicketReplay,
+      active: true,
+      stage: 'delivery_replay',
+      stageElapsedSec: stElapsed,
+      stageDurationSec: replayDur,
+      stageProgress,
+      elapsedSec: safeElapsed,
+      totalDurationSec: totalDur,
+      broadcastMode: 'replay',
+      isReplay: true,
+      uiTransition: null,
+      wipeProgress: 0,
+      replayProgress: stageProgress,
+      progress: stageProgress,
+      showDismissedBatter: true,
+      visibleBatter: dismissed,
+    };
+  }
+
+  const stElapsed = round3(clamp(safeElapsed - tWipeOutStart, 0, wipeOutDur));
+  const stageProgress = round3(clamp(stElapsed / wipeOutDur, 0, 1));
+  const showDismissedBatter = stageProgress < 0.5;
   return {
     ...wicketReplay,
     active: true,
-    stage: 'bowler_celebration',
-    stageElapsedSec: celebElapsed,
-    stageDurationSec: celebDur,
+    stage: 'live_wipe_out',
+    stageElapsedSec: stElapsed,
+    stageDurationSec: wipeOutDur,
     stageProgress,
     elapsedSec: safeElapsed,
     totalDurationSec: totalDur,
+    broadcastMode: 'live',
+    isReplay: false,
+    uiTransition: 'wipe_to_live',
+    wipeProgress: stageProgress,
+    replayProgress: 1,
     progress: 1,
+    showDismissedBatter,
+    visibleBatter: showDismissedBatter ? dismissed : (incoming || dismissed),
+  };
+}
+
+function createBatterWalkInState({ incomingBatter, dismissedBatter = null, durationSec = BATTER_WALK_IN_DURATION_SEC }) {
+  if (!incomingBatter) return null;
+  const handedness = incomingBatter.handedness === 'LHB' ? 'LHB' : 'RHB';
+  const startX = handedness === 'LHB' ? 6.8 : -6.8;
+  const startZ = 9.6;
+  const targetX = 0;
+  const targetZ = BATTER_CREASE_Z;
+  const facingRad = round3(Math.atan2(targetX - startX, targetZ - startZ));
+  return {
+    active: true,
+    batter: incomingBatter,
+    incomingBatter,
+    dismissedBatter,
+    handedness,
+    elapsedSec: 0,
+    durationSec,
+    remainingSec: durationSec,
+    walkInProgress: 0,
+    progress: 0,
+    phase: 'walking',
+    startX,
+    startZ,
+    targetX,
+    targetZ,
+    x: startX,
+    z: startZ,
+    facingRad,
+    speedMps: 3.4,
+    stridePhase: 0,
+  };
+}
+
+function stepBatterWalkInState(walkIn, elapsedSec, dt) {
+  if (!walkIn || !walkIn.active) return null;
+  const dur = Math.max(0.4, Number(walkIn.durationSec) || BATTER_WALK_IN_DURATION_SEC);
+  const clampedElapsed = round3(clamp(elapsedSec, 0, dur));
+  if (clampedElapsed >= dur) {
+    return null;
+  }
+  const progress = round3(clamp(clampedElapsed / dur, 0, 1));
+  const walkPortion = 0.72;
+  if (progress < walkPortion) {
+    const u = clamp(progress / walkPortion, 0, 1);
+    const smooth = 1 - Math.pow(1 - u, 1.65);
+    const x = round3(walkIn.startX + (walkIn.targetX - walkIn.startX) * smooth);
+    const z = round3(walkIn.startZ + (walkIn.targetZ - walkIn.startZ) * smooth);
+    const remDist = Math.hypot(walkIn.targetX - x, walkIn.targetZ - z);
+    const speedMps = round2(clamp(remDist * 1.4, 0.8, 3.8));
+    const facingRad = remDist > 0.08
+      ? round3(Math.atan2(walkIn.targetX - x, walkIn.targetZ - z))
+      : Math.PI;
+    return {
+      ...walkIn,
+      elapsedSec: clampedElapsed,
+      remainingSec: round3(Math.max(0, dur - clampedElapsed)),
+      walkInProgress: progress,
+      progress,
+      phase: 'walking',
+      x,
+      z,
+      facingRad,
+      speedMps,
+      stridePhase: round3((walkIn.stridePhase || 0) + speedMps * dt * 2.1),
+    };
+  }
+  return {
+    ...walkIn,
+    elapsedSec: clampedElapsed,
+    remainingSec: round3(Math.max(0, dur - clampedElapsed)),
+    walkInProgress: progress,
+    progress,
+    phase: 'taking_guard',
+    x: walkIn.targetX,
+    z: walkIn.targetZ,
+    facingRad: Math.PI,
+    speedMps: 0,
+    stridePhase: walkIn.stridePhase || 0,
+  };
+}
+
+function createOverBreakState(state, nextActiveBowler = null) {
+  if (
+    !state
+    || state.guidedPractice?.active
+    || !(state.ballsBowled > 0 && state.ballsBowled % 6 === 0)
+    || (state.maxBalls !== null && state.ballsBowled >= state.maxBalls)
+  ) {
+    return null;
+  }
+  const completedOver = Math.floor(state.ballsBowled / 6);
+  const history = Array.isArray(state.overHistory) ? state.overHistory : [];
+  const overStartIdx = Math.max(0, (completedOver - 1) * 6);
+  const thisOverSummary = history.length >= completedOver * 6
+    ? history.slice(overStartIdx, overStartIdx + 6)
+    : (Array.isArray(state.currentOver) ? [...state.currentOver] : []);
+  let overRuns = 0;
+  let overWickets = 0;
+  for (const tok of thisOverSummary) {
+    if (tok === 'W') overWickets += 1;
+    else {
+      const n = Number(tok);
+      if (Number.isFinite(n) && n > 0) overRuns += n;
+    }
+  }
+  return {
+    active: true,
+    completedOver,
+    nextOver: completedOver + 1,
+    totalOvers: state.oversLimit,
+    runs: state.runs || 0,
+    wickets: state.wickets || 0,
+    oversText: state.oversText || formatOvers(state.ballsBowled),
+    runsNeeded: state.runsNeeded ?? null,
+    ballsRemaining: state.ballsRemaining ?? null,
+    thisOverSummary,
+    overRuns,
+    overWickets,
+    nextBowlerName: nextActiveBowler?.shortName || nextActiveBowler?.name || 'Bowler',
+    elapsedSec: 0,
+    durationSec: OVER_BREAK_DURATION_SEC,
+    remainingSec: OVER_BREAK_DURATION_SEC,
+    progress: 0,
+  };
+}
+
+function stepOverBreakState(overBreak, elapsedSec) {
+  if (!overBreak || !overBreak.active) return null;
+  const dur = Math.max(0.5, Number(overBreak.durationSec) || OVER_BREAK_DURATION_SEC);
+  const clampedElapsed = round3(clamp(elapsedSec, 0, dur));
+  if (clampedElapsed >= dur) {
+    return null;
+  }
+  return {
+    ...overBreak,
+    elapsedSec: clampedElapsed,
+    remainingSec: round3(Math.max(0, dur - clampedElapsed)),
+    progress: round3(clamp(clampedElapsed / dur, 0, 1)),
   };
 }
 
 function getReplaySimTime(state) {
+  if (state?.phase === 'runup') {
+    return state.phaseTimerSec || 0;
+  }
   if (state?.phase === 'ball_in_play') {
-    return (state.delivery?.flightElapsedSec || 0) + (state.ballInPlayElapsedSec || 0);
+    return RUNUP_DURATION_SEC + (state.delivery?.flightElapsedSec || 0) + (state.ballInPlayElapsedSec || 0);
   }
   if (state?.phase === 'bowled' || state?.phase === 'lbw') {
-    return (state.delivery?.flightElapsedSec || 0) + (state.phaseTimerSec || 0);
+    return RUNUP_DURATION_SEC + (state.delivery?.flightElapsedSec || 0) + (state.phaseTimerSec || 0);
   }
-  return state?.delivery?.flightElapsedSec || 0;
+  return RUNUP_DURATION_SEC + (state?.delivery?.flightElapsedSec || 0);
 }
 
 function enrichEventPayload(evt, state) {
@@ -3014,6 +3557,9 @@ export function createCricketMatchState({
     matchSituation: 'powerplay',
     bowlerCelebration: null,
     wicketReplay: null,
+    wicketSequence: null,
+    batterWalkIn: null,
+    overBreak: null,
     replayBuffer: [],
     replaySampleTimerSec: 0,
     aiPlan: null,
@@ -3054,12 +3600,21 @@ export function createCricketMatchState({
       x: 0.34,
       y: 0,
       z: BOWLER_RUNUP_START_Z,
+      vx: 0,
+      vz: 0,
+      facingRad: 0,
       runupProgress: 0,
       stridePhase: 0,
+      celebrationRunPhase: 0,
+      bankAngleRad: 0,
       armAngleRad: 0,
       motionPhase: 'ready',
+      speed: 0,
       speedMps: 0,
+      celebrationActive: false,
       celebrationStyle: null,
+      celebrationElapsedSec: 0,
+      celebrationProgress: 0,
       celebrationTimerSec: 0,
     },
     ball: null,
@@ -3130,7 +3685,7 @@ export function createGuidedPracticeState({
   return prepareNextDelivery(practiceBase, rng);
 }
 
-export function prepareNextDelivery(state, rng) {
+export function prepareNextDelivery(state, rng, options = {}) {
   if (!state) return state;
   if (
     state.phase === 'innings_over'
@@ -3174,14 +3729,65 @@ export function prepareNextDelivery(state, rng) {
     x: delivery.bowlerX,
     y: 0,
     z: BOWLER_RUNUP_START_Z,
+    vx: 0,
+    vz: 0,
+    facingRad: 0,
     runupProgress: 0,
     stridePhase: 0,
+    celebrationRunPhase: 0,
+    bankAngleRad: 0,
     armAngleRad: 0,
     motionPhase: 'ready',
+    speed: 0,
     speedMps: 0,
+    celebrationActive: false,
     celebrationStyle: null,
+    celebrationElapsedSec: 0,
+    celebrationProgress: 0,
     celebrationTimerSec: 0,
   };
+
+  const enableWalkIn = Boolean(options && options.enableWalkIn && !state.guidedPractice?.active);
+  const prevSeq = state.wicketSequence || state.wicketReplay || null;
+  const walkInIncoming = enableWalkIn
+    ? (prevSeq?.incomingBatter || null)
+    : null;
+  const walkInDismissed = enableWalkIn
+    ? (prevSeq?.dismissedBatter || null)
+    : null;
+  const batterWalkIn = walkInIncoming
+    ? createBatterWalkInState({
+      incomingBatter: walkInIncoming,
+      dismissedBatter: walkInDismissed,
+    })
+    : null;
+  const wicketSequence = batterWalkIn
+    ? {
+      active: true,
+      stage: 'batter_walk_in',
+      stageElapsedSec: 0,
+      stageDurationSec: BATTER_WALK_IN_DURATION_SEC,
+      stageProgress: 0,
+      elapsedSec: 0,
+      totalDurationSec: BATTER_WALK_IN_DURATION_SEC,
+      broadcastMode: 'live',
+      isReplay: false,
+      uiTransition: null,
+      wipeProgress: 0,
+      replayProgress: 1,
+      walkInProgress: 0,
+      showDismissedBatter: false,
+      dismissedBatter: walkInDismissed,
+      incomingBatter: walkInIncoming,
+      visibleBatter: walkInIncoming,
+      dismissalType: prevSeq?.dismissalType || state.lastShot?.dismissalType || null,
+      bowlerCelebration: null,
+      bowlerName: nextActiveBowler?.shortName || nextActiveBowler?.name || 'Bowler',
+    }
+    : null;
+  const overBreak = Boolean(options && options.skipOverBreak)
+    ? null
+    : createOverBreakState(state, nextActiveBowler);
 
   const aiPlan = {
     tacticReason: delivery.tacticReason || 'discipline_channel',
@@ -3218,6 +3824,9 @@ export function prepareNextDelivery(state, rng) {
     replaySampleTimerSec: 0,
     replayBuffer: [],
     wicketReplay: null,
+    wicketSequence,
+    batterWalkIn,
+    overBreak,
     bowlerCelebration: null,
     matchSituation: situation.matchSituation,
     requiredRunRate: situation.requiredRunRate,
@@ -3727,9 +4336,18 @@ function resolveDrsReviewOutcome(state, events, rng) {
     const overturnedState = {
       ...clearedState,
       wicketReplay: null,
+      wicketSequence: null,
+      batterWalkIn: null,
       bowlerCelebration: null,
       bowler: state.bowler
-        ? { ...state.bowler, celebrationStyle: null, celebrationTimerSec: 0 }
+        ? {
+          ...state.bowler,
+          celebrationActive: false,
+          celebrationStyle: null,
+          celebrationElapsedSec: 0,
+          celebrationProgress: 0,
+          celebrationTimerSec: 0,
+        }
         : state.bowler,
     };
     const dotFinalized = finalizeBallOutcome(
@@ -3857,10 +4475,10 @@ export function skipBallResult(state, rng, options = {}) {
   if (forceReplaySkip && state.phase === 'drs_prompt') {
     const events = [];
     const declined = finalizeDeclinedDrs(state, events);
-    const cleared = { ...declined, wicketReplay: null, shotReplay: null };
+    const cleared = { ...declined, wicketReplay: null, wicketSequence: null, batterWalkIn: null, shotReplay: null };
     const resolved = checkPostBallMatchResolution(cleared, events);
     if (resolved) {
-      return { state: { ...resolved, wicketReplay: null, shotReplay: null }, events };
+      return { state: { ...resolved, wicketReplay: null, wicketSequence: null, batterWalkIn: null, shotReplay: null }, events };
     }
     return { state: prepareNextDelivery(cleared, rng), events };
   }
@@ -3876,6 +4494,7 @@ export function skipBallResult(state, rng, options = {}) {
       {
         ...state,
         wicketReplay: null,
+        wicketSequence: null,
         shotReplay: null,
         fielding: { ...state.fielding, phase: 'returned', phaseElapsedSec: 0 },
         pendingFieldingOutcome: null,
@@ -3883,13 +4502,13 @@ export function skipBallResult(state, rng, options = {}) {
       { ...state.pendingFieldingOutcome, wicketReplay: null },
       events
     );
-    const clearedCatch = { ...finalizedCatch, wicketReplay: null, shotReplay: null };
+    const clearedCatch = { ...finalizedCatch, wicketReplay: null, wicketSequence: null, batterWalkIn: null, shotReplay: null };
     if (clearedCatch.guidedPractice?.active) {
       return { state: resolveGuidedPracticeBall(clearedCatch, events, rng), events };
     }
     const resolved = checkPostBallMatchResolution(clearedCatch, events);
     if (resolved) {
-      return { state: { ...resolved, wicketReplay: null, shotReplay: null }, events };
+      return { state: { ...resolved, wicketReplay: null, wicketSequence: null, batterWalkIn: null, shotReplay: null }, events };
     }
     return { state: prepareNextDelivery(clearedCatch, rng), events };
   }
@@ -3971,20 +4590,33 @@ export function skipBallResult(state, rng, options = {}) {
     )
   ) {
     const events = [];
-    const cleared = { ...state, wicketReplay: null, shotReplay: null };
+    const cleared = { ...state, wicketReplay: null, wicketSequence: null, batterWalkIn: null, shotReplay: null };
     if (cleared.guidedPractice?.active) {
       return { state: resolveGuidedPracticeBall(cleared, events, rng), events };
     }
     const resolved = checkPostBallMatchResolution(cleared, events);
     if (resolved) {
-      return { state: { ...resolved, wicketReplay: null, shotReplay: null }, events };
+      return { state: { ...resolved, wicketReplay: null, wicketSequence: null, batterWalkIn: null, shotReplay: null }, events };
     }
     return { state: prepareNextDelivery(cleared, rng), events };
   }
 
-  if (forceReplaySkip && (state.wicketReplay || state.shotReplay || state.replay)) {
+  if (forceReplaySkip && state.phase === 'ready' && (state.batterWalkIn?.active || state.overBreak?.active)) {
     return {
-      state: { ...state, wicketReplay: null, shotReplay: null, replay: null },
+      state: {
+        ...state,
+        wicketReplay: null,
+        wicketSequence: null,
+        batterWalkIn: null,
+        overBreak: null,
+      },
+      events: [],
+    };
+  }
+
+  if (forceReplaySkip && (state.wicketReplay || state.wicketSequence || state.shotReplay || state.replay)) {
+    return {
+      state: { ...state, wicketReplay: null, wicketSequence: null, batterWalkIn: null, shotReplay: null, replay: null },
       events: [],
     };
   }
@@ -5008,7 +5640,7 @@ function finalizeBallOutcome(state, outcome, events) {
   const variationLabel = state.delivery?.variationLabel || null;
   const prevDramaForCeleb = ensureDramaState(state);
   const nextWicketStreak = outcome.isWicket ? (prevDramaForCeleb.wicketStreak || 0) + 1 : 0;
-  const bowlerCelebration = outcome.isWicket
+  const bowlerCelebration = outcome.isWicket && !isPractice
     ? (
       outcome.bowlerCelebration
       || state.bowlerCelebration
@@ -5022,7 +5654,7 @@ function finalizeBallOutcome(state, outcome, events) {
       })
     )
     : null;
-  const wicketReplay = outcome.isWicket
+  let wicketReplay = outcome.isWicket && !isPractice
     ? (
       outcome.wicketReplay
       || state.wicketReplay
@@ -5032,6 +5664,10 @@ function finalizeBallOutcome(state, outcome, events) {
         buffer: state.replayBuffer,
         state,
         simTimeSec: getReplaySimTime(state),
+        caughtBy: outcome.caughtBy || null,
+        isCaughtBehind: Boolean(outcome.isCaughtBehind),
+        isSlipCatch: Boolean(outcome.isSlipCatch),
+        isDivingCatch: Boolean(outcome.isDivingCatch),
       })
     )
     : null;
@@ -5361,16 +5997,44 @@ function finalizeBallOutcome(state, outcome, events) {
     });
   }
 
+  const prevStrikerIdx = state.strikerIndex ?? 0;
+  let incomingBatterIdx = null;
+  if (outcome.isWicket && !isPractice && nextWickets < state.maxWickets && (state.nextBatterIndex ?? 2) < nextScorecard.length) {
+    incomingBatterIdx = state.nextBatterIndex ?? 2;
+  }
+  if (wicketReplay && outcome.isWicket && !isPractice) {
+    const dismissedRow = nextScorecard[prevStrikerIdx] || null;
+    const rawDismissedPlayer = (Array.isArray(state.userXI) && state.userXI[prevStrikerIdx]) || state.activeBatter || dismissedRow;
+    const updatedDismissed = buildBatterReplayMeta(rawDismissedPlayer, dismissedRow, prevStrikerIdx, {
+      dismissalType: outcome.dismissalType || wicketReplay.dismissalType,
+      dismissalText: dismissedRow?.dismissalText || wicketReplay.dismissedBatter?.dismissalText || '',
+    });
+    const updatedIncoming = incomingBatterIdx !== null && Array.isArray(state.userXI) && state.userXI[incomingBatterIdx]
+      ? buildBatterReplayMeta(state.userXI[incomingBatterIdx], nextScorecard[incomingBatterIdx], incomingBatterIdx, {
+        runs: 0,
+        balls: 0,
+      })
+      : null;
+    wicketReplay = {
+      ...wicketReplay,
+      caughtBy: outcome.caughtBy || wicketReplay.caughtBy || null,
+      isCaughtBehind: Boolean(outcome.isCaughtBehind || wicketReplay.isCaughtBehind),
+      isSlipCatch: Boolean(outcome.isSlipCatch || wicketReplay.isSlipCatch),
+      isDivingCatch: Boolean(outcome.isDivingCatch || wicketReplay.isDivingCatch),
+      dismissedBatter: updatedDismissed,
+      incomingBatter: updatedIncoming,
+      visibleBatter: wicketReplay.showDismissedBatter !== false ? updatedDismissed : (updatedIncoming || updatedDismissed),
+    };
+  }
+  const wicketSequence = wicketReplay ? buildWicketSequenceFromReplay(wicketReplay) : null;
+
   const nextBowler = state.bowler
     ? (outcome.isWicket && bowlerCelebration
-      ? {
-        ...state.bowler,
-        motionPhase: 'celebrate',
-        celebrationStyle: bowlerCelebration,
-        celebrationTimerSec: state.bowler.celebrationTimerSec > 0
-          ? state.bowler.celebrationTimerSec
-          : BOWLER_CELEBRATION_DURATION_SEC,
-      }
+      ? (state.bowler.celebrationActive && state.bowler.celebrationTimerSec > 0
+        ? state.bowler
+        : startBowlerCelebrationRun(state.bowler, bowlerCelebration, {
+          handedness: state.activeBatterHandedness || 'RHB',
+        }))
       : state.bowler)
     : state.bowler;
 
@@ -5389,6 +6053,9 @@ function finalizeBallOutcome(state, outcome, events) {
     matchSituation: nextSituation.matchSituation,
     bowlerCelebration,
     wicketReplay,
+    wicketSequence,
+    batterWalkIn: null,
+    overBreak: null,
     bowler: nextBowler,
     overHistory: nextOverHistory,
     currentOver: nextCurrentOver,
@@ -5556,6 +6223,10 @@ function checkPostBallMatchResolution(state, events) {
       resultSummary,
       seriesWins: nextSeriesWins,
       phaseTimerSec: 0,
+      wicketReplay: null,
+      wicketSequence: null,
+      batterWalkIn: null,
+      overBreak: null,
       commentary,
       drama: {
         ...prevDrama,
@@ -5602,6 +6273,10 @@ function checkPostBallMatchResolution(state, events) {
         resultSummary,
         inningsOverReason: reason,
         phaseTimerSec: 0,
+        wicketReplay: null,
+        wicketSequence: null,
+        batterWalkIn: null,
+        overBreak: null,
         commentary,
         drama: {
           ...prevDrama,
@@ -5646,6 +6321,10 @@ function checkPostBallMatchResolution(state, events) {
       seriesLosses: nextSeriesLosses,
       inningsOverReason: reason,
       phaseTimerSec: 0,
+      wicketReplay: null,
+      wicketSequence: null,
+      batterWalkIn: null,
+      overBreak: null,
       commentary,
       drama: {
         ...prevDrama,
@@ -5696,25 +6375,24 @@ function stepBowlerFollowthrough(bowler, dt) {
   const prevCelebTimer = Number(bowler.celebrationTimerSec) || 0;
   const nextCelebTimer = decTimer(prevCelebTimer, dt);
   if (nextCelebTimer > 0) {
-    return {
-      ...bowler,
-      y: 0,
-      speedMps: 0,
-      motionPhase: 'celebrate',
-      celebrationTimerSec: nextCelebTimer,
-    };
+    return stepBowlerCelebrationRun(bowler, dt, nextCelebTimer);
   }
   const prevSpeed = Number.isFinite(bowler.speedMps) ? bowler.speedMps : 4.2;
-  const nextSpeed = Math.max(0, prevSpeed - 5.5 * dt);
-  const nextZ = Math.min(-6.4, bowler.z + nextSpeed * dt);
-  const actualSpeed = nextZ < -6.4 ? nextSpeed : 0;
+  const nextSpeed = prevCelebTimer > 0 ? 0 : Math.max(0, prevSpeed - 5.5 * dt);
+  const nextZ = prevCelebTimer > 0 ? bowler.z : Math.min(-6.4, bowler.z + nextSpeed * dt);
+  const actualSpeed = prevCelebTimer > 0 ? 0 : (nextZ < -6.4 ? nextSpeed : 0);
   return {
     ...bowler,
     y: 0,
     z: nextZ,
+    vx: 0,
+    vz: round3(actualSpeed),
     motionPhase: 'followthrough',
+    speed: round2(actualSpeed),
     speedMps: round2(actualSpeed),
     stridePhase: bowler.stridePhase + actualSpeed * dt * 2.2,
+    bankAngleRad: 0,
+    celebrationActive: false,
     celebrationTimerSec: 0,
     celebrationStyle: prevCelebTimer > 0 ? null : (bowler.celebrationStyle || null),
   };
@@ -6020,13 +6698,18 @@ function stepFieldingLifecycle(cur, dt, events) {
     const isKeeperCatch = fielding.activeFielderId === 'keeper';
     const nextReplaySample = (cur.replaySampleTimerSec || 0) + dt;
     const nextBowler = stepBowlerFollowthrough(cur.bowler, dt);
-    const shouldSampleReplay = Boolean(cur.wicketReplay) && nextReplaySample >= WICKET_REPLAY_SAMPLE_INTERVAL_SEC;
+    const shouldSampleReplay = Boolean(cur.wicketReplay)
+      && cur.wicketReplay.stage === 'live_celebration'
+      && nextReplaySample >= WICKET_REPLAY_SAMPLE_INTERVAL_SEC;
     const updatedWicketReplay = shouldSampleReplay
       ? {
         ...cur.wicketReplay,
-        frames: appendWicketReplayFrame(cur.wicketReplay.frames, cur, getReplaySimTime(cur) + dt),
+        frames: appendWicketReplayFrame(cur.wicketReplay.frames, cur, getReplaySimTime(cur) + dt, 'catching'),
       }
       : cur.wicketReplay;
+    const updatedWicketSequence = updatedWicketReplay
+      ? buildWicketSequenceFromReplay(updatedWicketReplay)
+      : cur.wicketSequence;
     const updatedReplayTimer = shouldSampleReplay ? 0 : nextReplaySample;
     if (nextPhaseElapsed < CATCHING_DURATION_SEC) {
       const p = clamp(nextPhaseElapsed / CATCHING_DURATION_SEC, 0, 1);
@@ -6047,6 +6730,7 @@ function stepFieldingLifecycle(cur, dt, events) {
             ballInPlayElapsedSec: elapsed,
             bowler: nextBowler,
             wicketReplay: updatedWicketReplay,
+            wicketSequence: updatedWicketSequence,
             replaySampleTimerSec: updatedReplayTimer,
             ball: { ...cur.ball, x: ballX, y: ballY, z: ballZ, vx: 0, vy: 0, vz: 0 },
             keeper: catchKeeper,
@@ -6078,6 +6762,7 @@ function stepFieldingLifecycle(cur, dt, events) {
           ballInPlayElapsedSec: elapsed,
           bowler: nextBowler,
           wicketReplay: updatedWicketReplay,
+          wicketSequence: updatedWicketSequence,
           replaySampleTimerSec: updatedReplayTimer,
           ball: { ...cur.ball, x: ballX, y: ballY, z: ballZ, vx: 0, vy: 0, vz: 0 },
           keeper: stepKeeperInPlay(cur.keeper, cur.ball, fielding, dt),
@@ -6107,6 +6792,7 @@ function stepFieldingLifecycle(cur, dt, events) {
             ballInPlayElapsedSec: elapsed,
             bowler: nextBowler,
             wicketReplay: updatedWicketReplay,
+            wicketSequence: updatedWicketSequence,
             replaySampleTimerSec: updatedReplayTimer,
             ball: { ...cur.ball, x: ballX, y: ballY, z: ballZ, vx: 0, vy: 0, vz: 0 },
             keeper: appealKeeper,
@@ -6130,6 +6816,7 @@ function stepFieldingLifecycle(cur, dt, events) {
           ballInPlayElapsedSec: elapsed,
           bowler: nextBowler,
           wicketReplay: updatedWicketReplay,
+          wicketSequence: updatedWicketSequence,
           replaySampleTimerSec: updatedReplayTimer,
           ball: { ...cur.ball, x: ballX, y: ballY, z: ballZ, vx: 0, vy: 0, vz: 0 },
           keeper: stepKeeperInPlay(cur.keeper, cur.ball, fielding, dt),
@@ -6153,6 +6840,7 @@ function stepFieldingLifecycle(cur, dt, events) {
         ballInPlayElapsedSec: elapsed,
         bowler: nextBowler,
         wicketReplay: updatedWicketReplay,
+        wicketSequence: updatedWicketSequence,
         replaySampleTimerSec: updatedReplayTimer,
         keeper: isKeeperCatch
           ? { ...cur.keeper, action: 'appeal', actionProgress: 1, facingRad: Math.PI }
@@ -6535,10 +7223,17 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
     };
   }
 
-  // 1. READY BEAT
+  // 1. READY BEAT (WITH BETWEEN-OVERS GAP & NEW-BATSMAN WALK-IN PAUSE)
   if (cur.phase === 'ready') {
     const timer = cur.phaseTimerSec + dt;
-    const crouchP = round2(clamp(timer / READY_BEAT_SEC, 0, 1) * 0.35);
+    const overBreakDur = cur.overBreak?.active
+      ? (Number(cur.overBreak.durationSec) || OVER_BREAK_DURATION_SEC)
+      : 0;
+    const walkInDur = cur.batterWalkIn?.active
+      ? (Number(cur.batterWalkIn.durationSec) || BATTER_WALK_IN_DURATION_SEC)
+      : 0;
+    const readyHoldSec = Math.max(READY_BEAT_SEC, overBreakDur, walkInDur);
+    const crouchP = round2(clamp(timer / readyHoldSec, 0, 1) * 0.35);
     const keeper = {
       ...cur.keeper,
       y: 0,
@@ -6548,7 +7243,30 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
       actionProgress: crouchP,
       facingRad: Math.PI,
     };
-    if (timer >= READY_BEAT_SEC) {
+    const nextOverBreak = cur.overBreak?.active ? stepOverBreakState(cur.overBreak, timer) : null;
+    const nextBatterWalkIn = cur.batterWalkIn?.active ? stepBatterWalkInState(cur.batterWalkIn, timer, dt) : null;
+    const nextWicketSequence = nextBatterWalkIn
+      ? {
+        ...(cur.wicketSequence || {}),
+        active: true,
+        stage: 'batter_walk_in',
+        stageElapsedSec: nextBatterWalkIn.elapsedSec,
+        stageDurationSec: nextBatterWalkIn.durationSec,
+        stageProgress: nextBatterWalkIn.walkInProgress,
+        elapsedSec: nextBatterWalkIn.elapsedSec,
+        totalDurationSec: nextBatterWalkIn.durationSec,
+        broadcastMode: 'live',
+        isReplay: false,
+        uiTransition: null,
+        wipeProgress: 0,
+        replayProgress: 1,
+        walkInProgress: nextBatterWalkIn.walkInProgress,
+        showDismissedBatter: false,
+        visibleBatter: nextBatterWalkIn.incomingBatter,
+      }
+      : null;
+
+    if (timer >= readyHoldSec) {
       if (!cur.guidedPractice?.active) {
         if (cur.drama?.hatTrickBall) {
           events.push({
@@ -6565,17 +7283,34 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
           });
         }
       }
-      cur = {
+      const handTarget = getBowlerHandTarget(cur.bowler, cur.delivery);
+      const runupStartBall = cur.ball
+        ? { ...cur.ball, x: handTarget.x, y: handTarget.y, z: handTarget.z, visible: false }
+        : cur.ball;
+      const runupOpeningState = {
         ...cur,
         phase: 'runup',
         phaseTimerSec: 0,
+        ball: runupStartBall,
         keeper,
+      };
+      const openingReplayBuffer = appendWicketReplayFrame([], runupOpeningState, 0, 'runup');
+      cur = {
+        ...runupOpeningState,
+        overBreak: null,
+        batterWalkIn: null,
+        wicketSequence: null,
+        replayBuffer: openingReplayBuffer,
+        replaySampleTimerSec: 0,
         fielders: stepFieldersJogBack(cur.fielders, dt),
       };
     } else {
       cur = {
         ...cur,
         phaseTimerSec: timer,
+        overBreak: nextOverBreak,
+        batterWalkIn: nextBatterWalkIn,
+        wicketSequence: nextWicketSequence,
         keeper,
         fielders: stepFieldersJogBack(cur.fielders, dt),
       };
@@ -6594,12 +7329,20 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
       ...cur.bowler,
       y: bowlerKinematics.y,
       z: bowlerZ,
+      vx: 0,
+      vz: bowlerKinematics.speedMps,
+      facingRad: 0,
       runupProgress: progress,
       stridePhase: progress * Math.PI * 6,
       armAngleRad,
       motionPhase: bowlerKinematics.motionPhase,
+      speed: bowlerKinematics.speedMps,
       speedMps: bowlerKinematics.speedMps,
     };
+    const handPos = getBowlerHandTarget(bowler, cur.delivery);
+    const runupBall = cur.ball
+      ? { ...cur.ball, x: handPos.x, y: handPos.y, z: handPos.z, visible: false }
+      : cur.ball;
     const fielders = progress >= 0.78
       ? updateFieldersSplitStep(cur.fielders, 'split_step', ((progress - 0.78) / 0.22) * 0.5)
       : stepFieldersJogBack(cur.fielders, dt);
@@ -6637,6 +7380,12 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         },
         radialDistM: Math.hypot(d.releasePos.x, d.releasePos.z),
       };
+      const releaseReplayBuffer = appendWicketReplayFrame(
+        cur.replayBuffer,
+        { ...cur, bowler, ball, keeper },
+        RUNUP_DURATION_SEC,
+        'delivery'
+      );
       events.push({
         type: 'bowler_release',
         bowlerStyle: d.bowlerStyle,
@@ -6648,6 +7397,8 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         phase: 'flight',
         phaseTimerSec: 0,
         hawkEyeSampleTimerSec: 0,
+        replaySampleTimerSec: 0,
+        replayBuffer: releaseReplayBuffer,
         bowler,
         ball,
         keeper,
@@ -6655,12 +7406,25 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         hawkEyeDelivery: [{ x: ball.x, y: ball.y, z: ball.z, t: 0 }],
       };
     } else {
+      const nextReplaySample = (cur.replaySampleTimerSec || 0) + dt;
+      const shouldSampleRunup = nextReplaySample >= WICKET_REPLAY_SAMPLE_INTERVAL_SEC || !cur.replayBuffer?.length;
+      const replayBuffer = shouldSampleRunup
+        ? appendWicketReplayFrame(
+          cur.replayBuffer,
+          { ...cur, phaseTimerSec: timer, bowler, ball: runupBall, keeper },
+          timer,
+          'runup'
+        )
+        : (cur.replayBuffer || []);
       cur = {
         ...cur,
         phaseTimerSec: timer,
         bowler,
+        ball: runupBall,
         keeper,
         fielders,
+        replayBuffer,
+        replaySampleTimerSec: shouldSampleRunup ? 0 : nextReplaySample,
       };
     }
     return withReflex(cur);
@@ -6729,14 +7493,16 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
       : cur.hawkEyeDelivery;
 
     const nextReplaySample = (cur.replaySampleTimerSec || 0) + dt;
-    const replayBuffer = nextReplaySample >= WICKET_REPLAY_SAMPLE_INTERVAL_SEC
+    const shouldSampleFlight = nextReplaySample >= WICKET_REPLAY_SAMPLE_INTERVAL_SEC || (hasBounced && !d.hasBounced);
+    const replayBuffer = shouldSampleFlight
       ? appendWicketReplayFrame(
         cur.replayBuffer,
-        { ...cur, ball: { ...cur.ball, x, y, z }, delivery: { ...d, flightElapsedSec: nextElapsed } },
-        nextElapsed
+        { ...cur, bowler, ball: { ...cur.ball, x, y, z, vx, vy, vz }, delivery: { ...d, flightElapsedSec: nextElapsed, hasBounced } },
+        RUNUP_DURATION_SEC + nextElapsed,
+        'flight'
       )
       : (cur.replayBuffer || []);
-    const replaySampleTimerSec = nextReplaySample >= WICKET_REPLAY_SAMPLE_INTERVAL_SEC ? 0 : nextReplaySample;
+    const replaySampleTimerSec = shouldSampleFlight ? 0 : nextReplaySample;
 
     let ball = {
       ...cur.ball,
@@ -7010,12 +7776,43 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
           ballKey: cur.lastTimingFeedback?.ballKey || `m-${cur.ballsBowled + 1}`,
         });
 
+        const contactBatState = {
+          ...cur.bat,
+          pendingContact: false,
+          isSwinging: true,
+          swingPhase: 'impact',
+          swingElapsedSec: nextSwingElapsed,
+          swingProgress: nextSwingProgress,
+          shotStyle: launch.shotStyle,
+          exactShotId: launch.exactShotId,
+          exactShotName: launch.shotName,
+          timingGrade: launch.timingGrade,
+          timingCategory: launch.timingCategory,
+          contactPoint,
+          reachErrorM: reach.reachErrorM,
+          contactQuality: reach.contactQuality,
+          contactType: launch.contactType,
+          missReason: null,
+          reflexPose: 'stroke_play',
+          weightTransfer: impactWeight,
+          footworkStrideM: impactStride,
+          contactShowcaseTimerSec: showcaseDuration,
+        };
+        const contactReplayBuffer = appendWicketReplayFrame(
+          replayBuffer,
+          { ...cur, bowler, ball, keeper: flightKeeper, bat: contactBatState, delivery: nextDelivery, activeShotContext: launch },
+          RUNUP_DURATION_SEC + nextElapsed,
+          'ball_in_play'
+        );
+
         cur = {
           ...cur,
           phase: 'ball_in_play',
           phaseTimerSec: 0,
           ballInPlayElapsedSec: 0,
           hawkEyeSampleTimerSec: 0,
+          replaySampleTimerSec: 0,
+          replayBuffer: contactReplayBuffer,
           rngState: rngCtx.seed,
           bowler,
           delivery: nextDelivery,
@@ -7028,28 +7825,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
           },
           pendingFieldingOutcome: null,
           lastTimingFeedback: updatedTimingFeedback,
-          bat: {
-            ...cur.bat,
-            pendingContact: false,
-            isSwinging: true,
-            swingPhase: 'impact',
-            swingElapsedSec: nextSwingElapsed,
-            swingProgress: nextSwingProgress,
-            shotStyle: launch.shotStyle,
-            exactShotId: launch.exactShotId,
-            exactShotName: launch.shotName,
-            timingGrade: launch.timingGrade,
-            timingCategory: launch.timingCategory,
-            contactPoint,
-            reachErrorM: reach.reachErrorM,
-            contactQuality: reach.contactQuality,
-            contactType: launch.contactType,
-            missReason: null,
-            reflexPose: 'stroke_play',
-            weightTransfer: impactWeight,
-            footworkStrideM: impactStride,
-            contactShowcaseTimerSec: showcaseDuration,
-          },
+          bat: contactBatState,
           hawkEyeDelivery,
           hawkEyeShot: [{ x: round2(ball.x), y: round2(ball.y), z: round2(ball.z), t: 0 }],
           activeShotContext: launch,
@@ -7084,18 +7860,20 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         vy: 0.4,
         vz: 0.5,
       };
-      const lbwReplay = buildWicketReplay({
-        dismissalType: 'lbw',
-        bowlerCelebration: lbwCelebration,
-        buffer: replayBuffer,
-        state: { ...cur, ball: lbwBall, delivery: nextDelivery },
-        simTimeSec: nextElapsed,
-        focusPoint: {
-          x: round3(impactCoords.x),
-          y: round3(clamp(impactCoords.y, 0.25, 0.9)),
-          z: round3(impactCoords.z),
-        },
-      });
+      const lbwReplay = cur.guidedPractice?.active
+        ? null
+        : buildWicketReplay({
+          dismissalType: 'lbw',
+          bowlerCelebration: lbwCelebration,
+          buffer: replayBuffer,
+          state: { ...cur, bowler, ball: lbwBall, keeper: flightKeeper, delivery: nextDelivery },
+          simTimeSec: RUNUP_DURATION_SEC + nextElapsed,
+          focusPoint: {
+            x: round3(impactCoords.x),
+            y: round3(clamp(impactCoords.y, 0.25, 0.9)),
+            z: round3(impactCoords.z),
+          },
+        });
       events.push({
         type: 'wicket_lbw',
         speedKmh: nextDelivery.speedKmh,
@@ -7113,12 +7891,11 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         gloveY: 1.5,
         facingRad: Math.PI,
       };
-      const celebratingBowler = {
-        ...bowler,
-        motionPhase: 'celebrate',
-        celebrationStyle: lbwCelebration,
-        celebrationTimerSec: BOWLER_CELEBRATION_DURATION_SEC,
-      };
+      const celebratingBowler = cur.guidedPractice?.active
+        ? bowler
+        : startBowlerCelebrationRun(bowler, lbwCelebration, {
+          handedness: cur.activeBatterHandedness || 'RHB',
+        });
       const lbwShotName = cur.bat.isLeaving
         ? 'Leave'
         : cur.bat.hasSwungThisBall
@@ -7145,6 +7922,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
           bowler: celebratingBowler,
           bowlerCelebration: lbwCelebration,
           wicketReplay: lbwReplay,
+          wicketSequence: lbwReplay ? buildWicketSequenceFromReplay(lbwReplay) : null,
           replayBuffer,
           replaySampleTimerSec,
           delivery: nextDelivery,
@@ -7180,6 +7958,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
           bowler: celebratingBowler,
           bowlerCelebration: lbwCelebration,
           wicketReplay: lbwReplay,
+          wicketSequence: lbwReplay ? buildWicketSequenceFromReplay(lbwReplay) : null,
           replayBuffer,
           replaySampleTimerSec,
           delivery: nextDelivery,
@@ -7221,14 +8000,16 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         });
         const shattered = createShatteredStumps({ ...ball, x: impactX, y: impactY });
         const bowledBall = { ...ball, z: BATTER_STUMPS_Z, vx: ball.vx * 0.4, vy: 1.4, vz: ball.vz * 0.35 };
-        const bowledReplay = buildWicketReplay({
-          dismissalType: 'bowled',
-          bowlerCelebration: bowledCelebration,
-          buffer: replayBuffer,
-          state: { ...cur, ball: bowledBall, stumpDebris: shattered, delivery: nextDelivery },
-          simTimeSec: nextElapsed,
-          focusPoint: { x: round3(impactX), y: round3(Math.max(0.25, impactY)), z: BATTER_STUMPS_Z },
-        });
+        const bowledReplay = cur.guidedPractice?.active
+          ? null
+          : buildWicketReplay({
+            dismissalType: 'bowled',
+            bowlerCelebration: bowledCelebration,
+            buffer: replayBuffer,
+            state: { ...cur, bowler, ball: bowledBall, keeper: flightKeeper, stumpDebris: shattered, delivery: nextDelivery },
+            simTimeSec: RUNUP_DURATION_SEC + nextElapsed,
+            focusPoint: { x: round3(impactX), y: round3(Math.max(0.25, impactY)), z: BATTER_STUMPS_Z },
+          });
         events.push({
           type: 'wicket_bowled',
           speedKmh: nextDelivery.speedKmh,
@@ -7245,12 +8026,11 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
           gloveY: 1.5,
           facingRad: Math.PI,
         };
-        const celebratingBowler = {
-          ...bowler,
-          motionPhase: 'celebrate',
-          celebrationStyle: bowledCelebration,
-          celebrationTimerSec: BOWLER_CELEBRATION_DURATION_SEC,
-        };
+        const celebratingBowler = cur.guidedPractice?.active
+          ? bowler
+          : startBowlerCelebrationRun(bowler, bowledCelebration, {
+            handedness: cur.activeBatterHandedness || 'RHB',
+          });
         const updated = finalizeBallOutcome(
           {
             ...cur,
@@ -7524,8 +8304,9 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
     const replayBuffer = nextReplaySample >= WICKET_REPLAY_SAMPLE_INTERVAL_SEC
       ? appendWicketReplayFrame(
         cur.replayBuffer,
-        { ...cur, ball: nextBall, ballInPlayElapsedSec: elapsed },
-        (cur.delivery?.flightElapsedSec || 0) + elapsed
+        { ...cur, bowler: nextBowler, keeper: nextKeeper, fielders: nextFielders, ball: nextBall, ballInPlayElapsedSec: elapsed },
+        RUNUP_DURATION_SEC + (cur.delivery?.flightElapsedSec || 0) + elapsed,
+        'ball_in_play'
       )
       : (cur.replayBuffer || []);
     const replaySampleTimerSec = nextReplaySample >= WICKET_REPLAY_SAMPLE_INTERVAL_SEC ? 0 : nextReplaySample;
@@ -7607,14 +8388,36 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
             vy: 0,
             vz: 0,
           };
-          const caughtReplay = buildWicketReplay({
-            dismissalType: 'caught',
-            bowlerCelebration: caughtCelebration,
-            buffer: replayBuffer,
-            state: { ...cur, ball: caughtBall, ballInPlayElapsedSec: elapsed },
-            simTimeSec: (cur.delivery?.flightElapsedSec || 0) + elapsed,
-            focusPoint: { x: round3(caughtBall.x), y: round3(caughtBall.y), z: round3(caughtBall.z) },
-          });
+          const caughtKeeperSnapshot = {
+            ...nextKeeper,
+            x: caughtKeeperX,
+            gloveY: caughtBall.y,
+            action: keeperAction,
+            actionProgress: 0,
+            facingRad: Math.PI,
+          };
+          const caughtReplay = cur.guidedPractice?.active
+            ? null
+            : buildWicketReplay({
+              dismissalType: 'caught',
+              bowlerCelebration: caughtCelebration,
+              buffer: replayBuffer,
+              state: {
+                ...cur,
+                bowler: nextBowler,
+                keeper: caughtKeeperSnapshot,
+                fielders: nextFielders,
+                fielding: { ...cur.fielding, phase: 'catching', activeFielderId: 'keeper', isDivingCatch },
+                ball: caughtBall,
+                ballInPlayElapsedSec: elapsed,
+              },
+              simTimeSec: RUNUP_DURATION_SEC + (cur.delivery?.flightElapsedSec || 0) + elapsed,
+              focusPoint: { x: round3(caughtBall.x), y: round3(caughtBall.y), z: round3(caughtBall.z) },
+              caughtBy: 'Wicketkeeper',
+              isCaughtBehind: true,
+              isSlipCatch: false,
+              isDivingCatch,
+            });
           events.push({
             type: 'wicket_caught',
             fielderRole: 'Wicketkeeper',
@@ -7630,12 +8433,12 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
             bowlerCelebration: caughtCelebration,
             wicketReplay: caughtReplay,
           });
-          const celebratingBowler = {
-            ...nextBowler,
-            motionPhase: 'celebrate',
-            celebrationStyle: caughtCelebration,
-            celebrationTimerSec: BOWLER_CELEBRATION_DURATION_SEC,
-          };
+          const celebratingBowler = cur.guidedPractice?.active
+            ? nextBowler
+            : startBowlerCelebrationRun(nextBowler, caughtCelebration, {
+              handedness: cur.activeBatterHandedness || 'RHB',
+              catcherX: caughtKeeperX,
+            });
           return withReflex({
             ...cur,
             rngState: rngCtx.seed,
@@ -7643,17 +8446,11 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
             bowler: celebratingBowler,
             bowlerCelebration: caughtCelebration,
             wicketReplay: caughtReplay,
+            wicketSequence: caughtReplay ? buildWicketSequenceFromReplay(caughtReplay) : null,
             replayBuffer,
             replaySampleTimerSec,
             ball: caughtBall,
-            keeper: {
-              ...nextKeeper,
-              x: caughtKeeperX,
-              gloveY: caughtBall.y,
-              action: keeperAction,
-              actionProgress: 0,
-              facingRad: Math.PI,
-            },
+            keeper: caughtKeeperSnapshot,
             fielders: nextFielders,
             hawkEyeShot,
             fielding: {
@@ -7807,14 +8604,42 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
             vy: 0,
             vz: 0,
           };
-          const caughtReplay = buildWicketReplay({
-            dismissalType: 'caught',
-            bowlerCelebration: caughtCelebration,
-            buffer: replayBuffer,
-            state: { ...cur, ball: caughtBall, ballInPlayElapsedSec: elapsed },
-            simTimeSec: (cur.delivery?.flightElapsedSec || 0) + elapsed,
-            focusPoint: { x: round3(caughtBall.x), y: round3(caughtBall.y), z: round3(caughtBall.z) },
-          });
+          const catchFielders = nextFielders.map((f) => (
+            f.id === catcher.id
+              ? {
+                ...f,
+                vx: 0,
+                vz: 0,
+                speedMps: 0,
+                isChasing: false,
+                facingRad: catchFacing,
+                action: isDivingCatch ? 'dive_catch' : 'catch',
+                actionProgress: 0,
+              }
+              : stepNonActiveFielder(f, catcher.x, catcher.z, dt)
+          ));
+          const caughtReplay = cur.guidedPractice?.active
+            ? null
+            : buildWicketReplay({
+              dismissalType: 'caught',
+              bowlerCelebration: caughtCelebration,
+              buffer: replayBuffer,
+              state: {
+                ...cur,
+                bowler: nextBowler,
+                keeper: nextKeeper,
+                fielders: catchFielders,
+                fielding: { ...cur.fielding, phase: 'catching', activeFielderId: catcher.id, isDivingCatch },
+                ball: caughtBall,
+                ballInPlayElapsedSec: elapsed,
+              },
+              simTimeSec: RUNUP_DURATION_SEC + (cur.delivery?.flightElapsedSec || 0) + elapsed,
+              focusPoint: { x: round3(caughtBall.x), y: round3(caughtBall.y), z: round3(caughtBall.z) },
+              caughtBy: catcher.role,
+              isCaughtBehind: false,
+              isSlipCatch,
+              isDivingCatch,
+            });
           events.push({
             type: 'wicket_caught',
             fielderRole: catcher.role,
@@ -7830,26 +8655,12 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
             bowlerCelebration: caughtCelebration,
             wicketReplay: caughtReplay,
           });
-          const celebratingBowler = {
-            ...nextBowler,
-            motionPhase: 'celebrate',
-            celebrationStyle: caughtCelebration,
-            celebrationTimerSec: BOWLER_CELEBRATION_DURATION_SEC,
-          };
-          const catchFielders = nextFielders.map((f) => (
-            f.id === catcher.id
-              ? {
-                ...f,
-                vx: 0,
-                vz: 0,
-                speedMps: 0,
-                isChasing: false,
-                facingRad: catchFacing,
-                action: isDivingCatch ? 'dive_catch' : 'catch',
-                actionProgress: 0,
-              }
-              : stepNonActiveFielder(f, catcher.x, catcher.z, dt)
-          ));
+          const celebratingBowler = cur.guidedPractice?.active
+            ? nextBowler
+            : startBowlerCelebrationRun(nextBowler, caughtCelebration, {
+              handedness: cur.activeBatterHandedness || 'RHB',
+              catcherX: catcher.x,
+            });
           return withReflex({
             ...cur,
             rngState: rngCtx.seed,
@@ -7857,6 +8668,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
             bowler: celebratingBowler,
             bowlerCelebration: caughtCelebration,
             wicketReplay: caughtReplay,
+            wicketSequence: caughtReplay ? buildWicketSequenceFromReplay(caughtReplay) : null,
             replayBuffer,
             replaySampleTimerSec,
             ball: caughtBall,
@@ -7997,17 +8809,21 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
     };
     const nextBowler = stepBowlerFollowthrough(cur.bowler, dt);
     const nextReplaySample = (cur.replaySampleTimerSec || 0) + dt;
-    const shouldSampleReplay = Boolean(cur.wicketReplay) && nextReplaySample >= WICKET_REPLAY_SAMPLE_INTERVAL_SEC;
+    const shouldSampleReplay = Boolean(cur.wicketReplay)
+      && cur.wicketReplay.stage === 'live_celebration'
+      && nextReplaySample >= WICKET_REPLAY_SAMPLE_INTERVAL_SEC;
     const nextWicketReplay = shouldSampleReplay
       ? {
         ...cur.wicketReplay,
         frames: appendWicketReplayFrame(
           cur.wicketReplay.frames,
-          { ...cur, ball, phaseTimerSec: timer },
-          (cur.delivery?.flightElapsedSec || 0) + timer
+          { ...cur, ball, keeper, phaseTimerSec: timer },
+          RUNUP_DURATION_SEC + (cur.delivery?.flightElapsedSec || 0) + timer,
+          cur.phase
         ),
       }
       : cur.wicketReplay;
+    const nextWicketSequence = nextWicketReplay ? buildWicketSequenceFromReplay(nextWicketReplay) : cur.wicketSequence;
     const nextReplayTimer = shouldSampleReplay ? 0 : nextReplaySample;
     if (timer >= WICKET_DRAMATIC_BEAT_SEC) {
       cur = {
@@ -8018,6 +8834,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         keeper,
         bowler: nextBowler,
         wicketReplay: nextWicketReplay,
+        wicketSequence: nextWicketSequence,
         replaySampleTimerSec: nextReplayTimer,
       };
     } else {
@@ -8028,6 +8845,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         keeper,
         bowler: nextBowler,
         wicketReplay: nextWicketReplay,
+        wicketSequence: nextWicketSequence,
         replaySampleTimerSec: nextReplayTimer,
       };
     }
@@ -8038,6 +8856,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
   if (cur.phase === 'ball_result') {
     const timer = cur.phaseTimerSec + dt;
     const bannerKind = cur.ballBanner?.kind;
+    const hasWicketSequence = !cur.guidedPractice?.active && Boolean(cur.wicketReplay && cur.lastShot?.isWicket);
     const isCelebration = bannerKind === 'six'
       || bannerKind === 'four'
       || bannerKind === 'wicket'
@@ -8050,11 +8869,13 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
     const isSnappy = bannerKind === 'runs'
       || bannerKind === 'dot'
       || Boolean(cur.lastShot && !isCelebration);
-    const resultDuration = isCelebration
-      ? BALL_RESULT_CELEBRATION_DURATION_SEC
-      : isSnappy
-        ? BALL_RESULT_SNAPPY_DURATION_SEC
-        : BALL_RESULT_DURATION_SEC;
+    const resultDuration = hasWicketSequence
+      ? (Number(cur.wicketReplay?.totalDurationSec) || WICKET_BALL_RESULT_DURATION_SEC)
+      : isCelebration
+        ? BALL_RESULT_CELEBRATION_DURATION_SEC
+        : isSnappy
+          ? BALL_RESULT_SNAPPY_DURATION_SEC
+          : BALL_RESULT_DURATION_SEC;
 
     if (timer >= resultDuration) {
       if (cur.guidedPractice?.active) {
@@ -8064,16 +8885,58 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
       if (resolved) {
         return { state: resolved, events };
       }
-      return { state: prepareNextDelivery(cur, rng), events };
+      const nextReady = prepareNextDelivery(cur, rng, { enableWalkIn: hasWicketSequence });
+      if (nextReady.batterWalkIn?.active) {
+        events.push({
+          type: 'batter_walk_in',
+          incomingBatter: nextReady.batterWalkIn.incomingBatter,
+          dismissedBatter: nextReady.batterWalkIn.dismissedBatter,
+          durationSec: nextReady.batterWalkIn.durationSec,
+        });
+      }
+      return { state: nextReady, events: enrichEvents(events, nextReady) };
     }
     const prevReplayStage = cur.wicketReplay?.stage || null;
     const nextWicketReplay = cur.wicketReplay
       ? advanceWicketReplayStage(cur.wicketReplay, timer)
       : null;
-    if (
+    const nextWicketSequence = nextWicketReplay
+      ? buildWicketSequenceFromReplay(nextWicketReplay)
+      : null;
+    if (nextWicketReplay && nextWicketReplay.stage !== prevReplayStage) {
+      if (nextWicketReplay.stage === 'replay_wipe_in') {
+        events.push({
+          type: 'wicket_replay_wipe_in',
+          dismissalType: nextWicketReplay.dismissalType,
+          bowlerName: nextWicketReplay.bowlerName,
+          dismissedBatter: nextWicketReplay.dismissedBatter,
+        });
+      } else if (nextWicketReplay.stage === 'delivery_replay') {
+        events.push({
+          type: 'wicket_delivery_replay',
+          dismissalType: nextWicketReplay.dismissalType,
+          bowlerName: nextWicketReplay.bowlerName,
+          dismissedBatter: nextWicketReplay.dismissedBatter,
+        });
+      } else if (nextWicketReplay.stage === 'live_wipe_out') {
+        events.push({
+          type: 'wicket_live_wipe_out',
+          dismissalType: nextWicketReplay.dismissalType,
+          dismissedBatter: nextWicketReplay.dismissedBatter,
+          incomingBatter: nextWicketReplay.incomingBatter,
+        });
+      } else if (nextWicketReplay.stage === 'live_celebration' || nextWicketReplay.stage === 'bowler_celebration') {
+        events.push({
+          type: 'bowler_celebration',
+          celebration: nextWicketReplay.bowlerCelebration || cur.bowlerCelebration || 'fist_pump',
+          bowlerCelebration: nextWicketReplay.bowlerCelebration || cur.bowlerCelebration || 'fist_pump',
+          bowlerName: nextWicketReplay.bowlerName || cur.delivery?.bowlerShortName || cur.activeBowler?.shortName || 'Bowler',
+        });
+      }
+    } else if (
       nextWicketReplay
-      && prevReplayStage !== 'bowler_celebration'
-      && nextWicketReplay.stage === 'bowler_celebration'
+      && cur.phaseTimerSec === 0
+      && nextWicketReplay.stage === 'live_celebration'
     ) {
       events.push({
         type: 'bowler_celebration',
@@ -8086,6 +8949,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
       ...cur,
       phaseTimerSec: timer,
       wicketReplay: nextWicketReplay,
+      wicketSequence: nextWicketSequence,
       bowler: stepBowlerFollowthrough(cur.bowler, dt),
       fielders: stepFieldersJogBack(cur.fielders, dt),
     };

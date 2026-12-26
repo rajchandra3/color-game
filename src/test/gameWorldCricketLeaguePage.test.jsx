@@ -19,6 +19,7 @@ import {
   canSkipCricketPhase,
   classifySwipeGesture,
   cleanCricketCopy,
+  computeBroadcastWipeMotion,
   computeLiveRunRates,
   computeOverallCareerStats,
   computeRadarAimDeg,
@@ -27,12 +28,14 @@ import {
   draw2DCricketBroadcast,
   extractCommentaryMeta,
   formatBallOutcomeCard,
+  formatBatterWalkInBanner,
   formatCelebrationLabel,
   formatCompactBowlerStyle,
   formatCreaseGuardLabel,
   formatDramaBanner,
   formatEconomyRate,
   formatOverBallFromBalls,
+  formatOverBreakBanner,
   formatPitchLengthBadge,
   formatShotCallout,
   formatTimingFeedback,
@@ -53,7 +56,9 @@ import {
   projectCricket2D,
   projectFieldRadarPoint,
   readCricketCareerRecord,
+  resolveBroadcastStatus,
   resolveCoachingCueSpec,
+  resolveHudActiveBatters,
 } from '../pages/GameWorldCricketLeaguePage.jsx';
 import * as engineModule from '../services/games/worldCricketLeagueEngine.js';
 import * as bowlingModule from '../services/games/worldCricketBowlingEngine.js';
@@ -4874,5 +4879,474 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
     expect(screen.queryByTestId('cricket-wicket-replay-pill')).not.toBeInTheDocument();
     expect(screen.getByTestId('world-cricket-stage')).toHaveAttribute('data-phase', 'ready');
     unmountSkip();
+  });
+
+  it('delivers Wave 20 Replay <-> Live moving broadcast wipe transition, Live/Replay status pills, outgoing->incoming batter HUD hold & walk-in banner, and between-overs summary', () => {
+    mock2DCanvasContext();
+    vi.useFakeTimers();
+
+    const base = engineModule.createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 2020 });
+    const dismissedRohit = {
+      id: base.scorecard[0]?.playerId || 'ind_rohit',
+      playerId: base.scorecard[0]?.playerId || 'ind_rohit',
+      name: 'Rohit Sharma',
+      shortName: 'Rohit',
+      handedness: 'RHB',
+      index: 0,
+      runs: 14,
+      balls: 8,
+      dismissalText: 'b Cummins',
+    };
+    const partnerRahul = {
+      ...base.scorecard[1],
+      shortName: 'KL Rahul',
+      runs: 6,
+      balls: 4,
+      status: 'non_striker',
+    };
+    const incomingKohli = {
+      id: base.scorecard[2]?.playerId || 'ind_kohli',
+      playerId: base.scorecard[2]?.playerId || 'ind_kohli',
+      name: 'Virat Kohli',
+      shortName: 'Kohli',
+      handedness: 'RHB',
+      index: 2,
+      runs: 0,
+      balls: 0,
+    };
+
+    const updatedScorecard = base.scorecard.map((row, idx) => {
+      if (idx === 0) return { ...row, shortName: 'Rohit', runs: 14, balls: 8, status: 'out', dismissalText: 'b Cummins' };
+      if (idx === 1) return partnerRahul;
+      if (idx === 2) return { ...row, shortName: 'Kohli', runs: 0, balls: 0, status: 'striker' };
+      return row;
+    });
+
+    // 1. Pure helper unit checks (broadcast status, wipe motion curve, batter HUD lock incl. over-end strike swap, walk-in & over-break banners, buildHudSyncKey)
+    expect(resolveBroadcastStatus(null)).toMatchObject({ mode: 'live', isReplay: false, label: 'Live', transition: null });
+    expect(computeBroadcastWipeMotion(0)).toEqual({ translatePct: -115, opacity: 0.95 });
+    expect(computeBroadcastWipeMotion(0.28)).toEqual({ translatePct: -4, opacity: 1 });
+    expect(computeBroadcastWipeMotion(0.5)).toEqual({ translatePct: 0, opacity: 1 });
+    expect(computeBroadcastWipeMotion(0.72)).toEqual({ translatePct: 4, opacity: 1 });
+    expect(computeBroadcastWipeMotion(1)).toEqual({ translatePct: 115, opacity: 0.95 });
+    expect(computeBroadcastWipeMotion(0.5, true)).toEqual({ translatePct: 0, opacity: 1 });
+    expect(computeBroadcastWipeMotion(0, true)).toEqual({ translatePct: 0, opacity: 0 });
+
+    const liveCelebState = {
+      ...base,
+      phase: 'ball_result',
+      runs: 20,
+      wickets: 1,
+      ballsBowled: 6,
+      oversText: '1.0',
+      scorecard: updatedScorecard,
+      // Simulate over-end ball .6 wicket where engine rotated incoming batter to nonStrikerIndex
+      strikerIndex: 1,
+      nonStrikerIndex: 2,
+      activeBatter: incomingKohli,
+      activeBowler: { ...base.activeBowler, shortName: 'Cummins', name: 'Pat Cummins' },
+      bowlerCelebration: 'airplane',
+      wicketReplay: {
+        active: true,
+        stage: 'live_celebration',
+        dismissalType: 'bowled',
+        dismissedBatter: dismissedRohit,
+        incomingBatter: incomingKohli,
+        showDismissedBatter: true,
+        frames: [{ t: 0 }, { t: 1.2 }],
+      },
+      wicketSequence: {
+        active: true,
+        stage: 'live_celebration',
+        broadcastMode: 'live',
+        isReplay: false,
+        uiTransition: null,
+        wipeProgress: 0,
+        replayProgress: 0,
+        showDismissedBatter: true,
+        dismissedBatter: dismissedRohit,
+        incomingBatter: incomingKohli,
+      },
+    };
+    expect(resolveBroadcastStatus(liveCelebState)).toMatchObject({
+      mode: 'live',
+      isReplay: false,
+      label: 'Live',
+      transition: null,
+    });
+    expect(getWicketReplayBadge(liveCelebState)).toMatchObject({
+      stage: 'live_celebration',
+      isReplay: false,
+      label: 'Cummins · Airplane',
+    });
+    // Both striker and non-striker keep outgoing Rohit + partner KL Rahul (incoming Kohli 0 (0) is NOT shown early)
+    const heldBatters = resolveHudActiveBatters(liveCelebState);
+    expect(heldBatters.isDismissedOnHud).toBe(true);
+    expect(heldBatters.strikerRow).toMatchObject({ shortName: 'Rohit', runs: 14, balls: 8 });
+    expect(heldBatters.nonStrikerRow).toMatchObject({ shortName: 'KL Rahul', runs: 6, balls: 4 });
+
+    const wipeToReplayState = {
+      ...liveCelebState,
+      strikerIndex: 2,
+      nonStrikerIndex: 1,
+      wicketReplay: {
+        ...liveCelebState.wicketReplay,
+        stage: 'replay_wipe_in',
+      },
+      wicketSequence: {
+        ...liveCelebState.wicketSequence,
+        stage: 'replay_wipe_in',
+        broadcastMode: 'replay',
+        isReplay: true,
+        uiTransition: 'wipe_to_replay',
+        wipeProgress: 0.5,
+      },
+    };
+    expect(resolveBroadcastStatus(wipeToReplayState)).toMatchObject({
+      mode: 'replay',
+      isReplay: true,
+      label: 'Replay',
+      transition: {
+        direction: 'to_replay',
+        targetMode: 'replay',
+        headline: 'Replay',
+        subline: 'Wicket Delivery · Bowled',
+        progress: 0.5,
+      },
+    });
+    expect(buildHudSyncKey(liveCelebState)).not.toBe(buildHudSyncKey(wipeToReplayState));
+    expect(
+      buildHudSyncKey({
+        ...wipeToReplayState,
+        wicketSequence: { ...wipeToReplayState.wicketSequence, wipeProgress: 0.1 },
+      })
+    ).not.toBe(
+      buildHudSyncKey({
+        ...wipeToReplayState,
+        wicketSequence: { ...wipeToReplayState.wicketSequence, wipeProgress: 0.5 },
+      })
+    );
+
+    const deliveryReplayState = {
+      ...wipeToReplayState,
+      wicketReplay: {
+        ...wipeToReplayState.wicketReplay,
+        stage: 'delivery_replay',
+      },
+      wicketSequence: {
+        ...wipeToReplayState.wicketSequence,
+        stage: 'delivery_replay',
+        uiTransition: null,
+        wipeProgress: 0,
+        replayProgress: 0.45,
+      },
+    };
+    expect(resolveBroadcastStatus(deliveryReplayState)).toMatchObject({
+      mode: 'replay',
+      isReplay: true,
+      transition: null,
+    });
+    expect(resolveHudActiveBatters(deliveryReplayState).strikerRow.shortName).toBe('Rohit');
+
+    const wipeToLiveState = {
+      ...deliveryReplayState,
+      wicketReplay: {
+        ...deliveryReplayState.wicketReplay,
+        stage: 'live_wipe_out',
+      },
+      wicketSequence: {
+        ...deliveryReplayState.wicketSequence,
+        stage: 'live_wipe_out',
+        broadcastMode: 'live',
+        isReplay: false,
+        uiTransition: 'wipe_to_live',
+        wipeProgress: 0.65,
+        showDismissedBatter: false,
+      },
+    };
+    expect(resolveBroadcastStatus(wipeToLiveState)).toMatchObject({
+      mode: 'live',
+      isReplay: false,
+      label: 'Live',
+      transition: {
+        direction: 'to_live',
+        targetMode: 'live',
+        headline: 'Live',
+        subline: 'Back to Live · Kohli',
+        progress: 0.65,
+      },
+    });
+    expect(getWicketReplayBadge(wipeToLiveState)).toBeNull();
+    // Outgoing batter remains held on HUD until the Live wipe completes
+    expect(resolveHudActiveBatters(wipeToLiveState).isDismissedOnHud).toBe(true);
+    expect(resolveHudActiveBatters(wipeToLiveState).strikerRow.shortName).toBe('Rohit');
+
+    const walkInState = {
+      ...wipeToLiveState,
+      phase: 'ready',
+      wicketReplay: null,
+      wicketSequence: {
+        ...wipeToLiveState.wicketSequence,
+        stage: 'batter_walk_in',
+        uiTransition: null,
+        showDismissedBatter: false,
+      },
+      batterWalkIn: {
+        active: true,
+        phase: 'walking',
+        incomingBatter: incomingKohli,
+        walkInProgress: 0.3,
+      },
+    };
+    expect(resolveHudActiveBatters(walkInState).isDismissedOnHud).toBe(false);
+    expect(resolveHudActiveBatters(walkInState).strikerRow).toMatchObject({
+      shortName: 'Kohli',
+      runs: 0,
+      balls: 0,
+    });
+    expect(formatBatterWalkInBanner(walkInState)).toEqual({
+      batterName: 'Virat Kohli',
+      headline: 'New batter · Virat Kohli',
+      detail: 'Walking to crease',
+      phase: 'walking',
+    });
+    expect(
+      formatBatterWalkInBanner({
+        ...walkInState,
+        batterWalkIn: {
+          active: true,
+          phase: 'taking_guard',
+          handedness: 'LHB',
+          incomingBatter: { name: 'Rishabh Pant', handedness: 'LHB' },
+        },
+      })
+    ).toEqual({
+      batterName: 'Rishabh Pant',
+      headline: 'New batter · Rishabh Pant',
+      detail: 'LHB · Taking guard',
+      phase: 'taking_guard',
+    });
+    expect(formatBatterWalkInBanner({ ...base, phase: 'ready' })).toBeNull();
+
+    const overBreakState = {
+      ...walkInState,
+      wicketSequence: null,
+      batterWalkIn: null,
+      overHistory: ['4', '6', '•', '2', '2', 'W'],
+      overBreak: {
+        active: true,
+        completedOver: 1,
+        nextOver: 2,
+        totalOvers: 2,
+        runs: 20,
+        wickets: 1,
+        overRuns: 14,
+        overWickets: 1,
+        nextBowlerName: 'Starc',
+      },
+    };
+    expect(formatOverBreakBanner(overBreakState)).toMatchObject({
+      completedOver: 1,
+      headline: 'End of over 1 · 14 runs, 1 wkt · IND 20-1 · Next: Starc',
+    });
+    expect(
+      formatOverBreakBanner({
+        ...overBreakState,
+        overBreak: {
+          active: true,
+          completedOver: 1,
+          runsNeeded: 12,
+          ballsRemaining: 6,
+        },
+      })?.headline
+    ).toBe('End of over 1 · 14 runs, 1 wkt · IND 20-1 · Need 12 off 6');
+    expect(formatOverBreakBanner({ ...base, overBreak: { active: false } })).toBeNull();
+    expect(buildHudSyncKey(walkInState)).not.toBe(buildHudSyncKey(overBreakState));
+
+    // 2. Interactive component verification across all 5 wicket broadcast stages + between-overs gap
+    const queuedStates = [
+      liveCelebState,
+      wipeToReplayState,
+      deliveryReplayState,
+      wipeToLiveState,
+      walkInState,
+      overBreakState,
+    ];
+    let stepCursor = 0;
+    const stepSpy = vi.spyOn(engineModule, 'stepCricketSimulation').mockImplementation((curr) => {
+      const next = queuedStates[Math.min(stepCursor, queuedStates.length - 1)] || curr;
+      stepCursor += 1;
+      return { state: next, events: [] };
+    });
+
+    const preWicketState = {
+      ...base,
+      phase: 'flight',
+      runs: 20,
+      wickets: 0,
+      ballsBowled: 5,
+      scorecard: base.scorecard.map((r, i) =>
+        i === 0 ? { ...r, shortName: 'Rohit', runs: 14, balls: 7 } : i === 1 ? partnerRahul : r
+      ),
+    };
+    const { container, unmount } = render(
+      <GameWorldCricketLeaguePage initialState={preWicketState} force2DFallback={true} />
+    );
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+
+    // Pre-wicket Live HUD
+    expect(screen.getByTestId('cricket-live-status-pill')).toHaveTextContent('Live');
+    expect(screen.queryByTestId('cricket-replay-status-pill')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cricket-broadcast-transition')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-striker-hud')).toHaveTextContent('*Rohit 14 (7)');
+
+    const assertZeroSlopInvariants = () => {
+      expect(container.textContent).not.toContain('!');
+      const stageEl = screen.getByTestId('world-cricket-stage');
+      const stripEl = screen.getByTestId('cricket-broadcast-strip');
+      for (const root of [stageEl, stripEl]) {
+        expect(root.querySelector('.font-bold')).toBeNull();
+        const classes = Array.from(root.querySelectorAll('[class]'))
+          .map((el) => el.getAttribute('class') || '');
+        for (const cls of classes) {
+          expect(/\buppercase\b/.test(cls) && /\btracking-/.test(cls)).toBe(false);
+          for (const m of cls.matchAll(/(?:bg|border|text|ring|from|via|to)-[^\s"']+\/(\d+)/g)) {
+            expect(Number(m[1]) % 5).toBe(0);
+          }
+        }
+      }
+    };
+
+    // Step 1 -> live_celebration: still Live, bowler celebration pill active, Rohit 14 (8) OUT held on HUD
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(screen.getByTestId('cricket-live-status-pill')).toHaveTextContent('Live');
+    expect(screen.getByTestId('cricket-wicket-replay-pill')).toHaveAttribute('data-stage', 'live_celebration');
+    expect(screen.getByTestId('cricket-wicket-replay-pill')).toHaveTextContent('Cummins · Airplane');
+    expect(screen.getByTestId('cricket-striker-hud')).toHaveTextContent('*Rohit 14 (8)');
+    expect(screen.getByTestId('cricket-striker-out-tag')).toHaveTextContent('OUT');
+    expect(screen.getByTestId('cricket-nonstriker-hud')).toHaveTextContent('KL Rahul 6 (4)');
+    assertZeroSlopInvariants();
+
+    // Step 2 -> replay_wipe_in: moving broadcast transition sweeps into Replay mode
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    const toReplayWipe = screen.getByTestId('cricket-broadcast-transition');
+    expect(toReplayWipe).toHaveAttribute('data-direction', 'to_replay');
+    expect(toReplayWipe).toHaveAttribute('data-target-mode', 'replay');
+    expect(toReplayWipe).toHaveAttribute('data-progress', '0.50');
+    expect(toReplayWipe).toHaveClass('pointer-events-none');
+    expect(toReplayWipe).toHaveTextContent('Replay');
+    expect(toReplayWipe).toHaveTextContent('Wicket Delivery · Bowled');
+    const toReplayTrack = screen.getByTestId('cricket-broadcast-wipe-track');
+    expect(toReplayTrack.className).not.toContain('wcl-broadcast-wipe-track');
+    expect(toReplayTrack.style.transform).toBe('translate3d(0%, 0, 0)');
+    expect(toReplayTrack.style.opacity).toBe('1');
+    expect(screen.getByTestId('cricket-replay-status-pill')).toHaveTextContent('Replay');
+    expect(screen.queryByTestId('cricket-live-status-pill')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-striker-hud')).toHaveTextContent('*Rohit 14 (8)');
+    assertZeroSlopInvariants();
+
+    // Step 3 -> delivery_replay: wipe clears center pitch, Replay badge + Skip pill active, outgoing batter still held
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(screen.queryByTestId('cricket-broadcast-transition')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-replay-status-pill')).toHaveTextContent('Replay');
+    expect(screen.getByTestId('cricket-wicket-replay-pill')).toHaveAttribute('data-stage', 'delivery_replay');
+    expect(screen.getByTestId('cricket-wicket-replay-pill')).toHaveTextContent('Replay · Bowled');
+    expect(screen.getByTestId('cricket-striker-hud')).toHaveTextContent('*Rohit 14 (8)');
+    assertZeroSlopInvariants();
+
+    // Step 4 -> live_wipe_out: moving broadcast transition sweeps back to Live, Replay pill dismissed, outgoing batter held until wipe finishes
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    const toLiveWipe = screen.getByTestId('cricket-broadcast-transition');
+    expect(toLiveWipe).toHaveAttribute('data-direction', 'to_live');
+    expect(toLiveWipe).toHaveAttribute('data-target-mode', 'live');
+    expect(toLiveWipe).toHaveTextContent('Live');
+    expect(toLiveWipe).toHaveTextContent('Back to Live · Kohli');
+    expect(screen.getByTestId('cricket-live-status-pill')).toHaveTextContent('Live');
+    expect(screen.queryByTestId('cricket-wicket-replay-pill')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-striker-hud')).toHaveTextContent('*Rohit 14 (8)');
+    assertZeroSlopInvariants();
+
+    // Step 5 -> batter_walk_in: HUD reveals incoming *Kohli 0 (0) + "New batter · Virat Kohli" in dynamic slot
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(screen.queryByTestId('cricket-broadcast-transition')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-live-status-pill')).toHaveTextContent('Live');
+    expect(screen.getByTestId('cricket-striker-hud')).toHaveTextContent('*Kohli 0 (0)');
+    expect(screen.queryByTestId('cricket-striker-out-tag')).not.toBeInTheDocument();
+    const walkInSlot = screen.getByTestId('cricket-strip-dynamic-slot');
+    expect(within(walkInSlot).getByTestId('cricket-batter-walkin-banner')).toHaveTextContent(
+      'New batter · Virat Kohli'
+    );
+    assertZeroSlopInvariants();
+
+    // Step 6 -> overBreak.active: surfaces "End of over 1 · ..." in dynamic slot
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    const overBreakSlot = screen.getByTestId('cricket-strip-dynamic-slot');
+    expect(within(overBreakSlot).getByTestId('cricket-over-break-banner')).toHaveTextContent(
+      'End of over 1 · 14 runs, 1 wkt · IND 20-1 · Next: Starc'
+    );
+    assertZeroSlopInvariants();
+
+    unmount();
+    stepSpy.mockRestore();
+
+    // 3. Skipping mid-replay immediately sweeps the Replay -> Live transition wipe and restores Live status pill
+    const skipSpy = vi.spyOn(engineModule, 'skipBallResult').mockImplementation((curr) => ({
+      state: {
+        ...curr,
+        phase: 'ready',
+        wicketReplay: null,
+        wicketSequence: null,
+        batterWalkIn: {
+          active: true,
+          phase: 'walking',
+          incomingBatter: incomingKohli,
+        },
+      },
+      events: [],
+    }));
+    const holdStepSpy = vi.spyOn(engineModule, 'stepCricketSimulation').mockImplementation((curr) => ({
+      state: curr,
+      events: [],
+    }));
+
+    const { unmount: unmountManualSkip } = render(
+      <GameWorldCricketLeaguePage initialState={deliveryReplayState} force2DFallback={true} />
+    );
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.getByTestId('cricket-replay-status-pill')).toHaveTextContent('Replay');
+
+    fireEvent.click(screen.getByTestId('cricket-wicket-replay-pill'));
+    expect(skipSpy).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('cricket-wicket-replay-pill')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-live-status-pill')).toHaveTextContent('Live');
+    const skipToLiveWipe = screen.getByTestId('cricket-broadcast-transition');
+    expect(skipToLiveWipe).toHaveAttribute('data-direction', 'to_live');
+    expect(skipToLiveWipe).toHaveAttribute('data-progress', 'auto');
+    expect(skipToLiveWipe).toHaveTextContent('Live');
+    expect(screen.getByTestId('cricket-broadcast-wipe-track')).toHaveClass('wcl-broadcast-wipe-track');
+    expect(screen.getByTestId('cricket-batter-walkin-banner')).toHaveTextContent('New batter · Virat Kohli');
+
+    act(() => {
+      vi.advanceTimersByTime(480);
+    });
+    expect(screen.queryByTestId('cricket-broadcast-transition')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cricket-live-status-pill')).toHaveTextContent('Live');
+
+    unmountManualSkip();
+    skipSpy.mockRestore();
+    holdStepSpy.mockRestore();
+    vi.useRealTimers();
   });
 });

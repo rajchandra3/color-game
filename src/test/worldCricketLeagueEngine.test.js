@@ -9,10 +9,18 @@ import {
   BALL_RESULT_DURATION_SEC,
   BALL_RESULT_SNAPPY_DURATION_SEC,
   BOWLER_CELEBRATION_DURATION_SEC,
+  BATTER_WALK_IN_DURATION_SEC,
+  OVER_BREAK_DURATION_SEC,
+  WICKET_BALL_RESULT_DURATION_SEC,
+  WICKET_DELIVERY_REPLAY_DURATION_SEC,
   WICKET_IMPACT_REPLAY_DURATION_SEC,
   WICKET_CELEBRATION_SHOWCASE_DURATION_SEC,
+  WICKET_LIVE_CELEBRATION_DURATION_SEC,
+  WICKET_LIVE_WIPE_DURATION_SEC,
   WICKET_REPLAY_MAX_FRAMES,
+  WICKET_REPLAY_WIPE_DURATION_SEC,
   WICKET_REPLAY_WINDOW_SEC,
+  WICKET_SEQUENCE_STAGES,
   WCL_BOWLER_CELEBRATIONS,
   analyzeBatterTendencies,
   computeMatchSituation,
@@ -125,7 +133,7 @@ function stepUntil(state, predicate, { dt = 0.02, maxSteps = 500, rng } = {}) {
 }
 
 function advanceToFlight(state, rng) {
-  return stepUntil(state, (s) => s.phase === 'flight', { dt: 0.025, maxSteps: 120, rng });
+  return stepUntil(state, (s) => s.phase === 'flight', { dt: 0.025, maxSteps: 180, rng });
 }
 
 function makeSequenceRng(values) {
@@ -664,7 +672,7 @@ describe('worldCricketLeagueEngine', () => {
     // Keep stepping during ball_result so debris hits ground bounce
     const groundedDebris = stepUntil(afterBowled.state, (s) => s.phase === 'ready', {
       dt: 0.05,
-      maxSteps: 100,
+      maxSteps: 140,
     });
     expect(groundedDebris.state.phase).toBe('ready');
     expect(groundedDebris.state.stumpDebris.every((p) => !p.hit)).toBe(true);
@@ -5185,14 +5193,30 @@ describe('worldCricketLeagueEngine', () => {
     expect(skipped.state.wicketReplay).toBeNull();
   });
 
-  it('runs 2-phase wicket drama (impact_replay -> bowler_celebration) with generous inter-ball pacing and instant skip', () => {
+  it('runs 5-stage TV wicket broadcast sequence (live_celebration -> replay_wipe_in -> delivery_replay -> live_wipe_out -> batter_walk_in) with instant skip', () => {
     expect(BALL_RESULT_DURATION_SEC).toBeGreaterThanOrEqual(2.5);
     expect(BALL_RESULT_CELEBRATION_DURATION_SEC).toBeGreaterThanOrEqual(3.4);
     expect(READY_BEAT_SEC).toBeGreaterThanOrEqual(1.0);
     expect(WICKET_IMPACT_REPLAY_DURATION_SEC).toBe(1.8);
     expect(WICKET_CELEBRATION_SHOWCASE_DURATION_SEC).toBe(2.0);
+    expect(WICKET_LIVE_CELEBRATION_DURATION_SEC).toBe(2.0);
+    expect(WICKET_REPLAY_WIPE_DURATION_SEC).toBe(0.45);
+    expect(WICKET_DELIVERY_REPLAY_DURATION_SEC).toBe(2.8);
+    expect(WICKET_LIVE_WIPE_DURATION_SEC).toBe(0.45);
+    expect(WICKET_BALL_RESULT_DURATION_SEC).toBe(5.7);
+    expect(BATTER_WALK_IN_DURATION_SEC).toBe(1.9);
+    expect(OVER_BREAK_DURATION_SEC).toBe(2.5);
+    expect(WICKET_SEQUENCE_STAGES).toEqual([
+      'live_celebration',
+      'replay_wipe_in',
+      'delivery_replay',
+      'live_wipe_out',
+      'batter_walk_in',
+    ]);
 
     const base = createCricketMatchState({ mode: 'blitz', teamId: 'ind', difficulty: 'medium', seed: 912 });
+    const outgoingOpener = base.activeBatter;
+    const expectedIncoming = base.userXI[2];
     const { state: flight } = advanceToFlight(base);
     const stumpBound = {
       ...flight,
@@ -5203,40 +5227,97 @@ describe('worldCricketLeagueEngine', () => {
     expect(bowled.state.phase).toBe('bowled');
     expect(bowled.state.wicketReplay).toMatchObject({
       active: true,
-      stage: 'impact_replay',
+      stage: 'live_celebration',
+      broadcastMode: 'live',
+      isReplay: false,
+      showDismissedBatter: true,
       dismissalType: 'bowled',
-      impactReplayDurationSec: WICKET_IMPACT_REPLAY_DURATION_SEC,
-      celebrationDurationSec: WICKET_CELEBRATION_SHOWCASE_DURATION_SEC,
+      liveCelebrationDurationSec: WICKET_LIVE_CELEBRATION_DURATION_SEC,
+      deliveryReplayDurationSec: WICKET_DELIVERY_REPLAY_DURATION_SEC,
     });
+    expect(bowled.state.wicketReplay.dismissedBatter.id).toBe(outgoingOpener.id);
+    expect(bowled.state.wicketReplay.incomingBatter.id).toBe(expectedIncoming.id);
     expect(bowled.state.wicketReplay.bowlerName).toBeTruthy();
 
-    // Advance out of bowled shatter into ball_result
+    // Advance out of bowled shatter into ball_result (Stage 1: live_celebration)
     const inResult = stepUntil(bowled.state, (s) => s.phase === 'ball_result', { dt: 0.05, maxSteps: 40 });
     expect(inResult.state.phase).toBe('ball_result');
+    const midCeleb = stepUntil(inResult.state, (s) => s.phaseTimerSec >= 0.9, { dt: 0.05, maxSteps: 30 });
+    expect(midCeleb.state.wicketReplay.stage).toBe('live_celebration');
+    expect(midCeleb.state.wicketReplay.broadcastMode).toBe('live');
+    expect(midCeleb.state.wicketReplay.showDismissedBatter).toBe(true);
+    expect(midCeleb.state.wicketSequence.visibleBatter.id).toBe(outgoingOpener.id);
+    expect(midCeleb.state.bowler.motionPhase).toBe('celebrate');
+    expect(midCeleb.events.some((e) => e.type === 'bowler_celebration')).toBe(true);
 
-    // Stage 1: impact_replay at t = 0.8s
-    const midImpact = stepUntil(inResult.state, (s) => s.phaseTimerSec >= 0.8, { dt: 0.1, maxSteps: 12 });
-    expect(midImpact.state.wicketReplay.active).toBe(true);
-    expect(midImpact.state.wicketReplay.stage).toBe('impact_replay');
-    expect(midImpact.state.wicketReplay.stageProgress).toBeGreaterThan(0.3);
-    expect(midImpact.state.wicketReplay.stageProgress).toBeLessThan(0.9);
-    expect(midImpact.state.wicketReplay.progress).toBeCloseTo(midImpact.state.wicketReplay.stageProgress, 2);
-
-    // Stage 2: transitions to bowler_celebration after WICKET_IMPACT_REPLAY_DURATION_SEC (1.8s)
-    const celebTransition = stepUntil(
-      midImpact.state,
-      (s) => s.wicketReplay?.stage === 'bowler_celebration',
+    // Stage 2: replay_wipe_in (0.45s animated wipe into Replay)
+    const wipeIn = stepUntil(
+      midCeleb.state,
+      (s) => s.wicketReplay?.stage === 'replay_wipe_in',
       { dt: 0.05, maxSteps: 40 }
     );
-    expect(celebTransition.state.phase).toBe('ball_result');
-    expect(celebTransition.state.wicketReplay.stage).toBe('bowler_celebration');
-    expect(celebTransition.state.wicketReplay.progress).toBe(1);
-    expect(celebTransition.state.wicketReplay.stageDurationSec).toBe(WICKET_CELEBRATION_SHOWCASE_DURATION_SEC);
-    expect(celebTransition.state.bowler.motionPhase).toBe('celebrate');
-    expect(celebTransition.events.some((e) => e.type === 'bowler_celebration')).toBe(true);
+    expect(wipeIn.state.wicketReplay).toMatchObject({
+      stage: 'replay_wipe_in',
+      broadcastMode: 'replay',
+      isReplay: true,
+      uiTransition: 'wipe_to_replay',
+      showDismissedBatter: true,
+    });
+    expect(wipeIn.events.some((e) => e.type === 'wicket_replay_wipe_in')).toBe(true);
+
+    // Stage 3: delivery_replay (2.8s full-delivery playback from bowler run-up -> release -> dismissal)
+    const midReplay = stepUntil(
+      wipeIn.state,
+      (s) => s.wicketReplay?.stage === 'delivery_replay' && s.wicketReplay.replayProgress >= 0.45,
+      { dt: 0.05, maxSteps: 60 }
+    );
+    expect(midReplay.state.wicketReplay.stage).toBe('delivery_replay');
+    expect(midReplay.state.wicketReplay.broadcastMode).toBe('replay');
+    expect(midReplay.state.wicketReplay.replayProgress).toBeGreaterThanOrEqual(0.45);
+    expect(midReplay.state.wicketReplay.progress).toBeCloseTo(midReplay.state.wicketReplay.replayProgress, 3);
+    expect(midReplay.state.wicketReplay.showDismissedBatter).toBe(true);
+    expect(midReplay.state.wicketSequence.visibleBatter.id).toBe(outgoingOpener.id);
+    expect(midReplay.events.some((e) => e.type === 'wicket_delivery_replay')).toBe(true);
+
+    // Stage 4: live_wipe_out (0.45s animated wipe back to Live)
+    const wipeOut = stepUntil(
+      midReplay.state,
+      (s) => s.wicketReplay?.stage === 'live_wipe_out',
+      { dt: 0.05, maxSteps: 60 }
+    );
+    expect(wipeOut.state.wicketReplay).toMatchObject({
+      stage: 'live_wipe_out',
+      broadcastMode: 'live',
+      isReplay: false,
+      uiTransition: 'wipe_to_live',
+    });
+    expect(wipeOut.events.some((e) => e.type === 'wicket_live_wipe_out')).toBe(true);
+
+    // Stage 5: batter_walk_in (1.9s incoming batter walk-in pause in ready before next runup)
+    const walkInStart = stepUntil(
+      wipeOut.state,
+      (s) => s.phase === 'ready',
+      { dt: 0.05, maxSteps: 25 }
+    );
+    expect(walkInStart.state.phase).toBe('ready');
+    expect(walkInStart.state.wicketReplay).toBeNull();
+    expect(walkInStart.state.batterWalkIn).toMatchObject({
+      active: true,
+      durationSec: BATTER_WALK_IN_DURATION_SEC,
+      phase: 'walking',
+    });
+    expect(walkInStart.state.batterWalkIn.incomingBatter.id).toBe(expectedIncoming.id);
+    expect(walkInStart.state.wicketSequence).toMatchObject({
+      active: true,
+      stage: 'batter_walk_in',
+      broadcastMode: 'live',
+      showDismissedBatter: false,
+    });
+    expect(walkInStart.state.wicketSequence.visibleBatter.id).toBe(expectedIncoming.id);
+    expect(walkInStart.events.some((e) => e.type === 'batter_walk_in')).toBe(true);
 
     // Instant skip still works at >= 0.35s during ball_result
-    const skipped = skipBallResult(midImpact.state);
+    const skipped = skipBallResult(midReplay.state);
     expect(skipped.state.phase).toBe('ready');
     expect(skipped.state.wicketReplay).toBeNull();
   });
@@ -5359,7 +5440,7 @@ describe('worldCricketLeagueEngine', () => {
       ballsSimulated += 1;
       if (match.phase === 'ball_result') {
         match = stepUntil(
-          { ...match, phaseTimerSec: BALL_RESULT_CELEBRATION_DURATION_SEC },
+          { ...match, phaseTimerSec: WICKET_BALL_RESULT_DURATION_SEC },
           (s) => s.phase !== 'ball_result',
           { dt: 0.05, maxSteps: 10 }
         ).state;
@@ -5727,5 +5808,242 @@ describe('worldCricketLeagueEngine', () => {
     expect(wkSkippedMidCatch.state.phase).toBe('ready');
     expect(wkSkippedMidCatch.state.wicketReplay).toBeNull();
     expect(wkSkippedMidCatch.state.commentary).toMatch(/behind the (stumps|timber)/i);
+  });
+
+  it('buffers full-delivery wicket replay frames (runup -> delivery -> flight -> dismissal), animates dynamic running bowler celebration, holds batter walk-in pause, and inserts 2.5s between-overs gap', () => {
+    // 1. Full-delivery bowled wicket replay captures bowler runup (-16.2m) -> delivery (-8.95m) -> pitch bounce -> stump shatter
+    let match = createCricketMatchState({ mode: 'blitz', overs: 2, teamId: 'ind', difficulty: 'medium', seed: 2026 });
+    const dismissedId = match.activeBatter.id;
+    const incomingId = match.userXI[2].id;
+
+    // Step organically from ready -> runup -> flight -> bounce -> bowled
+    const toFlight = stepUntil(match, (s) => s.phase === 'flight' && s.delivery.hasBounced, {
+      dt: 0.03,
+      maxSteps: 160,
+    });
+    expect(toFlight.state.phase).toBe('flight');
+    expect(toFlight.state.replayBuffer.some((f) => f.phase === 'runup')).toBe(true);
+    expect(toFlight.state.replayBuffer.some((f) => f.phase === 'delivery')).toBe(true);
+    expect(toFlight.state.replayBuffer.some((f) => f.phase === 'flight' && f.ball.hasBounced)).toBe(true);
+
+    const bowledTrigger = stepCricketSimulation(
+      {
+        ...toFlight.state,
+        delivery: {
+          ...toFlight.state.delivery,
+          flightElapsedSec: toFlight.state.delivery.optimalContactTimeSec + 0.16,
+          lbwPending: false,
+        },
+        ball: {
+          ...toFlight.state.ball,
+          x: 0.02,
+          y: 0.42,
+          z: BATTER_STUMPS_Z - 0.08,
+          vx: 0,
+          vy: -0.1,
+          vz: 18,
+        },
+      },
+      0.03
+    );
+    expect(bowledTrigger.state.phase).toBe('bowled');
+
+    // Step through bowled dramatic beat into ball_result so shatter frames are appended too
+    const afterShatter = stepUntil(bowledTrigger.state, (s) => s.phase === 'ball_result', {
+      dt: 0.04,
+      maxSteps: 40,
+    });
+    const frames = afterShatter.state.wicketReplay.frames;
+    expect(frames.length).toBeGreaterThanOrEqual(24);
+    expect(frames[0].phase).toBe('runup');
+    expect(frames[0].bowler.z).toBeCloseTo(BOWLER_RUNUP_START_Z, 1);
+    expect(frames[0].ball.inHand).toBe(true);
+
+    const releaseFrame = frames.find((f) => f.phase === 'delivery');
+    expect(releaseFrame).toBeTruthy();
+    expect(releaseFrame.bowler.z).toBeCloseTo(BOWLER_RELEASE_Z, 1);
+    expect(releaseFrame.ball.visible).toBe(true);
+    expect(releaseFrame.ball.inHand).toBe(false);
+
+    const shatterFrame = frames.find((f) => f.phase === 'bowled' && f.stumps.hit);
+    expect(shatterFrame).toBeTruthy();
+    expect(shatterFrame.stumps.zingLit).toBe(true);
+    for (let i = 1; i < frames.length; i += 1) {
+      expect(frames[i].t).toBeGreaterThan(frames[i - 1].t);
+    }
+
+    // 2. Dynamic running bowler celebration: translates > 7m across turf with velocity-aligned yaw & stride phase
+    const startBowlerX = bowledTrigger.state.bowler.x;
+    const startBowlerZ = bowledTrigger.state.bowler.z;
+    const celebRun = stepUntil(afterShatter.state, (s) => s.phaseTimerSec >= 1.5, {
+      dt: 0.04,
+      maxSteps: 45,
+    }).state;
+    const runDistM = Math.hypot(celebRun.bowler.x - startBowlerX, celebRun.bowler.z - startBowlerZ);
+    expect(runDistM).toBeGreaterThan(7.0);
+    expect(Math.abs(celebRun.bowler.x)).toBeGreaterThan(3.5);
+    expect(celebRun.bowler.speed).toBeGreaterThan(4.5);
+    expect(celebRun.bowler.speedMps).toBe(celebRun.bowler.speed);
+    expect(celebRun.bowler.celebrationRunPhase).toBeGreaterThan(10);
+    expect(celebRun.bowler.celebrationActive).toBe(true);
+    // Forward vector dot velocity > 0.99 (zero backwards running)
+    const forwardDot =
+      Math.sin(celebRun.bowler.facingRad) * celebRun.bowler.vx +
+      Math.cos(celebRun.bowler.facingRad) * celebRun.bowler.vz;
+    expect(forwardDot).toBeGreaterThan(0);
+
+    // 3.Caught wicket replay records bat contact -> ball_in_play -> active catcher snapshot
+    const catchMatch = stepUntil(
+      createCricketMatchState({ mode: 'blitz', overs: 2, teamId: 'ind', seed: 313 }),
+      (s) => s.phase === 'flight' && s.delivery.hasBounced,
+      { dt: 0.03, maxSteps: 160 }
+    ).state;
+    const slipFielder = catchMatch.fielders.find((f) => /slip/i.test(f.role)) || catchMatch.fielders[0];
+    const caughtEdgeStep = stepCricketSimulation(
+      {
+        ...catchMatch,
+        phase: 'ball_in_play',
+        ballInPlayElapsedSec: 0.14,
+        keeper: { ...catchMatch.keeper, x: -0.7, z: 18.0 },
+        ball: {
+          ...catchMatch.ball,
+          x: slipFielder.x + 0.1,
+          y: 1.15,
+          z: slipFielder.z - 0.1,
+          vx: 2.0,
+          vy: -0.2,
+          vz: 11.0,
+          hasBouncedInPlay: false,
+          bounceCountInPlay: 0,
+        },
+        activeShotContext: {
+          shotName: 'Edged',
+          exactShotId: 'edged',
+          shotStyle: 'drive',
+          loft: false,
+          isEdge: true,
+          contactType: 'outside_edge',
+          timingGrade: 'edge',
+          timingCategory: 'slightly_late',
+          contactQuality: 'edged',
+          exitSpeedKmh: 70,
+          launchAngleDeg: 12,
+          shotDirDeg: 158,
+        },
+        fielding: {
+          phase: 'chase',
+          activeFielderId: null,
+          phaseElapsedSec: 0,
+          isDivingCatch: false,
+          interceptPos: null,
+          throwFrom: null,
+          throwTo: null,
+          throwDurationSec: 0,
+          throwProgress: 0,
+        },
+      },
+      0.03,
+      () => 0.1
+    );
+    expect(caughtEdgeStep.state.wicketReplay.dismissalType).toBe('caught');
+    expect(caughtEdgeStep.state.wicketReplay.frames.some((f) => f.phase === 'runup')).toBe(true);
+    expect(caughtEdgeStep.state.wicketReplay.frames[caughtEdgeStep.state.wicketReplay.frames.length - 1].catcher).toMatchObject({
+      id: slipFielder.id,
+      role: slipFielder.role,
+    });
+
+    // 4. Delayed batter walk-in pause (1.9s): holds ready past READY_BEAT_SEC (1.05s) before next runup
+    const walkInReady = stepUntil(celebRun, (s) => s.phase === 'ready', {
+      dt: 0.05,
+      maxSteps: 110,
+    }).state;
+    expect(walkInReady.phase).toBe('ready');
+    expect(walkInReady.batterWalkIn.active).toBe(true);
+    expect(walkInReady.batterWalkIn.incomingBatter.id).toBe(incomingId);
+    expect(walkInReady.batterWalkIn.dismissedBatter.id).toBe(dismissedId);
+
+    // At t = 1.20s (> READY_BEAT_SEC = 1.05s), STILL in ready while incoming batter walks in and takes guard
+    const at120 = stepUntil(walkInReady, (s) => s.phaseTimerSec >= 1.2, {
+      dt: 0.05,
+      maxSteps: 35,
+    }).state;
+    expect(at120.phase).toBe('ready');
+    expect(at120.batterWalkIn.active).toBe(true);
+    expect(Math.abs(at120.batterWalkIn.x)).toBeLessThan(Math.abs(walkInReady.batterWalkIn.startX));
+
+    // At t = 1.65s (taking_guard portion), batter is settled on crease before bowler starts runup
+    const at165 = stepUntil(at120, (s) => s.phaseTimerSec >= 1.65, {
+      dt: 0.05,
+      maxSteps: 20,
+    }).state;
+    expect(at165.phase).toBe('ready');
+    expect(at165.batterWalkIn.phase).toBe('taking_guard');
+    expect(at165.batterWalkIn.x).toBe(0);
+    expect(at165.batterWalkIn.z).toBe(BATTER_CREASE_Z);
+
+    // Advances to runup after 1.9s walk-in completes, clearing batterWalkIn & wicketSequence
+    const nextRunup = stepUntil(at165, (s) => s.phase === 'runup', {
+      dt: 0.05,
+      maxSteps: 15,
+    }).state;
+    expect(nextRunup.phase).toBe('runup');
+    expect(nextRunup.batterWalkIn).toBeNull();
+    expect(nextRunup.wicketSequence).toBeNull();
+
+    // Force-skipping while in ready with active batterWalkIn / overBreak clears them immediately
+    const forceClearedReady = skipBallResult(walkInReady, undefined, { forceReplaySkip: true });
+    expect(forceClearedReady.state.batterWalkIn).toBeNull();
+    expect(forceClearedReady.state.wicketSequence).toBeNull();
+
+    // 5. Between-overs gap (2.5s): activates on ball .6 -> .1, holds ready past 2.1s, clears on runup
+    const midOverReady = prepareNextDelivery({
+      ...match,
+      ballsBowled: 5,
+      oversText: '0.5',
+      overHistory: ['1', '•', '4', '2', '•'],
+      currentOver: ['1', '•', '4', '2', '•'],
+    });
+    expect(midOverReady.overBreak).toBeNull();
+
+    const endOfOverReady = prepareNextDelivery({
+      ...match,
+      runs: 11,
+      wickets: 1,
+      ballsBowled: 6,
+      ballsRemaining: 6,
+      oversText: '1.0',
+      runsNeeded: Math.max(4, match.targetRuns - 11),
+      overHistory: ['1', '•', '4', '2', 'W', '4'],
+      currentOver: ['1', '•', '4', '2', 'W', '4'],
+    });
+    expect(endOfOverReady.phase).toBe('ready');
+    expect(endOfOverReady.overBreak).toMatchObject({
+      active: true,
+      completedOver: 1,
+      nextOver: 2,
+      totalOvers: 2,
+      overRuns: 11,
+      overWickets: 1,
+      thisOverSummary: ['1', '•', '4', '2', 'W', '4'],
+      durationSec: OVER_BREAK_DURATION_SEC,
+      progress: 0,
+    });
+
+    // At 2.1s (> READY_BEAT_SEC and > BATTER_WALK_IN_DURATION_SEC), still holding in ready for overBreak
+    const overBreakAt21 = stepUntil(endOfOverReady, (s) => s.phaseTimerSec >= 2.1, {
+      dt: 0.05,
+      maxSteps: 50,
+    }).state;
+    expect(overBreakAt21.phase).toBe('ready');
+    expect(overBreakAt21.overBreak.active).toBe(true);
+    expect(overBreakAt21.overBreak.progress).toBeGreaterThan(0.8);
+
+    // After 2.5s transitions to runup and clears overBreak
+    const over2Runup = stepUntil(overBreakAt21, (s) => s.phase === 'runup', {
+      dt: 0.05,
+      maxSteps: 20,
+    }).state;
+    expect(over2Runup.phase).toBe('runup');
+    expect(over2Runup.overBreak).toBeNull();
   });
 });

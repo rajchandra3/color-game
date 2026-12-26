@@ -4,11 +4,15 @@ import {
   BATSMAN_PHASE_WINDOWS,
   BATSMAN_SHOT_PROFILES,
   BOWLER_PHASE_WINDOWS,
+  BOWLER_RUNNING_CELEBRATION_STYLES,
   BOWLER_STYLE_PROFILES,
   KEEPER_SLIP_PHASES,
   blendPoseFrames,
   computeBatsman7PhasePose,
+  computeBatsmanWalkInPose,
   computeBowler8PhasePose,
+  computeBowlerCelebrationArc,
+  computeBowlerRunningCelebrationPose,
   computeSlipFielder5PhasePose,
   computeSmoothPhaseWeight,
   computeWicketkeeper5PhasePose,
@@ -340,5 +344,128 @@ describe('worldCricketSkinnedRig', () => {
     // Fallback to 'ready' on unknown phase name
     expect(computeWicketkeeper5PhasePose('unknown').phase).toBe('ready');
     expect(computeSlipFielder5PhasePose('unknown').phase).toBe('ready');
+  });
+
+  it('computes dynamic running bowler celebration arcs and sprinting leg-stride choreography across all 6 celebration styles', () => {
+    expect(BOWLER_RUNNING_CELEBRATION_STYLES).toEqual([
+      'fist_pump',
+      'airplane',
+      'roar',
+      'shush',
+      'salute',
+      'finger_point',
+    ]);
+
+    for (const style of BOWLER_RUNNING_CELEBRATION_STYLES) {
+      const arcStart = computeBowlerCelebrationArc(style, 0, { startX: 0.34, startZ: -7.6 });
+      const arcMid = computeBowlerCelebrationArc(style, 0.45, { startX: 0.34, startZ: -7.6 });
+      const arcEnd = computeBowlerCelebrationArc(style, 1.0, { startX: 0.34, startZ: -7.6 });
+
+      expect(arcStart.x).toBeCloseTo(0.34, 3);
+      expect(arcStart.z).toBeCloseTo(-7.6, 3);
+      expect(Math.abs(arcEnd.x - arcStart.x)).toBeGreaterThan(4.0);
+      expect(arcEnd.z).toBeGreaterThan(arcStart.z + 1.0);
+      expect(arcEnd.z).toBeLessThan(-4.5); // stays cleanly inside ±16m x ±21m directional shadow frustum
+      expect(arcMid.speedMps).toBeGreaterThan(3.5);
+      expect(arcMid.isRunning).toBe(true);
+      expect(Number.isFinite(arcMid.facingRad)).toBe(true);
+      expect(Number.isFinite(arcMid.bankAngleRad)).toBe(true);
+
+      // Verify real sprinting leg-stride alternation between opposite stride phases
+      const strideA = computeBowlerRunningCelebrationPose(style, {
+        stridePhase: 0.9,
+        speedMps: 5.8,
+        bankAngleRad: arcMid.bankAngleRad,
+        progress: 0.35,
+        elapsedTime: 0.5,
+      });
+      const strideB = computeBowlerRunningCelebrationPose(style, {
+        stridePhase: 0.9 + Math.PI,
+        speedMps: 5.8,
+        bankAngleRad: arcMid.bankAngleRad,
+        progress: 0.35,
+        elapsedTime: 0.85,
+      });
+
+      expect(strideA.style).toBe(style);
+      expect(strideA.isRunning).toBe(true);
+      expect(strideA.pelvisY).toBeGreaterThan(0.8);
+      // Alternating sprinting legs swing out-of-phase (never frozen!)
+      expect(strideA.leftHip[0]).toBeLessThan(strideA.rightHip[0]);
+      expect(strideB.leftHip[0]).toBeGreaterThan(strideB.rightHip[0]);
+      expect(Math.abs(strideA.leftHip[0] - strideB.leftHip[0])).toBeGreaterThan(0.6);
+      expect(strideA.leftKnee[0]).toBeGreaterThan(0.12);
+      expect(strideA.rightKnee[0]).toBeGreaterThan(0.12);
+    }
+
+    // Distinct upper-body signatures: airplane wingspan, skyward finger_point, roar flexing, and salute settle
+    const airplane = computeBowlerRunningCelebrationPose('airplane', { stridePhase: 1.0, speedMps: 6.0, elapsedTime: 0.4 });
+    expect(airplane.leftShoulder[2]).toBeGreaterThan(1.2);
+    expect(airplane.rightShoulder[2]).toBeLessThan(-1.2);
+
+    const point = computeBowlerRunningCelebrationPose('finger_point', { stridePhase: 1.0, speedMps: 5.8, elapsedTime: 0.4 });
+    expect(point.leftShoulder[0]).toBeLessThan(-2.7);
+    expect(Math.abs(point.leftElbow[0])).toBeLessThan(0.2);
+
+    const salutePlanted = computeBowlerRunningCelebrationPose('salute', { progress: 0.92, speedMps: 0, elapsedTime: 1.5 });
+    expect(salutePlanted.isRunning).toBe(false);
+    expect(salutePlanted.rightShoulder[0]).toBeCloseTo(-1.96, 2);
+    expect(salutePlanted.rightElbow[0]).toBeCloseTo(-1.64, 2);
+
+    // Unknown style falls back safely to fist_pump
+    const fallback = computeBowlerRunningCelebrationPose('unknown_style', { elapsedTime: 0.3 });
+    expect(fallback.style).toBe('fist_pump');
+  });
+
+  it('computes continuous 2-stage incoming batsman walk-in gait and double bat-tap guard settling', () => {
+    const startPose = computeBatsmanWalkInPose(0, { elapsedTime: 0.1 });
+    const midWalkA = computeBatsmanWalkInPose(0.25, { elapsedTime: 0.45, stridePhase: 1.1 });
+    const midWalkB = computeBatsmanWalkInPose(0.35, { elapsedTime: 0.65, stridePhase: 1.1 + Math.PI });
+    const tapPose1 = computeBatsmanWalkInPose(0.79, { elapsedTime: 1.4 });
+    const tapValley = computeBatsmanWalkInPose(0.85, { elapsedTime: 1.55 });
+    const tapPose2 = computeBatsmanWalkInPose(0.91, { elapsedTime: 1.7 });
+    const settledGuard = computeBatsmanWalkInPose(1.0, { elapsedTime: 1.9 });
+
+    expect(startPose.phase).toBe('walking');
+    expect(startPose.isWalking).toBe(true);
+    expect(startPose.groupPos[0]).toBeLessThan(-3.5); // starts off-pitch
+    expect(startPose.groupPos[2]).toBeGreaterThan(9.8);
+
+    // Walking leg strides alternate forward/backward smoothly while carrying bat elevated
+    expect(midWalkA.frontHipRot[2]).toBeGreaterThan(midWalkA.backHipRot[2]);
+    expect(midWalkB.frontHipRot[2]).toBeLessThan(midWalkB.backHipRot[2]);
+    expect(midWalkA.batPos[1]).toBeGreaterThan(0.98);
+
+    // Stepping onto crease pivots side-on & double-taps bat on turf before settling into exact ready guard
+    expect(tapPose1.phase).toBe('taking_guard');
+    expect(tapPose1.tapPulse).toBeGreaterThan(0.9);
+    expect(tapValley.tapPulse).toBeLessThan(0.2);
+    expect(tapPose2.tapPulse).toBeGreaterThan(0.9);
+    expect(tapPose1.batPos[1]).toBeLessThan(settledGuard.batPos[1]);
+    expect(tapPose2.batPos[1]).toBeLessThan(settledGuard.batPos[1]);
+    expect(settledGuard.phase).toBe('taking_guard');
+    expect(settledGuard.isWalking).toBe(false);
+    expect(settledGuard.groupPos[0]).toBeCloseTo(-0.46, 2);
+    expect(settledGuard.groupPos[2]).toBeCloseTo(8.88, 2);
+    expect(settledGuard.pelvisRot[1]).toBeCloseTo(0.05, 2);
+
+    // Engine-supplied world walk coordinates interpolate smoothly without jumps
+    let prevX = null;
+    for (let i = 0; i <= 20; i += 1) {
+      const p = i / 20;
+      const pose = computeBatsmanWalkInPose(p, {
+        startX: -4.4,
+        startZ: 10.5,
+        currentX: THREE.MathUtils.lerp(-4.4, -0.46, Math.min(1, p / 0.68)),
+        currentZ: THREE.MathUtils.lerp(10.5, 8.88, Math.min(1, p / 0.68)),
+        elapsedTime: p * 1.9,
+      });
+      expect(pose.groupPos.every(Number.isFinite)).toBe(true);
+      expect(pose.batPos.every(Number.isFinite)).toBe(true);
+      if (prevX !== null) {
+        expect(Math.abs(pose.groupPos[0] - prevX)).toBeLessThan(0.45);
+      }
+      prevX = pose.groupPos[0];
+    }
   });
 });

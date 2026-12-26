@@ -59,6 +59,7 @@ import {
   getCricketThemePalette,
   getPitchSurfaceVisuals,
   isWebGLAvailable,
+  isWicketDeliveryReplayPlayback,
   isWicketReplayActive,
   normalizeCameraMode,
   normalizeTeamColors,
@@ -69,6 +70,7 @@ import {
   resolveCrowdMood,
   resolveStrikerAppearance,
   resolveTeamKitPalette,
+  resolveVisibleSceneBatter,
   resolveWicketReplayStage,
   sampleWicketReplayFrame,
   solveTwoBoneArmIK,
@@ -3711,6 +3713,456 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     });
     scene._update(0.05);
     expect(scene.getCameraDirectorState().mode).toBe('catching');
+
+    scene.dispose();
+  });
+
+  it('executes Wave 20 5-stage wicket broadcast lifecycle: dynamic running bowler celebration with fielder/keeper reaction, full-delivery replay preserving dismissed batter, and incoming batter walk-in', () => {
+    const mockCtx = createMock2DContext();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((type) =>
+      type === '2d' ? mockCtx : null
+    );
+
+    const dismissedPantLhb = {
+      id: 'ind_pant',
+      shortName: 'Pant',
+      name: 'Rishabh Pant',
+      jerseyNumber: 17,
+      handedness: 'LHB',
+      appearance: { skinHex: '#C68642', hairHex: '#181412', beardStyle: 'stubble', hairStyle: 'short' },
+    };
+    const incomingHardikRhb = {
+      id: 'ind_hardik',
+      shortName: 'Hardik',
+      name: 'Hardik Pandya',
+      jerseyNumber: 33,
+      handedness: 'RHB',
+      appearance: { skinHex: '#8D5524', hairHex: '#141110', beardStyle: 'goatee', hairStyle: 'fade' },
+    };
+
+    const fullDeliveryFrames = [
+      {
+        t: 0,
+        phase: 'runup',
+        ball: { x: 0.58, y: 1.38, z: -15.8, visible: true, inHand: true, hasBounced: false },
+        bowler: { x: 0.34, y: 0, z: -15.8, runupProgress: 0.08, stridePhase: 0.6, motionPhase: 'runup', speedMps: 5.4, style: 'fast' },
+        batter: { creaseOffsetX: 0.05, handedness: 'LHB', footworkStrideM: 0, swingProgress: 0, backliftFactor: 0.1, isSwinging: false, reflexPose: 'guard' },
+        keeper: { x: 0, z: 17.6, gloveY: 0.68, action: 'crouch', actionProgress: 0, facingRad: Math.PI },
+        stumps: { hit: false, zingLit: false },
+      },
+      {
+        t: 0.55,
+        phase: 'runup',
+        ball: { x: 0.62, y: 2.08, z: -8.95, visible: true, inHand: false, hasBounced: false },
+        bowler: { x: 0.34, y: 0, z: -8.95, runupProgress: 0.98, stridePhase: 8.2, armAngleRad: 2.2, motionPhase: 'delivery', speedMps: 6.1, style: 'fast' },
+        batter: { creaseOffsetX: 0.05, handedness: 'LHB', footworkStrideM: 0.08, swingProgress: 0, backliftFactor: 0.72, isSwinging: false, reflexPose: 'trigger' },
+        keeper: { x: 0, z: 17.6, gloveY: 0.72, action: 'crouch', actionProgress: 0.2, facingRad: Math.PI },
+        stumps: { hit: false, zingLit: false },
+      },
+      {
+        t: 0.92,
+        phase: 'flight',
+        ball: { x: 0.08, y: 0.18, z: 5.2, visible: true, inHand: false, hasBounced: true },
+        bowler: { x: 0.34, y: 0, z: -7.4, runupProgress: 1.0, stridePhase: 10.4, motionPhase: 'followthrough', speedMps: 3.6, style: 'fast' },
+        batter: { creaseOffsetX: 0.05, handedness: 'LHB', footworkStrideM: 0.22, swingProgress: 0.32, backliftFactor: 1.0, isSwinging: true, shotStyle: 'drive', exactShotId: 'cover_drive', swingDirectionDeg: 24, reflexPose: 'forward_press' },
+        keeper: { x: 0.08, z: 17.5, gloveY: 0.84, action: 'rise', actionProgress: 0.5, facingRad: Math.PI },
+        stumps: { hit: false, zingLit: false },
+      },
+      {
+        t: 1.15,
+        phase: 'bowled',
+        ball: { x: 0.01, y: 0.48, z: PITCH_STUMP_Z + 0.35, visible: true, inHand: false, hasBounced: true },
+        bowler: { x: 0.34, y: 0, z: -6.6, runupProgress: 1.0, stridePhase: 11.6, motionPhase: 'followthrough', speedMps: 1.4, style: 'fast' },
+        batter: { creaseOffsetX: 0.05, handedness: 'LHB', footworkStrideM: 0.24, swingProgress: 0.86, backliftFactor: 1.0, isSwinging: true, shotStyle: 'drive', exactShotId: 'cover_drive', swingDirectionDeg: 24, reflexPose: 'beaten_flinch' },
+        keeper: { x: 0.05, z: 17.5, gloveY: 0.9, action: 'appeal', actionProgress: 0.7, facingRad: Math.PI },
+        stumps: {
+          hit: true,
+          zingLit: true,
+          stumps: [
+            { x: -0.114, y: 0.365, z: PITCH_STUMP_Z, rx: 0, rz: 0, hit: false },
+            { x: 0.14, y: 0.48, z: PITCH_STUMP_Z + 0.82, rx: 1.24, rz: 0.42, hit: true },
+            { x: 0.28, y: 0.32, z: PITCH_STUMP_Z + 0.54, rx: 0.86, rz: -0.58, hit: true },
+          ],
+          bails: [
+            { x: -0.22, y: 1.12, z: PITCH_STUMP_Z + 0.95 },
+            { x: 0.34, y: 1.28, z: PITCH_STUMP_Z + 1.14 },
+          ],
+        },
+      },
+    ];
+
+    // 1. Pure helpers: stage resolution, replay playback gate, visible batter lock, and zero-alloc multi-actor sampling
+    const fullReplayObj = { active: true, dismissalType: 'bowled', bowlerCelebration: 'airplane', frames: fullDeliveryFrames };
+    expect(resolveWicketReplayStage(fullReplayObj, 0, { stage: 'live_celebration' })).toBe('live_celebration');
+    expect(resolveWicketReplayStage(fullReplayObj, 0, { stage: 'replay_wipe_in' })).toBe('replay_wipe_in');
+    expect(resolveWicketReplayStage(fullReplayObj, 0.5, { stage: 'delivery_replay' })).toBe('delivery_replay');
+    expect(resolveWicketReplayStage(fullReplayObj, 1, { stage: 'live_wipe_out' })).toBe('live_wipe_out');
+    expect(resolveWicketReplayStage(null, 0, { stage: 'batter_walk_in' })).toBe('batter_walk_in');
+
+    expect(isWicketDeliveryReplayPlayback(fullReplayObj, { stage: 'live_celebration' })).toBe(false);
+    expect(isWicketDeliveryReplayPlayback(fullReplayObj, { stage: 'replay_wipe_in', wipeProgress: 0.2 })).toBe(false);
+    expect(isWicketDeliveryReplayPlayback(fullReplayObj, { stage: 'replay_wipe_in', wipeProgress: 0.7 })).toBe(true);
+    expect(isWicketDeliveryReplayPlayback(fullReplayObj, { stage: 'delivery_replay', replayProgress: 0.4 })).toBe(true);
+    expect(isWicketDeliveryReplayPlayback(fullReplayObj, { stage: 'live_wipe_out', wipeProgress: 0.25 })).toBe(true);
+    expect(isWicketDeliveryReplayPlayback(fullReplayObj, { stage: 'live_wipe_out', wipeProgress: 0.75 })).toBe(false);
+
+    const lockedState = {
+      activeBatter: incomingHardikRhb,
+      activeBatterHandedness: 'RHB',
+      wicketSequence: {
+        stage: 'live_celebration',
+        isReplay: false,
+        showDismissedBatter: true,
+        dismissedBatter: dismissedPantLhb,
+        incomingBatter: incomingHardikRhb,
+      },
+      wicketReplay: { ...fullReplayObj, dismissedBatter: dismissedPantLhb },
+    };
+    expect(resolveVisibleSceneBatter(lockedState)).toBe(dismissedPantLhb);
+    expect(resolveBatterHandednessSign(lockedState)).toBe(-1); // keeps LHB!
+    expect(buildJumbotronState({ ...lockedState, phase: 'ball_result', lastShot: { isWicket: true, dismissalType: 'BOWLED' } }).isReplay).toBe(false);
+    expect(
+      buildJumbotronState({
+        ...lockedState,
+        phase: 'ball_result',
+        wicketSequence: { ...lockedState.wicketSequence, stage: 'delivery_replay', isReplay: true },
+      }).bannerSubline
+    ).toBe('FULL DELIVERY PLAYBACK');
+
+    const runupSample = sampleWicketReplayFrame({ ...fullReplayObj, replayProgress: 0.05 });
+    expect(runupSample.hasBowler).toBe(true);
+    expect(runupSample.bowler.z).toBeLessThan(-14.5);
+    expect(runupSample.ball.inHand).toBe(true);
+    expect(runupSample.impacted).toBe(false);
+
+    const impactSample = sampleWicketReplayFrame({ ...fullReplayObj, replayProgress: 0.98 });
+    expect(impactSample.impacted).toBe(true);
+    expect(impactSample.hasStumps).toBe(true);
+    expect(impactSample.stumps.hit).toBe(true);
+    expect(impactSample.stumps.stumps[1].z).toBeGreaterThan(PITCH_STUMP_Z + 0.5);
+
+    // 2. Live 3D Scene end-to-end 5-stage wicket sequence verification
+    const { factory } = createFakeRendererFactory();
+    const container = createSizedContainer(1280, 800);
+    const scene = new WorldCricketLeague3DScene(container, {
+      isDark: true,
+      playerTeam: WCL_TEAMS[0],
+      opponentTeam: WCL_TEAMS[1],
+      rendererFactory: factory,
+    });
+
+    // Pre-wicket live state with LHB Pant (#17)
+    scene.syncState({
+      phase: 'flight',
+      ballsBowled: 5,
+      delivery: { ballNumber: 6 },
+      activeBatter: dismissedPantLhb,
+      activeBatterHandedness: 'LHB',
+      fielders: [
+        { id: 'f1', role: 'first_slip', x: -2.2, z: 12.8, action: 'ready' },
+        { id: 'f2', role: 'point', x: -11.5, z: 6.5, action: 'ready' },
+      ],
+    });
+    scene._update(0.03);
+    expect(scene.activeBatterJerseyNumber).toBe('17');
+    expect(scene.batterGroup.scale.x).toBe(-1);
+
+    // Stage 1: `live_celebration` — bowler physically sprints across the turf, keeper & fielders turn toward bowler, dismissed LHB batter stays on field!
+    scene.syncState({
+      phase: 'ball_result',
+      ballsBowled: 6,
+      delivery: { ballNumber: 6 },
+      activeBatter: incomingHardikRhb, // scorecard already rotated
+      activeBatterHandedness: 'RHB',
+      bowlerCelebration: 'airplane',
+      bowler: {
+        x: 4.85,
+        y: 0,
+        z: -5.6,
+        vx: 4.6,
+        vz: 1.4,
+        facingRad: Math.atan2(4.6, 1.4),
+        speedMps: 5.9,
+        celebrationActive: true,
+        celebrationStyle: 'airplane',
+        celebrationRunPhase: 2.1,
+        celebrationProgress: 0.45,
+        bankAngleRad: -0.18,
+        motionPhase: 'celebrate',
+      },
+      lastShot: { isWicket: true, dismissalType: 'bowled' },
+      fielders: [
+        { id: 'f1', role: 'first_slip', x: -2.2, z: 12.8, action: 'ready' },
+        { id: 'f2', role: 'point', x: -11.5, z: 6.5, action: 'ready' },
+      ],
+      wicketSequence: {
+        active: true,
+        stage: 'live_celebration',
+        broadcastMode: 'live',
+        isReplay: false,
+        showDismissedBatter: true,
+        dismissedBatter: dismissedPantLhb,
+        incomingBatter: incomingHardikRhb,
+      },
+      wicketReplay: { ...fullReplayObj, stage: 'live_celebration', dismissedBatter: dismissedPantLhb },
+      events: ['wicket_bowled', 'bowler_celebration'],
+    });
+    for (let i = 0; i < 14; i += 1) scene._update(0.04);
+
+    // Dismissed LHB batter (#17) MUST remain visible (not swapped prematurely to #33!)
+    expect(scene.activeBatterJerseyNumber).toBe('17');
+    expect(scene.batterGroup.scale.x).toBe(-1);
+    // Bowler physically ran off the pitch onto the turf with airplane wingspan & active leg stride
+    expect(scene.bowlerGroup.position.x).toBeGreaterThan(3.5);
+    expect(scene.bowlerGroup.position.z).toBeGreaterThan(-6.5);
+    expect(scene.bowlerGroup.rotation.y).toBeGreaterThan(0.7);
+    expect(scene.bowlerRig.leftShoulder.rotation.z).toBeGreaterThan(1.1);
+    expect(Math.abs(scene.bowlerRig.leftHip.rotation.x - scene.bowlerRig.rightHip.rotation.x)).toBeGreaterThan(0.3);
+    // Keeper & nearby slip fielder turned away from default Math.PI / crease line toward celebrating bowler (+X)!
+    expect(Math.abs(scene.keeperGroup.rotation.y - Math.PI)).toBeGreaterThan(0.12);
+    expect(scene.fielderNodes[0].group.rotation.y).not.toBeCloseTo(Math.atan2(2.2, POPPING_CREASE_Z - 12.8), 2);
+    expect(scene.getCameraDirectorState().replayActive).toBe(false);
+
+    // Stage 3: `delivery_replay` (0.05 = bowler run-up with ball in hand & upright stumps -> 0.96 = release, bounce, bat swing & stump shatter!)
+    scene.syncState({
+      phase: 'ball_result',
+      ballsBowled: 6,
+      delivery: { ballNumber: 6 },
+      activeBatter: incomingHardikRhb,
+      activeBatterHandedness: 'RHB',
+      lastShot: { isWicket: true, dismissalType: 'bowled' },
+      wicketSequence: {
+        active: true,
+        stage: 'delivery_replay',
+        broadcastMode: 'replay',
+        isReplay: true,
+        replayProgress: 0.05,
+        showDismissedBatter: true,
+        dismissedBatter: dismissedPantLhb,
+        incomingBatter: incomingHardikRhb,
+      },
+      wicketReplay: {
+        ...fullReplayObj,
+        stage: 'delivery_replay',
+        replayProgress: 0.05,
+        progress: 0.05,
+        dismissedBatter: dismissedPantLhb,
+      },
+    });
+    for (let i = 0; i < 6; i += 1) scene._update(0.04);
+
+    expect(scene.activeBatterJerseyNumber).toBe('17'); // still outgoing LHB batter!
+    expect(scene.batterGroup.scale.x).toBe(-1);
+    expect(scene.getCameraDirectorState().mode).toBe('replay');
+    expect(scene.getCameraDirectorState().replayActive).toBe(true);
+    expect(scene.bowlerGroup.position.z).toBeLessThan(-14.0); // bowler back at run-up start!
+    expect(scene.ballMesh.position.z).toBeLessThan(-13.0); // ball held in bowler's hand!
+    expect(scene.bowledAnim.active).toBe(false); // stumps reset upright for replay start!
+    expect(scene.umpireRightArm.rotation.z).toBeGreaterThan(-1.5); // umpire OUT finger down before impact!
+
+    // Advance delivery_replay to 0.96 (bowled stump shatter climax) & verify Front camera z < -18 stability
+    scene.syncState({
+      phase: 'ball_result',
+      ballsBowled: 6,
+      delivery: { ballNumber: 6 },
+      activeBatter: incomingHardikRhb,
+      activeBatterHandedness: 'RHB',
+      lastShot: { isWicket: true, dismissalType: 'bowled' },
+      wicketSequence: {
+        active: true,
+        stage: 'delivery_replay',
+        broadcastMode: 'replay',
+        isReplay: true,
+        replayProgress: 0.96,
+        showDismissedBatter: true,
+        dismissedBatter: dismissedPantLhb,
+        incomingBatter: incomingHardikRhb,
+      },
+      wicketReplay: {
+        ...fullReplayObj,
+        stage: 'delivery_replay',
+        replayProgress: 0.96,
+        progress: 0.96,
+        dismissedBatter: dismissedPantLhb,
+      },
+    });
+    for (let i = 0; i < 10; i += 1) scene._update(0.04);
+    expect(scene.bowlerGroup.position.z).toBeGreaterThan(-7.5); // bowler completed delivery & follow-through!
+    expect(scene.ballMesh.position.z).toBeGreaterThan(9.5); // ball travelled down pitch into stumps!
+    expect(scene.bowledAnim.active).toBe(true); // stumps shattered on replay impact!
+    expect(scene.batterStumps[1].position.z).toBeGreaterThan(PITCH_STUMP_Z + 0.4);
+    expect(scene.umpireRightArm.rotation.z).toBeLessThan(-2.0); // umpire raises OUT finger on replay impact!
+
+    scene.setCameraMode('front');
+    for (let i = 0; i < 8; i += 1) scene._update(0.04);
+    expect(scene.camera.position.z).toBeLessThan(-18); // Front camera strictly stays z < -18!
+    scene.setCameraMode('behind');
+
+    // Also verify Caught full-delivery replay branch (edge flying into slip fielder's hands)
+    const caughtFrames = [
+      fullDeliveryFrames[0],
+      {
+        t: 1.0,
+        phase: 'caught',
+        ball: { x: 2.1, y: 0.95, z: 12.9, visible: true, inHand: false, hasBounced: true },
+        bowler: { x: 0.34, y: 0, z: -6.9, runupProgress: 1, stridePhase: 11, motionPhase: 'followthrough', speedMps: 2, style: 'fast' },
+        batter: { creaseOffsetX: 0, handedness: 'LHB', swingProgress: 0.65, isSwinging: true, shotStyle: 'drive', exactShotId: 'edged' },
+        catcher: { id: 'f1', role: 'first_slip', x: 2.15, z: 13.0, facingRad: Math.PI, action: 'dive_catch', actionProgress: 0.65, isDivingCatch: true },
+      },
+    ];
+    scene.syncState({
+      phase: 'ball_result',
+      ballsBowled: 6,
+      delivery: { ballNumber: 6 },
+      fielders: [{ id: 'f1', role: 'first_slip', x: 2.0, z: 12.8, action: 'ready' }],
+      wicketSequence: {
+        active: true,
+        stage: 'delivery_replay',
+        isReplay: true,
+        replayProgress: 0.95,
+        showDismissedBatter: true,
+        dismissedBatter: dismissedPantLhb,
+      },
+      wicketReplay: {
+        active: true,
+        dismissalType: 'caught',
+        stage: 'delivery_replay',
+        replayProgress: 0.95,
+        frames: caughtFrames,
+      },
+    });
+    for (let i = 0; i < 6; i += 1) scene._update(0.04);
+    expect(scene.fielderNodes[0].group.position.x).toBeGreaterThan(2.0);
+
+    // Stage 5: `batter_walk_in` after LIVE return — swaps to incoming RHB Hardik (#33) walking onto popping crease & tapping bat!
+    scene.syncState({
+      phase: 'ready',
+      ballsBowled: 6,
+      delivery: { ballNumber: 7 },
+      activeBatter: incomingHardikRhb,
+      activeBatterHandedness: 'RHB',
+      wicketReplay: null,
+      wicketSequence: {
+        active: true,
+        stage: 'batter_walk_in',
+        broadcastMode: 'live',
+        isReplay: false,
+        walkInProgress: 0.08,
+        showDismissedBatter: false,
+        dismissedBatter: dismissedPantLhb,
+        incomingBatter: incomingHardikRhb,
+      },
+      batterWalkIn: {
+        active: true,
+        incomingBatter: incomingHardikRhb,
+        handedness: 'RHB',
+        walkInProgress: 0.08,
+        progress: 0.08,
+        phase: 'walking',
+        startX: -4.6,
+        startZ: 10.6,
+        x: -4.1,
+        z: 10.4,
+        stridePhase: 0.8,
+      },
+    });
+    scene._update(0.04);
+    expect(scene.activeBatterJerseyNumber).toBe('33'); // swapped to incoming batter on LIVE return!
+    expect(scene.batterGroup.scale.x).toBe(1); // RHB!
+    const walkStartX = scene.batterGroup.position.x;
+    expect(walkStartX).toBeLessThan(-3.5); // starts off-pitch walking in!
+
+    // Advance walk-in to 0.84 (taking guard & tapping bat on popping crease) -> 1.0 (settled ready guard)
+    scene.syncState({
+      phase: 'ready',
+      ballsBowled: 6,
+      delivery: { ballNumber: 7 },
+      activeBatter: incomingHardikRhb,
+      activeBatterHandedness: 'RHB',
+      wicketReplay: null,
+      wicketSequence: {
+        active: true,
+        stage: 'batter_walk_in',
+        broadcastMode: 'live',
+        isReplay: false,
+        walkInProgress: 0.84,
+        showDismissedBatter: false,
+        incomingBatter: incomingHardikRhb,
+      },
+      batterWalkIn: {
+        active: true,
+        incomingBatter: incomingHardikRhb,
+        handedness: 'RHB',
+        walkInProgress: 0.84,
+        progress: 0.84,
+        phase: 'taking_guard',
+        startX: -4.6,
+        startZ: 10.6,
+        x: BASE_BATTER_X,
+        z: POPPING_CREASE_Z + 0.04,
+      },
+    });
+    for (let i = 0; i < 12; i += 1) scene._update(0.04);
+    expect(scene.batterGroup.position.x).toBeCloseTo(BASE_BATTER_X, 1);
+    expect(scene.batterGroup.position.z).toBeCloseTo(POPPING_CREASE_Z + 0.04, 1);
+
+    // Strictly <= 5 GPU SkinnedMesh instances preserved throughout entire lifecycle
+    let skinnedCount = 0;
+    scene.scene.traverse((obj) => {
+      if (obj?.isSkinnedMesh) skinnedCount += 1;
+    });
+    expect(skinnedCount).toBeLessThanOrEqual(5);
+
+    // 3. Real worldCricketLeagueEngine end-to-end wicket -> celebration -> delivery_replay -> batter_walk_in integration!
+    let liveSim = createCricketMatchState({ mode: 'blitz', teamId: 'ind', difficulty: 'medium', seed: 912 });
+    const openerJersey = String(liveSim.activeBatter.jerseyNumber);
+    const incomingJersey = String(liveSim.userXI[2].jerseyNumber);
+    for (let step = 0; step < 80 && liveSim.phase !== 'flight'; step += 1) {
+      const next = stepCricketSimulation(liveSim, 0.04);
+      liveSim = next.state;
+      scene.syncState(liveSim, next.events);
+      scene._update(0.04);
+    }
+    expect(liveSim.phase).toBe('flight');
+    expect(scene.activeBatterJerseyNumber).toBe(openerJersey);
+
+    // Force clean bowled dismissal in real engine and step across all 5 broadcast stages into live 3D scene
+    liveSim = {
+      ...liveSim,
+      ball: { ...liveSim.ball, x: 0.01, y: 0.44, z: PITCH_STUMP_Z - 0.12, vx: 0, vy: 0.1, vz: 18 },
+      delivery: { ...liveSim.delivery, optimalContactTimeSec: 0.1, flightElapsedSec: 0.55, hasBounced: true, lbwPending: false },
+    };
+    let sawLiveCelebRun = false;
+    let sawDeliveryReplayRunup = false;
+    let sawIncomingWalkIn = false;
+    for (let step = 0; step < 260; step += 1) {
+      const next = stepCricketSimulation(liveSim, 0.05);
+      liveSim = next.state;
+      scene.syncState(liveSim, next.events);
+      scene._update(0.05);
+
+      if (liveSim.wicketSequence?.stage === 'live_celebration' && Math.abs(scene.bowlerGroup.position.x - 0.34) > 1.8) {
+        sawLiveCelebRun = true;
+        expect(scene.activeBatterJerseyNumber).toBe(openerJersey);
+      }
+      if (
+        liveSim.wicketSequence?.stage === 'delivery_replay' &&
+        liveSim.wicketSequence.replayProgress < 0.15 &&
+        scene.bowlerGroup.position.z < -12.0
+      ) {
+        sawDeliveryReplayRunup = true;
+        expect(scene.activeBatterJerseyNumber).toBe(openerJersey);
+      }
+      if (liveSim.batterWalkIn?.active && liveSim.batterWalkIn.walkInProgress < 0.4) {
+        sawIncomingWalkIn = true;
+        expect(scene.activeBatterJerseyNumber).toBe(incomingJersey);
+        expect(Math.abs(scene.batterGroup.position.x - BASE_BATTER_X)).toBeGreaterThan(1.5);
+        break;
+      }
+    }
+    expect(sawLiveCelebRun).toBe(true);
+    expect(sawDeliveryReplayRunup).toBe(true);
+    expect(sawIncomingWalkIn).toBe(true);
 
     scene.dispose();
   });

@@ -99,7 +99,7 @@ describe('GameSwitcherPS5 (More games to explore)', () => {
     expect(screen.getByTestId('ps5-game-switcher')).toBeInTheDocument();
     expect(screen.queryByTestId('ps5-tile-snake-zen')).not.toBeInTheDocument();
     expect(screen.getAllByTestId('quick-switch-games-card')).toHaveLength(1);
-    expect(screen.getByText('v5.55.1')).toBeInTheDocument();
+    expect(screen.getByText('v5.56.0')).toBeInTheDocument();
     expect(screen.getByTestId('floating-presence-anchor')).toBeInTheDocument();
 
     // Color Tile classic route shows More games to explore without self-tile, and drops obsolete Focus Mode drawer button

@@ -223,7 +223,7 @@ describe('gamesCatalog & HubPage', () => {
     expect(screen.getByTestId('hub-search-input').closest('search')).not.toBeNull();
 
     // Standard non-repetitive footer & zero passive page ads anywhere on Hub or AppShell
-    expect(screen.getByText('v5.55.1')).toBeInTheDocument();
+    expect(screen.getByText('v5.56.0')).toBeInTheDocument();
     expect(screen.getByText('Free browser games')).toBeInTheDocument();
     expect(screen.getByText('games.rajchandra.me')).toBeInTheDocument();
     expect(screen.queryByTestId('ad-dummy-toggle-btn')).not.toBeInTheDocument();

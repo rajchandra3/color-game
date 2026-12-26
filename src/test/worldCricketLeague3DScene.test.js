@@ -63,6 +63,7 @@ import {
   isWicketReplayActive,
   normalizeCameraMode,
   normalizeTeamColors,
+  resolveActiveLedBoardEvent,
   resolveBatterHandednessSign,
   resolveBatterShotStyle,
   resolveBowlerCelebrationStyle,
@@ -3243,7 +3244,7 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     });
     expect(mockCtx.fillText).toHaveBeenCalledWith('REPLAY', expect.any(Number), expect.any(Number));
 
-    // 2. All 6 bowler celebration poses + style resolver
+    // 2. All 14 bowler & team celebration poses + style resolver
     expect(BOWLER_CELEBRATION_STYLES).toEqual([
       'fist_pump',
       'airplane',
@@ -3251,10 +3252,19 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
       'shush',
       'salute',
       'finger_point',
+      'chainsaw',
+      'knee_slide',
+      'sky_arms',
+      'thigh_slap',
+      'heart_hands',
+      'bow_crowd',
+      'star_jump',
+      'huddle_sky',
     ]);
     expect(resolveBowlerCelebrationStyle({})).toBeNull();
     expect(resolveBowlerCelebrationStyle({ bowlerCelebration: 'ROAR' })).toBe('roar');
     expect(resolveBowlerCelebrationStyle({ bowler: { celebrationStyle: 'airplane' } })).toBe('airplane');
+    expect(resolveBowlerCelebrationStyle({ teamCelebration: { leaderStyle: 'chainsaw' } })).toBe('chainsaw');
     expect(resolveBowlerCelebrationStyle({ lastShot: { bowlerCelebration: 'salute' } })).toBe('salute');
     expect(resolveBowlerCelebrationStyle({ drama: { bowlerCelebration: 'shush' } })).toBe('shush');
     for (const style of BOWLER_CELEBRATION_STYLES) {
@@ -4135,7 +4145,7 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     let sawLiveCelebRun = false;
     let sawDeliveryReplayRunup = false;
     let sawIncomingWalkIn = false;
-    for (let step = 0; step < 260; step += 1) {
+    for (let step = 0; step < 420; step += 1) {
       const next = stepCricketSimulation(liveSim, 0.05);
       liveSim = next.state;
       scene.syncState(liveSim, next.events);
@@ -4165,5 +4175,284 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(sawIncomingWalkIn).toBe(true);
 
     scene.dispose();
+  });
+
+  it('verifies Wave 21 Behind ball-follow & dynamic broadcast zoom, wide team-celebration huddle zoom-out, slip facing toward batter, return throw to keeper, and FOUR/SIX/OUT LED board texture switching', () => {
+    const mockCtx = createMock2DContext();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((type) =>
+      type === '2d' ? mockCtx : null
+    );
+
+    const { factory } = createFakeRendererFactory();
+    const container = createSizedContainer(1280, 800);
+    const scene = new WorldCricketLeague3DScene(container, {
+      isDark: true,
+      cameraMode: 'behind',
+      playerTeam: WCL_TEAMS[0],
+      opponentTeam: WCL_TEAMS[1],
+      rendererFactory: factory,
+    });
+
+    // 1. Default pre-baked LED textures start on `games.rajchandra.me` (eventKind === null)
+    const defaultBoundaryTex = scene._textures.boundaryDark;
+    const defaultFasciaTex = scene._textures.fasciaDark;
+    expect(defaultBoundaryTex).toBeInstanceOf(THREE.CanvasTexture);
+    expect(defaultFasciaTex).toBeInstanceOf(THREE.CanvasTexture);
+    expect(scene._textures.ledEventsDark.boundary.four).toBeInstanceOf(THREE.CanvasTexture);
+    expect(scene._textures.ledEventsDark.boundary.six).toBeInstanceOf(THREE.CanvasTexture);
+    expect(scene._textures.ledEventsDark.boundary.out).toBeInstanceOf(THREE.CanvasTexture);
+    expect(scene._textures.ledEventsDark.fascia.four).toBeInstanceOf(THREE.CanvasTexture);
+    expect(scene._textures.ledEventsDark.fascia.six).toBeInstanceOf(THREE.CanvasTexture);
+    expect(scene._textures.ledEventsDark.fascia.out).toBeInstanceOf(THREE.CanvasTexture);
+    expect(scene.getLedBoardEventKind()).toBeNull();
+    expect(scene.boundaryMat.map).toBe(defaultBoundaryTex);
+    expect(scene.fasciaMat.map).toBe(defaultFasciaTex);
+
+    // 2. BOTH 1st Slip and 2nd Slip (and all ready fielders) face the batsman (z = 8.40), NEVER the +Z boundary!
+    scene.syncState({
+      phase: 'ready',
+      ballsBowled: 0,
+      delivery: { ballNumber: 1 },
+      fielders: [
+        { id: 'f1', role: 'First Slip', x: 2.1, z: 12.8, action: 'ready' },
+        { id: 'f2', role: 'Second Slip', x: 3.3, z: 12.4, action: 'ready', facingRad: 0.12 }, // stale +Z boundary yaw must be rejected!
+        { id: 'f3', role: 'Gully', x: 6.2, z: 10.6, action: 'ready' },
+      ],
+    });
+    for (let i = 0; i < 6; i += 1) scene._update(0.03);
+
+    const worldFwd = new THREE.Vector3();
+    const batterSpot = new THREE.Vector3(0, 0, 8.4);
+    const toBatter = new THREE.Vector3();
+    for (let sIdx = 0; sIdx < 3; sIdx += 1) {
+      const slipGroup = scene.fielderNodes[sIdx].group;
+      expect(slipGroup.rotation.x).toBe(0);
+      expect(slipGroup.rotation.z).toBe(0);
+      slipGroup.updateMatrixWorld(true);
+      // Local +Z is forward on cricketer rigs
+      worldFwd.set(0, 0, 1).applyQuaternion(slipGroup.quaternion).normalize();
+      toBatter.copy(batterSpot).sub(slipGroup.position).setY(0).normalize();
+      // Dot product > 0.98 proves BOTH 1st Slip & 2nd Slip (and Gully) look directly at the batsman (never +Z boundary!)
+      expect(worldFwd.dot(toBatter)).toBeGreaterThan(0.98);
+      expect(worldFwd.z).toBeLessThan(sIdx < 2 ? -0.5 : -0.25);
+    }
+
+    // Rock-steady Behind camera during pre-contact batting phases
+    expect(scene.camera.position.z).toBeCloseTo(29.8, 1);
+    expect(scene.camera.fov).toBeCloseTo(35, 1);
+
+    // 3. `Behind` camera follows the live ball immediately in `ball_in_play` (even without hawkEyeShot) + dynamic zoom out & boundary zoom in!
+    // 3a. Towering lofted climb -> camera pans toward ball, elevates crane Y, and zooms out wider (fov > 36.5)
+    scene.syncState({
+      phase: 'ball_in_play',
+      ballsBowled: 0,
+      delivery: { ballNumber: 1 },
+      ball: { x: 24.0, y: 9.5, z: -26.0, visible: true },
+      activeShotContext: { launchAngleDeg: 32, exitSpeedKmh: 134 },
+      fielding: { phase: 'chasing', activeFielderId: 'f2' },
+      fielders: [
+        { id: 'f1', role: 'First Slip', x: 2.1, z: 12.8, action: 'ready' },
+        { id: 'f2', role: 'Deep Cover', x: 28.0, z: -30.0, vx: 4.5, vz: -4.2, isChasing: true, action: 'sprint' },
+      ],
+    });
+    for (let i = 0; i < 16; i += 1) scene._update(0.04);
+    const loftClimbFov = scene.camera.fov;
+    expect(scene.currentCamLook.x).toBeGreaterThan(15);
+    expect(scene.currentCamLook.z).toBeLessThan(-15);
+    expect(scene.camera.position.y).toBeGreaterThan(8.5);
+    expect(loftClimbFov).toBeGreaterThan(36.5);
+
+    // 3b. Ball races across the 68m boundary rope for FOUR -> camera zooms in telephoto (fov < 31) AND LED boards swap to `FOUR`!
+    scene.syncState({
+      phase: 'ball_result',
+      ballsBowled: 1,
+      delivery: { ballNumber: 1 },
+      ball: { x: 46.0, y: BALL_RADIUS_VISUAL, z: -50.0, visible: true },
+      lastShot: { isBoundary4: true, runs: 4, shotName: 'Cover Drive' },
+      events: ['boundary_4'],
+    });
+    for (let i = 0; i < 18; i += 1) scene._update(0.04);
+    expect(scene.camera.fov).toBeLessThan(31.0);
+    expect(resolveActiveLedBoardEvent(scene.simState, scene.stadiumFlash)).toBe('four');
+    expect(scene.getLedBoardEventKind()).toBe('four');
+    expect(scene.boundaryMat.map).toBe(scene._textures.ledEventsDark.boundary.four);
+    expect(scene.boundaryMat.emissiveMap).toBe(scene._textures.ledEventsDark.boundary.four);
+    expect(scene.fasciaMat.map).toBe(scene._textures.ledEventsDark.fascia.four);
+    expect(scene.fasciaMat.emissiveMap).toBe(scene._textures.ledEventsDark.fascia.four);
+
+    // 3c. Boundary SIX swaps both perimeter & fascia LED boards to `SIX`!
+    scene.syncState({
+      phase: 'ball_result',
+      ballsBowled: 2,
+      delivery: { ballNumber: 2 },
+      ball: { x: -38.0, y: 1.2, z: -60.0, visible: true },
+      lastShot: { isSix: true, runs: 6, shotName: 'Pull Shot' },
+      events: ['six'],
+    });
+    scene._update(0.04);
+    expect(scene.getLedBoardEventKind()).toBe('six');
+    expect(scene.boundaryMat.map).toBe(scene._textures.ledEventsDark.boundary.six);
+    expect(scene.fasciaMat.map).toBe(scene._textures.ledEventsDark.fascia.six);
+
+    // 4. Return throw to Wicketkeeper (`return_to_keeper` -> `keeper_received`) renders throw trail & lands in keeper's gloves!
+    scene.syncState({
+      phase: 'ball_in_play',
+      ballsBowled: 2,
+      delivery: { ballNumber: 3 },
+      ball: { x: 11.0, y: 2.6, z: 3.0, vx: -12, vy: 1.5, vz: 14, visible: true },
+      keeper: { x: 0, z: 17.6, action: 'gather', actionProgress: 0.45 },
+      fielding: {
+        phase: 'return_to_keeper',
+        activeFielderId: 'f2',
+        returnThrow: {
+          active: true,
+          phase: 'return_to_keeper',
+          fielderId: 'f2',
+          from: { x: 22.0, y: 1.45, z: -10.0 },
+          to: { x: 0, y: 1.05, z: 17.6 },
+          progress: 0.5,
+        },
+      },
+    });
+    for (let i = 0; i < 6; i += 1) scene._update(0.03);
+    expect(scene.flightTrailRibbon.visible).toBe(true);
+
+    scene.syncState({
+      phase: 'ball_result',
+      ballsBowled: 3,
+      delivery: { ballNumber: 3 },
+      ball: { x: 0, y: 1.05, z: 17.6, visible: true },
+      lastShot: { runs: 1, isWicket: false },
+      keeper: { x: 0, z: 17.6, action: 'gather', actionProgress: 0.9 },
+      fielding: {
+        phase: 'keeper_received',
+        returnThrow: { active: false, phase: 'keeper_received', progress: 1 },
+      },
+    });
+    scene._update(0.04);
+    const keeperLeft = new THREE.Vector3();
+    const keeperRight = new THREE.Vector3();
+    scene.keeperRig.leftHand.getWorldPosition(keeperLeft);
+    scene.keeperRig.rightHand.getWorldPosition(keeperRight);
+    const keeperMid = keeperLeft.add(keeperRight).multiplyScalar(0.5);
+    expect(scene.ballMesh.position.distanceTo(keeperMid)).toBeLessThan(0.08);
+
+    // 5. Wicket `live_celebration`: LED boards display `OUT`, impact zoom-in (~0.8s) -> wide team-celebration zoom-out framing 14-style team huddle + dismissed batter walk-off!
+    scene.syncState({
+      phase: 'ball_result',
+      ballsBowled: 4,
+      delivery: { ballNumber: 4 },
+      lastShot: { isWicket: true, dismissalType: 'bowled' },
+      bowlerCelebration: 'huddle_sky',
+      bowler: {
+        x: 3.8,
+        z: -5.2,
+        celebrationActive: true,
+        celebrationStyle: 'huddle_sky',
+        celebrationProgress: 0.1,
+        motionPhase: 'celebrate',
+      },
+      teamCelebration: {
+        active: true,
+        centerX: 3.8,
+        centerZ: -5.2,
+        leaderStyle: 'huddle_sky',
+        progress: 0.1,
+      },
+      wicketSequence: {
+        active: true,
+        stage: 'live_celebration',
+        stageProgress: 0.1,
+        showDismissedBatter: true,
+      },
+      events: ['wicket_bowled'],
+    });
+    for (let i = 0; i < 12; i += 1) scene._update(0.04);
+    const impactBeatFov = scene.camera.fov;
+    expect(impactBeatFov).toBeLessThan(31.5);
+    expect(scene.getLedBoardEventKind()).toBe('out');
+    expect(scene.boundaryMat.map).toBe(scene._textures.ledEventsDark.boundary.out);
+    expect(scene.fasciaMat.map).toBe(scene._textures.ledEventsDark.fascia.out);
+
+    // Advance into wide team-celebration huddle convergence (progress = 0.78) with converging fielders, running keeper & outgoing batter walking off
+    scene.syncState({
+      phase: 'ball_result',
+      ballsBowled: 4,
+      delivery: { ballNumber: 4 },
+      lastShot: { isWicket: true, dismissalType: 'bowled' },
+      bowlerCelebration: 'huddle_sky',
+      bowler: {
+        x: 4.6,
+        z: -4.8,
+        celebrationActive: true,
+        celebrationStyle: 'huddle_sky',
+        celebrationProgress: 0.78,
+        motionPhase: 'celebrate',
+      },
+      keeper: {
+        x: 2.8,
+        z: -2.6,
+        action: 'celebrate_run',
+        celebrationStyle: 'star_jump',
+        speedMps: 5.1,
+        stridePhase: 2.4,
+        facingRad: Math.atan2(1.8, -2.2),
+      },
+      fielders: [
+        { id: 'f1', role: 'First Slip', x: 5.2, z: -3.2, vx: -1.4, vz: -3.8, speedMps: 4.9, action: 'celebrate_run', celebrationStyle: 'chainsaw', actionProgress: 0.65 },
+        { id: 'f2', role: 'Point', x: 2.6, z: -5.4, speedMps: 0, action: 'celebrate', celebrationStyle: 'knee_slide', actionProgress: 0.78 },
+      ],
+      teamCelebration: {
+        active: true,
+        centerX: 4.6,
+        centerZ: -4.8,
+        leaderStyle: 'huddle_sky',
+        progress: 0.78,
+      },
+      dismissedBatterWalkOff: {
+        active: true,
+        phase: 'walking_off',
+        progress: 0.72,
+        x: -3.6,
+        z: 10.5,
+        facingRad: -1.25,
+      },
+      wicketSequence: {
+        active: true,
+        stage: 'live_celebration',
+        stageProgress: 0.78,
+        showDismissedBatter: true,
+      },
+    });
+    for (let i = 0; i < 20; i += 1) scene._update(0.05);
+    // Camera pulled out high & wide (crane Y > 10m, FOV > 40°) to show the entire team celebrating + dismissed batter walking off!
+    expect(scene.camera.position.y).toBeGreaterThan(10.0);
+    expect(scene.camera.fov).toBeGreaterThan(40.0);
+    expect(scene.batterGroup.position.x).toBeLessThan(-2.5);
+
+    // 6. Resuming live play (`batter_walk_in` / `ready`) immediately restores default `games.rajchandra.me` LED boards!
+    scene.syncState({
+      phase: 'ready',
+      ballsBowled: 4,
+      delivery: { ballNumber: 5 },
+      wicketReplay: null,
+      wicketSequence: null,
+      batterWalkIn: { active: false },
+    });
+    scene._update(0.04);
+    expect(scene.getLedBoardEventKind()).toBeNull();
+    expect(scene.boundaryMat.map).toBe(defaultBoundaryTex);
+    expect(scene.fasciaMat.map).toBe(defaultFasciaTex);
+
+    // Dispose cleans up all pre-baked LED event textures and preserves <= 5 SkinnedMesh cap
+    let skinnedCount = 0;
+    scene.scene.traverse((obj) => {
+      if (obj?.isSkinnedMesh) skinnedCount += 1;
+    });
+    expect(skinnedCount).toBeLessThanOrEqual(5);
+
+    const disposeSpy = vi.spyOn(scene._textures.ledEventsDark.boundary.out, 'dispose');
+    scene.dispose();
+    expect(disposeSpy).toHaveBeenCalled();
   });
 });

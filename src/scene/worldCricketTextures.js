@@ -434,27 +434,36 @@ export function createWillowBatTextures() {
   const H = bCanvas.height;
   const rand = createSeededNoise(90125);
 
-  // Warm natural English willow base with clean subtle edge shading (reads as ONE crisp wooden blade)
+  // Warm natural pressed Grade-1 English willow base with subtle sweet-spot sheen & crisp edge bevel shading
   const willowGrad = bCtx.createLinearGradient(0, 0, W, 0);
-  willowGrad.addColorStop(0, '#c89b5d');
-  willowGrad.addColorStop(0.08, '#eed7a8');
-  willowGrad.addColorStop(0.5, '#f4e0b6');
-  willowGrad.addColorStop(0.92, '#e4c388');
-  willowGrad.addColorStop(1, '#b8884c');
+  willowGrad.addColorStop(0, '#c29252');
+  willowGrad.addColorStop(0.08, '#edd5a4');
+  willowGrad.addColorStop(0.42, '#f6e4bc');
+  willowGrad.addColorStop(0.5, '#faf0d4');
+  willowGrad.addColorStop(0.58, '#f4e0b6');
+  willowGrad.addColorStop(0.92, '#e2c084');
+  willowGrad.addColorStop(1, '#b48347');
   bCtx.fillStyle = willowGrad;
   bCtx.fillRect(0, 0, W, H);
 
-  // 9 subtle vertical English willow growth grain lines (never thick dark slats)
+  // Subtle pressed sweet-spot driving zone glow (y = 0.56..0.82)
+  const sweetGlow = bCtx.createRadialGradient(W * 0.5, H * 0.68, 12, W * 0.5, H * 0.68, W * 0.44);
+  sweetGlow.addColorStop(0, 'rgba(255, 250, 236, 0.24)');
+  sweetGlow.addColorStop(1, 'rgba(255, 250, 236, 0)');
+  bCtx.fillStyle = sweetGlow;
+  bCtx.fillRect(0, H * 0.44, W, H * 0.46);
+
+  // 10 straight narrow Grade-1 English willow sapwood/heartwood growth grains
   const grainPositions = [];
-  for (let i = 0; i < 9; i += 1) {
-    const gx = W * (0.11 + (i / 8) * 0.78) + (rand() - 0.5) * 5;
+  for (let i = 0; i < 10; i += 1) {
+    const gx = W * (0.095 + (i / 9) * 0.81) + (rand() - 0.5) * 4;
     grainPositions.push(gx);
-    bCtx.strokeStyle = i > 6 ? 'rgba(136, 94, 46, 0.22)' : 'rgba(152, 110, 58, 0.16)';
-    bCtx.lineWidth = 1.2 + rand() * 0.7;
+    bCtx.strokeStyle = i >= 7 ? 'rgba(132, 90, 44, 0.23)' : 'rgba(150, 108, 56, 0.17)';
+    bCtx.lineWidth = 1.1 + rand() * 0.65;
     bCtx.beginPath();
     bCtx.moveTo(gx, 0);
     for (let y = 64; y <= H; y += 64) {
-      bCtx.lineTo(gx + Math.sin(y * 0.008 + i) * 2.5, y);
+      bCtx.lineTo(gx + Math.sin(y * 0.008 + i) * 2.1, y);
     }
     bCtx.stroke();
   }
@@ -524,9 +533,15 @@ export function createWillowBatTextures() {
   let bumpMap = null;
   if (bumpPair) {
     const bmCtx = bumpPair.ctx;
-    bmCtx.fillStyle = '#808080';
+    const spineGrad = bmCtx.createLinearGradient(0, 0, W, 0);
+    spineGrad.addColorStop(0, '#727272');
+    spineGrad.addColorStop(0.45, '#8c8c8c');
+    spineGrad.addColorStop(0.5, '#9e9e9e');
+    spineGrad.addColorStop(0.55, '#8c8c8c');
+    spineGrad.addColorStop(1, '#727272');
+    bmCtx.fillStyle = spineGrad;
     bmCtx.fillRect(0, 0, W, H);
-    bmCtx.strokeStyle = '#626262';
+    bmCtx.strokeStyle = '#606060';
     bmCtx.lineWidth = 2;
     for (const gx of grainPositions) {
       bmCtx.beginPath();
@@ -537,25 +552,28 @@ export function createWillowBatTextures() {
     bumpMap = toTexture(bumpPair.canvas, { srgb: false, anisotropy: 4 });
   }
 
-  // Ribbed chevron rubber grip for handle
+  // Ribbed chevron + octopus-cone rubber grip for handle
   let gripMap = null;
   let gripBumpMap = null;
   if (gripPair) {
     const gCtx = gripPair.ctx;
     const gW = gripPair.canvas.width;
     const gH = gripPair.canvas.height;
-    gCtx.fillStyle = '#1a201e';
+    gCtx.fillStyle = '#181e1c';
     gCtx.fillRect(0, 0, gW, gH);
 
-    // Subtle team-emerald top/bottom collar bands
+    // Subtle team-emerald top/bottom collar bands + tapered rubber grip cone ring
     gCtx.fillStyle = '#1c5e3a';
     gCtx.fillRect(0, 0, gW, 24);
-    gCtx.fillRect(0, gH - 28, gW, 28);
+    gCtx.fillRect(0, gH - 32, gW, 32);
+    gCtx.fillStyle = '#d4af37';
+    gCtx.fillRect(0, 24, gW, 4);
+    gCtx.fillRect(0, gH - 36, gW, 4);
 
-    // Repeating chevron rubber ridges
-    gCtx.strokeStyle = '#2c3531';
+    // Repeating dual-chevron rubber traction ridges
+    gCtx.strokeStyle = '#303b36';
     gCtx.lineWidth = 5;
-    for (let y = 32; y < gH - 32; y += 20) {
+    for (let y = 36; y < gH - 40; y += 18) {
       gCtx.beginPath();
       gCtx.moveTo(0, y + 10);
       gCtx.lineTo(gW * 0.5, y);
@@ -992,6 +1010,220 @@ export function createLedFasciaTexture(
 }
 
 export const createFasciaRibbonTexture = createLedFasciaTexture;
+
+export const LED_EVENT_RIBBON_KINDS = Object.freeze(['four', 'six', 'out']);
+
+const LED_EVENT_PALETTES = Object.freeze({
+  four: Object.freeze({
+    kind: 'four',
+    headline: 'FOUR  ·  4  ·  FOUR',
+    bgTop: '#031510',
+    bgBottom: '#05221a',
+    bgDarkTop: '#02100c',
+    bgDarkBottom: '#041a14',
+    bloomCore: 'rgba(16, 185, 129, 0.44)',
+    bloomMid: 'rgba(34, 211, 238, 0.18)',
+    railPrimary: '#34d399',
+    railSecondary: '#22d3ee',
+    accentDot: '#2dd4bf',
+    textGlow: '#10b981',
+    textFill: '#d1fae5',
+    strokeColor: 'rgba(2, 14, 11, 0.92)',
+  }),
+  six: Object.freeze({
+    kind: 'six',
+    headline: 'SIX  ·  6  ·  SIX',
+    bgTop: '#190e02',
+    bgBottom: '#291704',
+    bgDarkTop: '#120a01',
+    bgDarkBottom: '#201103',
+    bloomCore: 'rgba(245, 158, 11, 0.48)',
+    bloomMid: 'rgba(253, 224, 71, 0.2)',
+    railPrimary: '#fbbf24',
+    railSecondary: '#fde047',
+    accentDot: '#f59e0b',
+    textGlow: '#f59e0b',
+    textFill: '#fef9c3',
+    strokeColor: 'rgba(18, 10, 2, 0.92)',
+  }),
+  out: Object.freeze({
+    kind: 'out',
+    headline: 'OUT  ·  WICKET  ·  OUT',
+    bgTop: '#1c0309',
+    bgBottom: '#2e0611',
+    bgDarkTop: '#140207',
+    bgDarkBottom: '#24040d',
+    bloomCore: 'rgba(244, 63, 94, 0.48)',
+    bloomMid: 'rgba(251, 113, 133, 0.2)',
+    railPrimary: '#ff1e42',
+    railSecondary: '#fda4af',
+    accentDot: '#fb7185',
+    textGlow: '#e11d48',
+    textFill: '#ffe4e6',
+    strokeColor: 'rgba(20, 3, 8, 0.92)',
+  }),
+});
+
+/**
+ * Normalizes any boundary/wicket event token into `'four' | 'six' | 'out'`.
+ */
+export function normalizeLedEventKind(eventKind = 'four') {
+  const raw = String(eventKind || 'four').trim().toLowerCase();
+  if (raw === 'six' || raw === '6' || raw === 'maximum' || raw === 'sixer') {
+    return 'six';
+  }
+  if (
+    raw === 'out' ||
+    raw === 'wicket' ||
+    raw === 'w' ||
+    raw === 'bowled' ||
+    raw === 'lbw' ||
+    raw === 'caught'
+  ) {
+    return 'out';
+  }
+  return 'four';
+}
+
+/**
+ * Pre-bakeable, zero-per-frame-allocation 1024x128 stadium LED dot-matrix event ribbon texture
+ * for perimeter boundary LED boards (`r = 75.5m`) and mid-tier LED fascia rings (`r = 95.2m`).
+ * Supports `'four'` (`FOUR  ·  4  ·  FOUR`), `'six'` (`SIX  ·  6  ·  SIX`), and `'out'` (`OUT  ·  WICKET  ·  OUT`).
+ */
+export function createLedEventRibbonTexture(
+  eventKind = 'four',
+  optionsOrRepeatX = {},
+  maybeRepeatX = undefined
+) {
+  const defaultRepeatX = computeLedRibbonRepeatX(75.5, 1.28, 1024, 128);
+  let isDark = false;
+  let repeatX = defaultRepeatX;
+
+  if (typeof optionsOrRepeatX === 'number' && Number.isFinite(optionsOrRepeatX)) {
+    repeatX = Math.max(1, Math.round(optionsOrRepeatX));
+  } else if (typeof optionsOrRepeatX === 'boolean') {
+    isDark = optionsOrRepeatX;
+    if (typeof maybeRepeatX === 'number' && Number.isFinite(maybeRepeatX)) {
+      repeatX = Math.max(1, Math.round(maybeRepeatX));
+    }
+  } else if (optionsOrRepeatX && typeof optionsOrRepeatX === 'object') {
+    isDark = Boolean(optionsOrRepeatX.isDark);
+    if (Number.isFinite(Number(optionsOrRepeatX.repeatX)) && Number(optionsOrRepeatX.repeatX) > 0) {
+      repeatX = Math.max(1, Math.round(Number(optionsOrRepeatX.repeatX)));
+    }
+  }
+
+  const pair = createCanvas2D(1024, 128);
+  if (!pair) return null;
+  const { canvas, ctx } = pair;
+  const W = canvas.width;
+  const H = canvas.height;
+  const kind = normalizeLedEventKind(eventKind);
+  const pal = LED_EVENT_PALETTES[kind];
+
+  // 1. Deep high-contrast SMD LED cabinet background gradient
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+  bgGrad.addColorStop(0, isDark ? pal.bgDarkTop : pal.bgTop);
+  bgGrad.addColorStop(0.5, isDark ? pal.bgDarkBottom : pal.bgBottom);
+  bgGrad.addColorStop(1, isDark ? pal.bgDarkTop : pal.bgTop);
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // 2. Center luminous LED radial bloom so emissiveMap + map glow vividly across the ground
+  const bloom = ctx.createRadialGradient(W * 0.5, H * 0.5, 18, W * 0.5, H * 0.5, W * 0.48);
+  bloom.addColorStop(0, pal.bloomCore);
+  bloom.addColorStop(0.55, pal.bloomMid);
+  bloom.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = bloom;
+  ctx.fillRect(0, 0, W, H);
+
+  // 3. Dual chasing stadium LED border rails along top & bottom edges
+  ctx.fillStyle = pal.railPrimary;
+  ctx.fillRect(0, 0, W, 8);
+  ctx.fillRect(0, H - 8, W, 8);
+  ctx.fillStyle = pal.railSecondary;
+  for (let sx = 12; sx < W; sx += 64) {
+    ctx.fillRect(sx, 2, 28, 4);
+    ctx.fillRect((sx + 32) % W, H - 6, 28, 4);
+  }
+
+  // 4. Flanking illuminated LED strobe bars & beacon dots separating repeated 360-degree tiles
+  ctx.fillStyle = pal.accentDot;
+  ctx.beginPath();
+  ctx.arc(36, H * 0.5, 10, 0, Math.PI * 2);
+  ctx.arc(W - 36, H * 0.5, 10, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = pal.railSecondary;
+  ctx.fillRect(62, 24, 8, H - 48);
+  ctx.fillRect(W - 70, 24, 8, H - 48);
+
+  // 5. High-contrast uncompressed stadium LED typography (zero exclamation marks)
+  const headline = pal.headline;
+  const fontSize = kind === 'out' ? 68 : 76;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 ${fontSize}px "IBM Plex Mono", "Plus Jakarta Sans", system-ui, sans-serif`;
+
+  if (typeof ctx.strokeText === 'function') {
+    ctx.lineWidth = 11;
+    ctx.strokeStyle = pal.strokeColor;
+    ctx.strokeText(headline, W * 0.5, H * 0.52, W - 172);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = pal.textGlow;
+    ctx.strokeText(headline, W * 0.5, H * 0.52, W - 172);
+  }
+  ctx.fillStyle = pal.textFill;
+  ctx.fillText(headline, W * 0.5, H * 0.52, W - 172);
+
+  // 6. Authentic stadium SMD dot-matrix diode pitch scanlines (horizontal + vertical micro-grid)
+  ctx.fillStyle = 'rgba(2, 6, 14, 0.24)';
+  for (let y = 10; y < H - 10; y += 4) {
+    ctx.fillRect(0, y, W, 1);
+  }
+  ctx.fillStyle = 'rgba(2, 6, 14, 0.16)';
+  for (let x = 0; x < W; x += 8) {
+    ctx.fillRect(x, 8, 1, H - 16);
+  }
+
+  return toTexture(canvas, {
+    srgb: true,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+    repeatX,
+    repeatY: 1,
+    anisotropy: 4,
+  });
+}
+
+/**
+ * Pre-bakes a complete set of `FOUR`, `SIX`, and `OUT` LED event ribbon textures with
+ * independent `CanvasTexture` instances for the perimeter boundary board (`r = 75.5m`)
+ * and mid-tier fascia ring (`r = 95.2m`) so counter-scrolling `offset.x` never collides.
+ */
+export function createLedEventBannerSet({
+  isDark = false,
+  boundaryRepeatX = computeLedRibbonRepeatX(75.5, 1.28, 1024, 128),
+  fasciaRepeatX = computeLedRibbonRepeatX(95.2, 1.75, 1024, 128),
+} = {}) {
+  const boundary = {
+    four: createLedEventRibbonTexture('four', { isDark, repeatX: boundaryRepeatX }),
+    six: createLedEventRibbonTexture('six', { isDark, repeatX: boundaryRepeatX }),
+    out: createLedEventRibbonTexture('out', { isDark, repeatX: boundaryRepeatX }),
+  };
+  const fascia = {
+    four: createLedEventRibbonTexture('four', { isDark, repeatX: fasciaRepeatX }),
+    six: createLedEventRibbonTexture('six', { isDark, repeatX: fasciaRepeatX }),
+    out: createLedEventRibbonTexture('out', { isDark, repeatX: fasciaRepeatX }),
+  };
+  return {
+    boundary,
+    fascia,
+    four: boundary.four,
+    six: boundary.six,
+    out: boundary.out,
+  };
+}
 
 /**
  * Multi-bulb stadium floodlight head matrix texture (realistic LED stanchion face).
@@ -1505,13 +1737,24 @@ export function createBatterJerseyTexture(
   ctx.fillStyle = primaryCss;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle vertical torso shading & breathable athletic micro-mesh weave
+  // Subtle vertical torso shading, athletic V-taper lat contour & breathable jacquard micro-mesh weave
   const shadeGrad = ctx.createLinearGradient(0, 0, 0, H);
-  shadeGrad.addColorStop(0, 'rgba(255, 255, 255, 0.12)');
-  shadeGrad.addColorStop(0.45, 'rgba(0, 0, 0, 0)');
-  shadeGrad.addColorStop(1, 'rgba(0, 0, 0, 0.22)');
+  shadeGrad.addColorStop(0, 'rgba(255, 255, 255, 0.15)');
+  shadeGrad.addColorStop(0.38, 'rgba(255, 255, 255, 0.04)');
+  shadeGrad.addColorStop(0.68, 'rgba(0, 0, 0, 0.06)');
+  shadeGrad.addColorStop(1, 'rgba(0, 0, 0, 0.24)');
   ctx.fillStyle = shadeGrad;
   ctx.fillRect(0, 0, W, H);
+
+  // Subtle shoulder yoke & oblique V-taper athletic contour shading visible from both Behind & Front cameras
+  for (const centerU of [0.25, 0.69]) {
+    const cx = W * centerU;
+    const vGlow = ctx.createRadialGradient(cx, H * 0.24, 16, cx, H * 0.3, 190);
+    vGlow.addColorStop(0, 'rgba(255, 255, 255, 0.11)');
+    vGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = vGlow;
+    ctx.fillRect(cx - 190, 24, 380, H * 0.56);
+  }
 
   for (let i = 0; i < 640; i += 1) {
     const mx = rand() * W;
@@ -1696,19 +1939,28 @@ export function createBattingPadTexture(accentHex = 0xf58220) {
     aCtx.fillRect(rx + 4, H * 0.42, ribW * 0.35, H * 0.56);
   }
 
-  // 3 sculpted horizontal knee-roll cushions (y = 0.20..0.44)
+  // 3 sculpted horizontal knee-roll cushions (y = 0.20..0.44) with stitched side darts & micro-vents
   const rollHeight = H * 0.075;
   for (let r = 0; r < 3; r += 1) {
     const ry = H * 0.2 + r * rollHeight;
     const rollGrad = aCtx.createLinearGradient(0, ry, 0, ry + rollHeight);
-    rollGrad.addColorStop(0, 'rgba(110, 116, 126, 0.36)');
-    rollGrad.addColorStop(0.28, 'rgba(255, 255, 255, 0.55)');
-    rollGrad.addColorStop(0.75, 'rgba(244, 243, 238, 0.15)');
-    rollGrad.addColorStop(1, 'rgba(90, 96, 108, 0.42)');
+    rollGrad.addColorStop(0, 'rgba(98, 106, 118, 0.42)');
+    rollGrad.addColorStop(0.26, 'rgba(255, 255, 255, 0.64)');
+    rollGrad.addColorStop(0.72, 'rgba(244, 243, 238, 0.18)');
+    rollGrad.addColorStop(1, 'rgba(82, 88, 100, 0.46)');
     aCtx.fillStyle = rollGrad;
     aCtx.fillRect(0, ry, W, rollHeight);
-    aCtx.fillStyle = 'rgba(84, 90, 100, 0.34)';
+    aCtx.fillStyle = 'rgba(76, 82, 94, 0.38)';
     aCtx.fillRect(0, ry + rollHeight - 2, W, 2);
+    // Stitched side wrap-wing crease darts on outer & inner pad wings
+    aCtx.strokeStyle = 'rgba(116, 124, 136, 0.38)';
+    aCtx.lineWidth = 1.6;
+    aCtx.beginPath();
+    aCtx.moveTo(W * 0.14, ry + 4);
+    aCtx.lineTo(W * 0.18, ry + rollHeight - 4);
+    aCtx.moveTo(W * 0.86, ry + 4);
+    aCtx.lineTo(W * 0.82, ry + rollHeight - 4);
+    aCtx.stroke();
   }
 
   // Team-accent piping along top arch & knee trim + crisp TMB heritage knee-tab
@@ -2120,20 +2372,32 @@ export function createBattingGloveTexture(accentHex = 0xf58220) {
   aCtx.fillStyle = grad;
   aCtx.fillRect(0, 0, W, H);
 
-  // 4 vertical segmented finger bolsters with knuckle crease lines
+  // 4 vertical segmented split-finger sausage-roll bolsters with dual knuckle flex channels & palm micro-vents
   const fingers = 4;
   const fw = W / fingers;
   for (let i = 0; i < fingers; i += 1) {
     const x = i * fw;
-    aCtx.fillStyle = 'rgba(100, 110, 124, 0.28)';
-    aCtx.fillRect(x, 0, 3, H * 0.68);
-    aCtx.fillStyle = 'rgba(255, 255, 255, 0.52)';
-    aCtx.fillRect(x + 5, 6, fw * 0.34, H * 0.6);
+    aCtx.fillStyle = 'rgba(92, 102, 118, 0.32)';
+    aCtx.fillRect(x, 0, 3.5, H * 0.68);
+    aCtx.fillStyle = 'rgba(255, 255, 255, 0.58)';
+    aCtx.fillRect(x + 6, 6, fw * 0.36, H * 0.6);
+    // Breathable Pittards palm & finger micro-perforation vents
+    aCtx.fillStyle = 'rgba(84, 94, 108, 0.24)';
+    for (let vy = 18; vy < H * 0.64; vy += 18) {
+      aCtx.fillRect(x + fw * 0.66, vy, 2.2, 2.2);
+    }
   }
-  for (const ky of [H * 0.24, H * 0.46, H * 0.68]) {
-    aCtx.fillStyle = 'rgba(72, 82, 96, 0.34)';
-    aCtx.fillRect(0, ky, W, 3);
+  for (const ky of [H * 0.22, H * 0.44, H * 0.66]) {
+    aCtx.fillStyle = 'rgba(64, 74, 88, 0.38)';
+    aCtx.fillRect(0, ky, W, 3.5);
+    aCtx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+    aCtx.fillRect(0, ky + 3.5, W, 2);
   }
+  // Carbon-textured knuckle impact bar across split-finger dorsal zone
+  aCtx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+  aCtx.fillRect(10, H * 0.45, W - 20, 11);
+  aCtx.fillStyle = accentCss;
+  aCtx.fillRect(10, H * 0.45 + 11, W - 20, 3);
 
   // Team-accent elasticated terry-cloth wrist cuff + TMB tab
   aCtx.fillStyle = accentCss;
@@ -2173,7 +2437,7 @@ export function createBattingGloveTexture(accentHex = 0xf58220) {
  * and team accent trim (Ref 1 Head Position detail).
  */
 export function createHelmetTexture(primaryHex = 0x1b5fd1, accentHex = 0xf58220) {
-  const pair = createCanvas2D(256, 256);
+  const pair = createCanvas2D(512, 512);
   if (!pair) return null;
   const { canvas, ctx } = pair;
   const W = canvas.width;
@@ -2187,37 +2451,59 @@ export function createHelmetTexture(primaryHex = 0x1b5fd1, accentHex = 0xf58220)
   const primaryCss = toCss(primaryHex, '#1b5fd1');
   const accentCss = toCss(accentHex, '#f58220');
 
-  // Matte navy/team helmet cloth shell with subtle top crown sheen
+  // Matte navy/team cloth-wrapped helmet shell with subtle top crown sheen
   const shellGrad = ctx.createLinearGradient(0, 0, 0, H);
   shellGrad.addColorStop(0, primaryCss);
-  shellGrad.addColorStop(0.7, primaryCss);
+  shellGrad.addColorStop(0.68, primaryCss);
   shellGrad.addColorStop(1, '#0f172a');
   ctx.fillStyle = shellGrad;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle top ventilation slots
-  ctx.fillStyle = 'rgba(8, 12, 22, 0.58)';
-  for (let i = -1; i <= 1; i += 1) {
-    ctx.fillRect(W * 0.5 + i * 32 - 8, 26, 16, 24);
+  // Subtle matte cloth micro-weave lines across crown
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
+  for (let y = 12; y < H * 0.8; y += 8) {
+    ctx.fillRect(0, y, W, 2);
   }
 
-  // Front crest emblem centered at u = 0.5
+  // Aerodynamic twin crown ventilation channels + dark mesh airflow ports
+  ctx.fillStyle = 'rgba(8, 12, 22, 0.62)';
+  for (const i of [-1, 0, 1]) {
+    const vx = W * 0.5 + i * 66 - 16;
+    ctx.fillRect(vx, 48, 32, 54);
+    ctx.strokeStyle = accentCss;
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(vx, 48, 32, 54);
+  }
+
+  // Acoustic ear-guard circular vent clusters at left & right temples (u ~ 0.22 and u ~ 0.78)
+  ctx.fillStyle = 'rgba(6, 10, 18, 0.68)';
+  for (const ex of [W * 0.22, W * 0.78]) {
+    for (const dy of [-16, 0, 16]) {
+      ctx.beginPath();
+      ctx.arc(ex, H * 0.66 + dy, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Gold-rimmed embroidered front crest emblem centered at u = 0.5
   ctx.fillStyle = '#0f172a';
   ctx.beginPath();
-  ctx.arc(W * 0.5, H * 0.52, 22, 0, Math.PI * 2);
+  ctx.arc(W * 0.5, H * 0.52, 44, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = '#eab308';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 6;
   ctx.stroke();
   ctx.fillStyle = '#f8fafc';
-  ctx.font = '600 13px "IBM Plex Mono", monospace';
+  ctx.font = '600 26px "IBM Plex Mono", monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('TMB', W * 0.5, H * 0.52);
 
-  // Lower visor brim accent piping
+  // Stitched lower visor brim accent piping
   ctx.fillStyle = accentCss;
-  ctx.fillRect(0, H * 0.82, W, 10);
+  ctx.fillRect(0, H * 0.82, W, 20);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+  ctx.fillRect(0, H * 0.82, W, 3);
 
   return toTexture(canvas, { srgb: true, anisotropy: 4 });
 }

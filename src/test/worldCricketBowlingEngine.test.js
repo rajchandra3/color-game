@@ -1,9 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import {
   WCL_BOWLING_DELIVERIES,
+  WCL_BOWLER_CELEBRATIONS,
   BATTER_WALK_IN_DURATION_SEC,
   OVER_BREAK_DURATION_SEC,
   WICKET_BALL_RESULT_DURATION_SEC,
+  WICKET_LIVE_CELEBRATION_DURATION_SEC,
+  WICKET_REPLAY_WIPE_DURATION_SEC,
+  WICKET_DELIVERY_REPLAY_DURATION_SEC,
+  WICKET_LIVE_WIPE_DURATION_SEC,
+  PRE_BOWL_FIELDER_HOME_TOLERANCE_M,
+  computeBowlingWicketReplayPlayback,
+  evaluateBowlingFieldReadiness,
   getDeliveriesForBowlerStyle,
   createBowlingInningsState,
   selectUserBowler,
@@ -449,7 +457,7 @@ describe('worldCricketBowlingEngine', () => {
       expect(sResult.commentary).not.toContain('!');
 
       // Auto-advance from ball_result back to bowling_aim
-      const { state: sNextAim } = advanceUntilPhase(sResult, 'bowling_aim', 140, 0.05);
+      const { state: sNextAim } = advanceUntilPhase(sResult, 'bowling_aim', 260, 0.05);
       expect(sNextAim.phase).toBe('bowling_aim');
       expect(sNextAim.bowlingControl.releaseQuality).toBeNull();
 
@@ -717,7 +725,7 @@ describe('worldCricketBowlingEngine', () => {
         rng: makeQueuedRng([0.5, 0.5, 0.01, 0.05]),
       });
       expect(dragRes.state.lastShot.dismissalType).toBe('bowled');
-      const afterDebrisSettle = advanceUntilPhase(dragRes.state, 'bowling_aim', 140, 0.05).state;
+      const afterDebrisSettle = advanceUntilPhase(dragRes.state, 'bowling_aim', 260, 0.05).state;
       expect(afterDebrisSettle.phase).toBe('bowling_aim');
 
       // 3-boundary pressure streak banner + unknown phase safe fallback
@@ -800,9 +808,17 @@ describe('worldCricketBowlingEngine', () => {
       expect(cur.bowler.celebrationRunPhase).toBeGreaterThan(8);
 
       // Step through replay_wipe_in -> delivery_replay -> live_wipe_out -> bowling_aim (batter_walk_in)
+      expect(WICKET_LIVE_CELEBRATION_DURATION_SEC).toBe(3.8);
+      expect(WICKET_REPLAY_WIPE_DURATION_SEC).toBe(1.05);
+      expect(WICKET_DELIVERY_REPLAY_DURATION_SEC).toBe(5.6);
+      expect(WICKET_LIVE_WIPE_DURATION_SEC).toBe(1.05);
+      expect(WICKET_BALL_RESULT_DURATION_SEC).toBe(11.5);
+      expect(BATTER_WALK_IN_DURATION_SEC).toBe(3.6);
+      expect(OVER_BREAK_DURATION_SEC).toBe(4.2);
+
       const stagesSeen = new Set([cur.wicketReplay.stage]);
       const stageEvents = [];
-      for (let i = 0; i < 110; i += 1) {
+      for (let i = 0; i < 240; i += 1) {
         const res = stepBowlingSimulation(cur, 0.05);
         cur = res.state;
         stageEvents.push(...res.events);
@@ -817,7 +833,7 @@ describe('worldCricketBowlingEngine', () => {
       expect(stageEvents.some((e) => e.type === 'wicket_live_wipe_out')).toBe(true);
       expect(stageEvents.some((e) => e.type === 'batter_walk_in')).toBe(true);
 
-      // During natural batterWalkIn (1.9s), startBowlingMeter is gated until walk-in finishes
+      // During natural batterWalkIn (3.6s), startBowlingMeter is gated until walk-in & fielder return complete
       expect(cur.phase).toBe('bowling_aim');
       expect(cur.wicketReplay).toBeNull();
       expect(cur.batterWalkIn).toMatchObject({
@@ -825,7 +841,7 @@ describe('worldCricketBowlingEngine', () => {
         durationSec: BATTER_WALK_IN_DURATION_SEC,
       });
       expect(startBowlingMeter(cur).phase).toBe('bowling_aim');
-      for (let i = 0; i < 42; i += 1) {
+      for (let i = 0; i < 85; i += 1) {
         cur = stepBowlingSimulation(cur, 0.05).state;
       }
       expect(cur.batterWalkIn).toBeNull();
@@ -843,7 +859,7 @@ describe('worldCricketBowlingEngine', () => {
       expect(skippedMidPlay.phase).toBe('bowling_aim');
       expect(skippedMidPlay.wicketReplay).toBeNull();
 
-      // 3. Between-overs gap (2.5s): activates after ball 6, allows bowler switch, gates startBowlingMeter until 2.5s completes
+      // 3. Between-overs gap (4.2s): activates after ball 6, allows bowler switch, gates startBowlingMeter until 4.2s completes
       let overGame = createBowlingInningsState({ overs: 2, targetToDefend: 80, seed: 515 });
       for (let b = 0; b < 6; b += 1) {
         overGame = bowlFullBall(overGame, { meterPos: 0.5, rng: () => 0.55 }).state;
@@ -865,14 +881,14 @@ describe('worldCricketBowlingEngine', () => {
       expect(startBowlingMeter(switchedDuringBreak).phase).toBe('bowling_aim');
 
       let breakTick = switchedDuringBreak;
-      for (let i = 0; i < 30; i += 1) {
+      for (let i = 0; i < 48; i += 1) {
         breakTick = stepBowlingSimulation(breakTick, 0.05).state;
       }
       expect(breakTick.overBreak.active).toBe(true);
       expect(breakTick.overBreak.progress).toBeGreaterThan(0.5);
       expect(startBowlingMeter(breakTick).phase).toBe('bowling_aim');
 
-      for (let i = 0; i < 25; i += 1) {
+      for (let i = 0; i < 42; i += 1) {
         breakTick = stepBowlingSimulation(breakTick, 0.05).state;
       }
       expect(breakTick.overBreak).toBeNull();
@@ -881,6 +897,77 @@ describe('worldCricketBowlingEngine', () => {
       // Explicit forceReplaySkip during active overBreak also clears overBreak immediately
       const forceSkippedBreak = skipBowlingBallResult(overGame, undefined, { forceReplaySkip: true }).state;
       expect(forceSkippedBreak.overBreak).toBeNull();
+    });
+
+    it('enforces Wave 21 playable bowling field readiness gate, slip facing toward batter, ball return to keeper, 14 team celebrations, and slow-mo replay curve', () => {
+      expect(WCL_BOWLER_CELEBRATIONS).toHaveLength(14);
+      const base = createBowlingInningsState({ overs: 2, targetToDefend: 60, seed: 2121 });
+
+      // All slips face the batsman (z = 8.4), never +Z boundary
+      for (const slip of base.fielders.filter((f) => /slip/i.test(f.role))) {
+        expect(Math.cos(slip.facingRad)).toBeLessThan(-0.85);
+      }
+
+      // Displaced fielder near pitch gates startBowlingMeter until fielder jogs back & aligns facing batter
+      const displaced = {
+        ...base,
+        fielders: base.fielders.map((f, idx) => (idx === 2 ? { ...f, x: 1.5, z: 3.0, facingRad: 0 } : f)),
+      };
+      expect(evaluateBowlingFieldReadiness(displaced.fielders, 0).ready).toBe(false);
+      expect(startBowlingMeter(displaced).phase).toBe('bowling_aim');
+
+      let returning = displaced;
+      for (let i = 0; i < 105; i += 1) {
+        returning = stepBowlingSimulation(returning, 0.05).state;
+        if (returning.fieldReadiness?.ready) break;
+      }
+      expect(returning.fieldReadiness.ready).toBe(true);
+      expect(Math.hypot(returning.fielders[2].homeX - returning.fielders[2].x, returning.fielders[2].homeZ - returning.fielders[2].z))
+        .toBeLessThanOrEqual(PRE_BOWL_FIELDER_HOME_TOLERANCE_M);
+      expect(startBowlingMeter(returning).phase).toBe('bowling_meter');
+
+      // Non-boundary single throws ball back to Wicketkeeper (return_to_keeper -> keeper_received)
+      const singleRes = bowlFullBall(base, {
+        meterPos: 0.5,
+        rng: makeQueuedRng([0.5, 0.5, 0.55, 0.35, 0.5]),
+      });
+      expect(singleRes.state.phase).toBe('ball_result');
+      expect(singleRes.state.fielding.phase).toBe('return_to_keeper');
+      let retCur = singleRes.state;
+      const retEvents = [];
+      let sawArc = false;
+      for (let i = 0; i < 40; i += 1) {
+        const step = stepBowlingSimulation(retCur, 0.03);
+        retCur = step.state;
+        retEvents.push(...step.events);
+        if (retCur.fielding.phase === 'return_to_keeper' && retCur.ball.y > 1.45) sawArc = true;
+        if (retCur.fielding.phase === 'keeper_received') break;
+      }
+      expect(sawArc).toBe(true);
+      expect(retCur.fielding.phase).toBe('keeper_received');
+      expect(retEvents.some((e) => e.type === 'ball_returned_to_keeper')).toBe(true);
+      expect(retCur.ball.y).toBeCloseTo(1.05, 2);
+
+      // Caught wicket triggers full-team convergence + dismissedBatterWalkOff + 0.45x slow-mo replay playback
+      const catchAim = setBowlingAim(setBowlingDeliveryType(base, 'outswinger'), 0.36, 4.8);
+      const caughtRes = bowlFullBall(catchAim, {
+        meterPos: 0.5,
+        rng: makeQueuedRng([0.5, 0.5, 0.01, 0.92, 0.2, 0.4]),
+      });
+      expect(caughtRes.state.lastShot.dismissalType).toBe('caught');
+      let celebCur = caughtRes.state;
+      for (let i = 0; i < 30; i += 1) {
+        celebCur = stepBowlingSimulation(celebCur, 0.05).state;
+      }
+      expect(celebCur.wicketReplay.stage).toBe('live_celebration');
+      expect(celebCur.teamCelebration?.active).toBe(true);
+      expect(celebCur.dismissedBatterWalkOff?.active).toBe(true);
+      expect(
+        celebCur.fielders.every(
+          (f) => (f.action === 'celebrate' || f.action === 'celebrate_run') && WCL_BOWLER_CELEBRATIONS.includes(f.celebrationStyle),
+        ),
+      ).toBe(true);
+      expect(computeBowlingWicketReplayPlayback(0.85).replaySlowMoFactor).toBeCloseTo(0.45, 2);
     });
   });
 });

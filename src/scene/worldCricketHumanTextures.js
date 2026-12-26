@@ -647,6 +647,19 @@ export function createHumanFaceTexture({
   ctx.fillStyle = neckShadow;
   ctx.fillRect(0, 204, W, H - 204);
 
+  // Athletic jawline & sternocleidomastoid neck contour lines for crisp helmet/collar posture
+  ctx.strokeStyle = rgbaStr(skinDeepShadowRgb, 0.24);
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(86, 192);
+  ctx.quadraticCurveTo(106, 212, 128, 216);
+  ctx.quadraticCurveTo(150, 212, 170, 192);
+  ctx.moveTo(106, 214);
+  ctx.lineTo(114, 248);
+  ctx.moveTo(150, 214);
+  ctx.lineTo(142, 248);
+  ctx.stroke();
+
   // Sculpted ear accents at sides of head
   ctx.fillStyle = rgbaStr(skinMidShadowRgb, 0.78);
   ctx.beginPath();
@@ -1243,10 +1256,15 @@ export function createCricketerJerseyTexture({
   ctx.fillStyle = '#F8FAFC';
   ctx.fillRect(95, 70, 10, 2.2);
 
-  // Subtle under-arm breathable mesh ventilation shading
-  ctx.fillStyle = rgbaStr(primaryDarkRgb, 0.22);
+  // Subtle under-arm breathable mesh ventilation & V-taper athletic lat shading
+  ctx.fillStyle = rgbaStr(primaryDarkRgb, 0.24);
   ctx.fillRect(58, 76, 14, 96);
   ctx.fillRect(184, 76, 14, 96);
+  const chestGlow = ctx.createRadialGradient(128, 92, 8, 128, 96, 68);
+  chestGlow.addColorStop(0, 'rgba(255, 255, 255, 0.12)');
+  chestGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = chestGlow;
+  ctx.fillRect(72, 42, 112, 116);
 
   // 5. Front chest bold team code banner (u = 0.5, x = 128)
   ctx.save();

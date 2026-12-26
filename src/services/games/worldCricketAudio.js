@@ -400,7 +400,7 @@ export function playWillowHitSound(
       return true;
     }
 
-    // Crisp outside/inside edge nick clack
+    // Crisp outside/inside edge nick clack + collective stadium "oooh" gasp
     scheduleTone(ctx, {
       freq: 1720,
       endFreq: 840,
@@ -425,6 +425,29 @@ export function playWillowHitSound(
       duration: 0.024,
       attack: 0.002,
       peakGain: 0.06,
+    });
+    // Two-formant pink-noise stadium crowd "oooh" gasp on close edges
+    scheduleFilteredNoise(ctx, {
+      kind: 'pink',
+      filterType: 'bandpass',
+      freq: 740,
+      endFreq: 350,
+      q: 2.5,
+      duration: 0.42,
+      attack: 0.045,
+      peakGain: 0.068,
+      delay: 0.035,
+    });
+    scheduleFilteredNoise(ctx, {
+      kind: 'pink',
+      filterType: 'bandpass',
+      freq: 1180,
+      endFreq: 540,
+      q: 2.6,
+      duration: 0.34,
+      attack: 0.055,
+      peakGain: 0.034,
+      delay: 0.05,
     });
     triggerHaptic('miss', win);
     return true;
@@ -486,23 +509,35 @@ export function playCrowdCheerSound(
       scheduleFilteredNoise(ctx, {
         kind: 'pink',
         filterType: 'bandpass',
-        freq: 560,
-        endFreq: 1320,
-        q: 0.85,
-        duration: 1.25,
-        attack: 0.16,
-        peakGain: 0.14,
+        freq: 520,
+        endFreq: 1420,
+        q: 0.82,
+        duration: 1.45,
+        attack: 0.14,
+        peakGain: 0.155,
       });
       scheduleFilteredNoise(ctx, {
         kind: 'pink',
         filterType: 'bandpass',
         freq: 1120,
         endFreq: 760,
-        q: 1.1,
-        duration: 1.05,
-        attack: 0.22,
-        peakGain: 0.08,
-        delay: 0.12,
+        q: 1.05,
+        duration: 1.22,
+        attack: 0.2,
+        peakGain: 0.092,
+        delay: 0.1,
+      });
+      // Stadium applause & upper terrace cheer shimmer
+      scheduleFilteredNoise(ctx, {
+        kind: 'white',
+        filterType: 'bandpass',
+        freq: 1950,
+        endFreq: 1320,
+        q: 1.15,
+        duration: 1.15,
+        attack: 0.16,
+        peakGain: 0.052,
+        delay: 0.08,
       });
       // Deep lofted willow echo resonance + celebratory boom
       scheduleTone(ctx, {
@@ -532,6 +567,17 @@ export function playCrowdCheerSound(
         attack: 0.2,
         peakGain: 0.13,
       });
+      scheduleFilteredNoise(ctx, {
+        kind: 'white',
+        filterType: 'bandpass',
+        freq: 1820,
+        endFreq: 1260,
+        q: 1.2,
+        duration: 1.1,
+        attack: 0.18,
+        peakGain: 0.046,
+        delay: 0.08,
+      });
       scheduleTone(ctx, { freq: 523.25, duration: 0.11, type: 'sine', gain: 0.07, delay: 0 });
       scheduleTone(ctx, { freq: 659.25, duration: 0.11, type: 'sine', gain: 0.07, delay: 0.09 });
       scheduleTone(ctx, { freq: 783.99, duration: 0.12, type: 'triangle', gain: 0.075, delay: 0.18 });
@@ -547,25 +593,58 @@ export function playCrowdCheerSound(
         freq: 940,
         endFreq: 440,
         q: 1.0,
-        duration: 0.95,
-        attack: 0.09,
-        peakGain: 0.11,
+        duration: 1.15,
+        attack: 0.08,
+        peakGain: 0.12,
+      });
+      scheduleFilteredNoise(ctx, {
+        kind: 'white',
+        filterType: 'bandpass',
+        freq: 1740,
+        endFreq: 980,
+        q: 1.35,
+        duration: 0.88,
+        attack: 0.12,
+        peakGain: 0.042,
+        delay: 0.06,
       });
       scheduleTone(ctx, { freq: 290, endFreq: 196, duration: 0.18, type: 'triangle', gain: 0.055, delay: 0.08 });
       triggerHaptic('loss', win);
       return true;
     }
 
-    // Default: 'four'
+    // Default: 'four' — multi-layered crowd roar + crisp boundary applause swell
     scheduleFilteredNoise(ctx, {
       kind: 'pink',
       filterType: 'bandpass',
-      freq: 640,
-      endFreq: 980,
-      q: 0.95,
-      duration: 0.78,
-      attack: 0.11,
-      peakGain: 0.105,
+      freq: 600,
+      endFreq: 1120,
+      q: 0.88,
+      duration: 1.02,
+      attack: 0.1,
+      peakGain: 0.122,
+    });
+    scheduleFilteredNoise(ctx, {
+      kind: 'pink',
+      filterType: 'bandpass',
+      freq: 1060,
+      endFreq: 1420,
+      q: 1.1,
+      duration: 0.86,
+      attack: 0.15,
+      peakGain: 0.065,
+      delay: 0.07,
+    });
+    scheduleFilteredNoise(ctx, {
+      kind: 'white',
+      filterType: 'bandpass',
+      freq: 1860,
+      endFreq: 1280,
+      q: 1.2,
+      duration: 0.8,
+      attack: 0.12,
+      peakGain: 0.044,
+      delay: 0.06,
     });
     scheduleTone(ctx, { freq: 587.33, duration: 0.1, type: 'sine', gain: 0.055, delay: 0.03 });
     scheduleTone(ctx, { freq: 880, duration: 0.16, type: 'triangle', gain: 0.06, delay: 0.11 });
@@ -1675,7 +1754,140 @@ export function playWicketCrowdRoarSound(win = typeof window !== 'undefined' ? w
 }
 
 /**
- * Unique subtle bowler wicket celebration sting matching the 6 celebration poses.
+ * Rising stadium crowd anticipation murmur swell during bowler run-up.
+ */
+export function playRunupAnticipationSound(
+  intensity = 0.65,
+  win = typeof window !== 'undefined' ? window : null
+) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+
+  const level = clamp(Number(intensity) || 0.65, 0.2, 1.0);
+  try {
+    wakeContext(ctx);
+    scheduleFilteredNoise(ctx, {
+      kind: 'pink',
+      filterType: 'bandpass',
+      freq: 310,
+      endFreq: 680 + level * 220,
+      q: 1.25,
+      duration: 0.68,
+      attack: 0.26,
+      peakGain: 0.038 + level * 0.032,
+    });
+    scheduleFilteredNoise(ctx, {
+      kind: 'white',
+      filterType: 'bandpass',
+      freq: 1420,
+      endFreq: 1880,
+      q: 1.6,
+      duration: 0.52,
+      attack: 0.22,
+      peakGain: 0.016 + level * 0.016,
+      delay: 0.08,
+    });
+    scheduleTone(ctx, {
+      freq: 92,
+      endFreq: 126 + level * 24,
+      duration: 0.42,
+      type: 'sine',
+      gain: 0.022 + level * 0.018,
+      attack: 0.14,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Rich multi-layered stadium roar + team-huddle applause swell for team wicket celebrations.
+ */
+export function playTeamCelebrationRoarSound(
+  { celebration = 'fist_pump', isCatch = false, emitHaptic = true } = {},
+  win = typeof window !== 'undefined' ? window : null
+) {
+  if (isSoundMuted(win)) return false;
+  const ctx = getCricketAudioContext(win);
+  if (!ctx) return false;
+
+  const celebKey = String(celebration || 'fist_pump').toLowerCase();
+  const isHighEnergy =
+    celebKey === 'chainsaw' ||
+    celebKey === 'knee_slide' ||
+    celebKey === 'star_jump' ||
+    celebKey === 'huddle_sky' ||
+    celebKey === 'roar' ||
+    celebKey === 'airplane';
+
+  try {
+    wakeContext(ctx);
+    // Warm lower-bowl stadium eruption body
+    scheduleFilteredNoise(ctx, {
+      kind: 'pink',
+      filterType: 'bandpass',
+      freq: 460,
+      endFreq: isHighEnergy ? 1380 : 1180,
+      q: 0.78,
+      duration: 1.55,
+      attack: 0.12,
+      peakGain: isHighEnergy ? 0.145 : 0.125,
+    });
+    // Mid-tier crowd voice swell
+    scheduleFilteredNoise(ctx, {
+      kind: 'pink',
+      filterType: 'bandpass',
+      freq: 920,
+      endFreq: 1480,
+      q: 1.05,
+      duration: 1.32,
+      attack: 0.22,
+      peakGain: 0.082,
+      delay: 0.1,
+    });
+    // Upper-tier hand-clap applause shimmer
+    scheduleFilteredNoise(ctx, {
+      kind: 'white',
+      filterType: 'bandpass',
+      freq: 1920,
+      endFreq: 1360,
+      q: 1.15,
+      duration: 1.18,
+      attack: 0.18,
+      peakGain: isCatch ? 0.056 : 0.048,
+      delay: 0.12,
+    });
+    // Deep stadium PA sub-boom + huddle sting
+    scheduleTone(ctx, {
+      freq: isCatch ? 168 : 148,
+      endFreq: 64,
+      duration: 0.24,
+      type: 'sine',
+      gain: 0.072,
+      attack: 0.008,
+    });
+    scheduleTone(ctx, {
+      freq: 392.0,
+      endFreq: 523.25,
+      duration: 0.22,
+      type: 'triangle',
+      gain: 0.042,
+      delay: 0.08,
+      attack: 0.02,
+    });
+    if (emitHaptic) {
+      triggerHaptic('confirm', win);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Unique subtle bowler & team wicket celebration sting matching all 14 celebration styles.
  */
 export function playBowlerCelebrationStingSound(
   celebration = 'fist_pump',
@@ -1746,6 +1958,40 @@ export function playBowlerCelebrationStingSound(
         scheduleTone(ctx, { freq: 440.0, duration: 0.09, type: 'sine', gain: 0.04, delay: 0 });
         scheduleTone(ctx, { freq: 880.0, duration: 0.18, type: 'triangle', gain: 0.046, delay: 0.075 });
         break;
+      case 'chainsaw':
+        scheduleTone(ctx, { freq: 165, endFreq: 245, duration: 0.11, type: 'sawtooth', gain: 0.042, delay: 0 });
+        scheduleTone(ctx, { freq: 185, endFreq: 310, duration: 0.14, type: 'sawtooth', gain: 0.048, delay: 0.11 });
+        scheduleFilteredNoise(ctx, { kind: 'pink', filterType: 'bandpass', freq: 720, endFreq: 1380, q: 1.4, duration: 0.34, attack: 0.04, peakGain: 0.055 });
+        break;
+      case 'knee_slide':
+        scheduleFilteredNoise(ctx, { kind: 'white', filterType: 'bandpass', freq: 1450, endFreq: 620, q: 1.5, duration: 0.36, attack: 0.03, peakGain: 0.058 });
+        scheduleTone(ctx, { freq: 349.23, endFreq: 523.25, duration: 0.22, type: 'triangle', gain: 0.044, delay: 0.05 });
+        break;
+      case 'sky_arms':
+        scheduleTone(ctx, { freq: 392.0, duration: 0.12, type: 'sine', gain: 0.042, delay: 0 });
+        scheduleTone(ctx, { freq: 587.33, duration: 0.22, type: 'triangle', gain: 0.048, delay: 0.09 });
+        break;
+      case 'thigh_slap':
+        scheduleFilteredNoise(ctx, { kind: 'white', filterType: 'bandpass', freq: 1680, endFreq: 840, q: 1.8, duration: 0.042, attack: 0.002, peakGain: 0.085 });
+        scheduleTone(ctx, { freq: 190, endFreq: 84, duration: 0.06, type: 'triangle', gain: 0.072, attack: 0.002 });
+        break;
+      case 'heart_hands':
+        scheduleTone(ctx, { freq: 523.25, duration: 0.12, type: 'sine', gain: 0.04, delay: 0 });
+        scheduleTone(ctx, { freq: 659.25, duration: 0.18, type: 'sine', gain: 0.046, delay: 0.08 });
+        break;
+      case 'bow_crowd':
+        scheduleTone(ctx, { freq: 440.0, endFreq: 329.63, duration: 0.16, type: 'triangle', gain: 0.04, delay: 0 });
+        scheduleTone(ctx, { freq: 659.25, duration: 0.2, type: 'sine', gain: 0.044, delay: 0.12 });
+        break;
+      case 'star_jump':
+        scheduleTone(ctx, { freq: 329.63, endFreq: 659.25, duration: 0.18, type: 'triangle', gain: 0.048, attack: 0.008 });
+        scheduleFilteredNoise(ctx, { kind: 'pink', filterType: 'bandpass', freq: 680, endFreq: 1240, q: 1.1, duration: 0.36, attack: 0.05, peakGain: 0.058 });
+        break;
+      case 'huddle_sky':
+        scheduleTone(ctx, { freq: 261.63, duration: 0.1, type: 'triangle', gain: 0.042, delay: 0 });
+        scheduleTone(ctx, { freq: 392.0, duration: 0.12, type: 'triangle', gain: 0.045, delay: 0.07 });
+        scheduleTone(ctx, { freq: 523.25, duration: 0.22, type: 'sine', gain: 0.052, delay: 0.14 });
+        break;
       case 'fist_pump':
       default:
         scheduleTone(ctx, { freq: 128, endFreq: 56, duration: 0.12, type: 'sine', gain: 0.075, attack: 0.004 });
@@ -1801,6 +2047,9 @@ export function playCricketEventAudio(event, win = typeof window !== 'undefined'
   }
 
   switch (event.type) {
+    case 'runup_anticipation':
+    case 'bowler_runup':
+      return playRunupAnticipationSound(event.intensity, win);
     case 'bowler_release':
       return playBowlerReleaseSound(win);
     case 'pitch_bounce':
@@ -1863,6 +2112,10 @@ export function playCricketEventAudio(event, win = typeof window !== 'undefined'
       const timber = playStumpShatterSound(win);
       playCrowdCheerSound({ kind: 'wicket' }, win);
       playWicketCrowdRoarSound(win);
+      playTeamCelebrationRoarSound(
+        { celebration: event.bowlerCelebration || 'fist_pump', isCatch: false, emitHaptic: false },
+        win
+      );
       playWicketDullSound(win);
       playLedFanfarePulseSound('wicket', win);
       if (event.bowlerCelebration) {
@@ -1876,6 +2129,10 @@ export function playCricketEventAudio(event, win = typeof window !== 'undefined'
       const clap = playCatchClapSound(win);
       playCrowdCheerSound({ kind: 'wicket' }, win);
       playWicketCrowdRoarSound(win);
+      playTeamCelebrationRoarSound(
+        { celebration: event.bowlerCelebration || 'fist_pump', isCatch: true, emitHaptic: false },
+        win
+      );
       playWicketDullSound(win);
       playLedFanfarePulseSound('wicket', win);
       if (event.bowlerCelebration) {
@@ -1887,6 +2144,10 @@ export function playCricketEventAudio(event, win = typeof window !== 'undefined'
       const gasp = playCrowdGaspSound(win);
       playCrowdCheerSound({ kind: 'wicket' }, win);
       playWicketCrowdRoarSound(win);
+      playTeamCelebrationRoarSound(
+        { celebration: event.bowlerCelebration || 'fist_pump', isCatch: false, emitHaptic: false },
+        win
+      );
       playWicketDullSound(win);
       playLedFanfarePulseSound('wicket', win);
       if (event.bowlerCelebration) {
@@ -1894,6 +2155,15 @@ export function playCricketEventAudio(event, win = typeof window !== 'undefined'
       }
       return gasp;
     }
+    case 'team_celebration':
+    case 'live_celebration':
+      return playTeamCelebrationRoarSound(
+        {
+          celebration: event.celebration || event.bowlerCelebration || 'fist_pump',
+          isCatch: Boolean(event.isCatch),
+        },
+        win
+      );
     case 'bowler_celebration':
       return playBowlerCelebrationStingSound(event.celebration || event.bowlerCelebration, win);
     case 'led_pulse':
@@ -1904,9 +2174,12 @@ export function playCricketEventAudio(event, win = typeof window !== 'undefined'
     case 'fielder_pickup':
       return playFielderPickupSound(win);
     case 'fielder_throw':
+    case 'return_throw':
+    case 'return_to_keeper':
       return playFielderThrowSound(win);
     case 'throw_caught':
     case 'keeper_take':
+    case 'keeper_received':
       return playKeeperGatherSound(win);
     case 'bouncer_duck':
       return playBouncerWhooshSound(win);
@@ -1944,7 +2217,197 @@ export function playCricketEventAudio(event, win = typeof window !== 'undefined'
   }
 }
 
-export function resetCricketAudioForTest() {
+export const SPEAKER_VOICE_PROFILES = Object.freeze({
+  storyteller: Object.freeze({
+    speakerId: 'storyteller',
+    rate: 0.96,
+    pitch: 0.94,
+    volume: 0.94,
+    preferredLocales: Object.freeze(['en-gb', 'en-au', 'en-in', 'en-us']),
+    fallbackLang: 'en-GB',
+  }),
+  tactician: Object.freeze({
+    speakerId: 'tactician',
+    rate: 1.02,
+    pitch: 0.97,
+    volume: 0.92,
+    preferredLocales: Object.freeze(['en-in', 'en-gb', 'en-au', 'en-us']),
+    fallbackLang: 'en-IN',
+  }),
+  hype: Object.freeze({
+    speakerId: 'hype',
+    rate: 1.09,
+    pitch: 1.08,
+    volume: 0.96,
+    preferredLocales: Object.freeze(['en-au', 'en-gb', 'en-in', 'en-us']),
+    fallbackLang: 'en-AU',
+  }),
+});
+
+const HIGH_PRIORITY_SPEECH_TAGS = new Set(['high', 'wicket', 'six', 'four', 'milestone', 'out']);
+const NATURAL_VOICE_HINTS = [
+  'natural',
+  'neural',
+  'google',
+  'enhanced',
+  'premium',
+  'daniel',
+  'rishi',
+  'karen',
+  'oliver',
+  'arthur',
+  'lee',
+  'samantha',
+];
+
+function resolveSpeakerVoiceProfile(speaker = 'storyteller') {
+  const key = String(speaker || 'storyteller').trim().toLowerCase();
+  if (key === 'hype' || key.includes('tariq')) return SPEAKER_VOICE_PROFILES.hype;
+  if (key === 'tactician' || key.includes('vikram')) return SPEAKER_VOICE_PROFILES.tactician;
+  return SPEAKER_VOICE_PROFILES.storyteller;
+}
+
+/**
+ * Selects the best natural English sports broadcast voice from `speechSynthesis.getVoices()`
+ * matching the commentator persona (`en-GB`, `en-AU`, `en-IN`, `en-US`).
+ */
+export function selectCricketCommentaryVoice(voices = [], speaker = 'storyteller') {
+  if (!Array.isArray(voices) || voices.length === 0) return null;
+  const profile = resolveSpeakerVoiceProfile(speaker);
+  const englishVoices = voices.filter((v) => {
+    const lang = String(v?.lang || '').trim().toLowerCase();
+    return lang.startsWith('en');
+  });
+  if (englishVoices.length === 0) {
+    return null;
+  }
+
+  let bestVoice = englishVoices[0];
+  let bestScore = -Infinity;
+  for (const voice of englishVoices) {
+    const lang = String(voice?.lang || '').trim().toLowerCase().replace(/_/g, '-');
+    const name = String(voice?.name || '').trim().toLowerCase();
+    let score = 0;
+
+    const localeIdx = profile.preferredLocales.findIndex((loc) => lang === loc || lang.startsWith(`${loc}-`));
+    if (localeIdx >= 0) {
+      score += (profile.preferredLocales.length - localeIdx) * 25;
+    } else if (lang.startsWith('en')) {
+      score += 10;
+    }
+
+    for (const hint of NATURAL_VOICE_HINTS) {
+      if (name.includes(hint)) {
+        score += 12;
+        break;
+      }
+    }
+    if (voice?.localService === false) {
+      score += 4;
+    }
+    if (voice?.default) {
+      score += 2;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestVoice = voice;
+    }
+  }
+  return bestVoice;
+}
+
+/**
+ * Immediately stops any active or queued Web Speech broadcast commentary.
+ * Safely no-ops and returns `false` when `speechSynthesis` is unavailable.
+ */
+export function stopCricketCommentarySpeech(win = typeof window !== 'undefined' ? window : null) {
+  const synth = win?.speechSynthesis || null;
+  if (!synth || typeof synth.cancel !== 'function') {
+    return false;
+  }
+  try {
+    synth.cancel();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Speaks TV broadcast cricket commentary aloud using `window.speechSynthesis` + `SpeechSynthesisUtterance`.
+ * - Selects natural English sports voices (`en-GB`, `en-AU`, `en-IN`, `en-US`) when available
+ * - Varies pitch & rate subtly across `storyteller`, `tactician`, and `hype`
+ * - Cancels stale speech on high-priority events (`wicket`, `six`, `four`, `milestone`, `high`)
+ * - Immediately cancels speech and returns `false` when muted
+ * - Safely no-ops when `speechSynthesis` or `SpeechSynthesisUtterance` is unsupported
+ */
+export function speakCricketCommentary(
+  text,
+  { speaker = 'storyteller', priority = 'normal', isMuted = false, win: optWin } = {},
+  win = typeof window !== 'undefined' ? window : null
+) {
+  const targetWin = optWin !== undefined ? optWin : win;
+  if (Boolean(isMuted) || isSoundMuted(targetWin)) {
+    stopCricketCommentarySpeech(targetWin);
+    return false;
+  }
+
+  const cleanedText = String(text ?? '')
+    .replace(/!+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleanedText) {
+    return false;
+  }
+
+  const synth = targetWin?.speechSynthesis || null;
+  const UtteranceCtor =
+    targetWin?.SpeechSynthesisUtterance ||
+    (typeof SpeechSynthesisUtterance === 'function' ? SpeechSynthesisUtterance : null);
+  if (!synth || typeof synth.speak !== 'function' || typeof UtteranceCtor !== 'function') {
+    return false;
+  }
+
+  const normPriority = String(priority || 'normal').trim().toLowerCase();
+  const isHighPriority = HIGH_PRIORITY_SPEECH_TAGS.has(normPriority);
+  const isLowPriority = normPriority === 'low';
+
+  if (isLowPriority && (Boolean(synth.speaking) || Boolean(synth.pending))) {
+    return false;
+  }
+
+  try {
+    if (isHighPriority || Boolean(synth.pending)) {
+      if (typeof synth.cancel === 'function') {
+        synth.cancel();
+      }
+    }
+
+    const profile = resolveSpeakerVoiceProfile(speaker);
+    const utterance = new UtteranceCtor(cleanedText);
+    utterance.rate = profile.rate;
+    utterance.pitch = profile.pitch;
+    utterance.volume = profile.volume;
+
+    const voices = typeof synth.getVoices === 'function' ? synth.getVoices() : [];
+    const selectedVoice = selectCricketCommentaryVoice(voices, profile.speakerId);
+    if (selectedVoice) {
+      utterance.voice = selectedVoice;
+      utterance.lang = selectedVoice.lang || profile.fallbackLang;
+    } else {
+      utterance.lang = profile.fallbackLang;
+    }
+
+    synth.speak(utterance);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function resetCricketAudioForTest(win = typeof window !== 'undefined' ? window : null) {
+  stopCricketCommentarySpeech(win);
   cricketAudioCtx = null;
   cachedWhiteBuffer = null;
   cachedPinkBuffer = null;

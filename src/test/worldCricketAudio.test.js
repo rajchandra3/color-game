@@ -6,6 +6,7 @@ import {
   setSoundMuted,
 } from '../services/sound.js';
 import {
+  SPEAKER_VOICE_PROFILES,
   playBoundaryFanfareSound,
   playBouncerWhooshSound,
   playBowlerCelebrationStingSound,
@@ -25,13 +26,18 @@ import {
   playPracticeCueSound,
   playPracticeSuccessSound,
   playReplayWhooshSound,
+  playRunupAnticipationSound,
   playStadiumHornFanfareSound,
   playStumpShatterSound,
+  playTeamCelebrationRoarSound,
   playTensionPulseSound,
   playWicketCrowdRoarSound,
   playWicketDullSound,
   playWillowHitSound,
   resetCricketAudioForTest,
+  selectCricketCommentaryVoice,
+  speakCricketCommentary,
+  stopCricketCommentarySpeech,
 } from '../services/games/worldCricketAudio.js';
 
 function createMockCricketAudioWin({
@@ -636,5 +642,190 @@ describe('worldCricketAudio', () => {
     resetCricketAudioForTest();
     const { win: throwWin } = createMockCricketAudioWin({ throwOnCreateOsc: true });
     expect(playReplayWhooshSound(throwWin)).toBe(false);
+  });
+
+  it('synthesizes all 14 celebration stings, team celebration stadium roars, run-up anticipation swells, and return-throw events', () => {
+    expect(playRunupAnticipationSound(0.7, null)).toBe(false);
+    expect(playTeamCelebrationRoarSound({ celebration: 'chainsaw' }, null)).toBe(false);
+
+    const { win, oscCalls, noiseCalls, vibrate } = createMockCricketAudioWin({ state: 'running' });
+    setSoundMuted(true, win);
+    expect(playRunupAnticipationSound(0.8, win)).toBe(false);
+    expect(playTeamCelebrationRoarSound({ celebration: 'huddle_sky' }, win)).toBe(false);
+
+    setSoundMuted(false, win);
+    expect(playRunupAnticipationSound(0.75, win)).toBe(true);
+    expect(playRunupAnticipationSound(undefined, win)).toBe(true);
+
+    resetHapticsForTest();
+    expect(playTeamCelebrationRoarSound({ celebration: 'huddle_sky', isCatch: true }, win)).toBe(true);
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.confirm);
+    expect(playTeamCelebrationRoarSound({ celebration: 'salute', isCatch: false, emitHaptic: false }, win)).toBe(true);
+    expect(playTeamCelebrationRoarSound(undefined, win)).toBe(true);
+
+    const all14Celebrations = [
+      'fist_pump',
+      'airplane',
+      'roar',
+      'shush',
+      'salute',
+      'finger_point',
+      'chainsaw',
+      'knee_slide',
+      'sky_arms',
+      'thigh_slap',
+      'heart_hands',
+      'bow_crowd',
+      'star_jump',
+      'huddle_sky',
+    ];
+    for (const style of all14Celebrations) {
+      expect(playBowlerCelebrationStingSound(style, win)).toBe(true);
+    }
+
+    expect(playCricketEventAudio({ type: 'runup_anticipation', intensity: 0.8 }, win)).toBe(true);
+    expect(playCricketEventAudio({ type: 'bowler_runup' }, win)).toBe(true);
+    expect(playCricketEventAudio({ type: 'team_celebration', celebration: 'chainsaw', isCatch: true }, win)).toBe(true);
+    expect(playCricketEventAudio({ type: 'live_celebration', bowlerCelebration: 'star_jump' }, win)).toBe(true);
+    expect(playCricketEventAudio({ type: 'return_throw' }, win)).toBe(true);
+    expect(playCricketEventAudio({ type: 'return_to_keeper' }, win)).toBe(true);
+    expect(playCricketEventAudio({ type: 'keeper_received' }, win)).toBe(true);
+
+    expect(oscCalls.length).toBeGreaterThan(25);
+    expect(noiseCalls.length).toBeGreaterThan(15);
+
+    resetCricketAudioForTest();
+    const { win: throwWin } = createMockCricketAudioWin({ throwOnCreateOsc: true });
+    expect(playRunupAnticipationSound(0.7, throwWin)).toBe(false);
+    expect(playTeamCelebrationRoarSound({ celebration: 'roar' }, throwWin)).toBe(false);
+  });
+
+  it('speaks broadcast commentary via speechSynthesis with English sports voice selection, speaker prosody, priority interruption, and mute/unsupported safety', () => {
+    // 1. Safe no-op when speechSynthesis or SpeechSynthesisUtterance is unavailable
+    expect(speakCricketCommentary('Clean cover drive for four.', {}, null)).toBe(false);
+    expect(speakCricketCommentary('Clean cover drive for four.', {}, {})).toBe(false);
+    expect(stopCricketCommentarySpeech(null)).toBe(false);
+    expect(stopCricketCommentarySpeech({})).toBe(false);
+
+    // 2. Natural English voice selector across GB / AU / IN / US locales
+    expect(selectCricketCommentaryVoice([], 'storyteller')).toBeNull();
+    expect(selectCricketCommentaryVoice([{ name: 'French', lang: 'fr-FR' }], 'storyteller')).toBeNull();
+
+    const sampleVoices = [
+      { name: 'Compact US', lang: 'en-US', localService: true, default: true },
+      { name: 'Google UK English Male', lang: 'en-GB', localService: false, default: false },
+      { name: 'Karen Natural', lang: 'en-AU', localService: true, default: false },
+      { name: 'Rishi Neural', lang: 'en-IN', localService: false, default: false },
+    ];
+    expect(selectCricketCommentaryVoice(sampleVoices, 'storyteller')?.lang).toBe('en-GB');
+    expect(selectCricketCommentaryVoice(sampleVoices, 'tactician')?.lang).toBe('en-IN');
+    expect(selectCricketCommentaryVoice(sampleVoices, 'hype')?.lang).toBe('en-AU');
+
+    // 3. Full mock speechSynthesis lifecycle
+    const spokenUtterances = [];
+    class MockUtterance {
+      constructor(text) {
+        this.text = text;
+        this.rate = 1;
+        this.pitch = 1;
+        this.volume = 1;
+        this.lang = '';
+        this.voice = null;
+      }
+    }
+    const synth = {
+      speaking: false,
+      pending: false,
+      getVoices: vi.fn(() => sampleVoices),
+      speak: vi.fn((u) => {
+        synth.speaking = true;
+        spokenUtterances.push(u);
+      }),
+      cancel: vi.fn(() => {
+        synth.speaking = false;
+        synth.pending = false;
+      }),
+    };
+    const { win } = createMockCricketAudioWin();
+    win.speechSynthesis = synth;
+    win.SpeechSynthesisUtterance = MockUtterance;
+
+    // Empty / whitespace text returns false cleanly
+    expect(speakCricketCommentary('   ', { speaker: 'storyteller' }, win)).toBe(false);
+    expect(synth.speak).not.toHaveBeenCalled();
+
+    // Storyteller normal call
+    expect(
+      speakCricketCommentary(
+        'Rohit Sharma leans into a silky Cover Drive!!',
+        { speaker: 'storyteller', priority: 'normal' },
+        win
+      )
+    ).toBe(true);
+    expect(spokenUtterances).toHaveLength(1);
+    expect(spokenUtterances[0].text).toBe('Rohit Sharma leans into a silky Cover Drive');
+    expect(spokenUtterances[0].text).not.toContain('!');
+    expect(spokenUtterances[0].rate).toBe(SPEAKER_VOICE_PROFILES.storyteller.rate);
+    expect(spokenUtterances[0].pitch).toBe(SPEAKER_VOICE_PROFILES.storyteller.pitch);
+    expect(spokenUtterances[0].voice?.lang).toBe('en-GB');
+
+    // Low-priority filler skipped while actively speaking
+    expect(
+      speakCricketCommentary('Play continues quietly.', { speaker: 'tactician', priority: 'low' }, win)
+    ).toBe(false);
+    expect(spokenUtterances).toHaveLength(1);
+
+    // High-priority event ('wicket' / 'six' / 'four') immediately cancels stale speech and speaks with energetic hype prosody
+    expect(
+      speakCricketCommentary(
+        'Bumrah crashes through the gate and shatters the stumps.',
+        { speaker: 'hype', priority: 'wicket' },
+        win
+      )
+    ).toBe(true);
+    expect(synth.cancel).toHaveBeenCalledTimes(1);
+    expect(spokenUtterances).toHaveLength(2);
+    expect(spokenUtterances[1].rate).toBeGreaterThan(SPEAKER_VOICE_PROFILES.storyteller.rate);
+    expect(spokenUtterances[1].pitch).toBeGreaterThan(SPEAKER_VOICE_PROFILES.tactician.pitch);
+    expect(spokenUtterances[1].voice?.lang).toBe('en-AU');
+
+    // Tactician call when queue is pending cancels stale pending queue and uses fallback lang when getVoices is empty
+    synth.pending = true;
+    synth.getVoices.mockReturnValueOnce([]);
+    expect(
+      speakCricketCommentary(
+        'Zampa disguises the wrong-un cleanly.',
+        { speaker: 'tactician', priority: 'normal', win }
+      )
+    ).toBe(true);
+    expect(synth.cancel).toHaveBeenCalledTimes(2);
+    expect(spokenUtterances[2].lang).toBe('en-IN');
+
+    // Muted option or global mute immediately calls speechSynthesis.cancel() and returns false
+    expect(
+      speakCricketCommentary('Towering six over long-on.', { speaker: 'hype', priority: 'six', isMuted: true }, win)
+    ).toBe(false);
+    expect(synth.cancel).toHaveBeenCalledTimes(3);
+
+    setSoundMuted(true, win);
+    expect(
+      speakCricketCommentary('Four through extra cover.', { speaker: 'hype', priority: 'four' }, win)
+    ).toBe(false);
+    expect(synth.cancel).toHaveBeenCalledTimes(4);
+    setSoundMuted(false, win);
+
+    // Explicit stopCricketCommentarySpeech cancels cleanly and catches synth exceptions safely
+    expect(stopCricketCommentarySpeech(win)).toBe(true);
+    expect(synth.cancel).toHaveBeenCalledTimes(5);
+
+    synth.speak.mockImplementationOnce(() => {
+      throw new Error('synth speak failed');
+    });
+    expect(speakCricketCommentary('Test failure guard.', { speaker: 'storyteller' }, win)).toBe(false);
+
+    synth.cancel.mockImplementationOnce(() => {
+      throw new Error('synth cancel failed');
+    });
+    expect(stopCricketCommentarySpeech(win)).toBe(false);
   });
 });

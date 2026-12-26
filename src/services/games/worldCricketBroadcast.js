@@ -136,6 +136,14 @@ export const BOWLER_CELEBRATION_LINES = Object.freeze({
   shush: 'lifts a calm finger to the lips to quiet the stands',
   salute: 'snaps a crisp salute toward the pavilion balcony',
   finger_point: 'points skyward in fierce celebration',
+  chainsaw: 'revs the chainsaw arm pump as teammates sprint in',
+  knee_slide: 'launches into a smooth turf knee slide as the cordon converges',
+  sky_arms: 'raises both arms to the sky as the fielding side huddles in',
+  thigh_slap: 'slaps the thigh in triumph as the pack converges',
+  heart_hands: 'shapes heart hands toward the stands surrounded by teammates',
+  bow_crowd: 'takes a theatrical bow before the roaring pavilion',
+  star_jump: 'leaps high into a star jump as the whole XI converges',
+  huddle_sky: 'gathers the entire fielding unit in a tight skyward huddle',
 });
 
 const TACTIC_INSIGHT_NOTES = Object.freeze({
@@ -324,6 +332,10 @@ export function selectCommentatorSpeaker(event = {}) {
     type === 'milestone' ||
     type === 'match_end' ||
     type === 'innings_summary' ||
+    type === 'batter_walk_in' ||
+    type === 'new_batter' ||
+    type === 'over_complete' ||
+    type === 'over_break' ||
     shot === 'Leave' ||
     shot === 'Left Alone' ||
     shot === 'Forward Defense' ||
@@ -339,6 +351,8 @@ export function selectCommentatorSpeaker(event = {}) {
     isFour ||
     type === 'super_over' ||
     type === 'bowler_celebration' ||
+    type === 'team_celebration' ||
+    type === 'live_celebration' ||
     type === 'hat_trick_ball' ||
     type === 'hat_trick' ||
     type === 'close_chase' ||
@@ -835,6 +849,38 @@ function formatMatchEndCommentary(event) {
     : cleanText(`${teamName} come up just short in a gripping contest.`);
 }
 
+function formatBatterWalkInCommentary(event) {
+  const batter = cleanText(event.batterName || event.incomingBatterName || event.strikerName, 'The new batter');
+  const handedness = cleanText(event.handedness, '').toUpperCase();
+  const handNote = handedness === 'LHB' ? ', the left-hander,' : '';
+  return cleanText(
+    `${batter}${handNote} strides out from the pavilion to take guard at the popping crease.`,
+  );
+}
+
+function formatOverCompleteCommentary(event) {
+  const overNumber = Math.max(1, Math.trunc(toFinite(event.overNumber ?? event.over, 1)));
+  const team = cleanText(event.teamName || event.playerTeamName || event.teamCode, 'The batting side');
+  const runs = Math.max(0, Math.trunc(toFinite(event.runs, 0)));
+  const wickets = Math.max(0, Math.trunc(toFinite(event.wickets, 0)));
+  const nextBowler = cleanText(event.nextBowlerName, '');
+  const nextTag = nextBowler ? `, with ${nextBowler} preparing from the other end` : '';
+  return cleanText(
+    `End of over ${overNumber}, ${team} stand at ${runs}/${wickets}${nextTag}.`,
+  );
+}
+
+function formatTeamCelebrationCommentary(event) {
+  const bowler = cleanText(event.bowlerName, 'The bowler');
+  const celebKey = event.bowlerCelebration || event.celebration || 'huddle_sky';
+  const phrase = getCelebrationPhrase(celebKey) || BOWLER_CELEBRATION_LINES.huddle_sky;
+  const dismissed = cleanText(event.batterName || event.dismissedBatterName, '');
+  const walkOffTag = dismissed ? ` while ${dismissed} begins the long walk back to the pavilion` : '';
+  return cleanText(
+    `${bowler} ${phrase} as the keeper and fielders converge in celebration${walkOffTag}.`,
+  );
+}
+
 /**
  * Generates a concise TV broadcast commentary line with zero `!`.
  */
@@ -857,6 +903,15 @@ export function generateCricketCommentary(event = {}) {
       return formatBowlingDeliveryCommentary(safeEvent);
     case 'bowler_celebration':
       return formatBowlerCelebrationCommentary(safeEvent);
+    case 'team_celebration':
+    case 'live_celebration':
+      return formatTeamCelebrationCommentary(safeEvent);
+    case 'batter_walk_in':
+    case 'new_batter':
+      return formatBatterWalkInCommentary(safeEvent);
+    case 'over_complete':
+    case 'over_break':
+      return formatOverCompleteCommentary(safeEvent);
     case 'close_chase':
     case 'tension':
       return formatCloseChaseCommentary(safeEvent);
@@ -1299,6 +1354,9 @@ export function resolveCommentaryBadge(entry = {}) {
   if (type === 'super_over') return 'SO';
   if (type === 'hat_trick' || type === 'hat_trick_ball') return 'HT';
   if (type === 'innings_summary') return 'INN';
+  if (type === 'over_complete' || type === 'over_break') return 'OV';
+  if (type === 'batter_walk_in' || type === 'new_batter') return 'IN';
+  if (type === 'team_celebration' || type === 'live_celebration') return 'W';
   if (type === 'match_end') return 'END';
   if (isSix) return '6';
   if (isFour) return '4';
@@ -1340,10 +1398,24 @@ export function resolveCommentaryMood(entry = {}) {
   ) {
     return 'tension';
   }
-  if (type === 'bowler_celebration' || type === 'super_over' || type === 'match_end') {
+  if (
+    type === 'bowler_celebration' ||
+    type === 'team_celebration' ||
+    type === 'live_celebration' ||
+    type === 'super_over' ||
+    type === 'match_end'
+  ) {
     return 'celebrate';
   }
-  if (type === 'innings_summary') return 'info';
+  if (
+    type === 'innings_summary' ||
+    type === 'over_complete' ||
+    type === 'over_break' ||
+    type === 'batter_walk_in' ||
+    type === 'new_batter'
+  ) {
+    return 'info';
+  }
   if (Boolean(entry.isSix) || runs >= 6) return 'six';
   if (Boolean(entry.isBoundary4) || runs === 4) return 'four';
   if (runs >= 1) return 'run';
@@ -1444,5 +1516,28 @@ export function buildCommentaryLog(
     latest: normalized.length > 0 ? normalized[normalized.length - 1] : null,
     totalBalls: normalized.length,
     highlightsCount: normalized.filter((item) => item.isHighlight).length,
+  };
+}
+
+/**
+ * Resolves `speakCricketCommentary` voice options (`{ speaker, priority }`) from a broadcast entry or raw ball event.
+ */
+export function resolveCommentarySpeechOptions(entryOrEvent = {}) {
+  const safe = entryOrEvent && typeof entryOrEvent === 'object' ? entryOrEvent : {};
+  const speaker = selectCommentatorSpeaker(safe);
+  const mood = resolveCommentaryMood(safe);
+  let priority = 'normal';
+  if (mood === 'wicket') {
+    priority = 'wicket';
+  } else if (mood === 'six') {
+    priority = 'six';
+  } else if (mood === 'four') {
+    priority = 'four';
+  } else if (mood === 'milestone' || mood === 'celebrate') {
+    priority = 'high';
+  }
+  return {
+    speaker: speaker.speakerId,
+    priority,
   };
 }

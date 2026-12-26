@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import {
+  LED_EVENT_RIBBON_KINDS,
   computeLedRibbonRepeatX,
   createAshStumpTextures,
   createBatterJerseyTexture,
@@ -15,6 +16,8 @@ import {
   createHawkEyeFadeTexture,
   createHelmetTexture,
   createJumbotronTexture,
+  createLedEventBannerSet,
+  createLedEventRibbonTexture,
   createLedFasciaTexture,
   createLordsPavilionTexture,
   createOutfieldTextures,
@@ -25,6 +28,7 @@ import {
   createStadiumCrowdTexture,
   createWillowBatTextures,
   drawJumbotronCanvas,
+  normalizeLedEventKind,
 } from '../scene/worldCricketTextures.js';
 
 function createMockCanvas2DContext() {
@@ -177,11 +181,67 @@ describe('worldCricketTextures', () => {
     expect(renderedTexts.some((t) => t.includes('!'))).toBe(false);
   });
 
+  it('pre-bakes FOUR, SIX, and OUT stadium LED event ribbon textures and banner sets without exclamation marks', () => {
+    expect(LED_EVENT_RIBBON_KINDS).toEqual(['four', 'six', 'out']);
+    expect(normalizeLedEventKind('four')).toBe('four');
+    expect(normalizeLedEventKind('4')).toBe('four');
+    expect(normalizeLedEventKind('SIX')).toBe('six');
+    expect(normalizeLedEventKind('6')).toBe('six');
+    expect(normalizeLedEventKind('OUT')).toBe('out');
+    expect(normalizeLedEventKind('wicket')).toBe('out');
+    expect(normalizeLedEventKind('bowled')).toBe('out');
+    expect(normalizeLedEventKind('unknown')).toBe('four');
+
+    const ctx = createMockCanvas2DContext();
+    stubCanvas2D(ctx);
+
+    const fourTex = createLedEventRibbonTexture('four', { isDark: false, repeatX: 46 });
+    const sixTex = createLedEventRibbonTexture('six', 43);
+    const outTex = createLedEventRibbonTexture('out', true, 46);
+
+    for (const tex of [fourTex, sixTex, outTex]) {
+      expect(tex).toBeInstanceOf(THREE.CanvasTexture);
+      expect(tex.colorSpace).toBe(THREE.SRGBColorSpace);
+      expect(tex.wrapS).toBe(THREE.RepeatWrapping);
+      expect(tex.wrapT).toBe(THREE.ClampToEdgeWrapping);
+    }
+    expect(fourTex.repeat.x).toBe(46);
+    expect(sixTex.repeat.x).toBe(43);
+    expect(outTex.repeat.x).toBe(46);
+
+    const bannerSet = createLedEventBannerSet({ isDark: true, boundaryRepeatX: 46, fasciaRepeatX: 43 });
+    expect(bannerSet.boundary.four).toBeInstanceOf(THREE.CanvasTexture);
+    expect(bannerSet.boundary.six).toBeInstanceOf(THREE.CanvasTexture);
+    expect(bannerSet.boundary.out).toBeInstanceOf(THREE.CanvasTexture);
+    expect(bannerSet.fascia.four).toBeInstanceOf(THREE.CanvasTexture);
+    expect(bannerSet.fascia.six).toBeInstanceOf(THREE.CanvasTexture);
+    expect(bannerSet.fascia.out).toBeInstanceOf(THREE.CanvasTexture);
+    // Boundary and fascia rings get independent CanvasTexture instances so counter-scrolling offsets never collide
+    expect(bannerSet.boundary.four).not.toBe(bannerSet.fascia.four);
+    expect(bannerSet.boundary.four.repeat.x).toBe(46);
+    expect(bannerSet.fascia.four.repeat.x).toBe(43);
+    expect(bannerSet.four).toBe(bannerSet.boundary.four);
+
+    const renderedTexts = ctx.fillText.mock.calls.map((c) => String(c[0]));
+    expect(renderedTexts).toContain('FOUR  ·  4  ·  FOUR');
+    expect(renderedTexts).toContain('SIX  ·  6  ·  SIX');
+    expect(renderedTexts).toContain('OUT  ·  WICKET  ·  OUT');
+    expect(renderedTexts.some((t) => t.includes('!'))).toBe(false);
+  });
+
   it('returns null maps safely when document is unavailable (SSR)', () => {
     vi.stubGlobal('document', undefined);
     expect(createPitchTextures()).toEqual({ map: null, roughnessMap: null, bumpMap: null });
     expect(createOutfieldTextures()).toEqual({ map: null, roughnessMap: null });
     expect(createBattingGloveTexture()).toEqual({ map: null, bumpMap: null });
     expect(createHelmetTexture()).toBeNull();
+    expect(createLedEventRibbonTexture('four')).toBeNull();
+    expect(createLedEventBannerSet()).toEqual({
+      boundary: { four: null, six: null, out: null },
+      fascia: { four: null, six: null, out: null },
+      four: null,
+      six: null,
+      out: null,
+    });
   });
 });

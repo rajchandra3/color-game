@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BOWLING_LENGTH_PRESETS,
+  BROADCAST_WIPE_DURATION_MS,
   CAREER_RECORD_STORAGE_KEY,
   CRICKET_MATCH_ROLES,
   CRICKET_MODE_LEADERBOARDS,
@@ -14,6 +15,7 @@ import {
   buildBallByBallCommentaryLog,
   buildCricketShareMoment,
   buildHudSyncKey,
+  buildInitialSpokenCommentaryKeys,
   buildStripOutcomePillClass,
   buildSwipeTrailGeometry,
   canSkipCricketPhase,
@@ -34,10 +36,12 @@ import {
   formatCreaseGuardLabel,
   formatDramaBanner,
   formatEconomyRate,
+  formatFieldReadinessBanner,
   formatOverBallFromBalls,
   formatOverBreakBanner,
   formatPitchLengthBadge,
   formatShotCallout,
+  formatTeamCelebrationBanner,
   formatTimingFeedback,
   getCommentaryBadgeClass,
   getCricketDifficultyMeta,
@@ -59,11 +63,13 @@ import {
   resolveBroadcastStatus,
   resolveCoachingCueSpec,
   resolveHudActiveBatters,
+  resolveSpokenCommentaryCue,
 } from '../pages/GameWorldCricketLeaguePage.jsx';
 import * as engineModule from '../services/games/worldCricketLeagueEngine.js';
 import * as bowlingModule from '../services/games/worldCricketBowlingEngine.js';
 import * as broadcastModule from '../services/games/worldCricketBroadcast.js';
 import * as audioModule from '../services/games/worldCricketAudio.js';
+import { setSoundMuted } from '../services/sound.js';
 import { markOnboardingSeen } from '../services/onboarding.js';
 import {
   GAMING_HUB_RUN_COMPLETED_EVENT,
@@ -4922,14 +4928,17 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
       return row;
     });
 
-    // 1. Pure helper unit checks (broadcast status, wipe motion curve, batter HUD lock incl. over-end strike swap, walk-in & over-break banners, buildHudSyncKey)
+    // 1. Pure helper unit checks (broadcast status, slow wipe dwell curve, batter HUD lock incl. over-end strike swap, walk-in & over-break banners, buildHudSyncKey)
+    expect(BROADCAST_WIPE_DURATION_MS).toBe(1050);
     expect(resolveBroadcastStatus(null)).toMatchObject({ mode: 'live', isReplay: false, label: 'Live', transition: null });
     expect(computeBroadcastWipeMotion(0)).toEqual({ translatePct: -115, opacity: 0.95 });
-    expect(computeBroadcastWipeMotion(0.28)).toEqual({ translatePct: -4, opacity: 1 });
+    expect(computeBroadcastWipeMotion(0.22)).toEqual({ translatePct: -6, opacity: 1 });
     expect(computeBroadcastWipeMotion(0.5)).toEqual({ translatePct: 0, opacity: 1 });
-    expect(computeBroadcastWipeMotion(0.72)).toEqual({ translatePct: 4, opacity: 1 });
+    expect(computeBroadcastWipeMotion(0.78)).toEqual({ translatePct: 6, opacity: 1 });
     expect(computeBroadcastWipeMotion(1)).toEqual({ translatePct: 115, opacity: 0.95 });
+    expect(computeBroadcastWipeMotion(0.22, true)).toEqual({ translatePct: 0, opacity: 1 });
     expect(computeBroadcastWipeMotion(0.5, true)).toEqual({ translatePct: 0, opacity: 1 });
+    expect(computeBroadcastWipeMotion(0.78, true)).toEqual({ translatePct: 0, opacity: 1 });
     expect(computeBroadcastWipeMotion(0, true)).toEqual({ translatePct: 0, opacity: 0 });
 
     const liveCelebState = {
@@ -5072,7 +5081,7 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
         direction: 'to_live',
         targetMode: 'live',
         headline: 'Live',
-        subline: 'Back to Live · Kohli',
+        subline: 'Back to Match · Kohli',
         progress: 0.65,
       },
     });
@@ -5268,7 +5277,7 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
     expect(toLiveWipe).toHaveAttribute('data-direction', 'to_live');
     expect(toLiveWipe).toHaveAttribute('data-target-mode', 'live');
     expect(toLiveWipe).toHaveTextContent('Live');
-    expect(toLiveWipe).toHaveTextContent('Back to Live · Kohli');
+    expect(toLiveWipe).toHaveTextContent('Back to Match · Kohli');
     expect(screen.getByTestId('cricket-live-status-pill')).toHaveTextContent('Live');
     expect(screen.queryByTestId('cricket-wicket-replay-pill')).not.toBeInTheDocument();
     expect(screen.getByTestId('cricket-striker-hud')).toHaveTextContent('*Rohit 14 (8)');
@@ -5335,11 +5344,18 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
     expect(skipToLiveWipe).toHaveAttribute('data-direction', 'to_live');
     expect(skipToLiveWipe).toHaveAttribute('data-progress', 'auto');
     expect(skipToLiveWipe).toHaveTextContent('Live');
+    expect(skipToLiveWipe).toHaveTextContent('Back to Match · Kohli');
     expect(screen.getByTestId('cricket-broadcast-wipe-track')).toHaveClass('wcl-broadcast-wipe-track');
     expect(screen.getByTestId('cricket-batter-walkin-banner')).toHaveTextContent('New batter · Virat Kohli');
 
+    // At 500ms into the slower 1050ms client fallback wipe, banner is still unmistakably visible on screen
     act(() => {
-      vi.advanceTimersByTime(480);
+      vi.advanceTimersByTime(500);
+    });
+    expect(screen.getByTestId('cricket-broadcast-transition')).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(600);
     });
     expect(screen.queryByTestId('cricket-broadcast-transition')).not.toBeInTheDocument();
     expect(screen.getByTestId('cricket-live-status-pill')).toHaveTextContent('Live');
@@ -5347,6 +5363,423 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
     unmountManualSkip();
     skipSpy.mockRestore();
     holdStepSpy.mockRestore();
+    vi.useRealTimers();
+  });
+
+  it('delivers Wave 21 slow wipe mid-screen dwell, 14 team celebrations, field readiness / ball-return callouts, and spoken voice commentary with mute/pause/exit/unmount cleanup', () => {
+    mock2DCanvasContext();
+    vi.useFakeTimers();
+
+    const speakSpy = vi
+      .spyOn(audioModule, 'speakCricketCommentary')
+      .mockImplementation(() => true);
+    const stopSpeechSpy = vi
+      .spyOn(audioModule, 'stopCricketCommentarySpeech')
+      .mockImplementation(() => true);
+
+    // 1. All 14 celebration variation labels map cleanly with zero exclamation marks
+    const expectedCelebrations = {
+      fist_pump: 'Fist Pump',
+      airplane: 'Airplane',
+      roar: 'Roar',
+      shush: 'Shush',
+      salute: 'Salute',
+      finger_point: 'Send-off',
+      chainsaw: 'Chainsaw',
+      knee_slide: 'Knee Slide',
+      sky_arms: 'Sky Arms',
+      thigh_slap: 'Thigh Slap',
+      heart_hands: 'Heart Salute',
+      bow_crowd: 'Crowd Bow',
+      star_jump: 'Star Jump',
+      huddle_sky: 'Team Huddle',
+    };
+    for (const [id, label] of Object.entries(expectedCelebrations)) {
+      expect(formatCelebrationLabel(id)).toBe(label);
+      expect(formatCelebrationLabel({ leaderStyle: id })).toBe(label);
+      expect(label).not.toContain('!');
+    }
+    expect(formatCelebrationLabel('unknown_style')).toBe('');
+
+    // 2. Slow mid-screen dwell window (0.22..0.78 glides gently across -6% -> +6% at full opacity 1)
+    for (const sampleP of [0.22, 0.36, 0.5, 0.64, 0.78]) {
+      const m = computeBroadcastWipeMotion(sampleP, false);
+      expect(m.opacity).toBe(1);
+      expect(m.translatePct).toBeGreaterThanOrEqual(-6);
+      expect(m.translatePct).toBeLessThanOrEqual(6);
+    }
+
+    // 3. Pure helper checks for team celebration banner, field readiness / return-to-keeper banner, and spoken commentary cues
+    const base = engineModule.createCricketMatchState({ mode: 'blitz', teamId: 'ind', seed: 2121 });
+    expect(formatTeamCelebrationBanner(base)).toBeNull();
+    expect(formatFieldReadinessBanner(base)).toBeNull();
+
+    const teamCelebState = {
+      ...base,
+      phase: 'ball_result',
+      ballsBowled: 1,
+      wickets: 1,
+      activeBowler: { ...base.activeBowler, shortName: 'Cummins' },
+      bowlerCelebration: 'huddle_sky',
+      teamCelebration: {
+        active: true,
+        leaderStyle: 'huddle_sky',
+        anchorType: 'catcher',
+        progress: 0.4,
+      },
+      wicketSequence: {
+        active: true,
+        stage: 'live_celebration',
+        showDismissedBatter: true,
+        dismissedBatter: { shortName: 'Rohit', runs: 8, balls: 3 },
+      },
+      commentary: 'Rohit edges Cummins and First Slip pouches a sharp low catch.',
+    };
+    expect(formatTeamCelebrationBanner(teamCelebState)).toEqual({
+      headline: 'AUS Team Celebration · Cummins · Team Huddle',
+      detail: 'Rohit 8 (3) OUT',
+      celebrationLabel: 'Team Huddle',
+      dismissedName: 'Rohit',
+      anchorType: 'catcher',
+    });
+
+    const ballReturnState = {
+      ...base,
+      phase: 'ball_in_play',
+      ballsBowled: 2,
+      fielding: {
+        phase: 'return_to_keeper',
+        phaseElapsedSec: 0.45,
+        returnThrow: {
+          active: true,
+          phase: 'return_to_keeper',
+          from: { x: 18, y: 1.45, z: -12 },
+          to: { x: 0.2, y: 1.05, z: 13.1 },
+          progress: 0.5,
+        },
+      },
+    };
+    expect(canSkipCricketPhase(ballReturnState)).toBe(true);
+    expect(formatFieldReadinessBanner(ballReturnState)).toEqual({
+      kind: 'ball_return',
+      headline: 'Return throw to keeper',
+      displacedCount: 0,
+    });
+
+    const fieldResetState = {
+      ...base,
+      phase: 'ready',
+      ballsBowled: 2,
+      fieldReadiness: {
+        ready: false,
+        waitingForFielders: true,
+        displacedCount: 2,
+        maxDisplacedDistM: 4.8,
+      },
+    };
+    expect(formatFieldReadinessBanner(fieldResetState)).toEqual({
+      kind: 'fielders_resetting',
+      headline: 'Fielders returning to marks',
+      displacedCount: 2,
+    });
+    expect(
+      formatFieldReadinessBanner({
+        ...fieldResetState,
+        fieldReadiness: { ready: false, waitingForFielders: true, displacedCount: 1, maxDisplacedDistM: 1.9 },
+      })?.headline
+    ).toBe('Fielder returning to mark');
+    expect(
+      formatFieldReadinessBanner({
+        ...fieldResetState,
+        fieldReadiness: { ready: true, waitingForFielders: false, displacedCount: 0, maxDisplacedDistM: 0.1 },
+      })
+    ).toBeNull();
+    expect(buildHudSyncKey(fieldResetState)).not.toBe(
+      buildHudSyncKey({
+        ...fieldResetState,
+        fieldReadiness: { ready: true, waitingForFielders: false, displacedCount: 0 },
+      })
+    );
+
+    // Pure spoken commentary resolver across initial seed, boundaries, wickets, LHB walk-in, and chasing over-break
+    const initKeys = buildInitialSpokenCommentaryKeys(base);
+    expect(resolveSpokenCommentaryCue(base, initKeys).cue).toBeNull();
+
+    const fourState = {
+      ...base,
+      phase: 'ball_result',
+      ballsBowled: 1,
+      runs: 4,
+      lastShot: { shotName: 'Cover Drive', runs: 4, isBoundary4: true, isSix: false, isWicket: false },
+      commentary: 'Rohit leans into a silky Cover Drive off Starc for four.',
+    };
+    const fourRes = resolveSpokenCommentaryCue(fourState, initKeys);
+    expect(fourRes.cue).toMatchObject({
+      kind: 'ball_commentary',
+      speaker: 'hype',
+      priority: 'four',
+      text: 'Rohit leans into a silky Cover Drive off Starc for four.',
+    });
+    // Same ball & text does not re-trigger
+    expect(resolveSpokenCommentaryCue(fourState, fourRes.nextKeys).cue).toBeNull();
+
+    const lhbWalkInRes = resolveSpokenCommentaryCue(
+      {
+        ...base,
+        status: 'playing',
+        phase: 'ready',
+        ballsBowled: 2,
+        wickets: 1,
+        batterWalkIn: {
+          active: true,
+          phase: 'walking',
+          handedness: 'LHB',
+          incomingBatter: { name: 'Rishabh Pant', handedness: 'LHB' },
+        },
+      },
+      fourRes.nextKeys
+    );
+    expect(lhbWalkInRes.cue).toMatchObject({
+      kind: 'batter_walk_in',
+      speaker: 'storyteller',
+      priority: 'normal',
+      text: 'New batter Rishabh Pant, the left-hander, walks in to the crease.',
+    });
+    expect(lhbWalkInRes.cue.text).not.toContain('!');
+
+    const chaseOverRes = resolveSpokenCommentaryCue(
+      {
+        ...base,
+        status: 'playing',
+        phase: 'ready',
+        ballsBowled: 6,
+        runs: 11,
+        wickets: 1,
+        overBreak: {
+          active: true,
+          completedOver: 1,
+          runs: 11,
+          wickets: 1,
+          overRuns: 11,
+          overWickets: 1,
+          runsNeeded: 9,
+          ballsRemaining: 6,
+        },
+      },
+      lhbWalkInRes.nextKeys
+    );
+    expect(chaseOverRes.cue).toMatchObject({
+      kind: 'over_break',
+      speaker: 'storyteller',
+      priority: 'normal',
+    });
+    expect(chaseOverRes.cue.text).toContain('End of over 1.');
+    expect(chaseOverRes.cue.text).toContain('9 needed from 6 balls.');
+    expect(chaseOverRes.cue.text).not.toContain('!');
+
+    // Guided practice never fires match speech
+    expect(
+      resolveSpokenCommentaryCue(
+        { ...fourState, ballsBowled: 3, guidedPractice: { active: true } },
+        initKeys
+      ).cue
+    ).toBeNull();
+
+    // 4. Live interactive component test: spoken commentary triggers on live deliveries, walk-in, and over-break,
+    //    and silences immediately on mute, pause, exit fullscreen, and unmount
+    const liveQueue = [
+      // Ball 1: Dot ball / edge
+      {
+        ...base,
+        phase: 'ball_result',
+        ballsBowled: 1,
+        runs: 0,
+        lastShot: { shotName: 'Edged', runs: 0, isWicket: false, isSix: false, isBoundary4: false },
+        commentary: 'Thick outside edge off Starc rolls safely to third slip for no run.',
+        commentaryMeta: { speakerId: 'tactician', speakerName: 'Vikram Rao' },
+      },
+      // Ball 2: Towering Six
+      {
+        ...base,
+        phase: 'ball_result',
+        ballsBowled: 2,
+        runs: 6,
+        lastShot: { shotName: 'Lofted Drive', runs: 6, isSix: true, isBoundary4: false, isWicket: false },
+        commentary: 'Rohit launches Starc high into the stands for a commanding six.',
+        commentaryMeta: { speakerId: 'hype', speakerName: 'Tariq Hassan' },
+      },
+      // Ball 3: Wicket + Team Celebration
+      teamCelebState,
+      // Ball 3 post-replay: New batter walk-in
+      {
+        ...base,
+        phase: 'ready',
+        ballsBowled: 3,
+        runs: 6,
+        wickets: 1,
+        commentary: teamCelebState.commentary,
+        batterWalkIn: {
+          active: true,
+          phase: 'walking',
+          incomingBatter: { name: 'Virat Kohli', shortName: 'Kohli', handedness: 'RHB' },
+        },
+      },
+      // Return-to-keeper throw visible on radar & readiness banner
+      ballReturnState,
+      // Pre-bowl fielders returning to marks
+      fieldResetState,
+      // End-of-over breather (4.2s)
+      {
+        ...base,
+        phase: 'ready',
+        ballsBowled: 6,
+        runs: 14,
+        wickets: 1,
+        overBreak: {
+          active: true,
+          completedOver: 1,
+          runs: 14,
+          wickets: 1,
+          overRuns: 14,
+          overWickets: 1,
+          nextBowlerName: 'Zampa',
+        },
+      },
+    ];
+    let cursor = 0;
+    const stepSpy = vi.spyOn(engineModule, 'stepCricketSimulation').mockImplementation((curr) => {
+      const next = liveQueue[Math.min(cursor, liveQueue.length - 1)] || curr;
+      cursor += 1;
+      return { state: next, events: [] };
+    });
+
+    const { container, unmount } = render(
+      <GameWorldCricketLeaguePage initialState={base} force2DFallback={true} />
+    );
+    speakSpy.mockClear();
+    stopSpeechSpy.mockClear();
+
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(speakSpy).not.toHaveBeenCalled();
+
+    // Tick 1 -> Edge / dot ball spoken with tactician + normal priority + isMuted: false
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(speakSpy).toHaveBeenLastCalledWith(
+      'Thick outside edge off Starc rolls safely to third slip for no run.',
+      expect.objectContaining({ speaker: 'tactician', priority: 'normal', isMuted: false })
+    );
+
+    // Tick 2 -> Six spoken with hype + six priority
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(speakSpy).toHaveBeenLastCalledWith(
+      'Rohit launches Starc high into the stands for a commanding six.',
+      expect.objectContaining({ speaker: 'hype', priority: 'six', isMuted: false })
+    );
+
+    // Tick 3 -> Wicket + Team Celebration banner visible in dynamic slot with OUT tag on HUD
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(speakSpy.mock.calls.some(([txt, opts]) =>
+      txt.includes('First Slip pouches a sharp low catch') && opts.priority === 'wicket'
+    )).toBe(true);
+
+    // Step through remaining queued states (walk-in -> ball return -> fielders resetting -> over break)
+    let sawTeamCelebDom = Boolean(screen.queryByTestId('cricket-team-celebration-banner'));
+    let sawWalkInDom = Boolean(screen.queryByTestId('cricket-batter-walkin-banner'));
+    let sawReturnDom = Boolean(screen.queryByTestId('cricket-field-readiness-banner'));
+    let sawRadarThrow = Boolean(screen.queryByTestId('cricket-radar-throw'));
+    let sawOverBreakDom = Boolean(screen.queryByTestId('cricket-over-break-banner'));
+    for (let i = 0; i < 5; i += 1) {
+      if (screen.queryByTestId('cricket-team-celebration-banner')) sawTeamCelebDom = true;
+      if (screen.queryByTestId('cricket-batter-walkin-banner')) sawWalkInDom = true;
+      if (screen.queryByTestId('cricket-field-readiness-banner')) sawReturnDom = true;
+      if (screen.queryByTestId('cricket-radar-throw')) sawRadarThrow = true;
+      if (screen.queryByTestId('cricket-over-break-banner')) sawOverBreakDom = true;
+      act(() => {
+        vi.advanceTimersByTime(16);
+      });
+    }
+    if (screen.queryByTestId('cricket-over-break-banner')) sawOverBreakDom = true;
+
+    expect(sawTeamCelebDom).toBe(true);
+    expect(sawWalkInDom).toBe(true);
+    expect(sawReturnDom).toBe(true);
+    expect(sawRadarThrow).toBe(true);
+    expect(sawOverBreakDom).toBe(true);
+    expect(speakSpy.mock.calls.some(([txt]) => txt.includes('New batter Virat Kohli walks in to take guard'))).toBe(true);
+    expect(speakSpy.mock.calls.some(([txt]) => txt.includes('End of over 1.') && txt.includes('Zampa comes into the attack'))).toBe(true);
+
+    // Zero invariants violated across GameWorldCricketLeaguePage stage, retro dock, and broadcast strip DOM
+    expect(container.textContent).not.toContain('!');
+    for (const hudRoot of [
+      screen.getByTestId('world-cricket-stage'),
+      screen.getByTestId('cricket-broadcast-strip'),
+      screen.getByTestId('cricket-retro-dock'),
+    ]) {
+      expect(hudRoot.querySelector('.font-bold')).toBeNull();
+      const rootClasses = Array.from(hudRoot.querySelectorAll('[class]')).map(
+        (el) => el.getAttribute('class') || ''
+      );
+      for (const cls of rootClasses) {
+        expect(/\buppercase\b/.test(cls) && /\btracking-/.test(cls)).toBe(false);
+        for (const m of cls.matchAll(/(?:bg|border|text|ring|from|via|to)-[^\s"']+\/(\d+)/g)) {
+          expect(Number(m[1]) % 5).toBe(0);
+        }
+      }
+    }
+
+    // Toggling sound mute immediately silences active speech & passes isMuted: true on subsequent cues
+    stopSpeechSpy.mockClear();
+    act(() => {
+      setSoundMuted(true);
+    });
+    expect(stopSpeechSpy).toHaveBeenCalled();
+
+    // Next ball while muted passes isMuted: true
+    liveQueue.push({
+      ...base,
+      phase: 'ball_result',
+      ballsBowled: 7,
+      runs: 18,
+      lastShot: { shotName: 'Square Cut', runs: 4, isBoundary4: true },
+      commentary: 'Kohli carves Zampa behind point for four.',
+    });
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(speakSpy).toHaveBeenLastCalledWith(
+      'Kohli carves Zampa behind point for four.',
+      expect.objectContaining({ priority: 'four', isMuted: true })
+    );
+    act(() => {
+      setSoundMuted(false);
+    });
+
+    // Pause immediately silences speech
+    stopSpeechSpy.mockClear();
+    fireEvent.click(screen.getByTestId('cricket-pause-btn'));
+    expect(screen.getByTestId('cricket-paused-overlay')).toBeInTheDocument();
+    expect(stopSpeechSpy).toHaveBeenCalled();
+
+    // Exit fullscreen immediately silences speech
+    stopSpeechSpy.mockClear();
+    fireEvent.click(screen.getByTestId('cricket-pause-exit-btn'));
+    expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+    expect(stopSpeechSpy).toHaveBeenCalled();
+
+    // Unmount immediately silences speech
+    stopSpeechSpy.mockClear();
+    unmount();
+    expect(stopSpeechSpy).toHaveBeenCalled();
+
+    stepSpy.mockRestore();
+    speakSpy.mockRestore();
+    stopSpeechSpy.mockRestore();
     vi.useRealTimers();
   });
 });

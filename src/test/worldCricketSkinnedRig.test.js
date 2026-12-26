@@ -7,19 +7,25 @@ import {
   BOWLER_RUNNING_CELEBRATION_STYLES,
   BOWLER_STYLE_PROFILES,
   KEEPER_SLIP_PHASES,
+  TEAM_FIELDER_CELEBRATION_MOVES,
   blendPoseFrames,
   computeBatsman7PhasePose,
   computeBatsmanWalkInPose,
+  computeBatsmanWalkOffPose,
   computeBowler8PhasePose,
   computeBowlerCelebrationArc,
   computeBowlerRunningCelebrationPose,
   computeSlipFielder5PhasePose,
   computeSmoothPhaseWeight,
+  computeTeamFielderCelebrationPose,
   computeWicketkeeper5PhasePose,
+  createBattingGloveGeometry,
   createProCricketShoeGeometry,
+  createSculptedBattingHelmetGeometry,
   createSculptedBattingPadGeometry,
   createSculptedHeadGeometry,
   createSculptedKeeperGauntletGeometry,
+  createSculptedWillowBatGeometry,
   createSeamlessSkinnedLimbGeometry,
   createSeamlessSkinnedTorsoGeometry,
   createSeatedFanGeometry,
@@ -196,6 +202,62 @@ describe('worldCricketSkinnedRig', () => {
     expect(padGeo.getIndex().count).toBeGreaterThan(100);
   });
 
+  it('creates sculpted pro batsman willow bat, split-finger batting gloves, and vented batting helmet geometries', () => {
+    const batGeo = createSculptedWillowBatGeometry();
+    const topGlove = createBattingGloveGeometry({ isTopHand: true });
+    const bottomGlove = createBattingGloveGeometry({ isTopHand: false });
+    const helmetGeo = createSculptedBattingHelmetGeometry();
+
+    for (const geo of [batGeo, topGlove, bottomGlove, helmetGeo]) {
+      const pos = geo.getAttribute('position');
+      const norm = geo.getAttribute('normal');
+      const uv = geo.getAttribute('uv');
+      expect(pos.count).toBeGreaterThan(120);
+      expect(norm.count).toBe(pos.count);
+      expect(uv.count).toBe(pos.count);
+      expect(geo.getIndex().count).toBeGreaterThan(180);
+      for (let i = 0; i < pos.count; i += 1) {
+        expect(Number.isFinite(pos.getX(i))).toBe(true);
+        expect(Number.isFinite(pos.getY(i))).toBe(true);
+        expect(Number.isFinite(pos.getZ(i))).toBe(true);
+      }
+    }
+
+    // Verify pronounced sweet-spot spine swell on willow blade (sweet-spot Z thickness > shoulder Z thickness)
+    const batPos = batGeo.getAttribute('position');
+    let maxSweetSpotZ = 0;
+    let maxShoulderZ = 0;
+    for (let i = 0; i < batPos.count; i += 1) {
+      const y = batPos.getY(i);
+      const z = batPos.getZ(i);
+      if (y >= 0.2 && y <= 0.32) {
+        maxSweetSpotZ = Math.max(maxSweetSpotZ, z);
+      } else if (y >= 0.66 && y <= 0.72) {
+        maxShoulderZ = Math.max(maxShoulderZ, z);
+      }
+    }
+    expect(maxSweetSpotZ).toBeGreaterThan(maxShoulderZ * 1.25);
+
+    // Verify athletic V-taper on batter torso (upper chest/shoulder width > oblique waist width)
+    const batterTorso = createSeamlessSkinnedTorsoGeometry({ isBatter: true });
+    const tPos = batterTorso.getAttribute('position');
+    let maxWaistSpanZ = 0;
+    let maxShoulderSpanZ = 0;
+    for (let i = 0; i < tPos.count; i += 1) {
+      const y = tPos.getY(i);
+      const az = Math.abs(tPos.getZ(i));
+      if (y >= 0.08 && y <= 0.16) maxWaistSpanZ = Math.max(maxWaistSpanZ, az);
+      if (y >= 0.42 && y <= 0.5) maxShoulderSpanZ = Math.max(maxShoulderSpanZ, az);
+    }
+    expect(maxShoulderSpanZ).toBeGreaterThan(maxWaistSpanZ * 1.35);
+
+    batGeo.dispose();
+    topGlove.dispose();
+    bottomGlove.dispose();
+    helmetGeo.dispose();
+    batterTorso.dispose();
+  });
+
   it('enforces <= 120 triangles per fan in createSeatedFanGeometry and validates keeper/umpire/flag geometries', () => {
     for (const cheering of [false, true]) {
       const fanGeo = createSeatedFanGeometry({ cheering });
@@ -346,7 +408,7 @@ describe('worldCricketSkinnedRig', () => {
     expect(computeSlipFielder5PhasePose('unknown').phase).toBe('ready');
   });
 
-  it('computes dynamic running bowler celebration arcs and sprinting leg-stride choreography across all 6 celebration styles', () => {
+  it('computes dynamic running bowler celebration arcs and sprinting leg-stride choreography across all 14 celebration styles', () => {
     expect(BOWLER_RUNNING_CELEBRATION_STYLES).toEqual([
       'fist_pump',
       'airplane',
@@ -354,7 +416,16 @@ describe('worldCricketSkinnedRig', () => {
       'shush',
       'salute',
       'finger_point',
+      'chainsaw',
+      'knee_slide',
+      'sky_arms',
+      'thigh_slap',
+      'heart_hands',
+      'bow_crowd',
+      'star_jump',
+      'huddle_sky',
     ]);
+    expect(BOWLER_RUNNING_CELEBRATION_STYLES).toHaveLength(14);
 
     for (const style of BOWLER_RUNNING_CELEBRATION_STYLES) {
       const arcStart = computeBowlerCelebrationArc(style, 0, { startX: 0.34, startZ: -7.6 });
@@ -398,7 +469,7 @@ describe('worldCricketSkinnedRig', () => {
       expect(strideA.rightKnee[0]).toBeGreaterThan(0.12);
     }
 
-    // Distinct upper-body signatures: airplane wingspan, skyward finger_point, roar flexing, and salute settle
+    // Distinct upper/lower-body signatures across iconic celebrations
     const airplane = computeBowlerRunningCelebrationPose('airplane', { stridePhase: 1.0, speedMps: 6.0, elapsedTime: 0.4 });
     expect(airplane.leftShoulder[2]).toBeGreaterThan(1.2);
     expect(airplane.rightShoulder[2]).toBeLessThan(-1.2);
@@ -412,9 +483,71 @@ describe('worldCricketSkinnedRig', () => {
     expect(salutePlanted.rightShoulder[0]).toBeCloseTo(-1.96, 2);
     expect(salutePlanted.rightElbow[0]).toBeCloseTo(-1.64, 2);
 
+    const kneeSlideClimax = computeBowlerRunningCelebrationPose('knee_slide', { progress: 0.92, speedMps: 0.4, elapsedTime: 2.0 });
+    expect(kneeSlideClimax.isRunning).toBe(false);
+    expect(kneeSlideClimax.pelvisY).toBeLessThan(0.55);
+    expect(kneeSlideClimax.leftKnee[0]).toBeGreaterThan(1.8);
+
+    const bowCrowdClimax = computeBowlerRunningCelebrationPose('bow_crowd', { progress: 0.92, speedMps: 0, elapsedTime: 2.0 });
+    expect(bowCrowdClimax.isRunning).toBe(false);
+    expect(bowCrowdClimax.spineRot[0]).toBeGreaterThan(0.5);
+
+    const starJumpApex = computeBowlerRunningCelebrationPose('star_jump', { progress: 0.72, speedMps: 5.4, elapsedTime: 1.4 });
+    expect(starJumpApex.pelvisY).toBeGreaterThan(1.08);
+    expect(starJumpApex.leftShoulder[2]).toBeGreaterThan(0.8);
+    expect(starJumpApex.rightShoulder[2]).toBeLessThan(-0.8);
+
     // Unknown style falls back safely to fist_pump
     const fallback = computeBowlerRunningCelebrationPose('unknown_style', { elapsedTime: 0.3 });
     expect(fallback.style).toBe('fist_pump');
+  });
+
+  it('computes varied team fielder and wicketkeeper celebration poses for converging sprints and huddle cheers', () => {
+    expect(TEAM_FIELDER_CELEBRATION_MOVES.length).toBeGreaterThanOrEqual(6);
+
+    const seenMoves = new Set();
+    for (let roleIndex = 0; roleIndex < 9; roleIndex += 1) {
+      const sprintInA = computeTeamFielderCelebrationPose('huddle_sky', 0.35, {
+        isRunningIn: true,
+        roleIndex,
+        stridePhase: 0.8,
+        speedMps: 5.4,
+        elapsedTime: 0.6,
+      });
+      const sprintInB = computeTeamFielderCelebrationPose('huddle_sky', 0.35, {
+        isRunningIn: true,
+        roleIndex,
+        stridePhase: 0.8 + Math.PI,
+        speedMps: 5.4,
+        elapsedTime: 0.9,
+      });
+      const huddlePose = computeTeamFielderCelebrationPose('huddle_sky', 0.82, {
+        isRunningIn: false,
+        roleIndex,
+        elapsedTime: 2.1,
+      });
+
+      seenMoves.add(huddlePose.moveVariant);
+      expect(sprintInA.isRunning).toBe(true);
+      expect(huddlePose.isRunning).toBe(false);
+      expect(sprintInA.leftHip[0]).toBeLessThan(sprintInA.rightHip[0]);
+      expect(sprintInB.leftHip[0]).toBeGreaterThan(sprintInB.rightHip[0]);
+      expect(Number.isFinite(huddlePose.pelvisY)).toBe(true);
+      expect(huddlePose.leftShoulder.every(Number.isFinite)).toBe(true);
+      expect(huddlePose.rightShoulder.every(Number.isFinite)).toBe(true);
+    }
+
+    // Teammates execute multiple distinct celebration variants rather than identical cloned poses
+    expect(seenMoves.size).toBe(TEAM_FIELDER_CELEBRATION_MOVES.length);
+
+    const keeperPose = computeTeamFielderCelebrationPose('chainsaw', 0.75, {
+      isRunningIn: false,
+      isKeeper: true,
+      roleIndex: 0,
+      elapsedTime: 1.8,
+    });
+    expect(keeperPose.style).toBe('chainsaw');
+    expect(Number.isFinite(keeperPose.pelvisY)).toBe(true);
   });
 
   it('computes continuous 2-stage incoming batsman walk-in gait and double bat-tap guard settling', () => {
@@ -467,5 +600,45 @@ describe('worldCricketSkinnedRig', () => {
       }
       prevX = pose.groupPos[0];
     }
+  });
+
+  it('computes dejected outgoing batsman walk-off pose toward the pavilion with lowered bat and bowed head', () => {
+    const walkInMid = computeBatsmanWalkInPose(0.35, { elapsedTime: 0.65 });
+    const pauseStart = computeBatsmanWalkOffPose(0.05, { elapsedTime: 0.2 });
+    const trudgeA = computeBatsmanWalkOffPose(0.45, { elapsedTime: 1.4, stridePhase: 1.0 });
+    const trudgeB = computeBatsmanWalkOffPose(0.65, { elapsedTime: 2.0, stridePhase: 1.0 + Math.PI });
+    const endWalk = computeBatsmanWalkOffPose(1.0, { elapsedTime: 3.4 });
+
+    expect(pauseStart.phase).toBe('dejected_pause');
+    expect(pauseStart.isWalking).toBe(false);
+    expect(pauseStart.groupPos[0]).toBeCloseTo(-0.46, 2);
+
+    expect(trudgeA.phase).toBe('walking_off');
+    expect(trudgeA.isWalking).toBe(true);
+    expect(trudgeA.headRot[0]).toBeGreaterThan(0.15); // slight downward head bow
+    expect(trudgeA.headBowRad).toBeGreaterThan(0.2);
+
+    // Bat is carried noticeably lower at the side than incoming walk-in, while toe stays safely above ground (y > 0)
+    expect(trudgeA.batPos[1]).toBeLessThan(walkInMid.batPos[1] - 0.08);
+    expect(trudgeA.batRot[0]).toBeLessThan(walkInMid.batRot[0] - 0.45);
+    const estBatToeY = trudgeA.batPos[1] - 1.054 * Math.cos(trudgeA.batRot[0]) * Math.cos(trudgeA.batRot[2]);
+    expect(estBatToeY).toBeGreaterThan(0.03);
+
+    // Alternating padded-leg walking strides
+    expect(trudgeA.frontHipRot[2]).toBeGreaterThan(trudgeA.backHipRot[2]);
+    expect(trudgeB.frontHipRot[2]).toBeLessThan(trudgeB.backHipRot[2]);
+    expect(endWalk.groupPos[0]).toBeLessThan(-4.5);
+    expect(endWalk.groupPos[2]).toBeGreaterThan(10.5);
+
+    // Engine-supplied dismissedBatterWalkOff coordinates are respected smoothly
+    const engineDriven = computeBatsmanWalkOffPose(0.5, {
+      currentX: -2.4,
+      currentZ: 9.8,
+      facingRad: -1.15,
+      elapsedTime: 1.8,
+    });
+    expect(engineDriven.groupPos[0]).toBeCloseTo(-2.4, 3);
+    expect(engineDriven.groupPos[2]).toBeCloseTo(9.8, 3);
+    expect(engineDriven.facingRad).toBeCloseTo(-1.15, 3);
   });
 });

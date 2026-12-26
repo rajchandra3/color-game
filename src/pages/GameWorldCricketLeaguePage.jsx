@@ -51,7 +51,7 @@ import {
   trackGameCompleted,
   trackGameStarted,
 } from '../services/analytics.js';
-import { playCricketEventAudio } from '../services/games/worldCricketAudio.js';
+import * as cricketAudio from '../services/games/worldCricketAudio.js';
 import {
   buildChallengeShareUrl,
   buildCommentaryLogEntry,
@@ -117,8 +117,23 @@ import {
   triggerLeaveBall,
 } from '../services/games/worldCricketLeagueEngine.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
-import { playClickSound } from '../services/sound.js';
+import { AUDIO_CHANGE_EVENT } from '../services/music.js';
+import { isSoundMuted, playClickSound } from '../services/sound.js';
 import { recordGameResult } from '../services/studyBreakProfile.js';
+
+function playCricketEventAudio(events) {
+  return cricketAudio.playCricketEventAudio(events);
+}
+
+function triggerSpokenCricketCommentary(text, options) {
+  if (typeof cricketAudio.speakCricketCommentary !== 'function') return false;
+  return cricketAudio.speakCricketCommentary(text, options);
+}
+
+function silenceCricketCommentarySpeech() {
+  if (typeof cricketAudio.stopCricketCommentarySpeech !== 'function') return false;
+  return cricketAudio.stopCricketCommentarySpeech();
+}
 
 export const CAREER_RECORD_STORAGE_KEY = 'sb_wcl_career_v1';
 export const WCL_TUTORIAL_STORAGE_KEY = 'wcl_tutorial_done_v1';
@@ -231,7 +246,7 @@ export const BOWLING_LENGTH_PRESETS = Object.freeze([
 ]);
 const TIMING_BAR_DISPLAY_MS = 2200;
 const CHALLENGE_COPY_FEEDBACK_MS = 2500;
-const BROADCAST_WIPE_DURATION_MS = 450;
+export const BROADCAST_WIPE_DURATION_MS = 1050;
 export const HUD_CONTINUOUS_SYNC_INTERVAL_MS = 75;
 const CRICKET_SETUP_TABS = Object.freeze([
   Object.freeze({ id: 'mode', label: 'Mode', shortLabel: 'Mode' }),
@@ -293,9 +308,13 @@ export function buildHudSyncKey(state) {
         Math.max(
           0,
           Math.min(1, Number(ws?.wipeProgress ?? state.wicketReplay?.wipeProgress) || 0)
-        ) * 20
+        ) * 60
       )
     : '';
+  const tc = state.teamCelebration;
+  const dbwo = state.dismissedBatterWalkOff || ws?.dismissedBatterWalkOff;
+  const fr = state.fieldReadiness;
+  const rt = state.fielding?.returnThrow;
   const creaseX = Number(state.bat?.creaseOffsetX ?? state.creaseOffsetX ?? 0);
   return [
     state.status ?? '',
@@ -354,7 +373,16 @@ export function buildHudSyncKey(state) {
     state.difficulty ?? '',
     typeof state.bowlerCelebration === 'string'
       ? state.bowlerCelebration
-      : (state.bowlerCelebration?.style ?? state.bowler?.celebrationStyle ?? ''),
+      : (state.bowlerCelebration?.style ?? tc?.leaderStyle ?? state.bowler?.celebrationStyle ?? ''),
+    tc?.active ? 1 : 0,
+    tc?.leaderStyle ?? '',
+    dbwo?.active ? 1 : 0,
+    dbwo?.phase ?? '',
+    state.fielding?.phase ?? '',
+    rt?.active ? 1 : 0,
+    rt?.phase ?? '',
+    fr?.waitingForFielders ? 1 : 0,
+    fr?.displacedCount ?? 0,
     state.commentaryMeta?.speakerId ?? state.commentarySpeaker?.speakerId ?? '',
     Array.isArray(state.commentaryLog) ? state.commentaryLog.length : 0,
   ].join('|');
@@ -948,7 +976,10 @@ export function canSkipCricketPhase(state) {
   if (state.phase === 'ball_result') {
     return (state.phaseTimerSec ?? 0) >= SKIP_BALL_RESULT_MIN_SEC;
   }
-  if (state.phase === 'ball_in_play' && state.fielding?.phase === 'throw_flight') {
+  if (
+    state.phase === 'ball_in_play' &&
+    (state.fielding?.phase === 'throw_flight' || state.fielding?.phase === 'return_to_keeper')
+  ) {
     return (state.fielding.phaseElapsedSec ?? 0) >= SKIP_THROW_FLIGHT_MIN_SEC;
   }
   return false;
@@ -1642,23 +1673,25 @@ function CricketFieldRadar({ simState, isDark, cameraMode = 'behind', onAimSelec
       )
     : null;
 
-  const throwLine =
-    simState.fielding?.phase === 'throw_flight' &&
-    simState.fielding.throwFrom &&
-    simState.fielding.throwTo
-      ? {
-          from: projectFieldRadarPoint(
-            simState.fielding.throwFrom.x,
-            simState.fielding.throwFrom.z,
-            cameraMode
-          ),
-          to: projectFieldRadarPoint(
-            simState.fielding.throwTo.x,
-            simState.fielding.throwTo.z,
-            cameraMode
-          ),
-        }
-      : null;
+  const returnThrowFrom =
+    simState.fielding?.returnThrow?.from || simState.fielding?.throwFrom || null;
+  const returnThrowTo =
+    simState.fielding?.returnThrow?.to || simState.fielding?.throwTo || null;
+  const isThrowActiveOnRadar =
+    (simState.fielding?.phase === 'throw_flight' &&
+      simState.fielding.throwFrom &&
+      simState.fielding.throwTo) ||
+    ((simState.fielding?.phase === 'return_to_keeper' ||
+      (simState.fielding?.returnThrow?.active &&
+        simState.fielding?.returnThrow?.phase !== 'keeper_received')) &&
+      returnThrowFrom &&
+      returnThrowTo);
+  const throwLine = isThrowActiveOnRadar
+    ? {
+        from: projectFieldRadarPoint(returnThrowFrom.x, returnThrowFrom.z, cameraMode),
+        to: projectFieldRadarPoint(returnThrowTo.x, returnThrowTo.z, cameraMode),
+      }
+    : null;
 
   const handleRadarClick = (e) => {
     e.stopPropagation();
@@ -1803,9 +1836,16 @@ function CricketFieldRadar({ simState, isDark, cameraMode = 'behind', onAimSelec
           action === 'sprint' ||
           action === 'catch' ||
           action === 'pickup' ||
-          action === 'throw';
+          action === 'throw' ||
+          action === 'return_throw' ||
+          action === 'celebrate_run' ||
+          action === 'celebrate';
         const isActionHighlight =
-          action === 'catch' || action === 'pickup' || action === 'throw';
+          action === 'catch' ||
+          action === 'pickup' ||
+          action === 'throw' ||
+          action === 'return_throw' ||
+          action === 'celebrate';
         return (
           <g
             key={f.id || idx}
@@ -2058,7 +2098,7 @@ export function formatOverBallFromBalls(ballsBowled = 0) {
  * Formats an engine bowlerCelebration style key into concise broadcast display text.
  */
 export function formatCelebrationLabel(style) {
-  const raw = typeof style === 'string' ? style : style?.style || '';
+  const raw = typeof style === 'string' ? style : style?.style || style?.leaderStyle || '';
   switch (String(raw).toLowerCase()) {
     case 'fist_pump':
       return 'Fist Pump';
@@ -2072,6 +2112,22 @@ export function formatCelebrationLabel(style) {
       return 'Salute';
     case 'finger_point':
       return 'Send-off';
+    case 'chainsaw':
+      return 'Chainsaw';
+    case 'knee_slide':
+      return 'Knee Slide';
+    case 'sky_arms':
+      return 'Sky Arms';
+    case 'thigh_slap':
+      return 'Thigh Slap';
+    case 'heart_hands':
+      return 'Heart Salute';
+    case 'bow_crowd':
+      return 'Crowd Bow';
+    case 'star_jump':
+      return 'Star Jump';
+    case 'huddle_sky':
+      return 'Team Huddle';
     default:
       return '';
   }
@@ -2183,6 +2239,7 @@ export function getWicketReplayBadge(simState) {
               : 'Wicket';
   const celebration =
     simState.bowlerCelebration ||
+    simState.teamCelebration?.leaderStyle ||
     replay?.bowlerCelebration ||
     ws?.bowlerCelebration ||
     simState.bowler?.celebrationStyle ||
@@ -2318,7 +2375,7 @@ export function resolveBroadcastStatus(simState, wicketReplayBadge = undefined) 
     simState.batterWalkIn?.batter ||
     null;
   const incomingShort = cleanCricketCopy(incoming?.shortName || incoming?.name || '');
-  const liveReturnSubline = incomingShort ? `Back to Live · ${incomingShort}` : 'Back to Live';
+  const liveReturnSubline = incomingShort ? `Back to Match · ${incomingShort}` : 'Back to Match';
 
   const transition =
     uiTransition === 'wipe_to_replay'
@@ -2576,11 +2633,151 @@ export function formatOverBreakBanner(simState) {
   };
 }
 
+/**
+ * Formats a full-team wicket celebration callout banner during live_celebration while outgoing batter is marked OUT.
+ */
+export function formatTeamCelebrationBanner(simState) {
+  if (!simState || typeof simState !== 'object' || simState.status !== 'playing') return null;
+  if (simState.phase === 'drs_prompt' || simState.phase === 'drs_review') return null;
+  const ws =
+    simState.wicketSequence && typeof simState.wicketSequence === 'object'
+      ? simState.wicketSequence
+      : null;
+  const wr =
+    simState.wicketReplay &&
+    typeof simState.wicketReplay === 'object' &&
+    simState.wicketReplay.active !== false
+      ? simState.wicketReplay
+      : null;
+  const stage = String(ws?.stage || wr?.stage || '');
+  if (
+    stage === 'replay_wipe_in' ||
+    stage === 'delivery_replay' ||
+    stage === 'live_wipe_out' ||
+    stage === 'batter_walk_in'
+  ) {
+    return null;
+  }
+  const isCelebrationActive =
+    stage === 'live_celebration' ||
+    stage === 'bowler_celebration' ||
+    Boolean(simState.teamCelebration?.active);
+  if (!isCelebrationActive) return null;
+
+  const teamCode = cleanCricketCopy(
+    (simState.isUserBowling ? simState.playerTeam?.code : simState.opponentTeam?.code) || ''
+  );
+  const bowlerName = cleanCricketCopy(
+    wr?.bowlerName ||
+      ws?.bowlerName ||
+      simState.activeBowler?.shortName ||
+      simState.activeBowler?.name ||
+      ''
+  );
+  const styleRaw =
+    simState.teamCelebration?.leaderStyle ||
+    simState.bowlerCelebration ||
+    wr?.bowlerCelebration ||
+    ws?.bowlerCelebration ||
+    simState.bowler?.celebrationStyle ||
+    '';
+  const celebrationLabel = formatCelebrationLabel(styleRaw);
+  const dismissed =
+    ws?.dismissedBatter ||
+    wr?.dismissedBatter ||
+    simState.dismissedBatterWalkOff?.batter ||
+    null;
+  const dismissedName = cleanCricketCopy(dismissed?.shortName || dismissed?.name || '');
+  const hasDismissedScore =
+    dismissed && (dismissed.runs !== undefined || dismissed.balls !== undefined);
+  const dismissedScore = hasDismissedScore
+    ? `${Math.max(0, Number(dismissed.runs) || 0)} (${Math.max(0, Number(dismissed.balls) || 0)})`
+    : '';
+  const detail = dismissedName
+    ? `${dismissedName}${dismissedScore ? ` ${dismissedScore}` : ''} OUT`
+    : 'Wicket · OUT';
+
+  const headlineParts = [teamCode ? `${teamCode} Team Celebration` : 'Team Celebration'];
+  if (bowlerName && celebrationLabel) {
+    headlineParts.push(`${bowlerName} · ${celebrationLabel}`);
+  } else if (bowlerName) {
+    headlineParts.push(bowlerName);
+  } else if (celebrationLabel) {
+    headlineParts.push(celebrationLabel);
+  }
+
+  return {
+    headline: headlineParts.join(' · '),
+    detail,
+    celebrationLabel,
+    dismissedName,
+    anchorType: simState.teamCelebration?.anchorType || 'bowler',
+  };
+}
+
+/**
+ * Formats a subtle broadcast readiness pill when the ball is thrown back to the keeper or fielders reset to their marks.
+ */
+export function formatFieldReadinessBanner(simState) {
+  if (!simState || typeof simState !== 'object' || simState.status !== 'playing') return null;
+  if (simState.overBreak?.active || simState.batterWalkIn?.active) return null;
+  if (simState.wicketSequence?.active || simState.teamCelebration?.active) return null;
+  if (simState.wicketReplay && simState.wicketReplay.active !== false && simState.wicketReplay.stage) {
+    return null;
+  }
+
+  const returnPhase = simState.fielding?.phase;
+  const rt = simState.fielding?.returnThrow;
+  if (
+    returnPhase === 'return_to_keeper' ||
+    (rt?.active && rt?.phase === 'return_to_keeper')
+  ) {
+    return {
+      kind: 'ball_return',
+      headline: 'Return throw to keeper',
+      displacedCount: 0,
+    };
+  }
+
+  if (simState.phase === 'ready' || simState.phase === 'bowling_aim') {
+    const fr = simState.fieldReadiness;
+    const displacedCount = Math.max(0, Math.round(Number(fr?.displacedCount) || 0));
+    const maxDist = Number(fr?.maxDisplacedDistM);
+    const explicitWaiting = Boolean(
+      fr?.waitingForFielders &&
+        (displacedCount > 0 || !Number.isFinite(maxDist) || maxDist > 0.3)
+    );
+    let fallbackDisplaced = 0;
+    if (!fr && (Number(simState.ballsBowled) || 0) > 0 && Array.isArray(simState.fielders)) {
+      for (const f of simState.fielders) {
+        if (
+          f &&
+          Number.isFinite(Number(f.homeX)) &&
+          Number.isFinite(Number(f.homeZ)) &&
+          Math.hypot((Number(f.x) || 0) - Number(f.homeX), (Number(f.z) || 0) - Number(f.homeZ)) > 0.55
+        ) {
+          fallbackDisplaced += 1;
+        }
+      }
+    }
+    const activeCount = explicitWaiting ? Math.max(1, displacedCount) : fallbackDisplaced;
+    if (activeCount > 0) {
+      return {
+        kind: 'fielders_resetting',
+        headline:
+          activeCount === 1 ? 'Fielder returning to mark' : 'Fielders returning to marks',
+        displacedCount: activeCount,
+      };
+    }
+  }
+  return null;
+}
+
 export function computeBroadcastWipeMotion(progress, reducedMotion = false) {
   const p = Math.max(0, Math.min(1, Number(progress) || 0));
   if (reducedMotion) {
     const fadeOpacity =
-      p <= 0.25 ? p / 0.25 : p >= 0.75 ? (1 - p) / 0.25 : 1;
+      p <= 0.22 ? p / 0.22 : p >= 0.78 ? (1 - p) / 0.22 : 1;
     return {
       translatePct: 0,
       opacity: Math.round(Math.max(0, Math.min(1, fadeOpacity)) * 1000) / 1000,
@@ -2588,17 +2785,17 @@ export function computeBroadcastWipeMotion(progress, reducedMotion = false) {
   }
   let rawTx;
   let rawOp;
-  if (p <= 0.28) {
-    const t = p / 0.28;
-    rawTx = -115 + t * 111;
+  if (p <= 0.22) {
+    const t = p / 0.22;
+    rawTx = -115 + t * 109;
     rawOp = 0.95 + t * 0.05;
-  } else if (p < 0.72) {
-    const t = (p - 0.28) / 0.44;
-    rawTx = -4 + t * 8;
+  } else if (p < 0.78) {
+    const t = (p - 0.22) / 0.56;
+    rawTx = -6 + t * 12;
     rawOp = 1;
   } else {
-    const t = (p - 0.72) / 0.28;
-    rawTx = 4 + t * 111;
+    const t = (p - 0.78) / 0.22;
+    rawTx = 6 + t * 109;
     rawOp = 1 - t * 0.05;
   }
   const roundedTx = Math.round(rawTx * 100) / 100;
@@ -2638,23 +2835,23 @@ function CricketBroadcastTransition({ wipe }) {
         <style>{`
           @keyframes wclBroadcastStinger {
             0% { transform: translate3d(-115%, 0, 0); opacity: 0.95; }
-            28% { transform: translate3d(-4%, 0, 0); opacity: 1; }
-            72% { transform: translate3d(4%, 0, 0); opacity: 1; }
+            22% { transform: translate3d(-6%, 0, 0); opacity: 1; }
+            78% { transform: translate3d(6%, 0, 0); opacity: 1; }
             100% { transform: translate3d(115%, 0, 0); opacity: 0.95; }
           }
           @keyframes wclBroadcastFade {
             0% { opacity: 0; }
-            25% { opacity: 1; }
-            75% { opacity: 1; }
+            22% { opacity: 1; }
+            78% { opacity: 1; }
             100% { opacity: 0; }
           }
           .wcl-broadcast-wipe-track {
             will-change: transform, opacity;
-            animation: wclBroadcastFade 450ms ease-out both;
+            animation: wclBroadcastFade ${BROADCAST_WIPE_DURATION_MS}ms ease-out both;
           }
           @media (prefers-reduced-motion: no-preference) {
             .wcl-broadcast-wipe-track {
-              animation: wclBroadcastStinger 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+              animation: wclBroadcastStinger ${BROADCAST_WIPE_DURATION_MS}ms linear both;
             }
           }
         `}</style>
@@ -2678,10 +2875,10 @@ function CricketBroadcastTransition({ wipe }) {
         }
       >
         <div
-          className={`relative flex w-[115%] max-w-none -skew-x-12 items-center justify-center border-y py-2.5 sm:py-3.5 text-white shadow-xl backdrop-blur-md ${
+          className={`relative flex w-[115%] max-w-none -skew-x-12 items-center justify-center border-y-2 py-3 sm:py-4 text-white shadow-2xl backdrop-blur-md ${
             isToReplay
-              ? 'border-rose-400/75 bg-gradient-to-r from-[#0F172A]/90 via-rose-950/95 to-[#0F172A]/90'
-              : 'border-emerald-400/75 bg-gradient-to-r from-[#0F172A]/90 via-emerald-950/95 to-[#0F172A]/90'
+              ? 'border-rose-400/85 bg-gradient-to-r from-[#0F172A]/95 via-rose-950/95 to-[#0F172A]/95'
+              : 'border-emerald-400/85 bg-gradient-to-r from-[#0F172A]/95 via-emerald-950/95 to-[#0F172A]/95'
           }`}
         >
           <span
@@ -2706,7 +2903,7 @@ function CricketBroadcastTransition({ wipe }) {
             {wipe.subline && (
               <span
                 className={`font-mono text-[11px] sm:text-xs font-medium leading-none whitespace-nowrap ${
-                  isToReplay ? 'text-rose-100/90' : 'text-emerald-100/90'
+                  isToReplay ? 'text-rose-100/95' : 'text-emerald-100/95'
                 }`}
               >
                 · {cleanCricketCopy(wipe.subline)}
@@ -2781,6 +2978,205 @@ export function extractCommentaryMeta(simState) {
     speakerRole,
     text: rawText,
   };
+}
+
+/**
+ * Seeds spoken commentary deduplication keys from a snapshot so static initial setup strings do not speak prematurely.
+ */
+export function buildInitialSpokenCommentaryKeys(simState) {
+  if (!simState || typeof simState !== 'object') {
+    return { ballKey: '', walkInKey: '', overKey: '' };
+  }
+  const meta = extractCommentaryMeta(simState);
+  const walkIn = formatBatterWalkInBanner(simState);
+  const overBreak = formatOverBreakBanner(simState);
+  return {
+    ballKey: meta.text ? `ball:${simState.ballsBowled || 0}:${meta.text}` : '',
+    walkInKey: walkIn
+      ? `walkin:${simState.ballsBowled || 0}:${simState.wickets || 0}:${walkIn.batterName}`
+      : '',
+    overKey: overBreak ? `over:${overBreak.completedOver}` : '',
+  };
+}
+
+/**
+ * Resolves the next spoken TV broadcast utterance (ball outcome, new batter walk-in, or end-of-over summary)
+ * with commentator persona and priority while avoiding duplicate speech across replay/phase transitions.
+ */
+export function resolveSpokenCommentaryCue(simState, prevKeys = {}) {
+  const safePrev = {
+    ballKey: prevKeys?.ballKey || '',
+    walkInKey: prevKeys?.walkInKey || '',
+    overKey: prevKeys?.overKey || '',
+  };
+  if (
+    !simState ||
+    typeof simState !== 'object' ||
+    simState.guidedPractice?.active ||
+    simState.guidedPractice?.completed
+  ) {
+    return { cue: null, nextKeys: safePrev };
+  }
+
+  const meta = extractCommentaryMeta(simState);
+  const ballKey = meta.text ? `ball:${simState.ballsBowled || 0}:${meta.text}` : '';
+  const overBreak = formatOverBreakBanner(simState);
+  const overKey = overBreak ? `over:${overBreak.completedOver}` : '';
+  if (
+    overBreak &&
+    overKey !== safePrev.overKey &&
+    !simState.wicketSequence?.active &&
+    !simState.batterWalkIn?.active
+  ) {
+    const teamLabel = cleanCricketCopy(
+      (simState.isUserBowling
+        ? simState.opponentTeam?.name || simState.opponentTeam?.code
+        : simState.playerTeam?.name || simState.playerTeam?.code) || 'Score'
+    );
+    const runs = Math.max(0, Math.round(Number(simState.overBreak?.runs ?? simState.runs) || 0));
+    const wickets = Math.max(
+      0,
+      Math.round(Number(simState.overBreak?.wickets ?? simState.wickets) || 0)
+    );
+    const sentences = [`End of over ${overBreak.completedOver}.`];
+    if (overBreak.overRuns !== null) {
+      const runWord = overBreak.overRuns === 1 ? 'run' : 'runs';
+      const wktClause =
+        overBreak.overWickets > 0
+          ? ` and ${overBreak.overWickets} ${overBreak.overWickets === 1 ? 'wicket' : 'wickets'}`
+          : '';
+      sentences.push(`${overBreak.overRuns} ${runWord}${wktClause} from the over.`);
+    }
+    sentences.push(`${teamLabel} ${runs} for ${wickets}.`);
+    if (overBreak.nextBowlerName) {
+      sentences.push(`${overBreak.nextBowlerName} comes into the attack.`);
+    } else if (
+      Number(simState.overBreak?.runsNeeded ?? simState.runsNeeded) > 0 &&
+      Number(simState.overBreak?.ballsRemaining ?? simState.ballsRemaining) > 0
+    ) {
+      const rn = Math.round(Number(simState.overBreak?.runsNeeded ?? simState.runsNeeded));
+      const br = Math.round(Number(simState.overBreak?.ballsRemaining ?? simState.ballsRemaining));
+      sentences.push(`${rn} needed from ${br} ${br === 1 ? 'ball' : 'balls'}.`);
+    }
+    return {
+      cue: {
+        kind: 'over_break',
+        key: overKey,
+        text: cleanCricketCopy(sentences.join(' ')),
+        speaker: 'storyteller',
+        priority: 'normal',
+      },
+      nextKeys: {
+        ...safePrev,
+        ballKey: ballKey || safePrev.ballKey,
+        overKey,
+      },
+    };
+  }
+
+  const walkIn = formatBatterWalkInBanner(simState);
+  const walkInKey = walkIn
+    ? `walkin:${simState.ballsBowled || 0}:${simState.wickets || 0}:${walkIn.batterName}`
+    : '';
+  if (walkIn && walkInKey !== safePrev.walkInKey) {
+    const isLhb = String(walkIn.detail || '').includes('LHB');
+    const text = cleanCricketCopy(
+      isLhb
+        ? `New batter ${walkIn.batterName}, the left-hander, walks in to the crease.`
+        : `New batter ${walkIn.batterName} walks in to take guard.`
+    );
+    return {
+      cue: {
+        kind: 'batter_walk_in',
+        key: walkInKey,
+        text,
+        speaker: 'storyteller',
+        priority: 'normal',
+      },
+      nextKeys: {
+        ...safePrev,
+        ballKey: ballKey || safePrev.ballKey,
+        walkInKey,
+      },
+    };
+  }
+
+  const hasLiveDeliveryEvent =
+    (Number(simState.ballsBowled) || 0) > 0 ||
+    Boolean(simState.lastShot) ||
+    simState.phase === 'bowled' ||
+    simState.phase === 'lbw' ||
+    simState.phase === 'caught' ||
+    simState.phase === 'wicket_caught' ||
+    simState.phase === 'ball_result' ||
+    simState.phase === 'drs_prompt' ||
+    simState.phase === 'drs_review' ||
+    simState.status !== 'playing';
+
+  if (meta.text && hasLiveDeliveryEvent && ballKey !== safePrev.ballKey) {
+    const isWicket = Boolean(
+      simState.lastShot?.isWicket ||
+        simState.ballBanner?.kind === 'wicket' ||
+        simState.phase === 'bowled' ||
+        simState.phase === 'lbw' ||
+        simState.phase === 'caught' ||
+        simState.phase === 'wicket_caught' ||
+        simState.phase === 'drs_prompt' ||
+        simState.wicketSequence?.active
+    );
+    const isSix = !isWicket && Boolean(simState.lastShot?.isSix || simState.ballBanner?.kind === 'six');
+    const isFour =
+      !isWicket &&
+      !isSix &&
+      Boolean(simState.lastShot?.isBoundary4 || simState.ballBanner?.kind === 'four');
+    const explicitSpeakerId = String(
+      simState.commentaryMeta?.speakerId ||
+        simState.lastCommentary?.speakerId ||
+        simState.commentaryEntry?.speakerId ||
+        simState.latestCommentary?.speakerId ||
+        simState.commentarySpeaker?.speakerId ||
+        ''
+    ).trim();
+    const validSpeakers = ['storyteller', 'tactician', 'hype'];
+    const speaker = validSpeakers.includes(explicitSpeakerId)
+      ? explicitSpeakerId
+      : selectCommentatorSpeaker({
+          type: isWicket ? 'wicket' : simState.status !== 'playing' ? 'match_end' : 'shot',
+          runs: simState.lastShot?.runs || 0,
+          isWicket,
+          isSix,
+          isBoundary4: isFour,
+          shotName: isWicket || isSix || isFour ? '' : simState.lastShot?.shotName || '',
+          variationLabel:
+            isWicket || isSix || isFour ? '' : simState.delivery?.variationLabel || '',
+          legalBalls: simState.ballsBowled || 0,
+        }).speakerId;
+    const priority = isWicket
+      ? 'wicket'
+      : isSix
+        ? 'six'
+        : isFour
+          ? 'four'
+          : simState.drama?.milestoneActive || simState.status !== 'playing'
+            ? 'high'
+            : 'normal';
+
+    return {
+      cue: {
+        kind: 'ball_commentary',
+        key: ballKey,
+        text: meta.text,
+        speaker,
+        priority,
+      },
+      nextKeys: {
+        ...safePrev,
+        ballKey,
+      },
+    };
+  }
+
+  return { cue: null, nextKeys: safePrev };
 }
 
 /**
@@ -6281,6 +6677,7 @@ export function GameWorldCricketLeaguePage({
     {
       allowDirectPlay: !initialState,
       onPopExit: () => {
+        silenceCricketCommentarySpeech();
         if (prematchOpenRef.current || simRef.current?.status !== 'playing') {
           prematchOpenRef.current = false;
           setPrematchOpen(false);
@@ -6420,6 +6817,7 @@ export function GameWorldCricketLeaguePage({
   lastHudKeyRef.current = buildHudSyncKey(simState);
   const lastHudSyncTsRef = useRef(0);
   const lastCommentaryKeyRef = useRef('');
+  const spokenCommentaryKeysRef = useRef(buildInitialSpokenCommentaryKeys(simState));
   const recordCommentaryFromState = useCallback((state, milestoneHit = null) => {
     if (!state || typeof state !== 'object') return;
     if (Array.isArray(state.commentaryLog) && state.commentaryLog.length > 0) return;
@@ -6483,8 +6881,10 @@ export function GameWorldCricketLeaguePage({
     };
     setCommentaryLog((prev) => [entry, ...prev].slice(0, 60));
   }, []);
-  const resetCommentaryLog = useCallback(() => {
+  const resetCommentaryLog = useCallback((freshState = simRef.current) => {
     lastCommentaryKeyRef.current = '';
+    spokenCommentaryKeysRef.current = buildInitialSpokenCommentaryKeys(freshState);
+    silenceCricketCommentarySpeech();
     setCommentaryLog([]);
     setSummaryTab('summary');
   }, []);
@@ -6575,6 +6975,7 @@ export function GameWorldCricketLeaguePage({
         typeof performance !== 'undefined' ? performance.now() : Date.now();
     },
     onTabHidden: () => {
+      silenceCricketCommentarySpeech();
       if (
         isFullscreenRef.current &&
         simRef.current.status === 'playing' &&
@@ -6590,6 +6991,9 @@ export function GameWorldCricketLeaguePage({
 
   useEffect(() => {
     const onVis = () => {
+      if (document.hidden) {
+        silenceCricketCommentarySpeech();
+      }
       if (
         document.hidden &&
         isFullscreenRef.current &&
@@ -6673,9 +7077,62 @@ export function GameWorldCricketLeaguePage({
         clearTimeout(broadcastWipeTimerRef.current);
         broadcastWipeTimerRef.current = null;
       }
+      silenceCricketCommentarySpeech();
     },
     []
   );
+
+  // Immediately silence spoken broadcast commentary whenever sound is muted via audio controls or storage
+  useEffect(() => {
+    const onAudioChange = (evt) => {
+      if (evt?.detail?.soundMuted === true || isSoundMuted()) {
+        silenceCricketCommentarySpeech();
+      }
+    };
+    const onStorage = () => {
+      if (isSoundMuted()) {
+        silenceCricketCommentarySpeech();
+      }
+    };
+    window.addEventListener(AUDIO_CHANGE_EVENT, onAudioChange);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(AUDIO_CHANGE_EVENT, onAudioChange);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  // Speak live broadcast commentary during active fullscreen gameplay; silence immediately on pause or exit
+  useEffect(() => {
+    if (!isFullscreen || isPaused || sessionEndedManually) {
+      silenceCricketCommentarySpeech();
+      return;
+    }
+    if (isCountingDown || prematchOpen || setupOpen || tutorialOpen) {
+      return;
+    }
+    const { cue, nextKeys } = resolveSpokenCommentaryCue(
+      simState,
+      spokenCommentaryKeysRef.current
+    );
+    spokenCommentaryKeysRef.current = nextKeys;
+    if (cue?.text) {
+      triggerSpokenCricketCommentary(cue.text, {
+        speaker: cue.speaker,
+        priority: cue.priority,
+        isMuted: isSoundMuted(),
+      });
+    }
+  }, [
+    isCountingDown,
+    isFullscreen,
+    isPaused,
+    prematchOpen,
+    sessionEndedManually,
+    setupOpen,
+    simState,
+    tutorialOpen,
+  ]);
 
   // Show instant shot timing feedback bar for ~2.2s after every swing
   useEffect(() => {
@@ -7209,6 +7666,7 @@ export function GameWorldCricketLeaguePage({
     cancelCountdown();
     clearSwipeState();
     shiftHeldLoftRef.current = null;
+    silenceCricketCommentarySpeech();
     playClickSound();
     setIsPaused(true);
   }, [cancelCountdown, clearSwipeState]);
@@ -7224,6 +7682,7 @@ export function GameWorldCricketLeaguePage({
   const handleEndGame = useCallback(() => {
     cancelCountdown();
     pausedBeforeModalRef.current = false;
+    silenceCricketCommentarySpeech();
     playClickSound();
     const challenge = activeChallengeRef.current;
     resetMatch({
@@ -7264,6 +7723,7 @@ export function GameWorldCricketLeaguePage({
   const handlePauseEndGame = useCallback(() => {
     cancelCountdown();
     pausedBeforeModalRef.current = false;
+    silenceCricketCommentarySpeech();
     setIsPaused(false);
     const curr = simRef.current;
     const hasProgress =
@@ -7286,6 +7746,7 @@ export function GameWorldCricketLeaguePage({
   const handleExitFullscreen = useCallback(() => {
     cancelCountdown();
     pausedBeforeModalRef.current = false;
+    silenceCricketCommentarySpeech();
     if (
       simRef.current.status !== 'playing' ||
       sessionEndedManuallyRef.current ||
@@ -8047,7 +8508,7 @@ export function GameWorldCricketLeaguePage({
           direction: 'to_live',
           targetMode: 'live',
           headline: 'Live',
-          subline: 'Back to Live',
+          subline: 'Back to Match',
         });
       }
       simRef.current = next;
@@ -8068,7 +8529,7 @@ export function GameWorldCricketLeaguePage({
         direction: 'to_live',
         targetMode: 'live',
         headline: 'Live',
-        subline: 'Back to Live',
+        subline: 'Back to Match',
       });
     }
     simRef.current = next;
@@ -8121,7 +8582,7 @@ export function GameWorldCricketLeaguePage({
           direction: 'to_live',
           targetMode: 'live',
           headline: 'Live',
-          subline: 'Back to Live',
+          subline: 'Back to Match',
         });
       }
       return hadSceneReplay;
@@ -8139,7 +8600,7 @@ export function GameWorldCricketLeaguePage({
         direction: 'to_live',
         targetMode: 'live',
         headline: 'Live',
-        subline: incomingShort ? `Back to Live · ${incomingShort}` : 'Back to Live',
+        subline: incomingShort ? `Back to Match · ${incomingShort}` : 'Back to Match',
       });
     }
     simRef.current = next;
@@ -8349,7 +8810,11 @@ export function GameWorldCricketLeaguePage({
         const nextHudKey = buildHudSyncKey(nextState);
         const continuousHudActive = Boolean(
           nextState.bowlingControl?.meterActive ||
-            (nextState.phase === 'ball_in_play' && radarOpenRef.current) ||
+            (radarOpenRef.current &&
+              (nextState.phase === 'ball_in_play' ||
+                nextState.fielding?.phase === 'return_to_keeper' ||
+                nextState.fieldReadiness?.waitingForFielders ||
+                nextState.teamCelebration?.active)) ||
             nextState.phase === 'drs_prompt' ||
             nextState.wicketSequence?.uiTransition ||
             nextState.wicketReplay?.uiTransition
@@ -9009,6 +9474,20 @@ export function GameWorldCricketLeaguePage({
       isGuidedPracticeActive || isGuidedPracticeCompleted ? null : formatOverBreakBanner(simState),
     [isGuidedPracticeActive, isGuidedPracticeCompleted, simState]
   );
+  const teamCelebrationBanner = useMemo(
+    () =>
+      isGuidedPracticeActive || isGuidedPracticeCompleted
+        ? null
+        : formatTeamCelebrationBanner(simState),
+    [isGuidedPracticeActive, isGuidedPracticeCompleted, simState]
+  );
+  const fieldReadinessBanner = useMemo(
+    () =>
+      isGuidedPracticeActive || isGuidedPracticeCompleted
+        ? null
+        : formatFieldReadinessBanner(simState),
+    [isGuidedPracticeActive, isGuidedPracticeCompleted, simState]
+  );
 
   useEffect(() => {
     const prevMode = prevBroadcastModeRef.current;
@@ -9028,7 +9507,7 @@ export function GameWorldCricketLeaguePage({
         direction: 'to_live',
         targetMode: 'live',
         headline: 'Live',
-        subline: 'Back to Live',
+        subline: 'Back to Match',
       });
     }
   }, [
@@ -9800,7 +10279,7 @@ export function GameWorldCricketLeaguePage({
                           data-testid="cricket-strip-dynamic-slot"
                           className="mx-auto mb-1 flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-white/10 pb-1 text-[10px] sm:text-[11px]"
                         >
-                          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 overflow-hidden">
+                          <div className="flex min-w-0 flex-1 flex-wrap [@media(max-height:460px)]:flex-nowrap items-center gap-1.5 overflow-hidden">
                             {showFirstInningsBrief && (
                               <div
                                 data-testid="cricket-first-innings-brief"
@@ -9860,6 +10339,45 @@ export function GameWorldCricketLeaguePage({
                                     · {batterWalkInBanner.detail}
                                   </span>
                                 )}
+                              </div>
+                            )}
+                            {teamCelebrationBanner && (
+                              <div
+                                key={`team-celeb-${teamCelebrationBanner.headline}`}
+                                data-testid="cricket-team-celebration-banner"
+                                data-anchor={teamCelebrationBanner.anchorType}
+                                role="status"
+                                aria-live="polite"
+                                className="sb-tile-pop inline-flex min-w-0 max-w-full shrink-0 items-center gap-1.5 rounded-full border border-amber-400/70 bg-amber-500/20 px-2.5 py-0.5 font-mono text-[10px] sm:text-[11px] font-medium tabular-nums text-amber-100"
+                              >
+                                <span
+                                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400 animate-pulse"
+                                  aria-hidden="true"
+                                />
+                                <span className="truncate font-semibold text-white">
+                                  {teamCelebrationBanner.headline}
+                                </span>
+                                {teamCelebrationBanner.detail && !stripOutcomeCard && (
+                                  <span className="hidden sm:inline whitespace-nowrap text-rose-200/90">
+                                    · {teamCelebrationBanner.detail}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            {fieldReadinessBanner && (
+                              <div
+                                key={`field-ready-${fieldReadinessBanner.kind}`}
+                                data-testid="cricket-field-readiness-banner"
+                                data-kind={fieldReadinessBanner.kind}
+                                role="status"
+                                aria-live="polite"
+                                className="inline-flex min-w-0 max-w-full shrink-0 items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 font-mono text-[10px] sm:text-[11px] font-medium tabular-nums text-slate-200"
+                              >
+                                <span
+                                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-400"
+                                  aria-hidden="true"
+                                />
+                                <span className="truncate">{fieldReadinessBanner.headline}</span>
                               </div>
                             )}
                             {dramaBanner && (
@@ -9926,7 +10444,10 @@ export function GameWorldCricketLeaguePage({
                                 role="status"
                                 aria-live="polite"
                                 className={`${
-                                  overBreakBanner || batterWalkInBanner
+                                  overBreakBanner ||
+                                  batterWalkInBanner ||
+                                  teamCelebrationBanner ||
+                                  fieldReadinessBanner
                                     ? 'hidden lg:inline-flex'
                                     : 'inline-flex'
                                 } min-w-0 max-w-full items-center gap-1.5 text-[10px] sm:text-[11px] font-medium text-slate-100`}
@@ -9949,6 +10470,8 @@ export function GameWorldCricketLeaguePage({
                             {!showFirstInningsBrief &&
                               !overBreakBanner &&
                               !batterWalkInBanner &&
+                              !teamCelebrationBanner &&
+                              !fieldReadinessBanner &&
                               !dramaBanner &&
                               !stripOutcomeCard &&
                               !(!stripOutcomeCard && shotCallout) &&

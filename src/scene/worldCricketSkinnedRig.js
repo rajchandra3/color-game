@@ -49,25 +49,25 @@ export function createSeamlessSkinnedTorsoGeometry({
           : THREE.MathUtils.lerp(0.188, 0.068, smoothstep(0.78, 1.0, t));
       rz = rx * 0.78;
     } else if (isBatter) {
-      // Pro batsman V-taper silhouette: subtle hip/jersey hem -> narrow oblique waist -> sculpted pec/chest -> broad deltoid bridge -> trapezius neck
+      // Pro batsman V-taper silhouette: athletic hip/jersey hem -> narrow oblique waist -> sculpted pec/lat V-flare -> broad deltoid bridge -> trapezius collar
       if (t < 0.14) {
         const u = t / 0.14;
-        rx = THREE.MathUtils.lerp(0.152, 0.142, u);
-        rz = THREE.MathUtils.lerp(0.126, 0.118, u);
+        rx = THREE.MathUtils.lerp(0.150, 0.139, u);
+        rz = THREE.MathUtils.lerp(0.125, 0.116, u);
       } else if (t < 0.34) {
         const u = (t - 0.14) / 0.20;
-        rx = THREE.MathUtils.lerp(0.142, 0.136, smoothstep(0, 1, u));
-        rz = THREE.MathUtils.lerp(0.118, 0.115, smoothstep(0, 1, u));
-      } else if (t < 0.78) {
-        const u = (t - 0.34) / 0.44;
-        rx = THREE.MathUtils.lerp(0.136, 0.214, smoothstep(0, 1, u));
-        rz = THREE.MathUtils.lerp(0.115, 0.150, smoothstep(0, 1, u));
+        rx = THREE.MathUtils.lerp(0.139, 0.132, smoothstep(0, 1, u));
+        rz = THREE.MathUtils.lerp(0.116, 0.112, smoothstep(0, 1, u));
+      } else if (t < 0.79) {
+        const u = (t - 0.34) / 0.45;
+        rx = THREE.MathUtils.lerp(0.132, 0.222, smoothstep(0, 1, u));
+        rz = THREE.MathUtils.lerp(0.112, 0.154, smoothstep(0, 1, u));
       } else {
-        const u = (t - 0.78) / 0.22;
-        rx = THREE.MathUtils.lerp(0.214, 0.068, smoothstep(0, 1, u));
-        rz = THREE.MathUtils.lerp(0.150, 0.065, smoothstep(0, 1, u));
+        const u = (t - 0.79) / 0.21;
+        rx = THREE.MathUtils.lerp(0.222, 0.066, smoothstep(0, 1, u));
+        rz = THREE.MathUtils.lerp(0.154, 0.063, smoothstep(0, 1, u));
       }
-      return { rx: rz * 1.04, rz: rx * 1.02 };
+      return { rx: rz * 1.045, rz: rx * 1.025 };
     } else if (t < 0.24) {
       const u = t / 0.24;
       rx = THREE.MathUtils.lerp(0.148, 0.138, u);
@@ -130,7 +130,19 @@ export function createSeamlessSkinnedTorsoGeometry({
       const cosP = Math.cos(phi);
       const idx = r * cols + c;
 
-      const px = rx * sinP + (isBatter && tv >= 0.44 && tv <= 0.78 && cosP > 0 ? 0.011 * Math.sin(((tv - 0.44) / 0.34) * Math.PI) * cosP : 0);
+      const pecContour =
+        isBatter && tv >= 0.42 && tv <= 0.80 && sinP > 0
+          ? 0.014 * Math.sin(((tv - 0.42) / 0.38) * Math.PI) * sinP
+          : 0;
+      const upperBackContour =
+        isBatter && tv >= 0.48 && tv <= 0.84 && sinP < 0
+          ? -0.008 * Math.sin(((tv - 0.48) / 0.36) * Math.PI) * (-sinP)
+          : 0;
+      const leadDeltoidBridge =
+        isBatter && tv >= 0.44 && tv <= 0.78 && cosP > 0
+          ? 0.011 * Math.sin(((tv - 0.44) / 0.34) * Math.PI) * cosP
+          : 0;
+      const px = rx * sinP + pecContour + upperBackContour + leadDeltoidBridge;
       const pz = rz * cosP;
       positions[idx * 3] = px;
       positions[idx * 3 + 1] = y;
@@ -203,6 +215,8 @@ export function createSeamlessSkinnedLimbGeometry({
   const totalLen = Math.max(0.1, upperLen + lowerLen);
   const jointT = upperLen / totalLen;
 
+  const hasSleeveSplit = sleeveSplitFrac > 0.05 && sleeveSplitFrac < 0.95;
+
   const sampleRadius = (t) => {
     if (t <= jointT) {
       const u = t / Math.max(1e-4, jointT);
@@ -212,10 +226,20 @@ export function createSeamlessSkinnedLimbGeometry({
       return THREE.MathUtils.lerp(upperRadiusMid, jointRadius, smoothstep(0.45, 1.0, u));
     }
     const u = (t - jointT) / Math.max(1e-4, 1 - jointT);
-    if (u < 0.35) {
-      return THREE.MathUtils.lerp(jointRadius, lowerRadiusMid, smoothstep(0, 0.35, u));
+    let baseLower;
+    if (u < 0.32) {
+      // Defined brachioradialis / calf belly fullness just below joint
+      const swell = hasSleeveSplit ? 0.0024 * Math.sin((u / 0.32) * Math.PI) : 0;
+      baseLower = THREE.MathUtils.lerp(jointRadius, lowerRadiusMid, smoothstep(0, 0.32, u)) + swell;
+    } else {
+      baseLower = THREE.MathUtils.lerp(lowerRadiusMid, lowerRadiusEnd, smoothstep(0.32, 1.0, u));
     }
-    return THREE.MathUtils.lerp(lowerRadiusMid, lowerRadiusEnd, smoothstep(0.35, 1.0, u));
+    // Defined terry-cloth wrist sweatband profile near lower forearm cuff on sleeved arms
+    if (hasSleeveSplit && u >= 0.72 && u <= 0.94) {
+      const bandBell = Math.sin(((u - 0.72) / 0.22) * Math.PI);
+      baseLower += 0.0032 * bandBell;
+    }
+    return baseLower;
   };
 
   // Build exact row t-stops; if sleeveSplitFrac > 0, insert a crisp physical sleeve cuff hem + inward tuck ring
@@ -223,7 +247,6 @@ export function createSeamlessSkinnedLimbGeometry({
   for (let r = 0; r <= vSegs; r += 1) {
     rowTs.push(r / vSegs);
   }
-  const hasSleeveSplit = sleeveSplitFrac > 0.05 && sleeveSplitFrac < 0.95;
   let splitRow = -1;
   if (hasSleeveSplit) {
     let bestDiff = Infinity;
@@ -375,9 +398,12 @@ export function createSculptedHeadGeometry(radius = 0.102, phiStart = -Math.PI /
       }
     }
 
-    // Subtle brow & cheekbone definition on front face
+    // Subtle brow & cheekbone definition on front face + natural occipital cranium contour at back
     if (nzForward > 0.35 && ny > -0.1 && ny < 0.42) {
-      z += forwardZSign * radius * 0.03 * (1 - Math.abs(ny - 0.15) * 2.2);
+      z += forwardZSign * radius * 0.036 * (1 - Math.abs(ny - 0.15) * 2.1);
+    } else if (nzForward < -0.35 && ny > -0.12 && ny < 0.55) {
+      const occ = Math.sin(((ny + 0.12) / 0.67) * Math.PI);
+      z -= forwardZSign * radius * 0.028 * occ;
     }
 
     pos.setXYZ(i, x, y, z);
@@ -429,17 +455,18 @@ export function orientSkinnedArmToIK(
 
 /**
  * Generates an anatomically contoured pro cricket batting leg-pad BufferGeometry
- * centered around `padGroup` local origin (`y = -0.215` ankle instep up to `y = +0.31` top-hat wing),
- * with front-facing `+X` cane flutes and ~155 deg wrap shielding the shin & knee.
+ * centered around `padGroup` local origin (`y = -0.215` ankle instep up to `y = +0.315` top-hat wing),
+ * with 7 vertical cane flutes on the lower shin, 3 sculpted horizontal knee-roll bolsters,
+ * contoured top-hat knee arch, and snug wrap wings hugging the calf cleanly.
  */
 export function createSculptedBattingPadGeometry({
-  radialSegments = 18,
-  verticalSegments = 14,
+  radialSegments = 20,
+  verticalSegments = 24,
 } = {}) {
   const rSegs = Math.max(10, Math.floor(radialSegments));
   const vSegs = Math.max(8, Math.floor(verticalSegments));
   const yMin = -0.215;
-  const yMax = 0.31;
+  const yMax = 0.315;
   const cols = rSegs + 1;
   const rows = vSegs + 1;
   const vertCount = cols * rows;
@@ -451,51 +478,63 @@ export function createSculptedBattingPadGeometry({
     const tv = r / vSegs;
     const baseY = THREE.MathUtils.lerp(yMin, yMax, tv);
 
-    // Tightly contoured shin -> sculpted knee bolster -> raised top-hat thigh wing
+    // Tightly contoured shin -> 3 sculpted knee rolls (0.54..0.77) -> raised top-hat thigh arch
     // Calibrated flush to r = 0.084 calf straps so straps hug with zero floating gaps or clipping
     const frontR = tv < 0.2
       ? THREE.MathUtils.lerp(0.072, 0.080, tv / 0.2)
-      : tv < 0.72
-        ? THREE.MathUtils.lerp(0.080, 0.083, (tv - 0.2) / 0.52)
-        : THREE.MathUtils.lerp(0.083, 0.068, smoothstep(0.72, 1.0, tv));
+      : tv < 0.75
+        ? THREE.MathUtils.lerp(0.080, 0.0835, (tv - 0.2) / 0.55)
+        : THREE.MathUtils.lerp(0.0835, 0.067, smoothstep(0.75, 1.0, tv));
     const widthR = tv < 0.22
       ? THREE.MathUtils.lerp(0.073, 0.081, tv / 0.22)
-      : tv < 0.76
-        ? THREE.MathUtils.lerp(0.081, 0.0835, (tv - 0.22) / 0.54)
-        : THREE.MathUtils.lerp(0.0835, 0.066, smoothstep(0.76, 1.0, tv));
+      : tv < 0.77
+        ? THREE.MathUtils.lerp(0.081, 0.084, (tv - 0.22) / 0.55)
+        : THREE.MathUtils.lerp(0.084, 0.065, smoothstep(0.77, 1.0, tv));
+
+    // 3 horizontal knee-roll bolster cushions across tv = 0.54..0.77
+    const inKneeRollBand = tv >= 0.53 && tv <= 0.77;
+    const kneeBandU = inKneeRollBand ? (tv - 0.53) / 0.24 : 0;
+    const kneeRollBolster = inKneeRollBand
+      ? 0.0052 * Math.abs(Math.sin(kneeBandU * Math.PI * 3)) - 0.0014
+      : 0;
+    const caneBandWeight = 1 - smoothstep(0.49, 0.56, tv);
 
     for (let c = 0; c < cols; c += 1) {
       const tu = c / rSegs;
       const idx = r * cols + c;
-      // Closed cross-section ring: front 0..0.62 sweeps -96 deg .. +96 deg wrapping snugly past calf sides
-      // so rear calf straps sit flush; rear 0.62..1.0 closes cleanly along the calf contour
+      // Closed cross-section ring: front 0..0.64 sweeps -99 deg .. +99 deg with contoured side wrap wings
+      // hugging past calf sides; rear 0.64..1.0 closes cleanly along the calf contour
       let x;
       let z;
       let nx;
       let nz;
-      if (tu <= 0.62) {
-        const s = tu / 0.62;
-        const theta = THREE.MathUtils.lerp(-Math.PI * 0.54, Math.PI * 0.54, s);
-        const caneFlute = 0.0045 * Math.cos(s * Math.PI * 3 * 2) * (1 - Math.abs(s - 0.5) * 0.72);
-        const radBoost = Math.max(0, caneFlute);
-        x = (frontR + radBoost) * Math.cos(theta) + 0.002;
-        z = widthR * Math.sin(theta);
+      if (tu <= 0.64) {
+        const s = tu / 0.64;
+        const theta = THREE.MathUtils.lerp(-Math.PI * 0.55, Math.PI * 0.55, s);
+        const centerFocus = 1 - Math.abs(s - 0.5) * 0.72;
+        const caneFlute = 0.0048 * Math.cos(s * Math.PI * 3 * 2) * centerFocus * caneBandWeight;
+        const rollBoost = kneeRollBolster * Math.max(0, Math.cos(theta * 0.85));
+        // Side wrap wings curve snugly around outer & inner shin borders
+        const wingWrap = Math.pow(Math.abs(s - 0.5) * 2, 2.2) * 0.0035 * (1 - smoothstep(0.78, 1.0, tv));
+        const radBoost = Math.max(0, caneFlute) + rollBoost;
+        x = (frontR + radBoost) * Math.cos(theta) + 0.002 - wingWrap * 0.45;
+        z = (widthR + wingWrap) * Math.sin(theta);
         nx = Math.cos(theta);
         nz = Math.sin(theta);
       } else {
-        const s = (tu - 0.62) / 0.38;
-        const theta = THREE.MathUtils.lerp(Math.PI * 0.54, -Math.PI * 0.54, s);
+        const s = (tu - 0.64) / 0.36;
+        const theta = THREE.MathUtils.lerp(Math.PI * 0.55, -Math.PI * 0.55, s);
         const backWrap = Math.cos(s * Math.PI - Math.PI * 0.5);
-        x = frontR * 0.26 * Math.cos(theta) - 0.016 * backWrap;
+        x = frontR * 0.25 * Math.cos(theta) - 0.016 * backWrap;
         z = widthR * 0.94 * Math.sin(theta);
         nx = -Math.cos(theta);
         nz = -Math.sin(theta);
       }
 
-      // Rounded top-hat arch above knee center & subtle ankle instep cutaway at bottom
+      // Rounded top-hat arch above knee center & sculpted boot-cut ankle instep cutaway at bottom
       const frontWeight = Math.max(0, Math.min(1, x / Math.max(0.02, frontR)));
-      const topArchLift = tv > 0.72 ? Math.sin(((tv - 0.72) / 0.28) * Math.PI * 0.5) * 0.018 * frontWeight : 0;
-      const instepLift = tv < 0.14 ? (1 - tv / 0.14) * 0.014 * frontWeight : 0;
+      const topArchLift = tv > 0.74 ? Math.sin(((tv - 0.74) / 0.26) * Math.PI * 0.5) * 0.021 * frontWeight : 0;
+      const instepLift = tv < 0.15 ? (1 - tv / 0.15) * 0.016 * frontWeight : 0;
       const py = baseY + topArchLift + instepLift;
 
       positions[idx * 3] = x;
@@ -707,6 +746,212 @@ export function createSculptedKeeperGauntletGeometry({ isLeft = false } = {}) {
   parts.push(webGeo, webBack);
 
   return mergeSimpleGeometries(parts);
+}
+
+/**
+ * Generates a single merged international split-finger cricket batting glove BufferGeometry
+ * with contoured Pittards palm wrap, 4 segmented sausage-roll finger bolsters (2 knuckle breaks),
+ * side lead-finger impact bar, 2-piece articulated thumb guard, and angled terry-cloth wrist cuff.
+ */
+export function createBattingGloveGeometry({ isTopHand = true } = {}) {
+  const parts = [];
+  const handSign = isTopHand ? 1 : -1;
+
+  // 1. Contoured grip palm shell wrapped around the willow handle
+  const palmGeo = new THREE.CapsuleGeometry(0.041, 0.058, 6, 12);
+  palmGeo.rotateZ(Math.PI / 2);
+  palmGeo.scale(1.02, 0.96, 0.88);
+  parts.push(palmGeo);
+
+  // 2. Sculpted two-tier dorsal backhand impact shield
+  const dorsalLower = new THREE.BoxGeometry(0.058, 0.042, 0.026, 2, 1, 1);
+  dorsalLower.translate(0.008, -0.02, -0.028);
+  parts.push(dorsalLower);
+
+  const dorsalUpper = new THREE.BoxGeometry(0.06, 0.042, 0.028, 2, 1, 1);
+  dorsalUpper.rotateX(-0.08);
+  dorsalUpper.translate(0.009, 0.024, -0.029);
+  parts.push(dorsalUpper);
+
+  // 3. Four crisp split-finger sausage-roll bolsters (proximal + distal knuckle segments)
+  for (let f = 0; f < 4; f += 1) {
+    const fy = -0.034 + f * 0.0225;
+    const proxRoll = new THREE.CapsuleGeometry(0.0135, 0.028, 4, 8);
+    proxRoll.rotateZ(Math.PI / 2);
+    proxRoll.translate(0.006, fy, -0.038);
+    parts.push(proxRoll);
+
+    const distRoll = new THREE.CapsuleGeometry(0.0125, 0.024, 4, 8);
+    distRoll.rotateZ(Math.PI / 2);
+    distRoll.rotateY(-0.24);
+    distRoll.translate(0.028, fy, -0.033);
+    parts.push(distRoll);
+  }
+
+  // 4. Lead index-finger side protection sausage bar
+  const sideBar = new THREE.CapsuleGeometry(0.011, 0.052, 4, 8);
+  sideBar.rotateZ(Math.PI / 2);
+  sideBar.translate(0.012, handSign * 0.044, -0.02);
+  parts.push(sideBar);
+
+  // 5. Two-piece articulated opposable thumb bolster
+  const thumbBase = new THREE.CapsuleGeometry(0.0145, 0.026, 4, 8);
+  thumbBase.rotateX(handSign * -0.52);
+  thumbBase.translate(0.014, -handSign * 0.024, 0.028);
+  parts.push(thumbBase);
+
+  const thumbTip = new THREE.CapsuleGeometry(0.013, 0.022, 4, 8);
+  thumbTip.rotateX(handSign * -0.68);
+  thumbTip.translate(0.022, -handSign * 0.04, 0.038);
+  parts.push(thumbTip);
+
+  // 6. Angled elasticated wrist sweatband cuff
+  const cuffZ = isTopHand ? -0.016 : 0.018;
+  const cuffGeo = new THREE.CylinderGeometry(0.047, 0.043, 0.054, 14, 1);
+  cuffGeo.rotateZ(Math.PI / 2);
+  cuffGeo.rotateY(isTopHand ? -0.25 : 0.25);
+  cuffGeo.translate(-0.046, 0, cuffZ);
+  parts.push(cuffGeo);
+
+  return mergeSimpleGeometries(parts);
+}
+
+/**
+ * Generates a sculpted modern international cricket batting helmet shell BufferGeometry
+ * (aerodynamic twin-ridge vented crown, contoured temple & ear guards with acoustic port recess,
+ * stiff curved front visor peak, and ICC rear honeycomb neck stem-guard).
+ * Local forward is `-Z` (matching `batterHead`).
+ */
+export function createSculptedBattingHelmetGeometry() {
+  const parts = [];
+
+  // 1. Contoured aerodynamic dome crown with subtle twin vent ridges
+  const shellGeo = new THREE.SphereGeometry(0.128, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.62);
+  const sPos = shellGeo.attributes.position;
+  for (let i = 0; i < sPos.count; i += 1) {
+    let x = sPos.getX(i);
+    let y = sPos.getY(i);
+    let z = sPos.getZ(i);
+    const yn = THREE.MathUtils.clamp(y / 0.128, 0, 1);
+    // Streamlined front-to-back pro helmet oval + subtle top aerodynamic vent ridge
+    x *= 0.95;
+    z *= 1.04;
+    if (yn > 0.55) {
+      const ridge = Math.cos((x / 0.065) * Math.PI * 2) * 0.0032 * ((yn - 0.55) / 0.45);
+      y += Math.max(-0.002, ridge);
+    }
+    sPos.setXYZ(i, x, y + 0.018, z);
+  }
+  sPos.needsUpdate = true;
+  shellGeo.computeVertexNormals();
+  parts.push(shellGeo);
+
+  // 2. Swept protective sun visor peak over `-Z` brow
+  const peakGeo = new THREE.CylinderGeometry(0.134, 0.148, 0.016, 16, 1, false, Math.PI - 0.8, 1.6);
+  peakGeo.rotateX(0.05);
+  peakGeo.translate(0, 0.044, -0.05);
+  parts.push(peakGeo);
+
+  // 3. Contoured left & right temple/ear-guards curving forward toward jaw hinge
+  for (const side of [-1, 1]) {
+    const earGuard = new THREE.BoxGeometry(0.022, 0.092, 0.084, 1, 2, 2);
+    const ePos = earGuard.attributes.position;
+    for (let i = 0; i < ePos.count; i += 1) {
+      const ey = ePos.getY(i);
+      const ez = ePos.getZ(i);
+      const jawCurve = ey < 0 ? (-ey / 0.046) * 0.012 : 0;
+      ePos.setX(i, ePos.getX(i) - side * jawCurve);
+      ePos.setZ(i, ez - (ey < 0 ? (-ey / 0.046) * 0.014 : 0));
+    }
+    ePos.needsUpdate = true;
+    earGuard.computeVertexNormals();
+    earGuard.rotateZ(side * -0.12);
+    earGuard.translate(side * 0.112, -0.028, 0.008);
+    parts.push(earGuard);
+  }
+
+  // 4. Rear ICC neck stem-guard shield
+  const stemGeo = new THREE.CylinderGeometry(0.086, 0.096, 0.068, 12, 1, false, -0.68, 1.36);
+  stemGeo.translate(0, -0.054, 0.042);
+  parts.push(stemGeo);
+
+  return mergeSimpleGeometries(parts);
+}
+
+/**
+ * Generates a refined pressed Grade-1 English willow cricket bat blade BufferGeometry
+ * (`0` at toe up to `0.73m` at shoulder + integrated rubber grip cone transition to `0.755m`),
+ * featuring a crisp flat pressed face, pronounced sweet-spot spine swell (`normY ~ 0.34`),
+ * scalloped concaved edges, duck-bill toe taper, and smooth V-splice shoulder transition.
+ */
+export function createSculptedWillowBatGeometry() {
+  const halfW = 0.059;
+  const shape = new THREE.Shape();
+  // Flat pressed hitting face at y = +0.016 (after -PI/2 X-rotation -> local -Z/+Z face)
+  shape.moveTo(-halfW, 0.016);
+  shape.lineTo(halfW, 0.016);
+  shape.quadraticCurveTo(halfW + 0.0032, 0.016, halfW + 0.0032, 0.007);
+  // Crisp substantive modern edge profile (~38mm edge -> ~63mm pronounced spine peak)
+  shape.lineTo(halfW, -0.013);
+  shape.quadraticCurveTo(0.028, -0.030, 0.007, -0.045);
+  shape.quadraticCurveTo(0, -0.048, -0.007, -0.045);
+  shape.quadraticCurveTo(-0.028, -0.030, -halfW, -0.013);
+  shape.lineTo(-(halfW + 0.0032), 0.007);
+  shape.quadraticCurveTo(-(halfW + 0.0032), 0.016, -halfW, 0.016);
+
+  const bladeHeight = 0.73;
+  const bladeGeo = new THREE.ExtrudeGeometry(shape, {
+    depth: bladeHeight,
+    bevelEnabled: true,
+    bevelThickness: 0.0035,
+    bevelSize: 0.0025,
+    bevelSegments: 1,
+    steps: 10,
+  });
+  bladeGeo.rotateX(-Math.PI / 2);
+
+  const pos = bladeGeo.attributes.position;
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i += 1) {
+    let x = pos.getX(i);
+    const y = pos.getY(i);
+    let z = pos.getZ(i);
+    const normY = Math.max(0, Math.min(1, y / bladeHeight));
+
+    // Rounded toe corner taper at normY < 0.06
+    if (normY < 0.06) {
+      const toeT = 1 - normY / 0.06;
+      x *= 1 - toeT * toeT * 0.14;
+      if (z > 0) z *= 1 - toeT * 0.24;
+    }
+
+    // Clean shoulder taper into cane handle splice above normY > 0.76
+    if (normY > 0.76) {
+      const shoulderT = (normY - 0.76) / 0.24;
+      const smoothS = shoulderT * shoulderT * (3 - 2 * shoulderT);
+      x *= 1 - smoothS * 0.62;
+      if (z > 0) z *= 1 - smoothS * 0.44;
+    }
+
+    // Pronounced sweet-spot spine swell peaking in the driving zone (normY ~ 0.34)
+    if (z > 0) {
+      const sweetSpotSwell = Math.exp(-Math.pow((normY - 0.34) / 0.27, 2));
+      z *= 0.80 + sweetSpotSwell * 0.38;
+    }
+
+    pos.setXYZ(i, x, y, z);
+    uvs[i * 2] = THREE.MathUtils.clamp((x + halfW + 0.006) / ((halfW + 0.006) * 2), 0, 1);
+    uvs[i * 2 + 1] = normY;
+  }
+  pos.needsUpdate = true;
+  bladeGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  bladeGeo.computeVertexNormals();
+
+  // Molded rubber grip cone bridging blade shoulder splice seamlessly into cane handle
+  const gripCone = new THREE.CylinderGeometry(0.021, 0.026, 0.036, 14, 1);
+  gripCone.translate(0, bladeHeight + 0.016, 0.001);
+
+  return mergeSimpleGeometries([bladeGeo, gripCone]);
 }
 
 /**
@@ -2103,14 +2348,39 @@ export const BOWLER_RUNNING_CELEBRATION_STYLES = Object.freeze([
   'shush',
   'salute',
   'finger_point',
+  'chainsaw',
+  'knee_slide',
+  'sky_arms',
+  'thigh_slap',
+  'heart_hands',
+  'bow_crowd',
+  'star_jump',
+  'huddle_sky',
 ]);
 
 const BOWLER_RUNNING_CELEBRATION_SET = new Set(BOWLER_RUNNING_CELEBRATION_STYLES);
 
+const BOWLER_CELEBRATION_ARC_CONFIG = Object.freeze({
+  fist_pump: Object.freeze({ defaultSign: 1, activeRunEnd: 1.0, lateralSpan: 6.4, midZOffset: 2.2, endZOffset: 1.75, peakSpeed: 5.7, strideRate: 17.5 }),
+  airplane: Object.freeze({ defaultSign: 1, activeRunEnd: 1.0, lateralSpan: 7.2, midZOffset: 2.5, endZOffset: 1.35, peakSpeed: 6.2, strideRate: 18.2 }),
+  roar: Object.freeze({ defaultSign: 1, activeRunEnd: 1.0, lateralSpan: 6.1, midZOffset: 2.2, endZOffset: 1.9, peakSpeed: 5.7, strideRate: 17.2 }),
+  shush: Object.freeze({ defaultSign: -1, activeRunEnd: 1.0, lateralSpan: 5.4, midZOffset: 2.1, endZOffset: 1.7, peakSpeed: 4.8, strideRate: 14.5 }),
+  salute: Object.freeze({ defaultSign: 1, activeRunEnd: 0.68, lateralSpan: 4.6, midZOffset: 2.1, endZOffset: 1.7, peakSpeed: 5.6, strideRate: 16.5 }),
+  finger_point: Object.freeze({ defaultSign: -1, activeRunEnd: 1.0, lateralSpan: 6.5, midZOffset: 2.25, endZOffset: 1.75, peakSpeed: 5.8, strideRate: 17.6 }),
+  chainsaw: Object.freeze({ defaultSign: 1, activeRunEnd: 0.76, lateralSpan: 5.8, midZOffset: 2.3, endZOffset: 1.85, peakSpeed: 5.9, strideRate: 17.8 }),
+  knee_slide: Object.freeze({ defaultSign: -1, activeRunEnd: 0.88, lateralSpan: 6.3, midZOffset: 2.35, endZOffset: 1.8, peakSpeed: 6.1, strideRate: 17.4 }),
+  sky_arms: Object.freeze({ defaultSign: 1, activeRunEnd: 1.0, lateralSpan: 6.8, midZOffset: 2.4, endZOffset: 1.65, peakSpeed: 5.9, strideRate: 17.6 }),
+  thigh_slap: Object.freeze({ defaultSign: -1, activeRunEnd: 0.72, lateralSpan: 5.1, midZOffset: 2.15, endZOffset: 1.75, peakSpeed: 5.6, strideRate: 16.8 }),
+  heart_hands: Object.freeze({ defaultSign: 1, activeRunEnd: 0.82, lateralSpan: 5.5, midZOffset: 2.1, endZOffset: 1.65, peakSpeed: 5.1, strideRate: 15.4 }),
+  bow_crowd: Object.freeze({ defaultSign: -1, activeRunEnd: 0.68, lateralSpan: 4.8, midZOffset: 2.05, endZOffset: 1.6, peakSpeed: 5.4, strideRate: 16.2 }),
+  star_jump: Object.freeze({ defaultSign: 1, activeRunEnd: 1.0, lateralSpan: 6.2, midZOffset: 2.3, endZOffset: 1.8, peakSpeed: 5.9, strideRate: 17.5 }),
+  huddle_sky: Object.freeze({ defaultSign: -1, activeRunEnd: 0.78, lateralSpan: 5.3, midZOffset: 2.15, endZOffset: 1.85, peakSpeed: 5.4, strideRate: 16.4 }),
+});
+
 /**
  * Computes a smooth athletic curved celebration run trajectory across the lush outfield/square
- * turf off the pitch danger area, returning velocity-aligned `facingRad`, `speedMps`,
- * cumulative `stridePhase`, and curve `bankAngleRad` (zero backwards running).
+ * turf off the pitch danger area across all 14 celebration styles, returning velocity-aligned
+ * `facingRad`, `speedMps`, cumulative `stridePhase`, and curve `bankAngleRad` (zero backwards running).
  */
 export function computeBowlerCelebrationArc(
   style = 'airplane',
@@ -2120,32 +2390,23 @@ export function computeBowlerCelebrationArc(
   const normStyle = BOWLER_RUNNING_CELEBRATION_SET.has(String(style || '').toLowerCase())
     ? String(style).toLowerCase()
     : 'fist_pump';
+  const cfg = BOWLER_CELEBRATION_ARC_CONFIG[normStyle] || BOWLER_CELEBRATION_ARC_CONFIG.fist_pump;
   const p = Math.max(0, Math.min(1, Number(progress) || 0));
   const sx = Number.isFinite(Number(startX)) ? Number(startX) : 0.34;
   const sz = Number.isFinite(Number(startZ)) ? Number(startZ) : -7.6;
 
   // Sweep wide onto the green turf square (staying z < -4.8 inside the ±16m x ±21m directional shadow frustum)
-  const defaultSign = normStyle === 'finger_point' || normStyle === 'shush' ? -1 : 1;
-  const arcSign = Number(sideSign) !== 0 ? Math.sign(Number(sideSign)) : defaultSign;
+  const arcSign = Number(sideSign) !== 0 ? Math.sign(Number(sideSign)) : cfg.defaultSign;
 
-  // Salute sprints off the pitch across 0..0.66 then plants crisply at attention
-  const activeRunEnd = normStyle === 'salute' ? 0.68 : 1.0;
+  // Styles with planted climax (salute, bow_crowd, thigh_slap, etc.) sprint off the pitch first then plant cleanly
+  const activeRunEnd = cfg.activeRunEnd;
   const rawU = activeRunEnd > 0 ? Math.min(1, p / activeRunEnd) : 1;
   // Smooth ease-in-out sprinting curve with brisk initial acceleration
   const u = rawU < 0.15
     ? smoothstep(0, 0.15, rawU) * 0.15
     : 0.15 + (1 - Math.pow(1 - (rawU - 0.15) / 0.85, 1.35)) * 0.85;
 
-  const lateralSpan =
-    normStyle === 'airplane'
-      ? 7.2
-      : normStyle === 'salute'
-        ? 4.6
-        : normStyle === 'shush'
-          ? 5.4
-          : 6.4;
-  const midZOffset = normStyle === 'airplane' ? 2.5 : 2.2;
-  const endZOffset = normStyle === 'airplane' ? 1.35 : normStyle === 'roar' ? 1.9 : 1.75;
+  const { lateralSpan, midZOffset, endZOffset } = cfg;
 
   const p0x = sx;
   const p0z = sz;
@@ -2164,23 +2425,21 @@ export function computeBowlerCelebrationArc(
   const pathArcSpeed = Math.hypot(dxdU, dzdU);
   const facingRad = pathArcSpeed > 1e-4 ? Math.atan2(dxdU, dzdU) : arcSign * 1.25;
 
-  const isPlantedSalute = normStyle === 'salute' && p >= activeRunEnd;
-  const speedEnvelope = isPlantedSalute
+  const isPlantedClimax = activeRunEnd < 0.99 && p >= activeRunEnd;
+  const speedEnvelope = isPlantedClimax
     ? 0
-    : Math.sin(Math.min(1, p * 1.05) * Math.PI * 0.88 + 0.12);
-  const peakSpeed = normStyle === 'airplane' ? 6.2 : normStyle === 'shush' ? 4.8 : 5.7;
-  const speedMps = Math.max(0, peakSpeed * speedEnvelope);
+    : Math.sin(Math.min(1, (p / activeRunEnd) * 1.02) * Math.PI * 0.88 + 0.12);
+  const speedMps = Math.max(0, cfg.peakSpeed * speedEnvelope);
 
   // Second derivative B''(u) for natural athletic curve-lean banking
   const ddxdU = 2 * (p2x - 2 * p1x + p0x);
   const ddzdU = 2 * (p2z - 2 * p1z + p0z);
   const crossCurvature = (dxdU * ddzdU - dzdU * ddxdU) / Math.max(1, Math.pow(pathArcSpeed, 3));
-  const bankAngleRad = isPlantedSalute
+  const bankAngleRad = isPlantedClimax
     ? 0
     : THREE.MathUtils.clamp(crossCurvature * speedMps * 0.32, -0.26, 0.26);
 
-  const strideRate = normStyle === 'shush' ? 14.5 : 17.5;
-  const stridePhase = u * strideRate;
+  const stridePhase = u * cfg.strideRate;
 
   return {
     style: normStyle,
@@ -2192,15 +2451,16 @@ export function computeBowlerCelebrationArc(
     speedMps,
     stridePhase,
     bankAngleRad,
-    isRunning: !isPlantedSalute && speedMps > 0.35,
+    isRunning: !isPlantedClimax && speedMps > 0.35,
   };
 }
 
 /**
  * Computes an energetic sprinting/striding bowler wicket celebration pose with real
  * alternating leg drive, flight bounce, curve banking, head turn, and distinct upper-body
- * choreography across all 6 celebration styles (`airplane`, `fist_pump`, `roar`,
- * `finger_point`, `shush`, `salute`).
+ * choreography across all 14 celebration styles:
+ * `fist_pump`, `airplane`, `roar`, `shush`, `salute`, `finger_point`, `chainsaw`,
+ * `knee_slide`, `sky_arms`, `thigh_slap`, `heart_hands`, `bow_crowd`, `star_jump`, `huddle_sky`.
  */
 export function computeBowlerRunningCelebrationPose(
   style = 'fist_pump',
@@ -2224,20 +2484,24 @@ export function computeBowlerRunningCelebrationPose(
   const runPhase =
     stridePhase !== null && stridePhase !== undefined && Number.isFinite(Number(stridePhase))
       ? Number(stridePhase)
-      : tSec * (normStyle === 'shush' ? 7.6 : 9.2);
+      : tSec * (normStyle === 'shush' || normStyle === 'heart_hands' ? 7.8 : 9.2);
   const s = Math.sin(runPhase);
   const c = Math.cos(runPhase);
 
-  // Salute sprints off the danger area first, then plants crisply into attention salute
-  const saluteSettle =
-    normStyle === 'salute'
-      ? hasExplicitProgress
-        ? smoothstep(0.58, 0.78, p)
-        : hasExplicitSpeed && resolvedSpeed < 1.0
-          ? 1
-          : 0
-      : 0;
-  const strideWeight = 1 - saluteSettle;
+  // Climax settle blend for styles that sprint off the pitch first (0..0.58) then plant/slide/bow
+  const isPlantedStyle =
+    normStyle === 'salute' ||
+    normStyle === 'bow_crowd' ||
+    normStyle === 'thigh_slap' ||
+    normStyle === 'knee_slide';
+  const climaxSettle = isPlantedStyle
+    ? hasExplicitProgress
+      ? smoothstep(0.58, 0.78, p)
+      : hasExplicitSpeed && resolvedSpeed < 1.0
+        ? 1
+        : 0
+    : 0;
+  const strideWeight = 1 - climaxSettle;
   const sf =
     THREE.MathUtils.clamp(resolvedSpeed > 0.05 ? resolvedSpeed / 5.6 : 0.92, 0.52, 1.24) *
     (normStyle === 'shush' ? 0.82 : 1.0) *
@@ -2334,7 +2598,6 @@ export function computeBowlerRunningCelebrationPose(
       chestRot: [-0.04, 0.06, -bank * 0.2],
       headRot: [-0.32, 0.16, -bank * 0.26],
       ...baseLegs,
-      // Bowling arm (+X) points high skyward while opposite arm pumps dynamically with the sprint
       leftShoulder: [-2.96 + pulse, 0, 0.18],
       leftElbow: [-0.08, 0, 0],
       rightShoulder: [-0.16 - s * 0.72 * sf, 0, -0.24],
@@ -2353,11 +2616,248 @@ export function computeBowlerRunningCelebrationPose(
       chestRot: [-0.02, -0.06, 0],
       headRot: [-0.1, 0.26, -0.05],
       ...baseLegs,
-      // Right finger held to lips turning toward the stands while striding smoothly across turf
       leftShoulder: [-0.24 + s * 0.42 * sf, 0, 0.42],
       leftElbow: [-0.98, 0, 0],
       rightShoulder: [-1.52 + sway * 0.35, -0.35, -0.22],
       rightElbow: [-1.85, 0, 0],
+    };
+  }
+
+  if (normStyle === 'chainsaw') {
+    // Brett Lee-style explosive chainsaw starter-cord rips across torso while charging
+    const pull = Math.sin(tSec * 11.2 + runPhase * 0.3);
+    const ripUp = Math.max(0, pull);
+    return {
+      style: 'chainsaw',
+      isRunning: sf > 0.15,
+      pelvisY: 0.865 + bounce + ripUp * 0.08,
+      pelvisRot: [0.06, -0.24 + pull * 0.22, bank],
+      spineRot: [0.28 - ripUp * 0.14, 0.32 - pull * 0.44, -bank * 0.35],
+      chestRot: [0.06, -pull * 0.22, 0],
+      headRot: [-0.22, 0.18 + pull * 0.16, -bank * 0.2],
+      ...baseLegs,
+      // Left hand braces invisible chainsaw handle across hip while right arm rips starter cord back-and-up!
+      leftShoulder: [-0.96, 0.32, 0.24],
+      leftElbow: [-0.72, 0, 0],
+      rightShoulder: [-1.18 + pull * 1.12, -0.28, -0.42],
+      rightElbow: [-0.62 - ripUp * 1.04, 0, 0],
+    };
+  }
+
+  if (normStyle === 'knee_slide') {
+    // Explosive turf sprint (0..0.58) dropping into an iconic stadium turf knee-slide with arms thrown skyward!
+    const runPose = {
+      pelvisY: 0.885 + bounce,
+      pelvisRot: [0.06, s * 0.14 * sf, bank],
+      spineRot: [0.28, -s * 0.16 * sf, -bank * 0.38],
+      chestRot: [0.06, 0, 0],
+      headRot: [-0.24, 0, -bank * 0.2],
+      ...baseLegs,
+      leftShoulder: [-0.82 + s * 0.56 * sf, 0, 0.32],
+      leftElbow: [-1.24, 0, 0],
+      rightShoulder: [-0.82 - s * 0.56 * sf, 0, -0.32],
+      rightElbow: [-1.24, 0, 0],
+    };
+    const slideSway = Math.sin(tSec * 6.0) * 0.05;
+    const slidePose = {
+      pelvisY: 0.46,
+      pelvisRot: [-0.14, 0.08, slideSway],
+      spineRot: [-0.26, -0.06, -slideSway * 0.6],
+      chestRot: [-0.16, 0, 0],
+      headRot: [-0.34, slideSway * 1.8, 0],
+      leftHip: [0.32, 0, 0.12],
+      leftKnee: [2.08, 0, 0],
+      leftFoot: [0.46, 0, 0],
+      rightHip: [0.56, 0, -0.12],
+      rightKnee: [1.72, 0, 0],
+      rightFoot: [0.38, 0, 0],
+      leftShoulder: [-2.36 + slideSway, 0, 0.68],
+      leftElbow: [-0.38, 0, 0],
+      rightShoulder: [-2.36 - slideSway, 0, -0.68],
+      rightElbow: [-0.38, 0, 0],
+    };
+    const blendedSlide = climaxSettle <= 0.001
+      ? runPose
+      : climaxSettle >= 0.999
+        ? slidePose
+        : blendPoseFrames(runPose, slidePose, climaxSettle, { smooth: false });
+    return {
+      ...blendedSlide,
+      style: 'knee_slide',
+      isRunning: climaxSettle < 0.7 && sf > 0.15,
+    };
+  }
+
+  if (normStyle === 'sky_arms') {
+    // Wide triumphant double V-arms raised toward the stadium lights while sprinting across the square
+    const wave = Math.sin(tSec * 5.2) * 0.08;
+    return {
+      style: 'sky_arms',
+      isRunning: sf > 0.15,
+      pelvisY: 0.89 + bounce,
+      pelvisRot: [0.02, s * 0.12 * sf, bank],
+      spineRot: [-0.08 + 0.12 * sf, -s * 0.12 * sf, -bank * 0.36],
+      chestRot: [-0.12, 0, 0],
+      headRot: [-0.42, Math.sin(tSec * 2.4) * 0.18, -bank * 0.2],
+      ...baseLegs,
+      leftShoulder: [-2.78 + wave, 0, 0.56],
+      leftElbow: [-0.16, 0, 0],
+      rightShoulder: [-2.78 - wave, 0, -0.56],
+      rightElbow: [-0.16, 0, 0],
+    };
+  }
+
+  if (normStyle === 'thigh_slap') {
+    // Shikhar Dhawan "Gabbar" thigh-slap: brisk sprint planting into wide stance, right palm slapping raised right thigh while left arm points high!
+    const runPose = {
+      pelvisY: 0.885 + bounce,
+      pelvisRot: [0.05, s * 0.14 * sf, bank],
+      spineRot: [0.24, -s * 0.14 * sf, -bank * 0.34],
+      chestRot: [0.04, 0, 0],
+      headRot: [-0.2, 0.1, -bank * 0.2],
+      ...baseLegs,
+      leftShoulder: [-1.85, 0, 0.28],
+      leftElbow: [-0.45, 0, 0],
+      rightShoulder: [-0.48 - s * 0.55 * sf, 0, -0.22],
+      rightElbow: [-1.22, 0, 0],
+    };
+    const slap = Math.max(0, Math.sin(tSec * 9.6));
+    const plantedSlap = {
+      pelvisY: 0.82 + slap * 0.04,
+      pelvisRot: [0, -0.14, 0.05],
+      spineRot: [-0.08, 0.16, -0.08],
+      chestRot: [-0.08, 0.06, 0],
+      headRot: [-0.24, -0.12, 0],
+      leftHip: [-0.16, 0, 0.22],
+      leftKnee: [0.34, 0, 0],
+      leftFoot: [-0.12, 0, 0],
+      rightHip: [-0.62 - slap * 0.28, 0, -0.26],
+      rightKnee: [0.88 + slap * 0.32, 0, 0],
+      rightFoot: [-0.14, 0, 0],
+      leftShoulder: [-2.82, 0, 0.44],
+      leftElbow: [-0.22, 0, 0],
+      rightShoulder: [-0.94 + slap * 0.48, 0.18, -0.24],
+      rightElbow: [-0.54 - slap * 0.42, 0, 0],
+    };
+    const blendedSlap = climaxSettle <= 0.001
+      ? runPose
+      : climaxSettle >= 0.999
+        ? plantedSlap
+        : blendPoseFrames(runPose, plantedSlap, climaxSettle, { smooth: false });
+    return {
+      ...blendedSlap,
+      style: 'thigh_slap',
+      isRunning: climaxSettle < 0.72 && sf > 0.15,
+    };
+  }
+
+  if (normStyle === 'heart_hands') {
+    // Both arms raised & elbows bent inward framing a heart salute to the pavilion stands
+    const pulse = Math.sin(tSec * 6.4) * 0.05;
+    return {
+      style: 'heart_hands',
+      isRunning: sf > 0.15,
+      pelvisY: 0.885 + bounce * 0.9,
+      pelvisRot: [0.03, s * 0.1 * sf, bank * 0.8],
+      spineRot: [0.14 * Math.max(0.45, sf), -s * 0.1 * sf, -bank * 0.3],
+      chestRot: [-0.04, 0, 0],
+      headRot: [-0.18, Math.sin(tSec * 2.5) * 0.14, -bank * 0.18],
+      ...baseLegs,
+      leftShoulder: [-1.72 + pulse, 0.46, 0.48],
+      leftElbow: [-1.76 - pulse, 0, 0],
+      rightShoulder: [-1.72 + pulse, -0.46, -0.48],
+      rightElbow: [-1.76 - pulse, 0, 0],
+    };
+  }
+
+  if (normStyle === 'bow_crowd') {
+    // Sprint onto the lush turf square (0..0.58), then plant into a theatrical gentleman's pavilion bow
+    const runPose = {
+      pelvisY: 0.885 + bounce,
+      pelvisRot: [0.04, s * 0.12 * sf, bank],
+      spineRot: [0.22, -s * 0.12 * sf, -bank * 0.34],
+      chestRot: [0.04, 0, 0],
+      headRot: [-0.18, 0.1, -bank * 0.2],
+      ...baseLegs,
+      leftShoulder: [s * 0.56 * sf, 0, 0.18],
+      leftElbow: [-1.14, 0, 0],
+      rightShoulder: [-s * 0.56 * sf, 0, -0.18],
+      rightElbow: [-1.14, 0, 0],
+    };
+    const bowDepth = smoothstep(0.62, 0.88, p);
+    const plantedBow = {
+      pelvisY: 0.84,
+      pelvisRot: [0.22 * bowDepth, 0.06, 0],
+      spineRot: [0.64 * bowDepth, -0.08, 0],
+      chestRot: [0.24 * bowDepth, 0, 0],
+      headRot: [0.18 * bowDepth, 0, 0],
+      leftHip: [-0.34, 0, 0.1],
+      leftKnee: [0.38, 0, 0],
+      leftFoot: [-0.06, 0, 0],
+      rightHip: [0.18, 0, -0.1],
+      rightKnee: [0.16, 0, 0],
+      rightFoot: [-0.14, 0, 0],
+      // Left arm swept gracefully behind back, right arm tucked across chest
+      leftShoulder: [0.46, -0.28, 0.62],
+      leftElbow: [-1.32, 0, 0],
+      rightShoulder: [-0.82, -0.52, -0.28],
+      rightElbow: [-1.62, 0, 0],
+    };
+    const blendedBow = climaxSettle <= 0.001
+      ? runPose
+      : climaxSettle >= 0.999
+        ? plantedBow
+        : blendPoseFrames(runPose, plantedBow, climaxSettle, { smooth: false });
+    return {
+      ...blendedBow,
+      style: 'bow_crowd',
+      isRunning: climaxSettle < 0.72 && sf > 0.15,
+    };
+  }
+
+  if (normStyle === 'star_jump') {
+    // Sprinting run-up launching into airborne star-jump leaps (wide splayed V-arms & straddled legs at apex!)
+    const jumpWindow = hasExplicitProgress && p >= 0.52 && p <= 0.92
+      ? Math.sin(((p - 0.52) / 0.4) * Math.PI)
+      : Math.max(0, Math.sin(tSec * 4.8));
+    return {
+      style: 'star_jump',
+      isRunning: sf > 0.15,
+      pelvisY: 0.885 + bounce * (1 - jumpWindow * 0.5) + jumpWindow * 0.28,
+      pelvisRot: [-0.06 * jumpWindow, s * 0.1 * sf * (1 - jumpWindow), bank * (1 - jumpWindow)],
+      spineRot: [0.18 * (1 - jumpWindow) - 0.14 * jumpWindow, 0, -bank * 0.3],
+      chestRot: [-0.1 * jumpWindow, 0, 0],
+      headRot: [-0.28 - 0.14 * jumpWindow, 0, 0],
+      leftHip: [THREE.MathUtils.lerp(baseLegs.leftHip[0], -0.18, jumpWindow), 0, THREE.MathUtils.lerp(0.06, 0.48, jumpWindow)],
+      leftKnee: [THREE.MathUtils.lerp(baseLegs.leftKnee[0], 0.24, jumpWindow), 0, 0],
+      leftFoot: [THREE.MathUtils.lerp(baseLegs.leftFoot[0], 0.18, jumpWindow), 0, 0],
+      rightHip: [THREE.MathUtils.lerp(baseLegs.rightHip[0], -0.18, jumpWindow), 0, THREE.MathUtils.lerp(-0.06, -0.48, jumpWindow)],
+      rightKnee: [THREE.MathUtils.lerp(baseLegs.rightKnee[0], 0.24, jumpWindow), 0, 0],
+      rightFoot: [THREE.MathUtils.lerp(baseLegs.rightFoot[0], 0.18, jumpWindow), 0, 0],
+      leftShoulder: [-2.48 - jumpWindow * 0.26, 0, 0.52 + jumpWindow * 0.42],
+      leftElbow: [-0.22 * (1 - jumpWindow * 0.5), 0, 0],
+      rightShoulder: [-2.48 - jumpWindow * 0.26, 0, -0.52 - jumpWindow * 0.42],
+      rightElbow: [-0.22 * (1 - jumpWindow * 0.5), 0, 0],
+    };
+  }
+
+  if (normStyle === 'huddle_sky') {
+    // Rallying teammates inward while pointing both index fingers skyward in team huddle unison
+    const rally = Math.sin(tSec * 7.4);
+    const bounceHop = Math.max(0, rally) * 0.1;
+    return {
+      style: 'huddle_sky',
+      isRunning: sf > 0.15,
+      pelvisY: 0.88 + bounce * 0.85 + bounceHop,
+      pelvisRot: [0.02, s * 0.1 * sf + rally * 0.08, bank * 0.7],
+      spineRot: [0.12 * sf - 0.08, -rally * 0.12, -bank * 0.28],
+      chestRot: [-0.08, 0, 0],
+      headRot: [-0.36, rally * 0.18, 0],
+      ...baseLegs,
+      leftShoulder: [-2.68 - bounceHop * 1.4, 0, 0.34],
+      leftElbow: [-0.28, 0, 0],
+      rightShoulder: [-2.68 - bounceHop * 1.4, 0, -0.34],
+      rightElbow: [-0.28, 0, 0],
     };
   }
 
@@ -2392,15 +2892,301 @@ export function computeBowlerRunningCelebrationPose(
     rightShoulder: [-1.96, 0, -0.44],
     rightElbow: [-1.64, 0, 0],
   };
-  const blendedSalute = saluteSettle <= 0.001
+  const blendedSalute = climaxSettle <= 0.001
     ? runPose
-    : saluteSettle >= 0.999
+    : climaxSettle >= 0.999
       ? plantedSalute
-      : blendPoseFrames(runPose, plantedSalute, saluteSettle, { smooth: false });
+      : blendPoseFrames(runPose, plantedSalute, climaxSettle, { smooth: false });
   return {
     ...blendedSalute,
     style: 'salute',
-    isRunning: saluteSettle < 0.75 && sf > 0.15,
+    isRunning: climaxSettle < 0.75 && sf > 0.15,
+  };
+}
+
+export const TEAM_FIELDER_CELEBRATION_MOVES = Object.freeze([
+  'arms_up_sprint',
+  'overhead_clap',
+  'high_five_jump',
+  'double_fist_pump',
+  'knee_bend_cheer',
+  'point_at_bowler',
+]);
+
+/**
+ * Computes varied, non-cloned celebration kinematics for converging fielders & wicketkeeper
+ * joining the bowler's/catcher's team celebration huddle (`isRunningIn` sprint-in vs stationary huddle cheer).
+ * Compatible directly with `WorldCricketLeague3DScene._applyHumanPose`.
+ */
+export function computeTeamFielderCelebrationPose(
+  style = 'fist_pump',
+  progress = 0,
+  {
+    isRunningIn = false,
+    roleIndex = 0,
+    isKeeper = false,
+    stridePhase = null,
+    speedMps = null,
+    turnBank = 0,
+    elapsedTime = 0,
+  } = {}
+) {
+  const normStyle = BOWLER_RUNNING_CELEBRATION_SET.has(String(style || '').toLowerCase())
+    ? String(style).toLowerCase()
+    : 'fist_pump';
+  const p = Math.max(0, Math.min(1, Number(progress) || 0));
+  const safeRole = Math.max(0, Math.floor(Math.abs(Number(roleIndex) || 0)));
+  const tSec = Number(elapsedTime) || 0;
+  const styleIdx = Math.max(0, BOWLER_RUNNING_CELEBRATION_STYLES.indexOf(normStyle));
+  const moveIdx = isKeeper
+    ? (styleIdx + 2) % TEAM_FIELDER_CELEBRATION_MOVES.length
+    : (safeRole + styleIdx) % TEAM_FIELDER_CELEBRATION_MOVES.length;
+  const moveVariant = TEAM_FIELDER_CELEBRATION_MOVES[moveIdx];
+  const phaseOffset = safeRole * 0.73 + (isKeeper ? 0.45 : 0);
+
+  if (isRunningIn) {
+    const resolvedSpeed =
+      speedMps !== null && speedMps !== undefined && Number.isFinite(Number(speedMps))
+        ? Math.max(0.5, Number(speedMps))
+        : 5.2;
+    const sf = THREE.MathUtils.clamp(resolvedSpeed / 5.4, 0.55, 1.2);
+    const sp =
+      stridePhase !== null && stridePhase !== undefined && Number.isFinite(Number(stridePhase))
+        ? Number(stridePhase)
+        : tSec * 8.6 + phaseOffset;
+    const s = Math.sin(sp);
+    const c = Math.cos(sp);
+    const bank = THREE.MathUtils.clamp(Number(turnBank) || 0, -0.24, 0.24);
+    const bounce = Math.abs(c) * 0.082 * sf;
+
+    const legs = {
+      leftHip: [-0.14 - s * 0.74 * sf, 0, 0.06 + Math.max(0, bank) * 0.07],
+      leftKnee: [Math.max(0.14, 0.16 + (0.44 - c * 0.5 + Math.max(0, -s) * 0.38) * sf), 0, 0],
+      leftFoot: [s * 0.24 * sf, 0, 0],
+      rightHip: [-0.14 + s * 0.74 * sf, 0, -0.06 + Math.min(0, bank) * 0.07],
+      rightKnee: [Math.max(0.14, 0.16 + (0.44 + c * 0.5 + Math.max(0, s) * 0.38) * sf), 0, 0],
+      rightFoot: [-s * 0.24 * sf, 0, 0],
+    };
+
+    let arms;
+    if (moveVariant === 'arms_up_sprint') {
+      const wave = Math.sin(tSec * 6.2 + phaseOffset) * 0.1;
+      arms = {
+        leftShoulder: [-2.52 + wave, 0, 0.48],
+        leftElbow: [-0.24, 0, 0],
+        rightShoulder: [-2.52 - wave, 0, -0.48],
+        rightElbow: [-0.24, 0, 0],
+      };
+    } else if (moveVariant === 'overhead_clap') {
+      const clap = Math.max(0, Math.sin(tSec * 7.8 + phaseOffset));
+      arms = {
+        leftShoulder: [-2.42, 0.18 * clap, 0.46 - clap * 0.42],
+        leftElbow: [-0.36 - clap * 0.18, 0, 0],
+        rightShoulder: [-2.42, -0.18 * clap, -0.46 + clap * 0.42],
+        rightElbow: [-0.36 - clap * 0.18, 0, 0],
+      };
+    } else if (moveVariant === 'high_five_jump') {
+      arms = {
+        leftShoulder: [s * 0.55 * sf - 0.16, 0, 0.22],
+        leftElbow: [-1.18, 0, 0],
+        rightShoulder: [-2.72 + Math.sin(tSec * 6 + phaseOffset) * 0.12, 0, -0.26],
+        rightElbow: [-0.18, 0, 0],
+      };
+    } else if (moveVariant === 'double_fist_pump') {
+      const pump = Math.sin(tSec * 8.4 + phaseOffset);
+      arms = {
+        leftShoulder: [-1.36 - pump * 0.45, 0, 0.34],
+        leftElbow: [-1.42, 0, 0],
+        rightShoulder: [-1.36 + pump * 0.45, 0, -0.34],
+        rightElbow: [-1.42, 0, 0],
+      };
+    } else if (moveVariant === 'point_at_bowler') {
+      arms = {
+        leftShoulder: [-1.62 + Math.sin(tSec * 7 + phaseOffset) * 0.08, 0, 0.18],
+        leftElbow: [-0.14, 0, 0],
+        rightShoulder: [-s * 0.62 * sf - 0.12, 0, -0.22],
+        rightElbow: [-1.24, 0, 0],
+      };
+    } else {
+      // 'knee_bend_cheer': wide open welcoming arms sprinting into the team huddle
+      arms = {
+        leftShoulder: [-1.44, 0, 0.86],
+        leftElbow: [-0.48, 0, 0],
+        rightShoulder: [-1.44, 0, -0.86],
+        rightElbow: [-0.48, 0, 0],
+      };
+    }
+
+    return {
+      style: normStyle,
+      moveVariant,
+      isRunning: true,
+      progress: p,
+      roleIndex: safeRole,
+      pelvisY: 0.875 + bounce,
+      pelvisRot: [0.05, s * 0.12 * sf, bank],
+      spineRot: [0.22 * sf, -s * 0.14 * sf, -bank * 0.35],
+      chestRot: [0.04, 0, 0],
+      headRot: [-0.22, Math.sin(tSec * 2.6 + phaseOffset) * 0.14, -bank * 0.2],
+      ...legs,
+      ...arms,
+    };
+  }
+
+  // Arrived at team huddle / celebrating in-place with lively asynchronous hops, claps & high-fives
+  const beat = tSec * 6.8 + phaseOffset + p * Math.PI * 2;
+  const wave = Math.sin(beat);
+  const hop = Math.max(0, Math.sin(beat * 0.85)) * (moveVariant === 'high_five_jump' ? 0.19 : 0.11);
+
+  if (moveVariant === 'overhead_clap') {
+    const clap = Math.max(0, wave);
+    return {
+      style: normStyle,
+      moveVariant,
+      isRunning: false,
+      progress: p,
+      roleIndex: safeRole,
+      pelvisY: 0.88 + hop * 0.7,
+      pelvisRot: [0, wave * 0.08, 0],
+      spineRot: [-0.06, -wave * 0.08, 0],
+      chestRot: [-0.06, 0, 0],
+      headRot: [-0.28, wave * 0.1, 0],
+      leftHip: [-0.14 - hop * 0.5, 0, 0.12],
+      leftKnee: [0.26 + hop * 0.8, 0, 0],
+      leftFoot: [0.04, 0, 0],
+      rightHip: [-0.14 - hop * 0.5, 0, -0.12],
+      rightKnee: [0.26 + hop * 0.8, 0, 0],
+      rightFoot: [0.04, 0, 0],
+      leftShoulder: [-2.54, 0.22 * clap, 0.52 - clap * 0.48],
+      leftElbow: [-0.34 - clap * 0.22, 0, 0],
+      rightShoulder: [-2.54, -0.22 * clap, -0.52 + clap * 0.48],
+      rightElbow: [-0.34 - clap * 0.22, 0, 0],
+    };
+  }
+
+  if (moveVariant === 'high_five_jump') {
+    return {
+      style: normStyle,
+      moveVariant,
+      isRunning: false,
+      progress: p,
+      roleIndex: safeRole,
+      pelvisY: 0.88 + hop,
+      pelvisRot: [-0.04 * (hop / 0.19), 0.1, 0],
+      spineRot: [-0.12, -0.14, 0],
+      chestRot: [-0.08, 0, 0],
+      headRot: [-0.34, 0.08, 0],
+      leftHip: [-0.22 - hop * 1.1, 0, 0.14],
+      leftKnee: [0.36 + hop * 1.6, 0, 0],
+      leftFoot: [0.12, 0, 0],
+      rightHip: [-0.16 - hop * 0.8, 0, -0.14],
+      rightKnee: [0.28 + hop * 1.2, 0, 0],
+      rightFoot: [0.12, 0, 0],
+      leftShoulder: [-0.96, 0, 0.34],
+      leftElbow: [-1.24, 0, 0],
+      rightShoulder: [-2.88 - hop * 0.4, 0, -0.22],
+      rightElbow: [-0.14, 0, 0],
+    };
+  }
+
+  if (moveVariant === 'double_fist_pump') {
+    return {
+      style: normStyle,
+      moveVariant,
+      isRunning: false,
+      progress: p,
+      roleIndex: safeRole,
+      pelvisY: 0.86 + Math.abs(wave) * 0.08,
+      pelvisRot: [0, wave * 0.14, 0],
+      spineRot: [-0.08 - Math.max(0, wave) * 0.1, -wave * 0.16, 0],
+      chestRot: [-0.08, 0, 0],
+      headRot: [-0.22, wave * 0.12, 0],
+      leftHip: [-0.2, 0, 0.15],
+      leftKnee: [0.34, 0, 0],
+      leftFoot: [-0.06, 0, 0],
+      rightHip: [-0.2, 0, -0.15],
+      rightKnee: [0.34, 0, 0],
+      rightFoot: [-0.06, 0, 0],
+      leftShoulder: [-1.42 - wave * 0.56, 0, 0.44],
+      leftElbow: [-1.46 + Math.max(0, wave) * 0.35, 0, 0],
+      rightShoulder: [-1.42 - wave * 0.56, 0, -0.44],
+      rightElbow: [-1.46 + Math.max(0, wave) * 0.35, 0, 0],
+    };
+  }
+
+  if (moveVariant === 'knee_bend_cheer') {
+    const crouchPulse = Math.max(0, -wave) * 0.11;
+    return {
+      style: normStyle,
+      moveVariant,
+      isRunning: false,
+      progress: p,
+      roleIndex: safeRole,
+      pelvisY: 0.84 - crouchPulse + hop * 0.5,
+      pelvisRot: [0.06, 0, 0],
+      spineRot: [0.16 - hop * 0.6, 0, 0],
+      chestRot: [-0.04, 0, 0],
+      headRot: [-0.26, wave * 0.14, 0],
+      leftHip: [-0.42 - crouchPulse * 1.6, 0, 0.22],
+      leftKnee: [0.68 + crouchPulse * 2.2, 0, 0],
+      leftFoot: [-0.18, 0, 0],
+      rightHip: [-0.42 - crouchPulse * 1.6, 0, -0.22],
+      rightKnee: [0.68 + crouchPulse * 2.2, 0, 0],
+      rightFoot: [-0.18, 0, 0],
+      leftShoulder: [-1.18 - Math.max(0, wave) * 0.65, 0, 0.72],
+      leftElbow: [-1.36, 0, 0],
+      rightShoulder: [-1.18 - Math.max(0, wave) * 0.65, 0, -0.72],
+      rightElbow: [-1.36, 0, 0],
+    };
+  }
+
+  if (moveVariant === 'point_at_bowler') {
+    return {
+      style: normStyle,
+      moveVariant,
+      isRunning: false,
+      progress: p,
+      roleIndex: safeRole,
+      pelvisY: 0.88 + hop * 0.75,
+      pelvisRot: [0, -0.14 + wave * 0.08, 0],
+      spineRot: [-0.04, 0.16, 0],
+      chestRot: [-0.04, 0, 0],
+      headRot: [-0.18, -0.08, 0],
+      leftHip: [-0.16, 0, 0.12],
+      leftKnee: [0.28, 0, 0],
+      leftFoot: [-0.04, 0, 0],
+      rightHip: [-0.16, 0, -0.12],
+      rightKnee: [0.28, 0, 0],
+      rightFoot: [-0.04, 0, 0],
+      leftShoulder: [-1.68 + wave * 0.12, 0, 0.2],
+      leftElbow: [-0.12, 0, 0],
+      rightShoulder: [-2.42 - Math.max(0, wave) * 0.3, 0, -0.36],
+      rightElbow: [-0.46, 0, 0],
+    };
+  }
+
+  // 'arms_up_sprint' arrived in huddle -> wide double sky-reach celebration
+  return {
+    style: normStyle,
+    moveVariant,
+    isRunning: false,
+    progress: p,
+    roleIndex: safeRole,
+    pelvisY: 0.89 + hop,
+    pelvisRot: [0, wave * 0.08, 0],
+    spineRot: [-0.1, -wave * 0.08, 0],
+    chestRot: [-0.1, 0, 0],
+    headRot: [-0.34, wave * 0.12, 0],
+    leftHip: [-0.16 - hop * 0.6, 0, 0.14],
+    leftKnee: [0.28 + hop * 0.9, 0, 0],
+    leftFoot: [0.06, 0, 0],
+    rightHip: [-0.16 - hop * 0.6, 0, -0.14],
+    rightKnee: [0.28 + hop * 0.9, 0, 0],
+    rightFoot: [0.06, 0, 0],
+    leftShoulder: [-2.72 + wave * 0.14, 0, 0.56],
+    leftElbow: [-0.2, 0, 0],
+    rightShoulder: [-2.72 - wave * 0.14, 0, -0.56],
+    rightElbow: [-0.2, 0, 0],
   };
 }
 
@@ -2544,5 +3330,150 @@ export function computeBatsmanWalkInPose(
     walkInProgress: p,
     tapPulse,
     isWalking: p < 0.68,
+  };
+}
+
+/**
+ * Computes a dejected outgoing batsman walk-off pose in canonical RHB coordinates
+ * during `live_celebration` after a wicket falls:
+ *  - Stage 1 (`0.00..0.18`, `'dejected_pause'`): brief stunned pause at the popping crease,
+ *    shoulders slumping, head bowing toward the pitch/shattered stumps, bat lowering at side.
+ *  - Stage 2 (`0.18..1.00`, `'walking_off'`): turns toward the pavilion boundary and trudges off
+ *    with a slower, heavy-hearted padded-leg walking stride, slight downward head bow, and bat
+ *    lowered comfortably at hip/thigh height (toe safely above turf, hands within 2-bone arm IK reach).
+ */
+export function computeBatsmanWalkOffPose(
+  progress = 0,
+  {
+    elapsedTime = 0,
+    creaseOffsetX = 0,
+    baseBatterX = -0.46,
+    poppingCreaseZ = 8.84,
+    startX = null,
+    startZ = null,
+    targetX = null,
+    targetZ = null,
+    currentX = null,
+    currentZ = null,
+    facingRad = null,
+    stridePhase = null,
+  } = {}
+) {
+  const p = Math.max(0, Math.min(1, Number(progress) || 0));
+  const tSec = Number(elapsedTime) || 0;
+  const cx = Math.max(-0.55, Math.min(0.55, Number(creaseOffsetX) || 0));
+
+  const sX = startX !== null && startX !== undefined && Number.isFinite(Number(startX))
+    ? Number(startX)
+    : baseBatterX + cx;
+  const sZ = startZ !== null && startZ !== undefined && Number.isFinite(Number(startZ))
+    ? Number(startZ)
+    : poppingCreaseZ + 0.04;
+
+  const endX = targetX !== null && targetX !== undefined && Number.isFinite(Number(targetX))
+    ? Number(targetX)
+    : baseBatterX - 4.8;
+  const endZ = targetZ !== null && targetZ !== undefined && Number.isFinite(Number(targetZ))
+    ? Number(targetZ)
+    : poppingCreaseZ + 2.35;
+
+  const walkT = smoothstep(0.16, 1.0, p);
+  const turnBlend = smoothstep(0.08, 0.28, p);
+  const hasCurrent =
+    currentX !== null &&
+    currentX !== undefined &&
+    Number.isFinite(Number(currentX)) &&
+    currentZ !== null &&
+    currentZ !== undefined &&
+    Number.isFinite(Number(currentZ));
+
+  const gx = hasCurrent ? Number(currentX) : THREE.MathUtils.lerp(sX, endX, walkT);
+  const gz = hasCurrent ? Number(currentZ) : THREE.MathUtils.lerp(sZ, endZ, walkT);
+
+  const dxc = endX - sX;
+  const dzc = endZ - sZ;
+  // Convert optional world facingRad (where 0 = +Z, PI/2 = +X) to batter local +X pelvisRot.y = PI/2 - facingRad
+  const resolvedFacingRad =
+    facingRad !== null && facingRad !== undefined && Number.isFinite(Number(facingRad))
+      ? Number(facingRad)
+      : Math.hypot(dxc, dzc) > 0.05
+        ? Math.atan2(dxc, dzc)
+        : -1.18;
+  const walkYaw = Math.PI * 0.5 - resolvedFacingRad;
+
+  const sp =
+    stridePhase !== null && stridePhase !== undefined && Number.isFinite(Number(stridePhase))
+      ? Number(stridePhase)
+      : Math.max(0, p - 0.14) * Math.PI * 6.2;
+  const strideEnv = smoothstep(0.14, 0.28, p);
+  const sw = Math.sin(sp) * strideEnv;
+  const cw = Math.cos(sp) * strideEnv;
+  const walkBob = Math.abs(cw) * 0.026 * strideEnv;
+  const sigh = Math.sin(tSec * 1.8) * 0.008;
+
+  // Initial stunned crease pose looking down dejectedly before turning away
+  const dejectedPausePose = {
+    groupPos: [sX, 0, sZ],
+    pelvisY: 0.858 + sigh,
+    pelvisRot: [0, 0.08, -0.03],
+    torsoRot: [0.06, 0.06, -0.29],
+    headRot: [0.24, 0.18, 0.34],
+    batPos: [sX + 0.16, 0.9 + sigh, sZ + 0.08],
+    batRot: [0.56, -0.18, 0.2],
+    frontHipRot: [0.15, 0.03, 0.15],
+    frontKneeRot: [0, 0, -0.28],
+    frontFootRot: [-0.15, 0, 0.13],
+    backHipRot: [-0.15, -0.03, 0.14],
+    backKneeRot: [0, 0, -0.26],
+    backFootRot: [0.15, 0, 0.13],
+  };
+
+  // Dejected walk-off gait: bat carried low at side/hip (toe safely > 0.07m above turf), shoulders slumped, head bowed
+  const cosW = Math.cos(walkYaw);
+  const sinW = Math.sin(walkYaw);
+  const fwdCarry = 0.16 + sw * 0.025;
+  const sideCarry = 0.135;
+
+  const walkFrontHipRz = 0.12 + sw * 0.34;
+  const walkFrontKneeRz = -Math.max(0.12, 0.25 - cw * 0.18 + Math.max(0, -sw) * 0.2);
+  const walkBackHipRz = 0.12 - sw * 0.34;
+  const walkBackKneeRz = -Math.max(0.12, 0.25 + cw * 0.18 + Math.max(0, sw) * 0.2);
+  const headShake = Math.sin(p * Math.PI * 3.5) * 0.07 * strideEnv;
+
+  const walkingOffPose = {
+    groupPos: [gx, 0, gz],
+    pelvisY: 0.862 + walkBob + sigh,
+    pelvisRot: [0, walkYaw, -sw * 0.02],
+    torsoRot: [-sw * 0.025, -sw * 0.055, -0.19],
+    // Downward head bow (+X forward droop in local head frame + subtle disappointed head-shake)
+    headRot: [0.22, headShake, 0.28],
+    batPos: [
+      gx + fwdCarry * cosW + sideCarry * sinW,
+      0.91 + walkBob * 0.7 + sw * 0.016,
+      gz - fwdCarry * sinW + sideCarry * cosW,
+    ],
+    batRot: [0.60 + sw * 0.06, -walkYaw * 0.6 - 0.14, 0.24],
+    frontHipRot: [0.06, 0.02, walkFrontHipRz],
+    frontKneeRot: [0, 0, walkFrontKneeRz],
+    frontFootRot: [-0.06, 0, -(walkFrontHipRz + walkFrontKneeRz) * 0.65],
+    backHipRot: [-0.06, -0.02, walkBackHipRz],
+    backKneeRot: [0, 0, walkBackKneeRz],
+    backFootRot: [0.06, 0, -(walkBackHipRz + walkBackKneeRz) * 0.65],
+  };
+
+  const blended =
+    turnBlend <= 0.001
+      ? dejectedPausePose
+      : turnBlend >= 0.999
+        ? walkingOffPose
+        : blendPoseFrames(dejectedPausePose, walkingOffPose, turnBlend, { smooth: false });
+
+  return {
+    ...blended,
+    phase: p < 0.18 ? 'dejected_pause' : 'walking_off',
+    walkOffProgress: p,
+    isWalking: p >= 0.18,
+    facingRad: resolvedFacingRad,
+    headBowRad: 0.26,
   };
 }

@@ -31,6 +31,7 @@ function createMockCanvas2DContext() {
     stroke: vi.fn(),
     save: vi.fn(),
     restore: vi.fn(),
+    scale: vi.fn(),
     fillText: vi.fn(),
     strokeText: vi.fn(),
     createLinearGradient: vi.fn(gradientStub),
@@ -209,9 +210,13 @@ describe('worldCricketHumanTextures', () => {
         expect(tex).toBeInstanceOf(THREE.CanvasTexture);
       });
 
-      // Default invocation with no arguments
+      // Default invocation with no arguments + 3D sunglasses skip 2D shades flag
       const defaultTex = createHumanFaceTexture();
+      const shades3DTex = createHumanFaceTexture({ hasSunglasses: true, has3DSunglasses: true });
       expect(defaultTex).toBeInstanceOf(THREE.CanvasTexture);
+      expect(shades3DTex).toBeInstanceOf(THREE.CanvasTexture);
+      expect(ctx.scale).toHaveBeenCalledWith(2, 2);
+      expect(ctx.quadraticCurveTo).toHaveBeenCalled();
     });
 
     it('falls back to a valid THREE.DataTexture when canvas 2D context is unavailable or throws', () => {

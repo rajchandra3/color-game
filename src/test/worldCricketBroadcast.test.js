@@ -24,6 +24,7 @@ import {
   readChallengeFromSearch,
   resolveCommentaryBadge,
   resolveCommentaryMood,
+  resolveCommentarySpeechOptions,
   selectCommentatorSpeaker,
 } from '../services/games/worldCricketBroadcast.js';
 
@@ -1522,5 +1523,91 @@ describe('worldCricketBroadcast — Shareable Match Challenge Link Codec', () =>
     expect(sixBatSpeed).toContain('(163 km/h off the bat) off Cummins');
     expect(sixBatSpeed).not.toContain('off Cummins at 163 km/h');
     expect(sixBatSpeed).not.toContain('!');
+  });
+
+  it('supports all 14 team celebration lines, incoming batter walk-in, end-of-over summaries, and speech option mapping with zero exclamation marks', () => {
+    const all14Styles = [
+      'fist_pump',
+      'airplane',
+      'roar',
+      'shush',
+      'salute',
+      'finger_point',
+      'chainsaw',
+      'knee_slide',
+      'sky_arms',
+      'thigh_slap',
+      'heart_hands',
+      'bow_crowd',
+      'star_jump',
+      'huddle_sky',
+    ];
+    expect(Object.keys(BOWLER_CELEBRATION_LINES)).toEqual(all14Styles);
+
+    for (const style of all14Styles) {
+      const teamLine = generateCricketCommentary({
+        type: 'team_celebration',
+        bowlerName: 'Pat Cummins',
+        batterName: 'Rishabh Pant',
+        bowlerCelebration: style,
+      });
+      expect(teamLine).toContain('Pat Cummins');
+      expect(teamLine).toContain(BOWLER_CELEBRATION_LINES[style]);
+      expect(teamLine).toContain('converge in celebration');
+      expect(teamLine).toContain('Rishabh Pant');
+      expect(teamLine).not.toContain('!');
+    }
+
+    const walkInLhb = generateCricketCommentary({
+      type: 'batter_walk_in',
+      incomingBatterName: 'Ravindra Jadeja',
+      handedness: 'LHB',
+    });
+    expect(walkInLhb).toContain('Ravindra Jadeja');
+    expect(walkInLhb).toContain('left-hander');
+    expect(walkInLhb).toContain('take guard');
+    expect(walkInLhb).not.toContain('!');
+
+    const overSummary = generateCricketCommentary({
+      type: 'over_complete',
+      overNumber: 2,
+      teamName: 'India',
+      runs: 19,
+      wickets: 1,
+      nextBowlerName: 'Adam Zampa',
+    });
+    expect(overSummary).toContain('End of over 2');
+    expect(overSummary).toContain('India stand at 19/1');
+    expect(overSummary).toContain('Adam Zampa');
+    expect(overSummary).not.toContain('!');
+
+    expect(resolveCommentaryBadge({ type: 'over_complete' })).toBe('OV');
+    expect(resolveCommentaryBadge({ type: 'batter_walk_in' })).toBe('IN');
+    expect(resolveCommentaryBadge({ type: 'team_celebration' })).toBe('W');
+
+    expect(resolveCommentaryMood({ type: 'over_complete' })).toBe('info');
+    expect(resolveCommentaryMood({ type: 'batter_walk_in' })).toBe('info');
+    expect(resolveCommentaryMood({ type: 'team_celebration' })).toBe('celebrate');
+
+    expect(resolveCommentarySpeechOptions({ type: 'wicket', isWicket: true })).toEqual({
+      speaker: 'hype',
+      priority: 'wicket',
+    });
+    expect(resolveCommentarySpeechOptions({ type: 'shot', runs: 6, isSix: true })).toEqual({
+      speaker: 'hype',
+      priority: 'six',
+    });
+    expect(resolveCommentarySpeechOptions({ type: 'shot', runs: 4, isBoundary4: true })).toEqual({
+      speaker: 'hype',
+      priority: 'four',
+    });
+    expect(resolveCommentarySpeechOptions({ type: 'milestone', runs: 50 })).toEqual({
+      speaker: 'storyteller',
+      priority: 'high',
+    });
+    expect(resolveCommentarySpeechOptions({ type: 'batter_walk_in' })).toEqual({
+      speaker: 'storyteller',
+      priority: 'normal',
+    });
   });
 });

@@ -383,6 +383,9 @@ export function buildHudSyncKey(state) {
     rt?.phase ?? '',
     fr?.waitingForFielders ? 1 : 0,
     fr?.displacedCount ?? 0,
+    state.broadcastLed?.active ? 1 : 0,
+    state.broadcastLed?.event ?? '',
+    state.broadcastLed?.phase ?? '',
     state.commentaryMeta?.speakerId ?? state.commentarySpeaker?.speakerId ?? '',
     Array.isArray(state.commentaryLog) ? state.commentaryLog.length : 0,
   ].join('|');
@@ -673,6 +676,9 @@ export function formatShotCallout(lastShot, milestoneRuns = null) {
     if (lastShot.dismissalType === 'lbw') {
       return { tone: 'wicket', headline: 'OUT · LBW · Trapped in front' };
     }
+    if (lastShot.isCaughtAndBowled || lastShot.catcherRole === 'Bowler') {
+      return { tone: 'wicket', headline: 'OUT · Caught and Bowled' };
+    }
     if (lastShot.isCaughtBehind || lastShot.catchZone === 'keeper') {
       return { tone: 'wicket', headline: 'OUT · Caught Behind · Wicketkeeper' };
     }
@@ -847,26 +853,27 @@ export function isCoarsePointerDevice() {
  * Formats a compact diegetic pitch-length badge once the bowler releases the ball.
  */
 export function formatPitchLengthBadge(length) {
+  // Bottom broadcast scorecard is always dark slate across Day & Night — keep crisp high-contrast bright pill text
   switch (length) {
     case 'yorker':
       return {
         label: 'Yorker',
-        className: 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300',
+        className: 'border-amber-400/50 bg-amber-500/20 text-amber-200',
       };
     case 'full':
       return {
         label: 'Full',
-        className: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
+        className: 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200',
       };
     case 'short':
       return {
         label: 'Short',
-        className: 'border-orange-500/40 bg-orange-500/15 text-orange-800 dark:text-orange-300',
+        className: 'border-orange-400/50 bg-orange-500/20 text-orange-200',
       };
     case 'good':
       return {
         label: 'Good',
-        className: 'border-sky-500/40 bg-sky-500/15 text-sky-800 dark:text-sky-300',
+        className: 'border-sky-400/50 bg-sky-500/20 text-sky-200',
       };
     default:
       return null;
@@ -10550,11 +10557,11 @@ export function GameWorldCricketLeaguePage({
                         </div>
 
                         {/* Center: Highlighted Broadcast Target Pill + Desktop Partnership */}
-                        <div className="flex min-w-0 shrink items-center gap-1.5 lg:gap-2 lg:order-3">
+                        <div className="flex shrink-0 items-center gap-1.5 lg:order-3">
                           {simState.targetRuns !== null && simState.targetRuns !== undefined ? (
                             <span
                               data-testid="cricket-target-badge"
-                              className={`inline-flex max-w-full items-center gap-1 truncate rounded-md px-1.5 sm:px-2 py-0.5 font-mono text-[10px] sm:text-[11px] font-semibold leading-tight tabular-nums text-white whitespace-nowrap ${
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 sm:px-2 py-0.5 font-mono text-[10px] sm:text-[11px] font-semibold leading-tight tabular-nums text-white whitespace-nowrap ${
                                 simState.drama?.closeChase ? 'bg-[#0284C7]' : 'bg-[#15803D]'
                               }`}
                             >
@@ -10571,14 +10578,14 @@ export function GameWorldCricketLeaguePage({
                           ) : isUserBowling ? (
                             <span
                               data-testid="cricket-target-badge"
-                              className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-[#15803D] px-1.5 sm:px-2 py-0.5 font-mono text-[10px] sm:text-[11px] font-semibold leading-tight tabular-nums text-white whitespace-nowrap"
+                              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#15803D] px-1.5 sm:px-2 py-0.5 font-mono text-[10px] sm:text-[11px] font-semibold leading-tight tabular-nums text-white whitespace-nowrap"
                             >
                               <span>1st Inns · Bowling</span>
                             </span>
                           ) : null}
                           <span
                             data-testid="cricket-partnership-hud"
-                            className="hidden lg:inline font-mono text-[11px] tabular-nums text-slate-300 whitespace-nowrap"
+                            className="hidden 2xl:inline font-mono text-[10px] tabular-nums text-slate-300 whitespace-nowrap"
                           >
                             P&apos;ship {partnership.runs} ({partnership.balls})
                           </span>
@@ -10664,7 +10671,7 @@ export function GameWorldCricketLeaguePage({
                         {/* Active Bowler Figures & Pitch Length Badge */}
                         <div
                           data-testid="cricket-bowler-pill"
-                          className="flex min-w-0 flex-1 justify-end lg:flex-initial lg:justify-start items-center gap-1 overflow-hidden pr-1 text-[10px] lg:text-[11px] font-medium text-slate-100 lg:order-4"
+                          className="flex min-w-0 flex-1 justify-end lg:flex-initial lg:shrink-0 lg:justify-start items-center gap-1 overflow-hidden pr-1 text-[10px] lg:text-[11px] font-medium text-slate-100 lg:order-4"
                         >
                           <span
                             data-testid="cricket-opponent-dot"
@@ -10675,7 +10682,7 @@ export function GameWorldCricketLeaguePage({
                           {activeBowler ? (
                             <span
                               data-testid="cricket-bowler-figures"
-                              className="font-mono text-[10px] md:text-[11px] font-semibold tabular-nums text-white whitespace-nowrap truncate"
+                              className="font-mono text-[10px] md:text-[11px] font-semibold tabular-nums text-white whitespace-nowrap truncate lg:overflow-visible"
                             >
                               {activeBowler.shortName} {activeBowler.wickets}-{activeBowler.runs} (
                               {activeBowler.oversText})

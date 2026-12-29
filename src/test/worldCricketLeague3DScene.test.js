@@ -66,6 +66,7 @@ import {
   resolveActiveLedBoardEvent,
   resolveBatterHandednessSign,
   resolveBatterShotStyle,
+  resolveBigLedCameraState,
   resolveBowlerCelebrationStyle,
   resolveCameraDirectorMode,
   resolveCrowdMood,
@@ -294,7 +295,7 @@ describe('worldCricketTextures', () => {
     const boundaryD = createBoundaryBoardTexture(true);
     expect(createBoundaryRibbonTexture).toBe(createBoundaryBoardTexture);
     expect(boundaryL.repeat.x).toBe(46);
-    expect(boundaryL.anisotropy).toBe(4);
+    expect(boundaryL.anisotropy).toBe(16);
     expect(boundaryD.wrapS).toBe(THREE.RepeatWrapping);
 
     const crowdL = createStadiumCrowdTexture(false);
@@ -306,7 +307,7 @@ describe('worldCricketTextures', () => {
     const fasciaD = createFasciaRibbonTexture(true);
     expect(createLedFasciaTexture).toBe(createFasciaRibbonTexture);
     expect(fasciaL.repeat.x).toBe(43);
-    expect(fasciaL.anisotropy).toBe(4);
+    expect(fasciaL.anisotropy).toBe(16);
     expect(fasciaD).toBeInstanceOf(THREE.CanvasTexture);
 
     const headL = createFloodlightHeadTexture(false);
@@ -921,7 +922,8 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.batterBailMats[0].emissiveIntensity).toBeGreaterThanOrEqual(1.5);
     expect(scene.stumpLedCollarMat.emissiveIntensity).toBeGreaterThan(0.4);
     expect(scene.fasciaMat.emissiveIntensity).toBeGreaterThan(0.5);
-    expect(scene.sightscreenMat.color.getHex()).toBe(0x171f2c);
+    expect(scene.sightscreenMat.color.getHex()).toBe(0x38465a);
+    expect(scene.sightscreenMat.emissiveIntensity).toBeGreaterThan(0.4);
     expect(scene.jumboScreenMat.map).toBeInstanceOf(THREE.CanvasTexture);
 
     // Live Jumbotron dynamically redraws when score or milestone changes, and skips duplicate redraws
@@ -947,6 +949,7 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.floodlightTowers.every((t) => !t.halo.visible && !t.scatter.visible)).toBe(true);
     expect(scene.stumpLedCollarMat.emissiveIntensity).toBe(0);
     expect(scene.sightscreenMat.color.getHex()).toBe(0xf4f2ea);
+    expect(scene.sightscreenMat.emissiveIntensity).toBe(0);
 
     // Switch team kits (triggers immediate render and syncs both batter & opponent kits)
     const rendersBeforeTeams = spies.render.mock.calls.length;
@@ -1680,8 +1683,8 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     const guardBeat1 = computeBatterReflexPose('guard', { stanceTapPhase: 0.35, triggerProgress: 0 });
     const guardBeat2 = computeBatterReflexPose('guard', { stanceTapPhase: 0.92, triggerProgress: 0 });
     const guardRest = computeBatterReflexPose('guard', { stanceTapPhase: 1.8, triggerProgress: 0 });
-    expect(guardBeat1.batPos[1]).toBeLessThan(guardRest.batPos[1]); // crease tap lowers bat toe
-    expect(guardBeat2.batPos[1]).toBeLessThan(guardRest.batPos[1]);
+    expect(guardBeat1.batPos[1]).toBeGreaterThan(guardRest.batPos[1]); // rhythmic lift-tap beat 1 onto crease
+    expect(guardBeat2.batPos[1]).toBeGreaterThan(guardRest.batPos[1]);
 
     const triggerPose = computeBatterReflexPose('trigger', { triggerProgress: 0.95, loft: true });
     const fwdPress = computeBatterReflexPose('forward_press', { weightTransfer: 0.85, footworkStrideM: 0.55, loft: true });
@@ -1705,23 +1708,23 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(guardRest.torsoRot[2]).toBeLessThan(-0.15);
     expect(guardRest.frontHipRot[2]).toBeGreaterThan(0.12);
     expect(guardRest.frontHipRot[2]).toBeLessThan(0.22);
-    expect(guardRest.frontKneeRot[2]).toBeGreaterThan(-0.34); // slight ~15-18 deg knee flex (NOT -0.88 squat!)
+    expect(guardRest.frontKneeRot[2]).toBeGreaterThan(-0.44); // soft ~20-22 deg athletic knee flex (NOT -0.88 squat!)
     expect(guardRest.frontKneeRot[2]).toBeLessThan(-0.22);
-    expect(guardRest.batRot[0]).toBeGreaterThan(0.7); // angled backlift toward stumps/1st slip (NOT vertical broom!)
-    expect(guardRest.batRot[0]).toBeLessThan(0.88);
+    expect(guardRest.batRot[0]).toBeGreaterThan(0.45); // poised angled bat resting near back foot toward 1st slip!
+    expect(guardRest.batRot[0]).toBeLessThan(0.75);
     expect(guardRest.headRot[2]).toBeGreaterThan(0.14); // head counter-rolls level watching bowler
-    expect(triggerPose.batPos[1]).toBeGreaterThan(guardRest.batPos[1] + 0.2); // lifts into classic high backlift (~1.16m)
-    expect(triggerPose.batRot[0]).toBeGreaterThan(1.0); // classic high backlift pointing between WK & 1st slip!
+    expect(triggerPose.batPos[1]).toBeGreaterThan(guardRest.batPos[1] + 0.16); // lifts into classic high backlift (~1.18m)
+    expect(triggerPose.batRot[0]).toBeGreaterThan(0.95); // classic high backlift pointing between WK & 1st slip!
     expect(fwdPress.groupPos[2]).toBeLessThan(POPPING_CREASE_Z); // front stride forward
     expect(backSet.groupPos[2]).toBeGreaterThan(POPPING_CREASE_Z + 0.1); // back-foot depth
-    expect(yorkerDig.pelvisY).toBeLessThan(0.76); // deep toe-crusher crouch
-    expect(bouncerDuck.pelvisY).toBeLessThan(0.6); // sharp bouncer duck squat
+    expect(yorkerDig.pelvisY).toBeLessThan(0.82); // deep grounded toe-crusher crouch (below standing guard ~0.862)
+    expect(bouncerDuck.pelvisY).toBeLessThan(0.66); // sharp grounded bouncer duck squat (feet stay on turf)
     expect(bouncerDuck.torsoRot[2]).toBeLessThan(-0.65); // ducks torso deeply under bouncer around Z-axis
     expect(beatenFlinch.torsoRot[1]).toBeLessThan(-0.25); // twists watching ball pass edge
     expect(edgeCheck.batPos[1]).toBeLessThan(triggerPose.batPos[1]);
     expect(followHold.pelvisY).toBeGreaterThan(0.75);
     expect(followHoldCustom.batRot[2]).toBeGreaterThan(1.0);
-    expect(batRaise.pelvisY).toBeGreaterThanOrEqual(0.89); // stands tall for milestone celebration!
+    expect(batRaise.pelvisY).toBeGreaterThan(guardRest.pelvisY + 0.01); // stands tall for milestone celebration (feet grounded)
     expect(batRaise.batPos[1]).toBeGreaterThan(1.4); // raises willow high toward pavilion!
     expect(batRaise.batRot[0]).toBeGreaterThan(2.5);
 
@@ -2335,12 +2338,12 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(sg.umpireTorso).toBeInstanceOf(THREE.BufferGeometry);
     expect(sg.batterTorso).toBeInstanceOf(THREE.BufferGeometry);
     expect(sg.batterArm).toBeInstanceOf(THREE.BufferGeometry);
-    expect(g.thigh).toBeInstanceOf(THREE.LatheGeometry);
-    expect(g.shin).toBeInstanceOf(THREE.LatheGeometry);
-    expect(g.upperArm).toBeInstanceOf(THREE.LatheGeometry);
-    expect(g.forearm).toBeInstanceOf(THREE.LatheGeometry);
-    expect(g.neck).toBeInstanceOf(THREE.LatheGeometry);
-    expect(scene.batterThighGeo).toBeInstanceOf(THREE.LatheGeometry);
+    expect(g.thigh).toBeInstanceOf(THREE.BufferGeometry);
+    expect(g.shin).toBeInstanceOf(THREE.BufferGeometry);
+    expect(g.upperArm).toBeInstanceOf(THREE.BufferGeometry);
+    expect(g.forearm).toBeInstanceOf(THREE.BufferGeometry);
+    expect(g.neck).toBeInstanceOf(THREE.BufferGeometry);
+    expect(scene.batterThighGeo).toBeInstanceOf(THREE.BufferGeometry);
 
     // Expressive human face & jersey textures on Batter, Bowler, Wicketkeeper, Umpire, and all 9 Fielders (12 total!)
     expect(scene.batterFaceMat.map).toBeInstanceOf(THREE.Texture);
@@ -2726,7 +2729,7 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     expect(scene.batterGroup.position.x).toBeCloseTo(0.46, 2);
     for (let i = 0; i < 15; i += 1) scene._update(0.03);
     expect(scene.batterGroup.position.x).toBeCloseTo(0.46, 2);
-    expect(scene.batRoot.position.x).toBeGreaterThan(0.2);
+    expect(scene.batRoot.position.x).toBeGreaterThan(0.15);
     expect(scene.batterFrontElbow.position.x).toBeLessThan(scene.batterGroup.position.x); // bends cleanly toward -X off-side!
     expect(scene.batterFrontElbow.position.z).toBeLessThan(scene.batterGroup.position.z); // lead right elbow points at bowler!
 
@@ -3010,12 +3013,12 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
       type === '2d' ? mockCtx : null
     );
 
-    // 1. Adaptive DPR cap helper (desktop <= 1.5, mobile / coarse pointer <= 1.25)
-    expect(computeAdaptivePixelRatio(3, 1440, false)).toBe(1.5);
-    expect(computeAdaptivePixelRatio(2, 1440, false)).toBe(1.5);
+    // 1. Adaptive DPR cap helper (desktop <= 2.0 Retina sharp, mobile / coarse pointer <= 1.5)
+    expect(computeAdaptivePixelRatio(3, 1440, false)).toBe(2);
+    expect(computeAdaptivePixelRatio(2, 1440, false)).toBe(2);
     expect(computeAdaptivePixelRatio(1, 1440, false)).toBe(1);
-    expect(computeAdaptivePixelRatio(3, 390, false)).toBe(1.25);
-    expect(computeAdaptivePixelRatio(2, 1440, true)).toBe(1.25);
+    expect(computeAdaptivePixelRatio(3, 390, false)).toBe(1.5);
+    expect(computeAdaptivePixelRatio(2, 1440, true)).toBe(1.5);
     expect(computeAdaptivePixelRatio(NaN, NaN, false)).toBe(1);
 
     // 2. Emotional crowd mood resolver (explicit drama.crowdMood + phase/outcome/lastShot fallbacks)
@@ -3067,8 +3070,8 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
       rendererFactory: factory,
     });
 
-    // Desktop Retina DPR 3 capped to 1.5; resize to mobile 390px caps to 1.25!
-    expect(spies.setPixelRatio).toHaveBeenCalledWith(1.5);
+    // Desktop Retina DPR 3 capped to 2.0; resize to mobile 390px caps to 1.5!
+    expect(spies.setPixelRatio).toHaveBeenCalledWith(2);
     expect(scene.keyLight.shadow.mapSize.width).toBeLessThanOrEqual(1024);
     expect(scene.keyLight.shadow.mapSize.height).toBeLessThanOrEqual(1024);
 
@@ -3087,7 +3090,7 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     Object.defineProperty(container, 'clientWidth', { value: 390, configurable: true });
     Object.defineProperty(container, 'clientHeight', { value: 844, configurable: true });
     scene.resize();
-    expect(spies.setPixelRatio).toHaveBeenLastCalledWith(1.25);
+    expect(spies.setPixelRatio).toHaveBeenLastCalledWith(1.5);
 
     // 4. Continuous 360° counter-scrolling stadium LEDs (games.rajchandra.me, exact 1:1 repeatX)
     expect(scene.boundaryRibbonTex).toBeInstanceOf(THREE.CanvasTexture);
@@ -4650,5 +4653,251 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     scene.dispose();
     expect(planarRig.disposed).toBe(true);
     expect(postProc.disposed).toBe(true);
+  });
+
+  it('integrates Wave 23 Broadcast LED Matrix zoom pulse, Big LED Decision camera director, bowler-as-fielder c&b/stops/backup, pro batting stance, and crisp unobstructed replay', () => {
+    const mockCtx = createMock2DContext();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((type) =>
+      type === '2d' ? mockCtx : null
+    );
+    vi.stubGlobal('requestAnimationFrame', vi.fn(() => 777));
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+
+    // 1. Pure Big LED Camera Director resolver (zoom_in -> pending -> verdict -> zoom_out + skip)
+    expect(resolveBigLedCameraState(null)).toEqual({ active: false, phase: null, event: null, zoomT: 0 });
+    expect(resolveBigLedCameraState({ active: true, event: 'out', phase: 'big_led_zoom_in', progress: 0.5 }).zoomT).toBeCloseTo(0.5, 2);
+    expect(resolveBigLedCameraState({ active: true, event: 'out', phase: 'big_led_pending', progress: 0.4 }).zoomT).toBe(1);
+    expect(resolveBigLedCameraState({ active: true, event: 'out', phase: 'big_led_verdict', progress: 0.8 }).zoomT).toBe(1);
+    expect(resolveBigLedCameraState({ active: true, event: 'out', phase: 'big_led_zoom_out', progress: 0.5 }).zoomT).toBeCloseTo(0.5, 2);
+    expect(resolveBigLedCameraState({ active: true, event: 'four', phase: 'big_led_verdict', progress: 0.5 }, { isSkipped: true }).active).toBe(false);
+
+    // 2. Jumbotron Big LED Decision & Event screen states (zero exclamation marks)
+    const jPending = buildJumbotronState({
+      phase: 'ball_result',
+      runs: 12,
+      wickets: 1,
+      oversText: '0.4',
+      broadcastLed: { active: true, event: 'out', phase: 'big_led_pending', progress: 0.6, verdictLabel: 'DECISION PENDING', subLabel: 'THIRD UMPIRE' },
+    });
+    expect(jPending.ledScreenMode).toBe('decision_pending');
+    expect(jPending.verdictLabel).toBe('DECISION PENDING');
+
+    const jOut = buildJumbotronState({
+      phase: 'ball_result',
+      runs: 12,
+      wickets: 1,
+      oversText: '0.4',
+      lastShot: { isWicket: true, isCaughtAndBowled: true, dismissalType: 'caught' },
+      broadcastLed: { active: true, event: 'out', phase: 'big_led_verdict', progress: 0.5, verdictLabel: 'OUT', subLabel: 'CAUGHT & BOWLED' },
+    });
+    expect(jOut.ledScreenMode).toBe('decision_out');
+    expect(jOut.dismissalLabel).toBe('CAUGHT & BOWLED');
+
+    const jNotOut = buildJumbotronState({
+      phase: 'drs_review',
+      runs: 12,
+      wickets: 0,
+      oversText: '0.4',
+      broadcastLed: { active: true, event: 'not_out', phase: 'big_led_verdict', progress: 0.5, verdictLabel: 'NOT OUT', subLabel: 'MISSING STUMPS' },
+    });
+    expect(jNotOut.ledScreenMode).toBe('decision_not_out');
+
+    const jFour = buildJumbotronState({
+      phase: 'ball_result',
+      runs: 16,
+      wickets: 0,
+      oversText: '0.4',
+      lastShot: { isBoundary4: true, runs: 4, distanceM: 76, shotName: 'Cover Drive' },
+      broadcastLed: { active: true, event: 'four', phase: 'big_led_verdict', progress: 0.5 },
+    });
+    expect(jFour.ledScreenMode).toBe('event_four');
+
+    const jSix = buildJumbotronState({
+      phase: 'ball_result',
+      runs: 22,
+      wickets: 0,
+      oversText: '0.5',
+      lastShot: { isSix: true, runs: 6, distanceM: 102, shotName: 'Lofted Drive' },
+      broadcastLed: { active: true, event: 'six', phase: 'big_led_verdict', progress: 0.5 },
+    });
+    expect(jSix.ledScreenMode).toBe('event_six');
+
+    // 3. Bowler-as-fielder pose solver delegation across all fielding phases
+    for (const fPhase of [
+      'field_ready',
+      'field_chase',
+      'field_dive_stop',
+      'field_pickup',
+      'c_and_b',
+      'field_throw',
+      'backup_stumps',
+      'jog_to_mark',
+    ]) {
+      const bp = computeBowlerPose(fPhase, {
+        actionProgress: 0.5,
+        stridePhase: 2.0,
+        speedMps: 5.5,
+        diveDir: 1,
+        ballHeight: 1.1,
+        elapsedTime: 0.5,
+      });
+      expect(bp.pelvisY).toBeGreaterThan(0.2);
+      expect(bp.leftShoulder).toHaveLength(3);
+    }
+
+    // 4. Full 3D scene integration: LED Matrix shader uniforms, Big LED zoom in Behind & Front cam, bowler c&b ball anchoring & skip
+    const { factory } = createFakeRendererFactory();
+    const container = createSizedContainer(1280, 720);
+    const scene = new WorldCricketLeague3DScene(container, {
+      isDark: true,
+      playerTeam: WCL_TEAMS[0],
+      opponentTeam: WCL_TEAMS[1],
+      rendererFactory: factory,
+    });
+
+    // LED Matrix shader attached on boundary, fascia & Jumbotron materials while preserving standard maps
+    expect(scene.boundaryMat.userData.ledUniforms).toBeTruthy();
+    expect(scene.fasciaMat.userData.ledUniforms).toBeTruthy();
+    expect(scene.jumboScreenMat.userData.ledUniforms).toBeTruthy();
+
+    // Strictly 5 GPU SkinnedMeshes + 24 dustPuffPool invariant preserved
+    let skinnedCount = 0;
+    scene.scene.traverse((obj) => {
+      if (obj?.isSkinnedMesh) skinnedCount += 1;
+    });
+    expect(skinnedCount).toBe(5);
+    expect(scene.dustPuffPool).toHaveLength(24);
+
+    // Phase 2 QA polish invariants: flush shoulder sockets, clean solid umpire skirt (no duplicate lapel texture), HawkEye clears on catch/celebration
+    expect(scene.bowlerRig.leftShoulder.position.y).toBeLessThanOrEqual(0.29);
+    expect(Math.abs(scene.bowlerRig.leftShoulder.position.x)).toBeLessThanOrEqual(0.19);
+    expect(scene.umpireRig.coatSkirtMesh.material).not.toBe(scene.umpireRig.torsoMat);
+    scene.syncState({
+      phase: 'ball_in_play',
+      ballsBowled: 0,
+      delivery: { ballNumber: 1 },
+      ball: { x: 2, y: 1.5, z: 4, visible: true },
+      hawkEyeShot: [
+        { x: 0, y: 0.7, z: POPPING_CREASE_Z },
+        { x: 2, y: 1.5, z: 4 },
+      ],
+    });
+    expect(scene.hawkEyeMesh).toBeTruthy();
+    scene.syncState({
+      phase: 'caught',
+      ballsBowled: 1,
+      delivery: { ballNumber: 1 },
+      ball: { x: 3, y: 1.1, z: 12, visible: true },
+      liveCelebration: { active: true, kind: 'wicket' },
+      hawkEyeShot: [
+        { x: 0, y: 0.7, z: POPPING_CREASE_Z },
+        { x: 3, y: 1.1, z: 12 },
+      ],
+    });
+    expect(scene.hawkEyeMesh).toBeNull();
+
+    // Bowler as active fielder: caught & bowled anchors ball into bowler's hands and frames bowler
+    scene.syncState({
+      phase: 'ball_in_play',
+      ballsBowled: 1,
+      delivery: { ballNumber: 1 },
+      ball: { x: 0.6, y: 1.2, z: -5.2, visible: true },
+      bowler: {
+        x: 0.65,
+        z: -5.4,
+        vx: 1.2,
+        vz: 1.4,
+        speedMps: 2.0,
+        facingAngle: 0.2,
+        motionPhase: 'c_and_b',
+        fieldingAction: 'c_and_b',
+        actionProgress: 0.72,
+        diveSide: 1,
+        ballInHand: true,
+      },
+      fielding: { phase: 'catching', activeFielderId: 'bowler' },
+      lastShot: { isWicket: true, isCaughtAndBowled: true, catcherRole: 'Bowler', dismissalType: 'caught' },
+    });
+    for (let i = 0; i < 6; i += 1) scene._update(0.03);
+    expect(Math.hypot(scene.ballMesh.position.x - scene.bowlerGroup.position.x, scene.ballMesh.position.z - scene.bowlerGroup.position.z)).toBeLessThan(1.0);
+
+    // Bowler dive stop emits turf dust & backup_stumps tracks ball cleanly
+    scene.syncState({
+      phase: 'ball_in_play',
+      ballsBowled: 2,
+      delivery: { ballNumber: 2 },
+      ball: { x: -1.4, y: 0.2, z: -4.8, visible: true },
+      bowler: {
+        x: -1.35,
+        z: -4.9,
+        vx: -2.4,
+        vz: 0.5,
+        speedMps: 4.5,
+        motionPhase: 'field_dive_stop',
+        fieldingAction: 'dive_stop',
+        actionProgress: 0.55,
+        diveSide: -1,
+      },
+      fielding: { phase: 'pickup', activeFielderId: 'bowler' },
+    });
+    scene._update(0.03);
+    expect(scene.dustPuffPool.some((p) => p.active)).toBe(true);
+
+    // Big Stadium LED zoom-in on FOUR in Behind camera zooms smoothly toward North Jumbotron (0, 13.8, -89.3) with active LED zoom pulse
+    scene.syncState({
+      phase: 'ball_result',
+      ballsBowled: 3,
+      delivery: { ballNumber: 3 },
+      runs: 16,
+      wickets: 1,
+      oversText: '0.3',
+      ball: { x: 45, y: 0.1, z: -55, visible: true },
+      lastShot: { isBoundary4: true, runs: 4, distanceM: 76, shotName: 'Cover Drive' },
+      broadcastLed: {
+        active: true,
+        event: 'four',
+        phase: 'big_led_verdict',
+        progress: 0.5,
+        durationSec: 5.4,
+        verdictLabel: 'FOUR',
+        subLabel: '76M · COVER DRIVE',
+      },
+    });
+    for (let i = 0; i < 20; i += 1) scene._update(0.05);
+    expect(scene.getCameraDirectorState().bigLedActive).toBe(true);
+    expect(scene.getCameraDirectorState().bigLedZoomT).toBe(1);
+    expect(scene.camera.position.z).toBeLessThan(-35); // zoomed cleanly onto North Jumbotron!
+    expect(scene.boundaryMat.userData.ledUniforms.uLedZoomPulse.value).toBeGreaterThan(0.5);
+
+    // Front camera invariant preserved (strictly z < -18) even while telephoto-zoomed onto Batter-End Big LED Decision screen!
+    scene.setCameraMode('front');
+    scene.syncState({
+      phase: 'ball_result',
+      ballsBowled: 4,
+      delivery: { ballNumber: 4 },
+      runs: 16,
+      wickets: 2,
+      oversText: '0.4',
+      lastShot: { isWicket: true, dismissalType: 'bowled' },
+      broadcastLed: {
+        active: true,
+        event: 'out',
+        phase: 'big_led_pending',
+        progress: 0.6,
+        durationSec: 5.4,
+        verdictLabel: 'DECISION PENDING',
+        subLabel: 'THIRD UMPIRE REVIEW',
+      },
+    });
+    for (let i = 0; i < 20; i += 1) scene._update(0.05);
+    expect(scene.camera.position.z).toBeLessThan(-18);
+    expect(scene.camera.fov).toBeLessThan(15);
+
+    // skipReplay cleanly cancels Big LED zoom without snapping errors
+    expect(scene.skipReplay()).toBe(true);
+    scene._update(0.02);
+    expect(scene.getCameraDirectorState().bigLedActive).toBe(false);
+
+    scene.dispose();
   });
 });

@@ -53,7 +53,7 @@ function toTexture(canvas, {
   repeatY = 1,
   wrapS = THREE.ClampToEdgeWrapping,
   wrapT = THREE.ClampToEdgeWrapping,
-  anisotropy = 4,
+  anisotropy = 16,
 } = {}) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -74,7 +74,7 @@ function toTexture(canvas, {
  * Popping creases sit at z = ±8.84m -> normalized offset 8.84 / 23.2 = 0.3810 from center.
  */
 export function createPitchTextures() {
-  const albedoPair = createCanvas2D(512, 1024);
+  const albedoPair = createCanvas2D(1024, 2048);
   if (!albedoPair) {
     return { map: null, roughnessMap: null, bumpMap: null, normalMap: null, aoMap: null };
   }
@@ -86,95 +86,87 @@ export function createPitchTextures() {
   const H = aCanvas.height;
   const rand = createSeededNoise(202601);
 
-  // Base rolled clay gradient (natural, luminous English/ICC sandstone-straw loam with soft feathered turf verge)
+  // Base rolled clay gradient (natural, luminous English/ICC sandstone-straw loam with crisp feathered turf verge)
   const baseGrad = aCtx.createLinearGradient(0, 0, W, 0);
-  baseGrad.addColorStop(0, '#366f2f');
-  baseGrad.addColorStop(0.045, '#598245');
-  baseGrad.addColorStop(0.085, '#b6aa7d');
-  baseGrad.addColorStop(0.14, '#dfd0ae');
-  baseGrad.addColorStop(0.5, '#ebdec0');
+  baseGrad.addColorStop(0, '#367530');
+  baseGrad.addColorStop(0.045, '#598844');
+  baseGrad.addColorStop(0.085, '#b8ab7e');
+  baseGrad.addColorStop(0.14, '#e0d1ae');
+  baseGrad.addColorStop(0.5, '#ede0c2');
   baseGrad.addColorStop(0.86, '#e2d2b0');
-  baseGrad.addColorStop(0.915, '#b4a87b');
-  baseGrad.addColorStop(0.955, '#578043');
-  baseGrad.addColorStop(1, '#366f2f');
+  baseGrad.addColorStop(0.915, '#b6a97c');
+  baseGrad.addColorStop(0.955, '#578642');
+  baseGrad.addColorStop(1, '#367530');
   aCtx.fillStyle = baseGrad;
   aCtx.fillRect(0, 0, W, H);
 
   // Subtle sun-baked batting-crease dust highlight strictly along the popping crease corridor
   const batPopY = H * (0.5 + (10.06 - 1.22) / 23.2);
-  const dustGrad = aCtx.createRadialGradient(W * 0.5, batPopY, 6, W * 0.5, batPopY, W * 0.34);
-  dustGrad.addColorStop(0, 'rgba(246, 236, 212, 0.14)');
-  dustGrad.addColorStop(1, 'rgba(246, 236, 212, 0)');
+  const dustGrad = aCtx.createRadialGradient(W * 0.5, batPopY, 12, W * 0.5, batPopY, W * 0.34);
+  dustGrad.addColorStop(0, 'rgba(248, 238, 214, 0.14)');
+  dustGrad.addColorStop(1, 'rgba(248, 238, 214, 0)');
   aCtx.fillStyle = dustGrad;
   aCtx.fillRect(W * 0.14, batPopY - H * 0.035, W * 0.72, H * 0.07);
 
   // Lengthwise heavy-roller sheen bands
-  for (let i = 0; i < 14; i += 1) {
-    const x = W * (0.1 + (i / 14) * 0.8);
-    const bandW = W * (0.03 + rand() * 0.04);
-    aCtx.fillStyle = i % 2 === 0 ? 'rgba(250, 240, 216, 0.07)' : 'rgba(138, 112, 74, 0.055)';
+  for (let i = 0; i < 18; i += 1) {
+    const x = W * (0.1 + (i / 18) * 0.8);
+    const bandW = W * (0.024 + rand() * 0.032);
+    aCtx.fillStyle = i % 2 === 0 ? 'rgba(252, 242, 218, 0.065)' : 'rgba(136, 110, 72, 0.05)';
     aCtx.fillRect(x, 0, bandW, H);
   }
 
-  // Coherent multi-octave fBm clay mottling & Worley soil micro-texture across the pitch strip
-  for (let row = 0; row < 64; row += 1) {
-    const v = row / 64;
-    const py = v * H;
-    const cellH = H / 64 + 1;
-    for (let col = 0; col < 32; col += 1) {
-      const u = col / 32;
-      const px = u * W;
-      const cellW = W / 32 + 1;
-      const edgeFactor = Math.min(u, 1 - u);
-      const clayFbm = domainWarpFbm2D(u * 4.5, v * 14.0, { octaves: 3, warpStrength: 0.35, seed: 20261 });
-      if (edgeFactor < 0.13) {
-        const tuftAlpha = (0.08 + clayFbm * 0.22).toFixed(3);
-        aCtx.fillStyle = clayFbm > 0.5 ? `rgba(62, 116, 48, ${tuftAlpha})` : `rgba(138, 152, 84, ${tuftAlpha})`;
-        aCtx.fillRect(px, py, cellW, cellH);
-      } else {
-        const delta = clayFbm - 0.5;
-        const alpha = (Math.abs(delta) * 0.22).toFixed(3);
-        aCtx.fillStyle = delta > 0 ? `rgba(246, 234, 204, ${alpha})` : `rgba(146, 118, 82, ${alpha})`;
-        aCtx.fillRect(px, py, cellW, cellH);
-      }
-    }
+  // Smooth organic multi-scale clay loam washes (zero blocky low-res grid artifacts!)
+  for (let i = 0; i < 84; i += 1) {
+    const u = 0.13 + rand() * 0.74;
+    const v = 0.05 + rand() * 0.9;
+    const clayFbm = domainWarpFbm2D(u * 4.5, v * 14.0, { octaves: 3, warpStrength: 0.35, seed: 20261 });
+    const delta = clayFbm - 0.5;
+    const cx = u * W;
+    const cy = v * H;
+    const rad = W * (0.045 + rand() * 0.08);
+    const alpha = (Math.abs(delta) * 0.14).toFixed(3);
+    const wash = aCtx.createRadialGradient(cx, cy, 2, cx, cy, rad);
+    wash.addColorStop(0, delta > 0 ? `rgba(248, 236, 206, ${alpha})` : `rgba(142, 114, 78, ${alpha})`);
+    wash.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    aCtx.fillStyle = wash;
+    aCtx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
   }
 
-  // Subtle organic clay micro-grain and feathered grass tufts near edges & ends
-  for (let i = 0; i < 900; i += 1) {
+  // Fine high-frequency rolled-clay mineral micro-grain and crisp feathered grass-blade verge along edges
+  for (let i = 0; i < 1200; i += 1) {
     const x = rand() * W;
     const y = rand() * H;
     const edgeFactor = Math.min(x / W, 1 - x / W);
     const endFactor = Math.min(y / H, 1 - y / H);
-    if (edgeFactor < 0.13 || endFactor < 0.045) {
-      aCtx.fillStyle = rand() > 0.45 ? 'rgba(66, 118, 52, 0.22)' : 'rgba(136, 146, 82, 0.18)';
-      aCtx.fillRect(x, y, 2 + rand() * 4, 2 + rand() * 7);
+    if (edgeFactor < 0.125 || endFactor < 0.045) {
+      aCtx.fillStyle = rand() > 0.45 ? 'rgba(60, 120, 48, 0.28)' : 'rgba(138, 154, 82, 0.22)';
+      aCtx.fillRect(x, y, 1.8 + rand() * 2.6, 3 + rand() * 8);
     } else {
-      aCtx.fillStyle = rand() > 0.5 ? 'rgba(156, 130, 92, 0.09)' : 'rgba(232, 218, 186, 0.09)';
-      aCtx.fillRect(x, y, 2 + rand() * 3, 2 + rand() * 5);
+      aCtx.fillStyle = rand() > 0.5 ? 'rgba(154, 128, 90, 0.11)' : 'rgba(238, 224, 194, 0.11)';
+      aCtx.fillRect(x, y, 1.5 + rand() * 2.5, 2 + rand() * 4.5);
     }
   }
 
   // Subtle realistic bowler landing scuffs strictly near the bowler popping crease & ultra-faint batter crease wear
-  // (zero messy dark smudge clusters behind the batter's stumps or off-side!)
   const drawSubtleCreaseWear = (centerY, dir, count, spanFrac, maxOpacity, sizeScale) => {
     for (let i = 0; i < count; i += 1) {
       const fx = W * (0.36 + rand() * 0.28);
       const fy = centerY + dir * (rand() * H * spanFrac);
-      const rx = (2.0 + rand() * 3.2) * sizeScale;
-      const ry = (3.2 + rand() * 4.8) * sizeScale;
-      aCtx.fillStyle = `rgba(118, 92, 58, ${(maxOpacity * (0.55 + rand() * 0.45)).toFixed(3)})`;
+      const rx = (3.5 + rand() * 5.2) * sizeScale;
+      const ry = (5.5 + rand() * 8.0) * sizeScale;
+      aCtx.fillStyle = `rgba(116, 90, 56, ${(maxOpacity * (0.55 + rand() * 0.45)).toFixed(3)})`;
       aCtx.beginPath();
       aCtx.ellipse(fx, fy, rx, ry, (rand() - 0.5) * 0.3, 0, Math.PI * 2);
       aCtx.fill();
     }
   };
-  drawSubtleCreaseWear(H * 0.122, 1, 12, 0.042, 0.068, 1.0);
-  drawSubtleCreaseWear(H * 0.878, -1, 6, 0.018, 0.052, 0.82);
+  drawSubtleCreaseWear(H * 0.122, 1, 16, 0.042, 0.068, 1.0);
+  drawSubtleCreaseWear(H * 0.878, -1, 8, 0.018, 0.052, 0.82);
 
   // Delicate sun-baked hairline cracks on the good-length corridor
   const crackSeeds = [];
-  for (let i = 0; i < 42; i += 1) {
+  for (let i = 0; i < 54; i += 1) {
     const cx = W * (0.2 + rand() * 0.6);
     const cy = H * (0.18 + rand() * 0.64);
     const segments = [];
@@ -182,13 +174,13 @@ export function createPitchTextures() {
     let py = cy;
     segments.push([px, py]);
     for (let s = 0; s < 5; s += 1) {
-      px += (rand() - 0.5) * 20;
-      py += (rand() - 0.5) * 26;
+      px += (rand() - 0.5) * 34;
+      py += (rand() - 0.5) * 44;
       segments.push([px, py]);
     }
     crackSeeds.push(segments);
-    aCtx.strokeStyle = 'rgba(104, 79, 48, 0.22)';
-    aCtx.lineWidth = 0.9 + rand() * 0.8;
+    aCtx.strokeStyle = 'rgba(102, 76, 46, 0.24)';
+    aCtx.lineWidth = 1.2 + rand() * 1.1;
     aCtx.beginPath();
     aCtx.moveTo(segments[0][0], segments[0][1]);
     for (let s = 1; s < segments.length; s += 1) {
@@ -197,7 +189,7 @@ export function createPitchTextures() {
     aCtx.stroke();
   }
 
-  // Painted white chalk creases (real cricket markings scaled to 3.3m x 23.2m pitch)
+  // Razor-sharp painted white chalk creases (real cricket markings scaled to 3.3m x 23.2m pitch)
   const drawEndCreases = (stumpNormY, towardsCenterSign) => {
     const stumpY = H * stumpNormY;
     const popY = H * (stumpNormY + towardsCenterSign * (1.22 / 23.2));
@@ -207,8 +199,8 @@ export function createPitchTextures() {
     const wideHalfW = W * (0.89 / 3.3);
     const cx = W * 0.5;
 
-    aCtx.strokeStyle = 'rgba(248, 246, 239, 0.92)';
-    aCtx.lineWidth = 4.2;
+    aCtx.strokeStyle = 'rgba(252, 250, 244, 0.96)';
+    aCtx.lineWidth = 8.4;
     aCtx.lineCap = 'butt';
 
     // Bowling crease (through stumps)
@@ -218,14 +210,14 @@ export function createPitchTextures() {
     aCtx.stroke();
 
     // Popping crease (extended white line in front of stumps)
-    aCtx.lineWidth = 4.6;
+    aCtx.lineWidth = 9.2;
     aCtx.beginPath();
     aCtx.moveTo(cx - popHalfW, popY);
     aCtx.lineTo(cx + popHalfW, popY);
     aCtx.stroke();
 
     // Left & right return creases
-    aCtx.lineWidth = 3.8;
+    aCtx.lineWidth = 7.6;
     aCtx.beginPath();
     aCtx.moveTo(cx - returnHalfW, popY);
     aCtx.lineTo(cx - returnHalfW, backY);
@@ -233,9 +225,9 @@ export function createPitchTextures() {
     aCtx.lineTo(cx + returnHalfW, backY);
     aCtx.stroke();
 
-    // Subtle wide guidelines between bowling and popping crease
-    aCtx.strokeStyle = 'rgba(248, 246, 239, 0.65)';
-    aCtx.lineWidth = 2.6;
+    // Crisp wide guidelines between bowling and popping crease
+    aCtx.strokeStyle = 'rgba(250, 248, 242, 0.72)';
+    aCtx.lineWidth = 5.0;
     aCtx.beginPath();
     aCtx.moveTo(cx - wideHalfW, stumpY);
     aCtx.lineTo(cx - wideHalfW, popY);
@@ -252,48 +244,54 @@ export function createPitchTextures() {
   let roughnessMap = null;
   if (roughPair) {
     const rCtx = roughPair.ctx;
-    const rGrad = rCtx.createLinearGradient(0, 0, W, 0);
+    const rW = roughPair.canvas.width;
+    const rH = roughPair.canvas.height;
+    const rGrad = rCtx.createLinearGradient(0, 0, rW, 0);
     rGrad.addColorStop(0, '#ededed');
     rGrad.addColorStop(0.14, '#c4c4c4');
     rGrad.addColorStop(0.5, '#b2b2b2');
     rGrad.addColorStop(0.86, '#c4c4c4');
     rGrad.addColorStop(1, '#ededed');
     rCtx.fillStyle = rGrad;
-    rCtx.fillRect(0, 0, W, H);
+    rCtx.fillRect(0, 0, rW, rH);
     for (let i = 0; i < 650; i += 1) {
-      const gx = rand() * W;
-      const gy = rand() * H;
+      const gx = rand() * rW;
+      const gy = rand() * rH;
       const shade = Math.round(160 + rand() * 75);
       rCtx.fillStyle = `rgb(${shade},${shade},${shade})`;
       rCtx.fillRect(gx, gy, 3 + rand() * 6, 3 + rand() * 9);
     }
-    roughnessMap = toTexture(roughPair.canvas, { srgb: false, anisotropy: 4 });
+    roughnessMap = toTexture(roughPair.canvas, { srgb: false, anisotropy: 16 });
   }
 
   // Bump map: subtle clay stipple + recessed cracks
   let bumpMap = null;
   if (bumpPair) {
     const bCtx = bumpPair.ctx;
+    const bW = bumpPair.canvas.width;
+    const bH = bumpPair.canvas.height;
     bCtx.fillStyle = '#808080';
-    bCtx.fillRect(0, 0, W, H);
+    bCtx.fillRect(0, 0, bW, bH);
     for (let i = 0; i < 1200; i += 1) {
-      const bx = rand() * W;
-      const by = rand() * H;
+      const bx = rand() * bW;
+      const by = rand() * bH;
       const v = Math.round(112 + rand() * 34);
       bCtx.fillStyle = `rgb(${v},${v},${v})`;
       bCtx.fillRect(bx, by, 2 + rand() * 4, 2 + rand() * 5);
     }
     bCtx.strokeStyle = '#383838';
     bCtx.lineWidth = 1.4;
+    const sx = bW / W;
+    const sy = bH / H;
     for (const segs of crackSeeds) {
       bCtx.beginPath();
-      bCtx.moveTo(segs[0][0], segs[0][1]);
+      bCtx.moveTo(segs[0][0] * sx, segs[0][1] * sy);
       for (let s = 1; s < segs.length; s += 1) {
-        bCtx.lineTo(segs[s][0], segs[s][1]);
+        bCtx.lineTo(segs[s][0] * sx, segs[s][1] * sy);
       }
       bCtx.stroke();
     }
-    bumpMap = toTexture(bumpPair.canvas, { srgb: false, anisotropy: 4 });
+    bumpMap = toTexture(bumpPair.canvas, { srgb: false, anisotropy: 16 });
   }
 
   // High-craft procedural normalMap (Sobel tangent-space) + cavity aoMap from coherent fBm + subtle hairline Worley cracks
@@ -308,38 +306,38 @@ export function createPitchTextures() {
       const u = x / (nW - 1);
       const edgeDist = Math.min(u, 1 - u);
       const clayFade = edgeDist < 0.16 ? edgeDist / 0.16 : 1;
-      const baseFbm = fbm2D(u * 12, v * 36, { octaves: 4, seed: 20263 });
-      const fineRidge = ridgedNoise2D(u * 22, v * 58, { octaves: 3, seed: 20267 });
-      const crackCell = worleyNoise2D(u * 11.0, v * 32.0, 20269);
-      // Hairline rolled-clay cracks strictly inside the central corridor (zero dark trench or cobblestone look!)
+      const baseFbm = fbm2D(u * 14, v * 42, { octaves: 4, seed: 20263 });
+      const fineRidge = ridgedNoise2D(u * 28, v * 68, { octaves: 3, seed: 20267 });
+      const crackCell = worleyNoise2D(u * 12.0, v * 36.0, 20269);
       const crackDip =
-        crackCell.edge < 0.038 ? (1 - crackCell.edge / 0.038) * 0.14 * inCorridorV * clayFade : 0;
+        crackCell.edge < 0.036 ? (1 - crackCell.edge / 0.036) * 0.16 * inCorridorV * clayFade : 0;
       const idx = y * nW + x;
       pitchHeights[idx] = Math.max(
         0,
-        Math.min(1, 0.54 + (baseFbm - 0.5) * 0.12 + (fineRidge - 0.5) * 0.06 - crackDip)
+        Math.min(1, 0.54 + (baseFbm - 0.5) * 0.14 + (fineRidge - 0.5) * 0.08 - crackDip)
       );
-      const crackAo = 1 - crackDip * 0.45;
+      const crackAo = 1 - crackDip * 0.48;
       pitchAo[idx] = Math.max(0.82, Math.min(1, crackAo * (0.95 + baseFbm * 0.05)));
     }
   }
-  const normalMap = heightFieldToNormalMap(pitchHeights, nW, nH, { strength: 0.9, anisotropy: 4 });
-  const aoMap = scalarFieldToDataTexture(pitchAo, nW, nH, { anisotropy: 4 });
+  const normalMap = heightFieldToNormalMap(pitchHeights, nW, nH, { strength: 1.25, anisotropy: 16 });
+  const aoMap = scalarFieldToDataTexture(pitchAo, nW, nH, { anisotropy: 16 });
 
-  const map = toTexture(aCanvas, { srgb: true, anisotropy: 8 });
+  const map = toTexture(aCanvas, { srgb: true, anisotropy: 16 });
   return { map, roughnessMap, bumpMap, normalMap, aoMap };
 }
 
 /**
- * Mowed lush stadium outfield textures (albedo + anisotropic mowing-stripe roughness + normalMap + aoMap).
+ * Mowed lush stadium outfield textures (2048x2048 hyper-crisp albedo + anisotropic mowing-stripe roughness
+ * + high-frequency tiled grass-blade normalMap + aoMap).
  * Mapped onto a 152m × 152m ground disc (radius 76m: playing field 0..68m, visible mowed turf apron 68..75.5m).
  */
 export function createOutfieldTextures(isDark = false) {
-  const albedoPair = createCanvas2D(1024, 1024);
+  const albedoPair = createCanvas2D(2048, 2048);
   if (!albedoPair) {
     return { map: null, roughnessMap: null, normalMap: null, aoMap: null };
   }
-  const roughPair = createCanvas2D(512, 512);
+  const roughPair = createCanvas2D(1024, 1024);
   const { canvas: aCanvas, ctx: aCtx } = albedoPair;
   const W = aCanvas.width;
   const H = aCanvas.height;
@@ -348,9 +346,9 @@ export function createOutfieldTextures(isDark = false) {
   const cy = H * 0.5;
   const metersToPx = W / 152;
 
-  // 1. Broadcast-grade two-tone N-S mowed turf stripes centered symmetrically on middle stump
-  const lightStripe = isDark ? '#237544' : '#43963c';
-  const darkStripe = isDark ? '#185430' : '#2f7a30';
+  // 1. Broadcast-grade high-contrast two-tone N-S mowed turf stripes centered symmetrically on middle stump
+  const lightStripe = isDark ? '#257d47' : '#4aa13e';
+  const darkStripe = isDark ? '#16522e' : '#2f7b2e';
   const stripeCount = 23;
   const stripeW = W / stripeCount;
 
@@ -359,66 +357,73 @@ export function createOutfieldTextures(isDark = false) {
     aCtx.fillRect(i * stripeW, 0, stripeW + 1, H);
   }
 
-  // 2. Authentic international cross-cut E-W mowed bands creating a crisp stadium checkerboard/diamond pattern
+  // 2. Crisp international cross-cut E-W mowed bands creating a broadcast checkerboard pattern
   const crossBandCount = 23;
   const crossBandH = H / crossBandCount;
   for (let j = 0; j < crossBandCount; j += 1) {
     aCtx.fillStyle = j % 2 === 0
-      ? (isDark ? 'rgba(62, 166, 98, 0.16)' : 'rgba(154, 218, 96, 0.18)')
-      : (isDark ? 'rgba(10, 38, 22, 0.17)' : 'rgba(22, 68, 26, 0.14)');
+      ? (isDark ? 'rgba(66, 174, 102, 0.16)' : 'rgba(164, 226, 100, 0.17)')
+      : (isDark ? 'rgba(8, 34, 20, 0.18)' : 'rgba(20, 66, 24, 0.15)');
     aCtx.fillRect(0, j * crossBandH, W, crossBandH + 1);
   }
 
   // 3. Crisp concentric circular mowing rings radiating from center square (classic Lord's / ICC broadcast pattern)
-  for (let r = 56; r < 67.5 * metersToPx; r += 34) {
-    const isLightRing = Math.round(r / 34) % 2 === 0;
+  const ringStep = 68;
+  for (let r = 112; r < 67.5 * metersToPx; r += ringStep) {
+    const isLightRing = Math.round(r / ringStep) % 2 === 0;
     aCtx.strokeStyle = isLightRing
-      ? (isDark ? 'rgba(84, 186, 118, 0.14)' : 'rgba(176, 228, 114, 0.16)')
-      : (isDark ? 'rgba(8, 32, 18, 0.13)' : 'rgba(20, 58, 24, 0.11)');
-    aCtx.lineWidth = 17;
+      ? (isDark ? 'rgba(86, 192, 122, 0.14)' : 'rgba(182, 234, 118, 0.16)')
+      : (isDark ? 'rgba(6, 30, 16, 0.14)' : 'rgba(18, 56, 22, 0.12)');
+    aCtx.lineWidth = ringStep * 0.5;
     aCtx.beginPath();
     aCtx.arc(cx, cy, r, 0, Math.PI * 2);
     aCtx.stroke();
   }
 
-  // 4. Coherent multi-octave fBm turf moisture/clumping variation + fine grass micro-grain
-  const noiseCells = 64;
-  const nCellW = W / noiseCells;
-  const nCellH = H / noiseCells;
-  for (let ny = 0; ny < noiseCells; ny += 1) {
-    for (let nx = 0; nx < noiseCells; nx += 1) {
-      const fbmVal = domainWarpFbm2D((nx / noiseCells) * 9, (ny / noiseCells) * 9, {
-        octaves: 3,
-        warpStrength: 0.35,
-        seed: isDark ? 8849 : 4421,
-      });
-      const delta = fbmVal - 0.5;
-      const alpha = (Math.abs(delta) * 0.2).toFixed(3);
-      aCtx.fillStyle = delta > 0
-        ? (isDark ? `rgba(76, 174, 108, ${alpha})` : `rgba(168, 224, 104, ${alpha})`)
-        : `rgba(10, 38, 18, ${alpha})`;
-      aCtx.fillRect(nx * nCellW, ny * nCellH, nCellW + 1, nCellH + 1);
-    }
+  // 4. Smooth organic turf moisture washes + 7,500 razor-sharp fine grass-blade micro-tufts (zero blocky grid cells!)
+  for (let i = 0; i < 96; i += 1) {
+    const u = rand();
+    const v = rand();
+    const fbmVal = domainWarpFbm2D(u * 9, v * 9, {
+      octaves: 3,
+      warpStrength: 0.35,
+      seed: isDark ? 8849 : 4421,
+    });
+    const delta = fbmVal - 0.5;
+    const gx = u * W;
+    const gy = v * H;
+    const rad = W * (0.03 + rand() * 0.055);
+    const alpha = (Math.abs(delta) * 0.15).toFixed(3);
+    const grad = aCtx.createRadialGradient(gx, gy, 2, gx, gy, rad);
+    grad.addColorStop(
+      0,
+      delta > 0
+        ? (isDark ? `rgba(76, 180, 110, ${alpha})` : `rgba(176, 230, 108, ${alpha})`)
+        : `rgba(8, 36, 16, ${alpha})`
+    );
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    aCtx.fillStyle = grad;
+    aCtx.fillRect(gx - rad, gy - rad, rad * 2, rad * 2);
   }
   for (let i = 0; i < 2400; i += 1) {
     const gx = rand() * W;
     const gy = rand() * H;
     aCtx.fillStyle = rand() > 0.5
-      ? (isDark ? 'rgba(66, 152, 94, 0.13)' : 'rgba(136, 196, 92, 0.14)')
-      : 'rgba(12, 40, 18, 0.14)';
-    aCtx.fillRect(gx, gy, 2, 2 + rand() * 3);
+      ? (isDark ? 'rgba(78, 174, 108, 0.17)' : 'rgba(154, 212, 102, 0.18)')
+      : 'rgba(10, 38, 16, 0.18)';
+    aCtx.fillRect(gx, gy, 2.2, 3.0 + rand() * 5.0);
   }
 
   // 5. Gentle radial lighting focus (keeps outer mowing patterns and perimeter apron crisp & clearly visible!)
   const vig = aCtx.createRadialGradient(cx, cy, W * 0.12, cx, cy, W * 0.52);
   if (isDark) {
-    vig.addColorStop(0, 'rgba(82, 184, 118, 0.12)');
-    vig.addColorStop(0.68, 'rgba(10, 32, 20, 0.06)');
-    vig.addColorStop(1, 'rgba(6, 20, 14, 0.22)');
+    vig.addColorStop(0, 'rgba(84, 190, 120, 0.12)');
+    vig.addColorStop(0.68, 'rgba(10, 32, 20, 0.05)');
+    vig.addColorStop(1, 'rgba(6, 20, 14, 0.2)');
   } else {
-    vig.addColorStop(0, 'rgba(255, 248, 214, 0.1)');
-    vig.addColorStop(0.7, 'rgba(22, 54, 28, 0.04)');
-    vig.addColorStop(1, 'rgba(18, 46, 24, 0.14)');
+    vig.addColorStop(0, 'rgba(255, 248, 214, 0.08)');
+    vig.addColorStop(0.7, 'rgba(22, 54, 28, 0.03)');
+    vig.addColorStop(1, 'rgba(18, 46, 24, 0.12)');
   }
   aCtx.fillStyle = vig;
   aCtx.fillRect(0, 0, W, H);
@@ -437,38 +442,37 @@ export function createOutfieldTextures(isDark = false) {
   }
 
   // 7. Distinct, clearly VISIBLE closely-mown perimeter turf apron outside the 68m boundary rope (68.0m -> 75.6m)
-  // Bright enough in both Day and Night so the space between boundary rope and perimeter LED board reads immediately!
   const rBoundaryPx = 68 * metersToPx;
   const apronWidthPx = (76 - 68) * metersToPx;
   aCtx.save();
-  aCtx.strokeStyle = isDark ? '#1c633b' : '#4fa145';
+  aCtx.strokeStyle = isDark ? '#1d683e' : '#50a645';
   aCtx.lineWidth = apronWidthPx;
   aCtx.beginPath();
   aCtx.arc(cx, cy, rBoundaryPx + apronWidthPx * 0.5, 0, Math.PI * 2);
   aCtx.stroke();
 
   // Subtle concentric perimeter mower pass & service track stripe inside the 68..75.5m grass apron
-  aCtx.strokeStyle = isDark ? 'rgba(84, 182, 120, 0.22)' : 'rgba(194, 234, 132, 0.28)';
+  aCtx.strokeStyle = isDark ? 'rgba(84, 186, 122, 0.24)' : 'rgba(198, 238, 134, 0.28)';
   aCtx.lineWidth = 2.4 * metersToPx;
   aCtx.beginPath();
   aCtx.arc(cx, cy, 71.8 * metersToPx, 0, Math.PI * 2);
   aCtx.stroke();
 
   // Crisp subtle seam line right inside the 75.5m LED board base
-  aCtx.strokeStyle = isDark ? 'rgba(12, 30, 22, 0.45)' : 'rgba(30, 56, 30, 0.32)';
+  aCtx.strokeStyle = isDark ? 'rgba(10, 28, 20, 0.45)' : 'rgba(28, 54, 28, 0.34)';
   aCtx.lineWidth = 1.0 * metersToPx;
   aCtx.beginPath();
   aCtx.arc(cx, cy, 75.2 * metersToPx, 0, Math.PI * 2);
   aCtx.stroke();
   aCtx.restore();
 
-  // 8. Crisp 30-yard dashed white fielding circle (27.43m semicircles around z = ±10.06m)
+  // 8. Razor-sharp 30-yard dashed white fielding circle (27.43m semicircles around z = ±10.06m)
   const r30 = 27.43 * metersToPx;
   const stumpOffsetPx = 10.06 * metersToPx;
   aCtx.save();
-  aCtx.strokeStyle = isDark ? 'rgba(240, 248, 242, 0.84)' : 'rgba(252, 252, 248, 0.9)';
-  aCtx.lineWidth = 3.4;
-  aCtx.setLineDash([12, 10]);
+  aCtx.strokeStyle = isDark ? 'rgba(244, 250, 246, 0.88)' : 'rgba(255, 255, 250, 0.94)';
+  aCtx.lineWidth = 6.6;
+  aCtx.setLineDash([24, 20]);
   aCtx.beginPath();
   aCtx.arc(cx, cy - stumpOffsetPx, r30, Math.PI, 0, false);
   aCtx.lineTo(cx + r30, cy + stumpOffsetPx);
@@ -478,13 +482,13 @@ export function createOutfieldTextures(isDark = false) {
   aCtx.restore();
 
   // 9. Crisp boundary chalk line at 67.55m (just inside the 68m white padded rope cushions)
-  aCtx.strokeStyle = isDark ? 'rgba(242, 248, 244, 0.82)' : 'rgba(254, 253, 248, 0.9)';
-  aCtx.lineWidth = 3.8;
+  aCtx.strokeStyle = isDark ? 'rgba(244, 250, 246, 0.86)' : 'rgba(255, 254, 250, 0.94)';
+  aCtx.lineWidth = 7.2;
   aCtx.beginPath();
   aCtx.arc(cx, cy, 67.55 * metersToPx, 0, Math.PI * 2);
   aCtx.stroke();
 
-  // Roughness map encoding alternating cross-cut checkerboard anisotropic lawn sheen + fBm dew micro-variation
+  // Roughness map encoding sharp cross-cut checkerboard anisotropic mowing sheen + dew micro-variation
   let roughnessMap = null;
   if (roughPair) {
     const rCtx = roughPair.ctx;
@@ -496,19 +500,18 @@ export function createOutfieldTextures(isDark = false) {
       for (let j = 0; j < crossBandCount; j += 1) {
         const isBright = (i + j) % 2 === 0;
         const nVal = fbm2D(i * 0.45, j * 0.45, { octaves: 3, seed: isDark ? 8891 : 4451 });
-        // Night T20 turf gets subtle evening dew specular glisten (lower roughness) under floodlights
         const baseShade = isDark
-          ? (isBright ? 132 : 204)
-          : (isBright ? 152 : 226);
-        const shade = Math.max(96, Math.min(248, Math.round(baseShade + (nVal - 0.5) * 34)));
+          ? (isBright ? 138 : 210)
+          : (isBright ? 156 : 230);
+        const shade = Math.max(100, Math.min(248, Math.round(baseShade + (nVal - 0.5) * 30)));
         rCtx.fillStyle = `rgb(${shade},${shade},${shade})`;
         rCtx.fillRect(i * rStripeW, j * rBandH, rStripeW + 1, rBandH + 1);
       }
     }
-    roughnessMap = toTexture(roughPair.canvas, { srgb: false, anisotropy: 4 });
+    roughnessMap = toTexture(roughPair.canvas, { srgb: false, anisotropy: 16 });
   }
 
-  // Seamlessly tiled high-frequency grass-blade micro-normalMap (eliminates coarse texel lumps across 152m field!)
+  // Seamlessly tiled high-frequency grass-blade micro-normalMap (128x128 tiled 48x48 = effective 6144x6144 grass relief!)
   const nSize = 128;
   const turfHeights = new Float32Array(nSize * nSize);
   for (let y = 0; y < nSize; y += 1) {
@@ -529,17 +532,17 @@ export function createOutfieldTextures(isDark = false) {
       });
       turfHeights[y * nSize + x] = Math.max(
         0,
-        Math.min(1, 0.5 + (bladeFbm - 0.5) * 0.22 + (fineNoise - 0.5) * 0.14)
+        Math.min(1, 0.5 + (bladeFbm - 0.5) * 0.28 + (fineNoise - 0.5) * 0.2)
       );
     }
   }
   const normalMap = heightFieldToNormalMap(turfHeights, nSize, nSize, {
-    strength: 0.95,
+    strength: 1.35,
     wrapS: THREE.RepeatWrapping,
     wrapT: THREE.RepeatWrapping,
-    repeatX: 30,
-    repeatY: 30,
-    anisotropy: 4,
+    repeatX: 48,
+    repeatY: 48,
+    anisotropy: 16,
     tileX: true,
     tileY: true,
   });
@@ -566,9 +569,9 @@ export function createOutfieldTextures(isDark = false) {
       turfAo[y * aoSize + x] = Math.max(0.68, Math.min(1, ao));
     }
   }
-  const aoMap = scalarFieldToDataTexture(turfAo, aoSize, aoSize, { anisotropy: 4 });
+  const aoMap = scalarFieldToDataTexture(turfAo, aoSize, aoSize, { anisotropy: 16 });
 
-  const map = toTexture(aCanvas, { srgb: true, anisotropy: 8 });
+  const map = toTexture(aCanvas, { srgb: true, anisotropy: 16 });
   return { map, roughnessMap, normalMap, aoMap };
 }
 
@@ -715,7 +718,7 @@ export function createWillowBatTextures() {
       bmCtx.lineTo(gx, H);
       bmCtx.stroke();
     }
-    bumpMap = toTexture(bumpPair.canvas, { srgb: false, anisotropy: 4 });
+    bumpMap = toTexture(bumpPair.canvas, { srgb: false, anisotropy: 16 });
   }
 
   // Ribbed chevron + octopus-cone rubber grip for handle
@@ -797,9 +800,9 @@ export function createWillowBatTextures() {
       willowAo[idx] = Math.max(0.68, Math.min(1, 0.96 - centerDist * centerDist * 0.18 - (v < 0.12 ? (0.12 - v) * 0.8 : 0)));
     }
   }
-  const normalMap = heightFieldToNormalMap(willowH, wW, wH, { strength: 1.8, anisotropy: 4 });
-  const roughnessMap = scalarFieldToDataTexture(willowR, wW, wH, { anisotropy: 4 });
-  const aoMap = scalarFieldToDataTexture(willowAo, wW, wH, { anisotropy: 4 });
+  const normalMap = heightFieldToNormalMap(willowH, wW, wH, { strength: 1.8, anisotropy: 16 });
+  const roughnessMap = scalarFieldToDataTexture(willowR, wW, wH, { anisotropy: 16 });
+  const aoMap = scalarFieldToDataTexture(willowAo, wW, wH, { anisotropy: 16 });
 
   // Procedural tangent-space normalMap & roughnessMap for ribbed chevron rubber grip
   const gN = 64;
@@ -828,7 +831,7 @@ export function createWillowBatTextures() {
     wrapT: THREE.ClampToEdgeWrapping,
   });
 
-  const map = toTexture(bCanvas, { srgb: true, anisotropy: 8 });
+  const map = toTexture(bCanvas, { srgb: true, anisotropy: 16 });
   return {
     map,
     bumpMap,
@@ -1013,19 +1016,19 @@ export function createCricketBallTextures(isDark = false) {
     wrapS: THREE.RepeatWrapping,
     wrapT: THREE.ClampToEdgeWrapping,
     tileX: true,
-    anisotropy: 8,
+    anisotropy: 16,
   });
   const aoMap = scalarFieldToDataTexture(ballAo, bW, bH, {
     wrapS: THREE.RepeatWrapping,
     wrapT: THREE.ClampToEdgeWrapping,
-    anisotropy: 4,
+    anisotropy: 16,
   });
 
   const map = toTexture(aCanvas, {
     srgb: true,
     wrapS: THREE.RepeatWrapping,
     wrapT: THREE.ClampToEdgeWrapping,
-    anisotropy: 8,
+    anisotropy: 16,
   });
   return { map, bumpMap, normalMap, roughnessMap, aoMap };
 }
@@ -1131,39 +1134,71 @@ export function computeLedRibbonRepeatX(radius, height, canvasW = 1024, canvasH 
 
 /**
  * Stadium perimeter LED boundary advertising cushions texture.
- * High-res wide 1024x128 tile with crisp 1:1 uncompressed `games.rajchandra.me` typography.
+ * High-res wide 2048x256 (8:1 aspect) SMD LED tile with razor-sharp uncompressed `games.rajchandra.me` typography.
  */
 export function createBoundaryRibbonTexture(
   isDark = false,
   repeatX = computeLedRibbonRepeatX(75.5, 1.28, 1024, 128)
 ) {
-  const pair = createCanvas2D(1024, 128);
+  const pair = createCanvas2D(2048, 256);
   if (!pair) return null;
   const { canvas, ctx } = pair;
   const W = canvas.width;
   const H = canvas.height;
 
-  // High-contrast dark slate LED board background (legible in both bright daylight and night T20)
-  ctx.fillStyle = isDark ? '#0b1324' : '#0f172a';
+  // Deep obsidian SMD LED cabinet background (ultra-high contrast in both bright daylight and night T20)
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, isDark ? '#030710' : '#050b16');
+  bg.addColorStop(0.5, isDark ? '#081224' : '#0b162a');
+  bg.addColorStop(1, isDark ? '#030710' : '#050b16');
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Crisp emerald top & bottom LED borders
-  ctx.fillStyle = isDark ? '#34d399' : '#10b981';
-  ctx.fillRect(0, 0, W, 7);
-  ctx.fillRect(0, H - 7, W, 7);
+  // Subtle emerald stadium center glow behind brand text
+  const glow = ctx.createRadialGradient(W * 0.52, H * 0.5, 24, W * 0.52, H * 0.5, W * 0.38);
+  glow.addColorStop(0, 'rgba(16, 185, 129, 0.22)');
+  glow.addColorStop(1, 'rgba(16, 185, 129, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
 
-  // Emerald dot separator between repeated brand marks
+  // Crisp luminous emerald top & bottom LED border rails with modular segment accents
+  ctx.fillStyle = isDark ? '#34d399' : '#10b981';
+  ctx.fillRect(0, 0, W, 16);
+  ctx.fillRect(0, H - 16, W, 16);
+  ctx.fillStyle = '#a7f3d0';
+  for (let sx = 24; sx < W; sx += 128) {
+    ctx.fillRect(sx, 4, 48, 6);
+    ctx.fillRect((sx + 64) % W, H - 10, 48, 6);
+  }
+
+  // Glowing emerald beacon chevron & dot separator between repeated brand marks
   ctx.fillStyle = '#34d399';
   ctx.beginPath();
-  ctx.arc(46, H * 0.5, 9, 0, Math.PI * 2);
+  ctx.arc(92, H * 0.5, 18, 0, Math.PI * 2);
   ctx.fill();
+  ctx.fillStyle = '#6ee7b7';
+  ctx.fillRect(140, 48, 12, H - 96);
 
-  // Crisp bright white bold `games.rajchandra.me` filling ~72% of vertical inner band height (1:1 aspect ratio)
+  // Razor-sharp luminous LED `games.rajchandra.me` filling inner LED height (1:1 aspect ratio)
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = '700 68px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText('games.rajchandra.me', W * 0.52, H * 0.52);
+  ctx.font = '800 138px "Plus Jakarta Sans", system-ui, sans-serif';
+  if (typeof ctx.strokeText === 'function') {
+    ctx.lineWidth = 12;
+    ctx.strokeStyle = 'rgba(2, 8, 18, 0.92)';
+    ctx.strokeText('games.rajchandra.me', W * 0.53, H * 0.52);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.72)';
+    ctx.strokeText('games.rajchandra.me', W * 0.53, H * 0.52);
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('games.rajchandra.me', W * 0.53, H * 0.52);
+
+  // Subtle SMD LED pixel-pitch dot-matrix grid
+  ctx.fillStyle = 'rgba(2, 6, 14, 0.24)';
+  for (let y = 18; y < H - 18; y += 8) {
+    ctx.fillRect(0, y, W, 2);
+  }
 
   return toTexture(canvas, {
     srgb: true,
@@ -1171,17 +1206,17 @@ export function createBoundaryRibbonTexture(
     wrapT: THREE.ClampToEdgeWrapping,
     repeatX,
     repeatY: 1,
-    anisotropy: 4,
+    anisotropy: 16,
   });
 }
 
 export const createBoundaryBoardTexture = createBoundaryRibbonTexture;
 
 /**
- * Low-draw-call procedural multi-tier stadium seating & crowd stipple texture.
+ * High-resolution 1024x512 procedural multi-tier stadium seating & crowd texture (zero blurry smears).
  */
 export function createStadiumCrowdTexture(isDark = false) {
-  const pair = createCanvas2D(512, 256);
+  const pair = createCanvas2D(1024, 512);
   if (!pair) return null;
   const { canvas, ctx } = pair;
   const W = canvas.width;
@@ -1192,38 +1227,53 @@ export function createStadiumCrowdTexture(isDark = false) {
   ctx.fillStyle = isDark ? '#0b121e' : '#24312d';
   ctx.fillRect(0, 0, W, H);
 
-  // Horizontal stepped seating rows
-  const rows = 20;
+  // 24 crisp horizontal stepped seating rows
+  const rows = 24;
   const rowH = H / rows;
   const crowdPalette = isDark
-    ? ['#6c809a', '#264d84', '#1d6240', '#9c7730', '#7e3236', '#3d4d63', '#8c8a82', '#17263a']
-    : ['#ebe6dc', '#2860a8', '#227246', '#cf9832', '#b03c3c', '#63768c', '#dfd0b4', '#263a54'];
+    ? ['#7a90ac', '#295694', '#1f6c47', '#ab8234', '#8e363c', '#43556d', '#98968e', '#1a2d44']
+    : ['#eeeae0', '#255ea8', '#1f7446', '#d69c2e', '#b83c3c', '#5e738c', '#e4d5b8', '#243a56'];
 
   for (let r = 0; r < rows; r += 1) {
     const y = r * rowH;
-    // Step concrete shadow
-    ctx.fillStyle = isDark ? 'rgba(4, 8, 16, 0.72)' : 'rgba(20, 26, 34, 0.36)';
-    ctx.fillRect(0, y, W, rowH * 0.38);
+    // Concrete riser shadow + crisp step edge highlight
+    ctx.fillStyle = isDark ? 'rgba(4, 8, 16, 0.78)' : 'rgba(18, 24, 32, 0.42)';
+    ctx.fillRect(0, y, W, rowH * 0.36);
+    ctx.fillStyle = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(220, 226, 232, 0.24)';
+    ctx.fillRect(0, y + rowH * 0.34, W, 1.5);
 
-    // Individual seated spectators
-    const seats = 64;
+    // Individual crisp seated spectators (shoulders + heads + occasional caps)
+    const seats = 96;
     const seatW = W / seats;
     for (let s = 0; s < seats; s += 1) {
-      if (s % 16 === 0) continue;
-      if (rand() < 0.08) continue;
+      if (s % 24 === 0) continue;
+      if (rand() < 0.07) continue;
       const sx = s * seatW + 1;
       const color = crowdPalette[Math.floor(rand() * crowdPalette.length)];
+      // Torso/jersey
       ctx.fillStyle = color;
-      ctx.fillRect(sx, y + rowH * 0.34, seatW * 0.72, rowH * 0.52);
-      ctx.fillStyle = isDark ? 'rgba(164, 144, 124, 0.45)' : 'rgba(222, 192, 158, 0.75)';
-      ctx.fillRect(sx + seatW * 0.16, y + rowH * 0.16, seatW * 0.38, rowH * 0.22);
+      ctx.fillRect(sx, y + rowH * 0.36, seatW * 0.74, rowH * 0.56);
+      // Subtle shoulder shade
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+      ctx.fillRect(sx, y + rowH * 0.72, seatW * 0.74, rowH * 0.2);
+      // Crisp head
+      ctx.fillStyle = isDark ? 'rgba(176, 152, 130, 0.56)' : 'rgba(224, 192, 158, 0.85)';
+      ctx.beginPath();
+      ctx.arc(sx + seatW * 0.37, y + rowH * 0.24, seatW * 0.21, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
-  // Concrete vertical stair aisles
-  ctx.fillStyle = isDark ? '#141d2b' : '#6c7987';
+  // Concrete vertical stair aisles with crisp step markings
+  ctx.fillStyle = isDark ? '#141e2d' : '#6c7987';
   for (let a = 0; a < 4; a += 1) {
-    ctx.fillRect(a * (W / 4), 0, 7, H);
+    const ax = a * (W / 4);
+    ctx.fillRect(ax, 0, 14, H);
+    ctx.fillStyle = isDark ? 'rgba(245, 184, 65, 0.35)' : 'rgba(248, 250, 252, 0.55)';
+    for (let r = 0; r < rows; r += 1) {
+      ctx.fillRect(ax + 2, r * rowH + rowH * 0.4, 10, 2);
+    }
+    ctx.fillStyle = isDark ? '#141e2d' : '#6c7987';
   }
 
   // Subtle upper-tier depth gradient + night camera flash glints
@@ -1231,24 +1281,22 @@ export function createStadiumCrowdTexture(isDark = false) {
     const shadeGrad = ctx.createLinearGradient(0, 0, 0, H);
     shadeGrad.addColorStop(0, 'rgba(3, 8, 18, 0.56)');
     shadeGrad.addColorStop(0.55, 'rgba(4, 10, 20, 0.22)');
-    shadeGrad.addColorStop(1, 'rgba(4, 10, 20, 0.35)');
+    shadeGrad.addColorStop(1, 'rgba(4, 10, 20, 0.34)');
     ctx.fillStyle = shadeGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Occasional bright broadcast camera flashes in Night T20 crowd
-    for (let f = 0; f < 16; f += 1) {
+    for (let f = 0; f < 24; f += 1) {
       const fx = rand() * W;
       const fy = H * (0.12 + rand() * 0.76);
-      ctx.fillStyle = 'rgba(240, 248, 255, 0.85)';
+      ctx.fillStyle = 'rgba(240, 248, 255, 0.9)';
       ctx.beginPath();
-      ctx.arc(fx, fy, 1.4 + rand() * 1.1, 0, Math.PI * 2);
+      ctx.arc(fx, fy, 2.2 + rand() * 1.6, 0, Math.PI * 2);
       ctx.fill();
     }
   } else {
-    // Cantilevered roof canopy architectural shadow gradient over upper stands in Daylight
     const canopyGrad = ctx.createLinearGradient(0, 0, 0, H);
-    canopyGrad.addColorStop(0, 'rgba(10, 20, 16, 0.46)');
-    canopyGrad.addColorStop(0.55, 'rgba(10, 20, 16, 0.22)');
+    canopyGrad.addColorStop(0, 'rgba(10, 20, 16, 0.44)');
+    canopyGrad.addColorStop(0.55, 'rgba(10, 20, 16, 0.2)');
     canopyGrad.addColorStop(1, 'rgba(10, 20, 16, 0.04)');
     ctx.fillStyle = canopyGrad;
     ctx.fillRect(0, 0, W, H);
@@ -1256,7 +1304,7 @@ export function createStadiumCrowdTexture(isDark = false) {
 
   // Upper tier concrete fascia divider line
   ctx.fillStyle = isDark ? '#1c2a3e' : '#bcc4cc';
-  ctx.fillRect(0, H * 0.48, W, 5);
+  ctx.fillRect(0, H * 0.48, W, 10);
 
   return toTexture(canvas, {
     srgb: true,
@@ -1264,45 +1312,63 @@ export function createStadiumCrowdTexture(isDark = false) {
     wrapT: THREE.ClampToEdgeWrapping,
     repeatX: 12,
     repeatY: 1,
-    anisotropy: 4,
+    anisotropy: 16,
   });
 }
 
 /**
- * Mid-tier 360-degree stadium LED fascia ribbon texture.
- * High-res wide 1024x128 tile with 1:1 uncompressed `games.rajchandra.me` typography (counter-scrolls cleanly).
+ * Mid-tier 360-degree stadium LED fascia ribbon texture (2048x256, 8:1 aspect preserved).
  */
 export function createLedFasciaTexture(
   isDark = false,
   repeatX = computeLedRibbonRepeatX(95.2, 1.75, 1024, 128)
 ) {
-  const pair = createCanvas2D(1024, 128);
+  const pair = createCanvas2D(2048, 256);
   if (!pair) return null;
   const { canvas, ctx } = pair;
   const W = canvas.width;
   const H = canvas.height;
 
-  // High-contrast dark slate LED fascia background for instant readability at stadium distance
-  ctx.fillStyle = isDark ? '#0b1324' : '#0f172a';
+  // Deep matte-black SMD LED fascia cabinet background for crisp broadcast readability
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, isDark ? '#030710' : '#050b16');
+  bg.addColorStop(0.5, isDark ? '#081224' : '#0c182c');
+  bg.addColorStop(1, isDark ? '#030710' : '#050b16');
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Crisp luminous emerald top & gold bottom LED accent strips
+  // Luminous emerald top & gold bottom LED accent rails
   ctx.fillStyle = '#34d399';
-  ctx.fillRect(0, 0, W, 7);
+  ctx.fillRect(0, 0, W, 16);
   ctx.fillStyle = isDark ? '#f5b841' : '#10b981';
-  ctx.fillRect(0, H - 7, W, 7);
+  ctx.fillRect(0, H - 16, W, 16);
 
   // Emerald dot separator between repeated brand marks
   ctx.fillStyle = '#34d399';
   ctx.beginPath();
-  ctx.arc(46, H * 0.5, 9, 0, Math.PI * 2);
+  ctx.arc(92, H * 0.5, 18, 0, Math.PI * 2);
   ctx.fill();
+  ctx.fillStyle = isDark ? '#fbbf24' : '#6ee7b7';
+  ctx.fillRect(140, 48, 12, H - 96);
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = '700 68px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText('games.rajchandra.me', W * 0.52, H * 0.52);
+  ctx.font = '800 138px "Plus Jakarta Sans", system-ui, sans-serif';
+  if (typeof ctx.strokeText === 'function') {
+    ctx.lineWidth = 12;
+    ctx.strokeStyle = 'rgba(2, 8, 18, 0.92)';
+    ctx.strokeText('games.rajchandra.me', W * 0.53, H * 0.52);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = isDark ? 'rgba(245, 184, 65, 0.72)' : 'rgba(52, 211, 153, 0.72)';
+    ctx.strokeText('games.rajchandra.me', W * 0.53, H * 0.52);
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('games.rajchandra.me', W * 0.53, H * 0.52);
+
+  ctx.fillStyle = 'rgba(2, 6, 14, 0.24)';
+  for (let y = 18; y < H - 18; y += 8) {
+    ctx.fillRect(0, y, W, 2);
+  }
 
   return toTexture(canvas, {
     srgb: true,
@@ -1310,7 +1376,7 @@ export function createLedFasciaTexture(
     wrapT: THREE.ClampToEdgeWrapping,
     repeatX,
     repeatY: 1,
-    anisotropy: 4,
+    anisotropy: 16,
   });
 }
 
@@ -1321,51 +1387,57 @@ export const LED_EVENT_RIBBON_KINDS = Object.freeze(['four', 'six', 'out']);
 const LED_EVENT_PALETTES = Object.freeze({
   four: Object.freeze({
     kind: 'four',
-    headline: 'FOUR  ·  4  ·  FOUR',
-    bgTop: '#031510',
-    bgBottom: '#05221a',
-    bgDarkTop: '#02100c',
-    bgDarkBottom: '#041a14',
-    bloomCore: 'rgba(16, 185, 129, 0.44)',
-    bloomMid: 'rgba(34, 211, 238, 0.18)',
-    railPrimary: '#34d399',
-    railSecondary: '#22d3ee',
+    headline: 'FOUR',
+    badge: '4',
+    bgTop: '#020b09',
+    bgBottom: '#041c15',
+    bgDarkTop: '#010806',
+    bgDarkBottom: '#031510',
+    bloomCore: 'rgba(16, 185, 129, 0.58)',
+    bloomMid: 'rgba(34, 211, 238, 0.24)',
+    railPrimary: '#10b981',
+    railSecondary: '#34d399',
+    chevronColor: '#22d3ee',
     accentDot: '#2dd4bf',
     textGlow: '#10b981',
-    textFill: '#d1fae5',
-    strokeColor: 'rgba(2, 14, 11, 0.92)',
+    textFill: '#ecfdf5',
+    strokeColor: 'rgba(1, 10, 8, 0.96)',
   }),
   six: Object.freeze({
     kind: 'six',
-    headline: 'SIX  ·  6  ·  SIX',
-    bgTop: '#190e02',
-    bgBottom: '#291704',
-    bgDarkTop: '#120a01',
-    bgDarkBottom: '#201103',
-    bloomCore: 'rgba(245, 158, 11, 0.48)',
-    bloomMid: 'rgba(253, 224, 71, 0.2)',
-    railPrimary: '#fbbf24',
+    headline: 'SIX',
+    badge: '6',
+    bgTop: '#120801',
+    bgBottom: '#261202',
+    bgDarkTop: '#0d0601',
+    bgDarkBottom: '#1e0e02',
+    bloomCore: 'rgba(245, 158, 11, 0.62)',
+    bloomMid: 'rgba(253, 224, 71, 0.26)',
+    railPrimary: '#f59e0b',
     railSecondary: '#fde047',
-    accentDot: '#f59e0b',
+    chevronColor: '#fbbf24',
+    accentDot: '#fde047',
     textGlow: '#f59e0b',
-    textFill: '#fef9c3',
-    strokeColor: 'rgba(18, 10, 2, 0.92)',
+    textFill: '#fefce8',
+    strokeColor: 'rgba(14, 7, 1, 0.96)',
   }),
   out: Object.freeze({
     kind: 'out',
-    headline: 'OUT  ·  WICKET  ·  OUT',
-    bgTop: '#1c0309',
-    bgBottom: '#2e0611',
-    bgDarkTop: '#140207',
-    bgDarkBottom: '#24040d',
-    bloomCore: 'rgba(244, 63, 94, 0.48)',
-    bloomMid: 'rgba(251, 113, 133, 0.2)',
+    headline: 'OUT',
+    badge: 'WICKET',
+    bgTop: '#140206',
+    bgBottom: '#2a040e',
+    bgDarkTop: '#0f0105',
+    bgDarkBottom: '#22030b',
+    bloomCore: 'rgba(255, 30, 66, 0.62)',
+    bloomMid: 'rgba(251, 113, 133, 0.26)',
     railPrimary: '#ff1e42',
     railSecondary: '#fda4af',
-    accentDot: '#fb7185',
+    chevronColor: '#fb7185',
+    accentDot: '#ff1e42',
     textGlow: '#e11d48',
-    textFill: '#ffe4e6',
-    strokeColor: 'rgba(20, 3, 8, 0.92)',
+    textFill: '#fff1f2',
+    strokeColor: 'rgba(16, 2, 6, 0.96)',
   }),
 });
 
@@ -1391,9 +1463,10 @@ export function normalizeLedEventKind(eventKind = 'four') {
 }
 
 /**
- * Pre-bakeable, zero-per-frame-allocation 1024x128 stadium LED dot-matrix event ribbon texture
+ * Pre-bakeable, zero-per-frame-allocation 2048x256 (8:1 aspect) broadcast stadium SMD LED event ribbon texture
  * for perimeter boundary LED boards (`r = 75.5m`) and mid-tier LED fascia rings (`r = 95.2m`).
- * Supports `'four'` (`FOUR  ·  4  ·  FOUR`), `'six'` (`SIX  ·  6  ·  SIX`), and `'out'` (`OUT  ·  WICKET  ·  OUT`).
+ * Centered hero typography (`FOUR`, `SIX`, `OUT`) with flanking illuminated medallions & stadium speed-chevrons
+ * engineered to zoom IN and zoom OUT cleanly around each tile center via `applyBroadcastLedShader`.
  */
 export function createLedEventRibbonTexture(
   eventKind = 'four',
@@ -1418,7 +1491,7 @@ export function createLedEventRibbonTexture(
     }
   }
 
-  const pair = createCanvas2D(1024, 128);
+  const pair = createCanvas2D(2048, 256);
   if (!pair) return null;
   const { canvas, ctx } = pair;
   const W = canvas.width;
@@ -1426,7 +1499,7 @@ export function createLedEventRibbonTexture(
   const kind = normalizeLedEventKind(eventKind);
   const pal = LED_EVENT_PALETTES[kind];
 
-  // 1. Deep high-contrast SMD LED cabinet background gradient
+  // 1. Deep obsidian SMD LED cabinet background gradient
   const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
   bgGrad.addColorStop(0, isDark ? pal.bgDarkTop : pal.bgTop);
   bgGrad.addColorStop(0.5, isDark ? pal.bgDarkBottom : pal.bgBottom);
@@ -1434,61 +1507,87 @@ export function createLedEventRibbonTexture(
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, W, H);
 
-  // 2. Center luminous LED radial bloom so emissiveMap + map glow vividly across the ground
-  const bloom = ctx.createRadialGradient(W * 0.5, H * 0.5, 18, W * 0.5, H * 0.5, W * 0.48);
+  // 2. High-energy radial LED burst behind centered hero headline
+  const bloom = ctx.createRadialGradient(W * 0.5, H * 0.5, 24, W * 0.5, H * 0.5, W * 0.44);
   bloom.addColorStop(0, pal.bloomCore);
-  bloom.addColorStop(0.55, pal.bloomMid);
+  bloom.addColorStop(0.5, pal.bloomMid);
   bloom.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = bloom;
   ctx.fillRect(0, 0, W, H);
 
-  // 3. Dual chasing stadium LED border rails along top & bottom edges
+  // 3. High-voltage chasing stadium LED border rails along top & bottom edges (kept anchored by LED shader)
   ctx.fillStyle = pal.railPrimary;
-  ctx.fillRect(0, 0, W, 8);
-  ctx.fillRect(0, H - 8, W, 8);
+  ctx.fillRect(0, 0, W, 18);
+  ctx.fillRect(0, H - 18, W, 18);
   ctx.fillStyle = pal.railSecondary;
-  for (let sx = 12; sx < W; sx += 64) {
-    ctx.fillRect(sx, 2, 28, 4);
-    ctx.fillRect((sx + 32) % W, H - 6, 28, 4);
+  for (let sx = 24; sx < W; sx += 112) {
+    ctx.fillRect(sx, 4, 52, 9);
+    ctx.fillRect((sx + 56) % W, H - 13, 52, 9);
   }
 
-  // 4. Flanking illuminated LED strobe bars & beacon dots separating repeated 360-degree tiles
-  ctx.fillStyle = pal.accentDot;
-  ctx.beginPath();
-  ctx.arc(36, H * 0.5, 10, 0, Math.PI * 2);
-  ctx.arc(W - 36, H * 0.5, 10, 0, Math.PI * 2);
-  ctx.fill();
+  // 4. Broadcast stadium speed chevrons (>>> <<<) & compact badges kept strictly inside safe zoom zone u ∈ [0.18, 0.82]
+  // so peak 1.30x zoom-in & 0.78x zoom-out NEVER clip or double text across tile boundaries!
+  const drawChevron = (tipX, dir) => {
+    ctx.beginPath();
+    ctx.moveTo(tipX - dir * 48, 50);
+    ctx.lineTo(tipX - dir * 20, 50);
+    ctx.lineTo(tipX, H * 0.5);
+    ctx.lineTo(tipX - dir * 20, H - 50);
+    ctx.lineTo(tipX - dir * 48, H - 50);
+    ctx.lineTo(tipX - dir * 26, H * 0.5);
+    ctx.closePath();
+    ctx.fill();
+  };
+  ctx.fillStyle = pal.chevronColor;
+  drawChevron(630, 1);
+  drawChevron(W - 630, -1);
+  ctx.fillStyle = pal.railPrimary;
+  drawChevron(562, 1);
+  drawChevron(W - 562, -1);
 
-  ctx.fillStyle = pal.railSecondary;
-  ctx.fillRect(62, 24, 8, H - 48);
-  ctx.fillRect(W - 70, 24, 8, H - 48);
+  // 5. Compact illuminated stadium LED badge medallions strictly inside safe inner margin (`u = 0.18..0.245` & `0.755..0.82`)
+  const badgeW = 122;
+  const badgeH = 122;
+  const badgeY = (H - badgeH) * 0.5;
+  const badgeText = kind === 'out' ? 'W' : pal.badge;
+  for (const bx of [372, W - 372 - badgeW]) {
+    ctx.fillStyle = 'rgba(2, 6, 14, 0.9)';
+    ctx.fillRect(bx, badgeY, badgeW, badgeH);
+    ctx.strokeStyle = pal.railSecondary;
+    ctx.lineWidth = 7;
+    ctx.strokeRect(bx, badgeY, badgeW, badgeH);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = pal.railSecondary;
+    ctx.font = '900 84px "IBM Plex Mono", "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText(badgeText, bx + badgeW * 0.5, H * 0.52);
+  }
 
-  // 5. High-contrast uncompressed stadium LED typography (zero exclamation marks)
+  // 6. Ultra-bold centered broadcast stadium LED hero typography (`FOUR`, `SIX`, `OUT` — zero exclamation marks!)
   const headline = pal.headline;
-  const fontSize = kind === 'out' ? 68 : 76;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `700 ${fontSize}px "IBM Plex Mono", "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.font = '900 164px "IBM Plex Mono", "Plus Jakarta Sans", system-ui, sans-serif';
 
   if (typeof ctx.strokeText === 'function') {
-    ctx.lineWidth = 11;
+    ctx.lineWidth = 20;
     ctx.strokeStyle = pal.strokeColor;
-    ctx.strokeText(headline, W * 0.5, H * 0.52, W - 172);
-    ctx.lineWidth = 4;
+    ctx.strokeText(headline, W * 0.5, H * 0.53, 720);
+    ctx.lineWidth = 8;
     ctx.strokeStyle = pal.textGlow;
-    ctx.strokeText(headline, W * 0.5, H * 0.52, W - 172);
+    ctx.strokeText(headline, W * 0.5, H * 0.53, 720);
   }
   ctx.fillStyle = pal.textFill;
-  ctx.fillText(headline, W * 0.5, H * 0.52, W - 172);
+  ctx.fillText(headline, W * 0.5, H * 0.53, 720);
 
-  // 6. Authentic stadium SMD dot-matrix diode pitch scanlines (horizontal + vertical micro-grid)
+  // 7. Authentic stadium SMD dot-matrix diode pitch scanlines (paired with GPU discrete RGB diode shader)
   ctx.fillStyle = 'rgba(2, 6, 14, 0.24)';
-  for (let y = 10; y < H - 10; y += 4) {
-    ctx.fillRect(0, y, W, 1);
+  for (let y = 20; y < H - 20; y += 8) {
+    ctx.fillRect(0, y, W, 2);
   }
   ctx.fillStyle = 'rgba(2, 6, 14, 0.16)';
-  for (let x = 0; x < W; x += 8) {
-    ctx.fillRect(x, 8, 1, H - 16);
+  for (let x = 0; x < W; x += 12) {
+    ctx.fillRect(x, 18, 2, H - 36);
   }
 
   return toTexture(canvas, {
@@ -1497,7 +1596,7 @@ export function createLedEventRibbonTexture(
     wrapT: THREE.ClampToEdgeWrapping,
     repeatX,
     repeatY: 1,
-    anisotropy: 4,
+    anisotropy: 16,
   });
 }
 
@@ -1696,8 +1795,273 @@ export function createHawkEyeFadeTexture() {
   return toTexture(canvas, { srgb: false });
 }
 
+export const JUMBOTRON_LED_MODES = Object.freeze([
+  'live',
+  'decision_pending',
+  'decision_out',
+  'decision_not_out',
+  'event_four',
+  'event_six',
+]);
+
+export function normalizeJumbotronLedMode(mode = null) {
+  const raw = String(mode || '').trim().toLowerCase();
+  if (
+    raw === 'decision_pending' ||
+    raw === 'decision_out' ||
+    raw === 'decision_not_out' ||
+    raw === 'event_four' ||
+    raw === 'event_six'
+  ) {
+    return raw;
+  }
+  return 'live';
+}
+
+function drawBigLedScreenMode(ctx, W, H, ledMode, jumboState, scoreLine) {
+  const cleanCopy = (val, fallback = '') =>
+    String(val || fallback)
+      .replace(/!+/g, '')
+      .trim()
+      .toUpperCase();
+
+  const zoomPulse = Math.max(0, Math.min(1, Number(jumboState?.zoomPulse) || 0));
+  const decisionProgress = Math.max(0, Math.min(1, Number(jumboState?.decisionProgress) || 0));
+  const dist = Math.round(Number(jumboState?.distanceM) || 0);
+  const dismissal = cleanCopy(jumboState?.dismissalLabel, 'BOWLED');
+
+  const configs = {
+    decision_pending: {
+      bgTop: '#0b0904',
+      bgBot: '#1c1404',
+      headerBg: '#b45309',
+      accent: '#fbbf24',
+      accentSoft: 'rgba(251, 191, 36, 0.34)',
+      headerLeft: 'THIRD UMPIRE  ·  REVIEW',
+      badge: 'REVIEW',
+      badgeDot: '#fde047',
+      hero: cleanCopy(jumboState?.verdictLabel, 'DECISION PENDING'),
+      heroSize: 33,
+      heroFill: '#fef08a',
+      heroGlow: '#f59e0b',
+      sub: cleanCopy(jumboState?.subLabel, 'CHECKING BALL TRACKING'),
+      isPending: true,
+    },
+    decision_out: {
+      bgTop: '#160206',
+      bgBot: '#300510',
+      headerBg: '#be123c',
+      accent: '#ff1e42',
+      accentSoft: 'rgba(255, 30, 66, 0.44)',
+      headerLeft: 'THIRD UMPIRE  ·  DECISION',
+      badge: 'DECISION',
+      badgeDot: '#ff1e42',
+      hero: cleanCopy(jumboState?.verdictLabel, 'OUT'),
+      heroSize: 60,
+      heroFill: '#fff1f2',
+      heroGlow: '#ff1e42',
+      sub: cleanCopy(jumboState?.subLabel, dismissal),
+      isPending: false,
+    },
+    decision_not_out: {
+      bgTop: '#02140d',
+      bgBot: '#052b1c',
+      headerBg: '#047857',
+      accent: '#10b981',
+      accentSoft: 'rgba(16, 185, 129, 0.42)',
+      headerLeft: 'THIRD UMPIRE  ·  DECISION',
+      badge: 'DECISION',
+      badgeDot: '#34d399',
+      hero: cleanCopy(jumboState?.verdictLabel, 'NOT OUT'),
+      heroSize: 48,
+      heroFill: '#ecfdf5',
+      heroGlow: '#10b981',
+      sub: cleanCopy(jumboState?.subLabel, 'BATTER SAFE'),
+      isPending: false,
+    },
+    event_four: {
+      bgTop: '#02130e',
+      bgBot: '#052b1f',
+      headerBg: '#047857',
+      accent: '#10b981',
+      accentSoft: 'rgba(16, 185, 129, 0.45)',
+      headerLeft: 'BOUNDARY  ·  4 RUNS',
+      badge: 'FOUR',
+      badgeDot: '#34d399',
+      hero: cleanCopy(jumboState?.verdictLabel, 'FOUR'),
+      heroSize: 62,
+      heroFill: '#ecfdf5',
+      heroGlow: '#10b981',
+      sub: cleanCopy(
+        jumboState?.subLabel,
+        dist > 0 ? `${dist}M · ${cleanCopy(jumboState?.shotName, 'BOUNDARY FOUR')}` : cleanCopy(jumboState?.shotName, 'BOUNDARY FOUR')
+      ),
+      isPending: false,
+    },
+    event_six: {
+      bgTop: '#150a01',
+      bgBot: '#2e1603',
+      headerBg: '#b45309',
+      accent: '#f59e0b',
+      accentSoft: 'rgba(245, 158, 11, 0.46)',
+      headerLeft: 'MAXIMUM  ·  6 RUNS',
+      badge: 'SIX',
+      badgeDot: '#fde047',
+      hero: cleanCopy(jumboState?.verdictLabel, 'SIX'),
+      heroSize: 64,
+      heroFill: '#fefce8',
+      heroGlow: '#f59e0b',
+      sub: cleanCopy(
+        jumboState?.subLabel,
+        dist > 0 ? `${dist}M · ${cleanCopy(jumboState?.shotName, 'MAXIMUM SIX')}` : cleanCopy(jumboState?.shotName, 'MAXIMUM SIX')
+      ),
+      isPending: false,
+    },
+  };
+
+  const cfg = configs[ledMode];
+
+  // 1. Deep obsidian SMD LED wall backdrop + vibrant radial glow
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, cfg.bgTop);
+  bg.addColorStop(0.55, cfg.bgBot);
+  bg.addColorStop(1, '#04070e');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  const glowRad = W * (0.42 + zoomPulse * 0.1);
+  const burst = ctx.createRadialGradient(W * 0.5, 102, 10, W * 0.5, 102, glowRad);
+  burst.addColorStop(0, cfg.accentSoft);
+  burst.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = burst;
+  ctx.fillRect(0, 44, W, H - 80);
+
+  // 2. Top broadcast header bar
+  ctx.fillStyle = cfg.headerBg;
+  ctx.fillRect(0, 0, W, 42);
+  ctx.fillStyle = cfg.accent;
+  ctx.fillRect(0, 42, W, 4);
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '700 18px "IBM Plex Mono", "Plus Jakarta Sans", monospace';
+  ctx.fillText(cfg.headerLeft, 18, 22, W - 150);
+
+  ctx.fillStyle = cfg.badgeDot;
+  ctx.beginPath();
+  ctx.arc(W - 146, 22, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '700 15px "IBM Plex Mono", monospace';
+  ctx.fillText(cfg.badge, W - 134, 22);
+
+  // 3. Illuminated LED perimeter frame + stadium speed chevrons / corner reticles (strictly outside hero zoom window!)
+  ctx.strokeStyle = cfg.accent;
+  ctx.lineWidth = 4;
+  ctx.strokeRect(8, 48, W - 16, H - 88);
+
+  ctx.fillStyle = cfg.accent;
+  // Precision corner brackets
+  const bLen = 18;
+  ctx.fillRect(14, 56, bLen, 3.5);
+  ctx.fillRect(14, 56, 3.5, bLen);
+  ctx.fillRect(W - 14 - bLen, 56, bLen, 3.5);
+  ctx.fillRect(W - 17.5, 56, 3.5, bLen);
+  ctx.fillRect(14, H - 48, bLen, 3.5);
+  ctx.fillRect(14, H - 44.5 - bLen, 3.5, bLen);
+  ctx.fillRect(W - 14 - bLen, H - 48, bLen, 3.5);
+  ctx.fillRect(W - 17.5, H - 44.5 - bLen, 3.5, bLen);
+
+  // Flanking luminous vertical LED energy equalizer bars (kept outside central hero zoom box x ∈ [0.115, 0.885])
+  for (let b = 0; b < 3; b += 1) {
+    const lx = 18 + b * 10;
+    const rx = W - 23 - b * 10;
+    const barPad = b * 6;
+    ctx.fillStyle = b === 0 ? cfg.accent : cfg.heroGlow;
+    ctx.fillRect(lx, 66 + barPad, 4.5, H - 122 - barPad * 2);
+    ctx.fillRect(rx, 66 + barPad, 4.5, H - 122 - barPad * 2);
+  }
+
+  // 4. Hero Big-Screen LED Typography centered at y = 84 (exact vertical center of shader hero zoom window v ∈ [0.375, 0.750]!)
+  const safeMaxW = Math.round(W * 0.68);
+  const pulseBoost = 1 + zoomPulse * 0.04;
+  const computedSize = Math.round(
+    (cfg.hero.length >= 12 ? Math.min(cfg.heroSize, 32) : cfg.hero.length >= 7 ? Math.min(cfg.heroSize, 46) : cfg.heroSize) *
+      pulseBoost
+  );
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 ${computedSize}px "IBM Plex Mono", "Plus Jakarta Sans", monospace`;
+  const heroY = 84;
+  if (typeof ctx.strokeText === 'function') {
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = 'rgba(2, 6, 14, 0.94)';
+    ctx.strokeText(cfg.hero, W * 0.5, heroY, safeMaxW);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = cfg.heroGlow;
+    ctx.strokeText(cfg.hero, W * 0.5, heroY, safeMaxW);
+  }
+  ctx.fillStyle = cfg.heroFill;
+  ctx.fillText(cfg.hero, W * 0.5, heroY, safeMaxW);
+
+  // 5. Anchored unzoomed lower sub-band (y = 122..150, v ∈ [0.219, 0.365] — NEVER clipped by hero zoom!)
+  if (cfg.isPending) {
+    const barW = W * 0.56;
+    const barX = (W - barW) * 0.5;
+    const barY = 122;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.fillRect(barX, barY, barW, 7);
+    ctx.strokeStyle = cfg.accent;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(barX, barY, barW, 7);
+    const fillFrac = decisionProgress > 0.02 ? decisionProgress : 0.35 + zoomPulse * 0.45;
+    ctx.fillStyle = cfg.accent;
+    ctx.fillRect(barX + 1, barY + 1, Math.max(14, (barW - 2) * Math.min(1, fillFrac)), 5);
+
+    ctx.fillStyle = '#fef3c7';
+    ctx.font = '700 13.5px "IBM Plex Mono", monospace';
+    ctx.fillText(cfg.sub, W * 0.5, 141, safeMaxW);
+  } else {
+    ctx.fillStyle = 'rgba(4, 9, 18, 0.9)';
+    ctx.fillRect(W * 0.5 - 134, 125, 268, 22);
+    ctx.strokeStyle = cfg.accent;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(W * 0.5 - 134, 125, 268, 22);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '700 14px "IBM Plex Mono", monospace';
+    ctx.fillText(cfg.sub, W * 0.5, 136, 252);
+  }
+
+  // 6. Subtle SMD LED pixel-pitch matrix lines across the full display
+  ctx.fillStyle = 'rgba(2, 6, 14, 0.18)';
+  for (let sy = 48; sy < H - 36; sy += 4) {
+    ctx.fillRect(0, sy, W, 1);
+  }
+  ctx.fillStyle = 'rgba(2, 6, 14, 0.12)';
+  for (let sx = 0; sx < W; sx += 6) {
+    ctx.fillRect(sx, 46, 1, H - 82);
+  }
+
+  // 7. Bottom live broadcast score ticker
+  ctx.fillStyle = 'rgba(5, 10, 20, 0.92)';
+  ctx.fillRect(0, H - 36, W, 36);
+  ctx.fillStyle = cfg.accent;
+  ctx.fillRect(0, H - 36, W, 2.5);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#f1f5f9';
+  ctx.font = '600 15px "IBM Plex Mono", monospace';
+  ctx.fillText(
+    jumboState?.hasLiveScore ? scoreLine : 'games.rajchandra.me  ·  HAWK-EYE TRACKING  ·  ZING LED WICKETS',
+    W * 0.5,
+    H - 17,
+    W - 32
+  );
+}
+
 /**
- * Draws the live or milestone stadium Jumbotron canvas frame.
+ * Draws the live, milestone, or broadcast Big-LED Decision/Event stadium Jumbotron canvas frame.
  */
 export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null) {
   const bannerType = jumboState?.bannerType || null;
@@ -1707,6 +2071,13 @@ export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null
   const wickets = Number(jumboState?.wickets) || 0;
   const oversText = String(jumboState?.oversText || '0.0');
   const scoreLine = `${teamCode} ${runs}/${wickets} · ${oversText} OV`;
+
+  // Dedicated full-screen broadcast Big LED Wall modes (Decision Pending / OUT / NOT OUT / Giant FOUR / SIX)
+  const ledScreenMode = normalizeJumbotronLedMode(jumboState?.ledScreenMode);
+  if (ledScreenMode !== 'live') {
+    drawBigLedScreenMode(ctx, W, H, ledScreenMode, jumboState, scoreLine);
+    return;
+  }
 
   // Deep stadium LED screen backing
   const bg = ctx.createLinearGradient(0, 0, 0, H);
@@ -2010,17 +2381,18 @@ export function drawJumbotronCanvas(ctx, W, H, isDark = false, jumboState = null
 }
 
 /**
- * Procedural LED stadium jumbotron scoreboard texture (replaces blank panel above far stand).
+ * High-resolution 1536x576 (exact 3x of 512x192) procedural LED stadium jumbotron scoreboard texture.
+ * Razor-sharp even when broadcast camera zooms full-screen onto the Big LED decision screen!
  */
 export function createJumbotronTexture(isDark = false, jumboState = null) {
-  const pair = createCanvas2D(768, 288);
+  const pair = createCanvas2D(1536, 576);
   if (!pair) return null;
   const { canvas, ctx } = pair;
   ctx.save();
-  ctx.scale(768 / 512, 288 / 192);
+  ctx.scale(1536 / 512, 576 / 192);
   drawJumbotronCanvas(ctx, 512, 192, isDark, jumboState);
   ctx.restore();
-  return toTexture(canvas, { srgb: true, anisotropy: 4 });
+  return toTexture(canvas, { srgb: true, anisotropy: 16 });
 }
 
 /**
@@ -2215,7 +2587,7 @@ export function createBatterJerseyTexture(
   ctx.fillStyle = accentCss;
   ctx.fillRect(backX - 56, H * 0.74, 112, 8);
 
-  return toTexture(canvas, { srgb: true, anisotropy: 8 });
+  return toTexture(canvas, { srgb: true, anisotropy: 16 });
 }
 
 /**
@@ -2321,7 +2693,7 @@ export function createBattingPadTexture(accentHex = 0xf58220) {
       bCtx.fillStyle = '#323232';
       bCtx.fillRect(0, ry + rollHeight - 4, W, 4);
     }
-    bumpMap = toTexture(bumpPair.canvas, { srgb: false, anisotropy: 4 });
+    bumpMap = toTexture(bumpPair.canvas, { srgb: false, anisotropy: 16 });
   }
 
   // Procedural tangent-space normalMap, leatherette roughnessMap & cane-rib/knee-roll cavity aoMap
@@ -2358,11 +2730,11 @@ export function createBattingPadTexture(accentHex = 0xf58220) {
       padAo[idx] = Math.max(0.5, Math.min(1, aoVal));
     }
   }
-  const normalMap = heightFieldToNormalMap(padH, pW, pH, { strength: 2.6, anisotropy: 4 });
-  const roughnessMap = scalarFieldToDataTexture(padR, pW, pH, { anisotropy: 4 });
-  const aoMap = scalarFieldToDataTexture(padAo, pW, pH, { anisotropy: 4 });
+  const normalMap = heightFieldToNormalMap(padH, pW, pH, { strength: 2.6, anisotropy: 16 });
+  const roughnessMap = scalarFieldToDataTexture(padR, pW, pH, { anisotropy: 16 });
+  const aoMap = scalarFieldToDataTexture(padAo, pW, pH, { anisotropy: 16 });
 
-  const map = toTexture(aCanvas, { srgb: true, anisotropy: 4 });
+  const map = toTexture(aCanvas, { srgb: true, anisotropy: 16 });
   return { map, bumpMap, normalMap, roughnessMap, aoMap };
 }
 
@@ -2699,7 +3071,7 @@ export function createLordsPavilionTexture(isDark = false) {
     srgb: true,
     wrapS: THREE.RepeatWrapping,
     wrapT: THREE.ClampToEdgeWrapping,
-    anisotropy: 8,
+    anisotropy: 16,
   });
 }
 
@@ -2783,7 +3155,7 @@ export function createBattingGloveTexture(accentHex = 0xf58220) {
       bCtx.fillStyle = '#363636';
       bCtx.fillRect(0, ky, W, 4);
     }
-    bumpMap = toTexture(bumpPair.canvas, { srgb: false, anisotropy: 4 });
+    bumpMap = toTexture(bumpPair.canvas, { srgb: false, anisotropy: 16 });
   }
 
   const gW = 96;
@@ -2813,11 +3185,11 @@ export function createBattingGloveTexture(accentHex = 0xf58220) {
       glAo[idx] = aoVal;
     }
   }
-  const normalMap = heightFieldToNormalMap(glH, gW, gH, { strength: 2.5, anisotropy: 4 });
-  const roughnessMap = scalarFieldToDataTexture(glR, gW, gH, { anisotropy: 4 });
-  const aoMap = scalarFieldToDataTexture(glAo, gW, gH, { anisotropy: 4 });
+  const normalMap = heightFieldToNormalMap(glH, gW, gH, { strength: 2.5, anisotropy: 16 });
+  const roughnessMap = scalarFieldToDataTexture(glR, gW, gH, { anisotropy: 16 });
+  const aoMap = scalarFieldToDataTexture(glAo, gW, gH, { anisotropy: 16 });
 
-  const map = toTexture(aCanvas, { srgb: true, anisotropy: 4 });
+  const map = toTexture(aCanvas, { srgb: true, anisotropy: 16 });
   return { map, bumpMap, normalMap, roughnessMap, aoMap };
 }
 
@@ -2982,7 +3354,7 @@ export function createConcreteConcourseTextures() {
   map.magFilter = THREE.LinearFilter;
   map.minFilter = THREE.LinearMipmapLinearFilter;
   map.generateMipmaps = true;
-  map.anisotropy = 4;
+  map.anisotropy = 16;
   map.needsUpdate = true;
 
   const opts = {
@@ -2990,7 +3362,7 @@ export function createConcreteConcourseTextures() {
     wrapT: THREE.RepeatWrapping,
     repeatX: 14,
     repeatY: 14,
-    anisotropy: 4,
+    anisotropy: 16,
     tileX: true,
     tileY: true,
   };

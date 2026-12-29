@@ -7,7 +7,10 @@ import {
   BALL_RADIUS_M,
   BALL_RESULT_CELEBRATION_DURATION_SEC,
   BALL_RESULT_DURATION_SEC,
+  BALL_RESULT_FOUR_DURATION_SEC,
+  BALL_RESULT_SIX_DURATION_SEC,
   BALL_RESULT_SNAPPY_DURATION_SEC,
+  BOWLER_BACKUP_STUMPS_Z,
   BOWLER_CELEBRATION_DURATION_SEC,
   BATTER_WALK_IN_DURATION_SEC,
   OVER_BREAK_DURATION_SEC,
@@ -679,7 +682,7 @@ describe('worldCricketLeagueEngine', () => {
     // Keep stepping during ball_result so debris hits ground bounce
     const groundedDebris = stepUntil(afterBowled.state, (s) => s.phase === 'ready', {
       dt: 0.05,
-      maxSteps: 260,
+      maxSteps: 300,
     });
     expect(groundedDebris.state.phase).toBe('ready');
     expect(groundedDebris.state.stumpDebris.every((p) => !p.hit)).toBe(true);
@@ -2073,7 +2076,7 @@ describe('worldCricketLeagueEngine', () => {
     expect(BAT_REACH_EDGED_M).toBe(0.4);
     expect(BAT_AUTO_FOOTWORK_MAX_M).toBe(0.12);
     expect(BAT_DIRECTION_REACH_BIAS_M).toBe(0.08);
-    expect(BALL_RESULT_CELEBRATION_DURATION_SEC).toBe(4.8);
+    expect(BALL_RESULT_CELEBRATION_DURATION_SEC).toBe(5.8);
     expect(BALL_RESULT_SNAPPY_DURATION_SEC).toBe(3.2);
     expect(BALL_RESULT_DURATION_SEC).toBe(3.8);
     expect(READY_BEAT_SEC).toBe(1.85);
@@ -2283,14 +2286,14 @@ describe('worldCricketLeagueEngine', () => {
     const skippedAt35 = skipBallResult({ ...dotResolved.state, phaseTimerSec: 0.35 });
     expect(skippedAt35.state.phase).toBe('ready');
 
-    // Celebration cadence (4.80s): still in ball_result at 4.50s, advances by 4.90s
+    // Celebration cadence (6.20s for SIX): still in ball_result at 5.80s, advances by 6.30s
     const sixBannerState = {
       ...dotResolved.state,
       phaseTimerSec: 0,
       ballBanner: { ...dotResolved.state.ballBanner, kind: 'six', token: '6', runs: 6, headline: 'MAXIMUM SIX!' },
       lastShot: { ...dotResolved.state.lastShot, isSix: true, runs: 6, token: '6' },
     };
-    const sixAt260 = stepUntil(sixBannerState, (s) => s.phaseTimerSec >= 4.5, { dt: 0.04, maxSteps: 125 }).state;
+    const sixAt260 = stepUntil(sixBannerState, (s) => s.phaseTimerSec >= 5.8, { dt: 0.04, maxSteps: 155 }).state;
     expect(sixAt260.phase).toBe('ball_result');
     const sixAdvanced = stepUntil(sixAt260, (s) => s.phase === 'ready', { dt: 0.04, maxSteps: 20 }).state;
     expect(sixAdvanced.phase).toBe('ready');
@@ -4074,7 +4077,7 @@ describe('worldCricketLeagueEngine', () => {
 
   it('runs complete Interactive DRS LBW Review flow: prompt, timeout auto-decline, manual decline, overturned restore, umpire call retain, and plumb out', () => {
     expect(DRS_PROMPT_DURATION_SEC).toBe(4.5);
-    expect(DRS_REVIEW_DURATION_SEC).toBe(3.2);
+    expect(DRS_REVIEW_DURATION_SEC).toBe(4.8);
 
     const makeLbwFlight = ({
       playerTeamId = 'ind',
@@ -4159,8 +4162,8 @@ describe('worldCricketLeagueEngine', () => {
     expect(revOverturn.state.commentary).toContain('NOT OUT');
     expect(revOverturn.state.commentary).not.toContain('!');
 
-    // Wait 3.2s -> batter restored, 0 wickets, dot ball credited, phase returns to 'ready'
-    const restoredAfterTimer = stepUntil(revOverturn.state, (s) => s.phase === 'ready', { dt: 0.05, maxSteps: 80 });
+    // Wait 4.8s -> batter restored, 0 wickets, dot ball credited, phase returns to 'ready'
+    const restoredAfterTimer = stepUntil(revOverturn.state, (s) => s.phase === 'ready', { dt: 0.05, maxSteps: 120 });
     expect(restoredAfterTimer.state.phase).toBe('ready');
     expect(restoredAfterTimer.state.wickets).toBe(0);
     expect(restoredAfterTimer.state.ballsBowled).toBe(1);
@@ -4200,7 +4203,7 @@ describe('worldCricketLeagueEngine', () => {
     expect(plumbRev.state.drs.activeReview.verdict).toBe('OUT');
     expect(plumbRev.state.drs.activeReview.retainsReview).toBe(false);
     expect(plumbRev.state.drs.reviewsLeft).toBe(0);
-    const plumbDone = stepUntil(plumbRev.state, (s) => s.phase === 'ball_result', { dt: 0.05, maxSteps: 80 });
+    const plumbDone = stepUntil(plumbRev.state, (s) => s.phase === 'ball_result', { dt: 0.05, maxSteps: 120 });
     expect(plumbDone.state.phase).toBe('ball_result');
     expect(plumbDone.state.wickets).toBe(1);
     expect(plumbDone.state.drs.reviewsLeft).toBe(0);
@@ -5211,15 +5214,15 @@ describe('worldCricketLeagueEngine', () => {
   it('runs 5-stage TV wicket broadcast sequence (live_celebration -> replay_wipe_in -> delivery_replay -> live_wipe_out -> batter_walk_in) with instant skip', () => {
     expect(BALL_RESULT_DURATION_SEC).toBe(3.8);
     expect(BALL_RESULT_SNAPPY_DURATION_SEC).toBe(3.2);
-    expect(BALL_RESULT_CELEBRATION_DURATION_SEC).toBe(4.8);
+    expect(BALL_RESULT_CELEBRATION_DURATION_SEC).toBe(5.8);
     expect(READY_BEAT_SEC).toBe(1.85);
     expect(WICKET_IMPACT_REPLAY_DURATION_SEC).toBe(1.8);
-    expect(WICKET_CELEBRATION_SHOWCASE_DURATION_SEC).toBe(3.8);
-    expect(WICKET_LIVE_CELEBRATION_DURATION_SEC).toBe(3.8);
+    expect(WICKET_CELEBRATION_SHOWCASE_DURATION_SEC).toBe(5.4);
+    expect(WICKET_LIVE_CELEBRATION_DURATION_SEC).toBe(5.4);
     expect(WICKET_REPLAY_WIPE_DURATION_SEC).toBe(1.05);
     expect(WICKET_DELIVERY_REPLAY_DURATION_SEC).toBe(5.6);
     expect(WICKET_LIVE_WIPE_DURATION_SEC).toBe(1.05);
-    expect(WICKET_BALL_RESULT_DURATION_SEC).toBe(11.5);
+    expect(WICKET_BALL_RESULT_DURATION_SEC).toBe(13.1);
     expect(BATTER_WALK_IN_DURATION_SEC).toBe(3.6);
     expect(OVER_BREAK_DURATION_SEC).toBe(4.2);
     expect(WICKET_SEQUENCE_STAGES).toEqual([
@@ -5270,7 +5273,7 @@ describe('worldCricketLeagueEngine', () => {
     const wipeIn = stepUntil(
       midCeleb.state,
       (s) => s.wicketReplay?.stage === 'replay_wipe_in',
-      { dt: 0.05, maxSteps: 85 }
+      { dt: 0.05, maxSteps: 110 }
     );
     expect(wipeIn.state.wicketReplay).toMatchObject({
       stage: 'replay_wipe_in',
@@ -6308,5 +6311,335 @@ describe('worldCricketLeagueEngine', () => {
       expect(p).toBeGreaterThan(prevProg);
       prevProg = p;
     }
+  });
+
+  it('activates bowler as an athletic fielder (follow-through crouch, c & b, ground stop/pickup/throw, stump backing-up, mark jog-back), fixes dense non-teleporting replay, and drives Broadcast LED/Decision timing for FOUR, SIX, OUT, and DRS', () => {
+    expect(BALL_RESULT_FOUR_DURATION_SEC).toBe(5.4);
+    expect(BALL_RESULT_SIX_DURATION_SEC).toBe(6.2);
+    expect(BOWLER_BACKUP_STUMPS_Z).toBe(-10.65);
+
+    // 1. Bowler physical follow-through past crease off danger area into ready_field crouch
+    const base = createCricketMatchState({ mode: 'blitz', overs: 2, teamId: 'ind', difficulty: 'medium', seed: 2301 });
+    let { state: flight } = advanceToFlight(base);
+    flight = stepUntil(flight, (s) => s.delivery.hasBounced, { dt: 0.025, maxSteps: 60 }).state;
+    expect(flight.bowler.z).toBeGreaterThan(-8.2); // clearly past -8.95m release crease!
+    expect(flight.bowler.z).toBeLessThanOrEqual(-4.8);
+    expect(Math.abs(flight.bowler.x)).toBeGreaterThan(0.5); // easing off center danger area!
+
+    // Replay buffer contains exact pitch_bounce keyframe at y === BALL_RADIUS_M
+    const bounceFrame = flight.replayBuffer.find(
+      (f) => f.phase === 'flight' && f.ball.hasBounced && Math.abs(f.ball.y - BALL_RADIUS_M) < 0.002
+    );
+    expect(bounceFrame).toBeTruthy();
+    expect(bounceFrame.ball.z).toBeCloseTo(flight.delivery.pitchSpot.z, 2);
+
+    // 2. Caught & Bowled (c & b) on chipped straight return within bowler reach
+    const cAndBSetup = {
+      ...flight,
+      phase: 'ball_in_play',
+      ballInPlayElapsedSec: 0.14,
+      bowler: { ...flight.bowler, x: 0.9, z: -5.8, vx: 0, vz: 0, speedMps: 0, fieldingAction: 'ready_field' },
+      ball: {
+        ...flight.ball,
+        x: 0.95,
+        y: 1.25,
+        z: -5.5,
+        vx: 0,
+        vy: -0.4,
+        vz: -9.5,
+        hasBouncedInPlay: false,
+        bounceCountInPlay: 0,
+        shotDistanceM: 14,
+      },
+      activeShotContext: {
+        shotName: 'Straight Drive',
+        exactShotId: 'straight_drive',
+        shotStyle: 'drive',
+        loft: false,
+        isEdge: false,
+        contactType: 'leading_edge',
+        timingGrade: 'early',
+        exitSpeedKmh: 58,
+        launchAngleDeg: 14,
+        shotDirDeg: 2,
+      },
+      fielding: { ...flight.fielding, phase: 'chase' },
+    };
+    const cAndBTrigger = stepCricketSimulation(cAndBSetup, 0.02, () => 0.1);
+    expect(cAndBTrigger.state.fielding.phase).toBe('catching');
+    expect(cAndBTrigger.state.fielding.activeFielderId).toBe('bowler');
+    expect(cAndBTrigger.state.bowler.motionPhase).toBe('c_and_b');
+    expect(cAndBTrigger.state.bowler.fieldingAction).toBe('c_and_b');
+    expect(cAndBTrigger.state.bowler.hasBall).toBe(true);
+    expect(cAndBTrigger.state.broadcastLed).toMatchObject({
+      active: true,
+      event: 'out',
+      phase: 'perimeter_pulse',
+      verdictLabel: 'OUT',
+    });
+    expect(
+      cAndBTrigger.events.some(
+        (e) => e.type === 'wicket_caught' && e.isCaughtAndBowled === true && e.catcherRole === 'Bowler'
+      )
+    ).toBe(true);
+    expect(cAndBTrigger.state.wicketReplay.frames.some((f) => f.catcher?.id === 'bowler' && f.catcher?.isCaughtAndBowled)).toBe(true);
+
+    // Step through c & b catch -> celebrate -> ball_result
+    const cAndBResult = stepUntil(cAndBTrigger.state, (s) => s.phase === 'ball_result', { dt: 0.04, maxSteps: 35 }).state;
+    expect(cAndBResult.phase).toBe('ball_result');
+    expect(cAndBResult.lastShot.dismissalType).toBe('caught');
+    expect(cAndBResult.lastShot.isCaughtAndBowled).toBe(true);
+    expect(cAndBResult.lastShot.catcherRole).toBe('Bowler');
+    expect(cAndBResult.ballBanner.headline).toBe('CAUGHT & BOWLED');
+    expect(cAndBResult.scorecard[0].dismissalText).toMatch(/^c & b /);
+    expect(cAndBResult.commentary).toContain('Caught and bowled');
+    expect(cAndBResult.commentary).not.toContain('!');
+
+    // Verify Big LED Decision sequence during wicket live_celebration (zoom-in -> pending -> OUT -> zoom-out -> replay perimeter_pulse)
+    const ledPhasesOut = new Set([cAndBResult.broadcastLed.phase]);
+    const ledLabelsOut = new Set([cAndBResult.broadcastLed.verdictLabel]);
+    let wktWalk = cAndBResult;
+    for (let i = 0; i < 160 && wktWalk.phase === 'ball_result'; i += 1) {
+      wktWalk = stepCricketSimulation(wktWalk, 0.05).state;
+      if (wktWalk.broadcastLed?.phase) ledPhasesOut.add(wktWalk.broadcastLed.phase);
+      if (wktWalk.broadcastLed?.verdictLabel) ledLabelsOut.add(wktWalk.broadcastLed.verdictLabel);
+      if (wktWalk.wicketReplay?.stage === 'delivery_replay') break;
+    }
+    expect(ledPhasesOut.has('big_led_zoom_in')).toBe(true);
+    expect(ledPhasesOut.has('big_led_pending')).toBe(true);
+    expect(ledPhasesOut.has('big_led_verdict')).toBe(true);
+    expect(ledPhasesOut.has('big_led_zoom_out')).toBe(true);
+    expect(ledLabelsOut.has('DECISION PENDING')).toBe(true);
+    expect(ledLabelsOut.has('OUT')).toBe(true);
+    expect(wktWalk.wicketReplay.stage).toBe('delivery_replay');
+    expect(wktWalk.broadcastLed.phase).toBe('perimeter_pulse');
+
+    // Dropped sharp c & b reflex chance emits catch_dropped & deflects ball
+    const droppedCAndB = stepCricketSimulation(cAndBSetup, 0.02, () => 0.99);
+    expect(droppedCAndB.events.some((e) => e.type === 'catch_dropped' && e.fielderRole === 'Bowler')).toBe(true);
+    expect(droppedCAndB.state.fielding.catchDroppedThisBall).toBe(true);
+
+    // 3. Bowler Ground Stop / Dive Stop / Pickup / Throw Return on straight drive near bowler
+    const bowlerGroundSetup = {
+      ...flight,
+      phase: 'ball_in_play',
+      ballInPlayElapsedSec: 0.16,
+      bowler: { ...flight.bowler, x: 0.85, z: -5.6, vx: 0, vz: 0, speedMps: 0 },
+      ball: {
+        ...flight.ball,
+        x: 1.75,
+        y: BALL_RADIUS_M,
+        z: -5.4,
+        vx: 0.6,
+        vy: 0,
+        vz: -11.5,
+        hasBouncedInPlay: true,
+        bounceCountInPlay: 1,
+        shotDistanceM: 14,
+      },
+      activeShotContext: {
+        shotName: 'Straight Drive',
+        exactShotId: 'straight_drive',
+        shotStyle: 'drive',
+        loft: false,
+        isEdge: false,
+        timingGrade: 'good',
+        exitSpeedKmh: 62,
+        launchAngleDeg: 3,
+        shotDirDeg: 4,
+      },
+      fielding: { ...flight.fielding, phase: 'chase' },
+    };
+    const bowlerPickupRes = stepCricketSimulation(bowlerGroundSetup, 0.02);
+    expect(bowlerPickupRes.state.fielding.phase).toBe('pickup');
+    expect(bowlerPickupRes.state.fielding.activeFielderId).toBe('bowler');
+    expect(['field_pickup', 'field_dive_stop']).toContain(bowlerPickupRes.state.bowler.motionPhase);
+    expect(['pickup', 'dive_stop']).toContain(bowlerPickupRes.state.bowler.fieldingAction);
+
+    // Step through pickup -> throw_windup -> throw_flight -> ball_result
+    let bwFieldCur = bowlerPickupRes.state;
+    const bwFieldEvents = [...bowlerPickupRes.events];
+    let sawBowlerThrow = false;
+    for (let i = 0; i < 60 && bwFieldCur.phase === 'ball_in_play'; i += 1) {
+      const step = stepCricketSimulation(bwFieldCur, 0.03);
+      bwFieldCur = step.state;
+      bwFieldEvents.push(...step.events);
+      if (bwFieldCur.bowler.motionPhase === 'field_throw' && bwFieldCur.bowler.fieldingAction === 'throw_return') {
+        sawBowlerThrow = true;
+      }
+    }
+    expect(sawBowlerThrow).toBe(true);
+    expect(bwFieldCur.phase).toBe('ball_result');
+    expect(bwFieldCur.lastShot.fieldedByBowler).toBe(true);
+    expect(bwFieldEvents.some((e) => e.type === 'fielder_pickup' && e.fielderId === 'bowler')).toBe(true);
+    expect(bwFieldEvents.some((e) => e.type === 'fielder_throw' && e.fielderId === 'bowler')).toBe(true);
+    expect(bwFieldEvents.some((e) => e.type === 'throw_caught' && e.fielderId === 'bowler')).toBe(true);
+
+    // 4. Outfield ball -> bowler backs up stumps (~ -10.65m), then jogs back to mark (-16.2m) & gates readiness!
+    const outfieldHit = {
+      ...flight,
+      phase: 'ball_in_play',
+      ballInPlayElapsedSec: 0.25,
+      bowler: { ...flight.bowler, x: 1.0, z: -5.4, vx: 0, vz: 0, speedMps: 0 },
+      ball: {
+        ...flight.ball,
+        x: 34.0,
+        y: BALL_RADIUS_M,
+        z: -24.0,
+        vx: 6.0,
+        vy: 0,
+        vz: -4.0,
+        hasBouncedInPlay: true,
+        bounceCountInPlay: 2,
+        shotDistanceM: 42,
+      },
+      activeShotContext: {
+        shotName: 'Cover Drive',
+        exactShotId: 'cover_drive',
+        shotStyle: 'drive',
+        loft: false,
+        isEdge: false,
+        timingGrade: 'good',
+        exitSpeedKmh: 76,
+        launchAngleDeg: 4,
+        shotDirDeg: 44,
+      },
+      fielding: { ...flight.fielding, phase: 'chase' },
+    };
+    let backupCur = outfieldHit;
+    for (let i = 0; i < 45 && backupCur.phase === 'ball_in_play'; i += 1) {
+      backupCur = stepCricketSimulation(backupCur, 0.04).state;
+    }
+    expect(backupCur.bowler.motionPhase).toBe('backup_stumps');
+    expect(backupCur.bowler.fieldingAction).toBe('backup_stumps');
+    expect(backupCur.bowler.z).toBeLessThan(-8.5);
+
+    // In ready, displaced bowler jogs back to -16.2m before runup starts
+    const displacedBowlerReady = {
+      ...base,
+      phase: 'ready',
+      phaseTimerSec: 0,
+      bowler: {
+        ...base.bowler,
+        x: 1.1,
+        z: -6.2,
+        motionPhase: 'jog_to_mark',
+        fieldingAction: 'jog_back',
+      },
+    };
+    expect(evaluateFieldReadiness(displacedBowlerReady.fielders, 0, displacedBowlerReady.bowler).bowlerReady).toBe(false);
+    const jogMid = stepCricketSimulation(displacedBowlerReady, 0.04).state;
+    expect(jogMid.bowler.motionPhase).toBe('jog_to_mark');
+    expect(jogMid.bowler.z).toBeLessThan(-6.2);
+    const bowlerReadyRunup = stepUntil(jogMid, (s) => s.phase === 'runup', { dt: 0.04, maxSteps: 140 }).state;
+    expect(bowlerReadyRunup.phase).toBe('runup');
+    expect(bowlerReadyRunup.fieldReadiness.bowlerReady).toBe(true);
+
+    // 5. Non-teleporting bowler follow-through in bowled replay & live updated durationSec
+    const bowledSetup = {
+      ...flight,
+      bowler: { ...flight.bowler, x: 1.02, z: -5.4, speedMps: 1.2 },
+      delivery: { ...flight.delivery, flightElapsedSec: flight.delivery.optimalContactTimeSec + 0.16, lbwPending: false },
+      ball: { ...flight.ball, x: 0.01, y: 0.42, z: BATTER_STUMPS_Z - 0.08, vx: 0, vy: -0.1, vz: 18 },
+    };
+    const bowledHit = stepCricketSimulation(bowledSetup, 0.03).state;
+    const initReplayDur = bowledHit.wicketReplay.durationSec;
+    const afterBowledBeat = stepUntil(bowledHit, (s) => s.phase === 'ball_result', { dt: 0.04, maxSteps: 40 }).state;
+    expect(afterBowledBeat.wicketReplay.durationSec).toBeGreaterThan(initReplayDur);
+    expect(afterBowledBeat.wicketReplay.impactFrameIndex).toBeGreaterThan(0);
+    // Bowler NEVER teleports backward to -7.4m in shatter replay frames!
+    const shatterFrames = afterBowledBeat.wicketReplay.frames.filter((f) => f.phase === 'bowled');
+    expect(shatterFrames.length).toBeGreaterThan(5);
+    for (const sf of shatterFrames) {
+      expect(sf.bowler.z).toBeGreaterThan(-6.0);
+    }
+
+    // 6. FOUR (5.4s) & SIX (6.2s) Broadcast LED Big-Screen zoom-in -> verdict -> zoom-out (skippable!)
+    const fourCrossing = {
+      ...flight,
+      phase: 'ball_in_play',
+      ballInPlayElapsedSec: 1.4,
+      ball: {
+        ...flight.ball,
+        x: 68.5,
+        y: BALL_RADIUS_M,
+        z: -5.0,
+        vx: 14,
+        vy: 0,
+        vz: -2,
+        hasBouncedInPlay: true,
+        bounceCountInPlay: 2,
+        shotDistanceM: 70,
+      },
+      activeShotContext: {
+        shotName: 'Cover Drive',
+        exactShotId: 'cover_drive',
+        shotStyle: 'drive',
+        loft: false,
+        isEdge: false,
+        timingGrade: 'perfect',
+        exitSpeedKmh: 118,
+        launchAngleDeg: 5,
+        shotDirDeg: 42,
+      },
+      fielding: { ...flight.fielding, phase: 'chase' },
+    };
+    let fourCur = stepCricketSimulation(fourCrossing, 0.02).state;
+    expect(fourCur.phase).toBe('ball_result');
+    expect(fourCur.broadcastLed).toMatchObject({ active: true, event: 'four', phase: 'perimeter_pulse', verdictLabel: 'FOUR', holdSec: 5.4 });
+    const fourPhases = new Set([fourCur.broadcastLed.phase]);
+    for (let i = 0; i < 120 && fourCur.phase === 'ball_result'; i += 1) {
+      fourCur = stepCricketSimulation(fourCur, 0.05).state;
+      if (fourCur.broadcastLed?.phase) fourPhases.add(fourCur.broadcastLed.phase);
+    }
+    expect(fourPhases).toEqual(new Set(['perimeter_pulse', 'big_led_zoom_in', 'big_led_verdict', 'big_led_zoom_out']));
+    expect(fourCur.phase).toBe('ready');
+    expect(fourCur.broadcastLed.active).toBe(false);
+
+    // SIX (6.2s) & skippability at >= 0.35s
+    const sixCrossing = {
+      ...fourCrossing,
+      ball: { ...fourCrossing.ball, y: 6.5, hasBouncedInPlay: false, bounceCountInPlay: 0, vy: -3.2 },
+      activeShotContext: { ...fourCrossing.activeShotContext, shotName: 'Lofted Drive', loft: true, launchAngleDeg: 28 },
+    };
+    const sixStart = stepCricketSimulation(sixCrossing, 0.02).state;
+    expect(sixStart.broadcastLed).toMatchObject({ active: true, event: 'six', phase: 'perimeter_pulse', verdictLabel: 'SIX', holdSec: 6.2 });
+    const sixAt55 = stepUntil(sixStart, (s) => s.phaseTimerSec >= 5.5, { dt: 0.05, maxSteps: 120 }).state;
+    expect(sixAt55.phase).toBe('ball_result');
+    expect(sixAt55.broadcastLed.phase).toBe('big_led_zoom_out');
+    const sixSkipped = skipBallResult({ ...sixStart, phaseTimerSec: 0.5 }).state;
+    expect(sixSkipped.phase).toBe('ready');
+    expect(sixSkipped.broadcastLed.active).toBe(false);
+
+    // 7. DRS Review Big LED Decision sequence (4.8s: zoom_in -> pending -> verdict -> zoom_out)
+    const drsFlight = {
+      ...flight,
+      drs: { reviewsLeft: 1, pending: false, countdownSec: 0, activeReview: null },
+      delivery: {
+        ...flight.delivery,
+        hasBounced: true,
+        flightElapsedSec: flight.delivery.optimalContactTimeSec + 0.16,
+        pitchSpot: { x: -0.145, z: 5.5, length: 'full', line: 'middle' },
+        projectedAtStumps: { x: 0.0, y: 0.35 },
+      },
+      ball: { ...flight.ball, x: -0.05, y: 0.36, z: BATTER_CREASE_Z + 0.1, vx: 0, vy: 0, vz: 14 },
+    };
+    const drsPrompted = stepCricketSimulation(drsFlight, 0.02).state;
+    expect(drsPrompted.phase).toBe('drs_prompt');
+    expect(drsPrompted.broadcastLed.phase).toBe('perimeter_pulse');
+    let drsRev = requestDrsReview(drsPrompted).state;
+    expect(drsRev.phase).toBe('drs_review');
+    expect(drsRev.broadcastLed).toMatchObject({ active: true, event: 'not_out', phase: 'big_led_zoom_in', verdictLabel: 'DECISION PENDING' });
+    const drsPhases = new Set([drsRev.broadcastLed.phase]);
+    let sawNotOutLed = false;
+    for (let i = 0; i < 110 && drsRev.phase === 'drs_review'; i += 1) {
+      drsRev = stepCricketSimulation(drsRev, 0.05).state;
+      if (drsRev.broadcastLed?.phase) drsPhases.add(drsRev.broadcastLed.phase);
+      if (drsRev.broadcastLed?.verdictLabel === 'NOT OUT') sawNotOutLed = true;
+    }
+    expect(drsPhases).toEqual(new Set(['big_led_zoom_in', 'big_led_pending', 'big_led_verdict', 'big_led_zoom_out']));
+    expect(sawNotOutLed).toBe(true);
+    expect(drsRev.phase).toBe('ready');
+    expect(drsRev.broadcastLed.active).toBe(false);
   });
 });

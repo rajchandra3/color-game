@@ -4,7 +4,9 @@ import {
   COLOR_GRADE_PRESETS,
   CricketBroadcastPostProcess,
   CricketPlanarReflectionRig,
+  LED_EVENT_MODES,
   SSS_PRESETS,
+  applyBroadcastLedShader,
   applySubsurfaceScattering,
   buildDaylightSunShafts,
   buildFloodlightVolumetricBeams,
@@ -13,6 +15,7 @@ import {
   createBallMotionBlurMaterial,
   createBatBlurRibbonGeometry,
   createBatBlurRibbonMaterial,
+  createBroadcastLedShaderMaterial,
   createPhysicalSkyShaderMaterial,
   createVolumetricBeamMaterial,
   disposeHdriSkyScene,
@@ -20,10 +23,12 @@ import {
   fbm2D,
   hash2D,
   heightFieldToNormalMap,
+  normalizeBroadcastLedMode,
   resolveColorGradeParams,
   ridgedNoise2D,
   scalarFieldToDataTexture,
   updateBatBlurRibbonGeometry,
+  updateBroadcastLedUniforms,
   updatePhysicalSkyUniforms,
   valueNoise2D,
   worleyNoise2D,
@@ -276,18 +281,25 @@ describe('worldCricketGraphics', () => {
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
 
-      const rig = new CricketPlanarReflectionRig(scene, { isDark: false, textureSize: 256, useHalfFloat: true });
+      const rig = new CricketPlanarReflectionRig(scene, { isDark: false, textureSize: 512, useHalfFloat: true });
       expect(rig.concourseMesh).toBeInstanceOf(THREE.Mesh);
       expect(rig.dewMesh).toBeInstanceOf(THREE.Mesh);
+      expect(rig.dewMesh.visible).toBe(true);
+      expect(rig.dewMat.blending).toBe(THREE.AdditiveBlending);
+      expect(rig.dewMat.uniforms.uSpecThreshold.value).toBeGreaterThan(0.5);
+      expect(rig.concourseMat.uniforms.uBlurRadius.value).toBeLessThan(1.0);
       expect(rig.renderTarget.texture.type).toBe(THREE.HalfFloatType);
 
-      // Theme toggle adjusts reflection opacity & tints
+      // Theme toggle adjusts reflection opacity & tints while keeping Day outfield dew near-zero and Night dew crisp specular-only
       rig.setTheme(true);
       expect(rig.isDark).toBe(true);
       expect(rig.concourseMat.uniforms.uOpacity.value).toBeGreaterThan(0.3);
-      expect(rig.dewMat.uniforms.uOpacity.value).toBeGreaterThan(0.1);
+      expect(rig.dewMat.uniforms.uOpacity.value).toBeGreaterThan(0.05);
+      expect(rig.dewMat.uniforms.uOpacity.value).toBeLessThan(0.12);
+      expect(rig.dewMat.uniforms.uSpecThreshold.value).toBeGreaterThanOrEqual(1.0);
       rig.setTheme(false);
       expect(rig.concourseMat.uniforms.uOpacity.value).toBeLessThan(0.25);
+      expect(rig.dewMat.uniforms.uOpacity.value).toBeLessThan(0.01);
 
       // Missing capabilities / renderer returns false gracefully
       expect(rig.canRender(null)).toBe(false);
@@ -306,6 +318,22 @@ describe('worldCricketGraphics', () => {
       expect(rig.concourseMesh.visible).toBe(true);
       expect(rig.dewMesh.visible).toBe(true);
       expect(renderer.shadowMap.autoUpdate).toBe(true);
+
+      // Software GPU (SwiftShader) skips redundant per-frame planar reflection unless forced
+      const swiftReflRenderer = createMockWebGLRenderer();
+      swiftReflRenderer.getContext = vi.fn(() => ({
+        RENDERER: 0x1f01,
+        getParameter: vi.fn(() => 'Google SwiftShader'),
+      }));
+      expect(rig.update(swiftReflRenderer, scene, camera)).toBe(false);
+      expect(rig.update(swiftReflRenderer, scene, camera, { force: true })).toBe(true);
+
+      // getContext throwing during GPU check falls back cleanly to normal rendering
+      const errCtxRenderer = createMockWebGLRenderer();
+      errCtxRenderer.getContext = vi.fn(() => {
+        throw new Error('no gl context');
+      });
+      expect(rig.update(errCtxRenderer, scene, camera, { force: true })).toBe(true);
 
       // Camera below reflector plane skips rendering cleanly
       camera.position.set(0, 0.01, 22);
@@ -411,33 +439,66 @@ describe('worldCricketGraphics', () => {
 
       expect(day.gain[0]).toBeGreaterThan(day.gain[2]); // Warm golden-hour highlights
       expect(night.gain[2]).toBeGreaterThan(night.gain[0]); // Cool floodlit stadium highlights
-      expect(replay.saturation).toBeLessThan(night.saturation); // Desaturated broadcast replay grade
+      expect(day.bloomThreshold).toBeGreaterThanOrEqual(1.15); // Sunlit pitch/pads never milky-bloom
+      expect(night.bloomThreshold).toBeGreaterThanOrEqual(1.05); // Only HDR floodlights/LEDs bloom
+      expect(replay.saturation).toBeGreaterThan(1.0); // Crisp vibrant replay (NOT desaturated mud)
+      expect(replay.saturation).toBeLessThan(night.saturation); // Distinct broadcast replay grade
+      expect(replay.sharpness).toBeGreaterThanOrEqual(day.sharpness);
       expect(six.saturation).toBeGreaterThan(day.saturation); // Vibrant golden boundary grade
       expect(wicket.contrast).toBeGreaterThan(night.contrast); // High-drama wicket grade
     });
 
-    it('renders HDR MSAA offscreen pass, computes velocity/radial motion blur, handles fallbacks, and disposes cleanly', () => {
+    it('renders 1:1 HiDPI HDR MSAA offscreen pass with CAS sharpening, zero replay blur, handles fallbacks, and disposes cleanly', () => {
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 200);
       camera.position.set(0, 3, 20);
       camera.lookAt(0, 1, 0);
 
-      // WebGL2 with float buffer -> HalfFloatType + 4x MSAA
+      // WebGL2 with float buffer -> HalfFloatType + 4x MSAA + CAS sharpening uniform
       const gl2Renderer = createMockWebGLRenderer({ isWebGL2: true, hasFloatBuffer: true });
       const post = new CricketBroadcastPostProcess(gl2Renderer, 1280, 720, { isDark: false });
       expect(post.isEnabled()).toBe(true);
       expect(post.renderTarget.texture.type).toBe(THREE.HalfFloatType);
       expect(post.renderTarget.samples).toBe(4);
+      expect(post.material.uniforms.uSharpness.value).toBeGreaterThan(0.3);
+      expect(post.material.fragmentShader).toContain('uSharpness');
+
+      // Explicit pixelRatio option scales RT allocation cleanly
+      const postHiDpi = new CricketBroadcastPostProcess(gl2Renderer, 800, 450, {
+        isDark: true,
+        pixelRatio: 2,
+        sharpness: 0.6,
+      });
+      expect(postHiDpi.width).toBe(1600);
+      expect(postHiDpi.height).toBe(900);
+      expect(postHiDpi.material.uniforms.uSharpness.value).toBeCloseTo(0.6, 5);
+      postHiDpi.dispose();
+
+      // Auto-syncs to native drawing buffer when CSS dims are passed without pixelRatio (eliminates HiDPI blur!)
+      let mockBufW = 2560;
+      let mockBufH = 1440;
+      const retinaRenderer = createMockWebGLRenderer({ isWebGL2: true, hasFloatBuffer: true });
+      retinaRenderer.getDrawingBufferSize = vi.fn((out) => out.set(mockBufW, mockBufH));
+      const postRetina = new CricketBroadcastPostProcess(retinaRenderer, 1280, 720, { isDark: false });
+      expect(postRetina.width).toBe(2560);
+      expect(postRetina.height).toBe(1440);
+      mockBufW = 1920;
+      mockBufH = 1080;
+      expect(postRetina.render(scene, camera)).toBe(true);
+      expect(postRetina.width).toBe(1920);
+      expect(postRetina.height).toBe(1080);
+      postRetina.dispose();
 
       // First frame initializes camera history; stationary camera stays inside deadzone (0 motion blur)
       post.updateFrameUniforms({ camera, dt: 1 / 60, isDark: false });
-      post.updateFrameUniforms({ camera, dt: 1 / 60, isDark: false, exposureOverride: 0.96 });
+      post.updateFrameUniforms({ camera, dt: 1 / 60, isDark: false, exposureOverride: 0.96, sharpness: 0.55 });
       expect(post.material.uniforms.uMotionVelocity.value.length()).toBe(0);
       expect(post.material.uniforms.uExposure.value).toBeCloseTo(0.96, 5);
+      expect(post.material.uniforms.uSharpness.value).toBeCloseTo(0.55, 5);
 
-      // Fast camera whip pan generates clamped screen-space motion velocity + radial impact boost
-      camera.position.set(6, 3.5, 18);
-      camera.lookAt(8, 1.5, -5);
+      // Fast camera whip pan generates tightly-clamped peripheral-only motion velocity (zero center double-vision!)
+      camera.position.set(18, 4.5, 16);
+      camera.lookAt(14, 1.5, -5);
       camera.updateMatrixWorld();
       post.updateFrameUniforms({
         camera,
@@ -448,8 +509,19 @@ describe('worldCricketGraphics', () => {
         impactRadialBoost: 0.02,
       });
       expect(post.material.uniforms.uMotionVelocity.value.length()).toBeGreaterThan(0);
-      expect(post.material.uniforms.uMotionVelocity.value.length()).toBeLessThanOrEqual(0.0185);
-      expect(post.material.uniforms.uRadialBlur.value).toBeCloseTo(0.02, 5);
+      expect(post.material.uniforms.uMotionVelocity.value.length()).toBeLessThanOrEqual(0.0045);
+      expect(post.material.uniforms.uRadialBlur.value).toBeCloseTo(0.005, 5);
+
+      // Replay mode keeps screen 100% razor-sharp with zero camera or radial blur
+      post.updateFrameUniforms({
+        camera,
+        dt: 1 / 60,
+        isDark: true,
+        isReplay: true,
+        impactRadialBoost: 0.02,
+      });
+      expect(post.material.uniforms.uMotionVelocity.value.length()).toBe(0);
+      expect(post.material.uniforms.uRadialBlur.value).toBe(0);
 
       // Execute offscreen render + fullscreen broadcast composite pass
       expect(post.render(scene, camera)).toBe(true);
@@ -517,8 +589,102 @@ describe('worldCricketGraphics', () => {
       });
       const postReduced = new CricketBroadcastPostProcess(gl2Renderer, 640, 480);
       postReduced.updateFrameUniforms({ impactRadialBoost: 0.02 });
-      expect(postReduced.material.uniforms.uRadialBlur.value).toBeCloseTo(0.003, 5);
+      expect(postReduced.material.uniforms.uRadialBlur.value).toBeCloseTo(0.00075, 5);
       postReduced.dispose();
+    });
+  });
+
+  describe('8. Broadcast Stadium SMD LED Matrix Shader & Zoom-In/Out Uniforms', () => {
+    it('injects discrete RGB SMD LED diode shader + tile-centered zoom pulse on ribbons & Jumbotron', () => {
+      expect(applyBroadcastLedShader(null)).toBeNull();
+      expect(updateBroadcastLedUniforms(null, { time: 1 })).toBe(false);
+      expect(updateBroadcastLedUniforms(new THREE.MeshStandardMaterial(), { time: 1 })).toBe(false);
+
+      // Mode normalization covers string modes, numbers, clamping, and invalid fallbacks
+      expect(LED_EVENT_MODES.four).toBe(1);
+      expect(normalizeBroadcastLedMode('four')).toBe(1);
+      expect(normalizeBroadcastLedMode('event_six')).toBe(2);
+      expect(normalizeBroadcastLedMode('decision_out')).toBe(3);
+      expect(normalizeBroadcastLedMode('decision_pending')).toBe(4);
+      expect(normalizeBroadcastLedMode('decision_not_out')).toBe(5);
+      expect(normalizeBroadcastLedMode('live')).toBe(0);
+      expect(normalizeBroadcastLedMode('unknown')).toBe(0);
+      expect(normalizeBroadcastLedMode(null)).toBe(0);
+      expect(normalizeBroadcastLedMode(3)).toBe(3);
+      expect(normalizeBroadcastLedMode(99)).toBe(5);
+      expect(normalizeBroadcastLedMode(-4)).toBe(0);
+
+      // Ribbon LED material preserves MeshStandardMaterial API & chains previous onBeforeCompile
+      const prevCompile = vi.fn();
+      const ribbonMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff });
+      ribbonMat.onBeforeCompile = prevCompile;
+      applyBroadcastLedShader(ribbonMat, { isJumbotron: false, pitchX: 140, pitchY: 28 });
+      expect(ribbonMat.userData.broadcastLed.enabled).toBe(true);
+      expect(ribbonMat.userData.broadcastLed.isJumbotron).toBe(false);
+      expect(ribbonMat.userData.ledUniforms.uLedPitch.value.x).toBe(140);
+      expect(ribbonMat.customProgramCacheKey()).toBe('wcl-broadcast-led-ribbon-v1');
+
+      const mockShader = {
+        uniforms: {},
+        fragmentShader: '#include <common>\nvoid main() {\n#include <map_fragment>\n#include <emissivemap_fragment>\n}',
+      };
+      ribbonMat.onBeforeCompile(mockShader, {});
+      expect(prevCompile).toHaveBeenCalledTimes(1);
+      expect(mockShader.uniforms.uLedZoomPulse).toBe(ribbonMat.userData.ledUniforms.uLedZoomPulse);
+      expect(mockShader.fragmentShader).toContain('wclSampleBroadcastLed');
+      expect(mockShader.fragmentShader).toContain('uLedZoomPulse');
+      expect(mockShader.fragmentShader).toContain('uLedPitch');
+      expect(mockShader.fragmentShader).toContain('zoneMinY = uLedIsJumbotron > 0.5 ? 0.375');
+      expect(mockShader.fragmentShader).toContain('clamp(jumboZoom, 0.82, 1.18)');
+      expect(mockShader.fragmentShader).toContain('clamp(ribbonZoom, 0.75, 1.30)');
+
+      // Update uniforms for active FOUR zoom pulse & verify accent auto-sync + explicit overrides
+      expect(
+        updateBroadcastLedUniforms(ribbonMat, {
+          time: 2.5,
+          zoomScale: 1.15,
+          zoomPulse: 0.9,
+          zoomFreq: 6.0,
+          eventMode: 'four',
+          glowBoost: 1.85,
+          scrollOffset: 0.42,
+          pitchX: 160,
+          pitchY: 32,
+          isDark: true,
+        })
+      ).toBe(true);
+      const u = ribbonMat.userData.ledUniforms;
+      expect(u.uLedTime.value).toBeCloseTo(2.5, 5);
+      expect(u.uLedZoomScale.value).toBeCloseTo(1.15, 5);
+      expect(u.uLedZoomPulse.value).toBeCloseTo(0.9, 5);
+      expect(u.uLedZoomFreq.value).toBeCloseTo(6.0, 5);
+      expect(u.uLedEventMode.value).toBe(1);
+      expect(u.uLedGlowBoost.value).toBeCloseTo(1.85, 5);
+      expect(u.uLedScrollOffset.value).toBeCloseTo(0.42, 5);
+      expect(u.uLedPitch.value.x).toBe(160);
+      expect(u.uLedPitch.value.y).toBe(32);
+      expect(u.uLedIsDark.value).toBe(1);
+      expect(u.uLedAccentColor.value.getHex()).toBe(0x10b981);
+
+      // Explicit accentHex override & factory helper for Big LED Jumbotron
+      updateBroadcastLedUniforms(ribbonMat, { eventMode: 'six', accentHex: 0xfde047, isDark: false });
+      expect(u.uLedEventMode.value).toBe(2);
+      expect(u.uLedAccentColor.value.getHex()).toBe(0xfde047);
+      expect(u.uLedIsDark.value).toBe(0);
+
+      const jumboMat = createBroadcastLedShaderMaterial({
+        isJumbotron: true,
+        emissiveIntensity: 1.35,
+        side: THREE.FrontSide,
+      });
+      expect(jumboMat).toBeInstanceOf(THREE.MeshStandardMaterial);
+      expect(jumboMat.userData.broadcastLed.isJumbotron).toBe(true);
+      expect(jumboMat.userData.ledUniforms.uLedIsJumbotron.value).toBe(1);
+      expect(jumboMat.customProgramCacheKey()).toBe('wcl-broadcast-led-jumbo-v1');
+      expect(jumboMat.emissiveIntensity).toBeCloseTo(1.35, 5);
+
+      ribbonMat.dispose();
+      jumboMat.dispose();
     });
   });
 });

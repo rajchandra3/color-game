@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import {
+  JUMBOTRON_LED_MODES,
   LED_EVENT_RIBBON_KINDS,
   computeLedRibbonRepeatX,
   createAshStumpTextures,
@@ -34,6 +35,7 @@ import {
   createStadiumCrowdTexture,
   createWillowBatTextures,
   drawJumbotronCanvas,
+  normalizeJumbotronLedMode,
   normalizeLedEventKind,
 } from '../scene/worldCricketTextures.js';
 
@@ -108,6 +110,9 @@ describe('worldCricketTextures', () => {
 
     const pitch = createPitchTextures();
     expect(pitch.map).toBeInstanceOf(THREE.CanvasTexture);
+    expect(pitch.map.image.width).toBe(1024);
+    expect(pitch.map.image.height).toBe(2048);
+    expect(pitch.map.anisotropy).toBe(16);
     expect(pitch.roughnessMap).toBeInstanceOf(THREE.CanvasTexture);
     expect(pitch.bumpMap).toBeInstanceOf(THREE.CanvasTexture);
     expect(pitch.normalMap).toBeInstanceOf(THREE.DataTexture);
@@ -116,6 +121,9 @@ describe('worldCricketTextures', () => {
     for (const isDark of [false, true]) {
       const outfield = createOutfieldTextures(isDark);
       expect(outfield.map).toBeInstanceOf(THREE.CanvasTexture);
+      expect(outfield.map.image.width).toBe(2048);
+      expect(outfield.map.image.height).toBe(2048);
+      expect(outfield.map.anisotropy).toBe(16);
       expect(outfield.roughnessMap).toBeInstanceOf(THREE.CanvasTexture);
       expect(outfield.normalMap).toBeInstanceOf(THREE.DataTexture);
       expect(outfield.aoMap).toBeInstanceOf(THREE.DataTexture);
@@ -210,7 +218,23 @@ describe('worldCricketTextures', () => {
     }
   });
 
-  it('draws jumbotron live and drama banner frames cleanly without exclamation marks', () => {
+  it('draws jumbotron live, drama, and Big-LED Decision/Event modes cleanly without exclamation marks', () => {
+    expect(JUMBOTRON_LED_MODES).toEqual([
+      'live',
+      'decision_pending',
+      'decision_out',
+      'decision_not_out',
+      'event_four',
+      'event_six',
+    ]);
+    expect(normalizeJumbotronLedMode('decision_pending')).toBe('decision_pending');
+    expect(normalizeJumbotronLedMode('DECISION_OUT')).toBe('decision_out');
+    expect(normalizeJumbotronLedMode('decision_not_out')).toBe('decision_not_out');
+    expect(normalizeJumbotronLedMode('event_four')).toBe('event_four');
+    expect(normalizeJumbotronLedMode('event_six')).toBe('event_six');
+    expect(normalizeJumbotronLedMode('other')).toBe('live');
+    expect(normalizeJumbotronLedMode(null)).toBe('live');
+
     const ctx = createMockCanvas2DContext();
     stubCanvas2D(ctx);
 
@@ -224,6 +248,9 @@ describe('worldCricketTextures', () => {
       targetRuns: 24,
     });
     expect(tex).toBeInstanceOf(THREE.CanvasTexture);
+    expect(tex.image.width).toBe(1536);
+    expect(tex.image.height).toBe(576);
+    expect(tex.anisotropy).toBe(16);
 
     for (const bannerType of ['six', 'four', 'wicket', 'fifty', 'century', 'on_fire', 'hat_trick', 'close_chase']) {
       drawJumbotronCanvas(ctx, 512, 192, true, {
@@ -233,11 +260,62 @@ describe('worldCricketTextures', () => {
         isReplay: bannerType === 'wicket',
       });
     }
+
+    // Dedicated Big LED Wall Decision & Event modes (scrubbing any `!` cleanly)
+    drawJumbotronCanvas(ctx, 512, 192, true, {
+      hasLiveScore: true,
+      ledScreenMode: 'decision_pending',
+      decisionProgress: 0.65,
+      zoomPulse: 0.7,
+      subLabel: 'CHECKING IMPACT!',
+    });
+    drawJumbotronCanvas(ctx, 512, 192, false, {
+      ledScreenMode: 'decision_pending',
+      zoomPulse: 0.5,
+    });
+    drawJumbotronCanvas(ctx, 512, 192, true, {
+      hasLiveScore: true,
+      ledScreenMode: 'decision_out',
+      dismissalLabel: 'CAUGHT & BOWLED',
+      zoomPulse: 1.0,
+    });
+    drawJumbotronCanvas(ctx, 512, 192, true, {
+      hasLiveScore: true,
+      ledScreenMode: 'decision_not_out',
+      subLabel: 'MISSING LEG STUMP',
+      zoomPulse: 0.8,
+    });
+    drawJumbotronCanvas(ctx, 512, 192, false, {
+      hasLiveScore: true,
+      ledScreenMode: 'event_four',
+      distanceM: 74,
+      shotName: 'COVER DRIVE!',
+      zoomPulse: 0.9,
+    });
+    drawJumbotronCanvas(ctx, 512, 192, true, {
+      hasLiveScore: true,
+      ledScreenMode: 'event_six',
+      distanceM: 106,
+      shotName: 'STRAIGHT SIX',
+      zoomPulse: 1.0,
+    });
+    drawJumbotronCanvas(ctx, 512, 192, false, {
+      ledScreenMode: 'event_four',
+    });
+    drawJumbotronCanvas(ctx, 512, 192, false, {
+      ledScreenMode: 'event_six',
+    });
+
     const renderedTexts = ctx.fillText.mock.calls.map((c) => String(c[0]));
+    expect(renderedTexts).toContain('DECISION PENDING');
+    expect(renderedTexts).toContain('OUT');
+    expect(renderedTexts).toContain('NOT OUT');
+    expect(renderedTexts).toContain('FOUR');
+    expect(renderedTexts).toContain('SIX');
     expect(renderedTexts.some((t) => t.includes('!'))).toBe(false);
   });
 
-  it('pre-bakes FOUR, SIX, and OUT stadium LED event ribbon textures and banner sets without exclamation marks', () => {
+  it('pre-bakes high-res FOUR, SIX, and OUT stadium LED event ribbon textures and banner sets without exclamation marks', () => {
     expect(LED_EVENT_RIBBON_KINDS).toEqual(['four', 'six', 'out']);
     expect(normalizeLedEventKind('four')).toBe('four');
     expect(normalizeLedEventKind('4')).toBe('four');
@@ -260,6 +338,9 @@ describe('worldCricketTextures', () => {
       expect(tex.colorSpace).toBe(THREE.SRGBColorSpace);
       expect(tex.wrapS).toBe(THREE.RepeatWrapping);
       expect(tex.wrapT).toBe(THREE.ClampToEdgeWrapping);
+      expect(tex.image.width).toBe(2048);
+      expect(tex.image.height).toBe(256);
+      expect(tex.anisotropy).toBe(16);
     }
     expect(fourTex.repeat.x).toBe(46);
     expect(sixTex.repeat.x).toBe(43);
@@ -279,9 +360,12 @@ describe('worldCricketTextures', () => {
     expect(bannerSet.four).toBe(bannerSet.boundary.four);
 
     const renderedTexts = ctx.fillText.mock.calls.map((c) => String(c[0]));
-    expect(renderedTexts).toContain('FOUR  ·  4  ·  FOUR');
-    expect(renderedTexts).toContain('SIX  ·  6  ·  SIX');
-    expect(renderedTexts).toContain('OUT  ·  WICKET  ·  OUT');
+    expect(renderedTexts).toContain('FOUR');
+    expect(renderedTexts).toContain('4');
+    expect(renderedTexts).toContain('SIX');
+    expect(renderedTexts).toContain('6');
+    expect(renderedTexts).toContain('OUT');
+    expect(renderedTexts).toContain('W');
     expect(renderedTexts.some((t) => t.includes('!'))).toBe(false);
   });
 

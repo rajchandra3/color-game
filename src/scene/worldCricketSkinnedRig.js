@@ -1,12 +1,16 @@
 import * as THREE from 'three';
 
 const DOWN_AXIS = new THREE.Vector3(0, -1, 0);
+const UP_AXIS = new THREE.Vector3(0, 1, 0);
 const _tmpElbowLocal = new THREE.Vector3();
 const _tmpTargetLocal = new THREE.Vector3();
 const _tmpUpperDir = new THREE.Vector3();
 const _tmpLowerDir = new THREE.Vector3();
 const _tmpQuatInv = new THREE.Quaternion();
 const _tmpMatInv = new THREE.Matrix4();
+const _tmpWristA = new THREE.Vector3();
+const _tmpWristB = new THREE.Vector3();
+const _tmpWristDir = new THREE.Vector3();
 
 function smoothstep(edge0, edge1, x) {
   const span = Math.max(1e-5, edge1 - edge0);
@@ -26,62 +30,69 @@ function smoothstep(edge0, edge1, x) {
 export function createSeamlessSkinnedTorsoGeometry({
   isUmpire = false,
   isBatter = false,
-  radialSegments = 20,
-  verticalSegments = 14,
+  radialSegments = 24,
+  verticalSegments = 18,
 } = {}) {
   const rSegs = Math.max(8, Math.floor(radialSegments));
   const vSegs = Math.max(4, Math.floor(verticalSegments));
 
   // Cross-section profile in pelvis bone local coordinates (y = 0 at pelvis center)
-  // For batter (side-on facing +X), Z is broad shoulder-to-shoulder & X is chest-to-back.
-  const yStart = isUmpire ? -0.04 : isBatter ? -0.055 : -0.04;
-  const yEnd = isBatter ? 0.585 : 0.57;
+  // Extend hem deeply over pelvis (-0.088m) so dynamic dives/twists never expose a pinched waist gap,
+  // and sustain broad athletic shoulder width right through y = 0.505m so deltoids merge seamlessly!
+  const yStart = isUmpire ? -0.055 : isBatter ? -0.075 : -0.088;
+  const yEnd = isBatter ? 0.585 : 0.582;
 
   const sampleProfile = (t) => {
-    // Broadened shoulder flare around t = 0.80, athletic tapered waist near t = 0.26
     let rx;
     let rz;
     if (isUmpire) {
       rx = t < 0.22
-        ? THREE.MathUtils.lerp(0.188, 0.168, t / 0.22)
-        : t < 0.78
-          ? THREE.MathUtils.lerp(0.168, 0.188, (t - 0.22) / 0.56)
-          : THREE.MathUtils.lerp(0.188, 0.068, smoothstep(0.78, 1.0, t));
-      rz = rx * 0.78;
+        ? THREE.MathUtils.lerp(0.190, 0.174, t / 0.22)
+        : t < 0.85
+          ? THREE.MathUtils.lerp(0.174, 0.204, smoothstep(0.22, 0.85, t))
+          : THREE.MathUtils.lerp(0.204, 0.068, smoothstep(0.85, 1.0, t));
+      rz = rx * 0.76;
     } else if (isBatter) {
-      // Pro batsman V-taper silhouette: athletic hip/jersey hem -> narrow oblique waist -> sculpted pec/lat V-flare -> broad deltoid bridge -> trapezius collar
-      if (t < 0.14) {
-        const u = t / 0.14;
-        rx = THREE.MathUtils.lerp(0.150, 0.139, u);
-        rz = THREE.MathUtils.lerp(0.125, 0.116, u);
+      // Pro batsman athletic V-taper silhouette: deep tucked hip hem -> lean obliques -> sculpted pec/lat V-flare -> deltoid bridge -> trapezius collar
+      if (t < 0.16) {
+        const u = t / 0.16;
+        rx = THREE.MathUtils.lerp(0.156, 0.141, u);
+        rz = THREE.MathUtils.lerp(0.132, 0.123, u);
       } else if (t < 0.34) {
-        const u = (t - 0.14) / 0.20;
-        rx = THREE.MathUtils.lerp(0.139, 0.132, smoothstep(0, 1, u));
-        rz = THREE.MathUtils.lerp(0.116, 0.112, smoothstep(0, 1, u));
-      } else if (t < 0.79) {
-        const u = (t - 0.34) / 0.45;
-        rx = THREE.MathUtils.lerp(0.132, 0.222, smoothstep(0, 1, u));
-        rz = THREE.MathUtils.lerp(0.112, 0.154, smoothstep(0, 1, u));
+        const u = (t - 0.16) / 0.18;
+        rx = THREE.MathUtils.lerp(0.141, 0.136, smoothstep(0, 1, u));
+        rz = THREE.MathUtils.lerp(0.123, 0.120, smoothstep(0, 1, u));
+      } else if (t < 0.84) {
+        const u = (t - 0.34) / 0.50;
+        rx = THREE.MathUtils.lerp(0.136, 0.226, smoothstep(0, 1, u));
+        rz = THREE.MathUtils.lerp(0.120, 0.156, smoothstep(0, 1, u));
       } else {
-        const u = (t - 0.79) / 0.21;
-        rx = THREE.MathUtils.lerp(0.222, 0.066, smoothstep(0, 1, u));
-        rz = THREE.MathUtils.lerp(0.154, 0.063, smoothstep(0, 1, u));
+        const u = (t - 0.84) / 0.16;
+        rx = THREE.MathUtils.lerp(0.226, 0.065, smoothstep(0, 1, u));
+        rz = THREE.MathUtils.lerp(0.156, 0.062, smoothstep(0, 1, u));
       }
       return { rx: rz * 1.045, rz: rx * 1.025 };
-    } else if (t < 0.24) {
-      const u = t / 0.24;
-      rx = THREE.MathUtils.lerp(0.148, 0.138, u);
-      rz = THREE.MathUtils.lerp(0.122, 0.114, u);
-    } else if (t < 0.76) {
-      const u = (t - 0.24) / 0.52;
-      rx = THREE.MathUtils.lerp(0.138, 0.204, smoothstep(0, 1, u));
-      rz = THREE.MathUtils.lerp(0.114, 0.152, smoothstep(0, 1, u));
+    } else if (t < 0.18) {
+      // Deep tucked jersey hem hugging pelvis cleanly (eliminates keeper/bowler pinched waist gap!)
+      const u = t / 0.18;
+      rx = THREE.MathUtils.lerp(0.164, 0.148, smoothstep(0, 1, u));
+      rz = THREE.MathUtils.lerp(0.128, 0.116, smoothstep(0, 1, u));
+    } else if (t < 0.34) {
+      const u = (t - 0.18) / 0.16;
+      rx = THREE.MathUtils.lerp(0.148, 0.146, smoothstep(0, 1, u));
+      rz = THREE.MathUtils.lerp(0.116, 0.114, smoothstep(0, 1, u));
+    } else if (t < 0.86) {
+      // Broad athletic lat/chest sweep reaching full shoulder width right at shoulder socket y = 0.49..0.51m!
+      const u = (t - 0.34) / 0.52;
+      rx = THREE.MathUtils.lerp(0.146, 0.214, smoothstep(0, 1, u));
+      rz = THREE.MathUtils.lerp(0.114, 0.142, smoothstep(0, 1, u));
     } else {
-      const u = (t - 0.76) / 0.24;
-      rx = THREE.MathUtils.lerp(0.204, 0.068, smoothstep(0, 1, u));
-      rz = THREE.MathUtils.lerp(0.152, 0.066, smoothstep(0, 1, u));
+      // Clean trapezius slope from acromion shoulder shelf into neck collar
+      const u = (t - 0.86) / 0.14;
+      rx = THREE.MathUtils.lerp(0.214, 0.064, smoothstep(0, 1, u));
+      rz = THREE.MathUtils.lerp(0.142, 0.061, smoothstep(0, 1, u));
     }
-    return { rx: rx * 1.06, rz: rz * 1.02 };
+    return { rx: rx * 1.03, rz: rz * 1.0 };
   };
 
   const cols = rSegs + 1;
@@ -101,21 +112,28 @@ export function createSeamlessSkinnedTorsoGeometry({
     const y = THREE.MathUtils.lerp(yStart, yEnd, tv);
     const { rx, rz } = sampleProfile(tv);
 
-    // Smooth 3-bone weights: 0 (pelvis), 1 (spine at y=0.05), 2 (chest at y=0.21)
+    // Subtle human sagittal S-curve (lumbar arch forward near waist, athletic chest proud, gentle cervical alignment)
+    const spineSCurve = isUmpire
+      ? Math.sin(tv * Math.PI * 1.6) * 0.006
+      : Math.sin((tv - 0.18) * Math.PI * 1.45) * 0.011;
+
+    // Smooth 3-bone weights: lock lower hem (tv <= 0.11) 100% to pelvis bone (0) so twists never expose waist gaps!
     let w0 = 0;
     let w1 = 0;
     let w2 = 0;
-    if (tv <= 0.18) {
-      w1 = smoothstep(0.0, 0.18, tv) * 0.45;
+    if (tv <= 0.11) {
+      w0 = 1;
+    } else if (tv <= 0.24) {
+      w1 = smoothstep(0.11, 0.24, tv) * 0.48;
       w0 = 1 - w1;
-    } else if (tv <= 0.48) {
-      const blendSpine = smoothstep(0.18, 0.34, tv);
-      const blendChest = smoothstep(0.32, 0.48, tv) * 0.65;
-      w0 = (1 - blendSpine) * 0.55;
+    } else if (tv <= 0.52) {
+      const blendSpine = smoothstep(0.24, 0.38, tv);
+      const blendChest = smoothstep(0.36, 0.52, tv) * 0.65;
+      w0 = (1 - blendSpine) * 0.52;
       w2 = blendChest;
       w1 = Math.max(0, 1 - w0 - w2);
     } else {
-      w1 = (1 - smoothstep(0.48, 0.66, tv)) * 0.35;
+      w1 = (1 - smoothstep(0.52, 0.68, tv)) * 0.35;
       w2 = 1 - w1;
     }
     const wSum = w0 + w1 + w2 || 1;
@@ -130,20 +148,42 @@ export function createSeamlessSkinnedTorsoGeometry({
       const cosP = Math.cos(phi);
       const idx = r * cols + c;
 
-      const pecContour =
-        isBatter && tv >= 0.42 && tv <= 0.80 && sinP > 0
-          ? 0.014 * Math.sin(((tv - 0.42) / 0.38) * Math.PI) * sinP
-          : 0;
-      const upperBackContour =
-        isBatter && tv >= 0.48 && tv <= 0.84 && sinP < 0
-          ? -0.008 * Math.sin(((tv - 0.48) / 0.36) * Math.PI) * (-sinP)
-          : 0;
-      const leadDeltoidBridge =
-        isBatter && tv >= 0.44 && tv <= 0.78 && cosP > 0
-          ? 0.011 * Math.sin(((tv - 0.44) / 0.34) * Math.PI) * cosP
-          : 0;
-      const px = rx * sinP + pecContour + upperBackContour + leadDeltoidBridge;
-      const pz = rz * cosP;
+      // Natural subtle tucked jersey fabric pleats near waist hem (t = 0.04..0.24)
+      const waistFoldEnv = !isUmpire && tv > 0.04 && tv < 0.25 ? Math.sin(((tv - 0.04) / 0.21) * Math.PI) : 0;
+      const waistFold = waistFoldEnv * 0.0028 * Math.cos(phi * 6.0);
+
+      let px = rx * sinP;
+      let pz = rz * cosP;
+
+      if (isBatter) {
+        // Batter local frame: +X is chest front (sinP > 0), -X is back (sinP < 0), ±Z are shoulders (cosP)
+        const chestBand = tv >= 0.44 && tv <= 0.82 ? Math.sin(((tv - 0.44) / 0.38) * Math.PI) : 0;
+        const pecFullness = sinP > 0 ? 0.014 * chestBand * Math.pow(sinP, 0.85) * (0.72 + 0.28 * Math.abs(cosP)) : 0;
+        const sternumValley = sinP > 0.72 && Math.abs(cosP) < 0.35 ? -0.004 * chestBand * (1 - Math.abs(cosP) / 0.35) : 0;
+        const backBand = tv >= 0.46 && tv <= 0.86 ? Math.sin(((tv - 0.46) / 0.40) * Math.PI) : 0;
+        const scapulaContour = sinP < 0 ? -0.012 * backBand * (-sinP) * (0.65 + 0.35 * Math.sin(Math.abs(cosP) * Math.PI)) : 0;
+        const lumbarHollow = sinP < -0.35 && tv >= 0.14 && tv <= 0.42 ? 0.004 * Math.sin(((tv - 0.14) / 0.28) * Math.PI) * (-sinP) : 0;
+        const deltoidBridge = tv >= 0.60 && tv <= 0.86 ? 0.010 * Math.sin(((tv - 0.60) / 0.26) * Math.PI) * Math.pow(Math.abs(cosP), 2.2) : 0;
+        px = (rx + waistFold) * sinP + spineSCurve * 0.45 + pecFullness + sternumValley + scapulaContour + lumbarHollow;
+        pz = (rz + waistFold + deltoidBridge) * cosP;
+      } else if (!isUmpire) {
+        // Standard human cricketer frame (Bowler, Keeper, Fielders): +Z is chest front (cosP > 0), -Z is back (cosP < 0), ±X are shoulders (sinP)
+        const chestBand = tv >= 0.45 && tv <= 0.82 ? Math.sin(((tv - 0.45) / 0.37) * Math.PI) : 0;
+        const pecFullness = cosP > 0 ? 0.014 * chestBand * Math.pow(cosP, 0.85) * (0.72 + 0.28 * Math.abs(sinP)) : 0;
+        const sternumValley = cosP > 0.72 && Math.abs(sinP) < 0.35 ? -0.0045 * chestBand * (1 - Math.abs(sinP) / 0.35) : 0;
+        const backBand = tv >= 0.48 && tv <= 0.85 ? Math.sin(((tv - 0.48) / 0.37) * Math.PI) : 0;
+        const scapulaContour = cosP < 0 ? -0.0095 * backBand * (-cosP) * (0.55 + 0.45 * Math.sin(Math.abs(sinP) * Math.PI)) : 0;
+        const lumbarHollow = cosP < -0.35 && tv >= 0.14 && tv <= 0.45 ? 0.0085 * Math.sin(((tv - 0.14) / 0.31) * Math.PI) * (-cosP) : 0;
+        const deltoidBridge = tv >= 0.60 && tv <= 0.86 ? 0.010 * Math.sin(((tv - 0.60) / 0.26) * Math.PI) * Math.pow(Math.abs(sinP), 2.2) : 0;
+        px = (rx + waistFold + deltoidBridge) * sinP;
+        pz = (rz + waistFold) * cosP + spineSCurve + pecFullness + sternumValley + scapulaContour + lumbarHollow;
+      } else {
+        // Tailored umpire blazer coat
+        const shoulderPad = tv >= 0.68 && tv <= 0.86 ? 0.007 * Math.sin(((tv - 0.68) / 0.18) * Math.PI) * Math.pow(Math.abs(sinP), 2) : 0;
+        px = (rx + shoulderPad) * sinP;
+        pz = rz * cosP + spineSCurve;
+      }
+
       positions[idx * 3] = px;
       positions[idx * 3 + 1] = y;
       positions[idx * 3 + 2] = pz;
@@ -206,8 +246,8 @@ export function createSeamlessSkinnedLimbGeometry({
   jointRadius = 0.042,
   lowerRadiusMid = 0.041,
   lowerRadiusEnd = 0.030,
-  radialSegments = 14,
-  verticalSegments = 16,
+  radialSegments = 16,
+  verticalSegments = 18,
   sleeveSplitFrac = 0,
 } = {}) {
   const rSegs = Math.max(8, Math.floor(radialSegments));
@@ -220,24 +260,30 @@ export function createSeamlessSkinnedLimbGeometry({
   const sampleRadius = (t) => {
     if (t <= jointT) {
       const u = t / Math.max(1e-4, jointT);
-      if (u < 0.45) {
-        return THREE.MathUtils.lerp(upperRadiusTop, upperRadiusMid, smoothstep(0, 0.45, u));
+      if (u < 0.22) {
+        // Rounded deltoid shoulder cap fullness bridging seamlessly into torso socket
+        return THREE.MathUtils.lerp(upperRadiusTop * 1.08, upperRadiusTop * 1.02, smoothstep(0, 0.22, u));
       }
-      return THREE.MathUtils.lerp(upperRadiusMid, jointRadius, smoothstep(0.45, 1.0, u));
+      if (u < 0.56) {
+        // Natural biceps/triceps belly fullness
+        const belly = 0.0022 * Math.sin(((u - 0.22) / 0.34) * Math.PI);
+        return THREE.MathUtils.lerp(upperRadiusTop * 1.02, upperRadiusMid, smoothstep(0.22, 0.56, u)) + belly;
+      }
+      return THREE.MathUtils.lerp(upperRadiusMid, jointRadius, smoothstep(0.56, 1.0, u));
     }
     const u = (t - jointT) / Math.max(1e-4, 1 - jointT);
     let baseLower;
-    if (u < 0.32) {
+    if (u < 0.34) {
       // Defined brachioradialis / calf belly fullness just below joint
-      const swell = hasSleeveSplit ? 0.0024 * Math.sin((u / 0.32) * Math.PI) : 0;
-      baseLower = THREE.MathUtils.lerp(jointRadius, lowerRadiusMid, smoothstep(0, 0.32, u)) + swell;
+      const swell = (hasSleeveSplit ? 0.0032 : 0.0022) * Math.sin((u / 0.34) * Math.PI);
+      baseLower = THREE.MathUtils.lerp(jointRadius, lowerRadiusMid, smoothstep(0, 0.34, u)) + swell;
     } else {
-      baseLower = THREE.MathUtils.lerp(lowerRadiusMid, lowerRadiusEnd, smoothstep(0.32, 1.0, u));
+      baseLower = THREE.MathUtils.lerp(lowerRadiusMid, lowerRadiusEnd, smoothstep(0.34, 1.0, u));
     }
     // Defined terry-cloth wrist sweatband profile near lower forearm cuff on sleeved arms
-    if (hasSleeveSplit && u >= 0.72 && u <= 0.94) {
-      const bandBell = Math.sin(((u - 0.72) / 0.22) * Math.PI);
-      baseLower += 0.0032 * bandBell;
+    if (hasSleeveSplit && u >= 0.74 && u <= 0.95) {
+      const bandBell = Math.sin(((u - 0.74) / 0.21) * Math.PI);
+      baseLower += 0.003 * bandBell;
     }
     return baseLower;
   };
@@ -259,7 +305,6 @@ export function createSeamlessSkinnedLimbGeometry({
     }
     if (splitRow > 0) {
       rowTs[splitRow] = sleeveSplitFrac;
-      // Insert an immediate skin-emergence tuck ring right beneath the sleeve cuff lip
       const nextT = rowTs[splitRow + 1];
       const cuffTuckT = Math.min(nextT - 1e-4, sleeveSplitFrac + 0.008);
       if (cuffTuckT > sleeveSplitFrac + 1e-4) {
@@ -284,16 +329,24 @@ export function createSeamlessSkinnedLimbGeometry({
     let rad = sampleRadius(t);
     if (splitRow > 0) {
       if (r <= splitRow) {
-        // Subtle outward tailored sleeve fabric drape thickening right into the cuff hem
-        const cuffFlare = smoothstep(Math.max(0, sleeveSplitFrac - 0.11), sleeveSplitFrac, t);
-        rad += 0.0048 * cuffFlare;
+        // Subtle outward tailored sleeve fabric drape right into the cuff hem
+        const cuffFlare = smoothstep(Math.max(0, sleeveSplitFrac - 0.12), sleeveSplitFrac, t);
+        rad += 0.0044 * cuffFlare;
       } else if (r === splitRow + 1) {
         // Bare bicep emerges snugly from underneath the sleeve cuff opening
-        rad = Math.max(0.012, rad - 0.0018);
+        rad = Math.max(0.012, rad - 0.0016);
       }
     }
-    // Smooth joint blend across ±16% around jointT
-    const wLower = smoothstep(Math.max(0, jointT - 0.16), Math.min(1, jointT + 0.16), t);
+
+    // Anatomical non-cylindrical cross-section ratios (deltoid oval -> biceps/triceps -> elliptical wrist)
+    const wristFactor = smoothstep(jointT + (1 - jointT) * 0.55, 1.0, t);
+    const upperMidFactor = t < jointT ? Math.sin((t / Math.max(1e-4, jointT)) * Math.PI) : 0;
+    const elbowFactor = Math.exp(-Math.pow((t - jointT) / 0.08, 2));
+    const scaleX = 1.0 + 0.14 * wristFactor - 0.04 * upperMidFactor;
+    const scaleZ = 1.0 - 0.16 * wristFactor + 0.06 * upperMidFactor;
+
+    // Smooth joint blend across ±18% around jointT (eliminates robotic elbow pinching!)
+    const wLower = smoothstep(Math.max(0, jointT - 0.18), Math.min(1, jointT + 0.18), t);
     const wUpper = 1 - wLower;
 
     for (let c = 0; c < cols; c += 1) {
@@ -303,9 +356,14 @@ export function createSeamlessSkinnedLimbGeometry({
       const cosP = Math.cos(phi);
       const idx = r * cols + c;
 
-      positions[idx * 3] = rad * sinP;
+      // Subtle biceps anterior peak & olecranon elbow contour
+      const muscleContour = upperMidFactor * 0.0032 * Math.max(0, cosP) - elbowFactor * 0.0022 * Math.max(0, cosP) + elbowFactor * 0.0028 * Math.max(0, -cosP);
+      const px = rad * scaleX * sinP;
+      const pz = (rad * scaleZ + muscleContour) * cosP;
+
+      positions[idx * 3] = px;
       positions[idx * 3 + 1] = y;
-      positions[idx * 3 + 2] = rad * cosP;
+      positions[idx * 3 + 2] = pz;
 
       normals[idx * 3] = sinP;
       normals[idx * 3 + 1] = 0;
@@ -362,12 +420,13 @@ export function createSeamlessSkinnedLimbGeometry({
 }
 
 /**
- * Sculpts a natural anatomical human head SphereGeometry (subtle jawline taper,
- * brow/cheek structure, temple narrowing) while keeping spherical UVs intact so
- * `createHumanFaceTexture` eyes, nose, beard, and mouth remain aligned.
+ * Sculpts an anatomical athletic human head SphereGeometry (recessed orbital eye sockets,
+ * integrated brow ridge, sculpted nasal bridge & tip, zygomatic cheekbones, crisp jawline
+ * & chin projection, narrow temples, occipital cranium curve) while preserving exact
+ * spherical UVs so `createHumanFaceTexture` aligns seamlessly on `u = 0.5`.
  */
 export function createSculptedHeadGeometry(radius = 0.102, phiStart = -Math.PI / 2) {
-  const geo = new THREE.SphereGeometry(radius, 22, 18, phiStart);
+  const geo = new THREE.SphereGeometry(radius, 28, 22, phiStart);
   const pos = geo.attributes.position;
   if (!pos) return geo;
 
@@ -380,30 +439,64 @@ export function createSculptedHeadGeometry(radius = 0.102, phiStart = -Math.PI /
     let y = pos.getY(i);
     let z = pos.getZ(i);
 
-    const ny = y / Math.max(1e-4, radius);
-    const nzForward = (z * forwardZSign) / Math.max(1e-4, radius);
+    const safeR = Math.max(1e-4, radius);
+    const nx = x / safeR;
+    const ny = y / safeR;
+    const nzForward = (z * forwardZSign) / safeR;
+    const ax = Math.abs(nx);
 
-    // Subtle temple narrowing & tall human cranium silhouette
-    x *= 0.90;
-    y *= 1.07;
+    // Anatomical cranium silhouette: slim temples, athletic cranial height, natural front-to-back depth
+    const templePinch = ny > 0.05 && ny < 0.55 && ax > 0.55 ? 0.045 * Math.sin(((ny - 0.05) / 0.5) * Math.PI) : 0;
+    x *= 0.875 - templePinch;
+    y *= 1.085;
 
-    // Gentle chin & jawline taper on lower front hemisphere
-    if (ny < -0.18) {
-      const jawFactor = Math.min(1, (-ny - 0.18) / 0.82);
-      x *= 1 - 0.24 * jawFactor;
-      if (nzForward > 0.15) {
-        z += forwardZSign * radius * 0.06 * jawFactor * (1 - jawFactor * 0.4);
+    // Defined masculine/athletic jawline, gonial angle & forward chin eminence on lower face
+    if (ny < -0.16) {
+      const jawFactor = Math.min(1, (-ny - 0.16) / 0.84);
+      const jawTaper = 0.28 * Math.pow(jawFactor, 1.15);
+      x *= 1 - jawTaper;
+      if (nzForward > 0.12) {
+        const chinFocus = Math.exp(-Math.pow(nx / 0.34, 2));
+        z += forwardZSign * radius * (0.048 + 0.044 * chinFocus) * jawFactor * (1 - jawFactor * 0.42);
       } else {
-        z *= 1 - 0.12 * jawFactor;
+        // Clean sub-mental underside tuck curving smoothly into top of neck
+        z *= 1 - 0.16 * jawFactor;
       }
     }
 
-    // Subtle brow & cheekbone definition on front face + natural occipital cranium contour at back
-    if (nzForward > 0.35 && ny > -0.1 && ny < 0.42) {
-      z += forwardZSign * radius * 0.036 * (1 - Math.abs(ny - 0.15) * 2.1);
-    } else if (nzForward < -0.35 && ny > -0.12 && ny < 0.55) {
-      const occ = Math.sin(((ny + 0.12) / 0.67) * Math.PI);
-      z -= forwardZSign * radius * 0.028 * occ;
+    if (nzForward > 0.22) {
+      const frontMask = smoothstep(0.22, 0.62, nzForward);
+
+      // Integrated sculpted brow ridge (eliminates blocky box brow bars!)
+      const browBand = Math.exp(-Math.pow((ny - 0.15) / 0.095, 2)) * Math.exp(-Math.pow(ax / 0.56, 2.4));
+      z += forwardZSign * radius * 0.042 * browBand * frontMask;
+
+      // Subtle recessed orbital eye sockets centered around ±20 deg (ax ~ 0.31, ny ~ 0.02)
+      const eyeDist = Math.hypot((ax - 0.31) / 0.19, (ny - 0.02) / 0.13);
+      if (eyeDist < 1.0) {
+        const socketDepth = Math.cos(eyeDist * Math.PI * 0.5);
+        z -= forwardZSign * radius * 0.044 * socketDepth * socketDepth * frontMask;
+      }
+
+      // Integrated sculpted nasal bridge & tip emerging cleanly from face mesh
+      if (ax < 0.19 && ny > -0.28 && ny < 0.1) {
+        const noseSide = Math.cos((ax / 0.19) * Math.PI * 0.5);
+        const noseVert = smoothstep(-0.28, -0.17, ny) * (1 - smoothstep(-0.14, 0.1, ny) * 0.55);
+        z += forwardZSign * radius * 0.11 * noseSide * noseSide * noseVert * frontMask;
+      }
+
+      // Zygomatic cheekbone fullness & athletic lower-cheek plane
+      const cheekBone = Math.exp(-Math.pow((ax - 0.46) / 0.22, 2)) * Math.exp(-Math.pow((ny + 0.12) / 0.14, 2));
+      z += forwardZSign * radius * 0.032 * cheekBone * frontMask;
+      x += Math.sign(nx) * radius * 0.018 * cheekBone * frontMask;
+
+      // Subtle lip / dental cylinder projection around mouth (ny ~ -0.37)
+      const lipMound = Math.exp(-Math.pow(ax / 0.28, 2)) * Math.exp(-Math.pow((ny + 0.37) / 0.11, 2));
+      z += forwardZSign * radius * 0.034 * lipMound * frontMask;
+    } else if (nzForward < -0.32 && ny > -0.16 && ny < 0.6) {
+      // Natural occipital skull fullness at back of head
+      const occ = Math.sin(((ny + 0.16) / 0.76) * Math.PI);
+      z -= forwardZSign * radius * 0.036 * occ;
     }
 
     pos.setXYZ(i, x, y, z);
@@ -411,6 +504,27 @@ export function createSculptedHeadGeometry(radius = 0.102, phiStart = -Math.PI /
   pos.needsUpdate = true;
   geo.computeVertexNormals();
   return geo;
+}
+
+/**
+ * Aligns a standalone wrist cuff/joint mesh seamlessly along the active forearm bone axis
+ * directly into the glove cuff anchor (eliminates vertical cylinder kinks at the batter's wrists!).
+ * Strictly zero per-frame heap allocations.
+ */
+export function orientWristToForearm(elbowBone, wristMesh, lowerLen = 0.3, wristWorldPos = null) {
+  if (!elbowBone || !wristMesh) return;
+  elbowBone.getWorldPosition(_tmpWristA);
+  if (wristWorldPos && Number.isFinite(wristWorldPos.x)) {
+    _tmpWristB.copy(wristWorldPos);
+  } else {
+    _tmpWristB.set(0, -lowerLen, 0).applyMatrix4(elbowBone.matrixWorld);
+  }
+  _tmpWristDir.subVectors(_tmpWristB, _tmpWristA);
+  if (_tmpWristDir.lengthSq() > 1e-6) {
+    _tmpWristDir.normalize();
+    wristMesh.position.copy(_tmpWristB);
+    wristMesh.quaternion.setFromUnitVectors(UP_AXIS, _tmpWristDir);
+  }
 }
 
 /**
@@ -763,14 +877,16 @@ export function createBattingGloveGeometry({ isTopHand = true } = {}) {
   palmGeo.scale(1.02, 0.96, 0.88);
   parts.push(palmGeo);
 
-  // 2. Sculpted two-tier dorsal backhand impact shield
-  const dorsalLower = new THREE.BoxGeometry(0.058, 0.042, 0.026, 2, 1, 1);
-  dorsalLower.translate(0.008, -0.02, -0.028);
+  // 2. Sculpted rounded two-tier dorsal backhand impact cushions (replaces boxy slabs!)
+  const dorsalLower = new THREE.SphereGeometry(0.034, 12, 8);
+  dorsalLower.scale(0.95, 0.72, 0.46);
+  dorsalLower.translate(0.008, -0.02, -0.029);
   parts.push(dorsalLower);
 
-  const dorsalUpper = new THREE.BoxGeometry(0.06, 0.042, 0.028, 2, 1, 1);
+  const dorsalUpper = new THREE.SphereGeometry(0.035, 12, 8);
+  dorsalUpper.scale(0.98, 0.74, 0.48);
   dorsalUpper.rotateX(-0.08);
-  dorsalUpper.translate(0.009, 0.024, -0.029);
+  dorsalUpper.translate(0.009, 0.023, -0.03);
   parts.push(dorsalUpper);
 
   // 3. Four crisp split-finger sausage-roll bolsters (proximal + distal knuckle segments)
@@ -825,20 +941,19 @@ export function createBattingGloveGeometry({ isTopHand = true } = {}) {
 export function createSculptedBattingHelmetGeometry() {
   const parts = [];
 
-  // 1. Contoured aerodynamic dome crown with subtle twin vent ridges
-  const shellGeo = new THREE.SphereGeometry(0.128, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.62);
+  // 1. Contoured Masuri/Shrey aerodynamic dome crown with twin vent channels & brow contour
+  const shellGeo = new THREE.SphereGeometry(0.128, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.63);
   const sPos = shellGeo.attributes.position;
   for (let i = 0; i < sPos.count; i += 1) {
     let x = sPos.getX(i);
     let y = sPos.getY(i);
     let z = sPos.getZ(i);
     const yn = THREE.MathUtils.clamp(y / 0.128, 0, 1);
-    // Streamlined front-to-back pro helmet oval + subtle top aerodynamic vent ridge
-    x *= 0.95;
-    z *= 1.04;
-    if (yn > 0.55) {
-      const ridge = Math.cos((x / 0.065) * Math.PI * 2) * 0.0032 * ((yn - 0.55) / 0.45);
-      y += Math.max(-0.002, ridge);
+    x *= 0.94;
+    z *= 1.05;
+    if (yn > 0.52) {
+      const ridge = Math.cos((x / 0.064) * Math.PI * 2) * 0.0034 * ((yn - 0.52) / 0.48);
+      y += Math.max(-0.0022, ridge);
     }
     sPos.setXYZ(i, x, y + 0.018, z);
   }
@@ -846,32 +961,34 @@ export function createSculptedBattingHelmetGeometry() {
   shellGeo.computeVertexNormals();
   parts.push(shellGeo);
 
-  // 2. Swept protective sun visor peak over `-Z` brow
-  const peakGeo = new THREE.CylinderGeometry(0.134, 0.148, 0.016, 16, 1, false, Math.PI - 0.8, 1.6);
+  // 2. Swept curved protective sun visor peak over `-Z` brow
+  const peakGeo = new THREE.CylinderGeometry(0.134, 0.148, 0.015, 18, 1, false, Math.PI - 0.8, 1.6);
   peakGeo.rotateX(0.05);
   peakGeo.translate(0, 0.044, -0.05);
   parts.push(peakGeo);
 
-  // 3. Contoured left & right temple/ear-guards curving forward toward jaw hinge
+  // 3. Organically curved left & right temple/ear guards hugging the jawline (zero sharp box edges!)
   for (const side of [-1, 1]) {
-    const earGuard = new THREE.BoxGeometry(0.022, 0.092, 0.084, 1, 2, 2);
+    const earGuard = new THREE.SphereGeometry(0.052, 12, 10);
+    earGuard.scale(0.36, 1.06, 0.92);
     const ePos = earGuard.attributes.position;
     for (let i = 0; i < ePos.count; i += 1) {
+      const ex = ePos.getX(i);
       const ey = ePos.getY(i);
       const ez = ePos.getZ(i);
-      const jawCurve = ey < 0 ? (-ey / 0.046) * 0.012 : 0;
-      ePos.setX(i, ePos.getX(i) - side * jawCurve);
-      ePos.setZ(i, ez - (ey < 0 ? (-ey / 0.046) * 0.014 : 0));
+      const jawTaper = ey < 0 ? (-ey / 0.055) : 0;
+      ePos.setX(i, ex - side * jawTaper * 0.014);
+      ePos.setZ(i, ez - jawTaper * 0.016);
     }
     ePos.needsUpdate = true;
     earGuard.computeVertexNormals();
     earGuard.rotateZ(side * -0.12);
-    earGuard.translate(side * 0.112, -0.028, 0.008);
+    earGuard.translate(side * 0.11, -0.026, 0.006);
     parts.push(earGuard);
   }
 
   // 4. Rear ICC neck stem-guard shield
-  const stemGeo = new THREE.CylinderGeometry(0.086, 0.096, 0.068, 12, 1, false, -0.68, 1.36);
+  const stemGeo = new THREE.CylinderGeometry(0.086, 0.096, 0.068, 14, 1, false, -0.68, 1.36);
   stemGeo.translate(0, -0.054, 0.042);
   parts.push(stemGeo);
 
@@ -1002,7 +1119,9 @@ export function createUmpireCoatSkirtGeometry({
       normals[idx * 3 + 2] = cosP;
 
       uvs[idx * 2] = u;
-      uvs[idx * 2 + 1] = tv;
+      // Sample strictly from the spotless lower tailored hem band (v = 0.02..0.24) of umpire coat texture
+      // so upper-chest lapels, tie, and pockets NEVER repeat onto the lower coat skirt!
+      uvs[idx * 2 + 1] = THREE.MathUtils.lerp(0.02, 0.24, tv);
     }
   }
 
@@ -1188,6 +1307,582 @@ export function createWavingFlagGeometry({
 
   parts.push(buildClothFace(0.002, false));
   parts.push(buildClothFace(-0.002, true));
+
+  return mergeSimpleGeometries(parts);
+}
+
+/* ============================================================================
+ * SCULPTED NON-SKINNED ORGANIC HUMAN ANATOMY GEOMETRY DROP-INS
+ * Zero extra GPU SkinnedMesh overhead (preserves strictly <= 5 SkinnedMesh cap):
+ * replaces boxy/spherical/cylindrical robot primitives across Bowler, Keeper,
+ * Fielders, Umpires, and Batter limbs/hands/hair/shades!
+ * ============================================================================ */
+
+/**
+ * Generates an anatomically contoured athletic pelvis / hip trouser block bridging
+ * waist hem smoothly into both hip sockets (glute seat curve, hip crest taper, zero sphere seam).
+ */
+export function createSculptedPelvisGeometry({ isBatter = false } = {}) {
+  const geo = new THREE.SphereGeometry(0.145, 20, 14);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i += 1) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const yn = THREE.MathUtils.clamp(y / 0.145, -1, 1);
+    if (isBatter) {
+      // Side-on batter frame: width along Z, front-to-back along X (+X front, -X glutes)
+      x *= 0.80;
+      y *= 0.74;
+      z *= 1.18;
+      if (x < 0 && yn < 0.35 && yn > -0.65) {
+        const glute = Math.sin(((yn + 0.65) / 1.0) * Math.PI) * (0.5 + 0.5 * Math.sin(Math.min(1, Math.abs(z) / 0.14) * Math.PI));
+        x -= 0.018 * glute;
+      }
+      if (yn > 0.3) {
+        const waistTaper = (yn - 0.3) / 0.7;
+        z *= 1 - 0.14 * waistTaper;
+        x *= 1 - 0.08 * waistTaper;
+      }
+    } else {
+      // Standard cricketer frame: fuller athletic hip & waist overlap bridging torso hem into both thigh sockets cleanly
+      x *= 1.18;
+      y *= 0.86;
+      z *= 0.86;
+      if (z < 0 && yn < 0.35 && yn > -0.65) {
+        const glute = Math.sin(((yn + 0.65) / 1.0) * Math.PI) * (0.5 + 0.5 * Math.sin(Math.min(1, Math.abs(x) / 0.14) * Math.PI));
+        z -= 0.016 * glute;
+      }
+      if (yn > 0.35) {
+        const waistTaper = (yn - 0.35) / 0.65;
+        x *= 1 - 0.07 * waistTaper;
+        z *= 1 - 0.05 * waistTaper;
+      }
+    }
+    pos.setXYZ(i, x, y, z);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Generates an asymmetric anatomically sculpted human thigh (quadriceps front curve,
+ * hamstring posterior contour, smooth hip socket top & knee taper) spanning y = 0 down to y = -length.
+ */
+export function createSculptedHumanThighGeometry({
+  length = 0.42,
+  isBatter = false,
+  radialSegments = 16,
+  verticalSegments = 12,
+} = {}) {
+  const len = Math.max(0.2, Number(length) || 0.42);
+  const rSegs = Math.max(8, Math.floor(radialSegments));
+  const vSegs = Math.max(6, Math.floor(verticalSegments));
+  const cols = rSegs + 1;
+  const rows = vSegs + 1;
+  const vertCount = cols * rows;
+  const positions = new Float32Array(vertCount * 3);
+  const normals = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
+
+  for (let r = 0; r < rows; r += 1) {
+    const t = r / vSegs; // 0 = hip top, 1 = knee bottom
+    const y = -t * len;
+    // Athletic thigh taper: wide upper thigh -> fuller quad/hamstring mid -> sculpted knee
+    const baseR = t < 0.28
+      ? THREE.MathUtils.lerp(0.078, 0.084, smoothstep(0, 0.28, t))
+      : THREE.MathUtils.lerp(0.084, 0.056, smoothstep(0.28, 1.0, t));
+    const quadCurve = Math.sin(t * Math.PI) * 0.011;
+    const hamCurve = Math.sin(Math.min(1, t * 1.15) * Math.PI) * 0.008;
+
+    for (let c = 0; c < cols; c += 1) {
+      const u = c / rSegs;
+      const phi = u * Math.PI * 2;
+      const sinP = Math.sin(phi);
+      const cosP = Math.cos(phi);
+      const idx = r * cols + c;
+
+      // Forward axis: +X when isBatter, +Z for standard rigs
+      const fwd = isBatter ? sinP : cosP;
+      const lat = isBatter ? cosP : sinP;
+      const rFwd = baseR * 1.06 + (fwd > 0 ? quadCurve * fwd : hamCurve * (-fwd));
+      const rLat = baseR * 0.94;
+
+      const px = isBatter ? rFwd * sinP : rLat * sinP;
+      const pz = isBatter ? rLat * cosP : rFwd * cosP;
+
+      positions[idx * 3] = px;
+      positions[idx * 3 + 1] = y;
+      positions[idx * 3 + 2] = pz;
+      normals[idx * 3] = sinP;
+      normals[idx * 3 + 1] = 0;
+      normals[idx * 3 + 2] = cosP;
+      uvs[idx * 2] = u;
+      uvs[idx * 2 + 1] = 1 - t;
+    }
+  }
+
+  const indices = [];
+  for (let r = 0; r < vSegs; r += 1) {
+    for (let c = 0; c < rSegs; c += 1) {
+      const a = r * cols + c;
+      const b = r * cols + c + 1;
+      const d = (r + 1) * cols + c;
+      const e = (r + 1) * cols + c + 1;
+      indices.push(a, d, b, b, d, e);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Generates an asymmetric anatomically sculpted human lower leg (defined gastrocnemius calf
+ * muscle belly posteriorly along -Z, crisp tibial shin crest along +Z, and sleek Achilles taper
+ * down to ankle) spanning y = 0 (knee) down to y = -length (ankle).
+ */
+export function createSculptedHumanCalfGeometry({
+  length = 0.40,
+  radialSegments = 16,
+  verticalSegments = 12,
+} = {}) {
+  const len = Math.max(0.2, Number(length) || 0.40);
+  const rSegs = Math.max(8, Math.floor(radialSegments));
+  const vSegs = Math.max(6, Math.floor(verticalSegments));
+  const cols = rSegs + 1;
+  const rows = vSegs + 1;
+  const vertCount = cols * rows;
+  const positions = new Float32Array(vertCount * 3);
+  const normals = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
+
+  for (let r = 0; r < rows; r += 1) {
+    const t = r / vSegs; // 0 = knee, 1 = ankle
+    const y = -t * len;
+    const baseR = t < 0.30
+      ? THREE.MathUtils.lerp(0.055, 0.062, smoothstep(0, 0.30, t))
+      : THREE.MathUtils.lerp(0.062, 0.034, smoothstep(0.30, 1.0, t));
+    // Pronounced athletic gastrocnemius belly peaking near t = 0.32 posteriorly (-Z)
+    const calfBelly = Math.exp(-Math.pow((t - 0.32) / 0.22, 2)) * 0.015;
+    const patellaFront = Math.exp(-Math.pow(t / 0.14, 2)) * 0.006;
+
+    for (let c = 0; c < cols; c += 1) {
+      const u = c / rSegs;
+      const phi = u * Math.PI * 2;
+      const sinP = Math.sin(phi);
+      const cosP = Math.cos(phi);
+      const idx = r * cols + c;
+
+      const px = baseR * 0.94 * sinP;
+      const pz = (baseR * 1.02 + (cosP < 0 ? calfBelly * (-cosP) : patellaFront * cosP)) * cosP;
+
+      positions[idx * 3] = px;
+      positions[idx * 3 + 1] = y;
+      positions[idx * 3 + 2] = pz;
+      normals[idx * 3] = sinP;
+      normals[idx * 3 + 1] = 0;
+      normals[idx * 3 + 2] = cosP;
+      uvs[idx * 2] = u;
+      uvs[idx * 2 + 1] = 1 - t;
+    }
+  }
+
+  const indices = [];
+  for (let r = 0; r < vSegs; r += 1) {
+    for (let c = 0; c < rSegs; c += 1) {
+      const a = r * cols + c;
+      const b = r * cols + c + 1;
+      const d = (r + 1) * cols + c;
+      const e = (r + 1) * cols + c + 1;
+      indices.push(a, d, b, b, d, e);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Generates an anatomically contoured non-skinned upper arm (rounded deltoid shoulder cap,
+ * biceps/triceps contour, smooth elbow taper) spanning y = 0 (shoulder) to y = -length (elbow).
+ * When `sleeveFrac > 0`, emits 2 material groups: Group 0 (jersey sleeve), Group 1 (bare arm).
+ */
+export function createSculptedHumanUpperArmGeometry({
+  length = 0.275,
+  sleeveFrac = 0.52,
+  radialSegments = 14,
+  verticalSegments = 12,
+} = {}) {
+  const len = Math.max(0.14, Number(length) || 0.275);
+  const rSegs = Math.max(8, Math.floor(radialSegments));
+  const vSegs = Math.max(6, Math.floor(verticalSegments));
+  const hasSleeve = sleeveFrac > 0.08 && sleeveFrac < 0.92;
+
+  const rowTs = [];
+  for (let r = 0; r <= vSegs; r += 1) rowTs.push(r / vSegs);
+  let splitRow = -1;
+  if (hasSleeve) {
+    let best = Infinity;
+    for (let r = 1; r < vSegs; r += 1) {
+      const d = Math.abs(rowTs[r] - sleeveFrac);
+      if (d < best) {
+        best = d;
+        splitRow = r;
+      }
+    }
+    if (splitRow > 0) {
+      rowTs[splitRow] = sleeveFrac;
+      const tuck = Math.min(rowTs[splitRow + 1] - 1e-4, sleeveFrac + 0.014);
+      if (tuck > sleeveFrac + 1e-4) rowTs.splice(splitRow + 1, 0, tuck);
+    }
+  }
+
+  const cols = rSegs + 1;
+  const rows = rowTs.length;
+  const effV = rows - 1;
+  const vertCount = cols * rows;
+  const positions = new Float32Array(vertCount * 3);
+  const normals = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
+
+  for (let r = 0; r < rows; r += 1) {
+    const t = rowTs[r];
+    const y = -t * len;
+    let rad = t < 0.24
+      ? THREE.MathUtils.lerp(0.048, 0.052, smoothstep(0, 0.24, t))
+      : THREE.MathUtils.lerp(0.052, 0.038, smoothstep(0.24, 1.0, t));
+    if (splitRow > 0) {
+      if (r <= splitRow) {
+        rad += 0.004 * smoothstep(Math.max(0, sleeveFrac - 0.18), sleeveFrac, t);
+      } else if (r === splitRow + 1) {
+        rad = Math.max(0.016, rad - 0.0018);
+      }
+    }
+    const bicep = Math.sin(t * Math.PI) * 0.0045;
+    for (let c = 0; c < cols; c += 1) {
+      const u = c / rSegs;
+      const phi = u * Math.PI * 2;
+      const sinP = Math.sin(phi);
+      const cosP = Math.cos(phi);
+      const idx = r * cols + c;
+      positions[idx * 3] = rad * 0.96 * sinP;
+      positions[idx * 3 + 1] = y;
+      positions[idx * 3 + 2] = (rad * 1.05 + (cosP > 0 ? bicep * cosP : 0)) * cosP;
+      normals[idx * 3] = sinP;
+      normals[idx * 3 + 1] = 0;
+      normals[idx * 3 + 2] = cosP;
+      uvs[idx * 2] = u;
+      uvs[idx * 2 + 1] = 1 - t;
+    }
+  }
+
+  const indices = [];
+  for (let r = 0; r < effV; r += 1) {
+    for (let c = 0; c < rSegs; c += 1) {
+      const a = r * cols + c;
+      const b = r * cols + c + 1;
+      const d = (r + 1) * cols + c;
+      const e = (r + 1) * cols + c + 1;
+      indices.push(a, d, b, b, d, e);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  if (splitRow > 0) {
+    const idxPerRow = rSegs * 6;
+    const endRow = Math.min(effV - 1, splitRow + 1);
+    const splitOffset = endRow * idxPerRow;
+    geo.clearGroups();
+    geo.addGroup(0, splitOffset, 0);
+    geo.addGroup(splitOffset, indices.length - splitOffset, 1);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Generates an asymmetric sculpted human forearm (brachioradialis fullness near elbow tapering
+ * smoothly into an elliptical human wrist) spanning y = 0 (elbow) down to y = -length (wrist).
+ */
+export function createSculptedHumanForearmGeometry({
+  length = 0.245,
+  radialSegments = 14,
+  verticalSegments = 10,
+} = {}) {
+  const len = Math.max(0.14, Number(length) || 0.245);
+  const rSegs = Math.max(8, Math.floor(radialSegments));
+  const vSegs = Math.max(5, Math.floor(verticalSegments));
+  const cols = rSegs + 1;
+  const rows = vSegs + 1;
+  const vertCount = cols * rows;
+  const positions = new Float32Array(vertCount * 3);
+  const normals = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
+
+  for (let r = 0; r < rows; r += 1) {
+    const t = r / vSegs;
+    const y = -t * len;
+    const rad = t < 0.26
+      ? THREE.MathUtils.lerp(0.039, 0.044, smoothstep(0, 0.26, t))
+      : THREE.MathUtils.lerp(0.044, 0.027, smoothstep(0.26, 1.0, t));
+    const wristOval = smoothstep(0.55, 1.0, t);
+    const rx = rad * (1 + 0.16 * wristOval);
+    const rz = rad * (1 - 0.18 * wristOval);
+    for (let c = 0; c < cols; c += 1) {
+      const u = c / rSegs;
+      const phi = u * Math.PI * 2;
+      const sinP = Math.sin(phi);
+      const cosP = Math.cos(phi);
+      const idx = r * cols + c;
+      positions[idx * 3] = rx * sinP;
+      positions[idx * 3 + 1] = y;
+      positions[idx * 3 + 2] = rz * cosP;
+      normals[idx * 3] = sinP;
+      normals[idx * 3 + 1] = 0;
+      normals[idx * 3 + 2] = cosP;
+      uvs[idx * 2] = u;
+      uvs[idx * 2 + 1] = 1 - t;
+    }
+  }
+
+  const indices = [];
+  for (let r = 0; r < vSegs; r += 1) {
+    for (let c = 0; c < rSegs; c += 1) {
+      const a = r * cols + c;
+      const b = r * cols + c + 1;
+      const d = (r + 1) * cols + c;
+      const e = (r + 1) * cols + c + 1;
+      indices.push(a, d, b, b, d, e);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Generates a single merged sculpted human hand (arched metacarpal palm, 4 naturally stepped
+ * slightly curled fingers, and opposable thumb — replaces flat robotic BoxGeometry palms!).
+ * Local origin at wrist (y = 0); fingers extend -Y, palm faces +Z / slightly inward.
+ */
+export function createSculptedHumanHandGeometry({ isLeft = false } = {}) {
+  const thumbSign = isLeft ? -1 : 1;
+  const parts = [];
+
+  // 1. Arched rounded metacarpal palm (ellipsoid tapered toward wrist, zero boxy corners!)
+  const palmGeo = new THREE.SphereGeometry(0.036, 12, 10);
+  palmGeo.scale(0.92, 1.18, 0.44);
+  const pPos = palmGeo.attributes.position;
+  for (let i = 0; i < pPos.count; i += 1) {
+    const px = pPos.getX(i);
+    const py = pPos.getY(i);
+    const pz = pPos.getZ(i);
+    const yn = THREE.MathUtils.clamp((py + 0.042) / 0.084, 0, 1); // 0 = knuckles, 1 = wrist
+    const wristNarrow = 1 - yn * 0.24;
+    const cup = (px * px) * 3.8;
+    pPos.setXYZ(i, px * wristNarrow, py - 0.036, pz + cup * 0.45);
+  }
+  pPos.needsUpdate = true;
+  palmGeo.computeVertexNormals();
+  parts.push(palmGeo);
+
+  // 2. Four naturally stepped, relaxed curled fingers (index, middle, ring, pinky)
+  const fingerSpecs = [
+    { x: thumbSign * 0.022, len: 0.046, r: 0.0076, curl: 0.26 },
+    { x: thumbSign * 0.007, len: 0.052, r: 0.0078, curl: 0.30 },
+    { x: thumbSign * -0.008, len: 0.048, r: 0.0074, curl: 0.34 },
+    { x: thumbSign * -0.022, len: 0.038, r: 0.0066, curl: 0.38 },
+  ];
+  for (const f of fingerSpecs) {
+    const fGeo = new THREE.CapsuleGeometry(f.r, f.len, 4, 7);
+    fGeo.rotateX(-f.curl);
+    fGeo.translate(f.x, -0.072 - f.len * 0.34, 0.008 + f.curl * 0.026);
+    parts.push(fGeo);
+  }
+
+  // 3. Opposable anatomical thumb emerging from thenar eminence
+  const thumbGeo = new THREE.CapsuleGeometry(0.0092, 0.034, 4, 7);
+  thumbGeo.rotateZ(thumbSign * 0.54);
+  thumbGeo.rotateX(-0.34);
+  thumbGeo.translate(thumbSign * 0.034, -0.036, 0.016);
+  parts.push(thumbGeo);
+
+  return mergeSimpleGeometries(parts);
+}
+
+/**
+ * Generates an anatomically sculpted human neck (trapezius collar base flare tapering into
+ * sternocleidomastoid V-column up to the skull base) spanning y = 0 to y = length.
+ */
+export function createSculptedNeckGeometry({ length = 0.115 } = {}) {
+  const len = Math.max(0.06, Number(length) || 0.115);
+  const rSegs = 14;
+  const vSegs = 8;
+  const cols = rSegs + 1;
+  const rows = vSegs + 1;
+  const vertCount = cols * rows;
+  const positions = new Float32Array(vertCount * 3);
+  const normals = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
+
+  for (let r = 0; r < rows; r += 1) {
+    const t = r / vSegs;
+    const y = t * len;
+    const baseR = t < 0.35
+      ? THREE.MathUtils.lerp(0.066, 0.051, smoothstep(0, 0.35, t))
+      : THREE.MathUtils.lerp(0.051, 0.054, smoothstep(0.35, 1.0, t));
+    // Natural slight forward cervical tilt of human neck
+    const forwardTilt = t * 0.008;
+    for (let c = 0; c < cols; c += 1) {
+      const u = c / rSegs;
+      const phi = u * Math.PI * 2;
+      const sinP = Math.sin(phi);
+      const cosP = Math.cos(phi);
+      const idx = r * cols + c;
+      // Trapezius side flare at base (t < 0.35)
+      const trapFlare = (1 - smoothstep(0, 0.45, t)) * 0.012 * Math.abs(sinP);
+      positions[idx * 3] = (baseR + trapFlare) * sinP;
+      positions[idx * 3 + 1] = y;
+      positions[idx * 3 + 2] = baseR * 0.98 * cosP + forwardTilt;
+      normals[idx * 3] = sinP;
+      normals[idx * 3 + 1] = 0;
+      normals[idx * 3 + 2] = cosP;
+      uvs[idx * 2] = u;
+      uvs[idx * 2 + 1] = t;
+    }
+  }
+
+  const indices = [];
+  for (let r = 0; r < vSegs; r += 1) {
+    for (let c = 0; c < rSegs; c += 1) {
+      const a = r * cols + c;
+      const b = r * cols + c + 1;
+      const d = (r + 1) * cols + c;
+      const e = (r + 1) * cols + c + 1;
+      indices.push(a, b, d, b, e, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Generates a single merged contoured athletic cricketer hairstyle shell (tapered temples/fade,
+ * sculpted textured crown volume, and clean nape taper — replaces stacked overlapping spheres!).
+ */
+export function createSculptedHairGeometry({ style = 'athletic' } = {}) {
+  const s = String(style || 'athletic').toLowerCase();
+  const crownLift = s === 'wavy' || s === 'curly' ? 0.013 : s === 'fade' ? 0.011 : s === 'cropped' || s === 'buzz' ? 0.004 : 0.008;
+  const sideSlim = s === 'fade' ? 0.875 : s === 'cropped' || s === 'buzz' ? 0.895 : 0.915;
+
+  const geo = new THREE.SphereGeometry(0.104, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.64);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i += 1) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const nx = x / 0.104;
+    const ny = y / 0.104;
+    const nz = z / 0.104;
+
+    // Fit snug & tailored around sculpted head (eliminates bulky matte-black swim-cap silhouette!)
+    x *= sideSlim;
+    y *= 1.06;
+    z *= 0.995;
+
+    // Pull hairline neatly back above the forehead (+Z) while hugging the back occiput (-Z)
+    if (nz > 0.25 && ny < 0.56) {
+      const foreheadPull = smoothstep(0.25, 0.85, nz) * (1 - smoothstep(0.12, 0.56, ny));
+      z -= foreheadPull * 0.024;
+      y += foreheadPull * 0.018;
+    }
+    // Natural styled crown volume + subtle textured hair wave ridge on top
+    if (ny > 0.35) {
+      const topEnv = smoothstep(0.35, 0.92, ny);
+      const wave = Math.sin(nx * 5.2 + nz * 4.1) * 0.0032 * topEnv;
+      y += crownLift * topEnv + wave;
+      if (nz > 0 && (s === 'athletic' || s === 'fade' || s === 'wavy')) {
+        // Subtle front quiff lift
+        y += 0.006 * topEnv * nz;
+        z += 0.005 * topEnv * nz;
+      }
+    }
+    // Taper nape smoothly at lower back
+    if (nz < -0.25 && ny < 0.0) {
+      const nape = Math.min(1, -ny / 0.55);
+      x *= 1 - nape * 0.14;
+      z += nape * 0.012;
+    }
+    pos.setXYZ(i, x, y + 0.012, z - 0.004);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Generates curved wrap-around athletic cricket sunglasses (Oakley-style swept lens shield +
+ * contoured nose bridge + slim curved temple arms — replaces 3 flat BoxGeometry bars!).
+ */
+export function createSculptedSportSunglassesGeometry() {
+  const parts = [];
+  // Swept curved wrap-around athletic visor lens band centered along +Z
+  const visorGeo = new THREE.CylinderGeometry(0.104, 0.102, 0.032, 16, 1, true, -0.78, 1.56);
+  visorGeo.translate(0, 0.011, 0.004);
+  // Duplicate inner surface so curved shield is solid from every camera angle
+  const visorInner = visorGeo.clone();
+  const viIdx = visorInner.getIndex();
+  for (let i = 0; i < viIdx.count; i += 3) {
+    const b = viIdx.getX(i + 1);
+    const c = viIdx.getX(i + 2);
+    viIdx.setX(i + 1, c);
+    viIdx.setX(i + 2, b);
+  }
+  visorInner.scale(0.97, 0.98, 0.97);
+  parts.push(visorGeo, visorInner);
+
+  // Curved top brow rim bar
+  const browRim = new THREE.TorusGeometry(0.103, 0.0042, 6, 16, 1.56);
+  browRim.rotateX(Math.PI / 2);
+  browRim.rotateZ(Math.PI * 0.5 - 0.78);
+  browRim.translate(0, 0.026, 0.004);
+  parts.push(browRim);
+
+  // Slim swept temple arms curving neatly back to ears
+  for (const side of [-1, 1]) {
+    const arm = new THREE.CapsuleGeometry(0.0038, 0.088, 3, 6);
+    arm.rotateX(Math.PI / 2);
+    arm.rotateY(side * -0.14);
+    arm.translate(side * 0.083, 0.018, 0.024);
+    parts.push(arm);
+  }
 
   return mergeSimpleGeometries(parts);
 }
@@ -1668,36 +2363,39 @@ export function computeBatsman7PhasePose(
   const tap2 = tapClock >= 0.68 && tapClock <= 1.03 ? Math.sin(((tapClock - 0.68) / 0.35) * Math.PI) : 0;
   const batTap = Math.max(tap1, tap2) * 0.045 * idleFade;
 
+  // Authentic international cricketer stance: side-on balance (~0.50m shoulder-width base), soft ~20 deg knee flex,
+  // hands held comfortably in front of hip/thigh (80-83% bent athletic elbows -> high cocked lead elbow!),
+  // bat poised cleanly behind back-foot toe (~32 deg toward 1st slip) then lifting smoothly on bowler approach!
   const readyPose = {
-    groupPos: [baseBatterX + cx, 0, poppingCreaseZ],
-    pelvisY: 0.885 + breath,
-    pelvisRot: [0, 0.04, -0.02],
-    torsoRot: [-0.04, 0.06, -0.24 - breath * 1.4],
-    headRot: [-0.05, 0.04, 0.22],
-    batPos: [baseBatterX + cx + 0.2, 0.94 + batTap, poppingCreaseZ + 0.12],
-    batRot: [0.46 + batTap * 2.2, -0.14, 0.1],
-    frontHipRot: [0.18, 0.04, 0.22],
-    frontKneeRot: [0, 0, -0.36],
-    frontFootRot: [-0.18, 0, 0.14],
-    backHipRot: [-0.18, -0.04, 0.2],
-    backKneeRot: [0, 0, -0.34],
-    backFootRot: [0.18, 0, 0.14],
+    groupPos: [baseBatterX + cx, 0, poppingCreaseZ + 0.04],
+    pelvisY: 0.862 + breath * 0.45,
+    pelvisRot: [0, 0.03, -0.02],
+    torsoRot: [-0.02, 0.02, -0.24 - breath * 1.1],
+    headRot: [0.015, -0.04, 0.255],
+    batPos: [baseBatterX + cx + 0.275, 1.0 + batTap, poppingCreaseZ + 0.1],
+    batRot: [0.56 + batTap * 1.8, -0.16, 0.14],
+    frontHipRot: [0.175, 0.03, 0.21],
+    frontKneeRot: [0, 0, -0.39],
+    frontFootRot: [-0.175, 0, 0.18],
+    backHipRot: [-0.175, -0.03, 0.19],
+    backKneeRot: [0, 0, -0.36],
+    backFootRot: [0.175, 0, 0.17],
   };
 
   const triggerPose = {
-    groupPos: [baseBatterX + cx + (profile.footwork === 'back' ? -0.04 : 0.03), 0, poppingCreaseZ + (profile.footwork === 'back' ? 0.06 : -0.05)],
-    pelvisY: 0.86,
-    pelvisRot: [0, 0.06, -0.03],
-    torsoRot: [-0.06, 0.08, -0.28],
-    headRot: [-0.04, 0.02, 0.25],
-    batPos: [baseBatterX + cx + 0.14, 1.14, poppingCreaseZ + 0.22],
-    batRot: [0.84, -0.18, 0.14],
-    frontHipRot: [0.22, 0.02, 0.28],
-    frontKneeRot: [0, 0, -0.44],
-    frontFootRot: [-0.22, 0, 0.16],
-    backHipRot: [-0.22, -0.04, 0.26],
+    groupPos: [baseBatterX + cx + (profile.footwork === 'back' ? -0.03 : 0.025), 0, poppingCreaseZ + 0.04 + (profile.footwork === 'back' ? 0.05 : -0.04)],
+    pelvisY: 0.84,
+    pelvisRot: [0, -0.04, -0.03],
+    torsoRot: [-0.04, -0.1, -0.27],
+    headRot: [0.02, 0.11, 0.28],
+    batPos: [baseBatterX + cx + 0.23, 1.18, poppingCreaseZ + 0.16],
+    batRot: [0.98, -0.24, 0.24],
+    frontHipRot: [0.19, 0.02, 0.255],
+    frontKneeRot: [0, 0, -0.45],
+    frontFootRot: [-0.19, 0, 0.195],
+    backHipRot: [-0.19, -0.04, 0.235],
     backKneeRot: [0, 0, -0.42],
-    backFootRot: [0.22, 0, 0.16],
+    backFootRot: [0.19, 0, 0.185],
   };
 
   const stridePose = {
@@ -1901,131 +2599,140 @@ export function computeBowler8PhasePose(
 
   const makeRunupPose = (intensity) => {
     const amp = profile.runupStrideAmp * intensity;
+    // Organic athletic run-up: bowling hand cradles ball smoothly near chest/chin while non-bowling arm pumps rhythmically,
+    // pelvis exhibits natural stride drop/counter-twist, head stays level locked on the target!
+    const bowlArmPump = -0.36 + (isLeftArm ? s : -s) * 0.34 * amp;
+    const freeArmPump = (isLeftArm ? -s : s) * 0.78 * amp - 0.12;
     return {
-      pelvisY: 0.87 + Math.abs(c) * 0.065 * amp + breathe,
-      pelvisRot: [0, s * 0.14 * amp, -s * 0.04 * amp],
-      spineRot: [0.16 + 0.16 * amp, -s * 0.18 * amp, 0],
-      chestRot: [0.05, -s * 0.08 * amp, 0],
-      headRot: [-0.14 - 0.1 * amp, s * 0.08 * amp, 0],
-      leftHip: [-0.12 - s * 0.72 * amp, 0, 0.04],
-      leftKnee: [Math.max(0.14, (0.48 - c * 0.52 + Math.max(0, -s) * 0.36) * amp), 0, 0],
+      pelvisY: 0.87 + Math.abs(c) * 0.068 * amp + breathe,
+      pelvisRot: [0.04 * amp, s * 0.15 * amp, -s * 0.045 * amp],
+      spineRot: [0.15 + 0.16 * amp, -s * 0.19 * amp, s * 0.025 * amp],
+      chestRot: [0.04, -s * 0.09 * amp, 0],
+      headRot: [-0.14 - 0.1 * amp, s * 0.09 * amp, -s * 0.02 * amp],
+      leftHip: [-0.13 - s * 0.74 * amp, 0, 0.04],
+      leftKnee: [Math.max(0.14, (0.48 - c * 0.52 + Math.max(0, -s) * 0.38) * amp), 0, 0],
       leftFoot: [s * 0.24 * amp, 0, 0],
-      rightHip: [-0.12 + s * 0.72 * amp, 0, -0.04],
-      rightKnee: [Math.max(0.14, (0.48 + c * 0.52 + Math.max(0, s) * 0.36) * amp), 0, 0],
+      rightHip: [-0.13 + s * 0.74 * amp, 0, -0.04],
+      rightKnee: [Math.max(0.14, (0.48 + c * 0.52 + Math.max(0, s) * 0.38) * amp), 0, 0],
       rightFoot: [-s * 0.24 * amp, 0, 0],
-      leftShoulder: [s * 0.76 * amp, 0, 0.1],
-      leftElbow: [-1.36 - Math.max(0, -s) * 0.22, 0, 0],
-      rightShoulder: [-s * 0.76 * amp, 0, -0.1],
-      rightElbow: [-1.36 - Math.max(0, s) * 0.22, 0, 0],
+      leftShoulder: isLeftArm ? [bowlArmPump, 0, 0.12] : [freeArmPump, 0, 0.11],
+      leftElbow: isLeftArm ? [-1.32 - Math.max(0, -s) * 0.14, 0, 0] : [-1.38 - Math.max(0, -s) * 0.24, 0, 0],
+      rightShoulder: isLeftArm ? [freeArmPump, 0, -0.11] : [bowlArmPump, 0, -0.12],
+      rightElbow: isLeftArm ? [-1.38 - Math.max(0, s) * 0.24, 0, 0] : [-1.32 - Math.max(0, s) * 0.14, 0, 0],
     };
   };
 
   const gatherPose = {
-    pelvisY: 0.86,
-    pelvisRot: [0, armSign * profile.coilYaw * 0.48, -armSign * 0.06],
-    spineRot: [0.22, armSign * profile.coilYaw * 0.36, -armSign * 0.08],
-    chestRot: [0.06, armSign * profile.coilYaw * 0.22, 0],
-    headRot: [-0.16, -armSign * profile.coilYaw * 0.62, armSign * 0.06],
-    leftHip: [-0.46, 0, 0.08],
-    leftKnee: [0.76, 0, 0],
-    leftFoot: [0.18, 0, 0],
-    rightHip: [0.24, 0, -0.08],
-    rightKnee: [0.32, 0, 0],
+    pelvisY: 0.855,
+    pelvisRot: [0.02, armSign * profile.coilYaw * 0.5, -armSign * 0.06],
+    spineRot: [0.2, armSign * profile.coilYaw * 0.38, -armSign * 0.09],
+    chestRot: [0.05, armSign * profile.coilYaw * 0.24, 0],
+    headRot: [-0.16, -armSign * profile.coilYaw * 0.64, armSign * 0.07],
+    leftHip: isLeftArm ? [0.22, 0, 0.08] : [-0.48, 0, 0.08],
+    leftKnee: isLeftArm ? [0.34, 0, 0] : [0.78, 0, 0],
+    leftFoot: [0.16, 0, 0],
+    rightHip: isLeftArm ? [-0.48, 0, -0.08] : [0.22, 0, -0.08],
+    rightKnee: isLeftArm ? [0.78, 0, 0] : [0.34, 0, 0],
     rightFoot: [-0.12, 0, 0],
-    leftShoulder: isLeftArm ? [-1.08, 0, 0.24] : [-1.22, 0, -0.26],
-    leftElbow: [-1.52, 0, 0],
-    rightShoulder: isLeftArm ? [-1.22, 0, 0.26] : [-1.08, 0, -0.24],
-    rightElbow: [-1.52, 0, 0],
+    // Both hands gather cleanly near chest/chin before separating into the bound!
+    leftShoulder: isLeftArm ? [-1.06, 0, 0.22] : [-1.26, 0, -0.24],
+    leftElbow: [-1.54, 0, 0],
+    rightShoulder: isLeftArm ? [-1.26, 0, 0.24] : [-1.06, 0, -0.22],
+    rightElbow: [-1.54, 0, 0],
   };
 
   const jumpLoadPose = {
     pelvisY: 0.88 + profile.jumpHeight,
-    pelvisRot: [-0.06, armSign * profile.coilYaw * 0.78, -armSign * 0.14],
-    spineRot: [0.1, armSign * profile.coilYaw * 0.56, -armSign * 0.16],
-    chestRot: [-0.04, armSign * profile.coilYaw * 0.32, 0],
-    headRot: [-0.08, -armSign * profile.coilYaw * 0.84, armSign * 0.12],
-    leftHip: isLeftArm ? [0.28, 0, 0.1] : [-profile.kneeDrive, 0, 0.12],
-    leftKnee: isLeftArm ? [0.36, 0, 0] : [1.46, 0, 0],
+    pelvisRot: [-0.06, armSign * profile.coilYaw * 0.8, -armSign * 0.14],
+    spineRot: [0.09, armSign * profile.coilYaw * 0.58, -armSign * 0.17],
+    chestRot: [-0.04, armSign * profile.coilYaw * 0.34, 0],
+    headRot: [-0.08, -armSign * profile.coilYaw * 0.86, armSign * 0.14],
+    leftHip: isLeftArm ? [0.3, 0, 0.1] : [-profile.kneeDrive, 0, 0.12],
+    leftKnee: isLeftArm ? [0.38, 0, 0] : [1.46, 0, 0],
     leftFoot: [0.24, 0, 0],
-    rightHip: isLeftArm ? [-profile.kneeDrive, 0, -0.12] : [0.28, 0, -0.1],
-    rightKnee: isLeftArm ? [1.46, 0, 0] : [0.36, 0, 0],
+    rightHip: isLeftArm ? [-profile.kneeDrive, 0, -0.12] : [0.3, 0, -0.1],
+    rightKnee: isLeftArm ? [1.46, 0, 0] : [0.38, 0, 0],
     rightFoot: [0.24, 0, 0],
-    leftShoulder: isLeftArm ? [-0.62, 0, 0.42] : [-1.96, 0, 0.18],
-    leftElbow: isLeftArm ? [-1.18, 0, 0] : [-0.62, 0, 0],
-    rightShoulder: isLeftArm ? [-1.96, 0, -0.18] : [-0.62, 0, -0.42],
-    rightElbow: isLeftArm ? [-0.62, 0, 0] : [-1.18, 0, 0],
+    // High sighting front non-bowling arm pointing down pitch; bowling arm drops back behind hip for long lever whip!
+    leftShoulder: isLeftArm ? [0.38, 0, 0.34] : [-2.12, 0, 0.16],
+    leftElbow: isLeftArm ? [-0.52, 0, 0] : [-0.34, 0, 0],
+    rightShoulder: isLeftArm ? [-2.12, 0, -0.16] : [0.38, 0, -0.34],
+    rightElbow: isLeftArm ? [-0.34, 0, 0] : [-0.52, 0, 0],
   };
 
   const deliveryStridePose = {
     pelvisY: 0.79,
-    pelvisRot: [0.06, armSign * profile.coilYaw * 0.34, -armSign * 0.1],
-    spineRot: [profile.releaseLean * 0.72, armSign * profile.coilYaw * 0.18, -armSign * 0.18],
-    chestRot: [0.08, 0, -armSign * 0.1],
-    headRot: [-profile.releaseLean * 0.65, -armSign * profile.coilYaw * 0.34, armSign * 0.14],
-    leftHip: isLeftArm ? [0.42, 0, 0.12] : [-0.74, 0, 0.12],
-    leftKnee: isLeftArm ? [0.46, 0, 0] : [0.22, 0, 0],
+    pelvisRot: [0.06, armSign * profile.coilYaw * 0.32, -armSign * 0.1],
+    spineRot: [profile.releaseLean * 0.74, armSign * profile.coilYaw * 0.16, -armSign * 0.2],
+    chestRot: [0.08, 0, -armSign * 0.12],
+    headRot: [-profile.releaseLean * 0.66, -armSign * profile.coilYaw * 0.34, armSign * 0.16],
+    leftHip: isLeftArm ? [0.44, 0, 0.12] : [-0.74, 0, 0.1],
+    leftKnee: isLeftArm ? [0.48, 0, 0] : [0.2, 0, 0],
     leftFoot: [0.16, 0, 0],
-    rightHip: isLeftArm ? [-0.74, 0, -0.12] : [0.42, 0, -0.12],
-    rightKnee: isLeftArm ? [0.22, 0, 0] : [0.46, 0, 0],
+    rightHip: isLeftArm ? [-0.74, 0, -0.1] : [0.44, 0, -0.12],
+    rightKnee: isLeftArm ? [0.2, 0, 0] : [0.48, 0, 0],
     rightFoot: [-0.22, 0, 0],
-    leftShoulder: isLeftArm ? [profile.releaseArmPitch * 0.86, 0, profile.releaseArmSplay] : [-1.18, 0, 0.34],
-    leftElbow: isLeftArm ? [-0.14, 0, 0] : [-1.34, 0, 0],
-    rightShoulder: isLeftArm ? [-1.18, 0, -0.34] : [profile.releaseArmPitch * 0.86, 0, -profile.releaseArmSplay],
-    rightElbow: isLeftArm ? [-1.34, 0, 0] : [-0.14, 0, 0],
+    leftShoulder: isLeftArm ? [profile.releaseArmPitch * 0.86, 0, profile.releaseArmSplay] : [-1.14, 0, 0.32],
+    leftElbow: isLeftArm ? [-0.12, 0, 0] : [-1.36, 0, 0],
+    rightShoulder: isLeftArm ? [-1.14, 0, -0.32] : [profile.releaseArmPitch * 0.86, 0, -profile.releaseArmSplay],
+    rightElbow: isLeftArm ? [-1.36, 0, 0] : [-0.12, 0, 0],
   };
 
   const releasePose = {
-    pelvisY: 0.81,
-    pelvisRot: [0.08, -armSign * 0.14, -armSign * 0.08],
-    spineRot: [profile.releaseLean, -armSign * 0.24, -armSign * 0.22],
-    chestRot: [0.1, -armSign * 0.14, -armSign * 0.12],
-    headRot: [-profile.releaseLean * 0.76, armSign * 0.24, armSign * 0.18],
-    leftHip: isLeftArm ? [0.46, 0, 0.1] : [-0.66, 0, 0.1],
-    leftKnee: isLeftArm ? [0.58, 0, 0] : [0.16, 0, 0],
+    pelvisY: 0.815,
+    pelvisRot: [0.08, -armSign * 0.16, -armSign * 0.08],
+    spineRot: [profile.releaseLean, -armSign * 0.26, -armSign * 0.24],
+    chestRot: [0.1, -armSign * 0.16, -armSign * 0.14],
+    headRot: [-profile.releaseLean * 0.78, armSign * 0.26, armSign * 0.2],
+    leftHip: isLeftArm ? [0.48, 0, 0.1] : [-0.66, 0, 0.09],
+    leftKnee: isLeftArm ? [0.6, 0, 0] : [0.15, 0, 0],
     leftFoot: [0.14, 0, 0],
-    rightHip: isLeftArm ? [-0.66, 0, -0.1] : [0.46, 0, -0.1],
-    rightKnee: isLeftArm ? [0.16, 0, 0] : [0.58, 0, 0],
+    rightHip: isLeftArm ? [-0.66, 0, -0.09] : [0.48, 0, -0.1],
+    rightKnee: isLeftArm ? [0.15, 0, 0] : [0.6, 0, 0],
     rightFoot: [-0.28, 0, 0],
-    leftShoulder: isLeftArm ? [profile.releaseArmPitch, 0, profile.releaseArmSplay] : [-0.52, 0, 0.38],
-    leftElbow: isLeftArm ? [-0.08, 0, 0] : [-1.58, 0, 0],
-    rightShoulder: isLeftArm ? [-0.52, 0, -0.38] : [profile.releaseArmPitch, 0, -profile.releaseArmSplay],
-    rightElbow: isLeftArm ? [-1.58, 0, 0] : [-0.08, 0, 0],
+    // High legal over-arm brush past ear; front non-bowling arm tucked explosively into ribs!
+    leftShoulder: isLeftArm ? [profile.releaseArmPitch, 0, profile.releaseArmSplay] : [-0.36, 0, 0.34],
+    leftElbow: isLeftArm ? [-0.07, 0, 0] : [-1.62, 0, 0],
+    rightShoulder: isLeftArm ? [-0.36, 0, -0.34] : [profile.releaseArmPitch, 0, -profile.releaseArmSplay],
+    rightElbow: isLeftArm ? [-1.62, 0, 0] : [-0.07, 0, 0],
   };
 
   const followThroughPose = {
-    pelvisY: 0.83,
-    pelvisRot: [0.12, -armSign * 0.36, armSign * 0.08],
-    spineRot: [profile.followLean, -armSign * 0.42, -armSign * 0.14],
-    chestRot: [0.12, -armSign * 0.22, 0],
-    headRot: [-profile.followLean * 0.62, armSign * 0.38, armSign * 0.1],
-    leftHip: isLeftArm ? [-0.52, 0, 0.08] : [0.36, 0, 0.08],
-    leftKnee: isLeftArm ? [0.64, 0, 0] : [0.84, 0, 0],
+    pelvisY: 0.835,
+    pelvisRot: [0.11, -armSign * 0.38, armSign * 0.08],
+    spineRot: [profile.followLean, -armSign * 0.44, -armSign * 0.14],
+    chestRot: [0.11, -armSign * 0.24, 0],
+    headRot: [-profile.followLean * 0.64, armSign * 0.4, armSign * 0.1],
+    leftHip: isLeftArm ? [-0.54, 0, 0.08] : [0.36, 0, 0.08],
+    leftKnee: isLeftArm ? [0.66, 0, 0] : [0.84, 0, 0],
     leftFoot: [0.18, 0, 0],
-    rightHip: isLeftArm ? [0.36, 0, -0.08] : [-0.52, 0, -0.08],
-    rightKnee: isLeftArm ? [0.84, 0, 0] : [0.64, 0, 0],
+    rightHip: isLeftArm ? [0.36, 0, -0.08] : [-0.54, 0, -0.08],
+    rightKnee: isLeftArm ? [0.84, 0, 0] : [0.66, 0, 0],
     rightFoot: [0.18, 0, 0],
-    leftShoulder: isLeftArm ? [0.62, 0, -0.36] : [0.44, 0, 0.28],
-    leftElbow: isLeftArm ? [-0.74, 0, 0] : [-0.94, 0, 0],
-    rightShoulder: isLeftArm ? [0.44, 0, -0.28] : [0.62, 0, 0.36],
-    rightElbow: isLeftArm ? [-0.94, 0, 0] : [-0.74, 0, 0],
+    // Bowling arm sweeps naturally across body past opposite thigh
+    leftShoulder: isLeftArm ? [0.68, 0, -0.38] : [0.46, 0, 0.26],
+    leftElbow: isLeftArm ? [-0.72, 0, 0] : [-0.96, 0, 0],
+    rightShoulder: isLeftArm ? [0.46, 0, -0.26] : [0.68, 0, 0.38],
+    rightElbow: isLeftArm ? [-0.96, 0, 0] : [-0.72, 0, 0],
   };
 
+  // Recovery transitions directly into an alert athletic ready-to-field crouch (never a rigid statue!)
   const recoveryPose = {
-    pelvisY: 0.88 + breathe,
-    pelvisRot: [0, 0, 0],
-    spineRot: [0.12, 0, 0],
-    chestRot: [0.04, 0, 0],
-    headRot: [-0.1, 0, 0],
-    leftHip: [-0.1, 0, 0.06],
-    leftKnee: [0.2, 0, 0],
-    leftFoot: [-0.08, 0, 0],
-    rightHip: [-0.1, 0, -0.06],
-    rightKnee: [0.2, 0, 0],
-    rightFoot: [-0.08, 0, 0],
-    leftShoulder: [-0.18, 0, 0.12],
-    leftElbow: [-0.46, 0, 0],
-    rightShoulder: [-0.18, 0, -0.12],
-    rightElbow: [-0.46, 0, 0],
+    pelvisY: 0.815 + breathe,
+    pelvisRot: [0.04, 0, 0],
+    spineRot: [0.24 + breathe * 1.1, 0, 0],
+    chestRot: [0.06, 0, 0],
+    headRot: [-0.22, 0, 0],
+    leftHip: [-0.34, 0, 0.14],
+    leftKnee: [0.56, 0, 0],
+    leftFoot: [-0.18, 0, 0],
+    rightHip: [-0.34, 0, -0.14],
+    rightKnee: [0.56, 0, 0],
+    rightFoot: [-0.18, 0, 0],
+    leftShoulder: [-0.46 + breathe, 0, 0.18],
+    leftElbow: [-0.82, 0, 0],
+    rightShoulder: [-0.46 + breathe, 0, -0.18],
+    rightElbow: [-0.82, 0, 0],
   };
 
   let blended;
@@ -2092,21 +2799,21 @@ export function computeWicketkeeper5PhasePose(
   const sway = Math.sin(tSec * 1.9) * 0.022;
 
   const readyPose = {
-    pelvisY: 0.54 + breathe,
-    pelvisRot: [0, sway * 0.25, sway * 0.4],
-    spineRot: [0.62 + breathe * 1.2, 0, -sway * 0.22],
-    chestRot: [0.14, 0, 0],
-    headRot: [-0.58, -sway * 0.3, 0],
-    leftHip: [-0.96, 0, 0.28],
-    leftKnee: [1.34, 0, 0],
+    pelvisY: 0.56 + breathe,
+    pelvisRot: [0, sway * 0.22, sway * 0.32],
+    spineRot: [0.58 + breathe * 1.1, 0, -sway * 0.2],
+    chestRot: [0.12, 0, 0],
+    headRot: [-0.54, -sway * 0.28, 0],
+    leftHip: [-0.92, 0, 0.18],
+    leftKnee: [1.32, 0, 0],
     leftFoot: [-0.36, 0, 0],
-    rightHip: [-0.96, 0, -0.28],
-    rightKnee: [1.34, 0, 0],
+    rightHip: [-0.92, 0, -0.18],
+    rightKnee: [1.32, 0, 0],
     rightFoot: [-0.36, 0, 0],
-    leftShoulder: [-0.82 + breathe * 1.3, 0, -0.18],
-    leftElbow: [-0.94, 0, 0],
-    rightShoulder: [-0.82 + breathe * 1.3, 0, 0.18],
-    rightElbow: [-0.94, 0, 0],
+    leftShoulder: [-0.82 + breathe * 1.2, 0, -0.16],
+    leftElbow: [-0.96, 0, 0],
+    rightShoulder: [-0.82 + breathe * 1.2, 0, 0.16],
+    rightElbow: [-0.96, 0, 0],
   };
 
   if (safePhase === 'ready') {
@@ -2225,24 +2932,25 @@ export function computeSlipFielder5PhasePose(
   const tSec = Number(elapsedTime) || 0;
   const breathe = Math.sin(tSec * 2.5 + slot * 0.9) * 0.01;
 
-  // Slip cordon crouches slightly higher as we step from 1st slip -> 3rd slip
-  const stanceRise = (slot - 1) * 0.025;
+  // Slip cordon crouches naturally (athletic hip alignment without bow-legged crab squat, subtle per-slot individuality!)
+  const stanceRise = (slot - 1) * 0.028;
+  const slotSkew = (slot - 2) * 0.045;
   const readyPose = {
-    pelvisY: 0.64 + stanceRise + breathe,
-    pelvisRot: [0, 0, 0],
-    spineRot: [0.54 - stanceRise * 1.4 + breathe, 0, 0],
-    chestRot: [0.1, 0, 0],
-    headRot: [-0.46 + stanceRise, 0, 0],
-    leftHip: [-0.78 + stanceRise * 1.2, 0, 0.2],
-    leftKnee: [1.1 - stanceRise * 1.6, 0, 0],
-    leftFoot: [-0.28, 0, 0],
-    rightHip: [-0.78 + stanceRise * 1.2, 0, -0.2],
-    rightKnee: [1.1 - stanceRise * 1.6, 0, 0],
-    rightFoot: [-0.28, 0, 0],
-    leftShoulder: [-0.62 + breathe, 0, -0.14],
-    leftElbow: [-0.78, 0, 0],
-    rightShoulder: [-0.62 + breathe, 0, 0.14],
-    rightElbow: [-0.78, 0, 0],
+    pelvisY: 0.68 + stanceRise + breathe,
+    pelvisRot: [0.02, slotSkew, Math.sin(tSec * 1.6 + slot) * 0.015],
+    spineRot: [0.46 - stanceRise * 1.2 + breathe, -slotSkew * 0.6, 0],
+    chestRot: [0.09, 0, 0],
+    headRot: [-0.4 + stanceRise, slotSkew * 0.5, 0],
+    leftHip: [-0.66 + stanceRise * 1.1, 0, 0.11],
+    leftKnee: [0.92 - stanceRise * 1.4, 0, 0],
+    leftFoot: [-0.24, 0, 0],
+    rightHip: [-0.64 + stanceRise * 1.1, 0, -0.11],
+    rightKnee: [0.9 - stanceRise * 1.4, 0, 0],
+    rightFoot: [-0.24, 0, 0],
+    leftShoulder: [-0.7 + breathe, 0, -0.16],
+    leftElbow: [-0.94, 0, 0],
+    rightShoulder: [-0.68 + breathe, 0, 0.16],
+    rightElbow: [-0.92, 0, 0],
   };
 
   if (safePhase === 'ready') {
@@ -3294,26 +4002,26 @@ export function computeBatsmanWalkInPose(
 
   const guardPose = {
     groupPos: [targetX, 0, targetZ],
-    pelvisY: 0.86 + breath * 0.15 - tapPulse * 0.012,
+    pelvisY: 0.862 + breath * 0.15 - tapPulse * 0.008,
     pelvisRot: [0, 0.05, -0.02],
-    torsoRot: [0.03, 0.04, -0.23 - breath * 0.2 - tapPulse * 0.025],
-    headRot: [-0.016, -0.066, 0.24],
+    torsoRot: [-0.02, 0.03, -0.24 - breath * 0.2 - tapPulse * 0.02],
+    headRot: [0.015, -0.06, 0.255],
     batPos: [
-      targetX + 0.17,
-      0.9 + breath * 0.14 - tapPulse * 0.082,
-      poppingCreaseZ + 0.05,
+      targetX + 0.275,
+      1.015 + breath * 0.14 - tapPulse * 0.048,
+      poppingCreaseZ + 0.1,
     ],
     batRot: [
-      Math.max(0.28, 0.74 + breath - tapPulse * 0.18),
-      -0.2,
-      0.18,
+      Math.max(0.32, 0.56 + breath * 0.5 - tapPulse * 0.16),
+      -0.16,
+      0.14,
     ],
-    frontHipRot: [0.175, 0.04, 0.17],
-    frontKneeRot: [0, 0, -0.31],
-    frontFootRot: [-0.175, 0, 0.14],
-    backHipRot: [-0.175, -0.04, 0.15],
-    backKneeRot: [0, 0, -0.29],
-    backFootRot: [0.175, 0, 0.14],
+    frontHipRot: [0.175, 0.03, 0.21],
+    frontKneeRot: [0, 0, -0.39],
+    frontFootRot: [-0.175, 0, 0.18],
+    backHipRot: [-0.175, -0.03, 0.19],
+    backKneeRot: [0, 0, -0.36],
+    backFootRot: [0.175, 0, 0.17],
   };
 
   const guardPivotT = smoothstep(0.64, 0.82, p);
@@ -3476,4 +4184,824 @@ export function computeBatsmanWalkOffPose(
     facingRad: resolvedFacingRad,
     headBowRad: 0.26,
   };
+}
+
+/* ============================================================================
+ * ZERO-GC POSE BUFFERS, PRO BATTING STANCE & BOWLER-AS-FIELDER POSE SOLVERS
+ * ============================================================================ */
+
+function setVec3(arr, x, y, z) {
+  arr[0] = x;
+  arr[1] = y;
+  arr[2] = z;
+  return arr;
+}
+
+function lerpVec3Into(dst, a, b, t) {
+  dst[0] = a[0] + (b[0] - a[0]) * t;
+  dst[1] = a[1] + (b[1] - a[1]) * t;
+  dst[2] = a[2] + (b[2] - a[2]) * t;
+  return dst;
+}
+
+/**
+ * Creates a pre-allocated reusable human pose buffer compatible with `_applyHumanPose`.
+ * Pass as `opts.out` to `computeBowlerFieldingPose` for strictly zero per-frame GC allocations.
+ */
+export function createReusableHumanPose() {
+  return {
+    action: 'ready_field',
+    progress: 0,
+    pelvisY: 0.88,
+    pelvisRot: [0, 0, 0],
+    spineRot: [0, 0, 0],
+    chestRot: [0, 0, 0],
+    headRot: [0, 0, 0],
+    leftHip: [0, 0, 0],
+    leftKnee: [0, 0, 0],
+    leftFoot: [0, 0, 0],
+    rightHip: [0, 0, 0],
+    rightKnee: [0, 0, 0],
+    rightFoot: [0, 0, 0],
+    leftShoulder: [0, 0, 0],
+    leftElbow: [0, 0, 0],
+    rightShoulder: [0, 0, 0],
+    rightElbow: [0, 0, 0],
+  };
+}
+
+/**
+ * Creates a pre-allocated reusable batter pose buffer compatible with `_updateHeroBat`.
+ * Pass as `opts.out` to `computeProBattingStancePose` for strictly zero per-frame GC allocations.
+ */
+export function createReusableBatterPose() {
+  return {
+    mode: 'guard',
+    groupPos: [-0.46, 0, 8.88],
+    pelvisY: 0.86,
+    pelvisRot: [0, 0, 0],
+    torsoRot: [0, 0, 0],
+    headRot: [0, 0, 0],
+    batPos: [-0.185, 1.02, 8.915],
+    batRot: [0.31, -0.14, 0.11],
+    frontHipRot: [0, 0, 0],
+    frontKneeRot: [0, 0, 0],
+    frontFootRot: [0, 0, 0],
+    backHipRot: [0, 0, 0],
+    backKneeRot: [0, 0, 0],
+    backFootRot: [0, 0, 0],
+    breathingOffset: 0,
+    tapPulse: 0,
+  };
+}
+
+function blendHumanPoseInto(dst, a, b, alpha, smooth = true) {
+  const rawT = Math.max(0, Math.min(1, Number(alpha) || 0));
+  const t = smooth ? rawT * rawT * (3 - 2 * rawT) : rawT;
+  dst.pelvisY = a.pelvisY + (b.pelvisY - a.pelvisY) * t;
+  lerpVec3Into(dst.pelvisRot, a.pelvisRot, b.pelvisRot, t);
+  lerpVec3Into(dst.spineRot, a.spineRot, b.spineRot, t);
+  lerpVec3Into(dst.chestRot, a.chestRot, b.chestRot, t);
+  lerpVec3Into(dst.headRot, a.headRot, b.headRot, t);
+  lerpVec3Into(dst.leftHip, a.leftHip, b.leftHip, t);
+  lerpVec3Into(dst.leftKnee, a.leftKnee, b.leftKnee, t);
+  lerpVec3Into(dst.leftFoot, a.leftFoot, b.leftFoot, t);
+  lerpVec3Into(dst.rightHip, a.rightHip, b.rightHip, t);
+  lerpVec3Into(dst.rightKnee, a.rightKnee, b.rightKnee, t);
+  lerpVec3Into(dst.rightFoot, a.rightFoot, b.rightFoot, t);
+  lerpVec3Into(dst.leftShoulder, a.leftShoulder, b.leftShoulder, t);
+  lerpVec3Into(dst.leftElbow, a.leftElbow, b.leftElbow, t);
+  lerpVec3Into(dst.rightShoulder, a.rightShoulder, b.rightShoulder, t);
+  lerpVec3Into(dst.rightElbow, a.rightElbow, b.rightElbow, t);
+  return dst;
+}
+
+/**
+ * Analytically computes grounded batter `pelvisY` so spike soles stay flush on the
+ * pitch surface (`y = 0.020m`) across every knee/hip bend with zero floating or sinking.
+ */
+function computeGroundedBatterPelvisY(fHx, fHz, fKz, bHx, bHz, bKz) {
+  const frontDrop = 0.39 * Math.cos(fHx) * Math.cos(fHz) + 0.395 * Math.cos(fHx) * Math.cos(fHz + fKz);
+  const backDrop = 0.39 * Math.cos(bHx) * Math.cos(bHz) + 0.395 * Math.cos(bHx) * Math.cos(bHz + bKz);
+  // Hip socket is -0.02 below pelvis; shoe sole is -0.060 below ankle; pitch surface is +0.020
+  return 0.1 + Math.max(frontDrop, backDrop);
+}
+
+export const PRO_BATTING_STANCE_MODES = Object.freeze([
+  'guard',
+  'trigger',
+  'forward_press',
+  'back_foot_set',
+  'leave',
+  'yorker_dig',
+  'bouncer_duck',
+  'beaten_flinch',
+  'edge_check',
+  'bat_raise',
+]);
+
+/**
+ * Authentic international cricketer batting stance, trigger press, and reflex pose solver
+ * (Kohli / Rohit / Tendulkar athletic silhouette):
+ * - Grounded feet (~shoulder-width apart parallel to crease, zero floating/sinking)
+ * - Soft athletic knee flex (~18-22 deg) & balanced forward hip hinge over toes
+ * - Rock-steady level head/eyes looking down pitch over the front shoulder
+ * - Relaxed bent elbows (78-82% arm reach: high cocked lead elbow, tucked back elbow)
+ * - Bat resting/tapping neatly beside back-foot toe in guard (`~18 deg`) and lifting smoothly
+ *   toward 1st/2nd slip during bowler approach (`triggerProgress: 0 -> 1`).
+ * Pass `opts.out = createReusableBatterPose()` for strictly zero per-frame heap allocations.
+ */
+export function computeProBattingStancePose(
+  mode = 'guard',
+  {
+    triggerProgress = 0,
+    backliftFactor = 0,
+    weightTransfer = 0,
+    footworkStrideM = 0,
+    stanceTapPhase = 0,
+    aimDirectionDeg = 0,
+    loft = false,
+    shotIntent = null,
+    elapsedTime = 0,
+    creaseOffsetX = 0,
+    lastMoveDir = 0,
+    shuffleTimerSec = 0,
+    baseBatterX = -0.46,
+    poppingCreaseZ = 8.84,
+    out = null,
+  } = {}
+) {
+  const dst = out || createReusableBatterPose();
+  const safeMode = typeof mode === 'string' && mode.length > 0 ? mode : 'guard';
+  const creaseX = Math.max(-0.55, Math.min(0.55, Number(creaseOffsetX) || 0));
+  const resolvedIntent = typeof shotIntent === 'string' ? shotIntent : loft ? 'loft' : 'ground';
+  const isLoftIntent = Boolean(loft || resolvedIntent === 'loft');
+  const aimRad = THREE.MathUtils.degToRad(Math.max(-75, Math.min(75, Number(aimDirectionDeg) || 0)));
+  const tSec = Number(elapsedTime) || 0;
+  const trigger = Math.max(0, Math.min(1, Math.max(Number(triggerProgress) || 0, Number(backliftFactor) || 0)));
+  const wt = Math.max(-1, Math.min(1, Number(weightTransfer) || 0));
+  const strideM = Math.max(-0.3, Math.min(0.72, Number(footworkStrideM) || 0));
+  const loftLift = isLoftIntent ? 0.045 : 0;
+
+  // Natural rhythmic human breathing (slight chest rise/expansion, calm steady head)
+  const breath = Math.sin(tSec * 2.55) * 0.0085 + Math.sin(tSec * 5.1) * 0.0018;
+  dst.mode = safeMode;
+  dst.breathingOffset = breath;
+  dst.tapPulse = 0;
+
+  // Lateral crease shuffle cadence
+  const shuffleNorm = Math.max(0, Math.min(1, (Number(shuffleTimerSec) || 0) / 0.22));
+  const shufflePulse = shuffleNorm > 0 ? Math.sin(shuffleNorm * Math.PI) : 0;
+  const moveDir = Math.sign(Number(lastMoveDir) || 0);
+  const shuffleKneeBend = shufflePulse * 0.14;
+  const shuffleLeanZ = -moveDir * shufflePulse * 0.05;
+  const shuffleHipSplay = moveDir * shufflePulse * 0.07;
+
+  if (safeMode === 'leave') {
+    const fHx = 0.22;
+    const fHz = 0.34;
+    const fKz = -0.58;
+    const bHx = -0.2;
+    const bHz = 0.22;
+    const bKz = -0.38;
+    setVec3(dst.groupPos, baseBatterX + 0.04 + creaseX, 0, poppingCreaseZ - 0.14);
+    dst.pelvisY = computeGroundedBatterPelvisY(fHx, fHz, fKz, bHx, bHz, bKz);
+    setVec3(dst.pelvisRot, 0, 0.08, -0.03);
+    setVec3(dst.torsoRot, -0.06, 0.1, -0.25);
+    setVec3(dst.headRot, -0.02, 0.16, 0.26);
+    setVec3(dst.batPos, baseBatterX + 0.18 + creaseX, 1.42, poppingCreaseZ + 0.06);
+    setVec3(dst.batRot, 1.54, -0.42, 0.48);
+    setVec3(dst.frontHipRot, fHx, 0.04, fHz);
+    setVec3(dst.frontKneeRot, 0, 0, fKz);
+    setVec3(dst.frontFootRot, -fHx, 0, -(fHz + fKz));
+    setVec3(dst.backHipRot, bHx, -0.04, bHz);
+    setVec3(dst.backKneeRot, 0, 0, bKz);
+    setVec3(dst.backFootRot, -bHx, 0, -(bHz + bKz));
+    return dst;
+  }
+
+  if (safeMode === 'bat_raise') {
+    const sway = Math.sin(tSec * 2.6) * 0.035;
+    const hoist = Math.sin(tSec * 4.2) * 0.028;
+    const fHx = 0.11;
+    const fHz = 0.08;
+    const fKz = -0.15;
+    const bHx = -0.11;
+    const bHz = 0.08;
+    const bKz = -0.15;
+    setVec3(dst.groupPos, baseBatterX + creaseX, 0, poppingCreaseZ + 0.04);
+    dst.pelvisY = computeGroundedBatterPelvisY(fHx, fHz, fKz, bHx, bHz, bKz) + breath * 0.25;
+    setVec3(dst.pelvisRot, 0, 0.18 + sway * 0.5, 0);
+    setVec3(dst.torsoRot, -0.04, 0.22 + sway, -0.05);
+    setVec3(dst.headRot, -0.14, -0.18 - sway * 0.5, 0.04);
+    setVec3(dst.batPos, baseBatterX + creaseX + 0.24, 1.48 + hoist, poppingCreaseZ - 0.02);
+    setVec3(dst.batRot, 2.9, -0.22, 0.16 + sway * 0.6);
+    setVec3(dst.frontHipRot, fHx, 0.04, fHz);
+    setVec3(dst.frontKneeRot, 0, 0, fKz);
+    setVec3(dst.frontFootRot, -fHx, 0, -(fHz + fKz));
+    setVec3(dst.backHipRot, bHx, -0.04, bHz);
+    setVec3(dst.backKneeRot, 0, 0, bKz);
+    setVec3(dst.backFootRot, -bHx, 0, -(bHz + bKz));
+    return dst;
+  }
+
+  if (safeMode === 'bouncer_duck') {
+    const fHx = 0.26;
+    const fHz = 0.94;
+    const fKz = -1.68;
+    const bHx = -0.26;
+    const bHz = 0.9;
+    const bKz = -1.62;
+    setVec3(dst.groupPos, baseBatterX - 0.08 + creaseX, 0, poppingCreaseZ + 0.12);
+    dst.pelvisY = computeGroundedBatterPelvisY(fHx, fHz, fKz, bHx, bHz, bKz);
+    setVec3(dst.pelvisRot, 0, 0.06, -0.14);
+    setVec3(dst.torsoRot, 0.15, 0.12, -0.72);
+    setVec3(dst.headRot, -0.2, -0.16, 0.54);
+    setVec3(dst.batPos, baseBatterX + 0.18 + creaseX, 0.82, poppingCreaseZ + 0.14);
+    setVec3(dst.batRot, 0.4, -0.24, 0.52);
+    setVec3(dst.frontHipRot, fHx, 0.08, fHz);
+    setVec3(dst.frontKneeRot, 0, 0, fKz);
+    setVec3(dst.frontFootRot, -fHx, 0, -(fHz + fKz));
+    setVec3(dst.backHipRot, bHx, -0.08, bHz);
+    setVec3(dst.backKneeRot, 0, 0, bKz);
+    setVec3(dst.backFootRot, -bHx, 0, -(bHz + bKz));
+    return dst;
+  }
+
+  if (safeMode === 'yorker_dig') {
+    const fHx = 0.28;
+    const fHz = 0.54;
+    const fKz = -0.98;
+    const bHx = -0.24;
+    const bHz = 0.48;
+    const bKz = -0.88;
+    setVec3(dst.groupPos, baseBatterX + 0.04 + creaseX, 0, poppingCreaseZ - 0.1);
+    dst.pelvisY = computeGroundedBatterPelvisY(fHx, fHz, fKz, bHx, bHz, bKz);
+    setVec3(dst.pelvisRot, 0, 0.12, -0.06);
+    setVec3(dst.torsoRot, -0.1, 0.14 - aimRad * 0.12, -0.44);
+    setVec3(dst.headRot, 0.1, -0.14, 0.44);
+    setVec3(dst.batPos, baseBatterX + 0.34 + creaseX + aimRad * 0.05, 1.0, poppingCreaseZ - 0.12);
+    setVec3(dst.batRot, -0.08, -0.16 - aimRad * 0.16, 0.04);
+    setVec3(dst.frontHipRot, fHx, 0.04, fHz);
+    setVec3(dst.frontKneeRot, 0, 0, fKz);
+    setVec3(dst.frontFootRot, -fHx, 0, -(fHz + fKz));
+    setVec3(dst.backHipRot, bHx, -0.04, bHz);
+    setVec3(dst.backKneeRot, 0, 0, bKz);
+    setVec3(dst.backFootRot, -bHx, 0, -(bHz + bKz));
+    return dst;
+  }
+
+  if (safeMode === 'back_foot_set') {
+    const backShift = Math.max(0.11, -strideM * 0.48 + 0.12);
+    const torsoCrouch = -0.25 + shuffleLeanZ;
+    const fHx = 0.15 + shuffleHipSplay;
+    const fHz = 0.25 + shuffleKneeBend * 0.5;
+    const fKz = -0.46 - shuffleKneeBend;
+    const bHx = -0.22 - shuffleHipSplay;
+    const bHz = 0.36 + shuffleKneeBend * 0.5;
+    const bKz = -0.64 - shuffleKneeBend;
+    setVec3(dst.groupPos, baseBatterX - 0.02 + creaseX, 0, poppingCreaseZ + backShift);
+    dst.pelvisY = computeGroundedBatterPelvisY(fHx, fHz, fKz, bHx, bHz, bKz);
+    setVec3(dst.pelvisRot, 0, -0.11, -0.03);
+    setVec3(dst.torsoRot, 0.05, -0.2 - aimRad * 0.16, torsoCrouch);
+    setVec3(dst.headRot, -0.05, 0.24, -(torsoCrouch - 0.03) * 0.94);
+    setVec3(dst.batPos, baseBatterX + 0.22 + creaseX + aimRad * 0.05, 1.24 + loftLift, poppingCreaseZ + backShift + 0.12);
+    setVec3(dst.batRot, 1.02 + (isLoftIntent ? 0.12 : 0), -0.3 - aimRad * 0.18, 0.26);
+    setVec3(dst.frontHipRot, fHx, 0.11, fHz);
+    setVec3(dst.frontKneeRot, 0, 0, fKz);
+    setVec3(dst.frontFootRot, -fHx, 0, -(fHz + fKz));
+    setVec3(dst.backHipRot, bHx, -0.13, bHz);
+    setVec3(dst.backKneeRot, 0, 0, bKz);
+    setVec3(dst.backFootRot, -bHx, 0, -(bHz + bKz));
+    return dst;
+  }
+
+  if (safeMode === 'forward_press') {
+    const fwd = Math.max(0.11, Math.max(strideM, wt * 0.35) * 0.44);
+    const torsoCrouch = -0.29 + shuffleLeanZ;
+    const fHx = 0.27 + shuffleHipSplay;
+    const fHz = 0.35 + shuffleKneeBend * 0.5;
+    const fKz = -0.62 - shuffleKneeBend;
+    const bHx = -0.25 - shuffleHipSplay;
+    const bHz = 0.22 + shuffleKneeBend * 0.5;
+    const bKz = -0.42 - shuffleKneeBend;
+    setVec3(dst.groupPos, baseBatterX + 0.04 + creaseX + aimRad * 0.05, 0, poppingCreaseZ - fwd);
+    dst.pelvisY = computeGroundedBatterPelvisY(fHx, fHz, fKz, bHx, bHz, bKz);
+    setVec3(dst.pelvisRot, 0, 0.09 - aimRad * 0.08, -0.04);
+    setVec3(dst.torsoRot, -0.08, 0.05 - aimRad * 0.15, torsoCrouch);
+    setVec3(dst.headRot, 0.06, -0.08, -(torsoCrouch - 0.04) * 0.94);
+    setVec3(dst.batPos, baseBatterX + 0.24 + creaseX + aimRad * 0.07, 1.15 + loftLift, poppingCreaseZ - fwd + 0.12);
+    setVec3(dst.batRot, 0.94 + (isLoftIntent ? 0.1 : 0), -0.24 - aimRad * 0.18, 0.23 - aimRad * 0.08);
+    setVec3(dst.frontHipRot, fHx, -aimRad * 0.08, fHz);
+    setVec3(dst.frontKneeRot, 0, 0, fKz);
+    setVec3(dst.frontFootRot, -fHx, 0, -(fHz + fKz));
+    setVec3(dst.backHipRot, bHx, 0.06, bHz);
+    setVec3(dst.backKneeRot, 0, 0, bKz);
+    setVec3(dst.backFootRot, -bHx, 0, -(bHz + bKz));
+    return dst;
+  }
+
+  if (safeMode === 'beaten_flinch') {
+    const fHx = 0.22;
+    const fHz = 0.3;
+    const fKz = -0.52;
+    const bHx = -0.21;
+    const bHz = 0.26;
+    const bKz = -0.46;
+    setVec3(dst.groupPos, baseBatterX + 0.02 + creaseX, 0, poppingCreaseZ - 0.04);
+    dst.pelvisY = computeGroundedBatterPelvisY(fHx, fHz, fKz, bHx, bHz, bKz);
+    setVec3(dst.pelvisRot, 0, -0.18, -0.03);
+    setVec3(dst.torsoRot, -0.05, -0.32, -0.27);
+    setVec3(dst.headRot, 0.05, 0.54, 0.29);
+    setVec3(dst.batPos, baseBatterX + 0.35 + creaseX, 1.03, poppingCreaseZ - 0.08);
+    setVec3(dst.batRot, -0.2, -0.5, -0.1);
+    setVec3(dst.frontHipRot, fHx, -0.08, fHz);
+    setVec3(dst.frontKneeRot, 0, 0, fKz);
+    setVec3(dst.frontFootRot, -fHx, 0, -(fHz + fKz));
+    setVec3(dst.backHipRot, bHx, 0.04, bHz);
+    setVec3(dst.backKneeRot, 0, 0, bKz);
+    setVec3(dst.backFootRot, -bHx, 0, -(bHz + bKz));
+    return dst;
+  }
+
+  if (safeMode === 'edge_check') {
+    const fHx = 0.21;
+    const fHz = 0.28;
+    const fKz = -0.48;
+    const bHx = -0.19;
+    const bHz = 0.24;
+    const bKz = -0.44;
+    setVec3(dst.groupPos, baseBatterX + 0.01 + creaseX, 0, poppingCreaseZ + 0.02);
+    dst.pelvisY = computeGroundedBatterPelvisY(fHx, fHz, fKz, bHx, bHz, bKz);
+    setVec3(dst.pelvisRot, 0, 0.06, -0.03);
+    setVec3(dst.torsoRot, -0.07, 0.07, -0.27);
+    setVec3(dst.headRot, 0.06, -0.08, 0.29);
+    setVec3(dst.batPos, baseBatterX + 0.29 + creaseX, 1.05, poppingCreaseZ - 0.03);
+    setVec3(dst.batRot, 0.16, -0.2, 0.14);
+    setVec3(dst.frontHipRot, fHx, 0.04, fHz);
+    setVec3(dst.frontKneeRot, 0, 0, fKz);
+    setVec3(dst.frontFootRot, -fHx, 0, -(fHz + fKz));
+    setVec3(dst.backHipRot, bHx, -0.04, bHz);
+    setVec3(dst.backKneeRot, 0, 0, bKz);
+    setVec3(dst.backFootRot, -bHx, 0, -(bHz + bKz));
+    return dst;
+  }
+
+  // Canonical 'guard' & 'trigger' international batting stance:
+  // Balanced side-on posture, grounded spike soles, natural forward hip hinge, dead-level eyes over front shoulder,
+  // relaxed bent elbows (78-82% reach), bat resting/tapping neatly beside back toe then lifting cleanly toward 1st/2nd slip!
+  const effectiveTrigger = safeMode === 'trigger' ? Math.max(0.35, trigger) : trigger;
+  const intentHipSplay = isLoftIntent ? 0.025 : resolvedIntent === 'unorthodox' ? 0.035 : 0;
+  const intentKneeExtra = resolvedIntent === 'defend' ? 0.06 : resolvedIntent === 'unorthodox' ? 0.08 : 0;
+  const intentBackliftDelta = resolvedIntent === 'defend' ? -0.2 : isLoftIntent ? 0.12 : resolvedIntent === 'unorthodox' ? 0.08 : 0;
+
+  // Gentle organic double crease-tap in relaxed guard (lifts bat lightly +0.038m then settles flush onto turf — never clips underground!)
+  const tapClock = ((Number(stanceTapPhase) > 0 ? Number(stanceTapPhase) : tSec * 1.95) % 2.6);
+  const tapBeat1 = tapClock >= 0.18 && tapClock <= 0.56 ? Math.sin(((tapClock - 0.18) / 0.38) * Math.PI) : 0;
+  const tapBeat2 = tapClock >= 0.72 && tapClock <= 1.10 ? Math.sin(((tapClock - 0.72) / 0.38) * Math.PI) : 0;
+  const tapPulse = Math.max(tapBeat1, tapBeat2) * (1 - smoothstep(0.05, 0.35, effectiveTrigger));
+  dst.tapPulse = tapPulse;
+
+  const pressX = baseBatterX + creaseX + effectiveTrigger * 0.02;
+  const pressZ = poppingCreaseZ + 0.04 + effectiveTrigger * 0.015 - strideM * 0.32;
+
+  const frontHipRx = THREE.MathUtils.lerp(0.175, 0.19, effectiveTrigger) + intentHipSplay + shuffleHipSplay;
+  const frontHipRz = THREE.MathUtils.lerp(0.21, 0.25, effectiveTrigger) + intentKneeExtra * 0.5 + shuffleKneeBend * 0.5;
+  const frontKneeRz = THREE.MathUtils.lerp(-0.39, -0.45, effectiveTrigger) - intentKneeExtra - shuffleKneeBend;
+  const backHipRx = THREE.MathUtils.lerp(-0.175, -0.19, effectiveTrigger) - intentHipSplay - shuffleHipSplay;
+  const backHipRz = THREE.MathUtils.lerp(0.19, 0.23, effectiveTrigger) + intentKneeExtra * 0.5 + shuffleKneeBend * 0.5;
+  const backKneeRz = THREE.MathUtils.lerp(-0.36, -0.42, effectiveTrigger) - intentKneeExtra - shuffleKneeBend;
+
+  const pelvisYaw = THREE.MathUtils.lerp(0.03, -0.05, effectiveTrigger);
+  const pelvisTiltZ = THREE.MathUtils.lerp(-0.02, -0.03, effectiveTrigger);
+  const torsoLeanX = THREE.MathUtils.lerp(-0.015, -0.03, effectiveTrigger);
+  const torsoYaw = THREE.MathUtils.lerp(0.02, -0.11, effectiveTrigger) - aimRad * 0.13;
+  const torsoCrouchZ =
+    THREE.MathUtils.lerp(-0.24 - breath * 0.4, -0.27, effectiveTrigger) +
+    shuffleLeanZ -
+    (resolvedIntent === 'defend' ? 0.035 : 0);
+
+  const guardBatY = resolvedIntent === 'defend' ? 0.99 : resolvedIntent === 'unorthodox' ? 1.03 : 1.0;
+  const triggerBatY = resolvedIntent === 'defend' ? 1.08 : resolvedIntent === 'unorthodox' ? 1.24 : 1.18 + loftLift;
+  const groundedPelvisY = computeGroundedBatterPelvisY(
+    frontHipRx,
+    frontHipRz,
+    frontKneeRz,
+    backHipRx,
+    backHipRz,
+    backKneeRz
+  );
+
+  setVec3(dst.groupPos, pressX, 0, pressZ);
+  dst.pelvisY = groundedPelvisY + breath * 0.35 * (1 - effectiveTrigger * 0.6);
+  setVec3(dst.pelvisRot, 0, pelvisYaw, pelvisTiltZ);
+  setVec3(dst.torsoRot, torsoLeanX, torsoYaw, torsoCrouchZ);
+  // Head stays rock-steady and level horizontally, looking straight down the pitch over front shoulder
+  setVec3(
+    dst.headRot,
+    -torsoLeanX * 0.5,
+    -(torsoYaw + pelvisYaw) * 0.78,
+    -(torsoCrouchZ + pelvisTiltZ) * 0.98
+  );
+  setVec3(
+    dst.batPos,
+    pressX + THREE.MathUtils.lerp(0.275, 0.23, effectiveTrigger) + aimRad * 0.045 - (resolvedIntent === 'defend' ? 0.015 : 0),
+    THREE.MathUtils.lerp(guardBatY + breath * 0.35 + tapPulse * 0.034, triggerBatY, effectiveTrigger),
+    THREE.MathUtils.lerp(poppingCreaseZ + 0.1, poppingCreaseZ + 0.16, effectiveTrigger)
+  );
+  setVec3(
+    dst.batRot,
+    Math.max(
+      0.28,
+      THREE.MathUtils.lerp(0.56 + breath * 0.5 + tapPulse * 0.075, 0.98 + (isLoftIntent ? 0.12 : 0), effectiveTrigger) +
+        intentBackliftDelta * effectiveTrigger
+    ),
+    THREE.MathUtils.lerp(-0.16, -0.24, effectiveTrigger) - aimRad * 0.17,
+    THREE.MathUtils.lerp(0.14, 0.24, effectiveTrigger) - aimRad * 0.08
+  );
+  setVec3(dst.frontHipRot, frontHipRx, 0.03, frontHipRz);
+  setVec3(dst.frontKneeRot, 0, 0, frontKneeRz);
+  setVec3(dst.frontFootRot, -frontHipRx, 0, -(frontHipRz + frontKneeRz));
+  setVec3(dst.backHipRot, backHipRx, -0.03, backHipRz);
+  setVec3(dst.backKneeRot, 0, 0, backKneeRz);
+  setVec3(dst.backFootRot, -backHipRx, 0, -(backHipRz + backKneeRz));
+  return dst;
+}
+
+export const BOWLER_FIELDING_ACTIONS = Object.freeze([
+  'ready_field',
+  'sprint_chase',
+  'dive_stop',
+  'pickup',
+  'c_and_b',
+  'throw_return',
+  'backup_stumps',
+  'jog_back',
+]);
+
+const BOWLER_FIELDING_ACTION_ALIASES = Object.freeze({
+  ready_field: 'ready_field',
+  field_ready: 'ready_field',
+  follow_ready: 'ready_field',
+  ready: 'ready_field',
+  sprint_chase: 'sprint_chase',
+  field_chase: 'sprint_chase',
+  chase: 'sprint_chase',
+  sprint: 'sprint_chase',
+  dive_stop: 'dive_stop',
+  field_dive_stop: 'dive_stop',
+  dive: 'dive_stop',
+  pickup: 'pickup',
+  field_pickup: 'pickup',
+  c_and_b: 'c_and_b',
+  caught_and_bowled: 'c_and_b',
+  throw_return: 'throw_return',
+  field_throw: 'throw_return',
+  shy_stumps: 'throw_return',
+  throw: 'throw_return',
+  backup_stumps: 'backup_stumps',
+  backing_up: 'backup_stumps',
+  jog_back: 'jog_back',
+  jog_to_mark: 'jog_back',
+  walk_back: 'jog_back',
+});
+
+const _bfScratchA = createReusableHumanPose();
+const _bfScratchB = createReusableHumanPose();
+
+/**
+ * Authentic bowler-as-fielder pose solver (zero per-frame GC when `opts.out` is passed!).
+ * Covers every post-delivery fielding action:
+ * - `'ready_field'` (post-follow-through athletic crouch watching the batter)
+ * - `'sprint_chase'` (explosive athletic sprint after straight drives with counter-rotation & bank lean)
+ * - `'dive_stop'` (low lateral diving/sliding turf stop + recovery)
+ * - `'pickup'` (athletic low scoop pickup on the move rising into throw balance)
+ * - `'c_and_b'` (reflex caught-and-bowled reach/lunge/leap adapted to `diveDir` & `ballHeight` + secure)
+ * - `'throw_return'` (explosive `'overarm'` snap throw OR quick `'underarm'` shy at stumps)
+ * - `'backup_stumps'` (alert crouched backing-up stance behind non-striker stumps)
+ * - `'jog_back'` (relaxed organic athletic jog back to bowling mark)
+ *
+ * Compatible directly with `WorldCricketLeague3DScene._applyHumanPose`.
+ */
+export function computeBowlerFieldingPose(
+  action = 'ready_field',
+  {
+    progress = 0,
+    stridePhase = null,
+    speedMps = 0,
+    diveDir = 0,
+    ballHeight = 0.85,
+    throwStyle = 'overarm',
+    bankAngleRad = 0,
+    elapsedTime = 0,
+    bowlingStyle = 'fast',
+    throwHand = 'left',
+    out = null,
+  } = {}
+) {
+  const dst = out || createReusableHumanPose();
+  const rawKey = String(action || 'ready_field').trim().toLowerCase();
+  const normAction = BOWLER_FIELDING_ACTION_ALIASES[rawKey] || 'ready_field';
+  const p = Math.max(0, Math.min(1, Number(progress) || 0));
+  const tSec = Number(elapsedTime) || 0;
+  const spd = Math.max(0, Number(speedMps) || 0);
+  const dir = Math.max(-1, Math.min(1, Number(diveDir) || 0));
+  const hNorm = Math.max(0, Math.min(1, ((Number(ballHeight) || 0.85) - 0.25) / 1.55));
+  const isLeftThrow = String(throwHand || 'left').toLowerCase() !== 'right';
+  const isSpin = String(bowlingStyle || 'fast').toLowerCase().includes('spin');
+  const breathe = Math.sin(tSec * 2.7) * 0.009;
+  const sway = Math.sin(tSec * 1.85) * 0.018;
+
+  dst.action = normAction;
+  dst.progress = p;
+
+  if (normAction === 'ready_field') {
+    // Athletic post-follow-through ready-to-field crouch: knees sprung, weight on balls of feet, hands cupped low & ready
+    const splitStep = Math.max(0, Math.sin(tSec * 4.4)) * 0.016;
+    const crouchDepth = isSpin ? 0.03 : 0;
+    dst.pelvisY = 0.785 - crouchDepth + breathe + splitStep;
+    setVec3(dst.pelvisRot, 0.04, sway * 0.35, sway * 0.45);
+    setVec3(dst.spineRot, 0.32 + crouchDepth * 1.4 + breathe * 1.2, 0, -sway * 0.25);
+    setVec3(dst.chestRot, 0.08, 0, 0);
+    setVec3(dst.headRot, -0.32, -sway * 0.4, 0);
+    setVec3(dst.leftHip, -0.44 - splitStep * 1.4, 0, 0.18);
+    setVec3(dst.leftKnee, 0.72 + splitStep * 2.2, 0, 0);
+    setVec3(dst.leftFoot, -0.24, 0, 0);
+    setVec3(dst.rightHip, -0.44 - splitStep * 1.4, 0, -0.18);
+    setVec3(dst.rightKnee, 0.72 + splitStep * 2.2, 0, 0);
+    setVec3(dst.rightFoot, -0.24, 0, 0);
+    setVec3(dst.leftShoulder, -0.58 + breathe * 1.2, 0, -0.14);
+    setVec3(dst.leftElbow, -0.84, 0, 0);
+    setVec3(dst.rightShoulder, -0.58 + breathe * 1.2, 0, 0.14);
+    setVec3(dst.rightElbow, -0.84, 0, 0);
+    return dst;
+  }
+
+  if (normAction === 'sprint_chase') {
+    const effSpeed = spd > 0.2 ? spd : 5.8;
+    const sf = THREE.MathUtils.clamp(effSpeed / 5.5, 0.45, 1.24);
+    const sp = stridePhase !== null && stridePhase !== undefined && Number.isFinite(Number(stridePhase))
+      ? Number(stridePhase)
+      : tSec * 9.8;
+    const s = Math.sin(sp);
+    const c = Math.cos(sp);
+    const bank = THREE.MathUtils.clamp(Number(bankAngleRad) || 0, -0.28, 0.28);
+    const bounce = Math.abs(c) * 0.088 * sf;
+
+    dst.pelvisY = 0.865 + bounce;
+    setVec3(dst.pelvisRot, 0.07 * sf, s * 0.15 * sf, bank - s * 0.04 * sf);
+    setVec3(dst.spineRot, 0.28 * sf, -s * 0.2 * sf, -bank * 0.36);
+    setVec3(dst.chestRot, 0.06, -s * 0.09 * sf, 0);
+    setVec3(dst.headRot, -0.24 * sf, s * 0.09 * sf, -bank * 0.24);
+    setVec3(dst.leftHip, -0.16 - s * 0.82 * sf, 0, 0.05 + Math.max(0, bank) * 0.06);
+    setVec3(dst.leftKnee, Math.max(0.14, 0.16 + (0.48 - c * 0.56 + Math.max(0, -s) * 0.42) * sf), 0, 0);
+    setVec3(dst.leftFoot, s * 0.26 * sf, 0, 0);
+    setVec3(dst.rightHip, -0.16 + s * 0.82 * sf, 0, -0.05 + Math.min(0, bank) * 0.06);
+    setVec3(dst.rightKnee, Math.max(0.14, 0.16 + (0.48 + c * 0.56 + Math.max(0, s) * 0.42) * sf), 0, 0);
+    setVec3(dst.rightFoot, -s * 0.26 * sf, 0, 0);
+    // Athletic sprint arm counter-swing
+    setVec3(dst.leftShoulder, s * 0.84 * sf - 0.14, 0, 0.12);
+    setVec3(dst.leftElbow, -1.42 - Math.max(0, -s) * 0.26, 0, 0);
+    setVec3(dst.rightShoulder, -s * 0.84 * sf - 0.14, 0, -0.12);
+    setVec3(dst.rightElbow, -1.42 - Math.max(0, s) * 0.26, 0, 0);
+    return dst;
+  }
+
+  if (normAction === 'dive_stop') {
+    const side = dir !== 0 ? Math.sign(dir) : 1;
+    // Stage 1 (0..0.3): explosive lateral launch; Stage 2 (0.3..0.7): full stretched horizontal turf stop; Stage 3 (0.7..1): push-up recovery
+    _bfScratchA.pelvisY = 0.72;
+    setVec3(_bfScratchA.pelvisRot, 0.08, -side * 0.22, -side * 0.46);
+    setVec3(_bfScratchA.spineRot, 0.34, -side * 0.18, -side * 0.34);
+    setVec3(_bfScratchA.chestRot, 0.08, 0, 0);
+    setVec3(_bfScratchA.headRot, -0.26, side * 0.28, side * 0.34);
+    setVec3(_bfScratchA.leftHip, side > 0 ? -0.68 : 0.22, 0, 0.26);
+    setVec3(_bfScratchA.leftKnee, side > 0 ? 0.88 : 0.32, 0, 0);
+    setVec3(_bfScratchA.leftFoot, -0.14, 0, 0);
+    setVec3(_bfScratchA.rightHip, side < 0 ? -0.68 : 0.22, 0, -0.26);
+    setVec3(_bfScratchA.rightKnee, side < 0 ? 0.88 : 0.32, 0, 0);
+    setVec3(_bfScratchA.rightFoot, -0.14, 0, 0);
+    setVec3(_bfScratchA.leftShoulder, -1.55, 0, side > 0 ? 0.56 : -0.14);
+    setVec3(_bfScratchA.leftElbow, -0.34, 0, 0);
+    setVec3(_bfScratchA.rightShoulder, -1.55, 0, side < 0 ? -0.56 : 0.14);
+    setVec3(_bfScratchA.rightElbow, -0.34, 0, 0);
+
+    _bfScratchB.pelvisY = 0.36;
+    setVec3(_bfScratchB.pelvisRot, 0.14, -side * 0.26, -side * 1.12);
+    setVec3(_bfScratchB.spineRot, 0.26, -side * 0.16, -side * 0.3);
+    setVec3(_bfScratchB.chestRot, 0.06, 0, 0);
+    setVec3(_bfScratchB.headRot, -0.28, side * 0.36, side * 0.72);
+    setVec3(_bfScratchB.leftHip, side > 0 ? -0.26 : 0.18, 0, 0.18);
+    setVec3(_bfScratchB.leftKnee, side > 0 ? 0.34 : 0.52, 0, 0);
+    setVec3(_bfScratchB.leftFoot, 0.16, 0, 0);
+    setVec3(_bfScratchB.rightHip, side < 0 ? -0.26 : 0.18, 0, -0.18);
+    setVec3(_bfScratchB.rightKnee, side < 0 ? 0.34 : 0.52, 0, 0);
+    setVec3(_bfScratchB.rightFoot, 0.16, 0, 0);
+    // Outstretched diving reach arm skimming the grass to parry/stop the straight drive
+    setVec3(_bfScratchB.leftShoulder, side > 0 ? -2.42 : -1.24, 0, side > 0 ? 0.42 : -0.26);
+    setVec3(_bfScratchB.leftElbow, side > 0 ? -0.12 : -0.58, 0, 0);
+    setVec3(_bfScratchB.rightShoulder, side < 0 ? -2.42 : -1.24, 0, side < 0 ? -0.42 : 0.26);
+    setVec3(_bfScratchB.rightElbow, side < 0 ? -0.12 : -0.58, 0, 0);
+
+    if (p < 0.32) {
+      blendHumanPoseInto(dst, _bfScratchA, _bfScratchB, p / 0.32, true);
+    } else if (p < 0.72) {
+      blendHumanPoseInto(dst, _bfScratchB, _bfScratchB, 1, false);
+    } else {
+      blendHumanPoseInto(dst, _bfScratchB, _bfScratchA, (p - 0.72) / 0.28, true);
+    }
+    return dst;
+  }
+
+  if (normAction === 'pickup') {
+    // Low dynamic front-lunge ground scoop (0..0.55) rising smoothly into throwing balance (0.55..1.0)
+    _bfScratchA.pelvisY = 0.61;
+    setVec3(_bfScratchA.pelvisRot, 0.14, isLeftThrow ? -0.16 : 0.16, isLeftThrow ? -0.08 : 0.08);
+    setVec3(_bfScratchA.spineRot, 0.78, isLeftThrow ? -0.14 : 0.14, 0);
+    setVec3(_bfScratchA.chestRot, 0.18, 0, 0);
+    setVec3(_bfScratchA.headRot, -0.58, isLeftThrow ? 0.12 : -0.12, 0);
+    setVec3(_bfScratchA.leftHip, isLeftThrow ? -0.96 : 0.28, 0, 0.16);
+    setVec3(_bfScratchA.leftKnee, isLeftThrow ? 1.32 : 0.58, 0, 0);
+    setVec3(_bfScratchA.leftFoot, -0.26, 0, 0);
+    setVec3(_bfScratchA.rightHip, isLeftThrow ? 0.28 : -0.96, 0, -0.16);
+    setVec3(_bfScratchA.rightKnee, isLeftThrow ? 0.58 : 1.32, 0, 0);
+    setVec3(_bfScratchA.rightFoot, -0.26, 0, 0);
+    // Scooping hand reaches straight down to turf; off-hand balances low beside knee
+    setVec3(_bfScratchA.leftShoulder, isLeftThrow ? -0.94 : -0.44, 0, isLeftThrow ? -0.1 : 0.28);
+    setVec3(_bfScratchA.leftElbow, isLeftThrow ? -0.18 : -0.84, 0, 0);
+    setVec3(_bfScratchA.rightShoulder, isLeftThrow ? -0.44 : -0.94, 0, isLeftThrow ? -0.28 : 0.1);
+    setVec3(_bfScratchA.rightElbow, isLeftThrow ? -0.84 : -0.18, 0, 0);
+
+    // Rising balanced transition ready to throw or return
+    _bfScratchB.pelvisY = 0.84;
+    setVec3(_bfScratchB.pelvisRot, 0.04, isLeftThrow ? 0.22 : -0.22, 0);
+    setVec3(_bfScratchB.spineRot, 0.18, isLeftThrow ? 0.18 : -0.18, 0);
+    setVec3(_bfScratchB.chestRot, 0.05, 0, 0);
+    setVec3(_bfScratchB.headRot, -0.16, isLeftThrow ? -0.24 : 0.24, 0);
+    setVec3(_bfScratchB.leftHip, -0.28, 0, 0.14);
+    setVec3(_bfScratchB.leftKnee, 0.44, 0, 0);
+    setVec3(_bfScratchB.leftFoot, -0.14, 0, 0);
+    setVec3(_bfScratchB.rightHip, 0.14, 0, -0.14);
+    setVec3(_bfScratchB.rightKnee, 0.3, 0, 0);
+    setVec3(_bfScratchB.rightFoot, -0.08, 0, 0);
+    setVec3(_bfScratchB.leftShoulder, isLeftThrow ? -0.78 : -0.68, 0, 0.16);
+    setVec3(_bfScratchB.leftElbow, -1.24, 0, 0);
+    setVec3(_bfScratchB.rightShoulder, isLeftThrow ? -0.68 : -0.78, 0, -0.16);
+    setVec3(_bfScratchB.rightElbow, -1.24, 0, 0);
+
+    const riseT = p < 0.52 ? 0 : (p - 0.52) / 0.48;
+    blendHumanPoseInto(dst, _bfScratchA, _bfScratchB, riseT, true);
+    return dst;
+  }
+
+  if (normAction === 'c_and_b') {
+    // Reflex Caught-and-Bowled snatch off his own bowling: adapts seamlessly to low shoelace grab, chest height, or leaping high grab!
+    const jumpBoost = hNorm > 0.65 ? (hNorm - 0.65) * 0.46 : 0;
+    const lowDip = hNorm < 0.3 ? (0.3 - hNorm) * 0.52 : 0;
+    const reachAngle = THREE.MathUtils.lerp(-0.98, -2.28, hNorm);
+
+    // Phase A: explosive reflex reach / catch contact (0..0.64)
+    _bfScratchA.pelvisY = Math.max(0.46, 0.78 + jumpBoost - lowDip - Math.abs(dir) * 0.14);
+    setVec3(_bfScratchA.pelvisRot, 0.06 - jumpBoost * 0.25, -dir * 0.28, -dir * 0.42);
+    setVec3(_bfScratchA.spineRot, THREE.MathUtils.lerp(0.58, -0.06, hNorm), -dir * 0.22, -dir * 0.26);
+    setVec3(_bfScratchA.chestRot, THREE.MathUtils.lerp(0.14, -0.08, hNorm), 0, 0);
+    setVec3(_bfScratchA.headRot, THREE.MathUtils.lerp(-0.44, -0.22, hNorm), dir * 0.32, dir * 0.32);
+    setVec3(_bfScratchA.leftHip, THREE.MathUtils.lerp(-0.88, -0.24, hNorm), 0, 0.24 + Math.abs(dir) * 0.12);
+    setVec3(_bfScratchA.leftKnee, THREE.MathUtils.lerp(1.24, 0.36, hNorm), 0, 0);
+    setVec3(_bfScratchA.leftFoot, -0.18, 0, 0);
+    setVec3(_bfScratchA.rightHip, THREE.MathUtils.lerp(-0.88, -0.24, hNorm), 0, -0.24 - Math.abs(dir) * 0.12);
+    setVec3(_bfScratchA.rightKnee, THREE.MathUtils.lerp(1.24, 0.36, hNorm), 0, 0);
+    setVec3(_bfScratchA.rightFoot, -0.18, 0, 0);
+    setVec3(_bfScratchA.leftShoulder, reachAngle, 0, -0.18 + dir * 0.42);
+    setVec3(_bfScratchA.leftElbow, THREE.MathUtils.lerp(-0.44, -0.22, hNorm), 0, 0);
+    setVec3(_bfScratchA.rightShoulder, reachAngle, 0, 0.18 + dir * 0.42);
+    setVec3(_bfScratchA.rightElbow, THREE.MathUtils.lerp(-0.44, -0.22, hNorm), 0, 0);
+
+    // Phase B: soft-hands secure into chest & balanced triumphant gather (0.64..1.0)
+    _bfScratchB.pelvisY = 0.82;
+    setVec3(_bfScratchB.pelvisRot, 0.02, -dir * 0.1, -dir * 0.08);
+    setVec3(_bfScratchB.spineRot, 0.18, 0, 0);
+    setVec3(_bfScratchB.chestRot, 0.04, 0, 0);
+    setVec3(_bfScratchB.headRot, -0.16, 0, 0);
+    setVec3(_bfScratchB.leftHip, -0.34, 0, 0.16);
+    setVec3(_bfScratchB.leftKnee, 0.56, 0, 0);
+    setVec3(_bfScratchB.leftFoot, -0.16, 0, 0);
+    setVec3(_bfScratchB.rightHip, -0.34, 0, -0.16);
+    setVec3(_bfScratchB.rightKnee, 0.56, 0, 0);
+    setVec3(_bfScratchB.rightFoot, -0.16, 0, 0);
+    setVec3(_bfScratchB.leftShoulder, -0.82, 0, -0.28);
+    setVec3(_bfScratchB.leftElbow, -1.56, 0, 0);
+    setVec3(_bfScratchB.rightShoulder, -0.82, 0, 0.28);
+    setVec3(_bfScratchB.rightElbow, -1.56, 0, 0);
+
+    const secureT = p < 0.58 ? 0 : (p - 0.58) / 0.42;
+    blendHumanPoseInto(dst, _bfScratchA, _bfScratchB, secureT, true);
+    return dst;
+  }
+
+  if (normAction === 'throw_return') {
+    const isUnderarm = String(throwStyle || 'overarm').toLowerCase() === 'underarm';
+    const tSign = isLeftThrow ? 1 : -1;
+
+    // Windup pose
+    _bfScratchA.pelvisY = isUnderarm ? 0.72 : 0.84;
+    setVec3(_bfScratchA.pelvisRot, isUnderarm ? 0.12 : 0.02, tSign * 0.42, 0);
+    setVec3(_bfScratchA.spineRot, isUnderarm ? 0.44 : 0.14, tSign * 0.36, -tSign * 0.12);
+    setVec3(_bfScratchA.chestRot, 0.04, tSign * 0.16, 0);
+    setVec3(_bfScratchA.headRot, isUnderarm ? -0.34 : -0.14, -tSign * 0.58, tSign * 0.08);
+    setVec3(_bfScratchA.leftHip, isLeftThrow ? 0.28 : -0.48, 0, 0.12);
+    setVec3(_bfScratchA.leftKnee, isLeftThrow ? 0.42 : 0.64, 0, 0);
+    setVec3(_bfScratchA.leftFoot, -0.12, 0, 0);
+    setVec3(_bfScratchA.rightHip, isLeftThrow ? -0.48 : 0.28, 0, -0.12);
+    setVec3(_bfScratchA.rightKnee, isLeftThrow ? 0.64 : 0.42, 0, 0);
+    setVec3(_bfScratchA.rightFoot, -0.12, 0, 0);
+    if (isUnderarm) {
+      setVec3(_bfScratchA.leftShoulder, isLeftThrow ? 0.72 : -0.64, 0, 0.22);
+      setVec3(_bfScratchA.leftElbow, isLeftThrow ? -0.24 : -0.92, 0, 0);
+      setVec3(_bfScratchA.rightShoulder, isLeftThrow ? -0.64 : 0.72, 0, -0.22);
+      setVec3(_bfScratchA.rightElbow, isLeftThrow ? -0.92 : -0.24, 0, 0);
+    } else {
+      setVec3(_bfScratchA.leftShoulder, isLeftThrow ? -1.85 : -1.16, 0, isLeftThrow ? 0.86 : 0.14);
+      setVec3(_bfScratchA.leftElbow, isLeftThrow ? -1.32 : -0.58, 0, 0);
+      setVec3(_bfScratchA.rightShoulder, isLeftThrow ? -1.16 : -1.85, 0, isLeftThrow ? -0.14 : -0.86);
+      setVec3(_bfScratchA.rightElbow, isLeftThrow ? -0.58 : -1.32, 0, 0);
+    }
+
+    // Release / follow-through pose
+    _bfScratchB.pelvisY = isUnderarm ? 0.77 : 0.83;
+    setVec3(_bfScratchB.pelvisRot, 0.08, -tSign * 0.34, tSign * 0.06);
+    setVec3(_bfScratchB.spineRot, isUnderarm ? 0.32 : 0.36, -tSign * 0.38, -tSign * 0.14);
+    setVec3(_bfScratchB.chestRot, 0.08, -tSign * 0.18, 0);
+    setVec3(_bfScratchB.headRot, -0.26, tSign * 0.42, 0);
+    setVec3(_bfScratchB.leftHip, isLeftThrow ? -0.46 : 0.3, 0, 0.1);
+    setVec3(_bfScratchB.leftKnee, isLeftThrow ? 0.52 : 0.56, 0, 0);
+    setVec3(_bfScratchB.leftFoot, 0.08, 0, 0);
+    setVec3(_bfScratchB.rightHip, isLeftThrow ? 0.3 : -0.46, 0, -0.1);
+    setVec3(_bfScratchB.rightKnee, isLeftThrow ? 0.56 : 0.52, 0, 0);
+    setVec3(_bfScratchB.rightFoot, 0.08, 0, 0);
+    if (isUnderarm) {
+      setVec3(_bfScratchB.leftShoulder, isLeftThrow ? -1.12 : 0.32, 0, isLeftThrow ? -0.12 : 0.24);
+      setVec3(_bfScratchB.leftElbow, isLeftThrow ? -0.18 : -0.88, 0, 0);
+      setVec3(_bfScratchB.rightShoulder, isLeftThrow ? 0.32 : -1.12, 0, isLeftThrow ? -0.24 : 0.12);
+      setVec3(_bfScratchB.rightElbow, isLeftThrow ? -0.88 : -0.18, 0, 0);
+    } else {
+      setVec3(_bfScratchB.leftShoulder, isLeftThrow ? 0.54 : 0.36, 0, isLeftThrow ? -0.42 : 0.32);
+      setVec3(_bfScratchB.leftElbow, isLeftThrow ? -0.58 : -1.12, 0, 0);
+      setVec3(_bfScratchB.rightShoulder, isLeftThrow ? 0.36 : 0.54, 0, isLeftThrow ? -0.32 : 0.42);
+      setVec3(_bfScratchB.rightElbow, isLeftThrow ? -1.12 : -0.58, 0, 0);
+    }
+
+    const throwT = smoothstep(0.24, 0.72, p);
+    blendHumanPoseInto(dst, _bfScratchA, _bfScratchB, throwT, false);
+    return dst;
+  }
+
+  if (normAction === 'backup_stumps') {
+    // Alert backing-up stance behind non-striker stumps waiting for outfield throw to gather & break bails
+    const readyBob = Math.sin(tSec * 3.2) * 0.012;
+    dst.pelvisY = 0.815 + readyBob;
+    setVec3(dst.pelvisRot, 0.03, sway * 0.4, sway * 0.25);
+    setVec3(dst.spineRot, 0.24 + readyBob * 0.9, 0, -sway * 0.2);
+    setVec3(dst.chestRot, 0.06, 0, 0);
+    setVec3(dst.headRot, -0.22, -sway * 0.35, 0);
+    setVec3(dst.leftHip, -0.36, 0, 0.16);
+    setVec3(dst.leftKnee, 0.58, 0, 0);
+    setVec3(dst.leftFoot, -0.2, 0, 0);
+    setVec3(dst.rightHip, -0.36, 0, -0.16);
+    setVec3(dst.rightKnee, 0.58, 0, 0);
+    setVec3(dst.rightFoot, -0.2, 0, 0);
+    // Hands raised alert at chest/waist height ready to receive throw over stumps
+    setVec3(dst.leftShoulder, -0.84 + readyBob * 1.4, 0, -0.18);
+    setVec3(dst.leftElbow, -1.06, 0, 0);
+    setVec3(dst.rightShoulder, -0.84 + readyBob * 1.4, 0, 0.18);
+    setVec3(dst.rightElbow, -1.06, 0, 0);
+    return dst;
+  }
+
+  // 'jog_back': Relaxed athletic recovery jog back to bowling mark (fluid cadence, soft bounce, natural arm swing)
+  const jogSpeed = spd > 0.2 ? spd : 3.2;
+  const jf = THREE.MathUtils.clamp(jogSpeed / 3.8, 0.42, 0.96);
+  const sp = stridePhase !== null && stridePhase !== undefined && Number.isFinite(Number(stridePhase))
+    ? Number(stridePhase)
+    : tSec * 6.8;
+  const s = Math.sin(sp);
+  const c = Math.cos(sp);
+  const jogBounce = Math.abs(c) * 0.044 * jf;
+
+  dst.pelvisY = 0.875 + jogBounce + breathe * 0.5;
+  setVec3(dst.pelvisRot, 0.02, s * 0.09 * jf, -s * 0.028 * jf);
+  setVec3(dst.spineRot, 0.1 + 0.06 * jf, -s * 0.11 * jf, s * 0.018 * jf);
+  setVec3(dst.chestRot, 0.03, -s * 0.05 * jf, 0);
+  setVec3(dst.headRot, -0.09, s * 0.05 * jf, 0);
+  setVec3(dst.leftHip, -0.08 - s * 0.46 * jf, 0, 0.04);
+  setVec3(dst.leftKnee, Math.max(0.14, 0.22 + (0.28 - c * 0.3 + Math.max(0, -s) * 0.22) * jf), 0, 0);
+  setVec3(dst.leftFoot, s * 0.16 * jf, 0, 0);
+  setVec3(dst.rightHip, -0.08 + s * 0.46 * jf, 0, -0.04);
+  setVec3(dst.rightKnee, Math.max(0.14, 0.22 + (0.28 + c * 0.3 + Math.max(0, s) * 0.22) * jf), 0, 0);
+  setVec3(dst.rightFoot, -s * 0.16 * jf, 0, 0);
+  setVec3(dst.leftShoulder, s * 0.42 * jf - 0.08, 0, 0.1);
+  setVec3(dst.leftElbow, -0.92 - Math.max(0, -s) * 0.16, 0, 0);
+  setVec3(dst.rightShoulder, -s * 0.42 * jf - 0.08, 0, -0.1);
+  setVec3(dst.rightElbow, -0.92 - Math.max(0, s) * 0.16, 0, 0);
+  return dst;
 }

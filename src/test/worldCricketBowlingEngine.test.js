@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   WCL_BOWLING_DELIVERIES,
   WCL_BOWLER_CELEBRATIONS,
+  BALL_RESULT_FOUR_DURATION_SEC,
+  BALL_RESULT_SIX_DURATION_SEC,
   BATTER_WALK_IN_DURATION_SEC,
   OVER_BREAK_DURATION_SEC,
   WICKET_BALL_RESULT_DURATION_SEC,
@@ -457,7 +459,7 @@ describe('worldCricketBowlingEngine', () => {
       expect(sResult.commentary).not.toContain('!');
 
       // Auto-advance from ball_result back to bowling_aim
-      const { state: sNextAim } = advanceUntilPhase(sResult, 'bowling_aim', 260, 0.05);
+      const { state: sNextAim } = advanceUntilPhase(sResult, 'bowling_aim', 320, 0.05);
       expect(sNextAim.phase).toBe('bowling_aim');
       expect(sNextAim.bowlingControl.releaseQuality).toBeNull();
 
@@ -725,7 +727,7 @@ describe('worldCricketBowlingEngine', () => {
         rng: makeQueuedRng([0.5, 0.5, 0.01, 0.05]),
       });
       expect(dragRes.state.lastShot.dismissalType).toBe('bowled');
-      const afterDebrisSettle = advanceUntilPhase(dragRes.state, 'bowling_aim', 260, 0.05).state;
+      const afterDebrisSettle = advanceUntilPhase(dragRes.state, 'bowling_aim', 300, 0.05).state;
       expect(afterDebrisSettle.phase).toBe('bowling_aim');
 
       // 3-boundary pressure streak banner + unknown phase safe fallback
@@ -808,17 +810,17 @@ describe('worldCricketBowlingEngine', () => {
       expect(cur.bowler.celebrationRunPhase).toBeGreaterThan(8);
 
       // Step through replay_wipe_in -> delivery_replay -> live_wipe_out -> bowling_aim (batter_walk_in)
-      expect(WICKET_LIVE_CELEBRATION_DURATION_SEC).toBe(3.8);
+      expect(WICKET_LIVE_CELEBRATION_DURATION_SEC).toBe(5.4);
       expect(WICKET_REPLAY_WIPE_DURATION_SEC).toBe(1.05);
       expect(WICKET_DELIVERY_REPLAY_DURATION_SEC).toBe(5.6);
       expect(WICKET_LIVE_WIPE_DURATION_SEC).toBe(1.05);
-      expect(WICKET_BALL_RESULT_DURATION_SEC).toBe(11.5);
+      expect(WICKET_BALL_RESULT_DURATION_SEC).toBe(13.1);
       expect(BATTER_WALK_IN_DURATION_SEC).toBe(3.6);
       expect(OVER_BREAK_DURATION_SEC).toBe(4.2);
 
       const stagesSeen = new Set([cur.wicketReplay.stage]);
       const stageEvents = [];
-      for (let i = 0; i < 240; i += 1) {
+      for (let i = 0; i < 290; i += 1) {
         const res = stepBowlingSimulation(cur, 0.05);
         cur = res.state;
         stageEvents.push(...res.events);
@@ -968,6 +970,152 @@ describe('worldCricketBowlingEngine', () => {
         ),
       ).toBe(true);
       expect(computeBowlingWicketReplayPlayback(0.85).replaySlowMoFactor).toBeCloseTo(0.45, 2);
+    });
+
+    it('activates playable-bowling bowler fielding (follow-through, c & b, straight ground stop, stump backup, mark return), fixes stump-shatter replay timing, and drives FOUR/SIX/OUT Broadcast LED phases', () => {
+      expect(BALL_RESULT_FOUR_DURATION_SEC).toBe(5.4);
+      expect(BALL_RESULT_SIX_DURATION_SEC).toBe(6.2);
+
+      // 1. Caught & Bowled (c & b) when fielderRoll < 0.14 (0.05)
+      const base = createBowlingInningsState({ overs: 2, targetToDefend: 60, pitchId: 'green', seed: 2323 });
+      const aimOff = setBowlingAim(setBowlingDeliveryType(base, 'outswinger'), 0.32, 4.8);
+      let cAndBInPlay = releaseBowlingDelivery(
+        { ...startBowlingMeter(aimOff), bowlingControl: { ...aimOff.bowlingControl, meterPos: 0.5, meterActive: true } },
+        makeQueuedRng([0.5, 0.5, 0.01, 0.92, 0.2, 0.05]),
+      );
+      cAndBInPlay = advanceUntilPhase(cAndBInPlay, 'ball_in_play', 45, 0.04, makeQueuedRng([0.01, 0.92, 0.2, 0.05])).state;
+      expect(cAndBInPlay.phase).toBe('ball_in_play');
+      expect(cAndBInPlay.fielding.activeFielderId).toBe('bowler');
+      expect(cAndBInPlay.bowler.z).toBeGreaterThan(-8.4); // followed through past -8.95m release crease!
+
+      // Step through ball_in_play -> bowler actively moves into c_and_b -> ball_result
+      let sawCAndBPose = false;
+      let cur = cAndBInPlay;
+      for (let i = 0; i < 40 && cur.phase === 'ball_in_play'; i += 1) {
+        cur = stepBowlingSimulation(cur, 0.04).state;
+        if (cur.bowler.motionPhase === 'c_and_b' && cur.bowler.fieldingAction === 'c_and_b') {
+          sawCAndBPose = true;
+        }
+      }
+      expect(sawCAndBPose).toBe(true);
+      expect(cur.phase).toBe('ball_result');
+      expect(cur.lastShot.isCaughtAndBowled).toBe(true);
+      expect(cur.lastShot.catcherRole).toBe('Bowler');
+      expect(cur.aiScorecard[0].dismissalText).toMatch(/^c & b /);
+      expect(cur.commentary).toContain('Caught and bowled');
+      expect(cur.commentary).not.toContain('!');
+      expect(cur.wicketReplay.frames.some((f) => f.catcher?.id === 'bowler' && f.catcher?.isCaughtAndBowled)).toBe(true);
+
+      // Verify OUT Big LED decision phases during live_celebration (zoom_in -> pending -> OUT -> zoom_out)
+      const outPhases = new Set([cur.broadcastLed.phase]);
+      for (let i = 0; i < 120 && cur.wicketReplay?.stage === 'live_celebration'; i += 1) {
+        cur = stepBowlingSimulation(cur, 0.05).state;
+        if (cur.wicketReplay?.stage === 'live_celebration' && cur.broadcastLed?.phase) {
+          outPhases.add(cur.broadcastLed.phase);
+        }
+      }
+      expect(outPhases).toEqual(new Set(['big_led_zoom_in', 'big_led_pending', 'big_led_verdict', 'big_led_zoom_out']));
+      expect(cur.broadcastLed.phase).toBe('perimeter_pulse');
+
+      // 2. Straight Forward Defense push is fielded directly by the bowler & returned to keeper!
+      const defStart = releaseBowlingDelivery(
+        { ...startBowlingMeter(base), bowlingControl: { ...base.bowlingControl, meterPos: 0.5, meterActive: true } },
+        makeQueuedRng([0.5, 0.5, 0.30, 0.5, 0.8]),
+      );
+      let defInPlay = advanceUntilPhase(defStart, 'ball_in_play', 45, 0.04, makeQueuedRng([0.30, 0.5, 0.8])).state;
+      expect(defInPlay.fielding.activeFielderId).toBe('bowler');
+      let sawBowlerPickup = false;
+      for (let i = 0; i < 30 && defInPlay.phase === 'ball_in_play'; i += 1) {
+        defInPlay = stepBowlingSimulation(defInPlay, 0.04).state;
+        if (defInPlay.bowler.motionPhase === 'field_pickup' || defInPlay.bowler.motionPhase === 'field_chase') {
+          sawBowlerPickup = true;
+        }
+      }
+      expect(sawBowlerPickup).toBe(true);
+      expect(defInPlay.phase).toBe('ball_result');
+      expect(defInPlay.lastShot.fieldedByBowler).toBe(true);
+      expect(defInPlay.commentary).toContain('follow-through');
+      expect(defInPlay.commentary).not.toContain('!');
+
+      // 3. Outfield single -> bowler backs up stumps during ball_in_play & return_to_keeper, then jogs back to mark
+      const singleStart = releaseBowlingDelivery(
+        { ...startBowlingMeter(base), bowlingControl: { ...base.bowlingControl, meterPos: 0.5, meterActive: true } },
+        makeQueuedRng([0.5, 0.5, 0.55, 0.85, 0.5]),
+      );
+      let singlePlay = advanceUntilPhase(singleStart, 'ball_in_play', 45, 0.04, makeQueuedRng([0.55, 0.85, 0.5])).state;
+      let sawBackup = false;
+      for (let i = 0; i < 40 && singlePlay.phase === 'ball_in_play'; i += 1) {
+        singlePlay = stepBowlingSimulation(singlePlay, 0.04).state;
+        if (singlePlay.bowler.motionPhase === 'backup_stumps') sawBackup = true;
+      }
+      expect(sawBackup).toBe(true);
+      expect(singlePlay.phase).toBe('ball_result');
+      // After return_to_keeper finishes, bowler jogs back toward -16.2m
+      let jogCur = singlePlay;
+      let sawJogBack = false;
+      for (let i = 0; i < 70 && jogCur.phase === 'ball_result'; i += 1) {
+        jogCur = stepBowlingSimulation(jogCur, 0.04).state;
+        if (jogCur.bowler.motionPhase === 'jog_to_mark') sawJogBack = true;
+      }
+      expect(sawJogBack).toBe(true);
+
+      // 4. Bowled stump-shatter timing fix: stumps stay INTACT at BAT_CONTACT_Z (8.4m) & shatter cleanly at BATTER_STUMPS_Z!
+      const yorkerAim = setBowlingAim(setBowlingDeliveryType(base, 'yorker'), 0.0, 7.6);
+      const bowledStart = releaseBowlingDelivery(
+        { ...startBowlingMeter(yorkerAim), bowlingControl: { ...yorkerAim.bowlingControl, meterPos: 0.5, meterActive: true } },
+        makeQueuedRng([0.5, 0.5, 0.01, 0.1]),
+      );
+      const atBatPlane = advanceUntilPhase(bowledStart, 'ball_in_play', 80, 0.03, makeQueuedRng([0.01, 0.1])).state;
+      expect(atBatPlane.ball.z).toBe(8.4);
+      expect(atBatPlane.stumpDebris.every((p) => !p.hit)).toBe(true); // NOT shattered prematurely at 8.4m!
+      const bowledFinal = advanceUntilPhase(atBatPlane, 'ball_result', 50, 0.03).state;
+      expect(bowledFinal.stumpDebris.some((p) => p.hit && p.zingLit)).toBe(true);
+      expect(bowledFinal.wicketReplay.frames.some((f) => f.phase === 'flight' && f.ball.hasBounced && Math.abs(f.ball.y - 0.036) < 0.002)).toBe(true);
+      expect(bowledFinal.wicketReplay.frames.some((f) => f.phase === 'bowled' && f.stumps.hit)).toBe(true);
+      expect(bowledFinal.broadcastLed).toMatchObject({ active: true, event: 'out', holdSec: 5.4 });
+      let outWalk = bowledFinal;
+      const bowledOutPhases = new Set([outWalk.broadcastLed.phase]);
+      const bowledOutVerdicts = new Set([outWalk.broadcastLed.verdictLabel]);
+      for (let i = 0; i < 160 && outWalk.phase === 'ball_result'; i += 1) {
+        outWalk = stepBowlingSimulation(outWalk, 0.05).state;
+        if (outWalk.broadcastLed?.phase) bowledOutPhases.add(outWalk.broadcastLed.phase);
+        if (outWalk.broadcastLed?.verdictLabel) bowledOutVerdicts.add(outWalk.broadcastLed.verdictLabel);
+      }
+      expect(bowledOutPhases.has('big_led_zoom_in')).toBe(true);
+      expect(bowledOutPhases.has('big_led_pending')).toBe(true);
+      expect(bowledOutPhases.has('big_led_verdict')).toBe(true);
+      expect(bowledOutPhases.has('big_led_zoom_out')).toBe(true);
+      expect(bowledOutPhases.has('perimeter_pulse')).toBe(true);
+      expect(bowledOutVerdicts.has('DECISION PENDING')).toBe(true);
+      expect(bowledOutVerdicts.has('OUT')).toBe(true);
+
+      // 5. FOUR (5.4s) & SIX (6.2s) Broadcast LED transitions + instant skip clearing
+      const looseBase = createBowlingInningsState({ overs: 2, targetToDefend: 60, pitchId: 'flat', difficulty: 'hard' });
+      const fourRes = bowlFullBall(looseBase, {
+        meterPos: 0.02,
+        rng: makeQueuedRng([0.5, 0.5, 0.66, 0.8, 0.5]),
+      });
+      expect(fourRes.state.lastShot.isBoundary4).toBe(true);
+      expect(fourRes.state.broadcastLed).toMatchObject({ active: true, event: 'four', phase: 'perimeter_pulse', verdictLabel: 'FOUR', holdSec: 5.4 });
+      let fWalk = fourRes.state;
+      const fPhases = new Set([fWalk.broadcastLed.phase]);
+      for (let i = 0; i < 130 && fWalk.phase === 'ball_result'; i += 1) {
+        fWalk = stepBowlingSimulation(fWalk, 0.05).state;
+        if (fWalk.broadcastLed?.phase) fPhases.add(fWalk.broadcastLed.phase);
+      }
+      expect(fPhases).toEqual(new Set(['perimeter_pulse', 'big_led_zoom_in', 'big_led_verdict', 'big_led_zoom_out']));
+      expect(fWalk.phase).toBe('bowling_aim');
+      expect(fWalk.broadcastLed.active).toBe(false);
+
+      const sixRes = bowlFullBall(looseBase, {
+        meterPos: 0.02,
+        rng: makeQueuedRng([0.5, 0.5, 0.99, 0.2, 0.5]),
+      });
+      expect(sixRes.state.lastShot.isSix).toBe(true);
+      expect(sixRes.state.broadcastLed).toMatchObject({ active: true, event: 'six', phase: 'perimeter_pulse', verdictLabel: 'SIX', holdSec: 6.2 });
+      const skippedSix = skipBowlingBallResult(sixRes.state).state;
+      expect(skippedSix.phase).toBe('bowling_aim');
+      expect(skippedSix.broadcastLed.active).toBe(false);
     });
   });
 });

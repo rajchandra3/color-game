@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BOWLER_CELEBRATION_LINES,
+  BROADCAST_LED_DURATIONS,
   COMMENTARY_SPEAKERS,
   DEFAULT_CHALLENGE_BASE_URL,
   DELIVERY_VARIATION_NOTES,
@@ -15,8 +16,10 @@ import {
   buildChallengeShareUrl,
   buildCommentaryLog,
   buildCommentaryLogEntry,
+  createInactiveBroadcastLed,
   decodeChallengeParams,
   encodeChallengeParams,
+  evaluateBroadcastLedState,
   evaluateDrsReview,
   formatOverBallLabel,
   generateCricketBroadcastEntry,
@@ -1608,6 +1611,144 @@ describe('worldCricketBroadcast — Shareable Match Challenge Link Codec', () =>
     expect(resolveCommentarySpeechOptions({ type: 'batter_walk_in' })).toEqual({
       speaker: 'storyteller',
       priority: 'normal',
+    });
+  });
+
+  it('generates zero-exclamation Caught & Bowled and bowler ground-stop commentary across batting and bowling modes', () => {
+    const cAndBStd = generateCricketCommentary({
+      type: 'wicket',
+      dismissalType: 'caught',
+      batterName: 'Virat Kohli',
+      bowlerName: 'Pat Cummins',
+      fielderName: 'Bowler',
+      catcherRole: 'Bowler',
+      isCaughtAndBowled: true,
+      catchZone: 'bowler',
+      ballNumber: 2,
+    });
+    expect(cAndBStd).toContain('Caught and bowled');
+    expect(cAndBStd).toContain('Pat Cummins');
+    expect(cAndBStd).toContain('Virat Kohli');
+    expect(cAndBStd).not.toContain('!');
+
+    const cAndBDive = generateCricketCommentary({
+      type: 'wicket',
+      dismissalType: 'caught',
+      batterName: 'Rohit Sharma',
+      bowlerName: 'Jasprit Bumrah',
+      isCaughtAndBowled: true,
+      isDivingCatch: true,
+    });
+    expect(cAndBDive).toContain('Caught and bowled');
+    expect(cAndBDive).toContain('dives full-stretch');
+    expect(cAndBDive).not.toContain('!');
+
+    const bowlingCAndB = generateCricketCommentary({
+      type: 'bowling_delivery',
+      isWicket: true,
+      dismissalType: 'caught',
+      isCaughtAndBowled: true,
+      bowlerName: 'Mitchell Starc',
+      batterName: 'Shubman Gill',
+      deliveryLabel: 'Outswinger',
+      speedKmh: 144,
+    });
+    expect(bowlingCAndB).toContain('Caught and bowled');
+    expect(bowlingCAndB).toContain('Mitchell Starc');
+    expect(bowlingCAndB).not.toContain('!');
+
+    const bowlerGroundStop = generateCricketCommentary({
+      type: 'shot',
+      runs: 0,
+      shotName: 'Straight Drive',
+      strikerName: 'KL Rahul',
+      bowlerName: 'Trent Boult',
+      fieldedByBowler: true,
+      fielderRole: 'Bowler',
+    });
+    expect(bowlerGroundStop).toContain('Trent Boult');
+    expect(bowlerGroundStop).toContain('follow-through');
+    expect(bowlerGroundStop).not.toContain('!');
+  });
+
+  it('evaluates deterministic Broadcast LED & Big-Screen decision phases for FOUR, SIX, OUT, DRS, and perimeter_only with zero exclamation marks', () => {
+    expect(BROADCAST_LED_DURATIONS).toEqual({
+      four: 5.4,
+      six: 6.2,
+      out: 5.4,
+      drs: 4.8,
+    });
+
+    const inactive = createInactiveBroadcastLed();
+    expect(inactive).toMatchObject({
+      active: false,
+      event: null,
+      phase: null,
+      skippable: true,
+    });
+    expect(evaluateBroadcastLedState({ event: 'invalid' }).active).toBe(false);
+    expect(evaluateBroadcastLedState().active).toBe(false);
+
+    // Perimeter-only mode strips `!` and covers all 4 events
+    for (const ev of ['four', 'six', 'out', 'not_out']) {
+      const perim = evaluateBroadcastLedState({
+        event: ev,
+        elapsedSec: 0.5,
+        durationSec: 2.0,
+        verdictLabel: `${ev.toUpperCase()}!`,
+        subLabel: 'LIVE! CHECK',
+        mode: 'perimeter_only',
+      });
+      expect(perim.active).toBe(true);
+      expect(perim.phase).toBe('perimeter_pulse');
+      expect(perim.verdictLabel).not.toContain('!');
+      expect(perim.subLabel).not.toContain('!');
+    }
+
+    // FOUR (5.4s): perimeter_pulse -> big_led_zoom_in -> big_led_verdict -> big_led_zoom_out
+    expect(evaluateBroadcastLedState({ event: 'four', elapsedSec: 0.4 }).phase).toBe('perimeter_pulse');
+    expect(evaluateBroadcastLedState({ event: 'four', elapsedSec: 1.5 }).phase).toBe('big_led_zoom_in');
+    const fourVerdict = evaluateBroadcastLedState({ event: 'four', elapsedSec: 3.1, subLabel: 'COVER DRIVE · 72M' });
+    expect(fourVerdict).toMatchObject({
+      active: true,
+      event: 'four',
+      phase: 'big_led_verdict',
+      verdictLabel: 'FOUR',
+      subLabel: 'COVER DRIVE · 72M',
+      holdSec: 5.4,
+      durationSec: 5.4,
+      skippable: true,
+    });
+    expect(evaluateBroadcastLedState({ event: 'four', elapsedSec: 5.0 }).phase).toBe('big_led_zoom_out');
+
+    // SIX (6.2s): perimeter_pulse -> big_led_zoom_in -> big_led_verdict -> big_led_zoom_out
+    expect(evaluateBroadcastLedState({ event: 'six', elapsedSec: 0.5 }).phase).toBe('perimeter_pulse');
+    expect(evaluateBroadcastLedState({ event: 'six', elapsedSec: 1.8 }).phase).toBe('big_led_zoom_in');
+    expect(evaluateBroadcastLedState({ event: 'six', elapsedSec: 3.6 }).phase).toBe('big_led_verdict');
+    expect(evaluateBroadcastLedState({ event: 'six', elapsedSec: 5.7 }).phase).toBe('big_led_zoom_out');
+
+    // OUT decision (5.4s): big_led_zoom_in (PENDING) -> big_led_pending -> big_led_verdict (OUT) -> big_led_zoom_out
+    const outZoom = evaluateBroadcastLedState({ event: 'out', elapsedSec: 0.5, mode: 'decision' });
+    expect(outZoom.phase).toBe('big_led_zoom_in');
+    expect(outZoom.verdictLabel).toBe('DECISION PENDING');
+    const outPending = evaluateBroadcastLedState({ event: 'out', elapsedSec: 1.6, mode: 'decision' });
+    expect(outPending.phase).toBe('big_led_pending');
+    expect(outPending.verdictLabel).toBe('DECISION PENDING');
+    const outVerdict = evaluateBroadcastLedState({ event: 'out', elapsedSec: 3.0, mode: 'decision' });
+    expect(outVerdict.phase).toBe('big_led_verdict');
+    expect(outVerdict.verdictLabel).toBe('OUT');
+    expect(evaluateBroadcastLedState({ event: 'out', elapsedSec: 4.8, mode: 'decision' }).phase).toBe('big_led_zoom_out');
+
+    // DRS review (4.8s): NOT OUT & OUT verdicts
+    const drsPending = evaluateBroadcastLedState({ event: 'not_out', elapsedSec: 1.5, mode: 'drs' });
+    expect(drsPending.phase).toBe('big_led_pending');
+    expect(drsPending.verdictLabel).toBe('DECISION PENDING');
+    const drsNotOut = evaluateBroadcastLedState({ event: 'not_out', elapsedSec: 3.2, mode: 'drs', subLabel: 'MISSING STUMPS' });
+    expect(drsNotOut.phase).toBe('big_led_verdict');
+    expect(drsNotOut.verdictLabel).toBe('NOT OUT');
+    expect(evaluateBroadcastLedState({ event: 'out', elapsedSec: 4.5, mode: 'drs' })).toMatchObject({
+      phase: 'big_led_zoom_out',
+      verdictLabel: 'OUT',
     });
   });
 });

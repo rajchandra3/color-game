@@ -426,9 +426,13 @@ describe('World Cricket League UI helpers & 2D broadcast fallback', () => {
 
   it('formats pitch length badges, swipe trail SVG geometry, and over history groups cleanly', () => {
     expect(formatPitchLengthBadge('yorker')?.label).toBe('Yorker');
+    expect(formatPitchLengthBadge('yorker')?.className).toContain('text-amber-200');
     expect(formatPitchLengthBadge('full')?.label).toBe('Full');
+    expect(formatPitchLengthBadge('full')?.className).toContain('text-emerald-200');
     expect(formatPitchLengthBadge('short')?.label).toBe('Short');
+    expect(formatPitchLengthBadge('short')?.className).toContain('text-orange-200');
     expect(formatPitchLengthBadge('good')?.label).toBe('Good');
+    expect(formatPitchLengthBadge('good')?.className).toContain('text-sky-200');
     expect(formatPitchLengthBadge('unknown')).toBeNull();
     expect(formatPitchLengthBadge(null)).toBeNull();
 
@@ -5781,5 +5785,29 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
     speakSpy.mockRestore();
     stopSpeechSpy.mockRestore();
     vi.useRealTimers();
+  });
+
+  it('formats Caught and Bowled shot callouts without exclamation marks and tracks broadcastLed transitions in buildHudSyncKey', () => {
+    const cAndB = formatShotCallout({
+      isWicket: true,
+      dismissalType: 'caught',
+      isCaughtAndBowled: true,
+      catcherRole: 'Bowler',
+      caughtBy: 'Cummins',
+    });
+    expect(cAndB).toEqual({ tone: 'wicket', headline: 'OUT · Caught and Bowled' });
+    expect(cAndB.headline).not.toContain('!');
+
+    const baseKey = buildHudSyncKey({
+      status: 'playing',
+      phase: 'ball_result',
+      broadcastLed: { active: true, event: 'four', phase: 'perimeter_pulse' },
+    });
+    const zoomKey = buildHudSyncKey({
+      status: 'playing',
+      phase: 'ball_result',
+      broadcastLed: { active: true, event: 'four', phase: 'big_led_verdict' },
+    });
+    expect(baseKey).not.toBe(zoomKey);
   });
 });

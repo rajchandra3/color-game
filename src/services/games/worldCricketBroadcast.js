@@ -572,6 +572,15 @@ function formatShotCommentary(event) {
     );
   }
 
+  if (
+    runs === 0 &&
+    (Boolean(event.fieldedByBowler) || /^bowler$/i.test(cleanText(event.fielderRole, '')))
+  ) {
+    return cleanText(
+      `${striker} drives ${bowler} straight back down the pitch, and ${bowler} gets down quickly in his follow-through for a sharp stop and dot ball${tacticalTag}.${tension}`,
+    );
+  }
+
   if (SHOT_SPECIAL_PHRASES[shot]) {
     return cleanText(`${SHOT_SPECIAL_PHRASES[shot](striker, bowler)}${tension}`);
   }
@@ -594,11 +603,33 @@ function formatWicketCommentary(event) {
   const tension = getTensionSuffix(event);
 
   const catchZone = cleanText(event.catchZone, '').toLowerCase();
+  const catcherRole = cleanText(event.catcherRole, '').toLowerCase();
+  const isCaughtAndBowled =
+    dismissalType === 'caught_and_bowled' ||
+    Boolean(event.isCaughtAndBowled) ||
+    (dismissalType === 'caught' &&
+      (catchZone === 'bowler' || catcherRole === 'bowler' || /^bowler$/i.test(fielder)));
   const isKeeperFielder = /^wicketkeeper$|^keeper$/i.test(fielder);
   const isKeeperCatch =
     dismissalType === 'caught_behind' ||
     Boolean(event.isCaughtBehind) ||
     (dismissalType === 'caught' && (catchZone === 'keeper' || isKeeperFielder));
+
+  if (isCaughtAndBowled) {
+    if (isDivingCatch) {
+      return cleanText(
+        `Caught and bowled, ${bowler} dives full-stretch off his own bowling to hold a reflex return catch and remove ${batter}${craftTag}.${celebTag}${tension}`,
+      );
+    }
+    const line = pickVariant(
+      [
+        `Caught and bowled, ${batter} chips it straight back down the pitch and ${bowler} snaps up the return catch off his own bowling${craftTag}.`,
+        `Caught and bowled, ${bowler} reacts sharply in his follow-through to pouch a clean return catch and dismiss ${batter}${craftTag}.`,
+      ],
+      event,
+    );
+    return cleanText(`${line}${celebTag}${tension}`);
+  }
 
   if (isDivingCatch) {
     const divingFielder = isKeeperFielder ? 'The wicketkeeper' : fielder;
@@ -755,6 +786,15 @@ function formatBowlingDeliveryCommentary(event) {
     if (dismissalType === 'lbw') {
       return cleanText(
         `${bowler} nails the ${delivery}${speedTag} to trap ${batter} plumb in front for LBW.${celebTag}`,
+      );
+    }
+    if (
+      Boolean(event.isCaughtAndBowled) ||
+      dismissalType === 'caught_and_bowled' ||
+      /^bowler$/i.test(cleanText(event.catcherRole, ''))
+    ) {
+      return cleanText(
+        `Caught and bowled, ${bowler} deceives ${batter} with the ${delivery}${speedTag} and snaps up the return catch off his own bowling.${celebTag}`,
       );
     }
     return cleanText(
@@ -1539,5 +1579,167 @@ export function resolveCommentarySpeechOptions(entryOrEvent = {}) {
   return {
     speaker: speaker.speakerId,
     priority,
+  };
+}
+
+export const BROADCAST_LED_DURATIONS = Object.freeze({
+  four: 5.4,
+  six: 6.2,
+  out: 5.4,
+  drs: 4.8,
+});
+
+/**
+ * Returns an inactive/cleared broadcast LED & Big-Screen state object.
+ */
+export function createInactiveBroadcastLed() {
+  return {
+    active: false,
+    event: null,
+    phase: null,
+    progress: 0,
+    totalProgress: 0,
+    elapsedSec: 0,
+    durationSec: 0,
+    holdSec: 0,
+    verdictLabel: '',
+    subLabel: '',
+    skippable: true,
+  };
+}
+
+/**
+ * Computes deterministic perimeter LED & Big Stadium Jumbotron decision/celebration
+ * timeline state (`perimeter_pulse`, `big_led_zoom_in`, `big_led_pending`,
+ * `big_led_verdict`, `big_led_zoom_out`) for FOUR, SIX, OUT, and DRS events.
+ * All returned labels are strictly exclamation-free.
+ */
+export function evaluateBroadcastLedState({
+  event = null,
+  elapsedSec = 0,
+  durationSec = null,
+  verdictLabel = '',
+  subLabel = '',
+  pendingSubLabel = '',
+  mode = 'standard',
+} = {}) {
+  const normEvent = cleanText(event, '').toLowerCase();
+  if (
+    normEvent !== 'four' &&
+    normEvent !== 'six' &&
+    normEvent !== 'out' &&
+    normEvent !== 'not_out'
+  ) {
+    return createInactiveBroadcastLed();
+  }
+
+  const defaultDur =
+    mode === 'drs'
+      ? BROADCAST_LED_DURATIONS.drs
+      : normEvent === 'six'
+        ? BROADCAST_LED_DURATIONS.six
+        : normEvent === 'four'
+          ? BROADCAST_LED_DURATIONS.four
+          : BROADCAST_LED_DURATIONS.out;
+  const totalDur =
+    durationSec === null || durationSec === undefined
+      ? defaultDur
+      : Math.max(0.25, toFinite(durationSec, defaultDur));
+  const safeElapsed = round3(clamp(toFinite(elapsedSec, 0), 0, totalDur));
+  const totalProgress = round3(clamp(safeElapsed / totalDur, 0, 1));
+  const cleanSub = cleanText(subLabel, '');
+  const cleanPendingSub = cleanText(pendingSubLabel, cleanSub);
+
+  if (mode === 'perimeter_only') {
+    const fallbackVerdict =
+      normEvent === 'six'
+        ? 'SIX'
+        : normEvent === 'four'
+          ? 'FOUR'
+          : normEvent === 'not_out'
+            ? 'NOT OUT'
+            : 'OUT';
+    return {
+      active: true,
+      event: normEvent,
+      phase: 'perimeter_pulse',
+      progress: totalProgress,
+      totalProgress,
+      elapsedSec: safeElapsed,
+      durationSec: round3(totalDur),
+      holdSec: round3(totalDur),
+      verdictLabel: cleanText(verdictLabel, fallbackVerdict),
+      subLabel: cleanSub,
+      skippable: true,
+    };
+  }
+
+  let segments;
+  if (mode === 'drs') {
+    const finalVerdict = cleanText(
+      verdictLabel,
+      normEvent === 'not_out' ? 'NOT OUT' : 'OUT',
+    );
+    segments = [
+      { phase: 'big_led_zoom_in', endFrac: 0.85 / 4.8, label: 'DECISION PENDING', sub: cleanPendingSub || 'HAWK-EYE BALL TRACKING' },
+      { phase: 'big_led_pending', endFrac: 2.35 / 4.8, label: 'DECISION PENDING', sub: cleanPendingSub || 'THIRD UMPIRE REVIEW' },
+      { phase: 'big_led_verdict', endFrac: 3.95 / 4.8, label: finalVerdict, sub: cleanSub },
+      { phase: 'big_led_zoom_out', endFrac: 1.0, label: finalVerdict, sub: cleanSub },
+    ];
+  } else if (normEvent === 'out' || normEvent === 'not_out' || mode === 'decision') {
+    const finalVerdict = cleanText(
+      verdictLabel,
+      normEvent === 'not_out' ? 'NOT OUT' : 'OUT',
+    );
+    segments = [
+      { phase: 'big_led_zoom_in', endFrac: 1.1 / 5.4, label: 'DECISION PENDING', sub: cleanPendingSub || 'CHECKING DISMISSAL' },
+      { phase: 'big_led_pending', endFrac: 2.15 / 5.4, label: 'DECISION PENDING', sub: cleanPendingSub || 'THIRD UMPIRE' },
+      { phase: 'big_led_verdict', endFrac: 4.05 / 5.4, label: finalVerdict, sub: cleanSub },
+      { phase: 'big_led_zoom_out', endFrac: 1.0, label: finalVerdict, sub: cleanSub },
+    ];
+  } else if (normEvent === 'six') {
+    const label = cleanText(verdictLabel, 'SIX');
+    segments = [
+      { phase: 'perimeter_pulse', endFrac: 1.35 / 6.2, label, sub: cleanSub },
+      { phase: 'big_led_zoom_in', endFrac: 2.35 / 6.2, label, sub: cleanSub },
+      { phase: 'big_led_verdict', endFrac: 4.95 / 6.2, label, sub: cleanSub },
+      { phase: 'big_led_zoom_out', endFrac: 1.0, label, sub: cleanSub },
+    ];
+  } else {
+    const label = cleanText(verdictLabel, 'FOUR');
+    segments = [
+      { phase: 'perimeter_pulse', endFrac: 1.15 / 5.4, label, sub: cleanSub },
+      { phase: 'big_led_zoom_in', endFrac: 2.1 / 5.4, label, sub: cleanSub },
+      { phase: 'big_led_verdict', endFrac: 4.25 / 5.4, label, sub: cleanSub },
+      { phase: 'big_led_zoom_out', endFrac: 1.0, label, sub: cleanSub },
+    ];
+  }
+
+  let prevFrac = 0;
+  let activeSeg = segments[segments.length - 1];
+  let segProgress = 1;
+  for (let i = 0; i < segments.length; i += 1) {
+    const seg = segments[i];
+    if (totalProgress < seg.endFrac || i === segments.length - 1) {
+      activeSeg = seg;
+      const span = Math.max(0.0001, seg.endFrac - prevFrac);
+      segProgress = round3(clamp((totalProgress - prevFrac) / span, 0, 1));
+      break;
+    }
+    prevFrac = seg.endFrac;
+  }
+
+  return {
+    active: true,
+    event: normEvent,
+    phase: activeSeg.phase,
+    progress: segProgress,
+    totalProgress,
+    elapsedSec: safeElapsed,
+    durationSec: round3(totalDur),
+    holdSec: round3(totalDur),
+    verdictLabel: cleanText(activeSeg.label, ''),
+    subLabel: cleanText(activeSeg.sub, ''),
+    skippable: true,
   };
 }

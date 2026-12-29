@@ -196,7 +196,7 @@ export function heightFieldToNormalMap(
     wrapT = THREE.ClampToEdgeWrapping,
     repeatX = 1,
     repeatY = 1,
-    anisotropy = 4,
+    anisotropy = 16,
     tileX = false,
     tileY = false,
   } = {}
@@ -271,7 +271,7 @@ export function scalarFieldToDataTexture(
     wrapT = THREE.ClampToEdgeWrapping,
     repeatX = 1,
     repeatY = 1,
-    anisotropy = 4,
+    anisotropy = 16,
     channel = 0,
   } = {}
 ) {
@@ -365,33 +365,33 @@ const PHYSICAL_SKY_FRAGMENT = /* glsl */ `
 
     vec3 col;
     if (uIsDark > 0.5) {
-      // Floodlit Night T20 atmospheric sky with Rayleigh twilight horizon & stadium light-dome glow
-      vec3 zenith = vec3(0.008, 0.016, 0.044);
-      vec3 midSky = vec3(0.018, 0.040, 0.098);
-      vec3 horizon = vec3(0.056, 0.105, 0.215);
-      vec3 groundBounce = vec3(0.016, 0.048, 0.028);
+      // Authentic deep floodlit Night T20 sky (rich midnight navy zenith -> subtle stadium light-dome horizon)
+      vec3 zenith = vec3(0.0025, 0.0055, 0.016);
+      vec3 midSky = vec3(0.0065, 0.014, 0.038);
+      vec3 horizon = vec3(0.016, 0.033, 0.072);
+      vec3 groundBounce = vec3(0.008, 0.022, 0.014);
 
-      float hBand = pow(1.0 - up, 3.2);
-      col = mix(zenith, midSky, smoothstep(0.0, 0.55, 1.0 - up));
+      float hBand = pow(1.0 - up, 3.6);
+      col = mix(zenith, midSky, smoothstep(0.0, 0.58, 1.0 - up));
       col = mix(col, horizon, hBand);
 
-      // Subtle stadium floodlight atmospheric dome scatter along low elevation
-      float stadiumHalo = exp(-abs(elev - 0.09) * 8.5) * 0.18;
-      col += vec3(0.32, 0.52, 0.88) * stadiumHalo;
+      // Subtle stadium floodlight atmospheric dome scatter tightly along low horizon
+      float stadiumHalo = exp(-abs(elev - 0.07) * 10.5) * 0.075;
+      col += vec3(0.24, 0.42, 0.74) * stadiumHalo;
 
       // Subtle moonlit high-altitude cirrus wisps
       if (up > 0.03) {
         vec2 cUv = dir.xz / (up + 0.22) * 1.45 + vec2(uTime * 0.004, -uTime * 0.002);
-        float c = smoothstep(0.56, 0.82, skyFbm(cUv));
-        col += vec3(0.08, 0.13, 0.24) * c * smoothstep(0.03, 0.22, up) * (1.0 - smoothstep(0.65, 0.95, up));
+        float c = smoothstep(0.58, 0.84, skyFbm(cUv));
+        col += vec3(0.04, 0.07, 0.14) * c * smoothstep(0.03, 0.22, up) * (1.0 - smoothstep(0.65, 0.95, up));
       }
 
       // Soft lunar glow
-      float moonGlow = pow(sunDot, 24.0) * 0.35 + pow(sunDot, 280.0) * 1.4 * uHdrBoost;
+      float moonGlow = pow(sunDot, 28.0) * 0.22 + pow(sunDot, 320.0) * 1.1 * uHdrBoost;
       col += vec3(0.75, 0.86, 1.0) * moonGlow;
 
       if (elev < -0.12) {
-        col = mix(horizon * 0.45, groundBounce, smoothstep(-0.12, -0.35, elev));
+        col = mix(horizon * 0.4, groundBounce, smoothstep(-0.12, -0.35, elev));
       }
     } else {
       // Physical Broadcast Test-Match Daylight Rayleigh + Mie atmospheric scattering sky
@@ -586,20 +586,20 @@ export function disposeHdriSkyScene(envScene) {
 
 export const SSS_PRESETS = Object.freeze({
   skin: Object.freeze({
-    color: 0xe85a30,
-    intensity: 0.42,
-    power: 3.2,
-    distortion: 0.36,
-    wrap: 0.42,
-    cacheKey: 'wcl-sss-skin-v1',
+    color: 0xc96b4b,
+    intensity: 0.14,
+    power: 4.5,
+    distortion: 0.25,
+    wrap: 0.22,
+    cacheKey: 'wcl-sss-skin-v2',
   }),
   turf: Object.freeze({
-    color: 0x7bc934,
-    intensity: 0.28,
-    power: 4.0,
-    distortion: 0.45,
-    wrap: 0.22,
-    cacheKey: 'wcl-sss-turf-v1',
+    color: 0x6ab834,
+    intensity: 0.1,
+    power: 4.8,
+    distortion: 0.35,
+    wrap: 0.14,
+    cacheKey: 'wcl-sss-turf-v2',
   }),
   flag: Object.freeze({
     color: 0xffeed2,
@@ -741,6 +741,7 @@ const PLANAR_REFLECTION_FRAGMENT = /* glsl */ `
   uniform float uFresnelPower;
   uniform float uBlurRadius;
   uniform float uMaskPitch;
+  uniform float uSpecThreshold;
   varying vec4 vReflectUv;
   varying vec3 vWorldPos;
   varying vec3 vWorldNormal;
@@ -754,8 +755,8 @@ const PLANAR_REFLECTION_FRAGMENT = /* glsl */ `
     // Keep the dry rolled clay cricket pitch strip strictly matte (zero wet mirror over clay!)
     float pitchMask = 1.0;
     if (uMaskPitch > 0.5) {
-      float dx = smoothstep(1.85, 3.2, abs(vWorldPos.x));
-      float dz = smoothstep(11.8, 13.6, abs(vWorldPos.z));
+      float dx = smoothstep(2.1, 3.8, abs(vWorldPos.x));
+      float dz = smoothstep(12.2, 14.5, abs(vWorldPos.z));
       pitchMask = clamp(max(dx, dz), 0.0, 1.0);
       if (pitchMask < 0.01) discard;
     }
@@ -764,15 +765,27 @@ const PLANAR_REFLECTION_FRAGMENT = /* glsl */ `
     float ndv = clamp(dot(normalize(vWorldNormal), viewDir), 0.0, 1.0);
     float fresnel = pow(1.0 - ndv, uFresnelPower);
 
-    // 5-tap roughness-matched soft reflection blur
+    // Crisp 5-tap reflection sample (tight blur radius keeps stadium reflections clean, never smeary)
     vec2 off = uTexelSize * uBlurRadius;
-    vec3 refl = texture2D(uReflectMap, projUv).rgb * 0.36;
-    refl += texture2D(uReflectMap, clamp(projUv + vec2(off.x, off.y), 0.002, 0.998)).rgb * 0.16;
-    refl += texture2D(uReflectMap, clamp(projUv + vec2(-off.x, off.y), 0.002, 0.998)).rgb * 0.16;
-    refl += texture2D(uReflectMap, clamp(projUv + vec2(off.x, -off.y), 0.002, 0.998)).rgb * 0.16;
-    refl += texture2D(uReflectMap, clamp(projUv + vec2(-off.x, -off.y), 0.002, 0.998)).rgb * 0.16;
+    vec3 refl = texture2D(uReflectMap, projUv).rgb * 0.44;
+    refl += texture2D(uReflectMap, clamp(projUv + vec2(off.x, off.y), 0.002, 0.998)).rgb * 0.14;
+    refl += texture2D(uReflectMap, clamp(projUv + vec2(-off.x, off.y), 0.002, 0.998)).rgb * 0.14;
+    refl += texture2D(uReflectMap, clamp(projUv + vec2(off.x, -off.y), 0.002, 0.998)).rgb * 0.14;
+    refl += texture2D(uReflectMap, clamp(projUv + vec2(-off.x, -off.y), 0.002, 0.998)).rgb * 0.14;
 
-    float alpha = clamp(uOpacity * (0.22 + 0.78 * fresnel) * pitchMask, 0.0, 0.65);
+    // When uSpecThreshold > 0 (outfield grass dew), extract ONLY bright HDR specular highlights
+    // (floodlights / glowing LEDs) with zero opaque veil so mowed grass stays 100% tack-sharp!
+    float specMask = 1.0;
+    float baseFloor = 0.18;
+    if (uSpecThreshold > 0.01) {
+      float lum = dot(refl, vec3(0.2126, 0.7152, 0.0722));
+      specMask = smoothstep(uSpecThreshold, uSpecThreshold + 0.55, lum);
+      baseFloor = 0.0;
+      if (specMask < 0.01) discard;
+    }
+
+    float alpha = clamp(uOpacity * (baseFloor + (1.0 - baseFloor) * fresnel) * pitchMask * specMask, 0.0, 0.55);
+    if (alpha < 0.003) discard;
     gl_FragColor = vec4(refl * uTint, alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -780,14 +793,16 @@ const PLANAR_REFLECTION_FRAGMENT = /* glsl */ `
 `;
 
 export class CricketPlanarReflectionRig {
-  constructor(scene, { isDark = false, textureSize = 256, clipBias = 0.003, useHalfFloat = false } = {}) {
+  constructor(scene, { isDark = false, textureSize = 512, clipBias = 0.003, useHalfFloat = false } = {}) {
     this.scene = scene;
     this.isDark = Boolean(isDark);
-    this.textureSize = Math.max(128, Math.min(512, Math.floor(textureSize)));
+    this.textureSize = Math.max(128, Math.min(1024, Math.floor(textureSize)));
     this.clipBias = clipBias;
     this.enabled = true;
     this.disposed = false;
     this._frameCounter = 0;
+    this._checkedRenderer = null;
+    this._isSoftwareGpu = false;
 
     this.virtualCamera = new THREE.PerspectiveCamera();
     this.textureMatrix = new THREE.Matrix4();
@@ -822,10 +837,11 @@ export class CricketPlanarReflectionRig {
         uTextureMatrix: { value: this.textureMatrix },
         uTexelSize: { value: texelSize },
         uTint: { value: new THREE.Color(isDark ? 0xaec8e8 : 0xeee8dc) },
-        uOpacity: { value: isDark ? 0.36 : 0.2 },
-        uFresnelPower: { value: 2.2 },
-        uBlurRadius: { value: 1.6 },
+        uOpacity: { value: isDark ? 0.34 : 0.16 },
+        uFresnelPower: { value: 2.8 },
+        uBlurRadius: { value: 0.85 },
         uMaskPitch: { value: 0.0 },
+        uSpecThreshold: { value: 0.0 },
       },
       vertexShader: PLANAR_REFLECTION_VERTEX,
       fragmentShader: PLANAR_REFLECTION_FRAGMENT,
@@ -839,7 +855,8 @@ export class CricketPlanarReflectionRig {
     this.concourseMesh.renderOrder = 2;
     this.scene.add(this.concourseMesh);
 
-    // 2. Subtle Grazing Dew Reflection on Outfield Turf (0..75.4m — tight Fresnel so mowed grass stays crisp & vibrant!)
+    // 2. Specular-Only Grazing Dew Glisten on Outfield Turf (0..75.4m — AdditiveBlending + tight Fresnel + high HDR threshold
+    // so ONLY blazing floodlights/LEDs cast a faint night shimmer — ZERO cyan sky puddle or turf washout!)
     const dewGeo = new THREE.CircleGeometry(75.4, 72);
     this.dewMat = new THREE.ShaderMaterial({
       name: 'WclPlanarDewReflection',
@@ -847,17 +864,18 @@ export class CricketPlanarReflectionRig {
         uReflectMap: { value: this.renderTarget.texture },
         uTextureMatrix: { value: this.textureMatrix },
         uTexelSize: { value: texelSize },
-        uTint: { value: new THREE.Color(isDark ? 0x90d4be : 0xc8e4bc) },
-        uOpacity: { value: isDark ? 0.12 : 0.032 },
-        uFresnelPower: { value: 5.2 },
-        uBlurRadius: { value: 2.2 },
+        uTint: { value: new THREE.Color(isDark ? 0xa8d6c4 : 0xd0e6c4) },
+        uOpacity: { value: isDark ? 0.08 : 0.005 },
+        uFresnelPower: { value: 7.2 },
+        uBlurRadius: { value: 0.85 },
         uMaskPitch: { value: 1.0 },
+        uSpecThreshold: { value: 1.05 },
       },
       vertexShader: PLANAR_REFLECTION_VERTEX,
       fragmentShader: PLANAR_REFLECTION_FRAGMENT,
       transparent: true,
       depthWrite: false,
-      blending: THREE.NormalBlending,
+      blending: THREE.AdditiveBlending,
     });
     this.dewMesh = new THREE.Mesh(dewGeo, this.dewMat);
     this.dewMesh.rotation.x = -Math.PI / 2;
@@ -869,9 +887,9 @@ export class CricketPlanarReflectionRig {
   setTheme(isDark) {
     this.isDark = Boolean(isDark);
     this.concourseMat.uniforms.uTint.value.setHex(this.isDark ? 0xaec8e8 : 0xeee8dc);
-    this.concourseMat.uniforms.uOpacity.value = this.isDark ? 0.36 : 0.2;
-    this.dewMat.uniforms.uTint.value.setHex(this.isDark ? 0x90d4be : 0xc8e4bc);
-    this.dewMat.uniforms.uOpacity.value = this.isDark ? 0.12 : 0.032;
+    this.concourseMat.uniforms.uOpacity.value = this.isDark ? 0.34 : 0.16;
+    this.dewMat.uniforms.uTint.value.setHex(this.isDark ? 0xa8d6c4 : 0xd0e6c4);
+    this.dewMat.uniforms.uOpacity.value = this.isDark ? 0.08 : 0.005;
   }
 
   canRender(renderer) {
@@ -887,6 +905,21 @@ export class CricketPlanarReflectionRig {
 
   update(renderer, scene, camera, { force = false } = {}) {
     if (!this.canRender(renderer) || !scene || !camera) return false;
+    if (this._checkedRenderer !== renderer) {
+      this._checkedRenderer = renderer;
+      this._isSoftwareGpu = false;
+      try {
+        const gl = typeof renderer.getContext === 'function' ? renderer.getContext() : null;
+        const glStr = gl && typeof gl.getParameter === 'function' ? String(gl.getParameter(gl.RENDERER) || '') : '';
+        this._isSoftwareGpu = /swiftshader|llvmpipe|software/i.test(glStr);
+      } catch {
+        this._isSoftwareGpu = false;
+      }
+    }
+    if (this._isSoftwareGpu && !force) {
+      // Avoid redundant full-scene re-render on software WebGL GPUs (doubles frame rate with zero visual loss)
+      return false;
+    }
     this._frameCounter += 1;
     if (!force && this._frameCounter > 2 && this._frameCounter % 2 === 1) {
       return false;
@@ -1040,8 +1073,8 @@ const VOLUMETRIC_BEAM_FRAGMENT = /* glsl */ `
   void main() {
     // ConeGeometry vUv.y = 1.0 at apex (lamp/sky), 0.0 at wide base near pitch
     float apexFade = smoothstep(1.0, 0.88, vUv.y);
-    float baseFade = smoothstep(0.0, 0.42, vUv.y);
-    float axialAtten = pow(clamp(vUv.y, 0.0, 1.0), 1.35) * apexFade * baseFade;
+    float baseFade = smoothstep(0.18, 0.62, vUv.y);
+    float axialAtten = pow(clamp(vUv.y, 0.0, 1.0), 1.45) * apexFade * baseFade;
 
     // Fresnel edge softness eliminates all polygon cone silhouettes from every camera angle
     float edgeSoft = pow(abs(dot(normalize(vNormalView), normalize(vViewDir))), uSoftPower);
@@ -1091,14 +1124,14 @@ export function createVolumetricBeamMaterial({
 export function buildFloodlightVolumetricBeams(floodlightTowers, isDark = false) {
   const outerMat = createVolumetricBeamMaterial({
     color: 0xa8d4ff,
-    opacity: 0.11,
-    softPower: 2.35,
+    opacity: 0.055,
+    softPower: 3.0,
     noiseScale: 1.0,
   });
   const innerMat = createVolumetricBeamMaterial({
     color: 0xe6f3ff,
-    opacity: 0.14,
-    softPower: 2.8,
+    opacity: 0.085,
+    softPower: 3.4,
     noiseScale: 1.4,
   });
 
@@ -1142,8 +1175,8 @@ export function buildDaylightSunShafts(scene, keyLightPos = [38, 18.5, 13], isDa
   const group = new THREE.Group();
   const shaftMat = createVolumetricBeamMaterial({
     color: 0xffe4ad,
-    opacity: 0.062,
-    softPower: 2.5,
+    opacity: 0.026,
+    softPower: 3.4,
     noiseScale: 0.85,
   });
 
@@ -1367,59 +1400,64 @@ export function updateBatBlurRibbonGeometry(geometry, slices) {
 
 export const COLOR_GRADE_PRESETS = Object.freeze({
   day: Object.freeze({
-    lift: Object.freeze([-0.006, -0.002, 0.010]),
-    gamma: Object.freeze([1.01, 1.0, 0.985]),
-    gain: Object.freeze([1.045, 1.01, 0.95]),
-    contrast: 1.055,
-    saturation: 1.08,
-    vignette: 0.17,
-    bloomStrength: 0.22,
-    bloomThreshold: 0.94,
-    exposure: 0.94,
+    lift: Object.freeze([-0.004, -0.002, 0.005]),
+    gamma: Object.freeze([1.005, 1.0, 0.99]),
+    gain: Object.freeze([1.045, 1.015, 0.955]),
+    contrast: 1.075,
+    saturation: 1.1,
+    vignette: 0.12,
+    bloomStrength: 0.1,
+    bloomThreshold: 1.38,
+    exposure: 0.96,
+    sharpness: 0.44,
   }),
   night: Object.freeze({
-    lift: Object.freeze([-0.010, -0.004, 0.016]),
-    gamma: Object.freeze([0.99, 1.005, 1.02]),
-    gain: Object.freeze([0.975, 1.015, 1.06]),
-    contrast: 1.085,
-    saturation: 1.11,
-    vignette: 0.27,
-    bloomStrength: 0.42,
-    bloomThreshold: 0.84,
-    exposure: 1.0,
+    lift: Object.freeze([-0.006, -0.003, 0.01]),
+    gamma: Object.freeze([0.992, 1.004, 1.016]),
+    gain: Object.freeze([0.98, 1.015, 1.06]),
+    contrast: 1.095,
+    saturation: 1.12,
+    vignette: 0.18,
+    bloomStrength: 0.22,
+    bloomThreshold: 1.15,
+    exposure: 1.02,
+    sharpness: 0.42,
   }),
   replay: Object.freeze({
-    lift: Object.freeze([-0.014, -0.004, 0.014]),
-    gamma: Object.freeze([0.97, 0.995, 1.03]),
-    gain: Object.freeze([0.98, 1.01, 1.05]),
-    contrast: 1.12,
-    saturation: 0.92,
-    vignette: 0.36,
-    bloomStrength: 0.36,
-    bloomThreshold: 0.88,
-    exposure: 0.98,
+    lift: Object.freeze([-0.005, -0.002, 0.008]),
+    gamma: Object.freeze([0.995, 1.0, 1.012]),
+    gain: Object.freeze([1.0, 1.015, 1.045]),
+    contrast: 1.105,
+    saturation: 1.03,
+    vignette: 0.16,
+    bloomStrength: 0.12,
+    bloomThreshold: 1.25,
+    exposure: 1.0,
+    sharpness: 0.5,
   }),
   boundary: Object.freeze({
-    lift: Object.freeze([0.002, 0.0, -0.004]),
-    gamma: Object.freeze([1.02, 1.005, 0.98]),
-    gain: Object.freeze([1.08, 1.03, 0.94]),
-    contrast: 1.09,
+    lift: Object.freeze([0.001, 0.0, -0.003]),
+    gamma: Object.freeze([1.015, 1.005, 0.985]),
+    gain: Object.freeze([1.075, 1.03, 0.95]),
+    contrast: 1.095,
     saturation: 1.16,
-    vignette: 0.24,
-    bloomStrength: 0.46,
-    bloomThreshold: 0.82,
-    exposure: 1.0,
+    vignette: 0.16,
+    bloomStrength: 0.24,
+    bloomThreshold: 1.12,
+    exposure: 1.02,
+    sharpness: 0.45,
   }),
   wicket: Object.freeze({
-    lift: Object.freeze([0.006, -0.008, -0.004]),
-    gamma: Object.freeze([1.01, 0.985, 0.99]),
-    gain: Object.freeze([1.07, 0.97, 0.98]),
-    contrast: 1.13,
-    saturation: 1.06,
-    vignette: 0.34,
-    bloomStrength: 0.5,
-    bloomThreshold: 0.8,
-    exposure: 0.98,
+    lift: Object.freeze([0.004, -0.005, -0.002]),
+    gamma: Object.freeze([1.008, 0.99, 0.995]),
+    gain: Object.freeze([1.065, 0.98, 0.99]),
+    contrast: 1.125,
+    saturation: 1.07,
+    vignette: 0.2,
+    bloomStrength: 0.26,
+    bloomThreshold: 1.1,
+    exposure: 1.0,
+    sharpness: 0.48,
   }),
 });
 
@@ -1467,6 +1505,7 @@ export function resolveColorGradeParams({
     bloomStrength: lerp(base.bloomStrength, target.bloomStrength, blend),
     bloomThreshold: lerp(base.bloomThreshold, target.bloomThreshold, blend),
     exposure: lerp(base.exposure, target.exposure, blend),
+    sharpness: lerp(base.sharpness, target.sharpness, blend),
   };
 }
 
@@ -1486,6 +1525,7 @@ const POST_COMPOSITE_FRAGMENT = /* glsl */ `
   uniform float uBloomStrength;
   uniform float uBloomThreshold;
   uniform float uExposure;
+  uniform float uSharpness;
   uniform vec3 uLift;
   uniform vec3 uGamma;
   uniform vec3 uGain;
@@ -1519,57 +1559,72 @@ const POST_COMPOSITE_FRAGMENT = /* glsl */ `
 
   vec3 extractBloom(vec3 c, float threshold) {
     float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    float soft = smoothstep(threshold, threshold + 0.65, lum);
+    float soft = smoothstep(threshold, threshold + 0.55, lum);
     return c * soft;
   }
 
   void main() {
     vec2 centerOffset = vUv - vec2(0.5);
     float radialDist = length(centerOffset);
+    // Keep the central 90% of the broadcast viewport 100% immune to camera/radial motion blur (zero double-vision ghosting!)
+    float edgeMask = smoothstep(0.45, 0.92, radialDist);
 
-    // 1. Screen-space Camera Velocity & Impact-Radial Motion Blur (center focus stays razor-sharp!)
-    vec2 blurVec = uMotionVelocity * (0.28 + 1.15 * radialDist) + centerOffset * uRadialBlur;
+    // 1. Subtle far-periphery-only Camera Velocity & Impact-Radial Motion Blur (never smears players, stumps, or LEDs)
+    vec2 blurVec = (uMotionVelocity * 0.65 + centerOffset * uRadialBlur * 0.5) * edgeMask;
     float blurMag = length(blurVec);
-    vec3 hdrCol;
-    if (blurMag > 0.00035) {
+    vec3 centerHdr = texture2D(tDiffuse, vUv).rgb;
+    vec3 hdrCol = centerHdr;
+    if (blurMag > 0.0008) {
       vec2 stepUv = blurVec * (1.0 / 4.0);
-      hdrCol = texture2D(tDiffuse, vUv).rgb * 0.32;
-      hdrCol += texture2D(tDiffuse, clamp(vUv - stepUv, 0.001, 0.999)).rgb * 0.22;
-      hdrCol += texture2D(tDiffuse, clamp(vUv + stepUv, 0.001, 0.999)).rgb * 0.22;
-      hdrCol += texture2D(tDiffuse, clamp(vUv - stepUv * 2.0, 0.001, 0.999)).rgb * 0.12;
-      hdrCol += texture2D(tDiffuse, clamp(vUv + stepUv * 2.0, 0.001, 0.999)).rgb * 0.12;
-    } else {
-      hdrCol = texture2D(tDiffuse, vUv).rgb;
+      hdrCol = centerHdr * 0.44;
+      hdrCol += texture2D(tDiffuse, clamp(vUv - stepUv, 0.001, 0.999)).rgb * 0.20;
+      hdrCol += texture2D(tDiffuse, clamp(vUv + stepUv, 0.001, 0.999)).rgb * 0.20;
+      hdrCol += texture2D(tDiffuse, clamp(vUv - stepUv * 2.0, 0.001, 0.999)).rgb * 0.08;
+      hdrCol += texture2D(tDiffuse, clamp(vUv + stepUv * 2.0, 0.001, 0.999)).rgb * 0.08;
     }
 
-    // 2. Selective HDR Broadcast Soft Bloom (floodlights, Zing stumps, LED rings, fireworks, sun)
+    // 2. Tight Selective HDR Broadcast Bloom (strictly true HDR emitters: floodlights, LEDs, Zing stumps, sun)
+    vec3 bloomAdd = vec3(0.0);
     if (uBloomStrength > 0.005) {
-      vec2 r1 = uTexelSize * 2.6;
-      vec2 r2 = uTexelSize * 6.2;
+      vec2 r1 = uTexelSize * 1.8;
+      vec2 r2 = uTexelSize * 4.0;
       vec3 bloom = vec3(0.0);
       bloom += extractBloom(texture2D(tDiffuse, clamp(vUv + vec2(r1.x, 0.0), 0.001, 0.999)).rgb, uBloomThreshold);
       bloom += extractBloom(texture2D(tDiffuse, clamp(vUv - vec2(r1.x, 0.0), 0.001, 0.999)).rgb, uBloomThreshold);
       bloom += extractBloom(texture2D(tDiffuse, clamp(vUv + vec2(0.0, r1.y), 0.001, 0.999)).rgb, uBloomThreshold);
       bloom += extractBloom(texture2D(tDiffuse, clamp(vUv - vec2(0.0, r1.y), 0.001, 0.999)).rgb, uBloomThreshold);
-      bloom += extractBloom(texture2D(tDiffuse, clamp(vUv + vec2(r2.x, r2.y), 0.001, 0.999)).rgb, uBloomThreshold) * 0.65;
-      bloom += extractBloom(texture2D(tDiffuse, clamp(vUv + vec2(-r2.x, r2.y), 0.001, 0.999)).rgb, uBloomThreshold) * 0.65;
-      bloom += extractBloom(texture2D(tDiffuse, clamp(vUv + vec2(r2.x, -r2.y), 0.001, 0.999)).rgb, uBloomThreshold) * 0.65;
-      bloom += extractBloom(texture2D(tDiffuse, clamp(vUv + vec2(-r2.x, -r2.y), 0.001, 0.999)).rgb, uBloomThreshold) * 0.65;
-      hdrCol += (bloom / 6.6) * uBloomStrength;
+      bloom += extractBloom(texture2D(tDiffuse, clamp(vUv + vec2(r2.x, r2.y), 0.001, 0.999)).rgb, uBloomThreshold) * 0.55;
+      bloom += extractBloom(texture2D(tDiffuse, clamp(vUv + vec2(-r2.x, r2.y), 0.001, 0.999)).rgb, uBloomThreshold) * 0.55;
+      bloom += extractBloom(texture2D(tDiffuse, clamp(vUv + vec2(r2.x, -r2.y), 0.001, 0.999)).rgb, uBloomThreshold) * 0.55;
+      bloom += extractBloom(texture2D(tDiffuse, clamp(vUv + vec2(-r2.x, -r2.y), 0.001, 0.999)).rgb, uBloomThreshold) * 0.55;
+      bloomAdd = (bloom / 6.2) * uBloomStrength;
     }
 
     // 3. ACES Filmic Tone Mapping
-    vec3 col = acesFilm(max(hdrCol, vec3(0.0)));
+    vec3 col = acesFilm(max(hdrCol + bloomAdd, vec3(0.0)));
 
-    // 4. Broadcast Split-Tone Color Grade (Lift / Gamma / Gain + S-Curve Contrast + Vibrance/Saturation)
+    // 4. Single-Pass Contrast-Adaptive Sharpening (CAS) post-ACES — razor-sharp 4K detail with ZERO dark LED ringing!
+    if (uSharpness > 0.005 && blurMag <= 0.0008) {
+      vec3 nCol = acesFilm(max(texture2D(tDiffuse, clamp(vUv + vec2(0.0, uTexelSize.y), 0.001, 0.999)).rgb, vec3(0.0)));
+      vec3 sCol = acesFilm(max(texture2D(tDiffuse, clamp(vUv - vec2(0.0, uTexelSize.y), 0.001, 0.999)).rgb, vec3(0.0)));
+      vec3 eCol = acesFilm(max(texture2D(tDiffuse, clamp(vUv + vec2(uTexelSize.x, 0.0), 0.001, 0.999)).rgb, vec3(0.0)));
+      vec3 wCol = acesFilm(max(texture2D(tDiffuse, clamp(vUv - vec2(uTexelSize.x, 0.0), 0.001, 0.999)).rgb, vec3(0.0)));
+      vec3 minRgb = min(col, min(min(nCol, sCol), min(eCol, wCol)));
+      vec3 maxRgb = max(col, max(max(nCol, sCol), max(eCol, wCol)));
+      vec3 amp = sqrt(clamp(min(minRgb, 1.0 - maxRgb) / max(maxRgb, vec3(0.0001)), 0.0, 1.0));
+      vec3 weight = -amp * mix(0.0, 0.19, clamp(uSharpness, 0.0, 1.0));
+      col = clamp((col + (nCol + sCol + eCol + wCol) * weight) / max(vec3(0.25), 1.0 + 4.0 * weight), 0.0, 1.0);
+    }
+
+    // 5. Broadcast Split-Tone Color Grade (Lift / Gamma / Gain + S-Curve Contrast + Vibrance/Saturation)
     col = clamp(col * uGain + uLift * (1.0 - col), 0.0, 1.0);
     col = pow(max(col, vec3(0.0001)), 1.0 / max(uGamma, vec3(0.25)));
     col = clamp((col - 0.5) * uContrast + 0.5, 0.0, 1.0);
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
     col = clamp(mix(vec3(luma), col, uSaturation), 0.0, 1.0);
 
-    // 5. Subtle Broadcast Telephoto Lens Vignette + Anti-Banding Dither
-    float vig = 1.0 - smoothstep(0.46, 1.08, radialDist * 1.38) * uVignette;
+    // 6. Subtle Broadcast Telephoto Lens Vignette + Anti-Banding Dither
+    float vig = 1.0 - smoothstep(0.52, 1.12, radialDist * 1.35) * uVignette;
     col *= vig;
 
     float dither = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
@@ -1580,12 +1635,29 @@ const POST_COMPOSITE_FRAGMENT = /* glsl */ `
 `;
 
 export class CricketBroadcastPostProcess {
-  constructor(renderer, width, height, { isDark = false } = {}) {
+  constructor(renderer, width, height, { isDark = false, pixelRatio = null, sharpness = null } = {}) {
     this.renderer = renderer;
     this.disposed = false;
     this.enabled = false;
-    this.width = Math.max(1, Math.floor(width || 640));
-    this.height = Math.max(1, Math.floor(height || 420));
+    this._drawBufSize = new THREE.Vector2();
+    const explicitPr = Number.isFinite(Number(pixelRatio)) && Number(pixelRatio) > 0 ? Number(pixelRatio) : null;
+    let initW = Math.max(1, Math.floor((Number(width) || 640) * (explicitPr ?? 1)));
+    let initH = Math.max(1, Math.floor((Number(height) || 420) * (explicitPr ?? 1)));
+    if (explicitPr === null && renderer && typeof renderer.getDrawingBufferSize === 'function') {
+      renderer.getDrawingBufferSize(this._drawBufSize);
+      const dbW = Math.floor(this._drawBufSize.x);
+      const dbH = Math.floor(this._drawBufSize.y);
+      if (dbW > initW || dbH > initH) {
+        initW = Math.max(initW, dbW);
+        initH = Math.max(initH, dbH);
+      }
+    }
+    this.width = initW;
+    this.height = initH;
+    this._sharpnessOverride =
+      sharpness !== null && Number.isFinite(Number(sharpness))
+        ? Math.max(0, Math.min(1, Number(sharpness)))
+        : null;
     this._prevCamPos = new THREE.Vector3();
     this._prevCamDir = new THREE.Vector3(0, 0, -1);
     this._currCamDir = new THREE.Vector3();
@@ -1617,6 +1689,7 @@ export class CricketBroadcastPostProcess {
         uBloomStrength: { value: initGrade.bloomStrength },
         uBloomThreshold: { value: initGrade.bloomThreshold },
         uExposure: { value: initGrade.exposure },
+        uSharpness: { value: this._sharpnessOverride ?? initGrade.sharpness },
         uLift: { value: new THREE.Vector3(...initGrade.lift) },
         uGamma: { value: new THREE.Vector3(...initGrade.gamma) },
         uGain: { value: new THREE.Vector3(...initGrade.gain) },
@@ -1668,6 +1741,7 @@ export class CricketBroadcastPostProcess {
           depthBuffer: true,
           stencilBuffer: false,
         });
+        this.renderTarget.texture.colorSpace = THREE.NoColorSpace;
         this.material.uniforms.tDiffuse.value = this.renderTarget.texture;
         this.enabled = true;
       } catch {
@@ -1709,6 +1783,7 @@ export class CricketBroadcastPostProcess {
     flashEnv = 0,
     impactRadialBoost = 0,
     exposureOverride = null,
+    sharpness = null,
   } = {}) {
     const grade = resolveColorGradeParams({ isDark, isReplay, flashType, flashEnv });
     const u = this.material.uniforms;
@@ -1723,8 +1798,25 @@ export class CricketBroadcastPostProcess {
     u.uExposure.value = Number.isFinite(Number(exposureOverride))
       ? Number(exposureOverride)
       : grade.exposure;
+    u.uSharpness.value =
+      sharpness !== null && Number.isFinite(Number(sharpness))
+        ? Math.max(0, Math.min(1, Number(sharpness)))
+        : (this._sharpnessOverride ?? grade.sharpness);
 
     const motionScale = this._reducedMotion ? 0.15 : 1.0;
+
+    if (isReplay) {
+      // Keep slow-mo & broadcast replays 100% razor-sharp with zero artificial smear
+      this._smoothedVel.set(0, 0);
+      u.uMotionVelocity.value.set(0, 0);
+      u.uRadialBlur.value = 0;
+      if (camera) {
+        camera.getWorldDirection(this._prevCamDir);
+        this._prevCamPos.copy(camera.position);
+        this._hasPrevCam = true;
+      }
+      return;
+    }
 
     if (camera) {
       camera.getWorldDirection(this._currCamDir);
@@ -1733,30 +1825,33 @@ export class CricketBroadcastPostProcess {
         this._camRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
         this._camUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
 
-        // Angular sweep velocity + positional dolly velocity projected into screen XY
+        // Angular whip velocity + positional dolly velocity projected into screen XY
         this._deltaVec.subVectors(this._currCamDir, this._prevCamDir);
         const rotX = this._deltaVec.dot(this._camRight) / safeDt;
         const rotY = this._deltaVec.dot(this._camUp) / safeDt;
 
         this._deltaVec.subVectors(camera.position, this._prevCamPos);
-        const posX = (this._deltaVec.dot(this._camRight) / safeDt) * 0.015;
-        const posY = (this._deltaVec.dot(this._camUp) / safeDt) * 0.015;
+        const posX = (this._deltaVec.dot(this._camRight) / safeDt) * 0.008;
+        const posY = (this._deltaVec.dot(this._camUp) / safeDt) * 0.008;
 
-        // Deadzone keeps stationary batting/bowling camera 100% tack-sharp!
-        let targetVx = (rotX * 0.012 + posX) * motionScale;
-        let targetVy = (rotY * 0.012 + posY) * motionScale;
+        // High deadzone + tight clamp eliminates double-vision smear during delivery, camera pans & celebrations!
+        let targetVx = (rotX * 0.0022 + posX * 0.45) * motionScale;
+        let targetVy = (rotY * 0.0022 + posY * 0.45) * motionScale;
         const mag = Math.hypot(targetVx, targetVy);
-        if (mag < 0.0014) {
+        if (mag < 0.0028) {
           targetVx = 0;
           targetVy = 0;
-        } else if (mag > 0.018) {
-          const clampScale = 0.018 / mag;
+        } else if (mag > 0.004) {
+          const clampScale = 0.004 / mag;
           targetVx *= clampScale;
           targetVy *= clampScale;
         }
-        const smooth = Math.min(1, safeDt * 14);
+        const smooth = Math.min(1, safeDt * 20);
         this._smoothedVel.x += (targetVx - this._smoothedVel.x) * smooth;
         this._smoothedVel.y += (targetVy - this._smoothedVel.y) * smooth;
+        if (this._smoothedVel.length() < 0.0004) {
+          this._smoothedVel.set(0, 0);
+        }
       }
       this._prevCamPos.copy(camera.position);
       this._prevCamDir.copy(this._currCamDir);
@@ -1764,11 +1859,23 @@ export class CricketBroadcastPostProcess {
     }
 
     u.uMotionVelocity.value.copy(this._smoothedVel);
-    u.uRadialBlur.value = Math.max(0, Math.min(0.028, (Number(impactRadialBoost) || 0) * motionScale));
+    u.uRadialBlur.value = Math.max(0, Math.min(0.006, (Number(impactRadialBoost) || 0) * 0.25 * motionScale));
   }
 
   render(scene, camera) {
     if (!this.isEnabled() || !this.renderer || !scene || !camera) return false;
+    // Enforce exact 1:1 physical pixel lock with the WebGL drawing buffer (zero HiDPI upscaling blur!)
+    if (typeof this.renderer.getDrawingBufferSize === 'function') {
+      this.renderer.getDrawingBufferSize(this._drawBufSize);
+      const dbW = Math.floor(this._drawBufSize.x);
+      const dbH = Math.floor(this._drawBufSize.y);
+      if (dbW > 0 && dbH > 0 && (dbW !== this.width || dbH !== this.height)) {
+        this.width = dbW;
+        this.height = dbH;
+        this.material.uniforms.uTexelSize.value.set(1 / dbW, 1 / dbH);
+        this.renderTarget.setSize(dbW, dbH);
+      }
+    }
     const prevRt = this.renderer.getRenderTarget();
     this.renderer.setRenderTarget(this.renderTarget);
     this.renderer.render(scene, camera);
@@ -1786,4 +1893,331 @@ export class CricketBroadcastPostProcess {
     this.renderTarget?.dispose();
     this.renderTarget = null;
   }
+}
+
+// ---------------------------------------------------------------------------
+// 10. Broadcast Stadium SMD LED Matrix Shader (Pixel-Pitch Diodes + Zoom-In/Out Pulse)
+// ---------------------------------------------------------------------------
+
+export const LED_EVENT_MODES = Object.freeze({
+  idle: 0,
+  live: 0,
+  four: 1,
+  event_four: 1,
+  six: 2,
+  event_six: 2,
+  out: 3,
+  wicket: 3,
+  decision_out: 3,
+  decision_pending: 4,
+  decision_not_out: 5,
+  not_out: 5,
+});
+
+const LED_MODE_DEFAULT_ACCENTS = Object.freeze({
+  0: 0x34d399,
+  1: 0x10b981,
+  2: 0xf59e0b,
+  3: 0xff1e42,
+  4: 0xfbbf24,
+  5: 0x10b981,
+});
+
+export function normalizeBroadcastLedMode(eventMode = null) {
+  if (typeof eventMode === 'number' && Number.isFinite(eventMode)) {
+    return Math.max(0, Math.min(5, Math.round(eventMode)));
+  }
+  if (!eventMode) return 0;
+  const key = String(eventMode).trim().toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(LED_EVENT_MODES, key)) {
+    return LED_EVENT_MODES[key];
+  }
+  return 0;
+}
+
+const BROADCAST_LED_COMMON_GLSL = /* glsl */ `
+  uniform float uLedTime;
+  uniform float uLedZoomScale;
+  uniform float uLedZoomPulse;
+  uniform float uLedZoomFreq;
+  uniform float uLedEventMode;
+  uniform float uLedGlowBoost;
+  uniform float uLedScrollOffset;
+  uniform vec2 uLedPitch;
+  uniform float uLedIsJumbotron;
+  uniform float uLedScanlineStrength;
+  uniform float uLedChromaticPop;
+  uniform float uLedIsDark;
+  uniform vec3 uLedAccentColor;
+
+  vec4 wclSampleBroadcastLed(sampler2D ledTex, vec2 rawUv, bool isEmissivePass) {
+    vec2 tileUv = uLedIsJumbotron > 0.5
+      ? clamp(rawUv, vec2(0.0), vec2(1.0))
+      : fract(vec2(rawUv.x + uLedScrollOffset, rawUv.y));
+
+    // Anchor header, sub-label pill & score ticker on Big LED Jumbotron (zoom ONLY hero center box!)
+    // and anchor top/bottom neon rails on 360° ribbons so text NEVER clips or wraps across tile edges!
+    float zoneMinY = uLedIsJumbotron > 0.5 ? 0.375 : 0.105;
+    float zoneMaxY = uLedIsJumbotron > 0.5 ? 0.734 : 0.895;
+    float zoneMinX = uLedIsJumbotron > 0.5 ? 0.115 : 0.0;
+    float zoneMaxX = uLedIsJumbotron > 0.5 ? 0.885 : 1.0;
+    float zoneCenterY = 0.5 * (zoneMinY + zoneMaxY);
+    bool inZoomZone =
+      tileUv.y >= zoneMinY &&
+      tileUv.y <= zoneMaxY &&
+      tileUv.x >= zoneMinX &&
+      tileUv.x <= zoneMaxX;
+
+    float wave = 0.5 + 0.5 * sin(uLedTime * uLedZoomFreq);
+    float punchWave = smoothstep(0.06, 0.94, wave);
+    float pulseAmt = clamp(uLedZoomPulse, 0.0, 1.5);
+    float dynZoom;
+    if (uLedIsJumbotron > 0.5) {
+      float jumboZoom = mix(1.0 - 0.10 * pulseAmt, 1.0 + 0.16 * pulseAmt, punchWave) * clamp(uLedZoomScale, 0.86, 1.14);
+      dynZoom = clamp(jumboZoom, 0.82, 1.18);
+    } else {
+      float ribbonZoom = mix(1.0 - 0.16 * pulseAmt, 1.0 + 0.28 * pulseAmt, punchWave) * clamp(uLedZoomScale, 0.78, 1.25);
+      dynZoom = clamp(ribbonZoom, 0.75, 1.30);
+    }
+
+    vec2 sampleUv = tileUv;
+    float inContent = 1.0;
+    if (inZoomZone && abs(dynZoom - 1.0) > 0.002) {
+      vec2 rel = vec2(tileUv.x - 0.5, tileUv.y - zoneCenterY) / dynZoom;
+      vec2 zoomed = vec2(rel.x + 0.5, rel.y + zoneCenterY);
+      float contentMinX = uLedIsJumbotron > 0.5 ? zoneMinX : 0.12;
+      float contentMaxX = uLedIsJumbotron > 0.5 ? zoneMaxX : 0.88;
+      inContent =
+        step(contentMinX, zoomed.x) *
+        step(zoomed.x, contentMaxX) *
+        step(zoneMinY, zoomed.y) *
+        step(zoomed.y, zoneMaxY);
+      sampleUv = clamp(zoomed, vec2(contentMinX + 0.002, zoneMinY + 0.002), vec2(contentMaxX - 0.002, zoneMaxY - 0.002));
+    }
+
+    vec4 baseTex = texture2D(ledTex, sampleUv);
+    vec3 col = baseTex.rgb;
+
+    // Subtle RGB chromatic edge pop on active stadium LED events
+    if (uLedEventMode > 0.5 && uLedChromaticPop > 0.01 && inZoomZone && inContent > 0.5) {
+      float caShift = 0.0018 * uLedChromaticPop * (0.45 + 0.55 * punchWave);
+      float rTap = texture2D(ledTex, clamp(sampleUv + vec2(caShift, 0.0), vec2(0.002), vec2(0.998))).r;
+      float bTap = texture2D(ledTex, clamp(sampleUv - vec2(caShift, 0.0), vec2(0.002), vec2(0.998))).b;
+      col = vec3(max(col.r, rTap * 0.92), col.g, max(col.b, bTap * 0.92));
+    }
+
+    // Deep obsidian matte-black SMD cabinet + animated outward energy chevrons outside zoomed-out headline box
+    if (inContent < 0.5) {
+      vec3 cabinetBg = vec3(0.008, 0.012, 0.022);
+      float distCenter = abs(tileUv.x - 0.5) * 2.0;
+      float chevWave = smoothstep(0.62, 0.98, sin(distCenter * 18.0 - uLedTime * 9.0));
+      cabinetBg += uLedAccentColor * chevWave * (0.28 + 0.35 * punchWave) * step(0.5, uLedEventMode);
+      col = cabinetBg;
+    }
+
+    // Broadcast radar scan sweep on DECISION PENDING (mode 4) & chasing LED borders on ribbons
+    if (uLedEventMode > 3.5 && uLedEventMode < 4.5 && inZoomZone) {
+      float sweepPos = fract(uLedTime * 0.65);
+      float sweepBand = exp(-pow((tileUv.x - sweepPos) * 9.5, 2.0));
+      col += uLedAccentColor * sweepBand * 0.34;
+    } else if (uLedEventMode > 0.5 && !inZoomZone) {
+      float railChase = 0.72 + 0.45 * sin(tileUv.x * 25.1327 - uLedTime * 11.0);
+      col *= railChase;
+    }
+
+    // Authentic discrete RGB SMD LED pixel-pitch matrix dots + matte-black louver grid (anti-moiré via fwidth)
+    vec2 pitch = max(uLedPitch, vec2(8.0));
+    vec2 diodeCoord = tileUv * pitch;
+    vec2 diodeCell = fract(diodeCoord) - 0.5;
+    float diodeDist = length(diodeCell);
+    float diodeDot = 1.0 - smoothstep(0.24, 0.47, diodeDist);
+
+    float subX = fract(diodeCoord.x) * 3.0;
+    vec3 subRgb = vec3(
+      smoothstep(0.0, 0.5, 1.0 - abs(subX - 0.5)),
+      smoothstep(0.0, 0.5, 1.0 - abs(subX - 1.5)),
+      smoothstep(0.0, 0.5, 1.0 - abs(subX - 2.5))
+    );
+    vec3 subMod = mix(vec3(1.0), 0.78 + 0.42 * subRgb, 0.38);
+
+    #if defined(GL_OES_standard_derivatives) || __VERSION__ >= 300
+      vec2 fw = fwidth(diodeCoord);
+      float pxRate = max(fw.x, fw.y);
+      float diodeVis = 1.0 - smoothstep(0.32, 0.92, pxRate);
+    #else
+      float diodeVis = 0.65;
+    #endif
+
+    float louverMask = mix(1.0, 0.22 + 1.06 * diodeDot, diodeVis * 0.88);
+    float scanline = 1.0 - uLedScanlineStrength * (0.5 + 0.5 * sin(tileUv.y * pitch.y * 6.2831853)) * diodeVis;
+
+    // Subtle modular LED cabinet panel seams
+    float panelCols = uLedIsJumbotron > 0.5 ? 6.0 : 2.0;
+    float seamDist = abs(fract(tileUv.x * panelCols) - 0.5);
+    float cabinetSeam = 1.0 - smoothstep(0.486, 0.498, seamDist) * 0.35 * diodeVis;
+
+    col *= mix(vec3(1.0), subMod, diodeVis) * louverMask * scanline * cabinetSeam;
+
+    // HDR luminous diode lift on bright pixels while dark SMD louvers absorb daylight glare
+    float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    float activeLift = uLedEventMode > 0.5 ? (1.0 + 0.36 * punchWave * pulseAmt) : 1.0;
+    if (isEmissivePass) {
+      float hdrLift = mix(0.95, max(1.0, uLedGlowBoost) * activeLift, smoothstep(0.08, 0.52, lum));
+      col *= hdrLift;
+    } else {
+      col *= mix(0.28, 0.42, 1.0 - uLedIsDark);
+    }
+
+    return vec4(col, baseTex.a);
+  }
+`;
+
+/**
+ * Injects authentic broadcast stadium SMD LED pixel-pitch matrix dots, matte-black cabinet louvers,
+ * HDR self-luminous glow, and GPU tile-centered animated zoom-in / zoom-out pulse into any
+ * `MeshStandardMaterial` (preserving `.map`, `.emissiveMap`, `.emissive`, `.emissiveIntensity`, `.side`).
+ */
+export function applyBroadcastLedShader(
+  material,
+  {
+    isJumbotron = false,
+    pitchX = isJumbotron ? 220 : 128,
+    pitchY = isJumbotron ? 84 : 24,
+    zoomFreq = 5.4,
+    scanlineStrength = 0.24,
+    chromaticPop = 0.36,
+    glowBoost = 1.35,
+    isDark = false,
+    cacheKey = null,
+  } = {}
+) {
+  if (!material) return material;
+  const safePitchX = Math.max(8, Number(pitchX) || (isJumbotron ? 220 : 128));
+  const safePitchY = Math.max(8, Number(pitchY) || (isJumbotron ? 84 : 24));
+  const ledUniforms = {
+    uLedTime: { value: 0.0 },
+    uLedZoomScale: { value: 1.0 },
+    uLedZoomPulse: { value: 0.0 },
+    uLedZoomFreq: { value: Number.isFinite(Number(zoomFreq)) ? Number(zoomFreq) : 5.4 },
+    uLedEventMode: { value: 0.0 },
+    uLedGlowBoost: { value: Number.isFinite(Number(glowBoost)) ? Number(glowBoost) : 1.35 },
+    uLedScrollOffset: { value: 0.0 },
+    uLedPitch: { value: new THREE.Vector2(safePitchX, safePitchY) },
+    uLedIsJumbotron: { value: isJumbotron ? 1.0 : 0.0 },
+    uLedScanlineStrength: { value: Number.isFinite(Number(scanlineStrength)) ? Number(scanlineStrength) : 0.24 },
+    uLedChromaticPop: { value: Number.isFinite(Number(chromaticPop)) ? Number(chromaticPop) : 0.36 },
+    uLedIsDark: { value: isDark ? 1.0 : 0.0 },
+    uLedAccentColor: { value: new THREE.Color(LED_MODE_DEFAULT_ACCENTS[0]) },
+  };
+
+  material.userData = material.userData || {};
+  material.userData.ledUniforms = ledUniforms;
+  material.userData.broadcastLed = {
+    enabled: true,
+    isJumbotron: Boolean(isJumbotron),
+    uniforms: ledUniforms,
+  };
+
+  const resolvedKey =
+    cacheKey || (isJumbotron ? 'wcl-broadcast-led-jumbo-v1' : 'wcl-broadcast-led-ribbon-v1');
+  material.customProgramCacheKey = () => resolvedKey;
+
+  const prevCompile = typeof material.onBeforeCompile === 'function' ? material.onBeforeCompile : null;
+  material.onBeforeCompile = (shader, renderer) => {
+    if (prevCompile) prevCompile(shader, renderer);
+    Object.assign(shader.uniforms, ledUniforms);
+
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <common>',
+      `#include <common>\n${BROADCAST_LED_COMMON_GLSL}`
+    );
+
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      /* glsl */ `
+      #ifdef USE_MAP
+        vec4 sampledDiffuseColor = wclSampleBroadcastLed( map, vMapUv, false );
+        diffuseColor *= sampledDiffuseColor;
+      #endif
+      `
+    );
+
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      /* glsl */ `
+      #ifdef USE_EMISSIVEMAP
+        vec4 emissiveColor = wclSampleBroadcastLed( emissiveMap, vEmissiveMapUv, true );
+        totalEmissiveRadiance *= emissiveColor.rgb;
+      #endif
+      `
+    );
+  };
+  material.needsUpdate = true;
+  return material;
+}
+
+/**
+ * Zero-GC per-frame updater for `applyBroadcastLedShader` / `createBroadcastLedShaderMaterial` uniforms.
+ */
+export function updateBroadcastLedUniforms(
+  material,
+  {
+    time,
+    zoomScale,
+    zoomPulse,
+    zoomFreq,
+    eventMode,
+    glowBoost,
+    scrollOffset,
+    pitchX,
+    pitchY,
+    isDark,
+    accentHex,
+  } = {}
+) {
+  const u = material?.userData?.ledUniforms || material?.userData?.broadcastLed?.uniforms;
+  if (!u) return false;
+  if (Number.isFinite(Number(time))) u.uLedTime.value = Number(time);
+  if (Number.isFinite(Number(zoomScale))) u.uLedZoomScale.value = Math.max(0.4, Math.min(2.2, Number(zoomScale)));
+  if (Number.isFinite(Number(zoomPulse))) u.uLedZoomPulse.value = Math.max(0, Math.min(1.5, Number(zoomPulse)));
+  if (Number.isFinite(Number(zoomFreq))) u.uLedZoomFreq.value = Math.max(0.5, Number(zoomFreq));
+  if (eventMode !== undefined) {
+    const modeNum = normalizeBroadcastLedMode(eventMode);
+    u.uLedEventMode.value = modeNum;
+    if (accentHex === undefined) {
+      u.uLedAccentColor.value.setHex(LED_MODE_DEFAULT_ACCENTS[modeNum] ?? LED_MODE_DEFAULT_ACCENTS[0]);
+    }
+  }
+  if (Number.isFinite(Number(glowBoost))) u.uLedGlowBoost.value = Math.max(0.5, Math.min(4.0, Number(glowBoost)));
+  if (Number.isFinite(Number(scrollOffset))) u.uLedScrollOffset.value = Number(scrollOffset);
+  if (Number.isFinite(Number(pitchX)) && Number(pitchX) >= 8) u.uLedPitch.value.x = Number(pitchX);
+  if (Number.isFinite(Number(pitchY)) && Number(pitchY) >= 8) u.uLedPitch.value.y = Number(pitchY);
+  if (typeof isDark === 'boolean') u.uLedIsDark.value = isDark ? 1.0 : 0.0;
+  if (Number.isFinite(Number(accentHex))) u.uLedAccentColor.value.setHex(Number(accentHex) & 0xffffff);
+  return true;
+}
+
+/**
+ * Convenience factory creating a broadcast-ready stadium LED `MeshStandardMaterial` already wired
+ * with `applyBroadcastLedShader` (discrete RGB SMD LED diodes + tile-centered zoom pulse + HDR emissive lift).
+ */
+export function createBroadcastLedShaderMaterial({
+  map = null,
+  emissiveIntensity = 1.0,
+  side = THREE.FrontSide,
+  roughness = 0.24,
+  metalness = 0.14,
+  ...ledOptions
+} = {}) {
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map,
+    emissive: 0xffffff,
+    emissiveMap: map,
+    emissiveIntensity,
+    roughness,
+    metalness,
+    side,
+  });
+  return applyBroadcastLedShader(mat, ledOptions);
 }

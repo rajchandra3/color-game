@@ -1,4 +1,21 @@
 import * as THREE from 'three';
+import {
+  domainWarpFbm2D,
+  fbm2D,
+  heightFieldToNormalMap,
+  ridgedNoise2D,
+  scalarFieldToDataTexture,
+  worleyNoise2D,
+} from './worldCricketGraphics.js';
+
+export {
+  domainWarpFbm2D,
+  fbm2D,
+  heightFieldToNormalMap,
+  ridgedNoise2D,
+  scalarFieldToDataTexture,
+  worleyNoise2D,
+};
 
 /**
  * Deterministic Mulberry32 PRNG for reproducible procedural PBR textures.
@@ -59,7 +76,7 @@ function toTexture(canvas, {
 export function createPitchTextures() {
   const albedoPair = createCanvas2D(512, 1024);
   if (!albedoPair) {
-    return { map: null, roughnessMap: null, bumpMap: null };
+    return { map: null, roughnessMap: null, bumpMap: null, normalMap: null, aoMap: null };
   }
   const roughPair = createCanvas2D(512, 1024);
   const bumpPair = createCanvas2D(512, 1024);
@@ -99,18 +116,42 @@ export function createPitchTextures() {
     aCtx.fillRect(x, 0, bandW, H);
   }
 
-  // Subtle organic clay mottling and feathered grass tufts near edges & ends
-  for (let i = 0; i < 1600; i += 1) {
+  // Coherent multi-octave fBm clay mottling & Worley soil micro-texture across the pitch strip
+  for (let row = 0; row < 64; row += 1) {
+    const v = row / 64;
+    const py = v * H;
+    const cellH = H / 64 + 1;
+    for (let col = 0; col < 32; col += 1) {
+      const u = col / 32;
+      const px = u * W;
+      const cellW = W / 32 + 1;
+      const edgeFactor = Math.min(u, 1 - u);
+      const clayFbm = domainWarpFbm2D(u * 4.5, v * 14.0, { octaves: 3, warpStrength: 0.35, seed: 20261 });
+      if (edgeFactor < 0.13) {
+        const tuftAlpha = (0.08 + clayFbm * 0.22).toFixed(3);
+        aCtx.fillStyle = clayFbm > 0.5 ? `rgba(62, 116, 48, ${tuftAlpha})` : `rgba(138, 152, 84, ${tuftAlpha})`;
+        aCtx.fillRect(px, py, cellW, cellH);
+      } else {
+        const delta = clayFbm - 0.5;
+        const alpha = (Math.abs(delta) * 0.22).toFixed(3);
+        aCtx.fillStyle = delta > 0 ? `rgba(246, 234, 204, ${alpha})` : `rgba(146, 118, 82, ${alpha})`;
+        aCtx.fillRect(px, py, cellW, cellH);
+      }
+    }
+  }
+
+  // Subtle organic clay micro-grain and feathered grass tufts near edges & ends
+  for (let i = 0; i < 900; i += 1) {
     const x = rand() * W;
     const y = rand() * H;
     const edgeFactor = Math.min(x / W, 1 - x / W);
     const endFactor = Math.min(y / H, 1 - y / H);
     if (edgeFactor < 0.13 || endFactor < 0.045) {
-      aCtx.fillStyle = rand() > 0.45 ? 'rgba(66, 118, 52, 0.24)' : 'rgba(136, 146, 82, 0.2)';
-      aCtx.fillRect(x, y, 2 + rand() * 5, 2 + rand() * 8);
+      aCtx.fillStyle = rand() > 0.45 ? 'rgba(66, 118, 52, 0.22)' : 'rgba(136, 146, 82, 0.18)';
+      aCtx.fillRect(x, y, 2 + rand() * 4, 2 + rand() * 7);
     } else {
-      aCtx.fillStyle = rand() > 0.5 ? 'rgba(156, 130, 92, 0.11)' : 'rgba(232, 218, 186, 0.1)';
-      aCtx.fillRect(x, y, 2 + rand() * 4, 2 + rand() * 6);
+      aCtx.fillStyle = rand() > 0.5 ? 'rgba(156, 130, 92, 0.09)' : 'rgba(232, 218, 186, 0.09)';
+      aCtx.fillRect(x, y, 2 + rand() * 3, 2 + rand() * 5);
     }
   }
 
@@ -255,18 +296,48 @@ export function createPitchTextures() {
     bumpMap = toTexture(bumpPair.canvas, { srgb: false, anisotropy: 4 });
   }
 
+  // High-craft procedural normalMap (Sobel tangent-space) + cavity aoMap from coherent fBm + subtle hairline Worley cracks
+  const nW = 128;
+  const nH = 256;
+  const pitchHeights = new Float32Array(nW * nH);
+  const pitchAo = new Float32Array(nW * nH);
+  for (let y = 0; y < nH; y += 1) {
+    const v = y / (nH - 1);
+    const inCorridorV = v > 0.14 && v < 0.86 ? 1 : 0.25;
+    for (let x = 0; x < nW; x += 1) {
+      const u = x / (nW - 1);
+      const edgeDist = Math.min(u, 1 - u);
+      const clayFade = edgeDist < 0.16 ? edgeDist / 0.16 : 1;
+      const baseFbm = fbm2D(u * 12, v * 36, { octaves: 4, seed: 20263 });
+      const fineRidge = ridgedNoise2D(u * 22, v * 58, { octaves: 3, seed: 20267 });
+      const crackCell = worleyNoise2D(u * 11.0, v * 32.0, 20269);
+      // Hairline rolled-clay cracks strictly inside the central corridor (zero dark trench or cobblestone look!)
+      const crackDip =
+        crackCell.edge < 0.038 ? (1 - crackCell.edge / 0.038) * 0.14 * inCorridorV * clayFade : 0;
+      const idx = y * nW + x;
+      pitchHeights[idx] = Math.max(
+        0,
+        Math.min(1, 0.54 + (baseFbm - 0.5) * 0.12 + (fineRidge - 0.5) * 0.06 - crackDip)
+      );
+      const crackAo = 1 - crackDip * 0.45;
+      pitchAo[idx] = Math.max(0.82, Math.min(1, crackAo * (0.95 + baseFbm * 0.05)));
+    }
+  }
+  const normalMap = heightFieldToNormalMap(pitchHeights, nW, nH, { strength: 0.9, anisotropy: 4 });
+  const aoMap = scalarFieldToDataTexture(pitchAo, nW, nH, { anisotropy: 4 });
+
   const map = toTexture(aCanvas, { srgb: true, anisotropy: 8 });
-  return { map, roughnessMap, bumpMap };
+  return { map, roughnessMap, bumpMap, normalMap, aoMap };
 }
 
 /**
- * Mowed lush stadium outfield textures (albedo + anisotropic mowing-stripe roughness).
+ * Mowed lush stadium outfield textures (albedo + anisotropic mowing-stripe roughness + normalMap + aoMap).
  * Mapped onto a 152m × 152m ground disc (radius 76m: playing field 0..68m, visible mowed turf apron 68..75.5m).
  */
 export function createOutfieldTextures(isDark = false) {
   const albedoPair = createCanvas2D(1024, 1024);
   if (!albedoPair) {
-    return { map: null, roughnessMap: null };
+    return { map: null, roughnessMap: null, normalMap: null, aoMap: null };
   }
   const roughPair = createCanvas2D(512, 512);
   const { canvas: aCanvas, ctx: aCtx } = albedoPair;
@@ -310,8 +381,26 @@ export function createOutfieldTextures(isDark = false) {
     aCtx.stroke();
   }
 
-  // 4. Fine organic grass micro-grain
-  for (let i = 0; i < 3600; i += 1) {
+  // 4. Coherent multi-octave fBm turf moisture/clumping variation + fine grass micro-grain
+  const noiseCells = 64;
+  const nCellW = W / noiseCells;
+  const nCellH = H / noiseCells;
+  for (let ny = 0; ny < noiseCells; ny += 1) {
+    for (let nx = 0; nx < noiseCells; nx += 1) {
+      const fbmVal = domainWarpFbm2D((nx / noiseCells) * 9, (ny / noiseCells) * 9, {
+        octaves: 3,
+        warpStrength: 0.35,
+        seed: isDark ? 8849 : 4421,
+      });
+      const delta = fbmVal - 0.5;
+      const alpha = (Math.abs(delta) * 0.2).toFixed(3);
+      aCtx.fillStyle = delta > 0
+        ? (isDark ? `rgba(76, 174, 108, ${alpha})` : `rgba(168, 224, 104, ${alpha})`)
+        : `rgba(10, 38, 18, ${alpha})`;
+      aCtx.fillRect(nx * nCellW, ny * nCellH, nCellW + 1, nCellH + 1);
+    }
+  }
+  for (let i = 0; i < 2400; i += 1) {
     const gx = rand() * W;
     const gy = rand() * H;
     aCtx.fillStyle = rand() > 0.5
@@ -395,7 +484,7 @@ export function createOutfieldTextures(isDark = false) {
   aCtx.arc(cx, cy, 67.55 * metersToPx, 0, Math.PI * 2);
   aCtx.stroke();
 
-  // Roughness map encoding alternating cross-cut checkerboard anisotropic lawn sheen
+  // Roughness map encoding alternating cross-cut checkerboard anisotropic lawn sheen + fBm dew micro-variation
   let roughnessMap = null;
   if (roughPair) {
     const rCtx = roughPair.ctx;
@@ -406,24 +495,101 @@ export function createOutfieldTextures(isDark = false) {
     for (let i = 0; i < stripeCount; i += 1) {
       for (let j = 0; j < crossBandCount; j += 1) {
         const isBright = (i + j) % 2 === 0;
-        rCtx.fillStyle = isBright ? '#969696' : '#e4e4e4';
+        const nVal = fbm2D(i * 0.45, j * 0.45, { octaves: 3, seed: isDark ? 8891 : 4451 });
+        // Night T20 turf gets subtle evening dew specular glisten (lower roughness) under floodlights
+        const baseShade = isDark
+          ? (isBright ? 132 : 204)
+          : (isBright ? 152 : 226);
+        const shade = Math.max(96, Math.min(248, Math.round(baseShade + (nVal - 0.5) * 34)));
+        rCtx.fillStyle = `rgb(${shade},${shade},${shade})`;
         rCtx.fillRect(i * rStripeW, j * rBandH, rStripeW + 1, rBandH + 1);
       }
     }
     roughnessMap = toTexture(roughPair.canvas, { srgb: false, anisotropy: 4 });
   }
 
+  // Seamlessly tiled high-frequency grass-blade micro-normalMap (eliminates coarse texel lumps across 152m field!)
+  const nSize = 128;
+  const turfHeights = new Float32Array(nSize * nSize);
+  for (let y = 0; y < nSize; y += 1) {
+    const v = y / nSize;
+    for (let x = 0; x < nSize; x += 1) {
+      const u = x / nSize;
+      const bladeFbm = fbm2D(u * 16, v * 16, {
+        octaves: 3,
+        seed: isDark ? 8863 : 4441,
+        periodX: 16,
+        periodY: 16,
+      });
+      const fineNoise = ridgedNoise2D(u * 32, v * 32, {
+        octaves: 2,
+        seed: 4447,
+        periodX: 32,
+        periodY: 32,
+      });
+      turfHeights[y * nSize + x] = Math.max(
+        0,
+        Math.min(1, 0.5 + (bladeFbm - 0.5) * 0.22 + (fineNoise - 0.5) * 0.14)
+      );
+    }
+  }
+  const normalMap = heightFieldToNormalMap(turfHeights, nSize, nSize, {
+    strength: 0.95,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.RepeatWrapping,
+    repeatX: 30,
+    repeatY: 30,
+    anisotropy: 4,
+    tileX: true,
+    tileY: true,
+  });
+
+  // Smooth architectural boundary-rope & perimeter-wall cavity aoMap (1x1 radial mapping)
+  const aoSize = 128;
+  const turfAo = new Float32Array(aoSize * aoSize);
+  for (let y = 0; y < aoSize; y += 1) {
+    const v = y / (aoSize - 1);
+    const dyM = (v - 0.5) * 152;
+    for (let x = 0; x < aoSize; x += 1) {
+      const u = x / (aoSize - 1);
+      const dxM = (u - 0.5) * 152;
+      const distM = Math.hypot(dxM, dyM);
+      let ao = 0.96 + fbm2D(u * 14, v * 14, { octaves: 2, seed: 4481 }) * 0.04;
+      const ropeDelta = Math.abs(distM - 68.0);
+      if (ropeDelta < 1.5) {
+        ao *= 1 - (1 - ropeDelta / 1.5) * 0.2;
+      }
+      if (distM > 72.0) {
+        const rimT = Math.min(1, (distM - 72.0) / 4.0);
+        ao *= 1 - rimT * rimT * 0.26;
+      }
+      turfAo[y * aoSize + x] = Math.max(0.68, Math.min(1, ao));
+    }
+  }
+  const aoMap = scalarFieldToDataTexture(turfAo, aoSize, aoSize, { anisotropy: 4 });
+
   const map = toTexture(aCanvas, { srgb: true, anisotropy: 8 });
-  return { map, roughnessMap };
+  return { map, roughnessMap, normalMap, aoMap };
 }
 
 /**
- * Hand-grained English Willow cricket bat textures (blade albedo + bump, chevron rubber grip albedo + bump).
+ * Hand-grained English Willow cricket bat textures (blade albedo + bump + normalMap + roughnessMap + aoMap,
+ * chevron rubber grip albedo + bump + normalMap + roughnessMap).
  */
 export function createWillowBatTextures() {
   const bladePair = createCanvas2D(512, 1024);
   if (!bladePair) {
-    return { map: null, bumpMap: null, gripMap: null, gripBumpMap: null };
+    return {
+      map: null,
+      bumpMap: null,
+      normalMap: null,
+      roughnessMap: null,
+      aoMap: null,
+      gripMap: null,
+      gripBumpMap: null,
+      gripNormalMap: null,
+      gripRoughnessMap: null,
+    };
   }
   const bumpPair = createCanvas2D(512, 1024);
   const gripPair = createCanvas2D(256, 512);
@@ -609,19 +775,82 @@ export function createWillowBatTextures() {
     });
   }
 
+  // Procedural normalMap, roughnessMap (oiled sweet-spot vs matte edge/toe), and spine/splice aoMap for English willow
+  const wW = 96;
+  const wH = 192;
+  const willowH = new Float32Array(wW * wH);
+  const willowR = new Float32Array(wW * wH);
+  const willowAo = new Float32Array(wW * wH);
+  for (let y = 0; y < wH; y += 1) {
+    const v = y / (wH - 1);
+    const isToe = v > 0.945;
+    for (let x = 0; x < wW; x += 1) {
+      const u = x / (wW - 1);
+      const centerDist = Math.abs(u - 0.5) * 2;
+      const warp = domainWarpFbm2D(u * 6, v * 2.5, { octaves: 3, warpStrength: 0.28, seed: 90131 });
+      const grain = Math.sin((u * 10 + warp * 1.35) * Math.PI * 2) * 0.5 + 0.5;
+      const spine = Math.max(0, 1 - centerDist * 1.15);
+      const idx = y * wW + x;
+      willowH[idx] = isToe ? 0.35 + warp * 0.15 : 0.42 + spine * 0.25 + grain * 0.2 + (warp - 0.5) * 0.12;
+      const sweetFactor = Math.exp(-Math.pow((v - 0.68) / 0.18, 2)) * (1 - centerDist * 0.65);
+      willowR[idx] = isToe ? 0.86 : Math.max(0.24, Math.min(0.76, 0.48 - sweetFactor * 0.18 + (1 - grain) * 0.08 + centerDist * 0.12));
+      willowAo[idx] = Math.max(0.68, Math.min(1, 0.96 - centerDist * centerDist * 0.18 - (v < 0.12 ? (0.12 - v) * 0.8 : 0)));
+    }
+  }
+  const normalMap = heightFieldToNormalMap(willowH, wW, wH, { strength: 1.8, anisotropy: 4 });
+  const roughnessMap = scalarFieldToDataTexture(willowR, wW, wH, { anisotropy: 4 });
+  const aoMap = scalarFieldToDataTexture(willowAo, wW, wH, { anisotropy: 4 });
+
+  // Procedural tangent-space normalMap & roughnessMap for ribbed chevron rubber grip
+  const gN = 64;
+  const gM = 128;
+  const gripH = new Float32Array(gN * gM);
+  const gripR = new Float32Array(gN * gM);
+  for (let y = 0; y < gM; y += 1) {
+    const v = y / (gM - 1);
+    for (let x = 0; x < gN; x += 1) {
+      const u = x / (gN - 1);
+      const chevron = Math.sin((v * 22 + Math.abs(u - 0.5) * 4.5) * Math.PI * 2) * 0.5 + 0.5;
+      const micro = fbm2D(u * 16, v * 32, { octaves: 2, seed: 90155, periodX: 16 });
+      const idx = y * gN + x;
+      gripH[idx] = 0.25 + chevron * 0.65 + micro * 0.1;
+      gripR[idx] = 0.72 + (1 - chevron) * 0.2;
+    }
+  }
+  const gripNormalMap = heightFieldToNormalMap(gripH, gN, gM, {
+    strength: 3.0,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+    tileX: true,
+  });
+  const gripRoughnessMap = scalarFieldToDataTexture(gripR, gN, gM, {
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+  });
+
   const map = toTexture(bCanvas, { srgb: true, anisotropy: 8 });
-  return { map, bumpMap, gripMap, gripBumpMap };
+  return {
+    map,
+    bumpMap,
+    normalMap,
+    roughnessMap,
+    aoMap,
+    gripMap,
+    gripBumpMap,
+    gripNormalMap,
+    gripRoughnessMap,
+  };
 }
 
 /**
- * Hand-stitched glossy leather cricket ball textures (albedo, bump, roughness).
+ * Hand-stitched glossy leather cricket ball textures (albedo, bump, normalMap, roughnessMap, aoMap).
  * Light = Cherry Red Test Ball with white linen seam.
  * Dark = Kookaburra White Night T20 Ball with dark-emerald & gold primary seam.
  */
 export function createCricketBallTextures(isDark = false) {
   const albedoPair = createCanvas2D(512, 256);
   if (!albedoPair) {
-    return { map: null, bumpMap: null, roughnessMap: null };
+    return { map: null, bumpMap: null, normalMap: null, roughnessMap: null, aoMap: null };
   }
   const bumpPair = createCanvas2D(512, 256);
   const roughPair = createCanvas2D(512, 256);
@@ -749,23 +978,66 @@ export function createCricketBallTextures(isDark = false) {
     });
   }
 
+  // Procedural tangent-space normalMap (cellular pebble leather + raised angled stitched seam) & seam cavity aoMap
+  const bW = 192;
+  const bH = 96;
+  const ballH = new Float32Array(bW * bH);
+  const ballAo = new Float32Array(bW * bH);
+  for (let y = 0; y < bH; y += 1) {
+    const v = y / (bH - 1);
+    const dyEq = Math.abs(v - 0.5);
+    for (let x = 0; x < bW; x += 1) {
+      const u = x / (bW - 1);
+      const pore = worleyNoise2D(u * 26, v * 14, isDark ? 7723 : 3319, 26, 0);
+      const leatherRelief = 0.48 + (1 - Math.min(1, pore.f1 * 1.4)) * 0.14;
+      let hVal = leatherRelief;
+      let aoVal = 0.95 - (1 - Math.min(1, pore.edge * 4.5)) * 0.06;
+      if (dyEq < 0.045) {
+        const stitchPhase = Math.sin((u * stitchCount + (v > 0.5 ? 0.25 : -0.25)) * Math.PI * 2);
+        const onRow = Math.abs(dyEq - 0.022) < 0.011;
+        if (onRow && stitchPhase > -0.15) {
+          hVal = 0.92;
+          aoVal = 0.98;
+        } else {
+          hVal = 0.16;
+          aoVal = 0.58;
+        }
+      }
+      const idx = y * bW + x;
+      ballH[idx] = hVal;
+      ballAo[idx] = aoVal;
+    }
+  }
+  const normalMap = heightFieldToNormalMap(ballH, bW, bH, {
+    strength: 3.1,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+    tileX: true,
+    anisotropy: 8,
+  });
+  const aoMap = scalarFieldToDataTexture(ballAo, bW, bH, {
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+    anisotropy: 4,
+  });
+
   const map = toTexture(aCanvas, {
     srgb: true,
     wrapS: THREE.RepeatWrapping,
     wrapT: THREE.ClampToEdgeWrapping,
     anisotropy: 8,
   });
-  return { map, bumpMap, roughnessMap };
+  return { map, bumpMap, normalMap, roughnessMap, aoMap };
 }
 
 /**
- * Broadcast-grade natural blonde ash-wood stump vertical grain texture (albedo + bump).
+ * Broadcast-grade natural blonde ash-wood stump vertical grain texture (albedo + bump + normalMap + roughnessMap + aoMap).
  * Features authentic fine timber grain and a razor-slim refined mid-height WCL collar pinstripe.
  */
 export function createAshStumpTextures() {
   const albedoPair = createCanvas2D(128, 512);
   if (!albedoPair) {
-    return { map: null, bumpMap: null };
+    return { map: null, bumpMap: null, normalMap: null, roughnessMap: null, aoMap: null };
   }
   const bumpPair = createCanvas2D(128, 512);
   const { canvas, ctx } = albedoPair;
@@ -809,8 +1081,41 @@ export function createAshStumpTextures() {
     bumpMap = toTexture(bumpPair.canvas, { srgb: false });
   }
 
+  const sW = 64;
+  const sH = 128;
+  const stumpH = new Float32Array(sW * sH);
+  const stumpR = new Float32Array(sW * sH);
+  const stumpAo = new Float32Array(sW * sH);
+  for (let y = 0; y < sH; y += 1) {
+    const v = y / (sH - 1);
+    const inCollar = v >= 0.565 && v <= 0.597;
+    const baseAo = v > 0.85 ? 1 - ((v - 0.85) / 0.15) * 0.28 : 1;
+    for (let x = 0; x < sW; x += 1) {
+      const u = x / (sW - 1);
+      const grain = domainWarpFbm2D(u * 12, v * 2.2, { octaves: 3, warpStrength: 0.22, seed: 5563, periodX: 12 });
+      const idx = y * sW + x;
+      stumpH[idx] = inCollar ? 0.62 : 0.38 + grain * 0.38;
+      stumpR[idx] = inCollar ? 0.72 : 0.36 + (1 - grain) * 0.22;
+      stumpAo[idx] = Math.max(0.65, baseAo * (0.94 + grain * 0.06));
+    }
+  }
+  const normalMap = heightFieldToNormalMap(stumpH, sW, sH, {
+    strength: 1.9,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+    tileX: true,
+  });
+  const roughnessMap = scalarFieldToDataTexture(stumpR, sW, sH, {
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+  });
+  const aoMap = scalarFieldToDataTexture(stumpAo, sW, sH, {
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+  });
+
   const map = toTexture(canvas, { srgb: true });
-  return { map, bumpMap };
+  return { map, bumpMap, normalMap, roughnessMap, aoMap };
 }
 
 /**
@@ -1296,16 +1601,31 @@ export function createSkyDomeTexture(isDark = false) {
   ctx.fillRect(0, 0, W, H);
 
   if (!isDark) {
-    // Warm sunlit golden-hour cirrus streaks (night stars are rendered via crisp THREE.Points starfield)
-    for (let i = 0; i < 24; i += 1) {
-      const cx = rand() * W;
-      const cy = H * (0.28 + rand() * 0.18);
-      const rx = 28 + rand() * 72;
-      const ry = 5 + rand() * 11;
-      ctx.fillStyle = `rgba(255, 238, 204, ${(0.12 + rand() * 0.16).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
+    // Coherent multi-octave domain-warped fBm golden-hour cumulus/cirrus cloud deck (replaces flat ellipses!)
+    const cCols = 64;
+    const cRows = 28;
+    const cellW = W / cCols;
+    const cellH = (H * 0.30) / cRows;
+    const topY = H * 0.18;
+    for (let cy = 0; cy < cRows; cy += 1) {
+      const v = cy / (cRows - 1);
+      const bandFade = Math.sin(v * Math.PI);
+      for (let cx = 0; cx < cCols; cx += 1) {
+        const u = cx / cCols;
+        const density = domainWarpFbm2D(u * 5.0, v * 3.0, {
+          octaves: 4,
+          warpStrength: 0.45,
+          seed: 1091,
+          periodX: 5,
+        });
+        if (density > 0.5) {
+          const alpha = Math.min(0.42, (density - 0.5) * 1.15 * bandFade);
+          const warmG = Math.round(234 + (1 - v) * 18);
+          const warmB = Math.round(196 + (1 - v) * 32);
+          ctx.fillStyle = `rgba(255, ${warmG}, ${warmB}, ${alpha.toFixed(3)})`;
+          ctx.fillRect(cx * cellW, topY + cy * cellH, cellW + 1, cellH + 1);
+        }
+      }
     }
   }
 
@@ -1906,7 +2226,7 @@ export function createBatterJerseyTexture(
 export function createBattingPadTexture(accentHex = 0xf58220) {
   const albedoPair = createCanvas2D(256, 512);
   if (!albedoPair) {
-    return { map: null, bumpMap: null };
+    return { map: null, bumpMap: null, normalMap: null, roughnessMap: null, aoMap: null };
   }
   const bumpPair = createCanvas2D(256, 512);
   const { canvas: aCanvas, ctx: aCtx } = albedoPair;
@@ -2004,8 +2324,46 @@ export function createBattingPadTexture(accentHex = 0xf58220) {
     bumpMap = toTexture(bumpPair.canvas, { srgb: false, anisotropy: 4 });
   }
 
+  // Procedural tangent-space normalMap, leatherette roughnessMap & cane-rib/knee-roll cavity aoMap
+  const pW = 96;
+  const pH = 192;
+  const padH = new Float32Array(pW * pH);
+  const padR = new Float32Array(pW * pH);
+  const padAo = new Float32Array(pW * pH);
+  for (let y = 0; y < pH; y += 1) {
+    const v = y / (pH - 1);
+    const scuff = v > 0.84 ? (v - 0.84) / 0.16 : 0;
+    for (let x = 0; x < pW; x += 1) {
+      const u = x / (pW - 1);
+      const grain = fbm2D(u * 14, v * 24, { octaves: 2, seed: 6113 });
+      let hVal = 0.56 + (grain - 0.5) * 0.08;
+      let rVal = 0.36 + scuff * 0.44 + (grain - 0.5) * 0.06;
+      let aoVal = 0.96 - scuff * 0.12;
+      if (v >= 0.42) {
+        const ribPos = (u * ribs) % 1;
+        const arch = Math.sin(ribPos * Math.PI);
+        hVal = 0.25 + arch * 0.7;
+        aoVal = 0.62 + arch * 0.38;
+        rVal = 0.34 + (1 - arch) * 0.36 + scuff * 0.35;
+      } else if (v >= 0.2 && v < 0.425) {
+        const rollPos = (((v - 0.2) / 0.225) * 3) % 1;
+        const rollArch = Math.sin(rollPos * Math.PI);
+        hVal = 0.2 + rollArch * 0.78;
+        aoVal = 0.56 + rollArch * 0.44;
+        rVal = 0.32 + (1 - rollArch) * 0.38;
+      }
+      const idx = y * pW + x;
+      padH[idx] = hVal;
+      padR[idx] = Math.min(0.95, rVal);
+      padAo[idx] = Math.max(0.5, Math.min(1, aoVal));
+    }
+  }
+  const normalMap = heightFieldToNormalMap(padH, pW, pH, { strength: 2.6, anisotropy: 4 });
+  const roughnessMap = scalarFieldToDataTexture(padR, pW, pH, { anisotropy: 4 });
+  const aoMap = scalarFieldToDataTexture(padAo, pW, pH, { anisotropy: 4 });
+
   const map = toTexture(aCanvas, { srgb: true, anisotropy: 4 });
-  return { map, bumpMap };
+  return { map, bumpMap, normalMap, roughnessMap, aoMap };
 }
 
 /**
@@ -2352,7 +2710,7 @@ export function createLordsPavilionTexture(isDark = false) {
 export function createBattingGloveTexture(accentHex = 0xf58220) {
   const albedoPair = createCanvas2D(256, 256);
   if (!albedoPair) {
-    return { map: null, bumpMap: null };
+    return { map: null, bumpMap: null, normalMap: null, roughnessMap: null, aoMap: null };
   }
   const bumpPair = createCanvas2D(256, 256);
   const { canvas: aCanvas, ctx: aCtx } = albedoPair;
@@ -2428,8 +2786,39 @@ export function createBattingGloveTexture(accentHex = 0xf58220) {
     bumpMap = toTexture(bumpPair.canvas, { srgb: false, anisotropy: 4 });
   }
 
+  const gW = 96;
+  const gH = 96;
+  const glH = new Float32Array(gW * gH);
+  const glR = new Float32Array(gW * gH);
+  const glAo = new Float32Array(gW * gH);
+  for (let y = 0; y < gH; y += 1) {
+    const v = y / (gH - 1);
+    for (let x = 0; x < gW; x += 1) {
+      const u = x / (gW - 1);
+      const leather = fbm2D(u * 14, v * 14, { octaves: 2, seed: 6203 });
+      let hVal = 0.55 + (leather - 0.5) * 0.1;
+      let rVal = v > 0.74 ? 0.84 : 0.4 + leather * 0.12;
+      let aoVal = 0.94;
+      if (v <= 0.68) {
+        const fArch = Math.sin(((u * fingers) % 1) * Math.PI);
+        const kCrease = Math.min(Math.abs(v - 0.22), Math.abs(v - 0.44), Math.abs(v - 0.66));
+        const creaseMask = kCrease < 0.03 ? 1 - kCrease / 0.03 : 0;
+        hVal = Math.max(0.12, 0.24 + fArch * 0.68 - creaseMask * 0.45);
+        aoVal = Math.max(0.52, (0.66 + fArch * 0.34) * (1 - creaseMask * 0.36));
+        rVal = 0.36 + (1 - fArch) * 0.25 + creaseMask * 0.32;
+      }
+      const idx = y * gW + x;
+      glH[idx] = hVal;
+      glR[idx] = Math.min(0.95, rVal);
+      glAo[idx] = aoVal;
+    }
+  }
+  const normalMap = heightFieldToNormalMap(glH, gW, gH, { strength: 2.5, anisotropy: 4 });
+  const roughnessMap = scalarFieldToDataTexture(glR, gW, gH, { anisotropy: 4 });
+  const aoMap = scalarFieldToDataTexture(glAo, gW, gH, { anisotropy: 4 });
+
   const map = toTexture(aCanvas, { srgb: true, anisotropy: 4 });
-  return { map, bumpMap };
+  return { map, bumpMap, normalMap, roughnessMap, aoMap };
 }
 
 /**
@@ -2506,4 +2895,306 @@ export function createHelmetTexture(primaryHex = 0x1b5fd1, accentHex = 0xf58220)
   ctx.fillRect(0, H * 0.82, W, 3);
 
   return toTexture(canvas, { srgb: true, anisotropy: 4 });
+}
+
+/**
+ * Procedural tangent-space normalMap, micro-mesh roughnessMap & fold aoMap for athletic cricket jerseys & trousers.
+ */
+export function createFabricPbrMaps() {
+  const S = 128;
+  const heights = new Float32Array(S * S);
+  const rough = new Float32Array(S * S);
+  const ao = new Float32Array(S * S);
+  for (let y = 0; y < S; y += 1) {
+    const v = y / S;
+    for (let x = 0; x < S; x += 1) {
+      const u = x / S;
+      const warp = Math.sin(u * Math.PI * 32) * 0.5 + 0.5;
+      const weft = Math.sin(v * Math.PI * 32) * 0.5 + 0.5;
+      const weave = (x % 4 < 2) === (y % 4 < 2) ? warp : weft;
+      const micro = fbm2D(u * 12, v * 12, { octaves: 3, seed: 31391, periodX: 12, periodY: 12 });
+      const idx = y * S + x;
+      heights[idx] = 0.32 + weave * 0.48 + (micro - 0.5) * 0.16;
+      rough[idx] = Math.max(0.48, Math.min(0.92, 0.62 + (1 - weave) * 0.18 + (micro - 0.5) * 0.14));
+      ao[idx] = 0.84 + weave * 0.14 + micro * 0.04;
+    }
+  }
+  const commonOpts = {
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.RepeatWrapping,
+    repeatX: 6,
+    repeatY: 6,
+    anisotropy: 4,
+    tileX: true,
+    tileY: true,
+  };
+  return {
+    normalMap: heightFieldToNormalMap(heights, S, S, { ...commonOpts, strength: 1.85 }),
+    roughnessMap: scalarFieldToDataTexture(rough, S, S, commonOpts),
+    aoMap: scalarFieldToDataTexture(ao, S, S, commonOpts),
+  };
+}
+
+/**
+ * Tileable procedural brushed sandstone-concrete concourse PBR maps (neutral bright tintable albedo,
+ * tangent-space aggregate normalMap, weathered roughnessMap, and inner/outer wall-base aoMap).
+ */
+export function createConcreteConcourseTextures() {
+  const S = 128;
+  const heights = new Float32Array(S * S);
+  const rough = new Float32Array(S * S);
+  const ao = new Float32Array(S * S);
+  const albedoRgba = new Uint8Array(S * S * 4);
+
+  for (let y = 0; y < S; y += 1) {
+    const v = y / S;
+    const radialSeam = Math.min(v, 1 - v);
+    const wallBaseAo = radialSeam < 0.14 ? 0.68 + (radialSeam / 0.14) * 0.32 : 1.0;
+    for (let x = 0; x < S; x += 1) {
+      const u = x / S;
+      const baseFbm = domainWarpFbm2D(u * 8, v * 8, { octaves: 4, warpStrength: 0.28, seed: 55101, periodX: 8, periodY: 8 });
+      const grit = ridgedNoise2D(u * 24, v * 24, { octaves: 2, seed: 55109, periodX: 24, periodY: 24 });
+      // Expansion slab joints every 1/4 tile
+      const jointU = Math.abs(((u * 4) % 1) - 0.5);
+      const jointV = Math.abs(((v * 4) % 1) - 0.5);
+      const isJoint = jointU > 0.485 || jointV > 0.485;
+      const idx = y * S + x;
+
+      heights[idx] = isJoint ? 0.14 : Math.max(0.2, Math.min(1, 0.52 + (baseFbm - 0.5) * 0.34 + (grit - 0.5) * 0.22));
+      rough[idx] = isJoint ? 0.96 : Math.max(0.62, Math.min(0.95, 0.78 + (1 - baseFbm) * 0.14 + (grit - 0.5) * 0.08));
+      ao[idx] = Math.max(0.55, Math.min(1, (isJoint ? 0.62 : 0.92 + baseFbm * 0.08) * wallBaseAo));
+
+      // Keep neutral albedo bright (~235..252) so stadiumApronMat.color hex tint preserves exact calibrated Day/Night hues
+      const lum = isJoint ? 196 : Math.round(230 + baseFbm * 22);
+      const o = idx * 4;
+      albedoRgba[o] = lum;
+      albedoRgba[o + 1] = lum;
+      albedoRgba[o + 2] = Math.max(0, lum - 3);
+      albedoRgba[o + 3] = 255;
+    }
+  }
+
+  const map = new THREE.DataTexture(albedoRgba, S, S, THREE.RGBAFormat);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(14, 14);
+  map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.generateMipmaps = true;
+  map.anisotropy = 4;
+  map.needsUpdate = true;
+
+  const opts = {
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.RepeatWrapping,
+    repeatX: 14,
+    repeatY: 14,
+    anisotropy: 4,
+    tileX: true,
+    tileY: true,
+  };
+  return {
+    map,
+    normalMap: heightFieldToNormalMap(heights, S, S, { ...opts, strength: 2.2 }),
+    roughnessMap: scalarFieldToDataTexture(rough, S, S, opts),
+    aoMap: scalarFieldToDataTexture(ao, S, S, opts),
+  };
+}
+
+/**
+ * Companion PBR maps for Lord's Victorian Pavilion masonry:
+ * - Brick mortar & recessed arched windows normalMap
+ * - Glossy Long Room window glazing (roughness 0.12) vs matte terracotta brick (0.86) roughnessMap
+ * - Balcony cornice, window recess & mortar crevice aoMap
+ */
+export function createLordsPavilionPbrMaps() {
+  const W = 192;
+  const H = 96;
+  const heights = new Float32Array(W * H);
+  const rough = new Float32Array(W * H);
+  const ao = new Float32Array(W * H);
+  const bayCount = 6;
+
+  for (let y = 0; y < H; y += 1) {
+    const v = y / (H - 1);
+    const brickRow = Math.floor(v * 42);
+    const inMortarY = (v * 42) % 1 < 0.12;
+    const isCornice = v < 0.055 || (v > 0.455 && v < 0.505) || v > 0.955;
+    const isBalustrade = (v > 0.38 && v < 0.46) || (v > 0.875 && v < 0.955);
+
+    for (let x = 0; x < W; x += 1) {
+      const u = x / (W - 1);
+      const bayLocalU = (u * bayCount) % 1;
+      const inPilaster = bayLocalU < 0.07 || bayLocalU > 0.93;
+      const inWindowX = bayLocalU > 0.22 && bayLocalU < 0.78;
+      const inUpperWin = inWindowX && v > 0.12 && v < 0.36;
+      const inLowerWin = inWindowX && v > 0.57 && v < 0.86;
+      const isGlass = inUpperWin || inLowerWin;
+      const brickNoise = fbm2D(u * 20, v * 12, { octaves: 3, seed: 18893, periodX: 20 });
+      const inMortarX = ((u * 32 + (brickRow % 2) * 0.5) % 1) < 0.07;
+
+      let hVal = 0.58 + (brickNoise - 0.5) * 0.16;
+      let rVal = 0.86 + (brickNoise - 0.5) * 0.08;
+      let aoVal = 0.92;
+
+      if (isGlass) {
+        hVal = 0.18;
+        rVal = 0.12; // Crisp reflective Long Room glazing catching HDRI sky & floodlights!
+        aoVal = 0.64;
+      } else if (isCornice || inPilaster) {
+        hVal = 0.86;
+        rVal = 0.72 + (brickNoise - 0.5) * 0.08;
+        aoVal = 0.96;
+      } else if (isBalustrade) {
+        const post = Math.sin(u * Math.PI * 110) * 0.5 + 0.5;
+        hVal = 0.4 + post * 0.45;
+        rVal = 0.68;
+        aoVal = 0.68 + post * 0.28;
+      } else if (inMortarY || inMortarX) {
+        hVal = 0.34;
+        rVal = 0.94;
+        aoVal = 0.74;
+      }
+
+      const idx = y * W + x;
+      heights[idx] = hVal;
+      rough[idx] = Math.max(0.08, Math.min(0.98, rVal));
+      ao[idx] = Math.max(0.52, Math.min(1, aoVal));
+    }
+  }
+
+  const opts = {
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+    anisotropy: 4,
+    tileX: true,
+  };
+  return {
+    normalMap: heightFieldToNormalMap(heights, W, H, { ...opts, strength: 2.5 }),
+    roughnessMap: scalarFieldToDataTexture(rough, W, H, opts),
+    aoMap: scalarFieldToDataTexture(ao, W, H, opts),
+  };
+}
+
+/**
+ * Companion PBR maps for pro cricket helmet shell (matte cloth weave + recessed vents vs semi-gloss crest).
+ */
+export function createHelmetPbrMaps() {
+  const S = 96;
+  const heights = new Float32Array(S * S);
+  const rough = new Float32Array(S * S);
+  const ao = new Float32Array(S * S);
+  for (let y = 0; y < S; y += 1) {
+    const v = y / (S - 1);
+    for (let x = 0; x < S; x += 1) {
+      const u = x / (S - 1);
+      const weave = fbm2D(u * 22, v * 22, { octaves: 2, seed: 44101 });
+      const distCrest = Math.hypot(u - 0.5, v - 0.52);
+      const inCrest = distCrest < 0.095;
+      const inVent = v > 0.09 && v < 0.21 && (Math.abs(u - 0.37) < 0.035 || Math.abs(u - 0.5) < 0.035 || Math.abs(u - 0.63) < 0.035);
+      const idx = y * S + x;
+      heights[idx] = inVent ? 0.14 : inCrest ? 0.85 : 0.52 + (weave - 0.5) * 0.16;
+      rough[idx] = inCrest ? 0.24 : inVent ? 0.88 : 0.64 + (weave - 0.5) * 0.12;
+      ao[idx] = inVent ? 0.45 : inCrest ? 0.96 : 0.92 + weave * 0.06;
+    }
+  }
+  return {
+    normalMap: heightFieldToNormalMap(heights, S, S, { strength: 2.0 }),
+    roughnessMap: scalarFieldToDataTexture(rough, S, S),
+    aoMap: scalarFieldToDataTexture(ao, S, S),
+  };
+}
+
+/**
+ * Companion PBR maps for multi-tier stadium seating bowl (stepped riser normalMap + canopy-overhang aoMap).
+ */
+export function createStadiumCrowdPbrMaps() {
+  const W = 128;
+  const H = 96;
+  const heights = new Float32Array(W * H);
+  const ao = new Float32Array(W * H);
+  const rows = 20;
+  for (let y = 0; y < H; y += 1) {
+    const v = y / (H - 1);
+    const rowFrac = (v * rows) % 1;
+    const canopyShadow = 0.64 + 0.36 * Math.min(1, v * 1.45);
+    for (let x = 0; x < W; x += 1) {
+      const u = x / (W - 1);
+      const stipple = fbm2D(u * 32, v * 20, { octaves: 2, seed: 6149, periodX: 32 });
+      const idx = y * W + x;
+      heights[idx] = rowFrac < 0.35 ? 0.28 : 0.62 + (stipple - 0.5) * 0.28;
+      ao[idx] = Math.max(0.45, Math.min(1, (rowFrac < 0.35 ? 0.68 : 0.94) * canopyShadow));
+    }
+  }
+  const opts = {
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+    repeatX: 12,
+    repeatY: 1,
+    tileX: true,
+  };
+  return {
+    normalMap: heightFieldToNormalMap(heights, W, H, { ...opts, strength: 1.8 }),
+    aoMap: scalarFieldToDataTexture(ao, W, H, opts),
+  };
+}
+
+/**
+ * Procedural soft radial particle sprite texture (`'smoke' | 'spark' | 'grass'`).
+ * Eliminates blocky sphere/box particles for clay bounce dust, willow sparks & turf spray.
+ */
+export function createSoftParticleTexture(kind = 'smoke') {
+  const size = kind === 'spark' ? 64 : 96;
+  const pair = createCanvas2D(size, size);
+  if (!pair) return null;
+  const { canvas, ctx } = pair;
+  const cx = size * 0.5;
+  const cy = size * 0.5;
+
+  if (kind === 'spark') {
+    const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, cx);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 1.0)');
+    grad.addColorStop(0.28, 'rgba(255, 246, 200, 0.85)');
+    grad.addColorStop(0.62, 'rgba(255, 214, 120, 0.28)');
+    grad.addColorStop(1, 'rgba(255, 190, 80, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  } else if (kind === 'grass') {
+    // Tapered organic grass blade tuft silhouette
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+    for (const [ox, rot, len] of [[-8, -0.22, 34], [0, 0.04, 40], [9, 0.26, 30]]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + ox - 4, cy + len * 0.45);
+      ctx.quadraticCurveTo(cx + ox + rot * 14, cy - len * 0.05, cx + ox + rot * 24, cy - len * 0.5);
+      ctx.quadraticCurveTo(cx + ox + 5 + rot * 8, cy, cx + ox + 4, cy + len * 0.45);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else {
+    // Soft multi-lobe fBm dust/smoke puff cloud
+    const grad = ctx.createRadialGradient(cx, cy, 3, cx, cy, cx * 0.92);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0.88)');
+    grad.addColorStop(0.45, 'rgba(248, 246, 240, 0.52)');
+    grad.addColorStop(0.78, 'rgba(240, 236, 228, 0.16)');
+    grad.addColorStop(1, 'rgba(240, 236, 228, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+
+    for (let i = 0; i < 6; i += 1) {
+      const ang = (i / 6) * Math.PI * 2 + 0.4;
+      const dist = cx * 0.26;
+      const lx = cx + Math.cos(ang) * dist;
+      const ly = cy + Math.sin(ang) * dist;
+      const lobe = ctx.createRadialGradient(lx, ly, 2, lx, ly, cx * 0.46);
+      lobe.addColorStop(0, 'rgba(255, 255, 255, 0.32)');
+      lobe.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = lobe;
+      ctx.beginPath();
+      ctx.arc(lx, ly, cx * 0.46, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  return toTexture(canvas, { srgb: true, anisotropy: 1 });
 }

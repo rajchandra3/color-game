@@ -4,6 +4,7 @@ import {
   WCL_TEAM_SKIN_TONES,
   getTeamPlayerAppearance,
   createHumanFaceTexture,
+  createHumanFacePbrMaps,
   createCricketerJerseyTexture,
   disposeHumanTextureCache,
 } from '../scene/worldCricketHumanTextures.js';
@@ -328,6 +329,31 @@ describe('worldCricketHumanTextures', () => {
       const fallbackUmpire = createCricketerJerseyTexture({ role: 'umpire' });
       expect(fallbackFielder).toBeInstanceOf(THREE.DataTexture);
       expect(fallbackUmpire).toBeInstanceOf(THREE.DataTexture);
+    });
+  });
+
+  describe('createHumanFacePbrMaps', () => {
+    it('creates cached skin pore normal, T-zone roughness, and eye/nose/jaw AO DataTextures and disposes them cleanly', () => {
+      const pbr1 = createHumanFacePbrMaps();
+      const pbr2 = createHumanFacePbrMaps();
+      expect(pbr1).toBe(pbr2);
+      expect(pbr1.normalMap).toBeInstanceOf(THREE.DataTexture);
+      expect(pbr1.roughnessMap).toBeInstanceOf(THREE.DataTexture);
+      expect(pbr1.aoMap).toBeInstanceOf(THREE.DataTexture);
+      expect(pbr1.normalMap.colorSpace).toBe(THREE.NoColorSpace);
+      expect(pbr1.roughnessMap.colorSpace).toBe(THREE.NoColorSpace);
+      expect(pbr1.aoMap.colorSpace).toBe(THREE.NoColorSpace);
+
+      const nSpy = vi.spyOn(pbr1.normalMap, 'dispose');
+      const rSpy = vi.spyOn(pbr1.roughnessMap, 'dispose');
+      const aSpy = vi.spyOn(pbr1.aoMap, 'dispose');
+      disposeHumanTextureCache();
+      expect(nSpy).toHaveBeenCalledTimes(1);
+      expect(rSpy).toHaveBeenCalledTimes(1);
+      expect(aSpy).toHaveBeenCalledTimes(1);
+
+      const pbrFresh = createHumanFacePbrMaps();
+      expect(pbrFresh).not.toBe(pbr1);
     });
   });
 

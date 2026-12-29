@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import {
+  fbm2D,
+  heightFieldToNormalMap,
+  scalarFieldToDataTexture,
+} from './worldCricketGraphics.js';
 
 /**
  * Procedural Human Face, Hair/Beard, and Tailored Cricket Jersey Texture Studio
@@ -1341,4 +1346,69 @@ export function disposeHumanTextureCache() {
     }
   }
   jerseyTextureCache.clear();
+  if (cachedHumanFacePbr) {
+    cachedHumanFacePbr.normalMap?.dispose?.();
+    cachedHumanFacePbr.roughnessMap?.dispose?.();
+    cachedHumanFacePbr.aoMap?.dispose?.();
+    cachedHumanFacePbr = null;
+  }
+}
+
+let cachedHumanFacePbr = null;
+
+/**
+ * Shared procedural PBR maps for human cricketer heads (u = 0.5 front face):
+ * - Subtle dermal micro-pore & hair-strand tangent-space normalMap
+ * - T-zone athletic skin sheen (0.42) vs matte hair/beard (0.86) roughnessMap
+ * - Eye-socket, nose-wing, under-lip & neck-under-chin cavity aoMap
+ */
+export function createHumanFacePbrMaps() {
+  if (cachedHumanFacePbr) return cachedHumanFacePbr;
+  const S = 128;
+  const heights = new Float32Array(S * S);
+  const rough = new Float32Array(S * S);
+  const ao = new Float32Array(S * S);
+
+  for (let y = 0; y < S; y += 1) {
+    const v = y / (S - 1);
+    for (let x = 0; x < S; x += 1) {
+      const u = x / (S - 1);
+      const pore = fbm2D(u * 26, v * 26, { octaves: 3, seed: 7741, periodX: 26 });
+      const isHairRegion = u < 0.25 || u > 0.75 || v < 0.25;
+      const inTZone = Math.abs(u - 0.5) < 0.14 && v > 0.28 && v < 0.68;
+      const leftEyeD = Math.hypot((u - 0.402) * 1.4, (v - 0.46) * 2.2);
+      const rightEyeD = Math.hypot((u - 0.598) * 1.4, (v - 0.46) * 2.2);
+      const eyeSocket = Math.min(leftEyeD, rightEyeD) < 0.085 ? 1 - Math.min(leftEyeD, rightEyeD) / 0.085 : 0;
+      const noseWingD = Math.hypot((u - 0.5) * 2.2, (v - 0.58) * 2.2);
+      const noseBridge = Math.abs(u - 0.5) < 0.032 && v > 0.45 && v < 0.58 ? 0.22 : 0;
+      const neckShadow = v > 0.8 ? (v - 0.8) / 0.2 : 0;
+
+      const idx = y * S + x;
+      heights[idx] = isHairRegion
+        ? 0.45 + pore * 0.42
+        : Math.max(0.15, Math.min(1, 0.52 + (pore - 0.5) * 0.14 + noseBridge - eyeSocket * 0.26));
+      rough[idx] = isHairRegion
+        ? 0.86
+        : inTZone
+          ? 0.44 + (pore - 0.5) * 0.08
+          : 0.58 + (pore - 0.5) * 0.1;
+      ao[idx] = Math.max(
+        0.54,
+        Math.min(1, (1 - eyeSocket * 0.3) * (1 - neckShadow * 0.28) * (noseWingD < 0.09 ? 0.88 : 0.97))
+      );
+    }
+  }
+
+  const opts = {
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.ClampToEdgeWrapping,
+    tileX: true,
+    anisotropy: 4,
+  };
+  cachedHumanFacePbr = {
+    normalMap: heightFieldToNormalMap(heights, S, S, { ...opts, strength: 1.45 }),
+    roughnessMap: scalarFieldToDataTexture(rough, S, S, opts),
+    aoMap: scalarFieldToDataTexture(ao, S, S, opts),
+  };
+  return cachedHumanFacePbr;
 }

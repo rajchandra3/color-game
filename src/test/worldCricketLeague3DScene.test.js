@@ -186,20 +186,44 @@ describe('worldCricketTextures', () => {
   it('falls back gracefully to null textures when 2D canvas context is unavailable or throws', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     expect(createCanvas2D(64, 64)).toBeNull();
-    expect(createPitchTextures()).toEqual({ map: null, roughnessMap: null, bumpMap: null });
-    expect(createOutfieldTextures(false)).toEqual({ map: null, roughnessMap: null });
+    expect(createPitchTextures()).toEqual({
+      map: null,
+      roughnessMap: null,
+      bumpMap: null,
+      normalMap: null,
+      aoMap: null,
+    });
+    expect(createOutfieldTextures(false)).toEqual({
+      map: null,
+      roughnessMap: null,
+      normalMap: null,
+      aoMap: null,
+    });
     expect(createWillowBatTextures()).toEqual({
       map: null,
       bumpMap: null,
+      normalMap: null,
+      roughnessMap: null,
+      aoMap: null,
       gripMap: null,
       gripBumpMap: null,
+      gripNormalMap: null,
+      gripRoughnessMap: null,
     });
     expect(createCricketBallTextures(false)).toEqual({
       map: null,
       bumpMap: null,
+      normalMap: null,
       roughnessMap: null,
+      aoMap: null,
     });
-    expect(createAshStumpTextures()).toEqual({ map: null, bumpMap: null });
+    expect(createAshStumpTextures()).toEqual({
+      map: null,
+      bumpMap: null,
+      normalMap: null,
+      roughnessMap: null,
+      aoMap: null,
+    });
     expect(createBoundaryBoardTexture(false)).toBeNull();
     expect(createStadiumCrowdTexture(false)).toBeNull();
     expect(createFasciaRibbonTexture(false)).toBeNull();
@@ -210,7 +234,13 @@ describe('worldCricketTextures', () => {
     expect(createHawkEyeFadeTexture()).toBeNull();
     expect(createJumbotronTexture(false)).toBeNull();
     expect(createBatterJerseyTexture(0x1b5fd1, 0xf58220, '10')).toBeNull();
-    expect(createBattingPadTexture(0xf58220)).toEqual({ map: null, bumpMap: null });
+    expect(createBattingPadTexture(0xf58220)).toEqual({
+      map: null,
+      bumpMap: null,
+      normalMap: null,
+      roughnessMap: null,
+      aoMap: null,
+    });
     expect(createFabricWeaveTexture()).toBeNull();
 
     // Exception inside getContext is caught safely
@@ -4454,5 +4484,171 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     const disposeSpy = vi.spyOn(scene._textures.ledEventsDark.boundary.out, 'dispose');
     scene.dispose();
     expect(disposeSpy).toHaveBeenCalled();
+  });
+
+  it('integrates all 12 3D graphics upgrades (PBR maps, HDRI sky IBL, soft shadows, planar reflections, SSS, particles, volumetric light, motion blur, filmic color grade) cleanly', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => createMock2DContext());
+
+    let activeRt = null;
+    const fakeCanvas = document.createElement('canvas');
+    const renderCalls = [];
+    const gl2Factory = () => ({
+      domElement: fakeCanvas,
+      shadowMap: { enabled: false, type: 0, autoUpdate: true },
+      toneMapping: 0,
+      toneMappingExposure: 1,
+      outputColorSpace: '',
+      xr: { enabled: false },
+      state: { buffers: { depth: { setMask: vi.fn() } } },
+      capabilities: { isWebGL2: true, maxSamples: 4 },
+      extensions: { has: vi.fn(() => true) },
+      getContext: vi.fn(() => ({})),
+      compile: vi.fn(),
+      setPixelRatio: vi.fn(),
+      setSize: vi.fn(),
+      getRenderTarget: vi.fn(() => activeRt),
+      setRenderTarget: vi.fn((rt) => {
+        activeRt = rt;
+      }),
+      render: vi.fn((s, c) => {
+        renderCalls.push({ rt: activeRt, s, c });
+      }),
+      dispose: vi.fn(),
+    });
+
+    const container = createSizedContainer(1280, 720);
+    const scene = new WorldCricketLeague3DScene(container, {
+      isDark: false,
+      playerTeam: WCL_TEAMS[0],
+      opponentTeam: WCL_TEAMS[1],
+      rendererFactory: gl2Factory,
+    });
+
+    // 1-4: Procedural noise + Tangent-space normalMap + roughnessMap + aoMap across hero & stadium surfaces
+    expect(scene.pitchMat.normalMap).toBeInstanceOf(THREE.DataTexture);
+    expect(scene.pitchMat.roughnessMap).toBeInstanceOf(THREE.CanvasTexture);
+    expect(scene.pitchMat.aoMap).toBeInstanceOf(THREE.DataTexture);
+    expect(scene.outfieldMat.normalMap).toBeInstanceOf(THREE.DataTexture);
+    expect(scene.outfieldMat.aoMap).toBeInstanceOf(THREE.DataTexture);
+    expect(scene.stadiumApronMat.normalMap).toBeInstanceOf(THREE.DataTexture);
+    expect(scene.stadiumApronMat.roughnessMap).toBeInstanceOf(THREE.DataTexture);
+    expect(scene.stadiumApronMat.aoMap).toBeInstanceOf(THREE.DataTexture);
+    expect(scene.crowdMat.normalMap).toBeInstanceOf(THREE.DataTexture);
+    expect(scene.crowdMat.aoMap).toBeInstanceOf(THREE.DataTexture);
+    expect(scene.pavilionWingMat.normalMap).toBeInstanceOf(THREE.DataTexture);
+    expect(scene.pavilionWingMat.roughnessMap).toBeInstanceOf(THREE.DataTexture);
+    expect(scene.pavilionWingMat.aoMap).toBeInstanceOf(THREE.DataTexture);
+    expect(scene.ballMat.normalMap).toBeInstanceOf(THREE.DataTexture);
+    expect(scene.ballMat.aoMap).toBeInstanceOf(THREE.DataTexture);
+    expect(scene.batWillowMat.normalMap).toBeInstanceOf(THREE.DataTexture);
+    expect(scene.batWillowMat.roughnessMap).toBeInstanceOf(THREE.DataTexture);
+    expect(scene.batWillowMat.aoMap).toBeInstanceOf(THREE.DataTexture);
+
+    // 5: Physical HDRI sky shader + PMREM environment
+    expect(scene.skyMat).toBeInstanceOf(THREE.ShaderMaterial);
+    expect(scene.skyMat.uniforms.uIsDark.value).toBe(0);
+
+    // 6: Soft shadows (radius, blurSamples, Night secondary rim shadow, stump contact-AO discs)
+    expect(scene.keyLight.shadow.radius).toBeGreaterThanOrEqual(3);
+    expect(scene.keyLight.shadow.blurSamples).toBeGreaterThanOrEqual(10);
+    expect(scene.rimLight.castShadow).toBe(false); // Day mode: single key shadow
+
+    // 7: Planar reflection rig active on concourse & grazing dewy outfield
+    expect(scene.planarReflectionRig).toBeTruthy();
+    expect(scene.planarReflectionRig.concourseMesh.visible).toBe(true);
+    expect(scene.planarReflectionRig.dewMesh.visible).toBe(true);
+
+    // 8: Subsurface Scattering applied to skin, face, outfield turf, flags, pads, and jerseys
+    expect(scene.batterSkinMat.userData.subsurfaceScattering?.enabled).toBe(true);
+    expect(scene.batterFaceMat.userData.subsurfaceScattering?.enabled).toBe(true);
+    expect(scene.outfieldMat.userData.subsurfaceScattering?.enabled).toBe(true);
+    expect(scene.batterPadMat.userData.subsurfaceScattering?.enabled).toBe(true);
+    expect(scene.playerJerseyMat.userData.subsurfaceScattering?.enabled).toBe(true);
+
+    // 9: Particles (ambient motes, tumbling confetti pool, soft dust/spark sprite pools)
+    expect(scene.ambientMotesPoints).toBeInstanceOf(THREE.Points);
+    expect(scene.confettiInstanced).toBeInstanceOf(THREE.InstancedMesh);
+    expect(scene._dustSpritePool.length).toBeGreaterThanOrEqual(32);
+    expect(scene._sparkSpritePool.length).toBeGreaterThanOrEqual(32);
+
+    // 10: Volumetric light (daylight sun shafts visible in Day; floodlight cones visible in Night)
+    expect(scene.daySunShafts.group.visible).toBe(true);
+    expect(scene.floodlightBeams.beams.every((b) => !b.visible)).toBe(true);
+
+    // 11 & 12: Object-space ball/bat motion blur + Broadcast post-processing (camera motion blur + bloom + filmic color grade)
+    expect(scene.ballMotionBlurMesh).toBeInstanceOf(THREE.Mesh);
+    expect(scene.batBlurFanMesh).toBeInstanceOf(THREE.Mesh);
+    expect(scene.postProcess.isEnabled()).toBe(true);
+
+    // Trigger full render frame (planar reflection pass + offscreen HDR scene pass + fullscreen graded composite pass)
+    scene._renderFrame();
+    expect(renderCalls.length).toBeGreaterThanOrEqual(3);
+
+    // Active fast delivery + swing activates ball & bat motion blur shells and soft particles
+    for (let i = 0; i < 6; i += 1) {
+      scene.syncState({
+        phase: 'ball_in_flight',
+        ballsBowled: 1,
+        ball: {
+          x: 0.1 + i * 0.04,
+          y: 1.4 + i * 0.12,
+          z: 4.0 - i * 0.65,
+          vx: 2.0,
+          vy: 5.5,
+          vz: -32.5,
+          visible: true,
+        },
+        bat: {
+          isSwinging: true,
+          swingId: 1,
+          swingProgress: 0.18 + i * 0.09,
+          timingQuality: 'perfect',
+          shotStyle: 'cover_drive',
+        },
+        events: i === 0 ? ['shot_perfect', 'six'] : [],
+        lastShot: { runs: 6, isBoundary6: true, timingQuality: 'perfect' },
+      });
+      scene._update(0.02);
+      scene._renderFrame();
+    }
+    expect(scene.ballMotionBlurMesh.visible).toBe(true);
+    expect(scene.batBlurFanMesh.visible).toBe(true);
+    expect(scene.confettiInstanced.visible).toBe(true);
+
+    // Switch to Night mode -> activates floodlight volumetric cones, secondary soft rim shadow, night HDRI IBL & night color grade
+    scene.setTheme(true);
+    expect(scene.skyMat.uniforms.uIsDark.value).toBe(1);
+    expect(scene.daySunShafts.group.visible).toBe(false);
+    expect(scene.floodlightBeams.beams.every((b) => b.visible)).toBe(true);
+    expect(scene.rimLight.castShadow).toBe(true);
+    // While the golden Six flash is still active, warm boundary grade boosts red/gold gain
+    scene._update(0.02);
+    scene._renderFrame();
+    expect(scene.postProcess.material.uniforms.uGain.value.x).toBeGreaterThan(
+      scene.postProcess.material.uniforms.uGain.value.z
+    );
+    // Once the celebration flash settles, pure Night T20 cool stadium color grade takes over
+    scene.stadiumFlash.active = false;
+    scene._update(0.02);
+    scene._renderFrame();
+    expect(scene.postProcess.material.uniforms.uGain.value.z).toBeGreaterThan(
+      scene.postProcess.material.uniforms.uGain.value.x
+    );
+
+    // Strictly <= 5 SkinnedMesh instances invariant preserved
+    let skinnedCount = 0;
+    scene.scene.traverse((obj) => {
+      if (obj?.isSkinnedMesh) skinnedCount += 1;
+    });
+    expect(skinnedCount).toBe(5);
+
+    // Resize & full dispose clean up planar reflections, volumetric rigs, motes, confetti, motion blur, and post-process RT
+    const planarRig = scene.planarReflectionRig;
+    const postProc = scene.postProcess;
+    scene.resize(960, 540);
+    expect(postProc.width).toBeGreaterThanOrEqual(960);
+    scene.dispose();
+    expect(planarRig.disposed).toBe(true);
+    expect(postProc.disposed).toBe(true);
   });
 });

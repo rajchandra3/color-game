@@ -8,23 +8,29 @@ import {
   createBattingGloveTexture,
   createBattingPadTexture,
   createBoundaryRibbonTexture,
+  createConcreteConcourseTextures,
   createCricketBallTextures,
+  createFabricPbrMaps,
   createFabricWeaveTexture,
   createFloodlightBeamTexture,
   createFloodlightGlowTexture,
   createFloodlightHeadTexture,
   createHawkEyeFadeTexture,
+  createHelmetPbrMaps,
   createHelmetTexture,
   createJumbotronTexture,
   createLedEventBannerSet,
   createLedEventRibbonTexture,
   createLedFasciaTexture,
+  createLordsPavilionPbrMaps,
   createLordsPavilionTexture,
   createOutfieldTextures,
   createPavilionClockTexture,
   createPitchTextures,
   createSeededNoise,
   createSkyDomeTexture,
+  createSoftParticleTexture,
+  createStadiumCrowdPbrMaps,
   createStadiumCrowdTexture,
   createWillowBatTextures,
   drawJumbotronCanvas,
@@ -104,16 +110,22 @@ describe('worldCricketTextures', () => {
     expect(pitch.map).toBeInstanceOf(THREE.CanvasTexture);
     expect(pitch.roughnessMap).toBeInstanceOf(THREE.CanvasTexture);
     expect(pitch.bumpMap).toBeInstanceOf(THREE.CanvasTexture);
+    expect(pitch.normalMap).toBeInstanceOf(THREE.DataTexture);
+    expect(pitch.aoMap).toBeInstanceOf(THREE.DataTexture);
 
     for (const isDark of [false, true]) {
       const outfield = createOutfieldTextures(isDark);
       expect(outfield.map).toBeInstanceOf(THREE.CanvasTexture);
       expect(outfield.roughnessMap).toBeInstanceOf(THREE.CanvasTexture);
+      expect(outfield.normalMap).toBeInstanceOf(THREE.DataTexture);
+      expect(outfield.aoMap).toBeInstanceOf(THREE.DataTexture);
 
       const ball = createCricketBallTextures(isDark);
       expect(ball.map).toBeInstanceOf(THREE.CanvasTexture);
       expect(ball.bumpMap).toBeInstanceOf(THREE.CanvasTexture);
+      expect(ball.normalMap).toBeInstanceOf(THREE.DataTexture);
       expect(ball.roughnessMap).toBeInstanceOf(THREE.CanvasTexture);
+      expect(ball.aoMap).toBeInstanceOf(THREE.DataTexture);
 
       expect(createBoundaryRibbonTexture(isDark)).toBeInstanceOf(THREE.CanvasTexture);
       expect(createStadiumCrowdTexture(isDark)).toBeInstanceOf(THREE.CanvasTexture);
@@ -127,20 +139,34 @@ describe('worldCricketTextures', () => {
     const bat = createWillowBatTextures();
     expect(bat.map).toBeInstanceOf(THREE.CanvasTexture);
     expect(bat.bumpMap).toBeInstanceOf(THREE.CanvasTexture);
+    expect(bat.normalMap).toBeInstanceOf(THREE.DataTexture);
+    expect(bat.roughnessMap).toBeInstanceOf(THREE.DataTexture);
+    expect(bat.aoMap).toBeInstanceOf(THREE.DataTexture);
     expect(bat.gripMap).toBeInstanceOf(THREE.CanvasTexture);
     expect(bat.gripBumpMap).toBeInstanceOf(THREE.CanvasTexture);
+    expect(bat.gripNormalMap).toBeInstanceOf(THREE.DataTexture);
+    expect(bat.gripRoughnessMap).toBeInstanceOf(THREE.DataTexture);
 
     const stump = createAshStumpTextures();
     expect(stump.map).toBeInstanceOf(THREE.CanvasTexture);
     expect(stump.bumpMap).toBeInstanceOf(THREE.CanvasTexture);
+    expect(stump.normalMap).toBeInstanceOf(THREE.DataTexture);
+    expect(stump.roughnessMap).toBeInstanceOf(THREE.DataTexture);
+    expect(stump.aoMap).toBeInstanceOf(THREE.DataTexture);
 
     const pad = createBattingPadTexture(0xf58220);
     expect(pad.map).toBeInstanceOf(THREE.CanvasTexture);
     expect(pad.bumpMap).toBeInstanceOf(THREE.CanvasTexture);
+    expect(pad.normalMap).toBeInstanceOf(THREE.DataTexture);
+    expect(pad.roughnessMap).toBeInstanceOf(THREE.DataTexture);
+    expect(pad.aoMap).toBeInstanceOf(THREE.DataTexture);
 
     const glove = createBattingGloveTexture(0xf58220);
     expect(glove.map).toBeInstanceOf(THREE.CanvasTexture);
     expect(glove.bumpMap).toBeInstanceOf(THREE.CanvasTexture);
+    expect(glove.normalMap).toBeInstanceOf(THREE.DataTexture);
+    expect(glove.roughnessMap).toBeInstanceOf(THREE.DataTexture);
+    expect(glove.aoMap).toBeInstanceOf(THREE.DataTexture);
 
     const helmet = createHelmetTexture(0x1b5fd1, 0xf58220);
     expect(helmet).toBeInstanceOf(THREE.CanvasTexture);
@@ -152,6 +178,36 @@ describe('worldCricketTextures', () => {
     expect(createFloodlightGlowTexture()).toBeInstanceOf(THREE.CanvasTexture);
     expect(createFloodlightBeamTexture()).toBeInstanceOf(THREE.CanvasTexture);
     expect(createHawkEyeFadeTexture()).toBeInstanceOf(THREE.CanvasTexture);
+
+    // Full PBR normal/roughness/AO map families & soft particle sprite textures
+    const fabricPbr = createFabricPbrMaps();
+    expect(fabricPbr.normalMap).toBeInstanceOf(THREE.DataTexture);
+    expect(fabricPbr.roughnessMap).toBeInstanceOf(THREE.DataTexture);
+    expect(fabricPbr.aoMap).toBeInstanceOf(THREE.DataTexture);
+
+    const concrete = createConcreteConcourseTextures();
+    expect(concrete.map).toBeInstanceOf(THREE.DataTexture);
+    expect(concrete.normalMap).toBeInstanceOf(THREE.DataTexture);
+    expect(concrete.roughnessMap).toBeInstanceOf(THREE.DataTexture);
+    expect(concrete.aoMap).toBeInstanceOf(THREE.DataTexture);
+
+    const pavilionPbr = createLordsPavilionPbrMaps();
+    expect(pavilionPbr.normalMap).toBeInstanceOf(THREE.DataTexture);
+    expect(pavilionPbr.roughnessMap).toBeInstanceOf(THREE.DataTexture);
+    expect(pavilionPbr.aoMap).toBeInstanceOf(THREE.DataTexture);
+
+    const helmetPbr = createHelmetPbrMaps();
+    expect(helmetPbr.normalMap).toBeInstanceOf(THREE.DataTexture);
+    expect(helmetPbr.roughnessMap).toBeInstanceOf(THREE.DataTexture);
+    expect(helmetPbr.aoMap).toBeInstanceOf(THREE.DataTexture);
+
+    const crowdPbr = createStadiumCrowdPbrMaps();
+    expect(crowdPbr.normalMap).toBeInstanceOf(THREE.DataTexture);
+    expect(crowdPbr.aoMap).toBeInstanceOf(THREE.DataTexture);
+
+    for (const kind of ['smoke', 'spark', 'grass']) {
+      expect(createSoftParticleTexture(kind)).toBeInstanceOf(THREE.CanvasTexture);
+    }
   });
 
   it('draws jumbotron live and drama banner frames cleanly without exclamation marks', () => {
@@ -231,9 +287,33 @@ describe('worldCricketTextures', () => {
 
   it('returns null maps safely when document is unavailable (SSR)', () => {
     vi.stubGlobal('document', undefined);
-    expect(createPitchTextures()).toEqual({ map: null, roughnessMap: null, bumpMap: null });
-    expect(createOutfieldTextures()).toEqual({ map: null, roughnessMap: null });
-    expect(createBattingGloveTexture()).toEqual({ map: null, bumpMap: null });
+    expect(createPitchTextures()).toEqual({
+      map: null,
+      roughnessMap: null,
+      bumpMap: null,
+      normalMap: null,
+      aoMap: null,
+    });
+    expect(createOutfieldTextures()).toEqual({
+      map: null,
+      roughnessMap: null,
+      normalMap: null,
+      aoMap: null,
+    });
+    expect(createBattingGloveTexture()).toEqual({
+      map: null,
+      bumpMap: null,
+      normalMap: null,
+      roughnessMap: null,
+      aoMap: null,
+    });
+    // Pure DataTexture procedural PBR maps remain valid even in SSR without DOM canvas
+    const ssrConcrete = createConcreteConcourseTextures();
+    expect(ssrConcrete.map).toBeInstanceOf(THREE.DataTexture);
+    expect(ssrConcrete.normalMap).toBeInstanceOf(THREE.DataTexture);
+    expect(ssrConcrete.roughnessMap).toBeInstanceOf(THREE.DataTexture);
+    expect(ssrConcrete.aoMap).toBeInstanceOf(THREE.DataTexture);
+    expect(createSoftParticleTexture('smoke')).toBeNull();
     expect(createHelmetTexture()).toBeNull();
     expect(createLedEventRibbonTexture('four')).toBeNull();
     expect(createLedEventBannerSet()).toEqual({

@@ -6993,6 +6993,50 @@ export class WorldCricketLeague3DScene {
 
     this.scene.add(this.bounceMarkerGroup);
 
+    // Zero-GC 3D diegetic mechanics cues (#9 Telegraphed Danger, #17 Ramp Gap Shortcut Glint, #12 Closing Space Death Ring)
+    const telegraphRingGeo = new THREE.RingGeometry(0.42, 0.58, 28);
+    this.telegraphRingMat = new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.telegraphRingMesh = new THREE.Mesh(telegraphRingGeo, this.telegraphRingMat);
+    this.telegraphRingMesh.rotation.x = -Math.PI / 2;
+    this.telegraphRingMesh.position.set(0, 0.022, -POPPING_CREASE_Z);
+    this.telegraphRingMesh.visible = false;
+    this.scene.add(this.telegraphRingMesh);
+
+    const shortcutGlintGeo = new THREE.RingGeometry(0.45, 0.68, 24);
+    this.shortcutGlintMat = new THREE.MeshBasicMaterial({
+      color: 0xffd166,
+      transparent: true,
+      opacity: 0.62,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.shortcutGlintMesh = new THREE.Mesh(shortcutGlintGeo, this.shortcutGlintMat);
+    this.shortcutGlintMesh.rotation.x = -Math.PI / 2;
+    this.shortcutGlintMesh.position.set(2.4, 0.026, 13.6);
+    this.shortcutGlintMesh.visible = false;
+    this.scene.add(this.shortcutGlintMesh);
+
+    const closingSpaceRingGeo = new THREE.RingGeometry(28.5, 29.2, 64);
+    this.closingSpaceRingMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.closingSpaceRingMesh = new THREE.Mesh(closingSpaceRingGeo, this.closingSpaceRingMat);
+    this.closingSpaceRingMesh.rotation.x = -Math.PI / 2;
+    this.closingSpaceRingMesh.position.set(0, 0.028, 0);
+    this.closingSpaceRingMesh.visible = false;
+    this.scene.add(this.closingSpaceRingMesh);
+
     // Shared particle geometries
     this.dustGeo = new THREE.SphereGeometry(0.036, 6, 6);
     this.sparkGeo = new THREE.BoxGeometry(0.032, 0.032, 0.08);
@@ -9194,6 +9238,7 @@ export class WorldCricketLeague3DScene {
     this._updateStadiumFlash(state, dt);
     this._updatePitchVisuals(dt);
     this._updateBounceMarker(state, phase);
+    this._updateMechanicsVisuals(state, phase);
     this._updateBowlingAimReticle(state, phase);
     this._updateCamera(state, phase, dt);
     this._updateAtmosphericAndPostFx(state, phase, dt);
@@ -11939,10 +11984,14 @@ export class WorldCricketLeague3DScene {
         this.bounceInnerMat.opacity = 0.36;
         this.bounceMarkerGroup.scale.setScalar(1.06);
         if (this.timingSweetHaloRing) {
+          const spike = state?.mechanics?.powerSpike;
           this.timingSweetHaloRing.visible = true;
-          const haloPulse = 1.12 + 0.08 * Math.sin(this.elapsedTime * 22);
+          const haloPulse = (spike?.active ? 1.22 : 1.12) + 0.08 * Math.sin(this.elapsedTime * 22);
           this.timingSweetHaloRing.scale.setScalar(haloPulse);
-          this.timingSweetHaloRingMat.opacity = 0.84;
+          this.timingSweetHaloRingMat.color.setHex(
+            spike?.active ? (spike.isEndingSoon ? 0xf97316 : 0xffe066) : 0xffe066
+          );
+          this.timingSweetHaloRingMat.opacity = spike?.active ? 0.94 : 0.84;
         }
       } else {
         const lengthHex = getBounceMarkerHex(state.delivery?.pitchSpot?.length);
@@ -11965,6 +12014,66 @@ export class WorldCricketLeague3DScene {
     const pulse = 1 + Math.sin(this.elapsedTime * 5.2) * 0.08;
     this.bounceMarkerGroup.scale.setScalar(pulse);
     this.bounceRingMat.opacity = 0.62 + Math.sin(this.elapsedTime * 5.2) * 0.16;
+  }
+
+  _updateMechanicsVisuals(state, phase) {
+    const mech = state?.mechanics || null;
+    if (this.telegraphRingMesh && this.telegraphRingMat) {
+      const tel = mech?.telegraph || null;
+      const showTelegraph = Boolean(
+        tel && tel.phase === 'windup' && tel.cue && (phase === 'runup' || phase === 'ready')
+      );
+      this.telegraphRingMesh.visible = showTelegraph;
+      if (showTelegraph) {
+        const cueHex =
+          tel.cue === 'bouncer'
+            ? 0xf43f5e
+            : tel.cue === 'googly'
+              ? 0xa855f7
+              : tel.cue === 'slower'
+                ? 0x38bdf8
+                : 0xf59e0b;
+        const p = 0.5 + 0.5 * Math.sin(this.elapsedTime * 14);
+        this.telegraphRingMat.color.setHex(cueHex);
+        this.telegraphRingMat.opacity = 0.45 + 0.42 * p;
+        this.telegraphRingMesh.scale.setScalar(0.92 + 0.22 * p);
+        const bx = Number(this.bowlerGroup?.position?.x) || 0;
+        const bz = Number(this.bowlerGroup?.position?.z) || -POPPING_CREASE_Z;
+        this.telegraphRingMesh.position.set(bx, 0.022, bz);
+      }
+    }
+
+    if (this.shortcutGlintMesh && this.shortcutGlintMat) {
+      const sc = mech?.hiddenShortcut || null;
+      const showShortcut = Boolean(
+        sc?.glintActive && (phase === 'ready' || phase === 'runup' || phase === 'flight')
+      );
+      this.shortcutGlintMesh.visible = showShortcut;
+      if (showShortcut) {
+        const isLhb =
+          this.batterHandSign < 0 ||
+          String(
+            state?.activeBatterHandedness ||
+              state?.activeBatter?.handedness ||
+              state?.striker?.handedness ||
+              ''
+          ).toUpperCase() === 'LHB';
+        const glint = 0.5 + 0.5 * Math.sin(this.elapsedTime * 6.5);
+        this.shortcutGlintMesh.position.set(isLhb ? -2.4 : 2.4, 0.026, 13.6);
+        this.shortcutGlintMesh.scale.setScalar(0.9 + 0.2 * glint);
+        this.shortcutGlintMat.opacity = (sc.enhancedByLens ? 0.5 : 0.28) + 0.35 * glint;
+      }
+    }
+
+    if (this.closingSpaceRingMesh && this.closingSpaceRingMat) {
+      const cs = mech?.closingSpace || null;
+      const showClosing = Boolean(cs?.warningActive && (phase === 'ready' || phase === 'runup'));
+      this.closingSpaceRingMesh.visible = showClosing;
+      if (showClosing) {
+        const pulse = 0.5 + 0.5 * Math.sin(this.elapsedTime * 5.0);
+        this.closingSpaceRingMat.opacity = 0.16 + 0.22 * pulse;
+      }
+    }
   }
 
   _updateCamera(state, phase, dt) {
@@ -12678,6 +12787,24 @@ export class WorldCricketLeague3DScene {
     }
     if (this.impactShockwaveRing) {
       this.impactShockwaveRing.visible = false;
+    }
+    if (this.telegraphRingMesh) {
+      this.scene.remove(this.telegraphRingMesh);
+      this.telegraphRingMesh.geometry?.dispose?.();
+      this.telegraphRingMat?.dispose?.();
+      this.telegraphRingMesh = null;
+    }
+    if (this.shortcutGlintMesh) {
+      this.scene.remove(this.shortcutGlintMesh);
+      this.shortcutGlintMesh.geometry?.dispose?.();
+      this.shortcutGlintMat?.dispose?.();
+      this.shortcutGlintMesh = null;
+    }
+    if (this.closingSpaceRingMesh) {
+      this.scene.remove(this.closingSpaceRingMesh);
+      this.closingSpaceRingMesh.geometry?.dispose?.();
+      this.closingSpaceRingMat?.dispose?.();
+      this.closingSpaceRingMesh = null;
     }
     if (Array.isArray(this.dustPuffPool)) {
       for (const p of this.dustPuffPool) {

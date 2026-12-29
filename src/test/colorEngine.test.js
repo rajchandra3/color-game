@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DIFFICULTIES,
+  applyColorPerk,
+  bankColorPot,
   buildDailyShareText,
   claimLocalReward,
   clearLocalRounds,
   computeColorProximity,
   computeLocalPoints,
+  createColorMechanicsState,
   createSeededRng,
+  evaluateColorMatchMechanics,
   generateLocalRound,
   getDailyDayNumber,
   getDailyDifficulty,
@@ -19,6 +23,7 @@ import {
   rgbKey,
   rgbToHex,
   rgbToPercentage,
+  spendColorEnergy,
   submitLocalGuess,
 } from '../services/colorEngine.js';
 
@@ -241,5 +246,51 @@ describe('colorEngine', () => {
     expect(getFriendlyColorName({ r: 150, g: 65, b: 225 })).toBe('Soft Violet');
     expect(getFriendlyColorName({ r: 210, g: 50, b: 135 })).toBe('Berry Rose');
     expect(getFriendlyColorName({ r: 248, g: 170, b: 195 })).toBe('Blush Pink');
+  });
+
+  it('wires 20 game-feel mechanics for Color Tile: volatile 3x risk, bankable pot, dual-use energy, and perks/synergies', () => {
+    const mech = createColorMechanicsState({ mode: 'classic', bestScore: 500 });
+    const win1 = evaluateColorMatchMechanics(mech, {
+      correct: true,
+      elapsedMs: 1200,
+      difficulty: 'medium',
+      streak: 1,
+      volatile: true,
+      scoreAfter: 100,
+      bestScore: 500,
+    });
+    expect(win1.timing.tier).toBe('perfect');
+    expect(win1.bonusPoints).toBeGreaterThan(0);
+    expect(win1.state.pot.unbanked).toBeGreaterThan(0);
+    expect(win1.state.energy.current).toBeGreaterThan(0);
+
+    // Manual bank
+    const { state: bankedState, banked } = bankColorPot(win1.state);
+    expect(banked).toBe(win1.state.pot.unbanked);
+    expect(bankedState.pot.unbanked).toBe(0);
+
+    // Energy shield absorbs next miss without busting pot
+    const charged = { ...bankedState, energy: { ...bankedState.energy, current: 100 } };
+    const shielded = spendColorEnergy(charged, 'survive');
+    expect(shielded.spent).toBe(true);
+    const missShielded = evaluateColorMatchMechanics(shielded.state, {
+      correct: false,
+      scoreAfter: 100,
+      bestScore: 500,
+    });
+    expect(missShielded.shieldConsumed).toBe(true);
+    expect(missShielded.state.shieldActive).toBe(false);
+
+    // Overdrive surge + perks synergy
+    const surged = spendColorEnergy(
+      { ...missShielded.state, energy: { ...missShielded.state.energy, current: 100 } },
+      'overdrive'
+    );
+    expect(surged.state.powerSpike.active).toBe(true);
+    const withPerks = applyColorPerk(
+      applyColorPerk(surged.state, { id: 'p1', name: 'Flame', tags: ['flame'] }),
+      { id: 'p2', name: 'Oil', tags: ['oil'] }
+    );
+    expect(withPerks.synergy.multiplier).toBeGreaterThan(1);
   });
 });

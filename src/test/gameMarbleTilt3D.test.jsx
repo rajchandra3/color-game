@@ -8,10 +8,14 @@ import {
   MARBLE_FEATURED_LEVEL_COUNT,
   MARBLE_LEVELS,
   MARBLE_RADIUS,
+  applyMarblePerk,
+  bankMarblePot,
   createMarbleState,
   generateMarbleLevel,
   getMarbleLevel,
+  spendMarbleEnergy,
   stepMarblePhysics,
+  triggerMarbleShortcutBoost,
 } from '../services/games/marbleTilt3DEngine.js';
 import {
   MarbleTilt3DScene,
@@ -920,5 +924,44 @@ describe('GameMarbleTilt3DPage', () => {
         won: false,
       })
     );
+  });
+
+  it('wires 20 game-feel mechanics: bankable pot, brake shield vs turbo surge, hidden jump-pad shortcut, and perks', () => {
+    const level2 = getMarbleLevel(1);
+    const star = level2.stars[0];
+    let s = { ...createMarbleState(1), x: star.x, z: star.z };
+    const picked = stepMarblePhysics(s, { tiltX: 0, tiltZ: 0, dt: 0.016 });
+    expect(picked.state.collectedStarIds).toContain(star.id);
+    expect(picked.state.pot.unbanked).toBeGreaterThan(0);
+    expect(picked.state.energy.current).toBeGreaterThan(0);
+
+    // Bank pot manually
+    const preScore = picked.state.score;
+    const unbanked = picked.state.pot.unbanked;
+    const banked = bankMarblePot(picked.state);
+    expect(banked.pot.unbanked).toBe(0);
+    expect(banked.score).toBe(preScore + unbanked);
+
+    // Brake shield deflects hole fall
+    const shielded = spendMarbleEnergy({ ...banked, energy: { ...banked.energy, current: 100 } }, 'survive');
+    expect(shielded.spent).toBe(true);
+    expect(shielded.state.brakeShieldActive).toBe(true);
+    const hole = level2.holes[0];
+    const saved = stepMarblePhysics({ ...shielded.state, x: hole.x, z: hole.z }, { tiltX: 0, tiltZ: 0, dt: 0.016 });
+    expect(saved.state.falls).toBe(0);
+    expect(saved.state.brakeShieldActive).toBe(false);
+    expect(saved.events.some((e) => e.type === 'shield_save')).toBe(true);
+
+    // Hidden jump-pad shortcut boost + turbo surge + synergistic perks
+    const boosted = triggerMarbleShortcutBoost(saved.state);
+    expect(boosted.shortcutUsed).toBe(true);
+    expect(boosted.score).toBeGreaterThan(saved.state.score);
+    const surged = spendMarbleEnergy({ ...boosted, energy: { ...boosted.energy, current: 100 } }, 'overdrive');
+    expect(surged.state.powerSpike.active).toBe(true);
+    const withPerks = applyMarblePerk(
+      applyMarblePerk(surged.state, { id: 'p1', name: 'Flame', tags: ['flame'] }),
+      { id: 'p2', name: 'Oil', tags: ['oil'] }
+    );
+    expect(withPerks.synergy.multiplier).toBeGreaterThan(1);
   });
 });

@@ -10,6 +10,8 @@ import {
   PRISM_RUSH_STATES,
   RUNNER_MODES,
   VALID_RUNNER_TRANSITIONS,
+  applyRunnerPerk,
+  bankRunnerPot,
   canTransitionRunnerStatus,
   computeDifficultyLevel,
   computeSpeedMultiplier,
@@ -19,6 +21,7 @@ import {
   getRunnerMode,
   normalizeRunnerStatus,
   reviveRunnerState,
+  spendRunnerEnergy,
   stepRunnerSimulation,
   switchRunnerLane,
   transitionRunnerStatus,
@@ -857,5 +860,70 @@ describe('GameCubeRunner3DPage — Prism Rush 5-state UI & gameplay flows', () =
     expect(stage).toHaveAttribute('data-status', 'GAME_OVER');
     expect(screen.getByTestId('cube-gameover-overlay')).toHaveTextContent('Great Run!');
     expect(screen.getByTestId('cube-revive-btn')).toBeInTheDocument();
+  });
+
+  it('wires 20 game-feel mechanics: bankable pot, dual-use shield/overdrive energy, perks/synergies, risky prisms, and shortcut gates', () => {
+    let s = transitionRunnerStatus(createRunnerState('zen', () => 0.4), PRISM_RUSH_STATES.PLAYING);
+    // Collect a risky shortcut prism to build pot, combo, and energy
+    s = {
+      ...s,
+      obstacles: [],
+      collectibles: [
+        { id: 'p-shortcut', lane: 0, y: 0.72, z: -0.2, collected: false, risky: true, isShortcut: true, elementTag: 'oil' },
+      ],
+    };
+    const step1 = stepRunnerSimulation(s, 0.02, () => 0.4);
+    expect(step1.state.prisms).toBe(1);
+    expect(step1.state.shortcutsTaken).toBe(1);
+    expect(step1.state.pot.unbanked).toBeGreaterThan(0);
+    expect(step1.state.energy.current).toBeGreaterThan(0);
+    expect(step1.events.some((e) => e.type === 'shortcut')).toBe(true);
+
+    // Manual bank transfers unbanked pot into score
+    const preScore = step1.state.score;
+    const unbanked = step1.state.pot.unbanked;
+    const banked = bankRunnerPot(step1.state);
+    expect(banked.pot.unbanked).toBe(0);
+    expect(banked.score).toBe(preScore + unbanked);
+
+    // Spend energy on survive shield -> absorbs obstacle collision
+    const charged = { ...banked, energy: { ...banked.energy, current: 100 } };
+    const shielded = spendRunnerEnergy(charged, 'survive');
+    expect(shielded.spent).toBe(true);
+    expect(shielded.state.shieldActive).toBe(true);
+    const hitWithShield = stepRunnerSimulation(
+      {
+        ...shielded.state,
+        obstacles: [{ id: 'p1', lane: 0, kind: 'pillar', counterType: 'heavy', height: PILLAR_HEIGHT, z: -0.2 }],
+      },
+      0.02,
+      () => 0.4
+    );
+    expect(hitWithShield.state.status).toBe(PRISM_RUSH_STATES.PLAYING);
+    expect(hitWithShield.state.shieldActive).toBe(false);
+    expect(hitWithShield.events.some((e) => e.type === 'shield_save')).toBe(true);
+
+    // Spend energy on overdrive -> Power Spike smashes obstacle
+    const surging = spendRunnerEnergy({ ...charged, energy: { ...charged.energy, current: 100 } }, 'overdrive');
+    expect(surging.spent).toBe(true);
+    expect(surging.state.powerSpike.active).toBe(true);
+    const smash = stepRunnerSimulation(
+      {
+        ...surging.state,
+        obstacles: [{ id: 'p2', lane: 0, kind: 'pillar', counterType: 'swift', height: PILLAR_HEIGHT, z: -0.2 }],
+      },
+      0.02,
+      () => 0.4
+    );
+    expect(smash.state.status).toBe(PRISM_RUSH_STATES.PLAYING);
+    expect(smash.events.some((e) => e.type === 'smash')).toBe(true);
+
+    // Apply tagged perks -> multiplicative synergy
+    const withPerks = applyRunnerPerk(
+      applyRunnerPerk(smash.state, { id: 'p1', name: 'Flame', tags: ['flame'] }),
+      { id: 'p2', name: 'Oil', tags: ['oil'] }
+    );
+    expect(withPerks.ownedPerks).toHaveLength(2);
+    expect(withPerks.synergy.multiplier).toBeGreaterThan(1);
   });
 });

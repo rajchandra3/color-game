@@ -324,6 +324,87 @@ export function playEatFruitSound(
   return ok;
 }
 
+const COMBO_SCALE_NOTES = [
+  329.63, 369.99, 415.3, 440.0, 493.88, 554.37,
+  622.25, 659.25, 739.99, 830.61, 880.0, 987.77,
+];
+
+/**
+ * Rising musical pitch per combo step (#3 Combo Meter).
+ */
+export function playComboStepSound(step = 1, win = typeof window !== 'undefined' ? window : null) {
+  const safeStep = Math.max(1, Math.min(COMBO_SCALE_NOTES.length, Math.floor(Number(step) || 1)));
+  const freq = COMBO_SCALE_NOTES[safeStep - 1];
+  const played = playTone({ freq, duration: 0.09, type: 'triangle', gain: 0.065, delay: 0 }, win);
+  playTone({ freq: freq * 1.5, duration: 0.075, type: 'sine', gain: 0.035, delay: 0.025 }, win);
+  triggerHaptic(safeStep >= 4 ? 'confirm' : 'tap', win);
+  return played;
+}
+
+/**
+ * Crisp bell-flash harmonic cue for ~100ms Perfect Timing (#4 Perfect Timing).
+ */
+export function playPerfectTimingSound(win = typeof window !== 'undefined' ? window : null) {
+  const played = playTone({ freq: 880, duration: 0.11, type: 'sine', gain: 0.08, delay: 0 }, win);
+  playTone({ freq: 1318.51, duration: 0.15, type: 'triangle', gain: 0.06, delay: 0.03 }, win);
+  triggerHaptic('perfect', win);
+  return played;
+}
+
+/**
+ * Warm lock-in chime when manually banking an unbanked Press Your Luck pot (#2).
+ */
+export function playBankPotSound(win = typeof window !== 'undefined' ? window : null) {
+  const played = playTone({ freq: 523.25, duration: 0.09, type: 'sine', gain: 0.075, delay: 0 }, win);
+  playTone({ freq: 659.25, duration: 0.1, type: 'triangle', gain: 0.065, delay: 0.05 }, win);
+  playTone({ freq: 1046.5, duration: 0.16, type: 'sine', gain: 0.07, delay: 0.1 }, win);
+  triggerHaptic('confirm', win);
+  return played;
+}
+
+/**
+ * Dramatic rising triad for Power Spike activation (#10 Power Spike).
+ */
+export function playPowerSpikeSound(win = typeof window !== 'undefined' ? window : null) {
+  const played = playTone({ freq: 392.0, endFreq: 523.25, duration: 0.12, type: 'triangle', gain: 0.075, delay: 0 }, win);
+  playTone({ freq: 523.25, endFreq: 783.99, duration: 0.14, type: 'sine', gain: 0.08, delay: 0.07 }, win);
+  playTone({ freq: 783.99, endFreq: 1174.66, duration: 0.2, type: 'triangle', gain: 0.075, delay: 0.14 }, win);
+  triggerHaptic('perfect', win);
+  return played;
+}
+
+/**
+ * Celebratory 5-note golden fanfare for rare Jackpot surprise reward (#15).
+ */
+export function playJackpotSound(win = typeof window !== 'undefined' ? window : null) {
+  const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+  let played = false;
+  notes.forEach((freq, i) => {
+    const ok = playTone(
+      {
+        freq,
+        duration: i === notes.length - 1 ? 0.26 : 0.11,
+        type: i % 2 === 0 ? 'sine' : 'triangle',
+        gain: 0.08,
+        delay: i * 0.055,
+      },
+      win
+    );
+    if (i === 0) played = ok;
+  });
+  triggerHaptic('perfect', win);
+  return played;
+}
+
+/**
+ * Distinct 2-pulse alert ping for 0.6s Telegraphed Danger wind-up (#9).
+ */
+export function playTelegraphWarningSound(win = typeof window !== 'undefined' ? window : null) {
+  const played = playTone({ freq: 620, endFreq: 740, duration: 0.065, type: 'sawtooth', gain: 0.04, delay: 0 }, win);
+  playTone({ freq: 740, endFreq: 880, duration: 0.075, type: 'triangle', gain: 0.045, delay: 0.09 }, win);
+  return played;
+}
+
 export function resetAudioContextForTest() {
   audioCtx = null;
   resetHapticsForTest();

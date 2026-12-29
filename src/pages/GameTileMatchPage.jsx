@@ -26,6 +26,7 @@ import {
   GamePauseOverlay,
 } from '../components/GameArcadeLifecycle.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
+import { MechanicsHudStrip, PickOneOfThreeModal } from '../components/GameMechanicsOverlays.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
@@ -44,13 +45,37 @@ import {
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import {
   TILE_MATCH_MODES,
+  bankTileMatchPot,
   computeMatchScore,
   computeStarRating,
   createMatchDeck,
+  createTileMatchMechanicsState,
   evaluateMatchPair,
+  getCardSuit,
   getTileMatchMode,
+  openTileMatchPerkDraft,
+  selectTileMatchPerk,
+  spendTileMatchEnergy,
+  stepTileMatchMechanics,
+  tickTileMatchMechanics,
 } from '../services/games/tileMatchEngine.js';
-import { playCardFlipSound, playClickSound, playWinSound } from '../services/sound.js';
+import {
+  createGhostRecorder,
+  loadBestGhost,
+  recordGhostSample,
+  sampleGhostDelta,
+  saveGhostIfBest,
+} from '../services/gameFeelMechanics.js';
+import {
+  playBankPotSound,
+  playCardFlipSound,
+  playClickSound,
+  playComboStepSound,
+  playPerfectTimingSound,
+  playPowerSpikeSound,
+  playTelegraphWarningSound,
+  playWinSound,
+} from '../services/sound.js';
 import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
 
 const ICON_COMPONENTS = {
@@ -163,6 +188,8 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
   const [bestScore, setBestScore] = useState(
     () => readStudyBreakProfile()?.bestScores?.['tile-match']?.score || 0
   );
+  const [mech, setMech] = useState(() => createTileMatchMechanicsState({ cards: Array.isArray(initialDeck) ? initialDeck : [] }));
+  const [ghostSplit, setGhostSplit] = useState(null);
 
   const resolveTimerRef = useRef(null);
   const peekTimerRef = useRef(null);
@@ -170,6 +197,12 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
   const comboPopupTimerRef = useRef(null);
   const roundRecordedRef = useRef(false);
   const manualEndRecordedRef = useRef(false);
+  const ghostRecRef = useRef(createGhostRecorder('tile-match'));
+  const bestGhostRef = useRef(loadBestGhost('tile-match'));
+  const elapsedSecRef = useRef(elapsedSec);
+  elapsedSecRef.current = elapsedSec;
+  const cumulativeScoreRef = useRef(cumulativeScore);
+  cumulativeScoreRef.current = cumulativeScore;
 
   const modeConfig = useMemo(() => getTileMatchMode(mode), [mode]);
   const matchedPairs = useMemo(() => Math.floor(cards.filter((c) => c.matched).length / 2), [cards]);
@@ -184,14 +217,28 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
   }, []);
 
   useEffect(() => {
-    if (!hasStarted || won || manualEnded || isPaused || !isFullscreen || rewarded.modalState.open) {
+    if (!hasStarted || won || manualEnded || isPaused || !isFullscreen || rewarded.modalState.open || mech.pendingPerks) {
       return undefined;
     }
     const id = window.setInterval(() => {
       setElapsedSec((prev) => prev + 1);
     }, 1000);
     return () => window.clearInterval(id);
-  }, [hasStarted, isFullscreen, isPaused, manualEnded, rewarded.modalState.open, won]);
+  }, [hasStarted, isFullscreen, isPaused, manualEnded, mech.pendingPerks, rewarded.modalState.open, won]);
+
+  useEffect(() => {
+    if (!hasStarted || won || manualEnded || isPaused || !isFullscreen || rewarded.modalState.open || mech.pendingPerks) {
+      return undefined;
+    }
+    const id = window.setInterval(() => {
+      setMech((prev) => tickTileMatchMechanics(prev, 0.25, elapsedSecRef.current));
+      recordGhostSample(ghostRecRef.current, elapsedSecRef.current, cumulativeScoreRef.current);
+      if (bestGhostRef.current) {
+        setGhostSplit(sampleGhostDelta(bestGhostRef.current, elapsedSecRef.current, cumulativeScoreRef.current, { unit: '' }));
+      }
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [hasStarted, isFullscreen, isPaused, manualEnded, mech.pendingPerks, rewarded.modalState.open, won]);
 
   const startNewBoard = useCallback((nextMode = mode, customDeck = null) => {
     if (resolveTimerRef.current) {
@@ -211,8 +258,13 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
       comboPopupTimerRef.current = null;
     }
     const resolved = getTileMatchMode(nextMode);
+    const nextDeck = Array.isArray(customDeck) ? customDeck : createMatchDeck(resolved.key);
     setMode(resolved.key);
-    setCards(Array.isArray(customDeck) ? customDeck : createMatchDeck(resolved.key));
+    setCards(nextDeck);
+    setMech(createTileMatchMechanicsState({ cards: nextDeck }));
+    setGhostSplit(null);
+    ghostRecRef.current = createGhostRecorder('tile-match');
+    bestGhostRef.current = loadBestGhost('tile-match');
     setSelectedIds([]);
     setMismatchIds([]);
     setJustMatchedIds([]);
@@ -339,7 +391,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
   };
 
   const handleCardClick = (cardId) => {
-    if (!isFullscreen || !hasStarted || isPaused || won || manualEnded || isResolving || peekActive) return;
+    if (!isFullscreen || !hasStarted || isPaused || won || manualEnded || isResolving || peekActive || mech.pendingPerks) return;
     if (selectedIds.includes(cardId)) return;
 
     const targetCard = cards.find((c) => c.id === cardId);
@@ -360,6 +412,19 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
       setSelectedIds([firstId, cardId]);
 
       const evalRes = evaluateMatchPair(cards, firstId, cardId);
+      const mechRes = stepTileMatchMechanics(mech, {
+        matched: evalRes.matched,
+        pairKey: evalRes.pairKey,
+        isWin: evalRes.isWin,
+        matchedPairs: evalRes.matchedPairs,
+        totalPairs: evalRes.totalPairs,
+        nowMs: Date.now(),
+        elapsedSec,
+        score: cumulativeScore,
+        bestScore,
+      });
+      setMech(mechRes.mech);
+
       if (evalRes.matched) {
         const nextCombo = combo + 1;
         const nextComboMax = Math.max(comboMax, nextCombo);
@@ -384,6 +449,9 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
         }
 
         playCardFlipSound(true, nextCombo);
+        if (mechRes.perfectTiming) playPerfectTimingSound();
+        else if (mechRes.mech.combo.count >= 2) playComboStepSound(mechRes.mech.combo.pitchStep);
+        if (mechRes.mech.powerSpike.active && !mech.powerSpike.active) playPowerSpikeSound();
 
         if (evalRes.isWin) {
           const score = computeMatchScore({
@@ -401,6 +469,8 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
           setStars(earnedStars);
           setBurstTick((t) => t + 1);
           playWinSound(nextComboMax);
+          recordGhostSample(ghostRecRef.current, elapsedSec, nextCumulative);
+          saveGhostIfBest(ghostRecRef.current, nextCumulative);
 
           const res = recordGameResult({
             gameId: 'tile-match',
@@ -433,6 +503,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
         }
       } else {
         playCardFlipSound(false, 1);
+        if (mechRes.mech.telegraph) playTelegraphWarningSound();
         setIsResolving(true);
         setMismatchIds([firstId, cardId]);
         setCombo(0);
@@ -444,6 +515,36 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
         }, 650);
       }
     }
+  };
+
+  const handleBankPot = () => {
+    const res = bankTileMatchPot(mech);
+    if (res.bankedDelta <= 0) return;
+    playBankPotSound();
+    setMech(res.mech);
+    setCumulativeScore((prev) => prev + res.bankedDelta);
+  };
+
+  const handleSpendEnergy = (energyMode) => {
+    const res = spendTileMatchEnergy(mech, energyMode);
+    if (!res.spent) return;
+    setMech(res.mech);
+    if (energyMode === 'overdrive') {
+      playPowerSpikeSound();
+    } else if (res.triggerPeekMs > 0) {
+      playClickSound();
+      setPeekActive(true);
+      if (peekTimerRef.current) clearTimeout(peekTimerRef.current);
+      peekTimerRef.current = window.setTimeout(() => {
+        setPeekActive(false);
+        peekTimerRef.current = null;
+      }, res.triggerPeekMs);
+    }
+  };
+
+  const handleSelectPerk = (perk) => {
+    playClickSound();
+    setMech((prev) => selectTileMatchPerk(prev, perk));
   };
 
   const handlePeek = async () => {
@@ -602,6 +703,51 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                   : 'relative w-full space-y-4'
               }
             >
+              {isFullscreen && hasStarted && !won && !manualEnded && (
+                <div className="space-y-1">
+                  <MechanicsHudStrip
+                    combo={mech.combo}
+                    pot={mech.pot}
+                    onBankPot={handleBankPot}
+                    energy={mech.energy}
+                    onSpendEnergy={handleSpendEnergy}
+                    ghostSplit={ghostSplit}
+                    powerSpike={mech.powerSpike}
+                    pacing={mech.pacing}
+                    variant="adaptive"
+                  />
+                  {(mech.telegraph || mech.lastEventLabel || mech.perkReady) && (
+                    <div
+                      data-testid="tile-match-mech-banner"
+                      className="flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-semibold text-amber-800 dark:text-amber-200"
+                    >
+                      {mech.perkReady && (
+                        <button
+                          type="button"
+                          data-testid="tile-match-open-perk-btn"
+                          onClick={() => {
+                            playClickSound();
+                            setMech((prev) => openTileMatchPerkDraft(prev));
+                          }}
+                          className="rounded-full border border-[#FFC943] bg-[#FFC943]/25 px-2.5 py-0.5 font-bold text-[#975A16] dark:text-[#FFE066]"
+                        >
+                          Upgrade Ready
+                        </button>
+                      )}
+                      {mech.telegraph && (
+                        <span className="rounded-full border border-orange-500/40 bg-orange-500/15 px-2 py-0.5">
+                          Lock warning — match cleanly
+                        </span>
+                      )}
+                      {mech.lastEventLabel && (
+                        <span className="rounded-full border border-violet-500/35 bg-violet-500/15 px-2 py-0.5">
+                          {mech.lastEventLabel}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
               {isFullscreen && comboPopup && (
                 <div
                   key={comboPopup.id}
@@ -621,6 +767,8 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                   const isMismatch = mismatchIds.includes(card.id);
                   const isJustMatched = justMatchedIds.includes(card.id);
                   const IconComp = ICON_COMPONENTS[card.icon] || Sparkles;
+                  const suit = getCardSuit(card.pairKey);
+                  const isGoldenPair = Boolean(isFullscreen && hasStarted && mech.goldenPairKey === card.pairKey && !card.matched);
 
                   return (
                     <button
@@ -687,6 +835,13 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                             />
                             <circle cx="14" cy="14" r="2.4" fill="#FFC943" />
                           </svg>
+                          {isGoldenPair && (
+                            <span
+                              aria-hidden="true"
+                              data-testid="tile-match-golden-glint"
+                              className="pointer-events-none absolute right-2 top-2 h-2 w-2 rounded-full bg-[#FFC943] shadow-[0_0_8px_#FFC943]"
+                            />
+                          )}
                         </span>
 
                         {/* Revealed Symbol Face */}
@@ -731,6 +886,13 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                           </span>
                           <span className="font-display text-[11px] font-bold tracking-tight text-paper-ink dark:text-graphite-ink">
                             {card.label}
+                          </span>
+                          <span
+                            aria-hidden="true"
+                            className="text-[9px] font-semibold opacity-75"
+                            style={{ color: suit.color }}
+                          >
+                            {suit.label}
                           </span>
                         </span>
                       </span>
@@ -791,6 +953,7 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                     score={cumulativeScore}
                     scoreUnit="pts"
                     personalBest={Math.max(bestScore, cumulativeScore)}
+                    targetGoal={Math.max(bestScore, 1500)}
                     isNewBest={isNewBest}
                     newBestTestId="tile-match-new-best"
                     newBestLabel="New best"
@@ -867,6 +1030,16 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
                 </div>
               );
             })()}
+            {/* Screen 5: Pick One of Three Milestone Perks */}
+            <PickOneOfThreeModal
+              open={Boolean(isFullscreen && hasStarted && !won && !manualEnded && mech.pendingPerks)}
+              options={mech.pendingPerks || []}
+              ownedPerks={mech.ownedPerks}
+              onSelect={handleSelectPerk}
+              title="Memory Milestone Upgrade"
+              subtitle="Pick one perk to stack synergies for this run"
+              variant="adaptive"
+            />
           </GamePlayArena>
         </section>
 

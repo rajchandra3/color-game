@@ -1,6 +1,12 @@
-import React from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Crown, Home, Play, RotateCcw, TrendingUp, Trophy } from 'lucide-react';
 import { GameIdentityMark } from './GameIdentityMark.jsx';
+import { SoCloseProgressBar, SurpriseRewardReveal } from './GameMechanicsOverlays.jsx';
+import {
+  bindInstantRetryKey,
+  computeSoCloseProgress,
+  rollSurpriseReward,
+} from '../services/gameFeelMechanics.js';
 import { getLevelProgress, readStudyBreakProfile } from '../services/studyBreakProfile.js';
 
 export function PostGameResultCard({
@@ -39,6 +45,13 @@ export function PostGameResultCard({
   testId = 'postgame-result-card',
   role = undefined,
   className = '',
+  targetGoal = null,
+  lowerIsBetter = false,
+  showSoClose = true,
+  surpriseReward = null,
+  enableSurpriseReward = true,
+  instantRewardReveal = false,
+  enableInstantRetryKey = true,
   children = null,
 }) {
   const localProfile = readStudyBreakProfile();
@@ -52,6 +65,39 @@ export function PostGameResultCard({
       : null;
   const resolvedBestUnit = bestUnit !== undefined ? bestUnit : scoreUnit;
   const isDark = variant === 'dark';
+
+  const numericScore = typeof score === 'number' && Number.isFinite(score) ? score : null;
+  const numericBest =
+    typeof personalBest === 'number' && Number.isFinite(personalBest) ? personalBest : 0;
+  const numericGoal =
+    typeof targetGoal === 'number' && Number.isFinite(targetGoal) ? targetGoal : 0;
+
+  const soCloseProgress = useMemo(() => {
+    if (!showSoClose || numericScore === null || (numericBest <= 0 && numericGoal <= 0)) {
+      return null;
+    }
+    return computeSoCloseProgress({
+      score: numericScore,
+      personalBest: numericBest,
+      targetGoal: numericGoal,
+      unit: scoreUnit,
+      lowerIsBetter,
+    });
+  }, [showSoClose, numericScore, numericBest, numericGoal, scoreUnit, lowerIsBetter]);
+
+  const resolvedSurpriseReward = useMemo(() => {
+    if (surpriseReward) return surpriseReward;
+    if (!enableSurpriseReward || !gameId) return null;
+    return rollSurpriseReward(gameId, {
+      score: numericScore || 0,
+      won: Boolean(isNewBest),
+    });
+  }, [surpriseReward, enableSurpriseReward, gameId, numericScore, isNewBest]);
+
+  useEffect(() => {
+    if (!enableInstantRetryKey || typeof onPlayAgain !== 'function') return undefined;
+    return bindInstantRetryKey(onPlayAgain, { enabled: true });
+  }, [enableInstantRetryKey, onPlayAgain]);
 
   return (
     <div
@@ -270,7 +316,21 @@ export function PostGameResultCard({
         />
       </div>
 
-      {/* Standardized Actions */}
+      {/* Compact Non-Blocking Surprise Reward Drop (#15) */}
+      {resolvedSurpriseReward && (
+        <SurpriseRewardReveal
+          reward={resolvedSurpriseReward}
+          instant={instantRewardReveal}
+          variant={variant}
+        />
+      )}
+
+      {/* Honest Near-Miss Progress Directly Above Retry CTA (#13 So Close) */}
+      {soCloseProgress && (
+        <SoCloseProgressBar progress={soCloseProgress} variant={variant} />
+      )}
+
+      {/* Standardized Actions (<1s Instant Retry on R) */}
       <div className="space-y-2 pt-0.5">
         {primaryAction ? (
           <div className="flex w-full items-center justify-center [&>*]:w-full">
@@ -285,6 +345,14 @@ export function PostGameResultCard({
           >
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
             <span>{playAgainLabel}</span>
+            {enableInstantRetryKey && (
+              <kbd
+                aria-hidden="true"
+                className="ml-1 hidden sm:inline-block rounded border border-current/25 px-1.5 py-0.5 font-mono text-[10px] leading-none opacity-80"
+              >
+                R
+              </kbd>
+            )}
           </button>
         ) : null}
 

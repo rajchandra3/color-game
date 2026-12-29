@@ -1,3 +1,35 @@
+import {
+  HARD_COUNTER_META,
+  HARD_COUNTER_TYPES,
+  bankPressYourLuck,
+  bustPressYourLuck,
+  computeComebackAssist,
+  computeSynergyMultiplier,
+  createClosingSpace,
+  createComboMeter,
+  createDualUseEnergy,
+  createPowerSpike,
+  createPressYourLuckPot,
+  createTelegraphedThreat,
+  earnEnergy,
+  evaluateHardCounter,
+  evaluateHiddenShortcut,
+  evaluatePerfectTiming,
+  evaluateRiskReward,
+  evaluateSessionPacing,
+  evaluateToolUnlocks,
+  registerComboHit,
+  resolveSystemCollision,
+  rollPickOneOfThree,
+  spendEnergy,
+  stepPressYourLuck,
+  stepTelegraphedThreat,
+  tickClosingSpace,
+  tickComboMeter,
+  tickPowerSpike,
+  triggerPowerSpike,
+} from '../gameFeelMechanics.js';
+
 export const WORD_LENGTH = 5;
 export const MAX_ATTEMPTS = 6;
 
@@ -604,4 +636,264 @@ export function pickHintIndex(rows = [], target = '', hintedIndices = []) {
     }
   }
   return null;
+}
+
+const RARE_BONUS_LETTERS = ['K', 'V', 'W', 'Y', 'Z', 'J', 'X', 'Q', 'B', 'G', 'F', 'P'];
+const VOWEL_SET = new Set(['A', 'E', 'I', 'O', 'U']);
+
+/**
+ * #1 Risk & Reward: picks a rare/high-value bonus letter (3x reward if used in a valid guess).
+ */
+export function pickBonusLetter(targetWord = '', rng = Math.random) {
+  const t = String(targetWord || '').trim().toUpperCase();
+  for (const ch of RARE_BONUS_LETTERS) {
+    if (t.includes(ch)) return ch;
+  }
+  const roll = Math.min(0.999999, Math.max(0, Number(rng?.()) || 0));
+  return RARE_BONUS_LETTERS[Math.floor(roll * RARE_BONUS_LETTERS.length)] || 'K';
+}
+
+/**
+ * #7 Hard Counters: 3-category word bonus rotation mapped to swift/ranged/heavy loop.
+ */
+export function getWordCategoryCounter(roundIndex = 0) {
+  const categories = [
+    {
+      type: HARD_COUNTER_TYPES.SWIFT,
+      label: 'Vowel-Rich (2+ Vowels)',
+      meta: HARD_COUNTER_META[HARD_COUNTER_TYPES.SWIFT],
+    },
+    {
+      type: HARD_COUNTER_TYPES.RANGED,
+      label: 'Balanced (2 Vowels)',
+      meta: HARD_COUNTER_META[HARD_COUNTER_TYPES.RANGED],
+    },
+    {
+      type: HARD_COUNTER_TYPES.HEAVY,
+      label: 'Consonant-Heavy (4+ Consonants)',
+      meta: HARD_COUNTER_META[HARD_COUNTER_TYPES.HEAVY],
+    },
+  ];
+  return categories[Math.abs(Math.floor(Number(roundIndex) || 0)) % categories.length];
+}
+
+export function classifyWordCategory(word = '') {
+  const w = String(word || '').trim().toUpperCase();
+  let vowels = 0;
+  for (const ch of w) {
+    if (VOWEL_SET.has(ch)) vowels += 1;
+  }
+  if (vowels >= 3) return HARD_COUNTER_TYPES.SWIFT;
+  if (vowels === 2) return HARD_COUNTER_TYPES.RANGED;
+  return HARD_COUNTER_TYPES.HEAVY;
+}
+
+/**
+ * #17 Hidden Shortcut: detects a glinting hidden bonus anagram / 4+ shared-letter shortcut.
+ */
+export function detectHiddenAnagramShortcut(guess = '', targetWord = '') {
+  const g = String(guess || '').trim().toUpperCase();
+  const t = String(targetWord || '').trim().toUpperCase();
+  if (g.length !== WORD_LENGTH || t.length !== WORD_LENGTH || g === t) {
+    return { isAnagramShortcut: false, shortcut: evaluateHiddenShortcut({ spotted: false, skillScore: 0 }) };
+  }
+  const tCounts = {};
+  for (const ch of t) tCounts[ch] = (tCounts[ch] || 0) + 1;
+  let shared = 0;
+  for (const ch of g) {
+    if (tCounts[ch] > 0) {
+      shared += 1;
+      tCounts[ch] -= 1;
+    }
+  }
+  const isAnagram = shared >= 4;
+  return {
+    isAnagramShortcut: isAnagram,
+    sharedLetters: shared,
+    shortcut: evaluateHiddenShortcut({ spotted: isAnagram, skillScore: shared / WORD_LENGTH, minSkill: 0.65, baseBonusPct: 15 }),
+  };
+}
+
+export function createWordMechanicsState(targetWord = '', roundIndex = 0, rng = Math.random) {
+  return {
+    pot: createPressYourLuckPot({ baseStep: 30, maxStepMultiplier: 16 }),
+    combo: createComboMeter({ decaySec: 8, maxMultiplier: 5, maxRepeatSameMove: 3 }),
+    energy: createDualUseEnergy({ max: 100, initial: 0, surviveCost: 50, overdriveCost: 60 }),
+    powerSpike: createPowerSpike({ durationSec: 10, warningSec: 3 }),
+    bonusLetter: pickBonusLetter(targetWord, rng),
+    categoryCounter: getWordCategoryCounter(roundIndex),
+    threat: null,
+    closingSpaceConfig: createClosingSpace({
+      steps: [
+        { atSec: 35, radius: 0.82, penalty: 1 },
+        { atSec: 65, radius: 0.65, penalty: 2 },
+      ],
+      initialRadius: 1,
+      announceLeadSec: 8,
+    }),
+    ownedPerks: [],
+    pendingPerks: null,
+    synergy: { multiplier: 1, activeSynergies: [], tagCounts: {} },
+    unlockedToolIds: [],
+    lastToolUnlock: null,
+    comeback: computeComebackAssist({ currentScore: 0, targetOrBest: 0, livesRemaining: MAX_ATTEMPTS, maxLives: MAX_ATTEMPTS }),
+    pacing: evaluateSessionPacing(0),
+    lastTiming: null,
+    lastShortcut: null,
+    lastReaction: null,
+    lastRiskBonus: null,
+  };
+}
+
+export function evaluateWordGuessMechanics(
+  mech,
+  {
+    guess = '',
+    targetWord = '',
+    statuses = [],
+    isWin = false,
+    attemptIndex = 0,
+    elapsedSec = 0,
+    timingOffsetMs = 150,
+    bestScore = 0,
+    score = 0,
+    streak = 0,
+    mode = 'daily',
+    rng = Math.random,
+  } = {}
+) {
+  const curr = mech || createWordMechanicsState(targetWord, 0, rng);
+  const g = String(guess || '').trim().toUpperCase();
+  const usedBonusLetter = Boolean(curr.bonusLetter && g.includes(curr.bonusLetter));
+  const riskEval = evaluateRiskReward({ risky: usedBonusLetter, basePoints: 25, riskMultiplier: 3, safeMultiplier: 1 });
+  const guessCategory = classifyWordCategory(g);
+  const counterEval = evaluateHardCounter(guessCategory, curr.categoryCounter?.type);
+  const timing = evaluatePerfectTiming(timingOffsetMs, { perfectWindowMs: 100, goodWindowMs: 320 });
+  const anagram = detectHiddenAnagramShortcut(g, targetWord);
+
+  const hits = (statuses || []).filter((s) => s === 'correct' || s === 'present').length;
+  const nextCombo = hits > 0 ? registerComboHit(curr.combo, guessCategory) : curr.combo;
+  const energyGain = hits * 10 + (usedBonusLetter ? 15 : 0) + (isWin ? 25 : 0);
+  const nextEnergy = earnEnergy(curr.energy, energyGain);
+  let nextPot = hits > 0 || isWin ? stepPressYourLuck(curr.pot, riskEval.points) : curr.pot;
+
+  // #9 Telegraphed Danger: clutch row-5 warning threat
+  const nextThreat =
+    !isWin && attemptIndex >= MAX_ATTEMPTS - 2
+      ? createTelegraphedThreat({ id: 'clutch-row', kind: 'last-chance', windupSec: 0.6, strikeSec: 0.2, recoverSec: 0.8 })
+      : curr.threat;
+
+  const reaction =
+    usedBonusLetter && curr.powerSpike?.active
+      ? resolveSystemCollision('risk', 'surge')
+      : null;
+
+  // #5 Pick One of Three: offer 3 perks in Endless mode every 2-win streak
+  const nextPendingPerks =
+    isWin && mode === 'endless' && streak >= 2 && streak % 2 === 0
+      ? rollPickOneOfThree((curr.ownedPerks || []).map((p) => p.id), rng)
+      : curr.pendingPerks;
+
+  const toolEval = evaluateToolUnlocks(score + nextPot.banked, curr.unlockedToolIds || []);
+  const comeback = computeComebackAssist({
+    currentScore: score,
+    targetOrBest: Math.max(500, bestScore),
+    livesRemaining: Math.max(0, MAX_ATTEMPTS - (attemptIndex + 1)),
+    maxLives: MAX_ATTEMPTS,
+  });
+
+  return {
+    mechanics: {
+      ...curr,
+      pot: nextPot,
+      combo: nextCombo,
+      energy: nextEnergy,
+      threat: nextThreat ? stepTelegraphedThreat(nextThreat, 0.2) : null,
+      categoryCounter: getWordCategoryCounter(attemptIndex + 1),
+      pendingPerks: nextPendingPerks,
+      unlockedToolIds: toolEval.unlocked.map((t) => t.id),
+      lastToolUnlock: toolEval.newlyUnlocked[0] || curr.lastToolUnlock,
+      comeback,
+      pacing: evaluateSessionPacing(elapsedSec),
+      lastTiming: timing,
+      lastShortcut: anagram.isAnagramShortcut ? anagram.shortcut : curr.lastShortcut,
+      lastReaction: reaction?.collided ? reaction : curr.lastReaction,
+      lastRiskBonus: usedBonusLetter ? riskEval : null,
+    },
+    riskEval,
+    counterEval,
+    timing,
+    anagram,
+  };
+}
+
+export function bankWordPot(mech) {
+  const curr = mech || createWordMechanicsState();
+  if (!curr.pot || curr.pot.unbanked <= 0) {
+    return { mechanics: curr, bankedDelta: 0 };
+  }
+  const nextPot = bankPressYourLuck(curr.pot);
+  const mult = Math.max(1, Number(curr.synergy?.multiplier) || 1);
+  const payout = Math.round(nextPot.bankedDelta * mult);
+  return {
+    mechanics: { ...curr, pot: nextPot },
+    bankedDelta: payout,
+  };
+}
+
+export function bustWordPot(mech) {
+  const curr = mech || createWordMechanicsState();
+  return {
+    ...curr,
+    pot: bustPressYourLuck(curr.pot),
+  };
+}
+
+export function spendWordEnergy(mech, mode = 'survive') {
+  const curr = mech || createWordMechanicsState();
+  const res = spendEnergy(curr.energy, mode);
+  if (!res.spent) return { mechanics: curr, spent: false, mode: null };
+  if (mode === 'survive') {
+    // Energy Clue: free letter reveal without ad
+    return {
+      mechanics: { ...curr, energy: res },
+      spent: true,
+      mode: 'survive',
+    };
+  }
+  // Overdrive: #10 Power Spike 10s Fever Blitz with 3s warning
+  return {
+    mechanics: {
+      ...curr,
+      energy: res,
+      powerSpike: triggerPowerSpike(curr.powerSpike || createPowerSpike({ durationSec: 10, warningSec: 3 })),
+    },
+    spent: true,
+    mode: 'overdrive',
+  };
+}
+
+export function applyWordPerk(mech, perk) {
+  const curr = mech || createWordMechanicsState();
+  if (!perk) return curr;
+  const owned = Array.isArray(curr.ownedPerks) ? curr.ownedPerks : [];
+  const nextOwned = owned.some((p) => p.id === perk.id) ? owned : [...owned, perk];
+  const synergy = computeSynergyMultiplier(nextOwned);
+  return {
+    ...curr,
+    ownedPerks: nextOwned,
+    pendingPerks: null,
+    synergy,
+  };
+}
+
+export function tickWordMechanics(mech, dt = 0, elapsedSec = 0) {
+  const curr = mech || createWordMechanicsState();
+  return {
+    ...curr,
+    combo: tickComboMeter(curr.combo, dt),
+    powerSpike: tickPowerSpike(curr.powerSpike, dt),
+    closingSpace: tickClosingSpace(curr.closingSpaceConfig, elapsedSec),
+    pacing: evaluateSessionPacing(elapsedSec),
+  };
 }

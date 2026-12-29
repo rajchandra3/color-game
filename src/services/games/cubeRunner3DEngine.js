@@ -1,3 +1,34 @@
+import {
+  HARD_COUNTER_TYPES,
+  bankPressYourLuck,
+  bustPressYourLuck,
+  computeComebackAssist,
+  computeSynergyMultiplier,
+  createClosingSpace,
+  createComboMeter,
+  createDualUseEnergy,
+  createPowerSpike,
+  createPressYourLuckPot,
+  createTelegraphedThreat,
+  earnEnergy,
+  evaluateHardCounter,
+  evaluateHiddenShortcut,
+  evaluatePerfectTiming,
+  evaluateRiskReward,
+  evaluateSessionPacing,
+  registerComboHit,
+  resolveSystemCollision,
+  rollPickOneOfThree,
+  spendEnergy,
+  stepPressYourLuck,
+  stepTelegraphedThreat,
+  tickClosingSpace,
+  tickComboMeter,
+  tickPowerSpike,
+  triggerPowerSpike,
+  evaluateToolUnlocks,
+} from '../gameFeelMechanics.js';
+
 export const LANE_WIDTH = 2.4;
 export const RUNNER_LANES = Object.freeze([-1, 0, 1]);
 export const PLAYER_HALF_SIZE = 0.42;
@@ -265,10 +296,19 @@ export function generateObstacleWave(
     }
 
     if (kind === 'pillar' || kind === 'hurdle') {
+      const counterCycle = [
+        HARD_COUNTER_TYPES.SWIFT,
+        HARD_COUNTER_TYPES.RANGED,
+        HARD_COUNTER_TYPES.HEAVY,
+      ];
+      const counterType = counterCycle[(waveIndex + i) % counterCycle.length];
+      const elementCycle = ['spark', 'wind', 'ice'];
       obstacles.push({
         id: `obs-${waveIndex}-${lane}`,
         lane,
         kind,
+        counterType,
+        elementTag: elementCycle[(waveIndex + i) % elementCycle.length],
         height: kind === 'hurdle' ? LOW_HURDLE_HEIGHT : PILLAR_HEIGHT,
         z: spawnZ,
       });
@@ -276,6 +316,7 @@ export function generateObstacleWave(
 
     // Risk-reward prisms: at mid/high difficulty, reward jumping hurdles or weaving to side lanes
     const wantsRiskyPrism = d >= 0.25 && kind === 'hurdle';
+    const isRiskyLane = kind === 'hurdle' || (lane !== safeLane && kind === 'empty');
     const prismRoll = safeRng(rng);
     if (
       !prismPlaced &&
@@ -283,12 +324,16 @@ export function generateObstacleWave(
       (wantsRiskyPrism ? prismRoll > 0.28 : prismRoll > 0.45)
     ) {
       prismPlaced = true;
+      const isShortcut = waveIndex > 0 && waveIndex % 7 === 0 && kind === 'empty';
       collectibles.push({
         id: `prism-${waveIndex}-${lane}`,
         lane,
         y: kind === 'hurdle' ? LOW_HURDLE_HEIGHT + 0.85 : 0.72,
         z: spawnZ,
         collected: false,
+        risky: isRiskyLane || isShortcut,
+        isShortcut,
+        elementTag: isShortcut ? 'oil' : isRiskyLane ? 'fire' : 'spark',
       });
       // Mid/high difficulty: occasional 2-prism mini-chain down an open weave lane
       if (d >= 0.4 && kind === 'empty' && waveIndex % 4 === 0) {
@@ -298,6 +343,9 @@ export function generateObstacleWave(
           y: 0.72,
           z: spawnZ - 3.2,
           collected: false,
+          risky: false,
+          isShortcut: false,
+          elementTag: 'spark',
         });
       }
     }
@@ -342,6 +390,79 @@ export function createRunnerState(mode = 'zen', rng = Math.random) {
     obstacles: initialWave.obstacles,
     collectibles: initialWave.collectibles,
     reason: '',
+    elapsedSec: 0,
+    pot: createPressYourLuckPot({ baseStep: 15, maxStepMultiplier: 16 }),
+    combo: createComboMeter({ decaySec: 2.8, maxMultiplier: 5, maxRepeatSameMove: 3 }),
+    energy: createDualUseEnergy({ max: 100, initial: 0, surviveCost: 50, overdriveCost: 60 }),
+    shieldActive: false,
+    powerSpike: createPowerSpike({ durationSec: 9, warningSec: 3 }),
+    ownedPerks: [],
+    pendingPerkChoices: null,
+    synergy: computeSynergyMultiplier([]),
+    unlockedTools: [],
+    closingSpace: createClosingSpace({ initialRadius: 1, announceLeadSec: 6 }),
+    telegraph: null,
+    pacing: evaluateSessionPacing(0),
+    playerStance: HARD_COUNTER_TYPES.SWIFT,
+    perfectCount: 0,
+    shortcutsTaken: 0,
+    lastReaction: null,
+    comeback: computeComebackAssist({ currentScore: 0, targetOrBest: 0 }),
+  };
+}
+
+export function bankRunnerPot(state) {
+  if (!state || !state.pot || state.pot.unbanked <= 0) return state;
+  const nextPot = bankPressYourLuck(state.pot);
+  const banked = nextPot.bankedDelta || 0;
+  if (banked <= 0) return state;
+  const nextBonusScore = (state.bonusScore || 0) + banked;
+  const nextScore = Math.floor(state.distanceScore || 0) + nextBonusScore;
+  return {
+    ...state,
+    pot: nextPot,
+    bonusScore: nextBonusScore,
+    score: nextScore,
+  };
+}
+
+export function spendRunnerEnergy(state, mode = 'survive') {
+  if (!state || !state.energy) return { state, spent: false };
+  const res = spendEnergy(state.energy, mode);
+  if (!res.spent) return { state, spent: false };
+  if (mode === 'survive') {
+    return {
+      spent: true,
+      mode: 'survive',
+      state: {
+        ...state,
+        energy: res.state,
+        shieldActive: true,
+      },
+    };
+  }
+  const nextSpike = triggerPowerSpike(state.powerSpike || createPowerSpike({ durationSec: 9, warningSec: 3 }));
+  return {
+    spent: true,
+    mode: 'overdrive',
+    state: {
+      ...state,
+      energy: res.state,
+      powerSpike: nextSpike,
+      playerStance: HARD_COUNTER_TYPES.HEAVY,
+    },
+  };
+}
+
+export function applyRunnerPerk(state, perk) {
+  if (!state || !perk) return state;
+  const ownedPerks = [...(state.ownedPerks || []), perk];
+  const synergy = computeSynergyMultiplier(ownedPerks);
+  return {
+    ...state,
+    ownedPerks,
+    synergy,
+    pendingPerkChoices: null,
   };
 }
 
@@ -357,6 +478,7 @@ export function switchRunnerLane(state, delta) {
     ...state,
     status,
     lane: nextLane,
+    playerStance: HARD_COUNTER_TYPES.SWIFT,
   };
 }
 
@@ -364,11 +486,37 @@ export function triggerRunnerJump(state) {
   if (!state) return state;
   const status = normalizeRunnerStatus(state.status);
   if (status !== PRISM_RUSH_STATES.PLAYING || !state.isGrounded) return state;
+  // #4 Perfect Timing: check if jumping right before an incoming hurdle in the current lane
+  const upcomingHurdle = (state.obstacles || []).find(
+    (o) => o.kind === 'hurdle' && o.lane === state.lane && o.z < 0 && o.z > -Math.max(4.5, (state.speed || 14) * 0.25)
+  );
+  let nextPerfectCount = state.perfectCount || 0;
+  let nextCombo = state.combo || createComboMeter({ decaySec: 2.8, maxMultiplier: 5, maxRepeatSameMove: 3 });
+  let nextEnergy = state.energy || createDualUseEnergy({ max: 100, initial: 0, surviveCost: 50, overdriveCost: 60 });
+  let nextPot = state.pot || createPressYourLuckPot({ baseStep: 15, maxStepMultiplier: 16 });
+  let lastJumpTiming = null;
+  if (upcomingHurdle) {
+    const idealZ = -Math.max(2.0, (state.speed || 14) * 0.14);
+    const offsetMs = (Math.abs(upcomingHurdle.z - idealZ) / Math.max(10, state.speed || 14)) * 1000;
+    lastJumpTiming = evaluatePerfectTiming(offsetMs, { perfectWindowMs: 110, goodWindowMs: 260 });
+    if (lastJumpTiming.tier === 'perfect') {
+      nextPerfectCount += 1;
+      nextCombo = registerComboHit(nextCombo, 'perfect-jump');
+      nextEnergy = earnEnergy(nextEnergy, 18);
+      nextPot = stepPressYourLuck(nextPot, 25);
+    }
+  }
   return {
     ...state,
     status,
     vy: JUMP_VELOCITY,
     isGrounded: false,
+    playerStance: HARD_COUNTER_TYPES.RANGED,
+    perfectCount: nextPerfectCount,
+    combo: nextCombo,
+    energy: nextEnergy,
+    pot: nextPot,
+    lastJumpTiming,
   };
 }
 
@@ -467,6 +615,34 @@ export function stepRunnerSimulation(state, dtSec, rng = Math.random) {
   let nextStreak = state.streak;
   let collisionReason = '';
 
+  const nextElapsedSec = (state.elapsedSec || 0) + dt;
+  let nextCombo = tickComboMeter(
+    state.combo || createComboMeter({ decaySec: 2.8, maxMultiplier: 5, maxRepeatSameMove: 3 }),
+    dt
+  );
+  let nextPot = state.pot || createPressYourLuckPot({ baseStep: 15, maxStepMultiplier: 16 });
+  let nextEnergy = state.energy || createDualUseEnergy({ max: 100, initial: 0, surviveCost: 50, overdriveCost: 60 });
+  let nextShieldActive = Boolean(state.shieldActive);
+  let nextPowerSpike = tickPowerSpike(
+    state.powerSpike || createPowerSpike({ durationSec: 9, warningSec: 3 }),
+    dt
+  );
+  const closingCfg =
+    state.closingSpace?.steps ? state.closingSpace : createClosingSpace({ initialRadius: 1, announceLeadSec: 6 });
+  const nextClosingSpace = {
+    ...closingCfg,
+    ...tickClosingSpace(closingCfg, nextElapsedSec),
+  };
+  const nextPacing = evaluateSessionPacing(nextElapsedSec);
+  let nextTelegraph = state.telegraph ? stepTelegraphedThreat(state.telegraph, dt) : null;
+  if (nextTelegraph && nextTelegraph.phase === 'done') {
+    nextTelegraph = null;
+  }
+  const synergy = state.synergy || computeSynergyMultiplier(state.ownedPerks || []);
+  let nextShortcutsTaken = state.shortcutsTaken || 0;
+  let nextLastReaction = state.lastReaction || null;
+  let nextPendingPerks = state.pendingPerkChoices || null;
+
   const nextObstacles = [];
   for (const obs of state.obstacles) {
     const nz = obs.z + travel;
@@ -477,6 +653,19 @@ export function stepRunnerSimulation(state, dtSec, rng = Math.random) {
     const xOverlap = Math.abs(obsX - nextPlayerX) < 0.72;
 
     if (!collisionReason && zOverlap && xOverlap && nextPlayerY < obs.height - 0.1) {
+      if (nextPowerSpike.active) {
+        // #10 Power Spike: smash obstacle for bonus points
+        const counter = evaluateHardCounter(state.playerStance || HARD_COUNTER_TYPES.HEAVY, obs.counterType);
+        const smashPts = Math.round(35 * counter.multiplier * synergy.multiplier);
+        nextBonusScore += smashPts;
+        events.push({ type: 'smash', points: smashPts, x: obsX, z: nz });
+        continue;
+      }
+      if (nextShieldActive) {
+        nextShieldActive = false;
+        events.push({ type: 'shield_save', x: obsX, z: nz });
+        continue;
+      }
       collisionReason = obs.kind === 'hurdle' ? 'hurdle' : 'pillar';
     }
 
@@ -497,11 +686,67 @@ export function stepRunnerSimulation(state, dtSec, rng = Math.random) {
       Math.abs(item.y - (nextPlayerY + PLAYER_HALF_SIZE)) < 0.95;
 
     if (hitPrism) {
-      const pts = Math.round(PRISM_POINTS * effectiveMultiplier);
+      const riskEval = evaluateRiskReward({
+        risky: Boolean(item.risky),
+        basePoints: PRISM_POINTS,
+        riskMultiplier: item.isShortcut ? 3 : 2,
+        safeMultiplier: 1,
+      });
+      nextCombo = registerComboHit(nextCombo, item.risky ? 'risk-prism' : 'prism');
+      nextPot = stepPressYourLuck(nextPot, item.risky ? 25 : 15);
+      nextEnergy = earnEnergy(nextEnergy, item.risky ? 22 : 14);
+      const reaction =
+        item.risky || nextPowerSpike.active
+          ? resolveSystemCollision(
+              item.elementTag || 'spark',
+              nextPowerSpike.active ? 'fire' : 'wind'
+            )
+          : { collided: false, multiplier: 1 };
+      if (reaction.collided) {
+        nextLastReaction = reaction;
+      }
+      const spikeMult = nextPowerSpike.active ? 2 : 1;
+      const comboMult =
+        item.risky || nextPrisms >= 1 ? Math.max(1, nextCombo.multiplier || 1) : 1;
+      const reactMult = reaction.collided ? reaction.multiplier : 1;
+      let pts = Math.round(
+        riskEval.points * effectiveMultiplier * comboMult * spikeMult * synergy.multiplier * reactMult
+      );
+      if (item.isShortcut) {
+        const sc = evaluateHiddenShortcut({
+          spotted: true,
+          skillScore: Math.min(1, 0.72 + nextSpeedMultiplier * 0.08),
+        });
+        if (sc.triggered) {
+          nextShortcutsTaken += 1;
+          pts = Math.round(pts * (1 + sc.bonusPct / 100));
+          events.push({ type: 'shortcut', bonusPct: sc.bonusPct, points: pts, x: itemX, y: item.y, z: nz });
+        }
+      }
       nextBonusScore += pts;
       nextPrisms += 1;
       nextStreak += 1;
-      events.push({ type: 'prism', points: pts, x: itemX, y: item.y, z: nz });
+      events.push({
+        type: 'prism',
+        points: pts,
+        risky: Boolean(item.risky),
+        comboStep: nextCombo.pitchStep,
+        x: itemX,
+        y: item.y,
+        z: nz,
+      });
+      if (
+        nextPrisms > 0 &&
+        nextPrisms % 6 === 0 &&
+        (state.ownedPerks || []).length < 3 &&
+        !nextPendingPerks
+      ) {
+        nextPendingPerks = rollPickOneOfThree(
+          (state.ownedPerks || []).map((p) => p.id),
+          rng
+        );
+        events.push({ type: 'perk_offer' });
+      }
       continue;
     }
 
@@ -523,16 +768,32 @@ export function stepRunnerSimulation(state, dtSec, rng = Math.random) {
     );
     nextObstacles.push(...wave.obstacles);
     nextCollectibles.push(...wave.collectibles);
+    if (nextWaveCounter > 0 && nextWaveCounter % 5 === 0 && !nextTelegraph) {
+      nextTelegraph = createTelegraphedThreat({
+        id: `telegraph-w${nextWaveCounter}`,
+        kind: 'laser-lane',
+        windupSec: 0.6,
+        strikeSec: 0.14,
+        recoverSec: 0.8,
+      });
+      events.push({ type: 'telegraph', lane: wave.safeLane });
+    }
     nextWaveCounter += 1;
     nextLastSafeLane = wave.safeLane;
     nextWaveIn = computeWaveSpacing(nextSpeed, cfg.key, {
-      isBreather: wave.isBreather,
+      isBreather: wave.isBreather || nextPacing.phase === 'breathe',
       requiresJump: wave.requiresJump,
       difficulty: nextDifficulty,
     });
   }
 
+  if (collisionReason) {
+    nextPot = bustPressYourLuck(nextPot);
+  }
+
   const nextScore = Math.floor(nextDistanceScore) + nextBonusScore;
+  const toolEval = evaluateToolUnlocks(nextScore, state.unlockedTools || []);
+  const nextUnlockedTools = toolEval.unlocked.map((t) => t.id);
   const nextStatus = collisionReason
     ? PRISM_RUSH_STATES.GAME_OVER
     : PRISM_RUSH_STATES.PLAYING;
@@ -563,6 +824,19 @@ export function stepRunnerSimulation(state, dtSec, rng = Math.random) {
       obstacles: nextObstacles,
       collectibles: nextCollectibles,
       reason: collisionReason,
+      elapsedSec: nextElapsedSec,
+      pot: nextPot,
+      combo: nextCombo,
+      energy: nextEnergy,
+      shieldActive: nextShieldActive,
+      powerSpike: nextPowerSpike,
+      pendingPerkChoices: nextPendingPerks,
+      unlockedTools: nextUnlockedTools,
+      closingSpace: nextClosingSpace,
+      telegraph: nextTelegraph,
+      pacing: nextPacing,
+      shortcutsTaken: nextShortcutsTaken,
+      lastReaction: nextLastReaction,
     },
     events,
   };

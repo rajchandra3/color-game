@@ -1,3 +1,32 @@
+import {
+  bankPressYourLuck,
+  bustPressYourLuck,
+  computeComebackAssist,
+  computeSynergyMultiplier,
+  createClosingSpace,
+  createComboMeter,
+  createDualUseEnergy,
+  createPowerSpike,
+  createPressYourLuckPot,
+  createTelegraphedThreat,
+  earnEnergy,
+  evaluateHiddenShortcut,
+  evaluatePerfectTiming,
+  evaluateRiskReward,
+  evaluateSessionPacing,
+  evaluateToolUnlocks,
+  registerComboHit,
+  resolveSystemCollision,
+  rollPickOneOfThree,
+  spendEnergy,
+  stepPressYourLuck,
+  stepTelegraphedThreat,
+  tickClosingSpace,
+  tickComboMeter,
+  tickPowerSpike,
+  triggerPowerSpike,
+} from '../gameFeelMechanics.js';
+
 export const BOARD_HALF_SIZE = 5;
 export const MARBLE_RADIUS = 0.34;
 export const HOLE_RADIUS = 0.44;
@@ -694,6 +723,96 @@ export function createMarbleState(levelIndex = 0, { carryScore = 0 } = {}) {
     score: Math.max(0, Math.round(Number(carryScore) || 0)),
     clearBonus: 0,
     status: 'playing', // 'playing' | 'cleared'
+    pot: createPressYourLuckPot({ baseStep: 20, maxStepMultiplier: 16 }),
+    combo: createComboMeter({ decaySec: 4.5, maxMultiplier: 5, maxRepeatSameMove: 5 }),
+    energy: createDualUseEnergy({ max: 100, initial: 0, surviveCost: 50, overdriveCost: 60 }),
+    brakeShieldActive: false,
+    powerSpike: createPowerSpike({ durationSec: 8, warningSec: 3 }),
+    ownedPerks: [],
+    pendingPerkChoices: null,
+    synergy: computeSynergyMultiplier([]),
+    unlockedTools: [],
+    closingSpace: createClosingSpace({ initialRadius: 1, announceLeadSec: 8 }),
+    telegraph: createTelegraphedThreat({
+      id: `gust-l${level.id}`,
+      kind: 'wind_gust',
+      windupSec: 0.6,
+      strikeSec: 0.14,
+      recoverSec: 2.4,
+    }),
+    pacing: evaluateSessionPacing(0),
+    shortcutUsed: false,
+    lastReaction: null,
+  };
+}
+
+export function bankMarblePot(state) {
+  if (!state || !state.pot || state.pot.unbanked <= 0) return state;
+  const nextPot = bankPressYourLuck(state.pot);
+  const banked = nextPot.bankedDelta || 0;
+  if (banked <= 0) return state;
+  return {
+    ...state,
+    pot: nextPot,
+    score: (state.score || 0) + banked,
+  };
+}
+
+export function spendMarbleEnergy(state, mode = 'survive') {
+  if (!state || !state.energy) return { state, spent: false };
+  const res = spendEnergy(state.energy, mode);
+  if (!res.spent) return { state, spent: false };
+  if (mode === 'survive') {
+    return {
+      spent: true,
+      mode: 'survive',
+      state: {
+        ...state,
+        energy: res.state,
+        brakeShieldActive: true,
+        vx: (state.vx || 0) * 0.4,
+        vz: (state.vz || 0) * 0.4,
+      },
+    };
+  }
+  return {
+    spent: true,
+    mode: 'overdrive',
+    state: {
+      ...state,
+      energy: res.state,
+      powerSpike: triggerPowerSpike(
+        state.powerSpike || createPowerSpike({ durationSec: 8, warningSec: 3 })
+      ),
+    },
+  };
+}
+
+export function applyMarblePerk(state, perk) {
+  if (!state || !perk) return state;
+  const ownedPerks = [...(state.ownedPerks || []), perk];
+  return {
+    ...state,
+    ownedPerks,
+    synergy: computeSynergyMultiplier(ownedPerks),
+    pendingPerkChoices: null,
+  };
+}
+
+export function triggerMarbleShortcutBoost(state) {
+  if (!state || state.status !== 'playing' || state.shortcutUsed) return state;
+  const sc = evaluateHiddenShortcut({ spotted: true, skillScore: 0.85, baseBonusPct: 14 });
+  if (!sc.triggered) return state;
+  const level = getMarbleLevel(state.levelIndex);
+  const dx = level.goal.x - state.x;
+  const dz = level.goal.z - state.z;
+  const dist = Math.max(0.01, Math.hypot(dx, dz));
+  return {
+    ...state,
+    shortcutUsed: true,
+    vx: clamp(state.vx + (dx / dist) * 3.2, -MAX_SPEED, MAX_SPEED),
+    vz: clamp(state.vz + (dz / dist) * 3.2, -MAX_SPEED, MAX_SPEED),
+    score: (state.score || 0) + Math.round(60 * (1 + sc.bonusPct / 100)),
   };
 }
 
@@ -810,22 +929,89 @@ export function stepMarblePhysics(state, { tiltX = 0, tiltZ = 0, dt = 1 / 60 } =
   // Star collection
   let nextScore = state.score;
   let nextStars = state.collectedStarIds;
+  let nextPot = state.pot || createPressYourLuckPot({ baseStep: 20, maxStepMultiplier: 16 });
+  let nextCombo = tickComboMeter(
+    state.combo || createComboMeter({ decaySec: 4.5, maxMultiplier: 5, maxRepeatSameMove: 5 }),
+    safeDt
+  );
+  let nextEnergy = state.energy || createDualUseEnergy({ max: 100, initial: 0, surviveCost: 50, overdriveCost: 60 });
+  let nextBrakeShield = Boolean(state.brakeShieldActive);
+  let nextPowerSpike = tickPowerSpike(
+    state.powerSpike || createPowerSpike({ durationSec: 8, warningSec: 3 }),
+    safeDt
+  );
+  const nextElapsed = state.elapsedSec + safeDt;
+  const closingCfg =
+    state.closingSpace?.steps ? state.closingSpace : createClosingSpace({ initialRadius: 1, announceLeadSec: 8 });
+  const nextClosingSpace = {
+    ...closingCfg,
+    ...tickClosingSpace(closingCfg, nextElapsed),
+  };
+  const nextPacing = evaluateSessionPacing(nextElapsed);
+  let nextTelegraph = state.telegraph ? stepTelegraphedThreat(state.telegraph, safeDt) : null;
+  if (!nextTelegraph || nextTelegraph.phase === 'done') {
+    nextTelegraph = createTelegraphedThreat({
+      id: `gust-l${level.id}-${Math.floor(nextElapsed)}`,
+      kind: 'wind_gust',
+      windupSec: 0.6,
+      strikeSec: 0.14,
+      recoverSec: 2.6,
+    });
+  }
+  const synergy = state.synergy || computeSynergyMultiplier(state.ownedPerks || []);
+  let nextLastReaction = state.lastReaction || null;
+
   for (const star of level.stars) {
     if (nextStars.includes(star.id)) continue;
     if (Math.hypot(x - star.x, z - star.z) <= STAR_PICKUP_RADIUS) {
       nextStars = nextStars === state.collectedStarIds ? [...nextStars, star.id] : [...nextStars, star.id];
-      nextScore += 100;
-      events.push({ type: 'star', starId: star.id, points: 100 });
+      const nearHole = (level.holes || []).some(
+        (h) => Math.hypot(star.x - h.x, star.z - h.z) <= 2.0
+      );
+      const riskEval = evaluateRiskReward({
+        risky: nearHole,
+        basePoints: 100,
+        riskMultiplier: nearHole ? 1.5 : 1,
+        safeMultiplier: 1,
+      });
+      nextPot = stepPressYourLuck(nextPot, nearHole ? 35 : 20);
+      nextCombo = registerComboHit(nextCombo, nearHole ? 'risk-star' : 'star');
+      nextEnergy = earnEnergy(nextEnergy, nearHole ? 38 : 28);
+      if (nextPowerSpike.active) {
+        const react = resolveSystemCollision('wind', 'fire');
+        if (react.collided) nextLastReaction = react;
+      }
+      const spikeMult = nextPowerSpike.active ? 2 : 1;
+      const pts = Math.round(riskEval.points * spikeMult * synergy.multiplier);
+      nextScore += pts;
+      events.push({
+        type: 'star',
+        starId: star.id,
+        points: pts,
+        risky: nearHole,
+        comboStep: nextCombo.pitchStep,
+      });
     }
   }
-
-  const nextElapsed = state.elapsedSec + safeDt;
 
   // Hole fall reset (keeps elapsedSec and collected stars cleanly)
   for (const hole of level.holes) {
     const triggerRadius = (hole.r || HOLE_RADIUS) - 0.08;
     if (Math.hypot(x - hole.x, z - hole.z) <= triggerRadius) {
+      if (nextBrakeShield) {
+        nextBrakeShield = false;
+        const pushDx = x - hole.x || 0.2;
+        const pushDz = z - hole.z || 0.2;
+        const pushLen = Math.max(0.01, Math.hypot(pushDx, pushDz));
+        x = hole.x + (pushDx / pushLen) * ((hole.r || HOLE_RADIUS) + 0.24);
+        z = hole.z + (pushDz / pushLen) * ((hole.r || HOLE_RADIUS) + 0.24);
+        vx *= -0.35;
+        vz *= -0.35;
+        events.push({ type: 'shield_save' });
+        break;
+      }
       events.push({ type: 'hole' });
+      const bustedPot = bustPressYourLuck(nextPot);
       return {
         state: {
           ...state,
@@ -839,6 +1025,15 @@ export function stepMarblePhysics(state, { tiltX = 0, tiltZ = 0, dt = 1 / 60 } =
           falls: state.falls + 1,
           elapsedSec: nextElapsed,
           score: nextScore,
+          pot: bustedPot,
+          combo: nextCombo,
+          energy: nextEnergy,
+          brakeShieldActive: false,
+          powerSpike: nextPowerSpike,
+          closingSpace: nextClosingSpace,
+          telegraph: nextTelegraph,
+          pacing: nextPacing,
+          lastReaction: nextLastReaction,
         },
         events,
       };
@@ -849,9 +1044,32 @@ export function stepMarblePhysics(state, { tiltX = 0, tiltZ = 0, dt = 1 / 60 } =
   const goalRadius = (level.goal.r || GOAL_RADIUS) - 0.04;
   if (Math.hypot(x - level.goal.x, z - level.goal.z) <= goalRadius) {
     const timeBonus = Math.max(0, Math.round((level.parSec - nextElapsed) * 15));
-    const clearBonus = 250 + timeBonus;
+    const timingEval = evaluatePerfectTiming(
+      Math.max(0, (nextElapsed - level.parSec * 0.55) * 20),
+      { perfectWindowMs: 120, goodWindowMs: 300 }
+    );
+    const comeback = computeComebackAssist({
+      currentScore: nextScore,
+      targetOrBest: nextScore + 200,
+      livesRemaining: Math.max(1, 3 - state.falls),
+      maxLives: 3,
+    });
+    const clearBonus = Math.round(
+      (250 + timeBonus) * (nextPowerSpike.active ? 1.5 : 1) * synergy.multiplier
+    );
     nextScore += clearBonus;
-    events.push({ type: 'goal', clearBonus, timeBonus });
+    const toolEval = evaluateToolUnlocks(nextScore, state.unlockedTools || []);
+    const nextPendingPerks =
+      (state.ownedPerks || []).length < 3
+        ? rollPickOneOfThree((state.ownedPerks || []).map((p) => p.id))
+        : null;
+    events.push({
+      type: 'goal',
+      clearBonus,
+      timeBonus,
+      timingTier: timingEval.tier,
+      comebackActive: comeback.active,
+    });
     return {
       state: {
         ...state,
@@ -866,6 +1084,17 @@ export function stepMarblePhysics(state, { tiltX = 0, tiltZ = 0, dt = 1 / 60 } =
         score: nextScore,
         clearBonus,
         status: 'cleared',
+        pot: nextPot,
+        combo: nextCombo,
+        energy: nextEnergy,
+        brakeShieldActive: nextBrakeShield,
+        powerSpike: nextPowerSpike,
+        closingSpace: nextClosingSpace,
+        telegraph: nextTelegraph,
+        pacing: nextPacing,
+        unlockedTools: toolEval.unlocked.map((t) => t.id),
+        pendingPerkChoices: nextPendingPerks,
+        lastReaction: nextLastReaction,
       },
       events,
     };
@@ -883,6 +1112,15 @@ export function stepMarblePhysics(state, { tiltX = 0, tiltZ = 0, dt = 1 / 60 } =
       collectedStarIds: nextStars,
       elapsedSec: nextElapsed,
       score: nextScore,
+      pot: nextPot,
+      combo: nextCombo,
+      energy: nextEnergy,
+      brakeShieldActive: nextBrakeShield,
+      powerSpike: nextPowerSpike,
+      closingSpace: nextClosingSpace,
+      telegraph: nextTelegraph,
+      pacing: nextPacing,
+      lastReaction: nextLastReaction,
     },
     events,
   };

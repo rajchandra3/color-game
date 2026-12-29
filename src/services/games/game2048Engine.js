@@ -1,3 +1,34 @@
+import {
+  TOOL_UNLOCK_DEFS,
+  bankPressYourLuck,
+  bustPressYourLuck,
+  computeComebackAssist,
+  computeSynergyMultiplier,
+  createClosingSpace,
+  createComboMeter,
+  createDualUseEnergy,
+  createPowerSpike,
+  createPressYourLuckPot,
+  createTelegraphedThreat,
+  earnEnergy,
+  evaluateHardCounter,
+  evaluateHiddenShortcut,
+  evaluatePerfectTiming,
+  evaluateRiskReward,
+  evaluateSessionPacing,
+  evaluateToolUnlocks,
+  registerComboHit,
+  resolveSystemCollision,
+  rollPickOneOfThree,
+  spendEnergy,
+  stepPressYourLuck,
+  stepTelegraphedThreat,
+  tickClosingSpace,
+  tickComboMeter,
+  tickPowerSpike,
+  triggerPowerSpike,
+} from '../gameFeelMechanics.js';
+
 export const GRID_SIZE = 4;
 
 export function cloneBoard(board) {
@@ -368,4 +399,407 @@ export const CERAMIC_TILE_CLASSES = {
 export function getTileClassName(value) {
   if (CERAMIC_TILE_CLASSES[value]) return CERAMIC_TILE_CLASSES[value];
   return 'bg-[#6D28D9] dark:bg-[#7C3AED] border-[#5B21B6] dark:border-[#8B5CF6] text-white ring-2 ring-violet-400/70';
+}
+
+/* ============================================================================
+ * 2048 Chill — 20 Game-Feel Mechanics Engine Integration
+ * ============================================================================ */
+export const TILE_ELEMENTS_2048 = Object.freeze({
+  fire: Object.freeze({ id: 'fire', label: 'Fire', counterType: 'heavy', color: '#F97316' }),
+  frost: Object.freeze({ id: 'frost', label: 'Frost', counterType: 'swift', color: '#38BDF8' }),
+  shock: Object.freeze({ id: 'shock', label: 'Spark', counterType: 'ranged', color: '#A855F7' }),
+});
+
+const ELEMENT_KEYS_2048 = Object.freeze(['fire', 'frost', 'shock']);
+const PERK_TILE_MILESTONES_2048 = Object.freeze([64, 128, 256, 512, 1024, 2048]);
+
+export function resolve2048ElementReaction(elA, elB) {
+  if (!elA || !elB || elA === elB) {
+    return { collided: false, label: '', multiplier: 1, counter: evaluateHardCounter(null, null) };
+  }
+  const metaA = TILE_ELEMENTS_2048[elA];
+  const metaB = TILE_ELEMENTS_2048[elB];
+  const counter = evaluateHardCounter(metaA?.counterType, metaB?.counterType);
+  const direct = resolveSystemCollision(elA, elB);
+  if (direct.collided) {
+    return {
+      collided: true,
+      label: direct.label,
+      multiplier: Number((direct.multiplier * (counter.outcome === 'advantage' ? 1.15 : 1)).toFixed(2)),
+      counter,
+    };
+  }
+  // Fire + Frost => Thermal Surge, Fire + Spark => Plasma Arc
+  const pair = [elA, elB].sort().join('+');
+  if (pair === 'fire+frost') {
+    return { collided: true, label: 'Thermal Melt', multiplier: 1.5, counter };
+  }
+  return { collided: true, label: 'Arc Flare', multiplier: 1.6, counter };
+}
+
+export function create2048MechanicsState(rng = Math.random) {
+  const laneAxis = rng() < 0.5 ? 'row' : 'col';
+  const laneIdx = Math.min(GRID_SIZE - 1, Math.floor(rng() * GRID_SIZE));
+  return {
+    pot: createPressYourLuckPot({ baseStep: 12, maxStepMultiplier: 16 }),
+    combo: createComboMeter({ decaySec: 4.5, maxMultiplier: 5, maxRepeatSameMove: 3 }),
+    energy: createDualUseEnergy({ max: 100, initial: 0, surviveCost: 50, overdriveCost: 60 }),
+    powerSpike: createPowerSpike({ durationSec: 12, warningSec: 3 }),
+    closingSpaceCfg: createClosingSpace({
+      steps: [
+        { atSec: 40, radius: 0.85, penalty: 1 },
+        { atSec: 80, radius: 0.7, penalty: 2 },
+        { atSec: 120, radius: 0.55, penalty: 3 },
+      ],
+      initialRadius: 1,
+      announceLeadSec: 8,
+    }),
+    closingSpace: tickClosingSpace(null, 0),
+    ownedPerks: [],
+    pendingPerks: null,
+    milestoneIndex: 0,
+    unlockedToolIds: [],
+    lockedToolPreview: TOOL_UNLOCK_DEFS[0],
+    chargedTile: null,
+    elementTags: {},
+    shortcutLane: { axis: laneAxis, index: laneIdx },
+    telegraph: null,
+    lockedCorner: null,
+    lastMergeAtMs: 0,
+    movesSinceMerge: 0,
+    shieldUsed: false,
+    pacing: evaluateSessionPacing(0),
+    comeback: computeComebackAssist({ currentScore: 0, targetOrBest: 0, livesRemaining: 4, maxLives: 4 }),
+    lastEventLabel: '',
+  };
+}
+
+export function tick2048Mechanics(mech, dt = 0, elapsedSec = 0) {
+  if (!mech) return create2048MechanicsState();
+  const nextCombo = tickComboMeter(mech.combo, dt);
+  const nextSpike = tickPowerSpike(mech.powerSpike, dt);
+  const nextClosing = tickClosingSpace(mech.closingSpaceCfg, elapsedSec);
+  const nextPacing = evaluateSessionPacing(elapsedSec, { peakSec: 24, restSec: 8, climaxWave: 3 });
+  const nextTelegraph = mech.telegraph ? stepTelegraphedThreat(mech.telegraph, dt) : null;
+  const activeTelegraph = nextTelegraph && nextTelegraph.phase !== 'done' ? nextTelegraph : null;
+
+  return {
+    ...mech,
+    combo: nextCombo,
+    powerSpike: nextSpike,
+    closingSpace: nextClosing,
+    pacing: nextPacing,
+    telegraph: activeTelegraph,
+  };
+}
+
+export function step2048MechanicsMove(
+  mech,
+  {
+    prevTiles = [],
+    nextTiles = [],
+    mergedCells = [],
+    scoreDelta = 0,
+    dir = 'left',
+    nowMs = Date.now(),
+    elapsedSec = 0,
+    board = [],
+    bestScore = 0,
+    score = 0,
+    rng = Math.random,
+  } = {}
+) {
+  const base = mech || create2048MechanicsState(rng);
+  const hasMerge = Array.isArray(mergedCells) && mergedCells.length > 0;
+  const synergy = computeSynergyMultiplier(base.ownedPerks);
+  const ownedIds = new Set(base.ownedPerks.map((p) => p.id));
+
+  let nextPot = base.pot;
+  let nextCombo = base.combo;
+  let nextEnergy = base.energy;
+  let nextSpike = base.powerSpike;
+  let nextMovesSinceMerge = hasMerge ? 0 : base.movesSinceMerge + 1;
+  let nextShieldUsed = base.shieldUsed;
+  let bonusScore = 0;
+  let perfectTiming = null;
+  let reaction = null;
+  let riskResult = null;
+  let shortcutResult = null;
+  let bustedPot = false;
+  let lastEventLabel = '';
+
+  // Carry forward element tags for surviving tiles & check merged elemental reactions (#7 + #20)
+  const prevTagMap = base.elementTags || {};
+  const nextElementTags = {};
+  for (const tile of nextTiles) {
+    if (Array.isArray(tile.mergedFrom) && tile.mergedFrom.length === 2) {
+      const [idA, idB] = tile.mergedFrom;
+      const elA = prevTagMap[idA] || null;
+      const elB = prevTagMap[idB] || null;
+      if (elA && elB && elA !== elB) {
+        reaction = resolve2048ElementReaction(elA, elB);
+        if (reaction.collided) {
+          nextPot = stepPressYourLuck(nextPot, Math.max(12, Math.round(scoreDelta * reaction.multiplier)));
+          lastEventLabel = `${reaction.label} x${reaction.multiplier}`;
+        }
+      }
+      if (elA || elB) {
+        nextElementTags[tile.id] = elA || elB;
+      }
+    } else if (prevTagMap[tile.id]) {
+      nextElementTags[tile.id] = prevTagMap[tile.id];
+    } else if (tile.isNew && rng() < 0.38) {
+      const elKey = ELEMENT_KEYS_2048[Math.min(2, Math.floor(rng() * 3))];
+      nextElementTags[tile.id] = elKey;
+    }
+  }
+
+  // #1 Risk & Reward: charged volatile tile countdown & 3x merge bonus
+  let nextChargedTile = base.chargedTile ? { ...base.chargedTile } : null;
+  if (nextChargedTile) {
+    const mergedCharged = nextTiles.some(
+      (t) => Array.isArray(t.mergedFrom) && t.mergedFrom.includes(nextChargedTile.id)
+    );
+    if (mergedCharged) {
+      riskResult = evaluateRiskReward({ risky: true, basePoints: Math.max(16, scoreDelta), riskMultiplier: 3 });
+      bonusScore += riskResult.points - scoreDelta;
+      nextPot = stepPressYourLuck(nextPot, riskResult.points);
+      lastEventLabel = 'Charged Merge x3';
+      nextChargedTile = null;
+    } else {
+      nextChargedTile.turnsLeft -= 1;
+      const stillPresent = nextTiles.some((t) => t.id === nextChargedTile.id);
+      if (!stillPresent || nextChargedTile.turnsLeft <= 0) {
+        nextChargedTile = null;
+      }
+    }
+  }
+  if (!nextChargedTile && nextTiles.length >= 4 && rng() < 0.25) {
+    const newTile = nextTiles.find((t) => t.isNew) || nextTiles[nextTiles.length - 1];
+    if (newTile) {
+      nextChargedTile = { id: newTile.id, turnsLeft: 4 };
+    }
+  }
+
+  // #17 Hidden Shortcut: glinting chain-merge lane
+  let nextShortcutLane = base.shortcutLane;
+  if (hasMerge && nextShortcutLane) {
+    const hitLane = mergedCells.some((cell) =>
+      nextShortcutLane.axis === 'row'
+        ? cell.row === nextShortcutLane.index
+        : cell.col === nextShortcutLane.index
+    );
+    if (hitLane) {
+      shortcutResult = evaluateHiddenShortcut({
+        spotted: true,
+        skillScore: Math.min(1, 0.72 + mergedCells.length * 0.12),
+      });
+      if (shortcutResult.triggered) {
+        nextPot = stepPressYourLuck(nextPot, Math.max(12, Math.round((scoreDelta * shortcutResult.bonusPct) / 100) + 12));
+        if (!lastEventLabel) lastEventLabel = shortcutResult.label;
+        nextShortcutLane = {
+          axis: rng() < 0.5 ? 'row' : 'col',
+          index: Math.min(GRID_SIZE - 1, Math.floor(rng() * GRID_SIZE)),
+        };
+      }
+    }
+  }
+
+  // #3 Combo Meter, #2 Press Your Luck, #4 Perfect Timing, #8 Dual-Use Energy
+  let nextLastMergeAtMs = base.lastMergeAtMs;
+  if (hasMerge) {
+    nextCombo = registerComboHit(nextCombo, dir);
+    const potBase = Math.max(12, Math.round(scoreDelta * synergy.multiplier));
+    nextPot = stepPressYourLuck(nextPot, potBase);
+    const energyGain = Math.min(30, 8 + mergedCells.length * 5 + (ownedIds.has('overdrive-core') ? 6 : 0));
+    nextEnergy = earnEnergy(nextEnergy, energyGain);
+
+    // #4 Perfect Timing: snappy follow-up merge around ~1.1s rhythm window
+    if (base.lastMergeAtMs > 0) {
+      const gapMs = Math.max(0, nowMs - base.lastMergeAtMs);
+      const offsetMs = gapMs - 950;
+      const evalTiming = evaluatePerfectTiming(offsetMs, {
+        perfectWindowMs: ownedIds.has('metronome-edge') ? 160 : 120,
+        goodWindowMs: 450,
+      });
+      if (evalTiming.tier === 'perfect') {
+        perfectTiming = evalTiming;
+        nextPot = stepPressYourLuck(nextPot, Math.max(15, scoreDelta * 2));
+        if (!lastEventLabel) lastEventLabel = 'Perfect Rhythm x3';
+      }
+    }
+    nextLastMergeAtMs = nowMs;
+
+    // #10 Power Spike: active 2x bonus or rare overdrive trigger at high combo
+    if (nextSpike.active) {
+      bonusScore += Math.round(scoreDelta * synergy.multiplier);
+    } else if (nextCombo.count >= 5 && rng() < 0.25) {
+      nextSpike = triggerPowerSpike(nextSpike, { durationSec: ownedIds.has('overdrive-core') ? 15 : 12 });
+      lastEventLabel = 'Wild Overdrive Surge';
+    }
+  } else if (nextMovesSinceMerge >= 3 && nextPot.unbanked > 0) {
+    if (ownedIds.has('aegis-buffer') && !nextShieldUsed) {
+      nextShieldUsed = true;
+      lastEventLabel = 'Aegis saved unbanked pot';
+    } else {
+      nextPot = bustPressYourLuck(nextPot);
+      bustedPot = true;
+      lastEventLabel = 'Chain slipped — unbanked pot lost';
+    }
+    nextMovesSinceMerge = 0;
+  }
+
+  // #11 Comeback: crowded board / score deficit assist metadata
+  const emptyCount = getEmptyCells(board).length;
+  const comeback = computeComebackAssist({
+    currentScore: score + scoreDelta + bonusScore,
+    targetOrBest: bestScore,
+    livesRemaining: Math.min(4, emptyCount),
+    maxLives: 4,
+  });
+
+  // #12 Closing Space & #9 Telegraphed Danger: announced corner lock preview
+  const closingSpace = tickClosingSpace(base.closingSpaceCfg, elapsedSec);
+  let nextTelegraph = base.telegraph;
+  if (closingSpace.warningActive && !nextTelegraph) {
+    nextTelegraph = createTelegraphedThreat({
+      id: `corner-lock-${closingSpace.stepIndex}`,
+      kind: 'corner-pressure',
+      windupSec: 2.5,
+      strikeSec: 0.4,
+      recoverSec: 1.5,
+    });
+  }
+
+  // #5 Pick One of Three: milestone high-tile choice (triggers only when newly crossing a milestone below 2048)
+  const prevHighest = getHighestTile(getBoardFromTiles(prevTiles));
+  const highest = getHighestTile(board);
+  let nextMilestoneIndex = base.milestoneIndex;
+  let pendingPerks = base.pendingPerks;
+  while (
+    nextMilestoneIndex < PERK_TILE_MILESTONES_2048.length &&
+    PERK_TILE_MILESTONES_2048[nextMilestoneIndex] <= prevHighest
+  ) {
+    nextMilestoneIndex += 1;
+  }
+  const nextMilestone = PERK_TILE_MILESTONES_2048[nextMilestoneIndex];
+  if (nextMilestone && nextMilestone < 2048 && highest >= nextMilestone && prevHighest < nextMilestone && !pendingPerks) {
+    pendingPerks = rollPickOneOfThree(
+      base.ownedPerks.map((p) => p.id),
+      rng
+    );
+    nextMilestoneIndex += 1;
+  }
+
+  // #19 Tools That Open the World
+  const toolEval = evaluateToolUnlocks(score + scoreDelta + bonusScore, base.unlockedToolIds);
+  const unlockedToolIds = toolEval.unlocked.map((t) => t.id);
+  const lockedToolPreview = toolEval.lockedPreview[0] || null;
+  if (toolEval.newlyUnlocked.length > 0 && !lastEventLabel) {
+    lastEventLabel = `Unlocked ${toolEval.newlyUnlocked[0].name}`;
+  }
+
+  const pacing = evaluateSessionPacing(elapsedSec, { peakSec: 24, restSec: 8, climaxWave: 3 });
+
+  return {
+    mech: {
+      ...base,
+      pot: nextPot,
+      combo: nextCombo,
+      energy: nextEnergy,
+      powerSpike: nextSpike,
+      closingSpace,
+      pendingPerks,
+      milestoneIndex: nextMilestoneIndex,
+      unlockedToolIds,
+      lockedToolPreview,
+      chargedTile: nextChargedTile,
+      elementTags: nextElementTags,
+      shortcutLane: nextShortcutLane,
+      telegraph: nextTelegraph,
+      lastMergeAtMs: nextLastMergeAtMs,
+      movesSinceMerge: nextMovesSinceMerge,
+      shieldUsed: nextShieldUsed,
+      pacing,
+      comeback,
+      lastEventLabel,
+    },
+    bonusScore,
+    perfectTiming,
+    reaction,
+    riskResult,
+    shortcutResult,
+    bustedPot,
+    synergy,
+  };
+}
+
+export function bank2048Pot(mech) {
+  const base = mech || create2048MechanicsState();
+  const bankedPot = bankPressYourLuck(base.pot);
+  return {
+    mech: {
+      ...base,
+      pot: bankedPot,
+      lastEventLabel: bankedPot.bankedDelta > 0 ? `Banked +${bankedPot.bankedDelta}` : '',
+    },
+    bankedDelta: bankedPot.bankedDelta,
+  };
+}
+
+export function select2048Perk(mech, perk) {
+  const base = mech || create2048MechanicsState();
+  if (!perk) return { ...base, pendingPerks: null };
+  const ownedPerks = base.ownedPerks.some((p) => p.id === perk.id)
+    ? base.ownedPerks
+    : [...base.ownedPerks, perk];
+  return {
+    ...base,
+    ownedPerks,
+    pendingPerks: null,
+    lastEventLabel: `Equipped ${perk.name}`,
+  };
+}
+
+export function spend2048Energy(mech, mode, tileState) {
+  const base = mech || create2048MechanicsState();
+  const spent = spendEnergy(base.energy, mode);
+  if (!spent.spent) {
+    return { mech: base, spent: false, tileState, notice: '' };
+  }
+  if (mode === 'overdrive') {
+    const nextSpike = triggerPowerSpike(base.powerSpike, { durationSec: 12, warningSec: 3 });
+    return {
+      mech: {
+        ...base,
+        energy: spent,
+        powerSpike: nextSpike,
+        lastEventLabel: '2x Score Surge active',
+      },
+      spent: true,
+      tileState,
+      notice: '2x Score Surge active for 12s.',
+    };
+  }
+  // Survive: clear the lowest-value tile to open board breathing room
+  const cloned = cloneTileState(tileState);
+  if (cloned.tiles.length > 2) {
+    let minIdx = 0;
+    for (let i = 1; i < cloned.tiles.length; i += 1) {
+      if (cloned.tiles[i].value < cloned.tiles[minIdx].value) {
+        minIdx = i;
+      }
+    }
+    cloned.tiles.splice(minIdx, 1);
+  }
+  return {
+    mech: {
+      ...base,
+      energy: spent,
+      lastEventLabel: 'Cleared lowest tile',
+    },
+    spent: true,
+    tileState: cloned,
+    notice: 'Energy Rescue cleared the lowest tile.',
+  };
 }

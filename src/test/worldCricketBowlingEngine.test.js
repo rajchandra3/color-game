@@ -23,6 +23,10 @@ import {
   releaseBowlingDelivery,
   stepBowlingSimulation,
   skipBowlingBallResult,
+  bankBowlingPot,
+  spendBowlingEnergy,
+  selectBowlingTacticalPerk,
+  createInstantBowlingRematchState,
 } from '../services/games/worldCricketBowlingEngine.js';
 import { getDefaultPlayingXI } from '../services/games/worldCricketSquads.js';
 
@@ -1116,6 +1120,61 @@ describe('worldCricketBowlingEngine', () => {
       const skippedSix = skipBowlingBallResult(sixRes.state).state;
       expect(skippedSix.phase).toBe('bowling_aim');
       expect(skippedSix.broadcastLed.active).toBe(false);
+    });
+
+    it('wires game-feel mechanics parity into playable bowling mode (pot banking, energy spend, combo, perks/synergy, so-close, surprise reward, instant rematch)', () => {
+      const start = createBowlingInningsState({ overs: 2, targetToDefend: 36, pitchId: 'green', difficulty: 'medium' });
+      expect(start.mechanics.pot.unbanked).toBe(0);
+      expect(start.mechanics.combo.count).toBe(0);
+      expect(start.mechanics.energy.current).toBe(0);
+
+      // Risky yorker dot/wicket builds Powerplay Pot, Combo, Energy, and green+pace Seam Zip collision
+      const yorkerAim = setBowlingAim(setBowlingDeliveryType(start, 'yorker'), 0.0, 7.6);
+      const wktRes = bowlFullBall(yorkerAim, {
+        meterPos: 0.5,
+        rng: makeQueuedRng([0.5, 0.5, 0.01, 0.1]),
+      });
+      expect(wktRes.state.lastShot.isWicket).toBe(true);
+      expect(wktRes.state.mechanics.pot.unbanked).toBeGreaterThan(0);
+      expect(wktRes.state.mechanics.combo.count).toBe(1);
+      expect(wktRes.state.mechanics.energy.current).toBeGreaterThan(0);
+      expect(wktRes.state.mechanics.lastCollision.reactionId).toBe('seam-zip');
+      expect(wktRes.state.mechanics.lastPerfectTiming.tier).toBe('perfect');
+
+      // Manual bank pot
+      const banked = bankBowlingPot(wktRes.state);
+      expect(banked.bankedDelta).toBeGreaterThan(0);
+      expect(banked.state.mechanics.pot.unbanked).toBe(0);
+      expect(bankBowlingPot(banked.state).bankedDelta).toBe(0);
+
+      // Spend dual-use energy ('survive' widens bowling sweet spot, 'overdrive' activates surge)
+      const charged = {
+        ...banked.state,
+        mechanics: { ...banked.state.mechanics, energy: { ...banked.state.mechanics.energy, current: 100 } },
+      };
+      const prevWidth = charged.bowlingControl.sweetSpotHalfWidth;
+      const surv = spendBowlingEnergy(charged, 'survive');
+      expect(surv.spent).toBe(true);
+      expect(surv.state.bowlingControl.sweetSpotHalfWidth).toBeGreaterThan(prevWidth);
+      expect(spendBowlingEnergy(surv.state, 'overdrive').spent).toBe(false);
+      const over = spendBowlingEnergy({
+        ...surv.state,
+        mechanics: { ...surv.state.mechanics, energy: { ...surv.state.mechanics.energy, current: 60 } },
+      }, 'overdrive');
+      expect(over.spent).toBe(true);
+      expect(over.state.mechanics.overdriveBallsLeft).toBe(1);
+
+      // Select tactical perks & verify synergy multiplier
+      const p1 = selectBowlingTacticalPerk(over.state, 'blaze-gamble');
+      expect(p1.perk.id).toBe('blaze-gamble');
+      const p2 = selectBowlingTacticalPerk(p1.state, 'slick-catalyst');
+      expect(p2.synergy.multiplier).toBeGreaterThan(1.5);
+
+      // Instant <1s in-memory rematch preserves match config
+      const rematch = createInstantBowlingRematchState(p2.state);
+      expect(rematch.phase).toBe('bowling_aim');
+      expect(rematch.ballsBowled).toBe(0);
+      expect(rematch.pitchId).toBe('green');
     });
   });
 });

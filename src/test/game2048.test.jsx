@@ -2,8 +2,11 @@ import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  TILE_ELEMENTS_2048,
+  bank2048Pot,
   cloneBoard,
   cloneTileState,
+  create2048MechanicsState,
   createInitialBoard,
   createTileState,
   createTileStateFromBoard,
@@ -15,7 +18,12 @@ import {
   hasMovesRemaining,
   moveBoard,
   moveTileState,
+  resolve2048ElementReaction,
+  select2048Perk,
   spawnTile,
+  spend2048Energy,
+  step2048MechanicsMove,
+  tick2048Mechanics,
 } from '../services/games/game2048Engine.js';
 import * as adsManager from '../services/adsManager.js';
 import * as analytics from '../services/analytics.js';
@@ -228,6 +236,82 @@ describe('game2048Engine', () => {
     expect(getTileTier(2048)).toBe(11);
     expect(getTileClassName(2048)).toContain('ring-amber-400');
     expect(getTileClassName(4096)).toContain('bg-[#6D28D9]');
+  });
+
+  it('integrates 20 game-feel mechanics: charged 3x risk merge, elemental reactions, pot bank/bust, energy spend, perks, and ticking', () => {
+    expect(Object.keys(TILE_ELEMENTS_2048)).toEqual(['fire', 'frost', 'shock']);
+    expect(resolve2048ElementReaction('frost', 'shock').collided).toBe(true);
+    expect(resolve2048ElementReaction('fire', 'frost').label).toBe('Thermal Melt');
+    expect(resolve2048ElementReaction('fire', 'shock').label).toBe('Arc Flare');
+    expect(resolve2048ElementReaction('fire', 'fire').collided).toBe(false);
+
+    let mech = create2048MechanicsState(() => 0.1);
+    mech = {
+      ...mech,
+      chargedTile: { id: 1, turnsLeft: 3 },
+      elementTags: { 1: 'frost', 2: 'shock' },
+      shortcutLane: { axis: 'row', index: 0 },
+    };
+
+    const prevTiles = [
+      { id: 1, value: 32, row: 0, col: 0, mergedFrom: null, isNew: false },
+      { id: 2, value: 32, row: 0, col: 1, mergedFrom: null, isNew: false },
+    ];
+    const nextTiles = [
+      { id: 3, value: 64, row: 0, col: 0, mergedFrom: [1, 2], isNew: false },
+      { id: 4, value: 2, row: 1, col: 1, mergedFrom: null, isNew: true },
+    ];
+    const board = getBoardFromTiles(nextTiles);
+
+    const step1 = step2048MechanicsMove(mech, {
+      prevTiles,
+      nextTiles,
+      mergedCells: [{ row: 0, col: 0, value: 64 }],
+      scoreDelta: 64,
+      dir: 'left',
+      nowMs: 1000,
+      elapsedSec: 36,
+      board,
+      bestScore: 500,
+      score: 100,
+      rng: () => 0.1,
+    });
+    expect(step1.riskResult?.risky).toBe(true);
+    expect(step1.bonusScore).toBeGreaterThan(0);
+    expect(step1.reaction?.collided).toBe(true);
+    expect(step1.shortcutResult?.triggered).toBe(true);
+    expect(step1.mech.pot.unbanked).toBeGreaterThan(0);
+    expect(step1.mech.pendingPerks).toHaveLength(3);
+    expect(step1.mech.closingSpace.warningActive).toBe(true);
+
+    // Select a perk and verify synergy tracking
+    const withPerk = select2048Perk(step1.mech, step1.mech.pendingPerks[0]);
+    expect(withPerk.pendingPerks).toBeNull();
+    expect(withPerk.ownedPerks).toHaveLength(1);
+
+    // Manual bank transfers unbanked pot
+    const banked = bank2048Pot(withPerk);
+    expect(banked.bankedDelta).toBeGreaterThan(0);
+    expect(banked.mech.pot.unbanked).toBe(0);
+
+    // Dual-use energy: overdrive triggers Power Spike, survive clears lowest tile
+    const chargedEnergy = { ...banked.mech, energy: { ...banked.mech.energy, current: 100 } };
+    const over = spend2048Energy(chargedEnergy, 'overdrive', { tiles: nextTiles, nextId: 5 });
+    expect(over.spent).toBe(true);
+    expect(over.mech.powerSpike.active).toBe(true);
+
+    const fullEnergy = { ...over.mech, energy: { ...over.mech.energy, current: 100 } };
+    const surv = spend2048Energy(fullEnergy, 'survive', {
+      tiles: [...nextTiles, { id: 5, value: 4, row: 2, col: 2, mergedFrom: null, isNew: false }],
+      nextId: 6,
+    });
+    expect(surv.spent).toBe(true);
+    expect(surv.tileState.tiles).toHaveLength(2);
+
+    // Tick mechanics advances combo, spike, and closing space
+    const ticked = tick2048Mechanics(surv.mech, 1, 45);
+    expect(ticked.powerSpike.remainingSec).toBeLessThan(surv.mech.powerSpike.remainingSec);
+    expect(ticked.closingSpace.stepIndex).toBeGreaterThanOrEqual(1);
   });
 });
 
@@ -650,5 +734,34 @@ describe('Game2048Page interactive flows', () => {
     fireEvent.click(screen.getByTestId('game-pause-restart-btn'));
     expect(screen.queryByTestId('game-2048-paused-overlay')).not.toBeInTheDocument();
     expect(screen.getByTestId('hud-2048-score')).toHaveTextContent('Score0');
+  });
+
+  it('renders MechanicsHudStrip with manual Bank pot CTA and PickOneOfThreeModal on 64-tile milestone', async () => {
+    vi.spyOn(game2048Engine, 'createTileState').mockReturnValue(
+      createTileStateFromBoard([
+        [32, 32, 0, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+      ])
+    );
+
+    await act(async () => {
+      render(<Game2048Page />);
+    });
+
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('game-2048-start-btn'));
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+
+    // Reaching 64 opens PickOneOfThreeModal and populates MechanicsHudStrip pot
+    expect(screen.getByTestId('pick-one-of-three-modal')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('pick-perk-card-1'));
+    expect(screen.queryByTestId('pick-one-of-three-modal')).not.toBeInTheDocument();
+
+    // Bank unbanked pot manually
+    const bankBtn = screen.getByTestId('mechanics-bank-pot-btn');
+    fireEvent.click(bankBtn);
+    expect(screen.getByTestId('status-2048-notice')).toHaveTextContent(/Banked \+/i);
   });
 });

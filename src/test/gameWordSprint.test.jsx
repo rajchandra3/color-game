@@ -6,16 +6,27 @@ import {
   VALID_WORDS,
   WORD_LENGTH,
   WORD_LIST,
+  applyWordPerk,
+  bankWordPot,
   buildWordShareText,
+  bustWordPot,
+  classifyWordCategory,
   computeWordScore,
+  createWordMechanicsState,
+  detectHiddenAnagramShortcut,
   evaluateWordGuess,
+  evaluateWordGuessMechanics,
   getDailyWord,
   getDayNumber,
   getIstDateKey,
+  getWordCategoryCounter,
   isValidGuess,
   mergeKeyboardStates,
+  pickBonusLetter,
   pickHintIndex,
   pickRandomWord,
+  spendWordEnergy,
+  tickWordMechanics,
 } from '../services/games/wordSprintEngine.js';
 import * as adsManager from '../services/adsManager.js';
 import * as analytics from '../services/analytics.js';
@@ -136,6 +147,56 @@ describe('wordSprintEngine', () => {
       pickHintIndex([{ statuses: ['correct', 'correct', 'correct', 'correct', 'correct'] }], 'CRANE', [])
     ).toBeNull();
     expect(pickHintIndex([], 'BAD', [])).toBeNull();
+  });
+
+  it('supports all 20 game-feel mechanics primitives in wordSprintEngine', () => {
+    // #1 Bonus letter + #7 Category rotation + #17 Hidden Anagram shortcut
+    expect(pickBonusLetter('ZEBRA')).toBe('Z');
+    expect(getWordCategoryCounter(0).type).toBe('swift');
+    expect(getWordCategoryCounter(1).type).toBe('ranged');
+    expect(getWordCategoryCounter(2).type).toBe('heavy');
+    expect(classifyWordCategory('AUDIO')).toBe('swift');
+    expect(classifyWordCategory('CRANE')).toBe('ranged');
+    expect(classifyWordCategory('BLINK')).toBe('heavy');
+    expect(detectHiddenAnagramShortcut('NACRE', 'CRANE').isAnagramShortcut).toBe(true);
+    expect(detectHiddenAnagramShortcut('ZZZZZ', 'CRANE').isAnagramShortcut).toBe(false);
+
+    // Full guess mechanics, pot bank/bust, energy clue vs Fever Blitz, perks, tick
+    const mech = createWordMechanicsState('ZEBRA', 0);
+    const eval1 = evaluateWordGuessMechanics(mech, {
+      guess: 'ZEBRA',
+      targetWord: 'ZEBRA',
+      statuses: ['correct', 'correct', 'correct', 'correct', 'correct'],
+      isWin: true,
+      attemptIndex: 1,
+      elapsedSec: 12,
+      timingOffsetMs: 60,
+      bestScore: 500,
+      score: 900,
+      streak: 2,
+      mode: 'endless',
+    });
+    expect(eval1.riskEval.risky).toBe(true);
+    expect(eval1.timing.tier).toBe('perfect');
+    expect(eval1.mechanics.pot.unbanked).toBeGreaterThan(0);
+    expect(eval1.mechanics.pendingPerks).toHaveLength(3);
+
+    const banked = bankWordPot(eval1.mechanics);
+    expect(banked.bankedDelta).toBeGreaterThan(0);
+    expect(banked.mechanics.pot.unbanked).toBe(0);
+
+    const charged = { ...banked.mechanics, energy: { ...banked.mechanics.energy, current: 100 } };
+    const clue = spendWordEnergy(charged, 'survive');
+    expect(clue.spent).toBe(true);
+    const fever = spendWordEnergy({ ...clue.mechanics, energy: { ...clue.mechanics.energy, current: 100 } }, 'overdrive');
+    expect(fever.spent).toBe(true);
+    expect(fever.mechanics.powerSpike.active).toBe(true);
+
+    const perked = applyWordPerk(fever.mechanics, fever.mechanics.pendingPerks[0]);
+    expect(perked.ownedPerks).toHaveLength(1);
+    const ticked = tickWordMechanics(perked, 1, 20);
+    expect(ticked.powerSpike.remainingSec).toBeLessThan(10);
+    expect(bustWordPot(eval1.mechanics).pot.unbanked).toBe(0);
   });
 });
 

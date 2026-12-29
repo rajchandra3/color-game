@@ -13,6 +13,44 @@ import {
   createInactiveBroadcastLed,
   evaluateBroadcastLedState,
 } from './worldCricketBroadcast.js';
+import {
+  evaluateRiskReward,
+  createPressYourLuckPot,
+  stepPressYourLuck,
+  bankPressYourLuck,
+  bustPressYourLuck,
+  createComboMeter,
+  registerComboHit,
+  tickComboMeter,
+  evaluatePerfectTiming,
+  MECHANICS_PERK_POOL,
+  rollPickOneOfThree,
+  computeSynergyMultiplier,
+  evaluateToolUnlocks,
+  HARD_COUNTER_TYPES,
+  evaluateHardCounter,
+  createDualUseEnergy,
+  earnEnergy,
+  spendEnergy,
+  createTelegraphedThreat,
+  stepTelegraphedThreat,
+  createPowerSpike,
+  triggerPowerSpike,
+  tickPowerSpike,
+  computeComebackAssist,
+  createClosingSpace,
+  tickClosingSpace,
+  computeSoCloseProgress,
+  rollSurpriseReward,
+  createGhostRecorder,
+  recordGhostSample,
+  loadBestGhost,
+  saveGhostIfBest,
+  sampleGhostDelta,
+  evaluateHiddenShortcut,
+  evaluateSessionPacing,
+  resolveSystemCollision,
+} from '../gameFeelMechanics.js';
 
 const BATTER_STUMPS_Z = 10.06;
 const BAT_CONTACT_Z = 8.4;
@@ -1661,6 +1699,68 @@ function buildBowlingCommentary({
   return `${batterName} works ${bowlerName}'s ${deliveryLabel} into the outfield for a ${runWord}.`;
 }
 
+function buildInitialBowlingMechanics({ targetRuns = null, maxWickets = 5, maxBalls = 12, personalBest = 0, pbGhost = null, storage = null } = {}) {
+  const resolvedGhost = pbGhost || loadBestGhost('world-cricket-league-bowling', { storage });
+  const ghostRecorder = createGhostRecorder('world-cricket-league-bowling', { sampleIntervalSec: 1 });
+  recordGhostSample(ghostRecorder, 0, 0);
+  const ghostSplit = sampleGhostDelta(resolvedGhost, 0, 0, { unit: ' pts' });
+  const closingCfg = createClosingSpace({
+    steps: [
+      { atSec: 20, radius: 0.85, penalty: 1 },
+      { atSec: 45, radius: 0.72, penalty: 2 },
+      { atSec: 70, radius: 0.58, penalty: 3 },
+    ],
+    initialRadius: 1,
+    announceLeadSec: 8,
+  });
+  return {
+    pot: createPressYourLuckPot({ baseStep: 10, maxStepMultiplier: 16 }),
+    combo: createComboMeter({ decaySec: 18, maxMultiplier: 5, maxRepeatSameMove: 3 }),
+    energy: createDualUseEnergy({ max: 100, initial: 0, surviveCost: 50, overdriveCost: 60 }),
+    powerSpike: {
+      ...createPowerSpike({ durationSec: 18, warningSec: 5 }),
+      ballsRemaining: 0,
+      totalBalls: 3,
+      warningBalls: 1,
+      cooldownBalls: 0,
+    },
+    surviveBallsLeft: 0,
+    overdriveBallsLeft: 0,
+    ownedPerks: [],
+    synergy: computeSynergyMultiplier([]),
+    tacticalDraft: {
+      open: false,
+      overNumber: 0,
+      options: [],
+      title: 'End-of-Over Bowling Draft',
+      subtitle: 'Pick one tactical bowling perk for this innings',
+    },
+    tools: evaluateToolUnlocks(0, []),
+    hardCounter: evaluateHardCounter(HARD_COUNTER_TYPES.RANGED, HARD_COUNTER_TYPES.HEAVY),
+    telegraph: null,
+    hiddenShortcut: { glintActive: false, triggered: false, bonusPct: 0, label: '' },
+    comeback: computeComebackAssist({
+      currentScore: 0,
+      targetOrBest: targetRuns || 36,
+      livesRemaining: maxWickets,
+      maxLives: maxWickets,
+    }),
+    closingSpace: { ...tickClosingSpace(closingCfg, 0), stageLabel: 'Powerplay Open', ballsRemaining: maxBalls },
+    pacing: evaluateSessionPacing(0, { peakSec: 24, restSec: 8, climaxWave: 3 }),
+    lastRiskReward: null,
+    lastPerfectTiming: null,
+    lastCollision: null,
+    matchElapsedSec: 0,
+    bonusPoints: 0,
+    personalBest: Math.max(0, Math.floor(Number(personalBest) || 0)),
+    ghostRecorder,
+    pbGhost: resolvedGhost,
+    ghostSplit,
+    soClose: null,
+    surpriseReward: null,
+  };
+}
+
 export function createBowlingInningsState({
   userXI,
   opponentXI,
@@ -1805,6 +1905,11 @@ export function createBowlingInningsState({
     batterWalkIn: null,
     overBreak: null,
     commentary: openingLine,
+    mechanics: buildInitialBowlingMechanics({
+      targetRuns: targetToDefend,
+      maxWickets,
+      maxBalls,
+    }),
     phaseTimerSec: 0,
     ballInPlayElapsedSec: 0,
     pendingOutcome: null,
@@ -2873,6 +2978,151 @@ function finalizeBallOutcome(state, outcome, events) {
     });
   }
 
+  const prevMech = state.mechanics || buildInitialBowlingMechanics({
+    targetRuns: state.targetRuns,
+    maxWickets: state.maxWickets,
+    maxBalls: state.maxBalls,
+  });
+  const deliveryId = state.delivery?.deliveryTypeId || state.bowlingControl?.deliveryTypeId || 'good';
+  const isRiskyDelivery = deliveryId === 'yorker' || deliveryId === 'bouncer' || deliveryId === 'googly' || deliveryId === 'doosra';
+  const bowlingSuccess = outcome.isWicket || outcome.runs === 0;
+  const riskReward = evaluateRiskReward({
+    risky: isRiskyDelivery,
+    basePoints: outcome.isWicket ? 30 : outcome.runs === 0 ? 15 : 5,
+    riskMultiplier: 3,
+    safeMultiplier: 1,
+  });
+  const meterOffsetMs = Math.round(Math.abs((state.bowlingControl?.meterPos ?? 0.5) - SWEET_SPOT_CENTER) * 1000);
+  const perfectTiming = evaluatePerfectTiming(meterOffsetMs, { perfectWindowMs: 110, goodWindowMs: 260 });
+  if (perfectTiming.tier === 'perfect') {
+    events.push({ type: 'perfect_timing', multiplier: perfectTiming.multiplier, offsetMs: meterOffsetMs });
+  }
+  const ownedPerks = Array.isArray(prevMech.ownedPerks) ? prevMech.ownedPerks : [];
+  const synergy = computeSynergyMultiplier(ownedPerks);
+
+  let combo = prevMech.combo || createComboMeter({ decaySec: 18, maxMultiplier: 5, maxRepeatSameMove: 3 });
+  if (outcome.runs >= 4) {
+    combo = createComboMeter({ decaySec: 18, maxMultiplier: 5, maxRepeatSameMove: 3 });
+  } else if (bowlingSuccess) {
+    combo = registerComboHit(combo, deliveryId);
+    events.push({
+      type: 'combo_step',
+      count: combo.count,
+      multiplier: combo.multiplier,
+      pitchStep: combo.pitchStep,
+      heatLevel: combo.heatLevel,
+      spamCapped: combo.spamCapped,
+    });
+  }
+
+  let pot = prevMech.pot || createPressYourLuckPot({ baseStep: 10, maxStepMultiplier: 16 });
+  if (outcome.runs >= 4) {
+    const busted = bustPressYourLuck(pot);
+    pot = busted;
+    if (busted.lostAmount > 0) events.push({ type: 'pot_busted', lostAmount: busted.lostAmount });
+  } else if (bowlingSuccess && (isRiskyDelivery || outcome.isWicket)) {
+    pot = stepPressYourLuck(pot, outcome.isWicket ? 15 : 10);
+  }
+
+  let energy = prevMech.energy || createDualUseEnergy({ max: 100, initial: 0, surviveCost: 50, overdriveCost: 60 });
+  if (bowlingSuccess) {
+    const gain = (outcome.isWicket ? 35 : 14) + (perfectTiming.tier === 'perfect' ? 14 : 0);
+    energy = earnEnergy(energy, gain);
+  }
+
+  const bowlerTypeTag = isSpinStyle(state.activeBowler?.style) ? 'spin' : 'pace';
+  const pitchTag = state.pitchId === 'dusty' || state.pitchId === 'dry' ? 'dry' : state.pitchId === 'green' ? 'green' : 'grass';
+  const lastCollision = resolveSystemCollision(pitchTag, bowlerTypeTag);
+  const hardCounter = evaluateHardCounter(
+    isSpinStyle(state.activeBowler?.style) ? HARD_COUNTER_TYPES.SWIFT : HARD_COUNTER_TYPES.HEAVY,
+    outcome.runs >= 4 ? HARD_COUNTER_TYPES.RANGED : HARD_COUNTER_TYPES.SWIFT,
+  );
+  const hiddenShortcut = evaluateHiddenShortcut({
+    spotted: isRiskyDelivery && perfectTiming.tier === 'perfect' && bowlingSuccess,
+    skillScore: outcome.isWicket ? 0.95 : 0.78,
+  });
+
+  let powerSpike = prevMech.powerSpike || {
+    ...createPowerSpike({ durationSec: 18, warningSec: 5 }),
+    ballsRemaining: 0,
+    totalBalls: 3,
+    warningBalls: 1,
+    cooldownBalls: 0,
+  };
+  if (powerSpike.active) {
+    const remBalls = Math.max(0, (powerSpike.ballsRemaining || 1) - 1);
+    powerSpike = remBalls <= 0
+      ? { ...powerSpike, active: false, ballsRemaining: 0, remainingSec: 0, isEndingSoon: false, ratio: 0, cooldownBalls: 6 }
+      : { ...powerSpike, ballsRemaining: remBalls, isEndingSoon: remBalls <= 1, ratio: round3(remBalls / Math.max(1, powerSpike.totalBalls || 3)) };
+  } else {
+    const cd = Math.max(0, (powerSpike.cooldownBalls || 0) - 1);
+    powerSpike = { ...powerSpike, cooldownBalls: cd };
+    if (cd === 0 && (nextWicketStreak >= 2 || combo.count >= 4)) {
+      const triggered = triggerPowerSpike(powerSpike, { durationSec: 18, warningSec: 5 });
+      powerSpike = { ...triggered, ballsRemaining: 3, totalBalls: 3, warningBalls: 1, isEndingSoon: false, cooldownBalls: 0 };
+      events.push({ type: 'power_spike_start', ballsRemaining: 3, durationSec: 18 });
+    }
+  }
+
+  const bonusDelta = bowlingSuccess
+    ? Math.round(riskReward.points * combo.multiplier * synergy.multiplier * (lastCollision.collided ? lastCollision.multiplier : 1))
+    : 0;
+  const nextBonusPoints = (prevMech.bonusPoints || 0) + bonusDelta;
+  const tools = evaluateToolUnlocks(nextBonusPoints + nextWickets * 50, (prevMech.tools?.unlocked || []).map((t) => t.id));
+  const comeback = computeComebackAssist({
+    currentScore: nextWickets * 20,
+    targetOrBest: (state.maxWickets || 5) * 20,
+    livesRemaining: Math.max(0, nextBallsRemaining),
+    maxLives: state.maxBalls || 12,
+  });
+  const ghostRecorder = prevMech.ghostRecorder
+    ? { ...prevMech.ghostRecorder, samples: [...prevMech.ghostRecorder.samples] }
+    : createGhostRecorder('world-cricket-league-bowling', { sampleIntervalSec: 1 });
+  recordGhostSample(ghostRecorder, nextBallsBowled, nextBonusPoints);
+  const ghostSplit = sampleGhostDelta(prevMech.pbGhost, nextBallsBowled, nextBonusPoints, { unit: ' pts' });
+
+  const soClose = inningsComplete
+    ? computeSoCloseProgress({
+      score: nextWickets,
+      personalBest: prevMech.personalBest || state.maxWickets || 5,
+      targetGoal: state.maxWickets || 5,
+      unit: 'wkts',
+    })
+    : null;
+  const surpriseReward = inningsComplete
+    ? rollSurpriseReward('world-cricket-league-bowling', {
+      score: nextBonusPoints + nextWickets * 40,
+      won: matchOutcome === 'won',
+      rng: () => (((state.rngState >>> 0) % 1000) / 1000),
+    })
+    : null;
+  if (inningsComplete) {
+    saveGhostIfBest(ghostRecorder, nextBonusPoints);
+  }
+
+  const nextMechanics = {
+    ...prevMech,
+    pot,
+    combo,
+    energy,
+    powerSpike,
+    surviveBallsLeft: Math.max(0, (prevMech.surviveBallsLeft || 0) - 1),
+    overdriveBallsLeft: Math.max(0, (prevMech.overdriveBallsLeft || 0) - 1),
+    synergy,
+    tools,
+    hardCounter,
+    hiddenShortcut,
+    comeback,
+    lastRiskReward: riskReward,
+    lastPerfectTiming: perfectTiming,
+    lastCollision,
+    bonusPoints: nextBonusPoints,
+    ghostRecorder,
+    ghostSplit,
+    soClose,
+    surpriseReward,
+  };
+
   return {
     ...state,
     status,
@@ -2919,6 +3169,7 @@ function finalizeBallOutcome(state, outcome, events) {
     lastShot,
     drama: nextDrama,
     commentary,
+    mechanics: nextMechanics,
     pendingOutcome: null,
     events,
   };
@@ -3028,7 +3279,25 @@ function prepareNextBowlingAim(state, options = {}) {
     bowler,
     bowlerCelebration: null,
     broadcastLed: createInactiveBroadcastLed(),
-    broadcastLed: createInactiveBroadcastLed(),
+    mechanics: state.mechanics
+      ? {
+        ...state.mechanics,
+        telegraph: createTelegraphedThreat({ id: `bowl-${nextDelivery.id}`, kind: nextDelivery.id }),
+        tacticalDraft: overBreak?.active
+          ? {
+            open: true,
+            overNumber: overBreak.completedOver || Math.floor((state.ballsBowled || 0) / 6),
+            options: rollPickOneOfThree(
+              (state.mechanics.ownedPerks || []).map((p) => p.id),
+              () => (((state.rngState >>> 0) % 1000) / 1000),
+              MECHANICS_PERK_POOL,
+            ),
+            title: `Over ${overBreak.completedOver || 1} Bowling Draft`,
+            subtitle: 'Pick one tactical upgrade for the rest of this innings',
+          }
+          : { ...(state.mechanics.tacticalDraft || {}), open: false, options: [] },
+      }
+      : state.mechanics,
     wicketReplay: null,
     wicketSequence,
     dismissedBatterWalkOff: null,
@@ -3071,6 +3340,31 @@ export function stepBowlingSimulation(state, dtSec, rng) {
   }
 
   const events = [];
+  if (state.mechanics) {
+    const nextElapsed = round3((state.mechanics.matchElapsedSec || 0) + dt);
+    const nextCombo = tickComboMeter(state.mechanics.combo, state.phase === 'bowling_aim' ? dt : 0);
+    const nextSpike = state.mechanics.powerSpike?.active
+      ? { ...state.mechanics.powerSpike, ...tickPowerSpike(state.mechanics.powerSpike, dt) }
+      : state.mechanics.powerSpike;
+    const basePacing = evaluateSessionPacing(nextElapsed, { peakSec: 24, restSec: 8, climaxWave: 3 });
+    const nextPacing = state.overBreak?.active || state.batterWalkIn?.active
+      ? { ...basePacing, phase: 'breathe', intensity: 0.2, isClimax: false }
+      : (state.ballsRemaining <= 6 ? { ...basePacing, phase: 'climax', isClimax: true } : basePacing);
+    const nextTelegraph = (state.phase === 'runup' || state.phase === 'flight') && state.mechanics.telegraph
+      ? { ...state.mechanics.telegraph, ...stepTelegraphedThreat(state.mechanics.telegraph, dt) }
+      : state.mechanics.telegraph;
+    state = {
+      ...state,
+      mechanics: {
+        ...state.mechanics,
+        matchElapsedSec: nextElapsed,
+        combo: nextCombo,
+        powerSpike: nextSpike,
+        pacing: nextPacing,
+        telegraph: nextTelegraph,
+      },
+    };
+  }
 
   // Phase 1: bowling_aim (idle waiting for user to aim/start meter, plus between-overs gap, batter walk-in & fielders jogging home)
   if (state.phase === 'bowling_aim') {
@@ -4074,4 +4368,102 @@ export function skipBowlingBallResult(state, rng, options = {}) {
     nextState.rngState = ((nextState.rngState ^ Math.floor(draw * 0x7fffffff)) >>> 0);
   }
   return { state: nextState, events: [] };
+}
+
+export function bankBowlingPot(state) {
+  if (!state) return { state, events: [], bankedDelta: 0 };
+  const prev = state.mechanics || buildInitialBowlingMechanics({ targetRuns: state.targetRuns, maxWickets: state.maxWickets, maxBalls: state.maxBalls });
+  const bankedPot = bankPressYourLuck(prev.pot);
+  const bankedDelta = bankedPot.bankedDelta || 0;
+  if (bankedDelta <= 0) return { state, events: [], bankedDelta: 0 };
+  return {
+    state: {
+      ...state,
+      mechanics: {
+        ...prev,
+        pot: bankedPot,
+        bonusPoints: (prev.bonusPoints || 0) + bankedDelta,
+      },
+    },
+    events: [{ type: 'pot_banked', bankedDelta, totalBanked: bankedPot.banked }],
+    bankedDelta,
+  };
+}
+
+export function spendBowlingEnergy(state, mode = 'survive') {
+  if (!state || (mode !== 'survive' && mode !== 'overdrive')) {
+    return { state, events: [], spent: false, mode: null };
+  }
+  const prev = state.mechanics || buildInitialBowlingMechanics({ targetRuns: state.targetRuns, maxWickets: state.maxWickets, maxBalls: state.maxBalls });
+  const res = spendEnergy(prev.energy, mode);
+  if (!res.spent) return { state, events: [], spent: false, mode: null };
+  const nextControl = mode === 'survive' && state.bowlingControl
+    ? {
+      ...state.bowlingControl,
+      sweetSpotHalfWidth: round3(Math.min(0.22, (state.bowlingControl.sweetSpotHalfWidth || 0.08) * 1.3)),
+    }
+    : state.bowlingControl;
+  return {
+    state: {
+      ...state,
+      bowlingControl: nextControl,
+      mechanics: {
+        ...prev,
+        energy: {
+          current: res.current,
+          max: res.max,
+          surviveCost: res.surviveCost,
+          overdriveCost: res.overdriveCost,
+          uses: res.uses,
+        },
+        surviveBallsLeft: mode === 'survive' ? (prev.surviveBallsLeft || 0) + 1 : (prev.surviveBallsLeft || 0),
+        overdriveBallsLeft: mode === 'overdrive' ? (prev.overdriveBallsLeft || 0) + 1 : (prev.overdriveBallsLeft || 0),
+      },
+    },
+    events: [{ type: 'energy_spend', mode, cost: res.cost }],
+    spent: true,
+    mode,
+  };
+}
+
+export function selectBowlingTacticalPerk(state, perkOrId) {
+  if (!state) return { state, events: [], perk: null, synergy: computeSynergyMultiplier([]) };
+  const prev = state.mechanics || buildInitialBowlingMechanics({ targetRuns: state.targetRuns, maxWickets: state.maxWickets, maxBalls: state.maxBalls });
+  const perkId = typeof perkOrId === 'string' ? perkOrId : perkOrId?.id;
+  const perk = (prev.tacticalDraft?.options || []).find((p) => p.id === perkId)
+    || MECHANICS_PERK_POOL.find((p) => p.id === perkId)
+    || null;
+  if (!perk) return { state, events: [], perk: null, synergy: prev.synergy || computeSynergyMultiplier(prev.ownedPerks) };
+  const ownedPerks = (prev.ownedPerks || []).some((p) => p.id === perk.id)
+    ? [...prev.ownedPerks]
+    : [...(prev.ownedPerks || []), perk];
+  const synergy = computeSynergyMultiplier(ownedPerks);
+  return {
+    state: {
+      ...state,
+      mechanics: {
+        ...prev,
+        ownedPerks,
+        synergy,
+        tacticalDraft: { ...(prev.tacticalDraft || {}), open: false, options: [] },
+      },
+    },
+    events: [{ type: 'tactical_perk_selected', perk, synergy }],
+    perk,
+    synergy,
+  };
+}
+
+export function createInstantBowlingRematchState(prevState) {
+  if (!prevState) return createBowlingInningsState({});
+  return createBowlingInningsState({
+    overs: prevState.oversLimit,
+    targetToDefend: prevState.targetRuns,
+    pitchId: prevState.pitchId,
+    playerTeamId: prevState.playerTeam?.id,
+    opponentTeamId: prevState.opponentTeam?.id,
+    userXIIds: prevState.userXIIds,
+    difficulty: prevState.difficulty,
+    seed: ((Number(prevState.seed) || 2026) + 17) >>> 0,
+  });
 }

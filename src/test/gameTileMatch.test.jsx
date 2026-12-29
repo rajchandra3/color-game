@@ -4,11 +4,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   SYMBOL_DECK,
   TILE_MATCH_MODES,
+  TILE_MATCH_SUITS,
+  bankTileMatchPot,
   computeMatchScore,
   computeStarRating,
   createMatchDeck,
+  createTileMatchMechanicsState,
   evaluateMatchPair,
+  getCardSuit,
   getTileMatchMode,
+  openTileMatchPerkDraft,
+  resolveTileSuitCollision,
+  selectTileMatchPerk,
+  spendTileMatchEnergy,
+  stepTileMatchMechanics,
+  tickTileMatchMechanics,
 } from '../services/games/tileMatchEngine.js';
 import { GameTileMatchPage, buildTileMatchShareMoment } from '../pages/GameTileMatchPage.jsx';
 import { markOnboardingSeen } from '../services/onboarding.js';
@@ -133,6 +143,80 @@ describe('tileMatchEngine', () => {
     const slowLow = computeMatchScore({ pairs: 6, moves: 25, comboMax: 1, elapsedSec: 180, mode: 'relaxed' });
     expect(fastHigh).toBeGreaterThan(slowLow);
     expect(slowLow).toBeGreaterThanOrEqual(50);
+  });
+
+  it('integrates 20 game-feel mechanics: 3-suit cycle, golden shortcut, volatile pair, pot bank/bust, energy peek/surge, telegraph, and perks', () => {
+    expect(Object.keys(TILE_MATCH_SUITS)).toEqual(['fire', 'frost', 'shock']);
+    expect(getCardSuit('sun').id).toBe('fire');
+    expect(getCardSuit('moon').id).toBe('frost');
+    expect(getCardSuit('zap').id).toBe('shock');
+    expect(resolveTileSuitCollision('frost', 'shock').collided).toBe(true);
+    expect(resolveTileSuitCollision('fire', 'frost').label).toBe('Solar Melt');
+    expect(resolveTileSuitCollision('fire', 'shock').label).toBe('Prism Arc');
+    expect(resolveTileSuitCollision('fire', 'fire').collided).toBe(false);
+
+    const deck = createMatchDeck('standard', () => 0.25);
+    let mech = createTileMatchMechanicsState({ cards: deck, rng: () => 0.1 });
+    mech = { ...mech, goldenPairKey: 'zap', riskPairKey: 'moon', lastSuitId: 'fire', lastMatchAtMs: 1000 };
+
+    // Match volatile moon pair within rapid timing window -> triggers 3x risk, rapid chain, suit collision, and perk modal at 4 pairs
+    const hit = stepTileMatchMechanics(mech, {
+      matched: true,
+      pairKey: 'moon',
+      isWin: false,
+      matchedPairs: 4,
+      totalPairs: 8,
+      nowMs: 2200,
+      elapsedSec: 20,
+      score: 400,
+      bestScore: 1000,
+      rng: () => 0.1,
+    });
+    expect(hit.riskResult?.risky).toBe(true);
+    expect(hit.perfectTiming?.tier).toBe('perfect');
+    expect(hit.reaction?.collided).toBe(true);
+    expect(hit.mech.pendingPerks).toHaveLength(3);
+    expect(hit.mech.pot.unbanked).toBeGreaterThan(0);
+
+    // Golden shortcut match
+    const golden = stepTileMatchMechanics(selectTileMatchPerk(hit.mech, hit.mech.pendingPerks[0]), {
+      matched: true,
+      pairKey: 'zap',
+      isWin: false,
+      matchedPairs: 5,
+      totalPairs: 8,
+      nowMs: 3400,
+      elapsedSec: 22,
+      score: 500,
+      bestScore: 1000,
+      rng: () => 0.1,
+    });
+    expect(golden.shortcutResult?.triggered).toBe(true);
+
+    // Manual bank
+    const banked = bankTileMatchPot(golden.mech);
+    expect(banked.bankedDelta).toBeGreaterThan(0);
+
+    // Two consecutive misses trigger telegraphed lock/shuffle warning
+    const miss1 = stepTileMatchMechanics(banked.mech, { matched: false, nowMs: 4000, elapsedSec: 25 });
+    const miss2 = stepTileMatchMechanics(miss1.mech, { matched: false, nowMs: 5000, elapsedSec: 26 });
+    expect(miss2.mech.telegraph?.kind).toBe('shuffle-warning');
+
+    // Dual-use energy: survive = 1.5s pulse peek, overdrive = Power Spike
+    const charged = { ...miss2.mech, energy: { ...miss2.mech.energy, current: 100 } };
+    const peekSpend = spendTileMatchEnergy(charged, 'survive');
+    expect(peekSpend.spent).toBe(true);
+    expect(peekSpend.triggerPeekMs).toBe(1500);
+
+    const overSpend = spendTileMatchEnergy({ ...peekSpend.mech, energy: { ...peekSpend.mech.energy, current: 100 } }, 'overdrive');
+    expect(overSpend.spent).toBe(true);
+    expect(overSpend.mech.powerSpike.active).toBe(true);
+
+    const drafted = openTileMatchPerkDraft(overSpend.mech, () => 0.2);
+    expect(drafted.pendingPerks).toHaveLength(3);
+
+    const ticked = tickTileMatchMechanics(drafted, 1, 30);
+    expect(ticked.powerSpike.remainingSec).toBeLessThan(drafted.powerSpike.remainingSec);
   });
 });
 
@@ -548,6 +632,26 @@ describe('GameTileMatchPage', () => {
     expect(screen.getByTestId('tile-match-win-card')).toHaveTextContent('Session Complete');
     fireEvent.click(screen.getByTestId('postgame-exit-fullscreen-btn'));
     expect(screen.getByTestId('game-play-arena')).toHaveAttribute('data-fullscreen', 'false');
+  });
+
+  it('renders MechanicsHudStrip and supports manual Bank pot on Tile Match page', () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    const deck = [
+      { id: 'sun-a', pairKey: 'sun', icon: 'Sun', label: 'Sun', color: '#F59E0B', bgTint: 'rgba(245,158,11,0.14)', flipped: false, matched: false },
+      { id: 'moon-a', pairKey: 'moon', icon: 'Moon', label: 'Moon', color: '#6366F1', bgTint: 'rgba(99,102,241,0.14)', flipped: false, matched: false },
+      { id: 'sun-b', pairKey: 'sun', icon: 'Sun', label: 'Sun', color: '#F59E0B', bgTint: 'rgba(245,158,11,0.14)', flipped: false, matched: false },
+      { id: 'moon-b', pairKey: 'moon', icon: 'Moon', label: 'Moon', color: '#6366F1', bgTint: 'rgba(99,102,241,0.14)', flipped: false, matched: false },
+    ];
+    render(<GameTileMatchPage initialMode="relaxed" initialDeck={deck} />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('tile-match-start-btn'));
+
+    // Match 1st pair -> builds unbanked pot in MechanicsHudStrip
+    fireEvent.click(screen.getByTestId('tile-match-card-0'));
+    fireEvent.click(screen.getByTestId('tile-match-card-2'));
+    expect(screen.getByTestId('mechanics-hud-strip')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('mechanics-bank-pot-btn'));
+    expect(screen.queryByTestId('mechanics-bank-pot-btn')).not.toBeInTheDocument();
   });
 });
 

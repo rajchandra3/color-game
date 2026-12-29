@@ -35,18 +35,37 @@ import {
   trackUsageAction,
 } from '../services/analytics.js';
 import {
+  MechanicsHudStrip,
+  PickOneOfThreeModal,
+} from '../components/GameMechanicsOverlays.jsx';
+import {
   BOARD_HALF_SIZE,
   MARBLE_FEATURED_LEVEL_COUNT,
   MARBLE_LEVELS,
   MARBLE_RADIUS,
+  applyMarblePerk,
+  bankMarblePot,
   createMarbleState,
   getMarbleLevel,
+  spendMarbleEnergy,
   stepMarblePhysics,
+  triggerMarbleShortcutBoost,
 } from '../services/games/marbleTilt3DEngine.js';
+import {
+  createGhostRecorder,
+  loadBestGhost,
+  recordGhostSample,
+  sampleGhostDelta,
+  saveGhostIfBest,
+} from '../services/gameFeelMechanics.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import {
+  playBankPotSound,
   playClickSound,
+  playComboStepSound,
   playLossSound,
+  playPerfectTimingSound,
+  playPowerSpikeSound,
   playTilePressSound,
   playWinSound,
 } from '../services/sound.js';
@@ -246,6 +265,10 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
   const [isNewBest, setIsNewBest] = useState(false);
   const [statusNotice, setStatusNotice] = useState('');
   const [burstTick, setBurstTick] = useState(0);
+  const [ghostSplit, setGhostSplit] = useState(null);
+
+  const ghostRecorderRef = useRef(createGhostRecorder('marble-tilt-3d'));
+  const bestGhostRef = useRef(loadBestGhost('marble-tilt-3d'));
 
   const stageContainerRef = useRef(null);
   const canvas2DRef = useRef(null);
@@ -421,6 +444,9 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
       setSimSnapshot(nextState);
       setStatusNotice('');
       setIsNewBest(false);
+      setGhostSplit(null);
+      ghostRecorderRef.current = createGhostRecorder(`marble-tilt-3d-l${safeIdx + 1}`);
+      bestGhostRef.current = loadBestGhost(`marble-tilt-3d-l${safeIdx + 1}`);
       setManualEnded(false);
       manualEndRecordedRef.current = false;
       gyroTiltRef.current = { x: 0, z: 0 };
@@ -628,13 +654,36 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
         const { state: nextState, events } = stepMarblePhysics(curr, { tiltX, tiltZ, dt });
         simRef.current = nextState;
 
+        recordGhostSample(
+          ghostRecorderRef.current,
+          nextState.elapsedSec || 0,
+          nextState.score || 0
+        );
+        if (bestGhostRef.current) {
+          const split = sampleGhostDelta(
+            bestGhostRef.current,
+            nextState.elapsedSec || 0,
+            nextState.score || 0,
+            { unit: 'pts' }
+          );
+          if (split?.hasGhost) setGhostSplit(split);
+        }
+
         for (const ev of events) {
           if (ev.type === 'star') {
             playTilePressSound(nextState.collectedStarIds.length);
+            if ((ev.comboStep || 0) >= 2) {
+              playComboStepSound(ev.comboStep);
+            }
+          } else if (ev.type === 'shield_save') {
+            playPerfectTimingSound();
+            setStatusNotice('Brake Shield saved marble from the hole');
           } else if (ev.type === 'hole') {
             playLossSound();
             setStatusNotice('Fell into a hole — returned to start.');
           } else if (ev.type === 'goal') {
+            saveGhostIfBest(ghostRecorderRef.current, nextState.score || 0);
+            bestGhostRef.current = loadBestGhost(`marble-tilt-3d-l${nextState.levelId}`);
             playWinSound(nextState.collectedStarIds.length);
             setBurstTick((t) => t + 1);
             setStatusNotice('');
@@ -844,6 +893,47 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
     dragTiltRef.current = { x: 0, z: 0 };
   };
 
+  const handleBankPot = useCallback(() => {
+    const curr = simRef.current;
+    const updated = bankMarblePot(curr);
+    if (updated === curr) return;
+    playBankPotSound();
+    simRef.current = updated;
+    setSimSnapshot(updated);
+    setStatusNotice(`Banked pot (+${curr.pot?.unbanked || 0} pts)`);
+  }, []);
+
+  const handleSpendEnergy = useCallback((mode) => {
+    const res = spendMarbleEnergy(simRef.current, mode);
+    if (!res.spent) return;
+    if (mode === 'overdrive') {
+      playPowerSpikeSound();
+      setStatusNotice('Turbo Surge active — 2x star and goal points');
+    } else {
+      playClickSound();
+      setStatusNotice('Brake Shield armed — next hole fall deflected');
+    }
+    simRef.current = res.state;
+    setSimSnapshot(res.state);
+  }, []);
+
+  const handleSelectPerk = useCallback((perk) => {
+    const updated = applyMarblePerk(simRef.current, perk);
+    playPerfectTimingSound();
+    simRef.current = updated;
+    setSimSnapshot(updated);
+  }, []);
+
+  const handleTriggerShortcut = useCallback(() => {
+    const curr = simRef.current;
+    const boosted = triggerMarbleShortcutBoost(curr);
+    if (boosted === curr) return;
+    playPerfectTimingSound();
+    simRef.current = boosted;
+    setSimSnapshot(boosted);
+    setStatusNotice('Hidden jump-pad shortcut triggered');
+  }, []);
+
   const starsCollected = simSnapshot.collectedStarIds.length;
   const totalStars = level.stars.length;
   const isEndlessStage = level.id > MARBLE_FEATURED_LEVEL_COUNT;
@@ -1049,41 +1139,87 @@ export function GameMarbleTilt3DPage({ initialLevelIndex = 0 } = {}) {
 
                 {/* Screen 2: Chromeless Gameplay HUD */}
                 {isFullscreen && hasStarted && !manualEnded && simSnapshot.status === 'playing' && (
-                  <ArcadeGameplayHud
-                    testId="marble-playing-hud"
-                    dimmed={isPaused || isCountingDown}
-                    surface="dark"
-                    leftMetric={{
-                      label: 'Stage',
-                      value: isEndlessStage
-                        ? `${level.id}`
-                        : `${level.id}/${MARBLE_FEATURED_LEVEL_COUNT}`,
-                      testId: 'marble-hud-stage',
-                    }}
-                    centerMetric={{
-                      label: 'Stars',
-                      value: `${starsCollected}/${totalStars}`,
-                      testId: 'marble-hud-stars',
-                    }}
-                    rightSlot={
-                      simSnapshot.status === 'playing' && starsCollected < totalStars ? (
-                        <button
-                          type="button"
-                          data-testid="marble-star-magnet-btn"
-                          aria-label="Star Magnet"
-                          onClick={handleStarMagnet}
-                          onPointerDown={(e) => e.stopPropagation()}
-                          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#FFC928]/60 bg-[#091330]/90 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-[#FFE066] backdrop-blur-md shadow-[0_0_16px_rgba(255,201,40,0.22)] hover:brightness-110 transition-all whitespace-nowrap"
-                        >
-                          <Film className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          <span>
-                            <span className="hidden sm:inline">Star </span>Magnet
-                          </span>
-                        </button>
-                      ) : null
-                    }
-                  />
+                  <>
+                    <ArcadeGameplayHud
+                      testId="marble-playing-hud"
+                      dimmed={isPaused || isCountingDown}
+                      surface="dark"
+                      leftMetric={{
+                        label: 'Stage',
+                        value: isEndlessStage
+                          ? `${level.id}`
+                          : `${level.id}/${MARBLE_FEATURED_LEVEL_COUNT}`,
+                        testId: 'marble-hud-stage',
+                      }}
+                      centerMetric={{
+                        label: 'Stars',
+                        value: `${starsCollected}/${totalStars}`,
+                        testId: 'marble-hud-stars',
+                      }}
+                      rightSlot={
+                        simSnapshot.status === 'playing' && starsCollected < totalStars ? (
+                          <button
+                            type="button"
+                            data-testid="marble-star-magnet-btn"
+                            aria-label="Star Magnet"
+                            onClick={handleStarMagnet}
+                            onPointerDown={(e) => e.stopPropagation()}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#FFC928]/60 bg-[#091330]/90 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-[#FFE066] backdrop-blur-md shadow-[0_0_16px_rgba(255,201,40,0.22)] hover:brightness-110 transition-all whitespace-nowrap"
+                          >
+                            <Film className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>
+                              <span className="hidden sm:inline">Star </span>Magnet
+                            </span>
+                          </button>
+                        ) : null
+                      }
+                    />
+                    {!isPaused && !isCountingDown && (
+                      <div
+                        onPointerDown={(e) => e.stopPropagation()}
+                        className="absolute inset-x-2 top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] z-20 flex flex-wrap items-center justify-center gap-1.5"
+                      >
+                        <MechanicsHudStrip
+                          variant="dark"
+                          combo={simSnapshot.combo}
+                          pot={simSnapshot.pot}
+                          onBankPot={handleBankPot}
+                          energy={simSnapshot.energy}
+                          onSpendEnergy={handleSpendEnergy}
+                          ghostSplit={ghostSplit}
+                          powerSpike={simSnapshot.powerSpike}
+                          pacing={simSnapshot.pacing}
+                        />
+                        {!simSnapshot.shortcutUsed && starsCollected >= 1 && (
+                          <button
+                            type="button"
+                            data-testid="marble-shortcut-btn"
+                            onClick={handleTriggerShortcut}
+                            className="pointer-events-auto rounded-full border border-[#00E5FF]/55 bg-[#091330]/90 px-2.5 py-1 text-[10px] font-bold text-[#7AF4FF] shadow-sm hover:bg-[#16224F]"
+                          >
+                            Glint Boost
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </>
                 )}
+
+                <PickOneOfThreeModal
+                  open={Boolean(
+                    isFullscreen &&
+                      hasStarted &&
+                      !manualEnded &&
+                      simSnapshot.status === 'playing' &&
+                      simSnapshot.pendingPerkChoices
+                  )}
+                  options={simSnapshot.pendingPerkChoices || []}
+                  ownedPerks={simSnapshot.ownedPerks || []}
+                  onSelect={handleSelectPerk}
+                  title="Labyrinth Upgrade"
+                  subtitle="Pick one run perk — the other two vanish"
+                  variant="dark"
+                />
 
                 {/* Screen 2: Bottom-Right Circular Yellow Pause Button */}
                 {isFullscreen &&

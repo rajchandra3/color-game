@@ -3,11 +3,24 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   REFLEX_ROUNDS,
+  applyReactionHitMechanics,
+  applyReactionPerk,
+  bankReactionPot,
+  bustReactionPot,
+  createReactionMechanicsState,
+  createReflexDecoyThreat,
+  evaluateDoubleTapShortcut,
+  evaluateEliteReflex,
   evaluatePulseRing,
+  getClosingPulseBand,
   getPulseRingSpeed,
   getRandomDelayMs,
   getReflexRankLabel,
+  pickPulseTargetCounter,
+  spendReactionEnergy,
+  stepReflexDecoyThreat,
   summarizeReflexTimes,
+  tickReactionMechanics,
 } from '../services/games/reactionTapEngine.js';
 import {
   GameReactionTapPage,
@@ -97,6 +110,61 @@ describe('reactionTapEngine', () => {
     expect(evaluatePulseRing(NaN)).toEqual({ hit: false, grade: 'miss', points: 0 });
     expect(getPulseRingSpeed(0)).toBeCloseTo(0.44, 2);
     expect(getPulseRingSpeed(50)).toBeLessThanOrEqual(0.92);
+  });
+
+  it('supports all 20 game-feel mechanics primitives in reactionTapEngine', () => {
+    // #4 Elite <=100ms reflex 3x
+    const elite = evaluateEliteReflex(85);
+    expect(elite.isElite).toBe(true);
+    expect(elite.multiplier).toBe(3);
+    expect(evaluateEliteReflex(190).isElite).toBe(false);
+
+    // #7 Hard Counters
+    expect(pickPulseTargetCounter(0).type).toBe('swift');
+    expect(pickPulseTargetCounter(1).type).toBe('ranged');
+    expect(pickPulseTargetCounter(2).type).toBe('heavy');
+
+    // #9 Telegraphed Danger decoy wind-up -> strike -> recover
+    let decoy = createReflexDecoyThreat('d1');
+    expect(decoy.phase).toBe('windup');
+    decoy = stepReflexDecoyThreat(decoy, 0.65);
+    expect(decoy.phase).toBe('strike');
+    decoy = stepReflexDecoyThreat(decoy, 0.2);
+    expect(decoy.punishable).toBe(true);
+
+    // #12 Closing Space shrinking target band
+    const earlyBand = getClosingPulseBand(0, 0);
+    const lateBand = getClosingPulseBand(65, 10);
+    expect(earlyBand.targetMax - earlyBand.targetMin).toBeCloseTo(0.16, 2);
+    expect(lateBand.targetMax - lateBand.targetMin).toBeLessThan(earlyBand.targetMax - earlyBand.targetMin);
+
+    // #17 Hidden Shortcut double-tap glint
+    expect(evaluateDoubleTapShortcut(150, true).triggered).toBe(true);
+    expect(evaluateDoubleTapShortcut(500, true).triggered).toBe(false);
+
+    // Full hit, pot bank/bust, energy survive/overdrive, perk synergy, tick
+    let mech = createReactionMechanicsState();
+    const hit1 = applyReactionHitMechanics(mech, { grade: 'perfect', basePoints: 100, streak: 3, elapsedSec: 12, bestScore: 300 });
+    expect(hit1.mechanics.pot.unbanked).toBeGreaterThan(0);
+    expect(hit1.mechanics.pendingPerks).toHaveLength(3);
+    const banked = bankReactionPot(hit1.mechanics);
+    expect(banked.bankedDelta).toBeGreaterThan(0);
+    expect(banked.mechanics.pot.unbanked).toBe(0);
+
+    const charged = { ...banked.mechanics, energy: { ...banked.mechanics.energy, current: 100 } };
+    const surv = spendReactionEnergy(charged, 'survive');
+    expect(surv.spent).toBe(true);
+    expect(surv.mechanics.slowMoCharges).toBe(1);
+    const over = spendReactionEnergy({ ...surv.mechanics, energy: { ...surv.mechanics.energy, current: 100 } }, 'overdrive');
+    expect(over.spent).toBe(true);
+    expect(over.mechanics.powerSpike.active).toBe(true);
+
+    const perked = applyReactionPerk(over.mechanics, over.mechanics.pendingPerks[0]);
+    expect(perked.ownedPerks).toHaveLength(1);
+    expect(perked.pendingPerks).toBeNull();
+    const ticked = tickReactionMechanics(perked, 1, 15);
+    expect(ticked.powerSpike.remainingSec).toBeLessThan(8);
+    expect(bustReactionPot(hit1.mechanics).pot.unbanked).toBe(0);
   });
 });
 

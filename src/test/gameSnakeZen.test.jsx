@@ -5,6 +5,8 @@ import {
   BONUS_FRUIT_INTERVAL,
   SNAKE_GRID_SIZE,
   SNAKE_MODES,
+  applySnakePerk,
+  bankSnakePot,
   computeSnakeBoardLayout,
   createSnakeState,
   getSnakeMode,
@@ -14,6 +16,8 @@ import {
   queueDirection,
   reviveSnakeState,
   spawnFoodCell,
+  spawnRiskAppleNearDanger,
+  spendSnakeEnergy,
   stepSnake,
 } from '../services/games/snakeZenEngine.js';
 import * as adsManager from '../services/adsManager.js';
@@ -997,5 +1001,108 @@ describe('GameSnakeZenPage interactive flows', () => {
     const desktopRows = Number(stage.getAttribute('data-rows'));
     expect(desktopCols).toBeGreaterThan(desktopRows);
     expect(desktopCols).toBeGreaterThanOrEqual(28);
+  });
+
+  it('integrates all 20 game-feel mechanics in Snake Zen engine and UI (pot bank, dual-use energy, Ghost-Phase hunter, risk apple, warp portal, perks)', async () => {
+    // Pure engine mechanics verification
+    let state = {
+      ...createSnakeState('classic', () => 0.2),
+      status: 'playing',
+      snake: [
+        { x: 5, y: 5 },
+        { x: 4, y: 5 },
+        { x: 3, y: 5 },
+      ],
+      direction: 'right',
+      food: { x: 6, y: 5 },
+      riskApple: { x: 7, y: 5, ttl: 10 },
+      hazard: {
+        x: 8,
+        y: 5,
+        threat: { id: 'h1', kind: 'spike', windupSec: 0.6, strikeSec: 2, recoverSec: 0.8, elapsedSec: 0.7, phase: 'strike', cueProgress: 0.5, punishable: false, dangerActive: true },
+      },
+    };
+
+    // Eating apple grows pot + energy + combo
+    const s1 = stepSnake(state, () => 0.3);
+    expect(s1.state.pot.unbanked).toBeGreaterThan(0);
+    expect(s1.state.combo.count).toBe(1);
+    expect(s1.state.energy.current).toBeGreaterThan(0);
+
+    // Manual Bank transfers pot to score
+    const banked = bankSnakePot(s1.state);
+    expect(banked.bankedDelta).toBeGreaterThan(0);
+    expect(banked.state.pot.unbanked).toBe(0);
+    expect(banked.state.score).toBe(s1.state.score + banked.bankedDelta);
+
+    // Dual-use Energy: Survive adds shield, Overdrive triggers Ghost-Phase Hunter (#10)
+    const charged = { ...banked.state, energy: { ...banked.state.energy, current: 100 } };
+    const shielded = spendSnakeEnergy(charged, 'survive');
+    expect(shielded.spent).toBe(true);
+    expect(shielded.state.shieldCharges).toBe(1);
+
+    const hunter = spendSnakeEnergy({ ...shielded.state, energy: { ...shielded.state.energy, current: 100 } }, 'overdrive');
+    expect(hunter.spent).toBe(true);
+    expect(hunter.state.powerSpike.active).toBe(true);
+
+    // Eat #1 Risk Apple (3x) during Ghost-Phase Hunter -> #20 Systems Collide
+    const s2 = stepSnake(hunter.state, () => 0.2);
+    expect(s2.ate?.type).toBe('risk');
+    expect(s2.state.riskApplesEaten).toBe(1);
+    expect(s2.state.lastReaction?.collided).toBe(true);
+
+    // Eat active #9 Hazard during #10 Ghost-Phase Hunter!
+    const s3 = stepSnake(s2.state, () => 0.2);
+    expect(s3.ate?.type).toBe('hazard_eaten');
+    expect(s3.state.hazardsEaten).toBe(1);
+
+    // #17 Hidden Shortcut warp portal
+    const portalState = {
+      ...s3.state,
+      snake: [
+        { x: 1, y: s3.state.warpPortal.entry.y },
+        { x: 2, y: s3.state.warpPortal.entry.y },
+        { x: 3, y: s3.state.warpPortal.entry.y },
+      ],
+      direction: 'left',
+      food: { x: 10, y: 10 },
+    };
+    const warped = stepSnake(portalState, () => 0.2);
+    expect(warped.state.warpsUsed).toBe(1);
+    expect(warped.state.snake[0]).toEqual(portalState.warpPortal.exit);
+
+    // #5 Pick One of Three + #6 Synergy
+    const perkApplied = applySnakePerk(warped.state, {
+      id: 'aegis-buffer',
+      name: 'Aegis Buffer',
+      tags: ['shield', 'survival'],
+    });
+    expect(perkApplied.ownedPerks).toHaveLength(1);
+    expect(spawnRiskAppleNearDanger(perkApplied.snake, [], null, () => 0.1, 16)).not.toBeNull();
+
+    // UI integration: MechanicsHudStrip Bank & Energy + PickOneOfThreeModal
+    const uiState = {
+      ...createSnakeState('zen'),
+      status: 'playing',
+      pot: { ...createSnakeState('zen').pot, unbanked: 45, step: 2 },
+      energy: { ...createSnakeState('zen').energy, current: 80 },
+      pendingPerks: [
+        { id: 'blaze-gamble', name: 'Blaze Gamble', description: 'Boosts risk pot', tags: ['flame', 'risk'] },
+        { id: 'aegis-buffer', name: 'Aegis Buffer', description: 'Absorbs one slip', tags: ['shield', 'survival'] },
+        { id: 'overdrive-core', name: 'Overdrive Core', description: 'Extends power spike', tags: ['surge', 'power'] },
+      ],
+    };
+    await act(async () => {
+      render(<GameSnakeZenPage initialMode="zen" initialState={uiState} />);
+    });
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    expect(screen.getByTestId('pick-one-of-three-modal')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('pick-perk-card-1'));
+    expect(screen.queryByTestId('pick-one-of-three-modal')).not.toBeInTheDocument();
+    expect(screen.getByTestId('mechanics-hud-strip')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('mechanics-bank-pot-btn'));
+    expect(screen.getByTestId('snake-hud-score')).toHaveTextContent('Score45');
+    fireEvent.click(screen.getByTestId('mechanics-energy-overdrive-btn'));
+    expect(screen.getByTestId('mechanics-power-spike')).toBeInTheDocument();
   });
 });

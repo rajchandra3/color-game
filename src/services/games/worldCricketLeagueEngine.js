@@ -17,6 +17,44 @@ import {
   createInactiveBroadcastLed,
   evaluateBroadcastLedState,
 } from './worldCricketBroadcast.js';
+import {
+  evaluateRiskReward,
+  createPressYourLuckPot,
+  stepPressYourLuck,
+  bankPressYourLuck,
+  bustPressYourLuck,
+  createComboMeter,
+  registerComboHit,
+  tickComboMeter,
+  evaluatePerfectTiming,
+  rollPickOneOfThree,
+  computeSynergyMultiplier,
+  evaluateToolUnlocks,
+  HARD_COUNTER_TYPES,
+  HARD_COUNTER_META,
+  evaluateHardCounter,
+  createDualUseEnergy,
+  earnEnergy,
+  spendEnergy,
+  createTelegraphedThreat,
+  stepTelegraphedThreat,
+  createPowerSpike,
+  triggerPowerSpike,
+  tickPowerSpike,
+  computeComebackAssist,
+  createClosingSpace,
+  tickClosingSpace,
+  computeSoCloseProgress,
+  rollSurpriseReward,
+  createGhostRecorder,
+  recordGhostSample,
+  loadBestGhost,
+  saveGhostIfBest,
+  sampleGhostDelta,
+  evaluateHiddenShortcut,
+  evaluateSessionPacing,
+  resolveSystemCollision,
+} from '../gameFeelMechanics.js';
 
 export {
   WCL_PITCH_TYPES,
@@ -2505,11 +2543,16 @@ function buildTimingFeedback({
   const safeDeltaMs = Number.isFinite(Number(deltaMs)) ? Math.round(Number(deltaMs)) : 0;
   const maxWindowMs = Math.max(120, CONTACT_WINDOW_SEC * 1000 * safeScale);
   const resolvedCategory = timingCategory || getDetailedTimingCategory(safeDeltaMs, safeScale).category;
+  const perfectTiming = evaluatePerfectTiming(safeDeltaMs, {
+    perfectWindowMs: 100 * safeScale,
+    goodWindowMs: 260 * safeScale,
+  });
   return {
     deltaMs: safeDeltaMs,
     normalizedPos: round3(clamp(safeDeltaMs / maxWindowMs, -1, 1)),
     grade,
     timingCategory: resolvedCategory,
+    perfectTiming,
     label,
     shotName,
     ballKey,
@@ -3123,7 +3166,16 @@ function getEffectiveTimingScale(state) {
   if (state?.guidedPractice?.active) return diffScale;
   const isSpin = Boolean(BOWLER_STYLES[state?.delivery?.bowlerStyle]?.isSpin);
   const { timingMult } = computeBatterPhysicsModifiers(state?.activeBatter, isSpin);
-  return round3(diffScale * timingMult);
+  const mech = state?.mechanics;
+  let mechanicsBoost = 1;
+  if (mech) {
+    if ((mech.surviveBallsLeft || 0) > 0) mechanicsBoost *= 1.18;
+    if (mech.powerSpike?.active) mechanicsBoost *= 1.16;
+    if (Array.isArray(mech.ownedPerks) && mech.ownedPerks.some((p) => p.id === 'sweet-spot-metronome')) {
+      mechanicsBoost *= 1.14;
+    }
+  }
+  return round3(diffScale * timingMult * mechanicsBoost);
 }
 
 function chooseBowlerStyle(state, rngCtx, customRng) {
@@ -3750,6 +3802,1131 @@ function createFreshBatState(
   };
 }
 
+/* ============================================================================
+ * 20 Addictive Game-Feel Mechanics — World Cricket League Native Integration
+ * ============================================================================ */
+export const CRICKET_TACTICAL_PERKS = Object.freeze([
+  Object.freeze({
+    id: 'powerplay-blaze',
+    name: 'Powerplay Blaze',
+    type: 'risk',
+    description: 'Lofted and 360 shots ignite 50% faster Powerplay Pot escalation.',
+    tags: Object.freeze(['flame', 'risk']),
+    reactsTo: Object.freeze(['tempo', 'oil', 'wind']),
+  }),
+  Object.freeze({
+    id: 'sweet-spot-metronome',
+    name: 'Sweet-Spot Metronome',
+    type: 'tempo',
+    description: 'Widens Sweet Spot timing by 14% and slows Combo Meter decay.',
+    tags: Object.freeze(['tempo', 'precision']),
+    reactsTo: Object.freeze(['flame', 'risk']),
+  }),
+  Object.freeze({
+    id: 'boundary-magnet',
+    name: 'Boundary Magnet',
+    type: 'economy',
+    description: 'Boosts manual Powerplay Pot bank payouts by 35% every time you cash out.',
+    tags: Object.freeze(['magnet', 'economy']),
+    reactsTo: Object.freeze(['surge', 'power']),
+  }),
+  Object.freeze({
+    id: 'aegis-guard',
+    name: 'Aegis Crease Guard',
+    type: 'survival',
+    description: 'Shields one dot-ball pot bust each over and trims outer-edge risk.',
+    tags: Object.freeze(['shield', 'survival']),
+    reactsTo: Object.freeze(['frost', 'economy']),
+  }),
+  Object.freeze({
+    id: 'momentum-core',
+    name: 'Momentum Core',
+    type: 'power',
+    description: 'Middled hits charge Momentum Energy 40% faster and add 1 ball to Super Surge.',
+    tags: Object.freeze(['surge', 'power']),
+    reactsTo: Object.freeze(['magnet', 'risk']),
+  }),
+  Object.freeze({
+    id: 'scoop-360-tool',
+    name: '360 Ramp Master',
+    type: 'tool',
+    description: 'Opens the glinting Ramp and Upper-Cut shortcut behind the keeper for extra pace.',
+    tags: Object.freeze(['tool', 'shortcut']),
+    reactsTo: Object.freeze(['wind', 'tempo']),
+  }),
+  Object.freeze({
+    id: 'pitch-catalyst',
+    name: 'Pitch Catalyst',
+    type: 'catalyst',
+    description: 'Ignites pitch-surface reactions into explosive double-score bursts.',
+    tags: Object.freeze(['oil', 'risk']),
+    reactsTo: Object.freeze(['flame', 'surge']),
+  }),
+  Object.freeze({
+    id: 'hawk-eye-lens',
+    name: 'Hawk-Eye Read Lens',
+    type: 'control',
+    description: 'Extends special-delivery telegraph wind-ups by 0.2s for cleaner counters.',
+    tags: Object.freeze(['frost', 'precision']),
+    reactsTo: Object.freeze(['shock', 'shield']),
+  }),
+  Object.freeze({
+    id: 'slipstream-drive',
+    name: 'Slipstream Drive',
+    type: 'mobility',
+    description: 'Adds 5% bat exit velocity on drives and carries combo heat across overs.',
+    tags: Object.freeze(['wind', 'tempo']),
+    reactsTo: Object.freeze(['flame', 'tool']),
+  }),
+]);
+
+export const CRICKET_TOOL_UNLOCKS = Object.freeze([
+  Object.freeze({
+    id: 'shortcut-lens',
+    name: 'Ramp Gap Lens',
+    unlockAtScore: 150,
+    previewHint: 'Reach 150 match points to spotlight the glinting Ramp Gap behind the keeper',
+    description: 'Highlights the hidden Ramp and Upper-Cut corridor on every short or full ball.',
+    tags: Object.freeze(['tool', 'shortcut']),
+  }),
+  Object.freeze({
+    id: 'phase-dash',
+    name: '360 Unorthodox Boost',
+    unlockAtScore: 400,
+    previewHint: 'Reach 400 match points to unlock 360 Unorthodox Boost across all shots',
+    description: 'Empowers Dilscoop, Reverse Sweep, and Upper Cut with sharper shortcut scaling.',
+    tags: Object.freeze(['tool', 'tempo']),
+  }),
+  Object.freeze({
+    id: 'surge-anchor',
+    name: 'Momentum Surge Anchor',
+    unlockAtScore: 800,
+    previewHint: 'Reach 800 match points to unlock Momentum Surge Anchor for safer pot banking',
+    description: 'Protects half of an unbanked Powerplay Pot once per match and boosts energy gain.',
+    tags: Object.freeze(['tool', 'surge']),
+  }),
+]);
+
+function nextMechanicsRand(seedHolder) {
+  const next = (Math.imul(seedHolder.seed ^ 0x9e3779b9, 0x85ebca6b) + 0x7f4a7c15) >>> 0;
+  seedHolder.seed = next;
+  return (next % 1000000) / 1000000;
+}
+
+function mapBowlerStyleToCounterType(bowlerStyle = 'swing') {
+  if (bowlerStyle === 'express_pace' || bowlerStyle === 'express') return HARD_COUNTER_TYPES.HEAVY;
+  if (bowlerStyle === 'off_spin' || bowlerStyle === 'leg_spin' || bowlerStyle === 'spin') return HARD_COUNTER_TYPES.SWIFT;
+  return HARD_COUNTER_TYPES.RANGED;
+}
+
+function mapShotToCounterType(shotContext = {}) {
+  const style = String(shotContext.shotStyle || '').toLowerCase();
+  const name = String(shotContext.shotName || '').toLowerCase();
+  const intent = String(shotContext.shotIntent || '').toLowerCase();
+  if (
+    intent === 'unorthodox'
+    || intent === 'loft'
+    || shotContext.loft
+    || /sweep|slog|loft|scoop|helicopter|switch/.test(name)
+    || /sweep|loft/.test(style)
+  ) {
+    return HARD_COUNTER_TYPES.HEAVY;
+  }
+  if (/cut|pull|hook|flick|glance/.test(name) || /cut|pull/.test(style)) {
+    return HARD_COUNTER_TYPES.RANGED;
+  }
+  return HARD_COUNTER_TYPES.SWIFT;
+}
+
+export function evaluateCricketHardCounter(bowlerStyle = 'swing', shotContext = null) {
+  const threatType = mapBowlerStyleToCounterType(bowlerStyle);
+  const threatMeta = HARD_COUNTER_META[threatType] || HARD_COUNTER_META.ranged;
+  const recommendedCounterType = threatMeta.weakTo;
+  const recommendedShotLabel = recommendedCounterType === HARD_COUNTER_TYPES.SWIFT
+    ? 'Drive'
+    : recommendedCounterType === HARD_COUNTER_TYPES.RANGED
+      ? 'Cut or Pull'
+      : 'Sweep or Loft';
+  const threatLabel = threatType === HARD_COUNTER_TYPES.HEAVY
+    ? 'Express Pace'
+    : threatType === HARD_COUNTER_TYPES.SWIFT
+      ? 'Spin'
+      : 'Swing';
+
+  if (!shotContext) {
+    return {
+      bowlerStyle,
+      threatType,
+      threatLabel,
+      threatMeta,
+      recommendedCounterType,
+      recommendedShotLabel,
+      playerType: null,
+      outcome: 'neutral',
+      multiplier: 1,
+      label: `Counter ${threatLabel} with ${recommendedShotLabel}`,
+    };
+  }
+
+  const playerType = mapShotToCounterType(shotContext);
+  const result = evaluateHardCounter(playerType, threatType);
+  return {
+    bowlerStyle,
+    threatType,
+    threatLabel,
+    threatMeta,
+    recommendedCounterType,
+    recommendedShotLabel,
+    playerType,
+    outcome: result.outcome,
+    multiplier: result.multiplier,
+    label: result.label,
+  };
+}
+
+export function evaluateCricketTelegraph(delivery, ownedPerks = []) {
+  if (!delivery) return null;
+  const variation = String(delivery.variation || '').toLowerCase();
+  const length = String(delivery.pitchSpot?.length || '').toLowerCase();
+  let cue = null;
+  let label = '';
+  if (variation === 'yorker' || variation === 'wide_yorker' || length === 'yorker') {
+    cue = 'yorker';
+    label = 'Yorker Wind-Up';
+  } else if (variation === 'bouncer' || variation === 'slower_bouncer') {
+    cue = 'bouncer';
+    label = 'Bouncer Tell';
+  } else if (variation === 'googly' || variation === 'doosra' || variation === 'flipper' || variation === 'slider') {
+    cue = 'googly';
+    label = 'Mystery Wrist Flick';
+  } else if (variation === 'slower_ball' || variation === 'off_cutter' || variation === 'leg_cutter') {
+    cue = 'slower';
+    label = 'Slower Back-of-Hand';
+  }
+  if (!cue) return null;
+
+  const hasFrostLens = Array.isArray(ownedPerks) && ownedPerks.some((p) => p.id === 'hawk-eye-lens');
+  const threat = createTelegraphedThreat({
+    id: `${cue}-${delivery.variation || 'var'}`,
+    kind: cue,
+    windupSec: hasFrostLens ? 0.8 : 0.6,
+    strikeSec: 0.14,
+    recoverSec: 0.8,
+  });
+  return {
+    ...threat,
+    cue,
+    label,
+    variation,
+  };
+}
+
+export function evaluateCricketHiddenShortcut({
+  delivery = null,
+  shotName = '',
+  shotIntent = 'ground',
+  directionDeg = 0,
+  timingGrade = 'miss',
+  timingQuality = 0,
+  unlockedToolIds = [],
+  ownedPerkIds = [],
+} = {}) {
+  const length = String(delivery?.pitchSpot?.length || 'good').toLowerCase();
+  const isSpin = Boolean(BOWLER_STYLES[delivery?.bowlerStyle]?.isSpin);
+  const glintActive = !isSpin && (length === 'short' || length === 'full' || length === 'yorker');
+  const enhancedByLens = unlockedToolIds.includes('shortcut-lens') || ownedPerkIds.includes('scoop-360-tool');
+  const aimHintDeg = length === 'short' ? 64 : -62;
+  const basePreview = {
+    glintActive,
+    enhancedByLens,
+    zoneLabel: 'Ramp Gap Behind Keeper',
+    aimHintDeg,
+    triggered: false,
+    bonusPct: 0,
+    label: glintActive ? 'Glint Behind Keeper' : '',
+  };
+
+  if (!glintActive || !shotName) {
+    return basePreview;
+  }
+
+  const isRampOrUpper = shotIntent === 'unorthodox'
+    || /dilscoop|upper cut|reverse sweep|paddle sweep|late cut/i.test(String(shotName))
+    || Math.abs(Number(directionDeg) || 0) >= 56;
+  const baseSkill = timingGrade === 'perfect'
+    ? Math.max(0.88, Number(timingQuality) || 0.9)
+    : timingGrade === 'good'
+      ? Math.max(0.68, Number(timingQuality) || 0.7)
+      : 0.3;
+  const minSkill = ownedPerkIds.includes('scoop-360-tool') || unlockedToolIds.includes('phase-dash') ? 0.58 : 0.65;
+  const evalRes = evaluateHiddenShortcut({
+    spotted: isRampOrUpper,
+    skillScore: baseSkill,
+    minSkill,
+    baseBonusPct: enhancedByLens ? 13 : 12,
+  });
+
+  return {
+    ...basePreview,
+    triggered: evalRes.triggered,
+    bonusPct: evalRes.bonusPct,
+    label: evalRes.triggered ? `Ramp Gap Shortcut +${evalRes.bonusPct}%` : basePreview.label,
+  };
+}
+
+export function evaluateCricketClosingSpace({ ballsBowled = 0, maxBalls = 12, elapsedSec = 0 } = {}) {
+  const safeMax = Number(maxBalls) > 0 ? Number(maxBalls) : 12;
+  const ballsRemaining = Math.max(0, safeMax - Math.max(0, Number(ballsBowled) || 0));
+  const closingCfg = createClosingSpace({
+    steps: [
+      { atSec: 25, radius: 0.85, penalty: 1 },
+      { atSec: 55, radius: 0.72, penalty: 2 },
+      { atSec: 85, radius: 0.58, penalty: 3 },
+    ],
+    initialRadius: 1,
+    announceLeadSec: 10,
+  });
+  const timed = tickClosingSpace(closingCfg, elapsedSec);
+
+  const inFinalOver = safeMax >= 6 && ballsRemaining <= 6;
+  const announcingDeath = safeMax >= 12 && ballsRemaining > 6 && ballsRemaining <= 12;
+  const inFinalThree = safeMax >= 6 && ballsRemaining <= 3;
+
+  let currentRadius = timed.currentRadius;
+  let nextRadius = timed.nextRadius;
+  let warningActive = timed.warningActive;
+  let outsidePenalty = timed.outsidePenalty;
+  let stageLabel = 'Powerplay Open';
+
+  if (inFinalThree) {
+    currentRadius = 0.58;
+    nextRadius = 0.58;
+    warningActive = false;
+    outsidePenalty = 3;
+    stageLabel = 'Death Lockdown Ring';
+  } else if (inFinalOver) {
+    currentRadius = 0.72;
+    nextRadius = 0.58;
+    warningActive = ballsRemaining <= 4;
+    outsidePenalty = 2;
+    stageLabel = 'Death Field Tightened';
+  } else if (announcingDeath) {
+    currentRadius = Math.min(currentRadius, 0.88);
+    nextRadius = 0.72;
+    warningActive = true;
+    outsidePenalty = Math.max(1, outsidePenalty);
+    stageLabel = 'Death Ring Closing Next Over';
+  }
+
+  return {
+    ...timed,
+    currentRadius,
+    nextRadius,
+    warningActive,
+    outsidePenalty,
+    ballsRemaining,
+    stageLabel,
+  };
+}
+
+export function evaluateCricketSystemCollision({
+  pitchId = 'balanced',
+  bowlerStyle = 'swing',
+  shotIntent = 'ground',
+  loft = false,
+  powerSpikeActive = false,
+  overdriveActive = false,
+  timingGrade = 'good',
+  comboCount = 0,
+  ownedPerks = [],
+} = {}) {
+  const tags = new Set();
+  if (pitchId === 'dusty' || pitchId === 'dry') tags.add('dry');
+  else if (pitchId === 'green') tags.add('green');
+  else if (pitchId === 'flat') tags.add('wind');
+  else tags.add('grass');
+
+  const isSpin = bowlerStyle === 'off_spin' || bowlerStyle === 'leg_spin' || bowlerStyle === 'spin';
+  if (isSpin) tags.add('spin');
+  else if (bowlerStyle === 'express_pace' || bowlerStyle === 'express') tags.add('pace');
+  else tags.add('wind');
+
+  if (loft || shotIntent === 'loft' || shotIntent === 'unorthodox') tags.add('risk');
+  if (powerSpikeActive || overdriveActive) tags.add('surge');
+  if (timingGrade === 'perfect') tags.add('precision');
+  if (comboCount >= 2) tags.add('tempo');
+
+  if (Array.isArray(ownedPerks)) {
+    for (const perk of ownedPerks) {
+      for (const rawTag of perk?.tags || []) {
+        const t = String(rawTag).toLowerCase();
+        tags.add(t === 'flame' ? 'fire' : t);
+      }
+    }
+  }
+
+  const tagList = [...tags];
+  let best = { collided: false, reactionId: null, label: '', multiplier: 1, effect: null, tags: [] };
+  for (let i = 0; i < tagList.length; i += 1) {
+    for (let j = i + 1; j < tagList.length; j += 1) {
+      const res = resolveSystemCollision(tagList[i], tagList[j]);
+      if (res.collided && res.multiplier > best.multiplier) {
+        best = res;
+      }
+    }
+  }
+  return best;
+}
+
+function evaluateCricketToolUnlocks(arcadePoints = 0, previouslyUnlockedIds = []) {
+  const base = evaluateToolUnlocks(arcadePoints, previouslyUnlockedIds);
+  const byId = new Map(CRICKET_TOOL_UNLOCKS.map((t) => [t.id, t]));
+  const mapTool = (t) => ({ ...(byId.get(t.id) || t), remainingScore: t.remainingScore });
+  return {
+    unlocked: base.unlocked.map(mapTool),
+    lockedPreview: base.lockedPreview.map(mapTool),
+    newlyUnlocked: base.newlyUnlocked.map(mapTool),
+  };
+}
+
+export function createInitialCricketMechanics({
+  personalBest = 0,
+  targetRuns = null,
+  maxWickets = 5,
+  maxBalls = 12,
+  pbGhost = null,
+  storage = null,
+  seed = 2026,
+} = {}) {
+  const safePb = Math.max(0, Math.floor(Number(personalBest) || 0));
+  const resolvedGhost = pbGhost || loadBestGhost('world-cricket-league', { storage });
+  const ghostRecorder = createGhostRecorder('world-cricket-league', { sampleIntervalSec: 1 });
+  recordGhostSample(ghostRecorder, 0, 0);
+  const ghostSplit = sampleGhostDelta(resolvedGhost, 0, 0, { unit: ' runs' });
+  const baseSpike = createPowerSpike({ durationSec: 18, warningSec: 5 });
+
+  return {
+    pot: createPressYourLuckPot({ baseStep: 10, maxStepMultiplier: 16 }),
+    combo: createComboMeter({ decaySec: 18, maxMultiplier: 5, maxRepeatSameMove: 3 }),
+    energy: createDualUseEnergy({ max: 100, initial: 0, surviveCost: 50, overdriveCost: 60 }),
+    powerSpike: {
+      ...baseSpike,
+      ballsRemaining: 0,
+      totalBalls: 3,
+      warningBalls: 1,
+      cooldownBalls: 0,
+    },
+    surviveBallsLeft: 0,
+    overdriveBallsLeft: 0,
+    aegisAbsorbsLeft: 0,
+    surgeAnchorUsed: false,
+    ownedPerks: [],
+    synergy: computeSynergyMultiplier([]),
+    tacticalDraft: {
+      open: false,
+      overNumber: 0,
+      options: [],
+      title: 'End-of-Over Tactical Draft',
+      subtitle: 'Pick one upgrade for the rest of this innings',
+    },
+    tools: evaluateCricketToolUnlocks(0, []),
+    hardCounter: evaluateCricketHardCounter('swing', null),
+    telegraph: null,
+    hiddenShortcut: {
+      glintActive: false,
+      enhancedByLens: false,
+      zoneLabel: 'Ramp Gap Behind Keeper',
+      aimHintDeg: 62,
+      triggered: false,
+      bonusPct: 0,
+      label: '',
+    },
+    comeback: computeComebackAssist({
+      currentScore: 0,
+      targetOrBest: targetRuns || safePb || 36,
+      livesRemaining: maxWickets,
+      maxLives: maxWickets,
+    }),
+    freeHitActive: false,
+    freeHitGrantedThisMatch: false,
+    closingSpace: evaluateCricketClosingSpace({ ballsBowled: 0, maxBalls, elapsedSec: 0 }),
+    pacing: evaluateSessionPacing(0, { peakSec: 24, restSec: 8, climaxWave: 3 }),
+    lastRiskReward: null,
+    lastPerfectTiming: null,
+    lastCollision: null,
+    matchElapsedSec: 0,
+    bonusPoints: 0,
+    personalBest: safePb,
+    ghostRecorder,
+    pbGhost: resolvedGhost,
+    ghostSplit,
+    soClose: null,
+    surpriseReward: null,
+    rngSeed: ((Math.floor(Number(seed) || 2026)) ^ 0x517cc1b7) >>> 0,
+  };
+}
+
+function prepareMechanicsForDelivery(state, delivery, overBreak) {
+  const prev = state.mechanics || createInitialCricketMechanics({
+    targetRuns: state.targetRuns,
+    maxWickets: state.maxWickets,
+    maxBalls: state.maxBalls,
+    seed: state.seed,
+  });
+  const ownedPerks = Array.isArray(prev.ownedPerks) ? prev.ownedPerks : [];
+  const ownedPerkIds = ownedPerks.map((p) => p.id);
+  const unlockedToolIds = (prev.tools?.unlocked || []).map((t) => t.id);
+  const seedHolder = { seed: prev.rngSeed >>> 0 };
+
+  let tacticalDraft = {
+    ...(prev.tacticalDraft || {}),
+    open: false,
+    options: [],
+  };
+  let aegisAbsorbsLeft = prev.aegisAbsorbsLeft || 0;
+  if (overBreak?.active && !state.guidedPractice?.active) {
+    const options = rollPickOneOfThree(ownedPerkIds, () => nextMechanicsRand(seedHolder), CRICKET_TACTICAL_PERKS);
+    tacticalDraft = {
+      open: true,
+      overNumber: overBreak.completedOver || Math.floor((state.ballsBowled || 0) / 6),
+      options,
+      title: `Over ${overBreak.completedOver || 1} Tactical Draft`,
+      subtitle: 'Pick one upgrade for the rest of this innings',
+    };
+    if (ownedPerkIds.includes('aegis-guard')) {
+      aegisAbsorbsLeft = 1;
+    }
+  }
+
+  const hardCounter = evaluateCricketHardCounter(delivery?.bowlerStyle || 'swing', null);
+  const telegraph = state.guidedPractice?.active ? null : evaluateCricketTelegraph(delivery, ownedPerks);
+  const hiddenShortcut = evaluateCricketHiddenShortcut({
+    delivery,
+    unlockedToolIds,
+    ownedPerkIds,
+  });
+  const closingSpace = evaluateCricketClosingSpace({
+    ballsBowled: state.ballsBowled || 0,
+    maxBalls: state.maxBalls || 12,
+    elapsedSec: prev.matchElapsedSec || 0,
+  });
+  const pacing = overBreak?.active
+    ? {
+      ...evaluateSessionPacing(prev.matchElapsedSec || 0, { peakSec: 24, restSec: 8, climaxWave: 3 }),
+      phase: 'breathe',
+      intensity: 0.2,
+      isClimax: false,
+      label: 'Over Break Breather',
+    }
+    : evaluateSessionPacing(prev.matchElapsedSec || 0, { peakSec: 24, restSec: 8, climaxWave: 3 });
+
+  return {
+    ...prev,
+    hardCounter,
+    telegraph,
+    hiddenShortcut,
+    closingSpace,
+    pacing,
+    tacticalDraft,
+    aegisAbsorbsLeft,
+    rngSeed: seedHolder.seed,
+  };
+}
+
+function updateMechanicsOnBallFinalized(state, outcome, { baseRuns, runsScored, nextRuns, nextBallsBowled, nextWickets, nextStreak, isPractice }, events) {
+  const prev = state.mechanics || createInitialCricketMechanics({
+    targetRuns: state.targetRuns,
+    maxWickets: state.maxWickets,
+    maxBalls: state.maxBalls,
+    seed: state.seed,
+  });
+  const ownedPerks = Array.isArray(prev.ownedPerks) ? prev.ownedPerks : [];
+  const ownedPerkIds = ownedPerks.map((p) => p.id);
+  const unlockedToolIds = (prev.tools?.unlocked || []).map((t) => t.id);
+  const synergy = computeSynergyMultiplier(ownedPerks);
+
+  const shotIntent = state.bat?.shotIntent || state.shotIntent || 'ground';
+  const isLoft = Boolean(state.bat?.swingLoft || state.shotLoft || shotIntent === 'loft');
+  const isRisky = isLoft || shotIntent === 'unorthodox' || Boolean(outcome.isSix);
+  const riskReward = evaluateRiskReward({
+    risky: isRisky,
+    basePoints: Math.max(5, runsScored * 5),
+    riskMultiplier: 3,
+    safeMultiplier: 1,
+  });
+
+  const timingScale = getEffectiveTimingScale(state);
+  const perfectTiming = outcome.timingDeltaMs !== null && outcome.timingDeltaMs !== undefined
+    ? evaluatePerfectTiming(outcome.timingDeltaMs, {
+      perfectWindowMs: 100 * timingScale,
+      goodWindowMs: 260 * timingScale,
+    })
+    : { tier: 'miss', multiplier: 0, offsetMs: 999, label: 'Miss' };
+  if (!outcome.isWicket && perfectTiming.tier === 'perfect' && runsScored > 0) {
+    events.push({
+      type: 'perfect_timing',
+      multiplier: perfectTiming.multiplier,
+      deltaMs: outcome.timingDeltaMs,
+      label: perfectTiming.label,
+    });
+  }
+
+  const hardCounter = evaluateCricketHardCounter(state.delivery?.bowlerStyle || 'swing', {
+    shotStyle: state.bat?.shotStyle,
+    shotName: outcome.shotName,
+    shotIntent,
+    loft: isLoft,
+  });
+
+  // #3 Combo Meter
+  let combo = prev.combo || createComboMeter({ decaySec: 18, maxMultiplier: 5, maxRepeatSameMove: 3 });
+  if (outcome.isWicket || (runsScored === 0 && (outcome.missReason || outcome.contactQuality === 'out_of_reach'))) {
+    combo = createComboMeter({ decaySec: 18, maxMultiplier: 5, maxRepeatSameMove: 3 });
+  } else if (runsScored > 0 && !outcome.isEdge) {
+    const moveTag = outcome.exactShotId || outcome.shotName || shotIntent;
+    combo = registerComboHit(combo, moveTag);
+    events.push({
+      type: 'combo_step',
+      count: combo.count,
+      multiplier: combo.multiplier,
+      pitchStep: combo.pitchStep,
+      heatLevel: combo.heatLevel,
+      spamCapped: combo.spamCapped,
+    });
+  }
+
+  // #2 Press Your Luck (manual bank ONLY; dot or wicket busts unbanked pot unless shielded!)
+  let pot = prev.pot || createPressYourLuckPot({ baseStep: 10, maxStepMultiplier: 16 });
+  let aegisAbsorbsLeft = prev.aegisAbsorbsLeft || 0;
+  let surgeAnchorUsed = Boolean(prev.surgeAnchorUsed);
+  const hadSurviveShield = (prev.surviveBallsLeft || 0) > 0;
+  if (outcome.isWicket || runsScored === 0) {
+    if (pot.unbanked > 0) {
+      if (!outcome.isWicket && aegisAbsorbsLeft > 0) {
+        aegisAbsorbsLeft -= 1;
+      } else if (!outcome.isWicket && hadSurviveShield) {
+        // Focus Slow-Mo survival shield protects unbanked pot on a dot ball
+      } else if (unlockedToolIds.includes('surge-anchor') && !surgeAnchorUsed) {
+        surgeAnchorUsed = true;
+        const protectedHalf = Math.floor(pot.unbanked / 2);
+        pot = {
+          ...bustPressYourLuck(pot),
+          unbanked: protectedHalf,
+          step: protectedHalf > 0 ? 1 : 0,
+        };
+      } else {
+        const busted = bustPressYourLuck(pot);
+        pot = busted;
+        if (busted.lostAmount > 0) {
+          events.push({ type: 'pot_busted', lostAmount: busted.lostAmount });
+        }
+      }
+    }
+  } else if (isRisky || outcome.isBoundary4 || outcome.isSix) {
+    const baseStep = ownedPerkIds.includes('powerplay-blaze') ? 15 : 10;
+    pot = stepPressYourLuck(pot, baseStep);
+    if (prev.powerSpike?.active && ownedPerkIds.includes('powerplay-blaze')) {
+      pot = stepPressYourLuck(pot, baseStep);
+    }
+  }
+
+  // #17 Hidden Shortcut (Ramp / Upper-Cut gap behind keeper)
+  const timingQuality = outcome.timingGrade === 'perfect' ? 0.92 : outcome.timingGrade === 'good' ? 0.72 : 0.3;
+  const hiddenShortcut = !outcome.isWicket && runsScored > 0
+    ? evaluateCricketHiddenShortcut({
+      delivery: state.delivery,
+      shotName: outcome.shotName,
+      shotIntent,
+      directionDeg: outcome.shotDirDeg,
+      timingGrade: outcome.timingGrade,
+      timingQuality,
+      unlockedToolIds,
+      ownedPerkIds,
+    })
+    : prev.hiddenShortcut;
+  if (hiddenShortcut?.triggered) {
+    events.push({
+      type: 'hidden_shortcut',
+      bonusPct: hiddenShortcut.bonusPct,
+      label: hiddenShortcut.label,
+    });
+  }
+
+  // #20 Systems That Collide
+  const lastCollision = evaluateCricketSystemCollision({
+    pitchId: state.pitchId,
+    bowlerStyle: state.delivery?.bowlerStyle || 'swing',
+    shotIntent,
+    loft: isLoft,
+    powerSpikeActive: Boolean(prev.powerSpike?.active),
+    overdriveActive: (prev.overdriveBallsLeft || 0) > 0,
+    timingGrade: outcome.timingGrade,
+    comboCount: combo.count,
+    ownedPerks,
+  });
+
+  // #9 Telegraph Counter bonus
+  const punishedTelegraph = Boolean(
+    prev.telegraph
+    && !outcome.isWicket
+    && runsScored >= 4
+  );
+  if (punishedTelegraph) {
+    events.push({
+      type: 'telegraph_counter',
+      cue: prev.telegraph.cue,
+      label: prev.telegraph.label,
+    });
+  }
+
+  // #8 One Resource, Two Uses — active skilled play ONLY, zero passive regen
+  let energy = prev.energy || createDualUseEnergy({ max: 100, initial: 0, surviveCost: 50, overdriveCost: 60 });
+  if (!outcome.isWicket && runsScored > 0 && !outcome.isEdge) {
+    let rawEnergyGain = 16;
+    if (perfectTiming.tier === 'perfect') rawEnergyGain += 14;
+    if (outcome.isBoundary4 || outcome.isSix) rawEnergyGain += 10;
+    if (hiddenShortcut?.triggered) rawEnergyGain += 10;
+    if (punishedTelegraph) rawEnergyGain += 8;
+    if (ownedPerkIds.includes('momentum-core')) rawEnergyGain = Math.round(rawEnergyGain * 1.4);
+    if (unlockedToolIds.includes('surge-anchor')) rawEnergyGain = Math.round(rawEnergyGain * 1.15);
+    energy = earnEnergy(energy, rawEnergyGain);
+  }
+
+  // #10 Power Spike (Super Surge — 3 balls / 18s with 1-ball / 5s warning, rare cooldown)
+  let powerSpike = prev.powerSpike || {
+    ...createPowerSpike({ durationSec: 18, warningSec: 5 }),
+    ballsRemaining: 0,
+    totalBalls: 3,
+    warningBalls: 1,
+    cooldownBalls: 0,
+  };
+  if (powerSpike.active) {
+    const nextBallsLeft = Math.max(0, (powerSpike.ballsRemaining || 1) - 1);
+    if (nextBallsLeft <= 0) {
+      powerSpike = {
+        ...powerSpike,
+        active: false,
+        ballsRemaining: 0,
+        remainingSec: 0,
+        isEndingSoon: false,
+        ratio: 0,
+        cooldownBalls: 6,
+      };
+    } else {
+      powerSpike = {
+        ...powerSpike,
+        ballsRemaining: nextBallsLeft,
+        isEndingSoon: nextBallsLeft <= (powerSpike.warningBalls || 1) || powerSpike.remainingSec <= powerSpike.warningSec,
+        ratio: round3(nextBallsLeft / Math.max(1, powerSpike.totalBalls || 3)),
+      };
+    }
+  } else {
+    const nextCooldown = Math.max(0, (powerSpike.cooldownBalls || 0) - 1);
+    powerSpike = { ...powerSpike, cooldownBalls: nextCooldown };
+    if (!isPractice && !outcome.isWicket && nextCooldown === 0 && (nextStreak >= 3 || combo.count >= 4)) {
+      const spikeBalls = ownedPerkIds.includes('momentum-core') ? 4 : 3;
+      const triggered = triggerPowerSpike(powerSpike, { durationSec: spikeBalls * 6, warningSec: 5 });
+      powerSpike = {
+        ...triggered,
+        ballsRemaining: spikeBalls,
+        totalBalls: spikeBalls,
+        warningBalls: 1,
+        isEndingSoon: false,
+        cooldownBalls: 0,
+      };
+      events.push({
+        type: 'power_spike_start',
+        ballsRemaining: spikeBalls,
+        durationSec: powerSpike.durationSec,
+      });
+    }
+  }
+
+  // Compute match arcade bonus points (scaled by synergy, combo, hard counter, collision, shortcut)
+  let bonusPointsDelta = 0;
+  if (!outcome.isWicket && runsScored > 0) {
+    const baseActionPts = riskReward.points + (perfectTiming.tier === 'perfect' ? 15 : 0);
+    const shortcutMult = hiddenShortcut?.triggered ? (1 + hiddenShortcut.bonusPct / 100) : 1;
+    const collisionMult = lastCollision?.collided ? lastCollision.multiplier : 1;
+    const spikeMult = powerSpike.active ? 1.5 : 1;
+    const telegraphBonus = punishedTelegraph ? 25 : 0;
+    bonusPointsDelta = Math.round(
+      baseActionPts * combo.multiplier * hardCounter.multiplier * synergy.multiplier * shortcutMult * collisionMult * spikeMult,
+    ) + telegraphBonus;
+  }
+  const nextBonusPoints = (prev.bonusPoints || 0) + bonusPointsDelta;
+
+  // #19 Tools That Open the World
+  const arcadeTotal = nextRuns * 10 + nextBonusPoints;
+  const tools = evaluateCricketToolUnlocks(arcadeTotal, unlockedToolIds);
+  for (const newTool of tools.newlyUnlocked) {
+    events.push({
+      type: 'tool_unlocked',
+      toolId: newTool.id,
+      toolName: newTool.name,
+    });
+  }
+
+  // #11 Comeback Assist (fades to 0 as player catches up; fair deficit-scaled chance, never auto-win)
+  const comebackBase = computeComebackAssist({
+    currentScore: nextRuns,
+    targetOrBest: state.targetRuns || prev.personalBest || 36,
+    livesRemaining: Math.max(0, (state.maxWickets || 5) - nextWickets),
+    maxLives: state.maxWickets || 5,
+  });
+  const freeHitGrantedThisMatch = Boolean(prev.freeHitGrantedThisMatch);
+  const nextBallsRem = state.maxBalls !== null ? Math.max(0, state.maxBalls - nextBallsBowled) : 99;
+  const freeHitReady = Boolean(
+    !isPractice
+    && !freeHitGrantedThisMatch
+    && comebackBase.active
+    && comebackBase.deficitRatio >= 0.55
+    && nextBallsBowled >= 3
+    && nextBallsRem >= 2
+  );
+  const comeback = {
+    ...comebackBase,
+    freeHitReady,
+  };
+  if (comeback.active && !outcome.isWicket && runsScored > 0) {
+    energy = earnEnergy(energy, Math.round(comeback.boostChance * 25));
+  }
+  const freeHitActive = false;
+
+  // #12 Closing Space
+  const closingSpace = evaluateCricketClosingSpace({
+    ballsBowled: nextBallsBowled,
+    maxBalls: state.maxBalls || 12,
+    elapsedSec: prev.matchElapsedSec || 0,
+  });
+
+  // #16 Race Your Ghost
+  const ghostRecorder = prev.ghostRecorder
+    ? { ...prev.ghostRecorder, samples: [...prev.ghostRecorder.samples] }
+    : createGhostRecorder('world-cricket-league', { sampleIntervalSec: 1 });
+  recordGhostSample(ghostRecorder, nextBallsBowled, nextRuns);
+  const ghostSplit = sampleGhostDelta(prev.pbGhost, nextBallsBowled, nextRuns, { unit: ' runs' });
+
+  const nextMechanics = {
+    ...prev,
+    pot,
+    combo,
+    energy,
+    powerSpike,
+    surviveBallsLeft: Math.max(0, (prev.surviveBallsLeft || 0) - 1),
+    overdriveBallsLeft: Math.max(0, (prev.overdriveBallsLeft || 0) - 1),
+    aegisAbsorbsLeft,
+    surgeAnchorUsed,
+    synergy,
+    tools,
+    hardCounter,
+    hiddenShortcut,
+    comeback,
+    freeHitActive,
+    freeHitGrantedThisMatch,
+    closingSpace,
+    lastRiskReward: riskReward,
+    lastPerfectTiming: perfectTiming,
+    lastCollision,
+    bonusPoints: nextBonusPoints,
+    ghostRecorder,
+    ghostSplit,
+  };
+
+  return {
+    mechanics: nextMechanics,
+    summary: {
+      baseRuns,
+      surgeMultiplier: runsScored > baseRuns && baseRuns > 0 ? Math.round(runsScored / baseRuns) : 1,
+      bonusPointsDelta,
+      riskReward,
+      perfectTiming,
+      hardCounter,
+      hiddenShortcut,
+      systemCollision: lastCollision,
+      punishedTelegraph,
+    },
+  };
+}
+
+function finalizeMechanicsOnMatchEnd(state, { won = false, storage = null } = {}) {
+  const prev = state.mechanics || createInitialCricketMechanics({
+    targetRuns: state.targetRuns,
+    maxWickets: state.maxWickets,
+    maxBalls: state.maxBalls,
+    seed: state.seed,
+  });
+  const seedHolder = { seed: prev.rngSeed >>> 0 };
+  const soClose = computeSoCloseProgress({
+    score: state.runs || 0,
+    personalBest: prev.personalBest || 0,
+    targetGoal: state.targetRuns || prev.personalBest || 0,
+    unit: 'runs',
+  });
+  const surpriseReward = rollSurpriseReward('world-cricket-league', {
+    score: (state.runs || 0) * 10 + (prev.bonusPoints || 0),
+    won,
+    rng: () => nextMechanicsRand(seedHolder),
+    storage,
+  });
+  const ghostRecorder = prev.ghostRecorder
+    ? { ...prev.ghostRecorder, samples: [...prev.ghostRecorder.samples] }
+    : createGhostRecorder('world-cricket-league', { sampleIntervalSec: 1 });
+  recordGhostSample(ghostRecorder, state.ballsBowled || 0, state.runs || 0);
+  const ghostSave = saveGhostIfBest(ghostRecorder, state.runs || 0, { storage });
+  return {
+    ...prev,
+    tacticalDraft: { ...(prev.tacticalDraft || {}), open: false, options: [] },
+    soClose,
+    surpriseReward,
+    ghostRecorder,
+    ghostSaved: ghostSave.saved,
+    rngSeed: seedHolder.seed,
+  };
+}
+
+export function bankCricketPot(state) {
+  if (!state) return { state, events: [], bankedDelta: 0 };
+  const prev = state.mechanics || createInitialCricketMechanics({ seed: state.seed });
+  const bankedPot = bankPressYourLuck(prev.pot);
+  const rawDelta = bankedPot.bankedDelta || 0;
+  if (rawDelta <= 0) {
+    return { state, events: [], bankedDelta: 0 };
+  }
+  const hasMagnet = Array.isArray(prev.ownedPerks) && prev.ownedPerks.some((p) => p.id === 'boundary-magnet');
+  const synergyMult = prev.synergy?.multiplier || 1;
+  const bankedDelta = Math.round(rawDelta * (hasMagnet ? 1.35 : 1) * synergyMult);
+  const nextBonusPoints = (prev.bonusPoints || 0) + bankedDelta;
+  const unlockedToolIds = (prev.tools?.unlocked || []).map((t) => t.id);
+  const tools = evaluateCricketToolUnlocks((state.runs || 0) * 10 + nextBonusPoints, unlockedToolIds);
+  const events = [{
+    type: 'pot_banked',
+    bankedDelta,
+    rawDelta,
+    totalBanked: bankedPot.banked,
+  }];
+  const commentary = generateCricketCommentary({
+    type: 'mechanics_cue',
+    cue: 'pot_banked',
+    batterName: state.activeBatter?.shortName || state.activeBatter?.name || 'Batter',
+    bankedDelta,
+  });
+  return {
+    state: {
+      ...state,
+      commentary,
+      mechanics: {
+        ...prev,
+        pot: bankedPot,
+        bonusPoints: nextBonusPoints,
+        tools,
+      },
+    },
+    events,
+    bankedDelta,
+  };
+}
+
+export function spendCricketEnergy(state, mode = 'survive') {
+  if (!state || (mode !== 'survive' && mode !== 'overdrive')) {
+    return { state, events: [], spent: false, mode: null };
+  }
+  const prev = state.mechanics || createInitialCricketMechanics({ seed: state.seed });
+  const res = spendEnergy(prev.energy, mode);
+  if (!res.spent) {
+    return { state, events: [], spent: false, mode: null };
+  }
+  const nextEnergy = {
+    current: res.current,
+    max: res.max,
+    surviveCost: res.surviveCost,
+    overdriveCost: res.overdriveCost,
+    uses: res.uses,
+  };
+  const label = mode === 'survive' ? 'Focus Slow-Mo Active' : 'Power Surge 2x Active';
+  const events = [{
+    type: 'energy_spend',
+    mode,
+    cost: res.cost,
+    label,
+  }];
+  const commentary = generateCricketCommentary({
+    type: 'mechanics_cue',
+    cue: mode === 'survive' ? 'energy_survive' : 'energy_overdrive',
+    batterName: state.activeBatter?.shortName || state.activeBatter?.name || 'Batter',
+  });
+  return {
+    state: {
+      ...state,
+      commentary,
+      mechanics: {
+        ...prev,
+        energy: nextEnergy,
+        surviveBallsLeft: mode === 'survive' ? Math.max(1, (prev.surviveBallsLeft || 0) + 1) : (prev.surviveBallsLeft || 0),
+        overdriveBallsLeft: mode === 'overdrive' ? Math.max(1, (prev.overdriveBallsLeft || 0) + 1) : (prev.overdriveBallsLeft || 0),
+      },
+    },
+    events,
+    spent: true,
+    mode,
+  };
+}
+
+export function selectCricketTacticalPerk(state, perkOrId) {
+  if (!state) return { state, events: [], perk: null, synergy: computeSynergyMultiplier([]) };
+  const prev = state.mechanics || createInitialCricketMechanics({ seed: state.seed });
+  const perkId = typeof perkOrId === 'string' ? perkOrId : perkOrId?.id;
+  const options = Array.isArray(prev.tacticalDraft?.options) && prev.tacticalDraft.options.length > 0
+    ? prev.tacticalDraft.options
+    : CRICKET_TACTICAL_PERKS;
+  const perk = options.find((p) => p.id === perkId) || CRICKET_TACTICAL_PERKS.find((p) => p.id === perkId) || null;
+  if (!perk) {
+    return { state, events: [], perk: null, synergy: prev.synergy || computeSynergyMultiplier(prev.ownedPerks) };
+  }
+  const alreadyOwned = Array.isArray(prev.ownedPerks) && prev.ownedPerks.some((p) => p.id === perk.id);
+  const ownedPerks = alreadyOwned ? [...prev.ownedPerks] : [...(prev.ownedPerks || []), perk];
+  const synergy = computeSynergyMultiplier(ownedPerks);
+  const aegisAbsorbsLeft = perk.id === 'aegis-guard' ? Math.max(1, prev.aegisAbsorbsLeft || 0) : (prev.aegisAbsorbsLeft || 0);
+  const events = [{
+    type: 'tactical_perk_selected',
+    perk,
+    synergy,
+  }];
+  const commentary = generateCricketCommentary({
+    type: 'mechanics_cue',
+    cue: 'tactical_perk',
+    perkName: perk.name,
+  });
+  return {
+    state: {
+      ...state,
+      commentary,
+      mechanics: {
+        ...prev,
+        ownedPerks,
+        synergy,
+        aegisAbsorbsLeft,
+        tacticalDraft: {
+          ...(prev.tacticalDraft || {}),
+          open: false,
+          options: [],
+        },
+      },
+    },
+    events,
+    perk,
+    synergy,
+  };
+}
+
+export function dismissCricketTacticalDraft(state) {
+  if (!state || !state.mechanics?.tacticalDraft?.open) {
+    return { state, events: [] };
+  }
+  return {
+    state: {
+      ...state,
+      mechanics: {
+        ...state.mechanics,
+        tacticalDraft: {
+          ...state.mechanics.tacticalDraft,
+          open: false,
+          options: [],
+        },
+      },
+    },
+    events: [],
+  };
+}
+
+export function triggerCricketPowerSpike(state, overrides = {}) {
+  if (!state) return { state, events: [] };
+  const prev = state.mechanics || createInitialCricketMechanics({ seed: state.seed });
+  const balls = Math.max(1, Math.round(Number(overrides.balls) || 3));
+  const triggered = triggerPowerSpike(prev.powerSpike, {
+    durationSec: overrides.durationSec ?? balls * 6,
+    warningSec: overrides.warningSec ?? 5,
+  });
+  const powerSpike = {
+    ...triggered,
+    ballsRemaining: balls,
+    totalBalls: balls,
+    warningBalls: 1,
+    isEndingSoon: balls <= 1,
+    cooldownBalls: 0,
+  };
+  const commentary = generateCricketCommentary({
+    type: 'mechanics_cue',
+    cue: 'power_spike',
+    batterName: state.activeBatter?.shortName || state.activeBatter?.name || 'Batter',
+  });
+  return {
+    state: {
+      ...state,
+      commentary,
+      mechanics: {
+        ...prev,
+        powerSpike,
+      },
+    },
+    events: [{ type: 'power_spike_start', ballsRemaining: balls, durationSec: powerSpike.durationSec }],
+  };
+}
+
+export function activateCricketComebackFreeHit(state) {
+  if (!state?.mechanics?.comeback?.freeHitReady || state.mechanics.freeHitGrantedThisMatch) {
+    return { state, events: [], activated: false };
+  }
+  const commentary = generateCricketCommentary({
+    type: 'mechanics_cue',
+    cue: 'comeback_free_hit',
+  });
+  return {
+    state: {
+      ...state,
+      commentary,
+      mechanics: {
+        ...state.mechanics,
+        freeHitActive: true,
+        freeHitGrantedThisMatch: true,
+        comeback: {
+          ...state.mechanics.comeback,
+          freeHitReady: false,
+        },
+      },
+    },
+    events: [{ type: 'comeback_free_hit', deficitRatio: state.mechanics.comeback.deficitRatio }],
+    activated: true,
+  };
+}
+
+export function createInstantRematchState(prevState, rng) {
+  if (!prevState) return createCricketMatchState({ rng });
+  const bestRuns = Math.max(
+    Number(prevState.mechanics?.personalBest) || 0,
+    Number(prevState.runs) || 0,
+  );
+  return createCricketMatchState({
+    mode: prevState.mode,
+    overs: prevState.oversLimit,
+    pitchId: prevState.pitchId,
+    userXIIds: prevState.userXIIds,
+    playerTeamId: prevState.playerTeam?.id,
+    opponentTeamId: prevState.opponentTeam?.id,
+    stageIndex: prevState.stageIndex,
+    seriesWins: prevState.seriesWins,
+    seriesLosses: prevState.seriesLosses,
+    difficulty: prevState.difficulty,
+    seed: ((Number(prevState.seed) || 2026) + 17) >>> 0,
+    carryScore: prevState.carryScore || 0,
+    fixedTargetRuns: prevState.fixedTargetRuns,
+    challengeMeta: prevState.challengeMeta,
+    personalBest: bestRuns,
+    pbGhost: prevState.mechanics?.pbGhost || null,
+    rng,
+  });
+}
+
 export function createCricketMatchState({
   mode = 'blitz',
   overs = null,
@@ -3767,6 +4944,9 @@ export function createCricketMatchState({
   carryScore = 0,
   fixedTargetRuns = null,
   challengeMeta = null,
+  personalBest = 0,
+  pbGhost = null,
+  storage = null,
   rng,
 } = {}) {
   const modeCfg = getCricketMode(mode);
@@ -3997,6 +5177,15 @@ export function createCricketMatchState({
     pendingLbwContext: null,
     commentary: `${playerTeam.name} chase ${targetRuns} from ${selectedOvers} overs on the ${pitchConfig.label} surface.`,
     drama: createInitialDramaState({ targetRuns, maxBalls, wickets: 0, maxWickets }),
+    mechanics: createInitialCricketMechanics({
+      personalBest,
+      targetRuns,
+      maxWickets,
+      maxBalls,
+      pbGhost,
+      storage,
+      seed: safeSeed,
+    }),
   };
 
   return prepareNextDelivery(baseState, rng);
@@ -4224,6 +5413,7 @@ export function prepareNextDelivery(state, rng, options = {}) {
     snapToHome: Boolean(options && options.snapToHome),
   });
   const fieldReadiness = evaluateFieldReadiness(nextFielders, nextBat.creaseOffsetX || 0, bowler);
+  const nextMechanics = prepareMechanicsForDelivery(state, delivery, overBreak);
 
   return {
     ...state,
@@ -4273,6 +5463,7 @@ export function prepareNextDelivery(state, rng, options = {}) {
     pendingLbwContext: null,
     guidedPractice: nextGuidedPractice,
     drama: nextDrama,
+    mechanics: nextMechanics,
   };
 }
 
@@ -6044,13 +7235,24 @@ function finalizeBallOutcome(state, outcome, events) {
     return state;
   }
   const isPractice = Boolean(state.guidedPractice?.active);
+  const effectiveOutcome = (outcome.isWicket && state.mechanics?.freeHitActive && !isPractice)
+    ? {
+      ...outcome,
+      isWicket: false,
+      dismissalType: null,
+      preserveCommentary: 'Free Hit survival: the batter stays at the crease and keeps the chase alive.',
+    }
+    : outcome;
   const nextBallsBowled = state.ballsBowled + 1;
-  const runsScored = outcome.isWicket ? 0 : outcome.runs;
+  const baseRuns = effectiveOutcome.isWicket ? 0 : effectiveOutcome.runs;
+  const overdriveActive = !effectiveOutcome.isWicket && baseRuns > 0 && (state.mechanics?.overdriveBallsLeft || 0) > 0;
+  const runsScored = overdriveActive ? baseRuns * 2 : baseRuns;
   const nextRuns = state.runs + runsScored;
-  const nextWickets = isPractice ? 0 : state.wickets + (outcome.isWicket ? 1 : 0);
-  const nextFours = state.fours + (outcome.isBoundary4 ? 1 : 0);
-  const nextSixes = state.sixes + (outcome.isSix ? 1 : 0);
-  const nextStreak = (outcome.isBoundary4 || outcome.isSix) ? state.streakBoundaries + 1 : 0;
+  const nextWickets = isPractice ? 0 : state.wickets + (effectiveOutcome.isWicket ? 1 : 0);
+  const nextFours = state.fours + (effectiveOutcome.isBoundary4 ? 1 : 0);
+  const nextSixes = state.sixes + (effectiveOutcome.isSix ? 1 : 0);
+  const nextStreak = (effectiveOutcome.isBoundary4 || effectiveOutcome.isSix) ? state.streakBoundaries + 1 : 0;
+  outcome = effectiveOutcome;
   const nextBestStreak = Math.max(state.bestBoundaryStreak, nextStreak);
   const roundedDistM = Math.round(outcome.distanceM || 0);
   const nextHighestShotM = Math.max(state.highestShotM, roundedDistM);
@@ -6632,6 +7834,20 @@ function finalizeBallOutcome(state, outcome, events) {
     });
   }
 
+  const mechanicsUpdate = updateMechanicsOnBallFinalized(
+    state,
+    enrichedOutcome,
+    { baseRuns, runsScored, nextRuns, nextBallsBowled, nextWickets, nextStreak, isPractice },
+    events,
+  );
+  const nextMechanics = mechanicsUpdate.mechanics;
+  const lastShotWithMechanics = {
+    ...lastShot,
+    baseRuns,
+    surgeMultiplier: mechanicsUpdate.summary.surgeMultiplier,
+    mechanicsSummary: mechanicsUpdate.summary,
+  };
+
   return {
     ...state,
     phase: nextPhase,
@@ -6679,12 +7895,13 @@ function finalizeBallOutcome(state, outcome, events) {
     strikeRate: computeStrikeRate(nextRuns, nextBallsBowled),
     milestonesReached: nextMilestones,
     bat: nextBat,
-    lastShot,
+    lastShot: lastShotWithMechanics,
     ballBanner,
     activeShotContext: null,
     pendingFieldingOutcome: null,
     commentary,
     drama: nextDrama,
+    mechanics: nextMechanics,
   };
 }
 
@@ -6826,6 +8043,7 @@ function checkPostBallMatchResolution(state, events) {
       batterWalkIn: null,
       overBreak: null,
       commentary,
+      mechanics: finalizeMechanicsOnMatchEnd(state, { won: true }),
       drama: {
         ...prevDrama,
         crowdExcitement: 1.0,
@@ -6876,6 +8094,7 @@ function checkPostBallMatchResolution(state, events) {
         batterWalkIn: null,
         overBreak: null,
         commentary,
+        mechanics: finalizeMechanicsOnMatchEnd(state, { won: false }),
         drama: {
           ...prevDrama,
           tensionLevel: 1.0,
@@ -6924,6 +8143,7 @@ function checkPostBallMatchResolution(state, events) {
       batterWalkIn: null,
       overBreak: null,
       commentary,
+      mechanics: finalizeMechanicsOnMatchEnd(state, { won: false }),
       drama: {
         ...prevDrama,
         crowdExcitement: 0.2,
@@ -8812,7 +10032,47 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
     : -1;
   const inPrePracticeCue = preRawProgress >= GUIDED_PRACTICE_CUE_START
     && preRawProgress <= GUIDED_PRACTICE_CUE_END;
-  const dt = inPrePracticeCue ? rawDt * GUIDED_PRACTICE_SLOW_MO_FACTOR : rawDt;
+  const focusSlowMoFactor = state.phase === 'flight' && (state.mechanics?.surviveBallsLeft || 0) > 0 && !state.bat.hasSwungThisBall
+    ? 0.78
+    : 1;
+  const dt = (inPrePracticeCue ? rawDt * GUIDED_PRACTICE_SLOW_MO_FACTOR : rawDt) * focusSlowMoFactor;
+
+  const prevMech = state.mechanics || null;
+  let steppedMechanics = prevMech;
+  if (prevMech) {
+    const nextElapsedSec = round3((prevMech.matchElapsedSec || 0) + rawDt);
+    const hasMetronome = Array.isArray(prevMech.ownedPerks) && prevMech.ownedPerks.some((p) => p.id === 'sweet-spot-metronome');
+    const comboDt = state.phase === 'flight' || state.phase === 'runup' || state.phase === 'ready'
+      ? rawDt * (hasMetronome ? 0.72 : 1)
+      : 0;
+    const nextCombo = tickComboMeter(prevMech.combo, comboDt);
+    const nextPowerSpike = prevMech.powerSpike?.active
+      ? {
+        ...prevMech.powerSpike,
+        ...tickPowerSpike(prevMech.powerSpike, rawDt),
+      }
+      : prevMech.powerSpike;
+    const basePacing = evaluateSessionPacing(nextElapsedSec, { peakSec: 24, restSec: 8, climaxWave: 3 });
+    const nextPacing = state.overBreak?.active || state.batterWalkIn?.active
+      ? { ...basePacing, phase: 'breathe', intensity: 0.2, isClimax: false }
+      : (state.drama?.closeChase || (state.ballsRemaining !== null && state.ballsRemaining <= 6))
+        ? { ...basePacing, phase: 'climax', intensity: Math.max(0.88, basePacing.intensity), isClimax: true }
+        : basePacing;
+    const nextTelegraph = (state.phase === 'runup' || state.phase === 'flight') && prevMech.telegraph
+      ? {
+        ...prevMech.telegraph,
+        ...stepTelegraphedThreat(prevMech.telegraph, dt),
+      }
+      : prevMech.telegraph;
+    steppedMechanics = {
+      ...prevMech,
+      matchElapsedSec: nextElapsedSec,
+      combo: nextCombo,
+      powerSpike: nextPowerSpike,
+      pacing: nextPacing,
+      telegraph: nextTelegraph,
+    };
+  }
 
   const debrisDt = state.phase === 'bowled'
     ? dt * computeGlorySlowMoFactor(state.phaseTimerSec, 0.55, 0.24, 0.65)
@@ -8827,6 +10087,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
   let cur = {
     ...state,
     guidedPractice,
+    mechanics: steppedMechanics,
     drama: decayDramaExcitement(state.drama, rawDt, state.phase),
     bat: stepBatAnimation(
       state.bat,
@@ -8955,6 +10216,24 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         keeper,
       };
       const openingReplayBuffer = appendWicketReplayFrame([], runupOpeningState, 0, 'runup');
+      if (cur.mechanics?.telegraph && !cur.guidedPractice?.active) {
+        events.push({
+          type: 'telegraph_warning',
+          cue: cur.mechanics.telegraph.cue,
+          label: cur.mechanics.telegraph.label,
+          windupSec: cur.mechanics.telegraph.windupSec,
+        });
+      }
+      const runupMechanics = cur.mechanics
+        ? {
+          ...cur.mechanics,
+          tacticalDraft: {
+            ...(cur.mechanics.tacticalDraft || {}),
+            open: false,
+            options: [],
+          },
+        }
+        : cur.mechanics;
       cur = {
         ...runupOpeningState,
         overBreak: null,
@@ -8963,6 +10242,7 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
         dismissedBatterWalkOff: null,
         teamCelebration: null,
         broadcastLed: createInactiveBroadcastLed(),
+        mechanics: runupMechanics,
         replayBuffer: openingReplayBuffer,
         replaySampleTimerSec: 0,
         fielders: nextFielders,
@@ -9399,6 +10679,14 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
             cur.activeBatter,
             Boolean(BOWLER_STYLES[nextDelivery.bowlerStyle]?.isSpin)
           );
+        const ownedPerks = cur.mechanics?.ownedPerks || [];
+        const hasAegis = ownedPerks.some((p) => p.id === 'aegis-guard');
+        const hasSlipstream = ownedPerks.some((p) => p.id === 'slipstream-drive');
+        const effectiveBatterMods = {
+          ...batterMods,
+          powerMult: round3(batterMods.powerMult * (hasSlipstream ? 1.05 : 1)),
+          edgeRiskDelta: round3(batterMods.edgeRiskDelta - (hasAegis ? 0.04 : 0)),
+        };
         const launch = computeShotLaunch(
           nextDelivery,
           cur.bat,
@@ -9407,18 +10695,29 @@ export function stepCricketSimulation(state, dtSeconds, rng) {
           rng,
           reach,
           timingScale,
-          batterMods,
+          effectiveBatterMods,
           cur.difficultyConfig || getCricketDifficulty(cur.difficulty),
           cur.activeBatterHandedness || 'RHB'
         );
+        const shortcutEval = evaluateCricketHiddenShortcut({
+          delivery: nextDelivery,
+          shotName: launch.shotName,
+          shotIntent: cur.bat?.shotIntent || cur.shotIntent || 'ground',
+          directionDeg: launch.shotDirDeg,
+          timingGrade: launch.timingGrade,
+          timingQuality: launch.timingGrade === 'perfect' ? 0.92 : launch.timingGrade === 'good' ? 0.72 : 0.3,
+          unlockedToolIds: (cur.mechanics?.tools?.unlocked || []).map((t) => t.id),
+          ownedPerkIds: ownedPerks.map((p) => p.id),
+        });
+        const shortcutSpeedMult = shortcutEval.triggered ? (1 + shortcutEval.bonusPct / 100) : 1;
         ball = {
           ...ball,
           x: contactX,
           y: contactY,
           z: contactZ,
-          vx: launch.vx,
-          vy: launch.vy,
-          vz: launch.vz,
+          vx: launch.vx * shortcutSpeedMult,
+          vy: launch.vy * (shortcutEval.triggered ? 1.06 : 1),
+          vz: launch.vz * shortcutSpeedMult,
           hasBouncedInPlay: false,
           bounceCountInPlay: 0,
           carryDistanceM: 0,

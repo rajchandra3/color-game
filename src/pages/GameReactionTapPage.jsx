@@ -13,6 +13,10 @@ import {
 import { GameIdentityMark } from '../components/GameIdentityMark.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import {
+  MechanicsHudStrip,
+  PickOneOfThreeModal,
+} from '../components/GameMechanicsOverlays.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
@@ -30,12 +34,40 @@ import {
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import {
   REFLEX_ROUNDS,
+  applyReactionHitMechanics,
+  applyReactionPerk,
+  bankReactionPot,
+  bustReactionPot,
+  createReactionMechanicsState,
+  evaluateDoubleTapShortcut,
+  evaluateEliteReflex,
   evaluatePulseRing,
+  getClosingPulseBand,
   getPulseRingSpeed,
   getRandomDelayMs,
+  spendReactionEnergy,
   summarizeReflexTimes,
+  tickReactionMechanics,
 } from '../services/games/reactionTapEngine.js';
-import { playClickSound, playLossSound, playPulseHitSound, playWinSound } from '../services/sound.js';
+import {
+  HARD_COUNTER_META,
+  HARD_COUNTER_TYPES,
+  createGhostRecorder,
+  loadBestGhost,
+  recordGhostSample,
+  sampleGhostDelta,
+  saveGhostIfBest,
+} from '../services/gameFeelMechanics.js';
+import {
+  playBankPotSound,
+  playClickSound,
+  playComboStepSound,
+  playLossSound,
+  playPerfectTimingSound,
+  playPowerSpikeSound,
+  playPulseHitSound,
+  playWinSound,
+} from '../services/sound.js';
 import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
 
 export const AVERAGE_HUMAN_VISUAL_MS = 250;
@@ -209,6 +241,16 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
   const pulseCompletionTrackedRef = useRef(false);
   const pulseXpAwardedRef = useRef(false);
 
+  // 20 Game-Feel Mechanics State
+  const [mechanics, setMechanics] = useState(() => createReactionMechanicsState());
+  const mechanicsRef = useRef(mechanics);
+  mechanicsRef.current = mechanics;
+  const [eliteReflexBadge, setEliteReflexBadge] = useState('');
+  const [ghostSplit, setGhostSplit] = useState(null);
+  const ghostRecorderRef = useRef(createGhostRecorder('reaction-tap-pulse'));
+  const bestGhostRef = useRef(loadBestGhost('reaction-tap-pulse'));
+  const lastPulseTapAtRef = useRef(0);
+
   const clearReflexTimer = useCallback(() => {
     if (reflexTimerRef.current !== null) {
       clearTimeout(reflexTimerRef.current);
@@ -254,6 +296,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     setRoundTimes([]);
     roundTimesRef.current = [];
     setLastMs(0);
+    setEliteReflexBadge('');
     setReflexSummary(null);
     setReflexNewBest(false);
     reflexCompletionTrackedRef.current = false;
@@ -294,6 +337,11 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     if (phase === 'ready') {
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const elapsed = Math.max(1, Math.round(now - goAtRef.current));
+      const eliteEval = evaluateEliteReflex(elapsed);
+      setEliteReflexBadge(eliteEval.isElite ? eliteEval.badgeLabel : '');
+      if (eliteEval.isElite) {
+        playPerfectTimingSound();
+      }
       const nextTimes = [...roundTimesRef.current, elapsed];
       roundTimesRef.current = nextTimes;
       setRoundTimes(nextTimes);
@@ -371,6 +419,17 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     setPulsePhase('gameover');
     pulsePhaseRef.current = 'gameover';
     setPulseFeedback(reasonText);
+    if (!manual) {
+      const busted = bustReactionPot(mechanicsRef.current);
+      mechanicsRef.current = busted;
+      setMechanics(busted);
+    }
+    const elapsedTotal = pulseStartedAtRef.current
+      ? Math.max(0.5, (Date.now() - pulseStartedAtRef.current) / 1000)
+      : 1;
+    recordGhostSample(ghostRecorderRef.current, elapsedTotal, finalScoreVal);
+    saveGhostIfBest(ghostRecorderRef.current, finalScoreVal);
+    bestGhostRef.current = loadBestGhost('reaction-tap-pulse');
 
     const firstCompletion = !pulseCompletionTrackedRef.current;
     const shouldAwardXp = !pulseXpAwardedRef.current;
@@ -425,7 +484,8 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
         pulsePhaseRef.current !== 'playing' ||
         isPausedRef.current ||
         isCountingDownRef.current ||
-        !isFullscreenRef.current
+        !isFullscreenRef.current ||
+        Boolean(mechanicsRef.current?.pendingPerks?.length)
       ) {
         return;
       }
@@ -433,8 +493,15 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
       const dt = Math.min(0.08, Math.max(0.001, (now - pulseLastTsRef.current) / 1000));
       pulseLastTsRef.current = now;
 
-      const speed = getPulseRingSpeed(pulseStreakRef.current);
+      const elapsedSec = pulseStartedAtRef.current
+        ? Math.max(0, (Date.now() - pulseStartedAtRef.current) / 1000)
+        : 0;
+      const slowFactor = (mechanicsRef.current?.slowMoCharges || 0) > 0 ? 0.78 : 1;
+      const speed = getPulseRingSpeed(pulseStreakRef.current) * slowFactor;
       const nextRadius = pulseRadiusRef.current - speed * dt;
+
+      const tickedMech = tickReactionMechanics(mechanicsRef.current, dt, elapsedSec);
+      mechanicsRef.current = tickedMech;
 
       if (nextRadius < 0.30) {
         pulseRadiusRef.current = 0.30;
@@ -517,6 +584,13 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     pulseStartedAtRef.current = Date.now();
     pulseCompletionTrackedRef.current = false;
     pulseXpAwardedRef.current = false;
+    const freshMech = createReactionMechanicsState();
+    mechanicsRef.current = freshMech;
+    setMechanics(freshMech);
+    ghostRecorderRef.current = createGhostRecorder('reaction-tap-pulse');
+    bestGhostRef.current = loadBestGhost('reaction-tap-pulse');
+    setGhostSplit(null);
+    lastPulseTapAtRef.current = 0;
     setPulseRadius(1.0);
     setPulseScore(0);
     setPulseStreak(0);
@@ -546,6 +620,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     setRoundTimes([]);
     roundTimesRef.current = [];
     setLastMs(0);
+    setEliteReflexBadge('');
     setReflexSummary(null);
     setReflexNewBest(false);
     setReflexPhase('idle');
@@ -591,6 +666,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     setRoundTimes([]);
     roundTimesRef.current = [];
     setLastMs(0);
+    setEliteReflexBadge('');
     setReflexSummary(null);
     setReflexNewBest(false);
     setReflexPhase('idle');
@@ -701,7 +777,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     pulseRadiusRef.current = 1.0;
     setPulseRadius(1.0);
     setPulseEndedManually(false);
-    setPulseFeedback('Streak revived — get ready!');
+    setPulseFeedback('Streak revived — get ready');
     setIsPaused(false);
     isPausedRef.current = false;
     setPulsePhase('playing');
@@ -785,13 +861,49 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
     }
 
     if (phase === 'playing') {
-      const evalRes = evaluatePulseRing(pulseRadiusRef.current, 0.42, 0.58);
+      if (mechanicsRef.current?.pendingPerks?.length) return;
+      const elapsedSec = pulseStartedAtRef.current
+        ? Math.max(0, (Date.now() - pulseStartedAtRef.current) / 1000)
+        : 0;
+      const band = getClosingPulseBand(elapsedSec, pulseStreakRef.current);
+      const evalRes = evaluatePulseRing(pulseRadiusRef.current, band.targetMin, band.targetMax);
       if (evalRes.hit) {
+        const nowTap = Date.now();
+        const shortcutEval =
+          mechanicsRef.current?.glintActive && lastPulseTapAtRef.current > 0
+            ? evaluateDoubleTapShortcut(nowTap - lastPulseTapAtRef.current, true)
+            : null;
+        lastPulseTapAtRef.current = nowTap;
+
         const nextStreak = pulseStreakRef.current + 1;
         const nextBest = Math.max(pulseBestStreakRef.current, nextStreak);
         const comboBonus = Math.min(nextStreak - 1, 8) * 10;
-        const awardedPoints = evalRes.points + comboBonus;
+        const spikeMult = mechanicsRef.current?.powerSpike?.active ? 2 : 1;
+        const shortcutBonus = shortcutEval?.triggered ? Math.round(evalRes.points * 0.15) : 0;
+        const awardedPoints = Math.round((evalRes.points + comboBonus) * spikeMult) + shortcutBonus;
         const nextScore = pulseScoreRef.current + awardedPoints;
+
+        const mechRes = applyReactionHitMechanics(mechanicsRef.current, {
+          grade: evalRes.grade,
+          basePoints: evalRes.points,
+          streak: nextStreak,
+          elapsedSec,
+          bestScore: Math.max(bestPulseScore, nextScore),
+        });
+        mechanicsRef.current = mechRes.mechanics;
+        setMechanics(mechRes.mechanics);
+
+        recordGhostSample(ghostRecorderRef.current, elapsedSec, nextScore);
+        if (bestGhostRef.current) {
+          setGhostSplit(sampleGhostDelta(bestGhostRef.current, elapsedSec, nextScore, { unit: ' pts' }));
+        }
+
+        if (mechRes.mechanics.combo?.count > 1) {
+          playComboStepSound(mechRes.mechanics.combo.pitchStep);
+        }
+        if (evalRes.grade === 'perfect' && nextStreak >= 3) {
+          playPerfectTimingSound();
+        }
 
         pulseStreakRef.current = nextStreak;
         pulseBestStreakRef.current = nextBest;
@@ -830,7 +942,52 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
         finishPulseRun(pulseScoreRef.current, pulseBestStreakRef.current, 'Missed the target ring');
       }
     }
-  }, [finishPulseRun, startPulseRun]);
+  }, [bestPulseScore, finishPulseRun, startPulseRun]);
+
+  const handleBankPulsePot = useCallback(() => {
+    const res = bankReactionPot(mechanicsRef.current);
+    if (res.bankedDelta > 0) {
+      playBankPotSound();
+      mechanicsRef.current = res.mechanics;
+      setMechanics(res.mechanics);
+      const nextScore = pulseScoreRef.current + res.bankedDelta;
+      pulseScoreRef.current = nextScore;
+      setPulseScore(nextScore);
+    }
+  }, []);
+
+  const handleSpendPulseEnergy = useCallback((mode) => {
+    const res = spendReactionEnergy(mechanicsRef.current, mode);
+    if (res.spent) {
+      if (mode === 'overdrive') {
+        playPowerSpikeSound();
+      } else {
+        playClickSound();
+      }
+      mechanicsRef.current = res.mechanics;
+      setMechanics(res.mechanics);
+    }
+  }, []);
+
+  const handleSelectPulsePerk = useCallback(
+    (perk) => {
+      playClickSound();
+      const next = applyReactionPerk(mechanicsRef.current, perk);
+      mechanicsRef.current = next;
+      setMechanics(next);
+      if (pulsePhaseRef.current === 'playing' && !isPausedRef.current) {
+        startPulseTickLoop();
+      }
+    },
+    [startPulseTickLoop]
+  );
+
+  const handleCycleStance = useCallback((stance) => {
+    playClickSound();
+    const next = { ...mechanicsRef.current, playerStance: stance };
+    mechanicsRef.current = next;
+    setMechanics(next);
+  }, []);
 
   // Spacebar shortcut across both modes (active run & post-game restart, blocked on Intro Screen)
   useEffect(() => {
@@ -947,38 +1104,95 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
 
               {/* Screen 2: Chromeless Gameplay HUD + Bottom-Right Circular Yellow Pause */}
               {isFullscreen && isActiveGameplay && (
-                <ArcadeGameplayHud
-                  testId="reaction-playing-hud"
-                  dimmed={isPaused || isCountingDown}
-                  surface="dark"
-                  leftMetric={
-                    gameMode === 'reflex'
-                      ? {
-                          label: 'Best',
-                          value: bestReflexMs > 0 ? `${bestReflexMs} ms` : '—',
-                          testId: 'reflex-hud-best',
-                        }
-                      : {
-                          label: 'Streak',
-                          value: `${pulseStreak}x`,
-                          testId: 'pulse-hud-streak',
-                        }
-                  }
-                  centerMetric={
-                    gameMode === 'reflex'
-                      ? {
-                          label: 'Round',
-                          value: `${Math.min(REFLEX_ROUNDS, roundTimes.length)} / ${REFLEX_ROUNDS}`,
-                          testId: 'reflex-hud-round',
-                        }
-                      : {
-                          label: 'Score',
-                          value: pulseScore,
-                          testId: 'pulse-hud-score',
-                        }
-                  }
-                />
+                <>
+                  <ArcadeGameplayHud
+                    testId="reaction-playing-hud"
+                    dimmed={isPaused || isCountingDown}
+                    surface="dark"
+                    leftMetric={
+                      gameMode === 'reflex'
+                        ? {
+                            label: 'Best',
+                            value: bestReflexMs > 0 ? `${bestReflexMs} ms` : '—',
+                            testId: 'reflex-hud-best',
+                          }
+                        : {
+                            label: 'Streak',
+                            value: `${pulseStreak}x`,
+                            testId: 'pulse-hud-streak',
+                          }
+                    }
+                    centerMetric={
+                      gameMode === 'reflex'
+                        ? {
+                            label: 'Round',
+                            value: `${Math.min(REFLEX_ROUNDS, roundTimes.length)} / ${REFLEX_ROUNDS}`,
+                            testId: 'reflex-hud-round',
+                          }
+                        : {
+                            label: 'Score',
+                            value: pulseScore,
+                            testId: 'pulse-hud-score',
+                          }
+                    }
+                  />
+                  {gameMode === 'pulse' && (
+                    <div className="pointer-events-none absolute inset-x-3 top-[max(4.4rem,calc(env(safe-area-inset-top)+3.9rem))] z-10 flex flex-col items-center gap-1.5">
+                      <MechanicsHudStrip
+                        variant="dark"
+                        combo={mechanics.combo}
+                        pot={mechanics.pot}
+                        onBankPot={handleBankPulsePot}
+                        energy={mechanics.energy}
+                        onSpendEnergy={handleSpendPulseEnergy}
+                        ghostSplit={ghostSplit}
+                        powerSpike={mechanics.powerSpike}
+                        pacing={mechanics.pacing}
+                      />
+                      <div
+                        data-testid="pulse-counter-bar"
+                        className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-[#986BFF]/35 bg-[#10193B]/90 px-2 py-1 text-[10px]"
+                      >
+                        <span className="font-mono text-[#A8B3CE] px-1">
+                          Target: {mechanics.targetCounter?.meta?.label || 'Swift'}
+                        </span>
+                        {Object.values(HARD_COUNTER_TYPES).map((typeKey) => {
+                          const meta = HARD_COUNTER_META[typeKey];
+                          const active = mechanics.playerStance === typeKey;
+                          return (
+                            <button
+                              key={typeKey}
+                              type="button"
+                              data-testid={`pulse-stance-${typeKey}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleCycleStance(typeKey);
+                              }}
+                              className={`rounded-full px-2 py-0.5 font-bold transition-colors ${
+                                active
+                                  ? 'bg-[#FFC943] text-[#182B49]'
+                                  : 'bg-white/10 text-[#CBD5E1] hover:bg-white/20'
+                              }`}
+                            >
+                              {meta.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
+
+              <PickOneOfThreeModal
+                open={Boolean(isFullscreen && gameMode === 'pulse' && pulsePhase === 'playing' && mechanics.pendingPerks?.length)}
+                options={mechanics.pendingPerks || []}
+                ownedPerks={mechanics.ownedPerks || []}
+                onSelect={handleSelectPulsePerk}
+                title="Choose One Pulse Upgrade"
+                subtitle="The other two vanish for this run"
+                variant="dark"
+              />
 
               {canShowPauseButton && (
                 <ArcadePauseButton
@@ -1076,6 +1290,14 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                           <span className="font-display text-5xl sm:text-6xl font-extrabold tabular-nums text-[#34D399] drop-shadow-[0_0_18px_rgba(52,211,153,0.35)]">
                             {lastMs} ms
                           </span>
+                          {eliteReflexBadge && (
+                            <span
+                              data-testid="reflex-elite-badge"
+                              className="rounded-full border border-[#FFC943]/60 bg-[#FFC943]/20 px-3 py-0.5 font-mono text-xs font-bold text-[#FFE066]"
+                            >
+                              {eliteReflexBadge}
+                            </span>
+                          )}
                           <span className="rounded-full border border-white/15 bg-[#081222]/75 px-3.5 py-1 text-xs font-semibold text-[#D6E0FA]">
                             Running avg: {runningAvg} ms · Tap or Space for Round {roundTimes.length + 1} / {REFLEX_ROUNDS}
                           </span>
@@ -1098,6 +1320,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                         score={reflexSummary.avgMs}
                         scoreUnit="ms"
                         personalBest={bestReflexMs > 0 ? bestReflexMs : null}
+                        lowerIsBetter={true}
                         isNewBest={reflexNewBest}
                         newBestTestId="reflex-new-best"
                         newBestLabel="New best"
@@ -1295,7 +1518,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                               isPulseInZone ? 'text-[#FFE066]' : 'text-[#7AF7FF]'
                             }`}
                           >
-                            {isPulseInZone ? 'STRIKE!' : 'SYNC'}
+                            {isPulseInZone ? 'STRIKE' : 'SYNC'}
                           </span>
                         )}
                         {pulsePhase === 'gameover' && (
@@ -1350,6 +1573,7 @@ export function GameReactionTapPage({ initialMode = 'reflex' }) {
                         score={pulseScore}
                         scoreUnit="pts"
                         personalBest={Math.max(bestPulseScore, pulseScore)}
+                        targetGoal={Math.max(200, bestPulseScore)}
                         isNewBest={pulseNewBest}
                         xpEarned={pulseScore > 0 ? 15 : 5}
                         highlights={[

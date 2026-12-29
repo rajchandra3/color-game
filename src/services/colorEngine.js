@@ -1,3 +1,25 @@
+import {
+  bankPressYourLuck,
+  bustPressYourLuck,
+  computeComebackAssist,
+  computeSynergyMultiplier,
+  createComboMeter,
+  createDualUseEnergy,
+  createPowerSpike,
+  createPressYourLuckPot,
+  earnEnergy,
+  evaluatePerfectTiming,
+  evaluateRiskReward,
+  evaluateSessionPacing,
+  evaluateToolUnlocks,
+  registerComboHit,
+  resolveSystemCollision,
+  rollPickOneOfThree,
+  spendEnergy,
+  stepPressYourLuck,
+  triggerPowerSpike,
+} from './gameFeelMechanics.js';
+
 export const DIFFICULTIES = Object.freeze({
   easy: Object.freeze({
     key: 'easy',
@@ -556,4 +578,194 @@ export function buildDailyShareText({ dayNumber = 1, results = [], totalScore = 
     cells.join(''),
     'https://games.rajchandra.me/daily/',
   ].join('\n');
+}
+
+/**
+ * Shared 20-mechanics session state for Color Tile (Classic / Daily / Blitz).
+ * Keeps existing computeLocalPoints / submitLocalGuess contracts 100% intact.
+ */
+export function createColorMechanicsState({ mode = 'classic', bestScore = 0 } = {}) {
+  return {
+    mode,
+    pot: createPressYourLuckPot({ baseStep: 15, maxStepMultiplier: 16 }),
+    combo: createComboMeter({ decaySec: 6, maxMultiplier: 5, maxRepeatSameMove: 5 }),
+    energy: createDualUseEnergy({ max: 100, initial: 0, surviveCost: 50, overdriveCost: 60 }),
+    shieldActive: false,
+    powerSpike: createPowerSpike({ durationSec: 10, warningSec: 3 }),
+    volatileActive: false,
+    ownedPerks: [],
+    pendingPerkChoices: null,
+    synergy: computeSynergyMultiplier([]),
+    unlockedTools: [],
+    winsInRun: 0,
+    pacing: evaluateSessionPacing(0),
+    lastTiming: null,
+    lastReaction: null,
+    comeback: computeComebackAssist({ currentScore: 0, targetOrBest: bestScore }),
+  };
+}
+
+export function evaluateColorMatchMechanics(
+  mechState,
+  {
+    correct = false,
+    elapsedMs = 2000,
+    difficulty = 'easy',
+    streak = 0,
+    volatile = false,
+    scoreAfter = 0,
+    bestScore = 0,
+    rng = Math.random,
+  } = {}
+) {
+  const base = mechState || createColorMechanicsState();
+  const synergy = base.synergy || computeSynergyMultiplier(base.ownedPerks || []);
+
+  if (!correct) {
+    if (base.shieldActive) {
+      return {
+        state: {
+          ...base,
+          shieldActive: false,
+          volatileActive: false,
+          lastTiming: { tier: 'miss', multiplier: 0, label: 'Shielded' },
+        },
+        bonusPoints: 0,
+        shieldConsumed: true,
+        timing: { tier: 'miss', multiplier: 0, label: 'Shielded' },
+        offeredPerks: false,
+      };
+    }
+    const bustedPot = bustPressYourLuck(base.pot);
+    return {
+      state: {
+        ...base,
+        pot: bustedPot,
+        volatileActive: false,
+        lastTiming: { tier: 'miss', multiplier: 0, label: 'Miss' },
+        comeback: computeComebackAssist({ currentScore: scoreAfter, targetOrBest: bestScore }),
+      },
+      bonusPoints: 0,
+      shieldConsumed: false,
+      timing: { tier: 'miss', multiplier: 0, label: 'Miss' },
+      offeredPerks: false,
+    };
+  }
+
+  // #4 Perfect Timing: fast-match precision window
+  const offsetFromIdealMs = Math.max(0, Number(elapsedMs || 0) - 1600);
+  const timing = evaluatePerfectTiming(offsetFromIdealMs, {
+    perfectWindowMs: 450,
+    goodWindowMs: 1800,
+  });
+
+  // #1 Risk & Reward: volatile double-or-nothing swatch
+  const riskEval = evaluateRiskReward({
+    risky: Boolean(volatile || base.volatileActive),
+    basePoints: timing.tier === 'perfect' ? 35 : 10,
+    riskMultiplier: 3,
+    safeMultiplier: 1,
+  });
+
+  const nextPot = stepPressYourLuck(base.pot, volatile || base.volatileActive ? 30 : 15);
+  const nextCombo = registerComboHit(base.combo, `${difficulty}-${timing.tier}`);
+  const nextEnergy = earnEnergy(base.energy, timing.tier === 'perfect' ? 28 : 18);
+  const nextWins = (base.winsInRun || 0) + 1;
+
+  let nextReaction = base.lastReaction;
+  if (base.powerSpike?.active || timing.tier === 'perfect') {
+    const react = resolveSystemCollision(
+      volatile || base.volatileActive ? 'fire' : 'spark',
+      base.powerSpike?.active ? 'oil' : 'wind'
+    );
+    if (react.collided) nextReaction = react;
+  }
+
+  const spikeMult = base.powerSpike?.active ? 2 : 1;
+  const bonusPoints = Math.round(
+    (riskEval.points + (timing.tier === 'perfect' ? 25 : 0)) *
+      spikeMult *
+      synergy.multiplier *
+      (nextReaction?.collided ? nextReaction.multiplier : 1)
+  );
+
+  const toolEval = evaluateToolUnlocks(scoreAfter + bonusPoints, base.unlockedTools || []);
+  const shouldOfferPerks =
+    nextWins > 0 &&
+    nextWins % 4 === 0 &&
+    (base.ownedPerks || []).length < 3 &&
+    !base.pendingPerkChoices;
+  const nextPendingPerks = shouldOfferPerks
+    ? rollPickOneOfThree((base.ownedPerks || []).map((p) => p.id), rng)
+    : base.pendingPerkChoices || null;
+
+  return {
+    state: {
+      ...base,
+      pot: nextPot,
+      combo: nextCombo,
+      energy: nextEnergy,
+      volatileActive: false,
+      winsInRun: nextWins,
+      unlockedTools: toolEval.unlocked.map((t) => t.id),
+      pendingPerkChoices: nextPendingPerks,
+      pacing: evaluateSessionPacing(nextWins * 6),
+      lastTiming: timing,
+      lastReaction: nextReaction,
+      comeback: computeComebackAssist({
+        currentScore: scoreAfter + bonusPoints,
+        targetOrBest: bestScore,
+      }),
+    },
+    bonusPoints,
+    shieldConsumed: false,
+    timing,
+    offeredPerks: shouldOfferPerks,
+  };
+}
+
+export function bankColorPot(mechState) {
+  if (!mechState || !mechState.pot || mechState.pot.unbanked <= 0) {
+    return { state: mechState, banked: 0 };
+  }
+  const nextPot = bankPressYourLuck(mechState.pot);
+  return {
+    state: { ...mechState, pot: nextPot },
+    banked: nextPot.bankedDelta || 0,
+  };
+}
+
+export function spendColorEnergy(mechState, mode = 'survive') {
+  if (!mechState || !mechState.energy) return { state: mechState, spent: false };
+  const res = spendEnergy(mechState.energy, mode);
+  if (!res.spent) return { state: mechState, spent: false };
+  if (mode === 'survive') {
+    return {
+      spent: true,
+      mode: 'survive',
+      state: { ...mechState, energy: res.state, shieldActive: true },
+    };
+  }
+  return {
+    spent: true,
+    mode: 'overdrive',
+    state: {
+      ...mechState,
+      energy: res.state,
+      powerSpike: triggerPowerSpike(
+        mechState.powerSpike || createPowerSpike({ durationSec: 10, warningSec: 3 })
+      ),
+    },
+  };
+}
+
+export function applyColorPerk(mechState, perk) {
+  if (!mechState || !perk) return mechState;
+  const ownedPerks = [...(mechState.ownedPerks || []), perk];
+  return {
+    ...mechState,
+    ownedPerks,
+    synergy: computeSynergyMultiplier(ownedPerks),
+    pendingPerkChoices: null,
+  };
 }

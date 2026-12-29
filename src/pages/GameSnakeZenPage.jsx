@@ -12,6 +12,10 @@ import {
 } from '../components/GameArcadeLifecycle.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import {
+  MechanicsHudStrip,
+  PickOneOfThreeModal,
+} from '../components/GameMechanicsOverlays.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
@@ -26,18 +30,33 @@ import {
   BONUS_FRUIT_TTL_TICKS,
   SNAKE_GRID_SIZE,
   SNAKE_MODES,
+  applySnakePerk,
+  bankSnakePot,
   computeSnakeBoardLayout,
   createSnakeState,
   getTickIntervalMs,
   queueDirection,
   reviveSnakeState,
+  spendSnakeEnergy,
   stepSnake,
 } from '../services/games/snakeZenEngine.js';
+import {
+  createGhostRecorder,
+  loadBestGhost,
+  recordGhostSample,
+  sampleGhostDelta,
+  saveGhostIfBest,
+} from '../services/gameFeelMechanics.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import {
+  playBankPotSound,
   playClickSound,
+  playComboStepSound,
   playEatFruitSound,
   playLossSound,
+  playPerfectTimingSound,
+  playPowerSpikeSound,
+  playTelegraphWarningSound,
   playWinSound,
 } from '../services/sound.js';
 import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
@@ -612,6 +631,9 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
   const touchStartRef = useRef(null);
   const bestScoreRef = useRef(bestScore);
   bestScoreRef.current = bestScore;
+  const ghostRecorderRef = useRef(createGhostRecorder('snake-zen'));
+  const bestGhostRef = useRef(loadBestGhost('snake-zen'));
+  const [ghostSplit, setGhostSplit] = useState(null);
 
   const getActiveFullscreenGridSpec = useCallback(() => {
     const host = stageContainerRef.current;
@@ -666,6 +688,9 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     const firstCompletion = !completionTrackedRef.current;
 
     const durationSec = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
+    recordGhostSample(ghostRecorderRef.current, durationSec, endedState.score);
+    saveGhostIfBest(ghostRecorderRef.current, endedState.score);
+    bestGhostRef.current = loadBestGhost('snake-zen');
     const rec = recordGameResult({
       gameId: 'snake-zen',
       score: endedState.score,
@@ -886,6 +911,77 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       ctx.beginPath();
       ctx.arc(bx - bonusR * 0.32, by - bonusR * 0.32, bonusR * 0.18, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // #1 Risk & Reward: Danger-adjacent golden 3x apple
+    if (curr.riskApple) {
+      const rx = boardX + (curr.riskApple.x + 0.5) * cellPx;
+      const ry = boardY + (curr.riskApple.y + 0.5) * cellPx;
+      const rr = cellPx * 0.34;
+      ctx.strokeStyle = '#F97316';
+      ctx.lineWidth = Math.max(1.5, 2 * cellScale);
+      ctx.beginPath();
+      ctx.arc(rx, ry, rr + 2.5 * cellScale, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#F59E0B';
+      ctx.beginPath();
+      ctx.arc(rx, ry, rr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // #9 Telegraphed Danger: 0.6s wind-up -> crimson active strike -> cyan recover
+    if (curr.hazard) {
+      const hx = boardX + curr.hazard.x * cellPx;
+      const hy = boardY + curr.hazard.y * cellPx;
+      const phase = curr.hazard.threat?.phase || 'windup';
+      ctx.save();
+      if (phase === 'windup') {
+        ctx.strokeStyle = '#F59E0B';
+        ctx.lineWidth = Math.max(1.5, 2 * cellScale);
+        ctx.strokeRect(hx + 2, hy + 2, cellPx - 4, cellPx - 4);
+      } else if (phase === 'strike') {
+        ctx.fillStyle = curr.powerSpike?.active ? 'rgba(56, 189, 248, 0.45)' : 'rgba(244, 63, 94, 0.42)';
+        ctx.fillRect(hx + 1.5, hy + 1.5, cellPx - 3, cellPx - 3);
+        ctx.strokeStyle = curr.powerSpike?.active ? '#38BDF8' : '#FB7185';
+        ctx.lineWidth = Math.max(1.5, 2 * cellScale);
+        ctx.strokeRect(hx + 2, hy + 2, cellPx - 4, cellPx - 4);
+      } else {
+        ctx.strokeStyle = '#38BDF8';
+        ctx.lineWidth = Math.max(1.2, 1.6 * cellScale);
+        ctx.strokeRect(hx + 3, hy + 3, cellPx - 6, cellPx - 6);
+      }
+      ctx.restore();
+    }
+
+    // #17 Hidden Shortcut: glinting edge warp portals
+    if (curr.warpPortal) {
+      for (const pt of [curr.warpPortal.entry, curr.warpPortal.exit]) {
+        if (!pt) continue;
+        const px = boardX + (pt.x + 0.5) * cellPx;
+        const py = boardY + (pt.y + 0.5) * cellPx;
+        ctx.save();
+        ctx.strokeStyle = curr.warpPortal.cooldownTicks > 0 ? 'rgba(56, 189, 248, 0.25)' : '#00E5FF';
+        ctx.lineWidth = Math.max(1.4, 1.8 * cellScale);
+        ctx.beginPath();
+        ctx.arc(px, py, cellPx * 0.34, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // #12 Closing Space: announced shrinking safe ring preview
+    if (curr.closingSpace && (curr.closingSpace.warningActive || curr.closingSpace.currentRadius < 0.99)) {
+      const insetFrac = (1 - curr.closingSpace.currentRadius) / 2;
+      ctx.save();
+      ctx.strokeStyle = curr.closingSpace.warningActive ? 'rgba(249, 115, 22, 0.6)' : 'rgba(244, 63, 94, 0.35)';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(
+        boardX + boardW * insetFrac,
+        boardY + boardH * insetFrac,
+        boardW * curr.closingSpace.currentRadius,
+        boardH * curr.closingSpace.currentRadius
+      );
+      ctx.restore();
     }
 
     // Continuous torus-unwrapped, curved, tapered emerald serpent
@@ -1171,7 +1267,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
   }, [drawFrame, gameState]);
 
   useEffect(() => {
-    if (gameState.status !== 'playing' || isCountingDown || !isFullscreen) {
+    if (gameState.status !== 'playing' || isCountingDown || !isFullscreen || (gameState.pendingPerks && gameState.pendingPerks.length > 0)) {
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -1184,19 +1280,46 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     const loop = (ts) => {
       const now = typeof ts === 'number' ? ts : Date.now();
       const curr = stateRef.current;
-      if (curr.status !== 'playing' || isCountingDownRef.current || !isFullscreenRef.current) return;
+      if (
+        curr.status !== 'playing' ||
+        isCountingDownRef.current ||
+        !isFullscreenRef.current ||
+        (curr.pendingPerks && curr.pendingPerks.length > 0)
+      ) {
+        return;
+      }
 
       const tickMs = getTickIntervalMs(curr);
       if (now - lastStepAtRef.current >= tickMs) {
         lastStepAtRef.current = now;
         prevSnakeRef.current = curr.snake;
+        const hadHazard = Boolean(curr.hazard);
         const res = stepSnake(curr);
         stateRef.current = res.state;
         setGameState(res.state);
 
+        recordGhostSample(ghostRecorderRef.current, res.state.elapsedSec || 0, res.state.score);
+        if (bestGhostRef.current) {
+          setGhostSplit(
+            sampleGhostDelta(bestGhostRef.current, res.state.elapsedSec || 0, res.state.score, {
+              unit: ' pts',
+            })
+          );
+        }
+
+        if (!hadHazard && res.state.hazard) {
+          playTelegraphWarningSound();
+        }
+
         if (res.ate) {
-          const isBonus = res.ate.type === 'bonus';
+          const isBonus = res.ate.type === 'bonus' || res.ate.type === 'risk' || res.ate.type === 'hazard_eaten';
           playEatFruitSound(isBonus, res.state.applesEaten);
+          if (res.state.combo?.count > 1) {
+            playComboStepSound(res.state.combo.pitchStep);
+          }
+          if (res.state.lastPerfectTiming?.tier === 'perfect') {
+            playPerfectTimingSound();
+          }
           spawnEatParticles(res.ate.cell, isBonus);
           if (isBonus) {
             setBurstVariant('combo');
@@ -1226,7 +1349,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
         rafRef.current = null;
       }
     };
-  }, [drawFrame, gameState.status, handleFinishRun, isCountingDown, isFullscreen, spawnEatParticles]);
+  }, [drawFrame, gameState.pendingPerks, gameState.status, handleFinishRun, isCountingDown, isFullscreen, spawnEatParticles]);
 
   const beginFromReady = useCallback(() => {
     const curr = stateRef.current;
@@ -1247,6 +1370,9 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     stateRef.current = started;
     particlesRef.current = [];
     startedAtRef.current = Date.now();
+    ghostRecorderRef.current = createGhostRecorder('snake-zen');
+    bestGhostRef.current = loadBestGhost('snake-zen');
+    setGhostSplit(null);
     gameOverRecordedRef.current = false;
     completionTrackedRef.current = false;
     setIsNewBest(false);
@@ -1269,6 +1395,9 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
       stateRef.current = fresh;
       particlesRef.current = [];
       startedAtRef.current = Date.now();
+      ghostRecorderRef.current = createGhostRecorder('snake-zen');
+      bestGhostRef.current = loadBestGhost('snake-zen');
+      setGhostSplit(null);
       gameOverRecordedRef.current = false;
       completionTrackedRef.current = false;
       setIsNewBest(false);
@@ -1508,6 +1637,40 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
     });
   }, [cancelCountdown, rewarded, startCountdown]);
 
+  const handleBankPot = useCallback(() => {
+    const res = bankSnakePot(stateRef.current);
+    if (res.bankedDelta > 0) {
+      playBankPotSound();
+      stateRef.current = res.state;
+      setGameState(res.state);
+      if (res.state.score > bestScoreRef.current) {
+        setBestScore(res.state.score);
+        persistBestScore(res.state.score);
+      }
+    }
+  }, []);
+
+  const handleSpendEnergy = useCallback((energyMode) => {
+    const res = spendSnakeEnergy(stateRef.current, energyMode);
+    if (res.spent) {
+      if (energyMode === 'overdrive') {
+        playPowerSpikeSound();
+      } else {
+        playClickSound();
+      }
+      stateRef.current = res.state;
+      setGameState(res.state);
+    }
+  }, []);
+
+  const handleSelectPerk = useCallback((perk) => {
+    playClickSound();
+    const next = applySnakePerk(stateRef.current, perk);
+    stateRef.current = next;
+    lastStepAtRef.current = nowMs();
+    setGameState(next);
+  }, []);
+
   const activeCols = gameState.gridCols || gameState.gridSize || SNAKE_GRID_SIZE;
   const activeRows = gameState.gridRows || gameState.gridSize || SNAKE_GRID_SIZE;
 
@@ -1588,22 +1751,47 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
 
               {/* Chromeless Floating Gameplay HUD */}
               {isFullscreen && (gameState.status === 'playing' || gameState.status === 'paused') && (
-                <ArcadeGameplayHud
-                  testId="snake-playing-hud"
-                  dimmed={gameState.status !== 'playing'}
-                  surface="dark"
-                  leftMetric={{
-                    label: 'Apples',
-                    value: gameState.applesEaten,
-                    testId: 'snake-hud-apples',
-                  }}
-                  centerMetric={{
-                    label: 'Score',
-                    value: gameState.score,
-                    testId: 'snake-hud-score',
-                  }}
-                />
+                <>
+                  <ArcadeGameplayHud
+                    testId="snake-playing-hud"
+                    dimmed={gameState.status !== 'playing'}
+                    surface="dark"
+                    leftMetric={{
+                      label: 'Apples',
+                      value: gameState.applesEaten,
+                      testId: 'snake-hud-apples',
+                    }}
+                    centerMetric={{
+                      label: 'Score',
+                      value: gameState.score,
+                      testId: 'snake-hud-score',
+                    }}
+                  />
+                  <div className="pointer-events-none absolute inset-x-3 top-[max(4.4rem,calc(env(safe-area-inset-top)+3.9rem))] z-10 flex justify-center">
+                    <MechanicsHudStrip
+                      variant="dark"
+                      combo={gameState.combo}
+                      pot={gameState.pot}
+                      onBankPot={handleBankPot}
+                      energy={gameState.energy}
+                      onSpendEnergy={handleSpendEnergy}
+                      ghostSplit={ghostSplit}
+                      powerSpike={gameState.powerSpike}
+                      pacing={gameState.pacing}
+                    />
+                  </div>
+                </>
               )}
+
+              <PickOneOfThreeModal
+                open={Boolean(isFullscreen && gameState.status === 'playing' && gameState.pendingPerks?.length)}
+                options={gameState.pendingPerks || []}
+                ownedPerks={gameState.ownedPerks || []}
+                onSelect={handleSelectPerk}
+                title="Choose One Run Upgrade"
+                subtitle="The other two vanish for this run"
+                variant="dark"
+              />
 
               {/* Bottom-Right Circular Yellow Pause Button */}
               {isFullscreen && gameState.status === 'playing' && !isCountingDown && (
@@ -1728,6 +1916,7 @@ export function GameSnakeZenPage({ initialMode = 'zen', initialState = null }) {
                     score={gameState.score}
                     scoreUnit="pts"
                     personalBest={Math.max(bestScore, gameState.score)}
+                    targetGoal={Math.max(100, bestScore)}
                     isNewBest={isNewBest}
                     newBestTestId="snake-new-best"
                     xpEarned={gameState.score > 0 ? 15 : 5}

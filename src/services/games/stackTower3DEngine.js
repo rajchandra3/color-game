@@ -1,3 +1,30 @@
+import {
+  bankPressYourLuck,
+  bustPressYourLuck,
+  computeComebackAssist,
+  computeSynergyMultiplier,
+  createClosingSpace,
+  createComboMeter,
+  createDualUseEnergy,
+  createPowerSpike,
+  createPressYourLuckPot,
+  earnEnergy,
+  evaluateHiddenShortcut,
+  evaluatePerfectTiming,
+  evaluateRiskReward,
+  evaluateSessionPacing,
+  evaluateToolUnlocks,
+  registerComboHit,
+  resolveSystemCollision,
+  rollPickOneOfThree,
+  spendEnergy,
+  stepPressYourLuck,
+  tickClosingSpace,
+  tickComboMeter,
+  tickPowerSpike,
+  triggerPowerSpike,
+} from '../gameFeelMechanics.js';
+
 export const STACK_PALETTE = Object.freeze([
   '#C96D4B',
   '#D99152',
@@ -146,6 +173,8 @@ export function createInitialStackState(mode = 'zen', bestScore = 0) {
       dir: 1,
       speed: cfg.baseSpeed,
       colorHex: getSlabColorForFloor(1),
+      isGoldBonus: false,
+      hasGlintShortcut: false,
     },
     debris: [],
     floor: 0,
@@ -155,6 +184,76 @@ export function createInitialStackState(mode = 'zen', bestScore = 0) {
     maxPerfectStreak: 0,
     lastDrop: null,
     gameOver: false,
+    elapsedSec: 0,
+    pot: createPressYourLuckPot({ baseStep: 15, maxStepMultiplier: 16 }),
+    combo: createComboMeter({ decaySec: 3.4, maxMultiplier: 5, maxRepeatSameMove: 5 }),
+    energy: createDualUseEnergy({ max: 100, initial: 0, surviveCost: 50, overdriveCost: 60 }),
+    stabilizeActive: false,
+    powerSpike: createPowerSpike({ durationSec: 9, warningSec: 3 }),
+    ownedPerks: [],
+    pendingPerkChoices: null,
+    synergy: computeSynergyMultiplier([]),
+    unlockedTools: [],
+    closingSpace: createClosingSpace({ initialRadius: 1, announceLeadSec: 8 }),
+    pacing: evaluateSessionPacing(0),
+    shortcutsTaken: 0,
+    lastReaction: null,
+    comeback: computeComebackAssist({ currentScore: 0, targetOrBest: Math.max(0, Number(bestScore) || 0) }),
+  };
+}
+
+export function bankStackPot(state) {
+  if (!state || !state.pot || state.pot.unbanked <= 0) return state;
+  const nextPot = bankPressYourLuck(state.pot);
+  const banked = nextPot.bankedDelta || 0;
+  if (banked <= 0) return state;
+  const nextScore = (state.score || 0) + banked;
+  return {
+    ...state,
+    pot: nextPot,
+    score: nextScore,
+    bestScore: Math.max(state.bestScore || 0, nextScore),
+  };
+}
+
+export function spendStackEnergy(state, mode = 'survive') {
+  if (!state || !state.energy) return { state, spent: false };
+  const res = spendEnergy(state.energy, mode);
+  if (!res.spent) return { state, spent: false };
+  if (mode === 'survive') {
+    return {
+      spent: true,
+      mode: 'survive',
+      state: {
+        ...state,
+        energy: res.state,
+        stabilizeActive: true,
+      },
+    };
+  }
+  const nextSpike = triggerPowerSpike(
+    state.powerSpike || createPowerSpike({ durationSec: 9, warningSec: 3 })
+  );
+  return {
+    spent: true,
+    mode: 'overdrive',
+    state: {
+      ...state,
+      energy: res.state,
+      powerSpike: nextSpike,
+    },
+  };
+}
+
+export function applyStackPerk(state, perk) {
+  if (!state || !perk) return state;
+  const ownedPerks = [...(state.ownedPerks || []), perk];
+  const synergy = computeSynergyMultiplier(ownedPerks);
+  return {
+    ...state,
+    ownedPerks,
+    synergy,
+    pendingPerkChoices: null,
   };
 }
 
@@ -180,8 +279,30 @@ export function stepStackOscillation(state, dtSec) {
     nextDir = 1;
   }
 
+  const nextElapsedSec = (state.elapsedSec || 0) + dt;
+  const nextCombo = tickComboMeter(
+    state.combo || createComboMeter({ decaySec: 3.4, maxMultiplier: 5, maxRepeatSameMove: 5 }),
+    dt
+  );
+  const nextPowerSpike = tickPowerSpike(
+    state.powerSpike || createPowerSpike({ durationSec: 9, warningSec: 3 }),
+    dt
+  );
+  const closingCfg =
+    state.closingSpace?.steps ? state.closingSpace : createClosingSpace({ initialRadius: 1, announceLeadSec: 8 });
+  const nextClosingSpace = {
+    ...closingCfg,
+    ...tickClosingSpace(closingCfg, nextElapsedSec),
+  };
+  const nextPacing = evaluateSessionPacing(nextElapsedSec);
+
   return {
     ...state,
+    elapsedSec: nextElapsedSec,
+    combo: nextCombo,
+    powerSpike: nextPowerSpike,
+    closingSpace: nextClosingSpace,
+    pacing: nextPacing,
     current: {
       ...curr,
       [axis]: pos,
@@ -208,7 +329,14 @@ export function dropCurrentSlab(state) {
   const curr = state.current;
   const axis = curr.axis === 'z' ? 'z' : 'x';
   const offset = axis === 'x' ? curr.x - prevSlab.x : curr.z - prevSlab.z;
-  const perfect = isPerfectDrop(offset, cfg.perfectThreshold);
+  const offsetMs = (Math.abs(offset) / Math.max(0.5, curr.speed || cfg.baseSpeed)) * 1000;
+  const timingEval = evaluatePerfectTiming(offsetMs, { perfectWindowMs: 100, goodWindowMs: 260 });
+  const closingTighten = state.closingSpace?.stepIndex ? Math.max(0.75, 1 - state.closingSpace.stepIndex * 0.06) : 1;
+  const effectiveThreshold =
+    state.stabilizeActive || state.powerSpike?.active
+      ? cfg.perfectThreshold * 1.45
+      : cfg.perfectThreshold * closingTighten;
+  const perfect = isPerfectDrop(offset, effectiveThreshold);
 
   let placedX = prevSlab.x;
   let placedZ = prevSlab.z;
@@ -218,6 +346,15 @@ export function dropCurrentSlab(state) {
   let widened = false;
   let points = 0;
   let debrisChunk = null;
+  let nextPot = state.pot || createPressYourLuckPot({ baseStep: 15, maxStepMultiplier: 16 });
+  let nextCombo = state.combo || createComboMeter({ decaySec: 3.4, maxMultiplier: 5, maxRepeatSameMove: 5 });
+  let nextEnergy = state.energy || createDualUseEnergy({ max: 100, initial: 0, surviveCost: 50, overdriveCost: 60 });
+  let nextStabilize = Boolean(state.stabilizeActive);
+  const synergy = state.synergy || computeSynergyMultiplier(state.ownedPerks || []);
+  const spikeMult = state.powerSpike?.active ? 2 : 1;
+  let nextShortcutsTaken = state.shortcutsTaken || 0;
+  let nextLastReaction = state.lastReaction || null;
+  let shortcutTriggered = false;
 
   if (perfect) {
     nextPerfectStreak += 1;
@@ -229,10 +366,34 @@ export function dropCurrentSlab(state) {
       placedDepth = nextDepth;
     }
     const streakBonus = Math.min(nextPerfectStreak, 10) * 5;
-    points = Math.round((15 + streakBonus) * cfg.scoreMultiplier);
+    const basePts = Math.round((15 + streakBonus) * cfg.scoreMultiplier);
+    const riskEval = evaluateRiskReward({
+      risky: Boolean(curr.isGoldBonus),
+      basePoints: basePts,
+      riskMultiplier: 3,
+      safeMultiplier: 1,
+    });
+    const timingMult = timingEval.tier === 'perfect' && curr.isGoldBonus ? 1.5 : 1;
+    nextPot = stepPressYourLuck(nextPot, curr.isGoldBonus ? 30 : 15);
+    nextCombo = registerComboHit(nextCombo, curr.isGoldBonus ? 'gold-perfect' : 'perfect');
+    nextEnergy = earnEnergy(nextEnergy, curr.isGoldBonus ? 28 : 20);
+    if (state.powerSpike?.active) {
+      const react = resolveSystemCollision('fire', 'oil');
+      if (react.collided) nextLastReaction = react;
+    }
+    points = Math.round(riskEval.points * timingMult * spikeMult * synergy.multiplier);
+    if (curr.hasGlintShortcut) {
+      const sc = evaluateHiddenShortcut({ spotted: true, skillScore: 0.9 });
+      if (sc.triggered) {
+        shortcutTriggered = true;
+        nextShortcutsTaken += 1;
+        points = Math.round(points * (1 + sc.bonusPct / 100));
+      }
+    }
+    nextStabilize = false;
   } else {
     const slice = computeOverlapSlice(prevSlab, curr, axis);
-    if (!slice.hit) {
+    if (!slice.hit && !nextStabilize) {
       debrisChunk = {
         ...slice.debris,
         id: curr.id * 1000 + curr.floor,
@@ -241,11 +402,13 @@ export function dropCurrentSlab(state) {
         colorHex: curr.colorHex,
         axis,
       };
+      const bustedPot = bustPressYourLuck(nextPot);
       const nextState = {
         ...state,
         status: 'gameover',
         gameOver: true,
         perfectStreak: 0,
+        pot: bustedPot,
         debris: [...(state.debris || []).slice(-6), debrisChunk],
         lastDrop: {
           perfect: false,
@@ -253,6 +416,7 @@ export function dropCurrentSlab(state) {
           points: 0,
           offset,
           floor: curr.floor,
+          timingTier: 'miss',
         },
       };
       return {
@@ -266,13 +430,24 @@ export function dropCurrentSlab(state) {
       };
     }
 
-    placedX = slice.placedX;
-    placedZ = slice.placedZ;
-    placedWidth = slice.overlapWidth;
-    placedDepth = slice.overlapDepth;
+    if (nextStabilize) {
+      // #8 Survive spend: catch overhang without shrinking slab
+      placedX = prevSlab.x;
+      placedZ = prevSlab.z;
+      placedWidth = curr.width;
+      placedDepth = curr.depth;
+      nextStabilize = false;
+    } else {
+      placedX = slice.placedX;
+      placedZ = slice.placedZ;
+      placedWidth = slice.overlapWidth;
+      placedDepth = slice.overlapDepth;
+    }
     nextPerfectStreak = 0;
-    points = Math.round(10 * cfg.scoreMultiplier);
-    if (slice.debris) {
+    nextCombo = registerComboHit(nextCombo, 'good-drop');
+    nextEnergy = earnEnergy(nextEnergy, 8);
+    points = Math.round(10 * cfg.scoreMultiplier * spikeMult * synergy.multiplier);
+    if (!state.stabilizeActive && slice.debris) {
       debrisChunk = {
         ...slice.debris,
         id: curr.id * 1000 + curr.floor,
@@ -297,7 +472,10 @@ export function dropCurrentSlab(state) {
 
   const nextFloor = curr.floor + 1;
   const nextAxis = nextFloor % 2 === 1 ? 'x' : 'z';
-  const nextSpeed = Math.min(cfg.maxSpeed, Number((cfg.baseSpeed + nextFloor * cfg.speedStep).toFixed(4)));
+  const isGoldBonus = nextFloor > 0 && nextFloor % 5 === 0;
+  const hasGlintShortcut = nextFloor > 0 && nextFloor % 7 === 0;
+  const rawNextSpeed = Math.min(cfg.maxSpeed, Number((cfg.baseSpeed + nextFloor * cfg.speedStep).toFixed(4)));
+  const nextSpeed = isGoldBonus ? Number(Math.min(cfg.maxSpeed * 1.15, rawNextSpeed * 1.15).toFixed(4)) : rawNextSpeed;
   const startSign = nextFloor % 4 < 2 ? -1 : 1;
 
   const nextCurrent = {
@@ -311,7 +489,9 @@ export function dropCurrentSlab(state) {
     height: cfg.slabHeight,
     dir: -startSign,
     speed: nextSpeed,
-    colorHex: getSlabColorForFloor(nextFloor),
+    colorHex: isGoldBonus ? '#FFC928' : getSlabColorForFloor(nextFloor),
+    isGoldBonus,
+    hasGlintShortcut,
   };
 
   const nextScore = state.score + points;
@@ -320,6 +500,14 @@ export function dropCurrentSlab(state) {
   const nextDebris = debrisChunk
     ? [...(state.debris || []).slice(-6), debrisChunk]
     : state.debris || [];
+  const toolEval = evaluateToolUnlocks(nextScore, state.unlockedTools || []);
+  const nextPendingPerks =
+    curr.floor > 0 &&
+    curr.floor % 6 === 0 &&
+    (state.ownedPerks || []).length < 3 &&
+    !state.pendingPerkChoices
+      ? rollPickOneOfThree((state.ownedPerks || []).map((p) => p.id))
+      : state.pendingPerkChoices || null;
 
   const nextState = {
     ...state,
@@ -332,12 +520,24 @@ export function dropCurrentSlab(state) {
     bestScore: nextBest,
     perfectStreak: nextPerfectStreak,
     maxPerfectStreak: nextMaxStreak,
+    pot: nextPot,
+    combo: nextCombo,
+    energy: nextEnergy,
+    stabilizeActive: nextStabilize,
+    pendingPerkChoices: nextPendingPerks,
+    unlockedTools: toolEval.unlocked.map((t) => t.id),
+    shortcutsTaken: nextShortcutsTaken,
+    lastReaction: nextLastReaction,
+    comeback: computeComebackAssist({ currentScore: nextScore, targetOrBest: nextBest }),
     lastDrop: {
       perfect,
       widened,
       points,
       offset,
       floor: curr.floor,
+      timingTier: perfect ? 'perfect' : timingEval.tier,
+      isGoldBonus: Boolean(curr.isGoldBonus),
+      shortcutTriggered,
     },
     gameOver: false,
   };

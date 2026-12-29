@@ -18,6 +18,10 @@ import {
 } from '../components/GameArcadeLifecycle.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import {
+  MechanicsHudStrip,
+  PickOneOfThreeModal,
+} from '../components/GameMechanicsOverlays.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
@@ -31,9 +35,14 @@ import { trackGameCompleted, trackGameStarted, trackUsageAction } from '../servi
 import {
   MAX_ATTEMPTS,
   WORD_LENGTH,
+  applyWordPerk,
+  bankWordPot,
   buildWordShareText,
+  bustWordPot,
   computeWordScore,
+  createWordMechanicsState,
   evaluateWordGuess,
+  evaluateWordGuessMechanics,
   getDailyWord,
   getDayNumber,
   getIstDateKey,
@@ -41,9 +50,27 @@ import {
   mergeKeyboardStates,
   pickHintIndex,
   pickRandomWord,
+  spendWordEnergy,
 } from '../services/games/wordSprintEngine.js';
+import {
+  createGhostRecorder,
+  loadBestGhost,
+  recordGhostSample,
+  sampleGhostDelta,
+  saveGhostIfBest,
+} from '../services/gameFeelMechanics.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
-import { playClickSound, playKeyTapSound, playLossSound, playWinSound, triggerHaptic } from '../services/sound.js';
+import {
+  playBankPotSound,
+  playClickSound,
+  playComboStepSound,
+  playKeyTapSound,
+  playLossSound,
+  playPerfectTimingSound,
+  playPowerSpikeSound,
+  playWinSound,
+  triggerHaptic,
+} from '../services/sound.js';
 import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
 
 const KEYBOARD_ROWS = [
@@ -262,6 +289,13 @@ export function GameWordSprintPage({
   hasStartedRef.current = hasStarted;
   const manualEndedRef = useRef(manualEnded);
   manualEndedRef.current = manualEnded;
+  const [mechanics, setMechanics] = useState(() => createWordMechanicsState(dailyTarget, 0));
+  const mechanicsRef = useRef(mechanics);
+  mechanicsRef.current = mechanics;
+  const ghostRecorderRef = useRef(createGhostRecorder('word-sprint'));
+  const bestGhostRef = useRef(loadBestGhost('word-sprint'));
+  const [ghostSplit, setGhostSplit] = useState(null);
+  const lastGuessAtRef = useRef(0);
 
   useEffect(() => {
     return () => {
@@ -316,6 +350,13 @@ export function GameWordSprintPage({
       completionTrackedRef.current = false;
       xpAwardedRef.current = false;
       streakBeforeLossRef.current = 0;
+      const freshMech = createWordMechanicsState(nextWord, 0);
+      mechanicsRef.current = freshMech;
+      setMechanics(freshMech);
+      ghostRecorderRef.current = createGhostRecorder('word-sprint');
+      bestGhostRef.current = loadBestGhost('word-sprint');
+      setGhostSplit(null);
+      lastGuessAtRef.current = 0;
       if (trackRestart) {
         trackGameStarted({ gameId: 'word-sprint', mode: nextMode, restart: true });
       }
@@ -550,11 +591,46 @@ export function GameWordSprintPage({
     const isLoss = !isWin && nextRows.length >= MAX_ATTEMPTS;
     const nextStatus = isWin ? 'won' : isLoss ? 'lost' : 'playing';
 
+    const nowGuess = Date.now();
+    const elapsedSec = Math.max(0, (nowGuess - startedAtRef.current) / 1000);
+    const timingOffsetMs = lastGuessAtRef.current > 0 ? Math.abs(((nowGuess - lastGuessAtRef.current) % 1000) - 500) : 150;
+    lastGuessAtRef.current = nowGuess;
+    const nextStreakForMech = isWin ? streak + 1 : 0;
+
+    const mechEval = evaluateWordGuessMechanics(mechanicsRef.current, {
+      guess: currentGuess,
+      targetWord,
+      statuses,
+      isWin,
+      attemptIndex: rows.length,
+      elapsedSec,
+      timingOffsetMs,
+      bestScore,
+      score: lastScore,
+      streak: nextStreakForMech,
+      mode,
+    });
+    const updatedMech = isLoss ? bustWordPot(mechEval.mechanics) : mechEval.mechanics;
+    mechanicsRef.current = updatedMech;
+    setMechanics(updatedMech);
+
+    if (mechEval.timing.tier === 'perfect') {
+      playPerfectTimingSound();
+    } else if (updatedMech.combo?.count > 1) {
+      playComboStepSound(updatedMech.combo.pitchStep);
+    }
+
     setRows(nextRows);
     setCurrentGuess('');
     setKeyStates(nextKeyStates);
     setStatus(nextStatus);
-    setStatusNotice('');
+    setStatusNotice(
+      mechEval.anagram?.isAnagramShortcut && !isWin
+        ? 'Hidden Anagram Glint bonus triggered.'
+        : mechEval.riskEval?.risky && !isWin
+          ? `Bonus letter ${updatedMech.bonusLetter} 3x pot boost.`
+          : ''
+    );
 
     if (!isWin && !isLoss) {
       triggerHaptic('confirm');
@@ -582,6 +658,12 @@ export function GameWordSprintPage({
       const shouldAwardXp = !xpAwardedRef.current;
       xpAwardedRef.current = true;
       const durationSec = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
+      recordGhostSample(ghostRecorderRef.current, durationSec, earnedScore);
+      saveGhostIfBest(ghostRecorderRef.current, earnedScore);
+      bestGhostRef.current = loadBestGhost('word-sprint');
+      if (bestGhostRef.current) {
+        setGhostSplit(sampleGhostDelta(bestGhostRef.current, durationSec, earnedScore, { unit: ' pts' }));
+      }
       const rec = recordGameResult({
         gameId: 'word-sprint',
         score: earnedScore,
@@ -754,8 +836,8 @@ export function GameWordSprintPage({
     setStreak(streakBeforeLossRef.current);
     setStatusNotice(
       candidate
-        ? `Extra try unlocked! Letter #${candidate.index + 1} is "${candidate.letter}".`
-        : 'Extra try unlocked — give it one more shot!'
+        ? `Extra try unlocked. Letter #${candidate.index + 1} is "${candidate.letter}".`
+        : 'Extra try unlocked — give it one more shot.'
     );
     persistDailyIfNeeded(mode, {
       rows: trimmedRows,
@@ -795,6 +877,47 @@ export function GameWordSprintPage({
       copyTimerRef.current = null;
     }, 2200);
   }, [dayNumber, mode, rows, status]);
+
+  const handleBankWordPot = useCallback(() => {
+    const res = bankWordPot(mechanicsRef.current);
+    if (res.bankedDelta > 0) {
+      playBankPotSound();
+      mechanicsRef.current = res.mechanics;
+      setMechanics(res.mechanics);
+      setLastScore((prev) => prev + res.bankedDelta);
+      setStatusNotice(`Banked +${res.bankedDelta} pot points.`);
+    }
+  }, []);
+
+  const handleSpendWordEnergy = useCallback(
+    (energyMode) => {
+      const res = spendWordEnergy(mechanicsRef.current, energyMode);
+      if (!res.spent) return;
+      mechanicsRef.current = res.mechanics;
+      setMechanics(res.mechanics);
+      if (energyMode === 'survive') {
+        const candidate = pickHintIndex(rows, targetWord, Object.keys(hintedLetters).map(Number));
+        if (candidate) {
+          playClickSound();
+          const nextHints = { ...hintedLetters, [candidate.index]: candidate.letter };
+          setHintedLetters(nextHints);
+          setHintUsed(true);
+          setStatusNotice(`Energy clue: Letter #${candidate.index + 1} is "${candidate.letter}".`);
+        }
+      } else {
+        playPowerSpikeSound();
+        setStatusNotice('Fever Blitz active for 10s.');
+      }
+    },
+    [hintedLetters, rows, targetWord]
+  );
+
+  const handleSelectWordPerk = useCallback((perk) => {
+    playClickSound();
+    const next = applyWordPerk(mechanicsRef.current, perk);
+    mechanicsRef.current = next;
+    setMechanics(next);
+  }, []);
 
   const activeRowIndex = rows.length;
   const isRunEnded = status !== 'playing' || manualEnded;
@@ -857,41 +980,77 @@ export function GameWordSprintPage({
           >
             {/* Screen 2: Chromeless Gameplay HUD + Inline Top-Right Pause & Hint */}
             {isFullscreen && hasStarted && status === 'playing' && !manualEnded && (
-              <ArcadeGameplayHud
-                testId="word-sprint-hud"
-                dimmed={isPaused}
-                surface="adaptive"
-                leftMetric={{ label: 'Streak', value: streak, testId: 'word-hud-streak' }}
-                centerMetric={{
-                  label: 'Tries',
-                  value: `${rows.length}/${MAX_ATTEMPTS}`,
-                  testId: 'word-hud-tries',
-                }}
-                rightSlot={
-                  <>
-                    <button
-                      type="button"
-                      data-testid="word-hint-btn"
-                      disabled={status !== 'playing' || Object.keys(hintedLetters).length >= WORD_LENGTH}
-                      onClick={handleRevealHint}
-                      aria-label="Reveal letter hint"
-                      className="inline-flex h-11 min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-500/45 bg-paper-card/95 dark:bg-[#091330]/90 px-2.5 sm:px-3 text-xs font-bold text-amber-800 dark:text-amber-300 backdrop-blur-md shadow-sm disabled:opacity-45 disabled:cursor-not-allowed hover:bg-amber-500/15 transition-colors"
-                    >
-                      <Film className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span className="hidden min-[400px]:inline">{hintUsed ? 'Hint+' : 'Hint'}</span>
-                    </button>
-                    <ArcadePauseButton
-                      testId="word-sprint-pause-btn"
-                      placement="inline"
-                      onClick={() => {
-                        setIsPaused(true);
-                        isPausedRef.current = true;
-                      }}
-                    />
-                  </>
-                }
-              />
+              <>
+                <ArcadeGameplayHud
+                  testId="word-sprint-hud"
+                  dimmed={isPaused}
+                  surface="adaptive"
+                  leftMetric={{ label: 'Streak', value: streak, testId: 'word-hud-streak' }}
+                  centerMetric={{
+                    label: 'Tries',
+                    value: `${rows.length}/${MAX_ATTEMPTS}`,
+                    testId: 'word-hud-tries',
+                  }}
+                  rightSlot={
+                    <>
+                      <button
+                        type="button"
+                        data-testid="word-hint-btn"
+                        disabled={status !== 'playing' || Object.keys(hintedLetters).length >= WORD_LENGTH}
+                        onClick={handleRevealHint}
+                        aria-label="Reveal letter hint"
+                        className="inline-flex h-11 min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-500/45 bg-paper-card/95 dark:bg-[#091330]/90 px-2.5 sm:px-3 text-xs font-bold text-amber-800 dark:text-amber-300 backdrop-blur-md shadow-sm disabled:opacity-45 disabled:cursor-not-allowed hover:bg-amber-500/15 transition-colors"
+                      >
+                        <Film className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span className="hidden min-[400px]:inline">{hintUsed ? 'Hint+' : 'Hint'}</span>
+                      </button>
+                      <ArcadePauseButton
+                        testId="word-sprint-pause-btn"
+                        placement="inline"
+                        onClick={() => {
+                          setIsPaused(true);
+                          isPausedRef.current = true;
+                        }}
+                      />
+                    </>
+                  }
+                />
+                <div className="pointer-events-none absolute inset-x-3 top-[max(4.4rem,calc(env(safe-area-inset-top)+3.9rem))] z-10 flex flex-col items-center gap-1">
+                  <MechanicsHudStrip
+                    variant="adaptive"
+                    combo={mechanics.combo}
+                    pot={mechanics.pot}
+                    onBankPot={handleBankWordPot}
+                    energy={mechanics.energy}
+                    onSpendEnergy={handleSpendWordEnergy}
+                    ghostSplit={ghostSplit}
+                    powerSpike={mechanics.powerSpike}
+                    pacing={mechanics.pacing}
+                  />
+                  <div
+                    data-testid="word-mechanics-meta"
+                    className="pointer-events-none inline-flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-mono font-bold text-paper-muted dark:text-[#A8B3CE]"
+                  >
+                    <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-amber-800 dark:text-amber-300">
+                      3x Letter: {mechanics.bonusLetter}
+                    </span>
+                    <span className="rounded-full border border-[#986BFF]/35 bg-[#986BFF]/10 px-2 py-0.5 text-[#6D28D9] dark:text-[#C4B5FD]">
+                      {mechanics.categoryCounter?.label || 'Balanced'}
+                    </span>
+                  </div>
+                </div>
+              </>
             )}
+
+            <PickOneOfThreeModal
+              open={Boolean(isFullscreen && mechanics.pendingPerks?.length)}
+              options={mechanics.pendingPerks || []}
+              ownedPerks={mechanics.ownedPerks || []}
+              onSelect={handleSelectWordPerk}
+              title="Choose One Word Upgrade"
+              subtitle="The other two vanish for this run"
+              variant="adaptive"
+            />
 
             {/* Fullscreen Flex Column: 6x5 Word Grid + Status + Essential 3-Row QWERTY Board */}
             <div
@@ -1133,6 +1292,7 @@ export function GameWordSprintPage({
                     score={lastScore}
                     scoreUnit="pts"
                     personalBest={Math.max(bestScore, lastScore)}
+                    targetGoal={Math.max(500, bestScore)}
                     isNewBest={isNewBest}
                     newBestTestId="word-sprint-new-best"
                     newBestLabel="New best"

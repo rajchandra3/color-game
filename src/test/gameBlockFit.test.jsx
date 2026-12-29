@@ -4,17 +4,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameBlockFitPage, buildBlockFitShareMoment, resolveDraggedGridAnchor } from '../pages/GameBlockFitPage.jsx';
 import * as blockFitEngine from '../services/games/blockFitEngine.js';
 import {
+  BLOCK_ELEMENTS,
   BOARD_SIZE,
   PIECE_SHAPES,
+  RISKY_PIECE_SHAPES,
+  bankBlockFitPot,
   canPlacePiece,
   canPlacePieceAnywhere,
   cloneGrid,
+  createBlockFitMechanicsState,
   createEmptyGrid,
   generateRescueTray,
+  generateRiskyPiece,
   generateTray,
   getPreviewClearLines,
   hasAnyValidPlacement,
   placePiece,
+  resolveBlockElementReaction,
+  selectBlockFitPerk,
+  spendBlockFitEnergy,
+  stepBlockFitMechanics,
+  tickBlockFitMechanics,
 } from '../services/games/blockFitEngine.js';
 import * as h5Ads from '../services/h5Ads.js';
 import { markOnboardingSeen, resetOnboardingSeen } from '../services/onboarding.js';
@@ -116,6 +126,66 @@ describe('blockFitEngine', () => {
     expect(hasAnyValidPlacement(grid, fullTray)).toBe(false);
     const rescued = generateRescueTray(grid, () => 0);
     expect(hasAnyValidPlacement(rescued.grid, rescued.tray)).toBe(true);
+  });
+
+  it('integrates 20 game-feel mechanics: risky 3x piece, elemental collisions, cross-clear shortcut, pot bank, energy row-clear/surge, and perks', () => {
+    expect(RISKY_PIECE_SHAPES).toHaveLength(3);
+    expect(Object.keys(BLOCK_ELEMENTS)).toEqual(['fire', 'frost', 'shock']);
+    expect(resolveBlockElementReaction('frost', 'shock').collided).toBe(true);
+    expect(resolveBlockElementReaction('fire', 'frost').label).toBe('Thermal Burst');
+    expect(resolveBlockElementReaction('fire', 'shock').label).toBe('Arc Surge');
+    expect(resolveBlockElementReaction('fire', 'fire').collided).toBe(false);
+
+    const risky = generateRiskyPiece(() => 0);
+    expect(risky.risky).toBe(true);
+
+    let mech = createBlockFitMechanicsState(() => 0);
+    mech = { ...mech, lastElement: 'frost', shortcutCrossCell: { row: 2, col: 2 } };
+    const grid = createEmptyGrid();
+    grid[0][0] = '#2563EB';
+    grid[0][1] = '#2563EB';
+
+    const res = stepBlockFitMechanics(mech, {
+      piece: risky,
+      row: 1,
+      col: 1,
+      clearedRows: [2],
+      clearedCols: [2],
+      linesCleared: 2,
+      totalLinesCleared: 3,
+      scoreDelta: 260,
+      nowMs: 2000,
+      elapsedSec: 40,
+      grid,
+      score: 300,
+      bestScore: 900,
+      rng: () => 0.1,
+    });
+    expect(res.riskResult?.risky).toBe(true);
+    expect(res.bonusScore).toBeGreaterThan(0);
+    expect(res.reaction?.collided).toBe(true);
+    expect(res.shortcutResult?.triggered).toBe(true);
+    expect(res.mech.pendingPerks).toHaveLength(3);
+    expect(res.mech.pot.unbanked).toBeGreaterThan(0);
+
+    const equipped = selectBlockFitPerk(res.mech, res.mech.pendingPerks[0]);
+    expect(equipped.ownedPerks).toHaveLength(1);
+
+    const banked = bankBlockFitPot(equipped);
+    expect(banked.bankedDelta).toBeGreaterThan(0);
+
+    const fullEnergy = { ...banked.mech, energy: { ...banked.mech.energy, current: 100 } };
+    const surv = spendBlockFitEnergy(fullEnergy, 'survive', grid);
+    expect(surv.spent).toBe(true);
+    expect(surv.clearedRow).toBe(0);
+    expect(surv.grid[0][0]).toBeNull();
+
+    const over = spendBlockFitEnergy({ ...surv.mech, energy: { ...surv.mech.energy, current: 100 } }, 'overdrive', grid);
+    expect(over.spent).toBe(true);
+    expect(over.mech.powerSpike.active).toBe(true);
+
+    const ticked = tickBlockFitMechanics(over.mech, 1, 50);
+    expect(ticked.powerSpike.remainingSec).toBeLessThan(over.mech.powerSpike.remainingSec);
   });
 });
 
@@ -514,5 +584,27 @@ describe('GameBlockFitPage', () => {
     const zeroLines = buildBlockFitShareMoment();
     expect(zeroLines.headline).toBe('0 lines cleared');
     expect(zeroLines.highlight).toBe('Placed blocks on the 8x8 Block Fit grid');
+  });
+
+  it('renders MechanicsHudStrip and supports manual pot banking on Block Fit page', () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    const line4h = { ...PIECE_SHAPES.find((p) => p.key === 'line-4h'), uid: 'm-l4a', rows: 1, cols: 4 };
+    const line4h2 = { ...PIECE_SHAPES.find((p) => p.key === 'line-4h'), uid: 'm-l4b', rows: 1, cols: 4 };
+    const dot = { ...PIECE_SHAPES.find((p) => p.key === 'dot'), uid: 'm-dot', rows: 1, cols: 1 };
+    vi.spyOn(blockFitEngine, 'generateTray').mockImplementation(() => [
+      { ...line4h, uid: `m-l4a-${Math.random()}` },
+      { ...line4h2, uid: `m-l4b-${Math.random()}` },
+      { ...dot, uid: `m-dot-${Math.random()}` },
+    ]);
+
+    render(<GameBlockFitPage />);
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    fireEvent.click(screen.getByTestId('block-fit-start-btn'));
+    fireEvent.click(screen.getByTestId('block-fit-cell-0-0'));
+    fireEvent.click(screen.getByTestId('block-fit-cell-0-4'));
+
+    expect(screen.getByTestId('mechanics-hud-strip')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('mechanics-bank-pot-btn'));
+    expect(screen.getByTestId('block-fit-status-notice')).toHaveTextContent(/Banked \+/i);
   });
 });

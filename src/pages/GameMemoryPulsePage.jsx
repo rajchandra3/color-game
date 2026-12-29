@@ -10,6 +10,10 @@ import {
 } from '../components/GameArcadeLifecycle.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import {
+  MechanicsHudStrip,
+  PickOneOfThreeModal,
+} from '../components/GameMechanicsOverlays.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
@@ -23,14 +27,37 @@ import { trackEvent, trackGameCompleted, trackGameStarted } from '../services/an
 import {
   PAD_COLORS,
   PULSE_MODES,
+  applyMemoryPerk,
+  bankMemoryPot,
+  bustMemoryPot,
   computeCompletedLevels,
   computePulseScore,
+  createMemoryMechanicsState,
   createSequence,
   evaluateTap,
   extendSequence,
+  spendMemoryEnergy,
+  stepMemoryMechanicsOnTap,
 } from '../services/games/memoryPulseEngine.js';
+import {
+  createGhostRecorder,
+  loadBestGhost,
+  recordGhostSample,
+  sampleGhostDelta,
+  saveGhostIfBest,
+} from '../services/gameFeelMechanics.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
-import { playClickSound, playLossSound, playNoteSound, playWinSound, triggerHaptic } from '../services/sound.js';
+import {
+  playBankPotSound,
+  playClickSound,
+  playComboStepSound,
+  playLossSound,
+  playNoteSound,
+  playPerfectTimingSound,
+  playPowerSpikeSound,
+  playWinSound,
+  triggerHaptic,
+} from '../services/sound.js';
 import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
 
 const BEST_LEVEL_STORAGE_KEY = 'sb_memory_pulse_best';
@@ -149,6 +176,14 @@ export function GameMemoryPulsePage() {
   isFullscreenRef.current = isFullscreen;
   const pausedFromPhaseRef = useRef('idle');
   const tapHandlerRef = useRef(null);
+  const [mechanics, setMechanics] = useState(() => createMemoryMechanicsState());
+  const mechanicsRef = useRef(mechanics);
+  mechanicsRef.current = mechanics;
+  const lastTapAtRef = useRef(0);
+  const ghostRecorderRef = useRef(createGhostRecorder('memory-pulse'));
+  const bestGhostRef = useRef(loadBestGhost('memory-pulse'));
+  const [ghostSplit, setGhostSplit] = useState(null);
+  const pendingNextSeqRef = useRef(null);
 
   const clearScheduledTimers = useCallback(() => {
     for (const id of timersRef.current) {
@@ -245,6 +280,14 @@ export function GameMemoryPulsePage() {
       runStartRef.current = Date.now();
       completionTrackedRef.current = false;
       xpAwardedRef.current = false;
+      const freshMech = createMemoryMechanicsState();
+      mechanicsRef.current = freshMech;
+      setMechanics(freshMech);
+      lastTapAtRef.current = 0;
+      pendingNextSeqRef.current = null;
+      ghostRecorderRef.current = createGhostRecorder('memory-pulse');
+      bestGhostRef.current = loadBestGhost('memory-pulse');
+      setGhostSplit(null);
       resetExitPreference();
       enterFullscreen();
       isFullscreenRef.current = true;
@@ -433,6 +476,14 @@ export function GameMemoryPulsePage() {
       if (!evalRes.correct) {
         clearScheduledTimers();
         playLossSound();
+        const busted = bustMemoryPot(mechanicsRef.current);
+        mechanicsRef.current = busted;
+        setMechanics(busted);
+        const completedLevels = computeCompletedLevels(level);
+        const elapsedEnd = Math.max(0.5, (Date.now() - runStartRef.current) / 1000);
+        recordGhostSample(ghostRecorderRef.current, elapsedEnd, completedLevels);
+        saveGhostIfBest(ghostRecorderRef.current, completedLevels);
+        bestGhostRef.current = loadBestGhost('memory-pulse');
         setEndedManually(false);
         setMissedPad(padId);
         setExpectedPad(evalRes.expectedPad);
@@ -440,7 +491,6 @@ export function GameMemoryPulsePage() {
         setPhase('gameover');
         phaseRef.current = 'gameover';
 
-        const completedLevels = computeCompletedLevels(level);
         setStatusMessage(
           completedLevels > 0
             ? `Missed on Level ${level} (${completedLevels} cleared) — expected ${PAD_COLORS[evalRes.expectedPad]?.name || 'pad'}.`
@@ -489,11 +539,45 @@ export function GameMemoryPulsePage() {
         return;
       }
 
+      const nowTap = Date.now();
+      const cfg = PULSE_MODES[mode] || PULSE_MODES.zen;
+      const beatOffsetMs =
+        lastTapAtRef.current > 0
+          ? Math.abs(nowTap - lastTapAtRef.current - cfg.stepIntervalMs)
+          : 140;
+      lastTapAtRef.current = nowTap;
+      const elapsedSec = Math.max(0, (nowTap - runStartRef.current) / 1000);
+
+      const mechRes = stepMemoryMechanicsOnTap(mechanicsRef.current, {
+        padId,
+        offsetMs: beatOffsetMs,
+        seq: sequence,
+        inputIndex,
+        completedLevel: evalRes.completed,
+        level,
+        elapsedSec,
+        bestLevel,
+        score,
+      });
+      mechanicsRef.current = mechRes.mechanics;
+      setMechanics(mechRes.mechanics);
+
+      if (mechRes.timing.tier === 'perfect') {
+        playPerfectTimingSound();
+      } else if (mechRes.mechanics.combo?.count > 1) {
+        playComboStepSound(mechRes.mechanics.combo.pitchStep);
+      }
+
       if (evalRes.completed) {
         const clearedLevel = level;
-        const nextScore = computePulseScore(clearedLevel, mode);
+        const nextScore = computePulseScore(clearedLevel, mode) + (mechRes.bonusPoints || 0);
         const pointsDelta = Math.max(0, nextScore - score);
         const nextLevel = clearedLevel + 1;
+
+        recordGhostSample(ghostRecorderRef.current, elapsedSec, clearedLevel);
+        if (bestGhostRef.current) {
+          setGhostSplit(sampleGhostDelta(bestGhostRef.current, elapsedSec, clearedLevel, { unit: ' lvls' }));
+        }
 
         setScore(nextScore);
         setLevelUpBurst((prev) => ({ tick: prev.tick + 1, points: pointsDelta }));
@@ -532,9 +616,14 @@ export function GameMemoryPulsePage() {
         setStatusMessage(`Level ${clearedLevel} cleared. Next sequence…`);
         playWinSound(Math.min(clearedLevel, 6));
 
-        scheduleTimer(() => {
-          playSequence(nextSeq, mode);
-        }, 650);
+        if (mechRes.mechanics.pendingPerks?.length) {
+          pendingNextSeqRef.current = nextSeq;
+        } else {
+          const activePlayMode = mechRes.mechanics.speedBetActive ? 'speed' : mode;
+          scheduleTimer(() => {
+            playSequence(nextSeq, activePlayMode);
+          }, 650);
+        }
       } else {
         setInputIndex(evalRes.nextIndex);
       }
@@ -609,6 +698,49 @@ export function GameMemoryPulsePage() {
     }
   }, [level, mode, phase, playSequence, rewarded, sequence]);
 
+  const handleBankPot = useCallback(() => {
+    const res = bankMemoryPot(mechanicsRef.current);
+    if (res.bankedDelta > 0) {
+      playBankPotSound();
+      mechanicsRef.current = res.mechanics;
+      setMechanics(res.mechanics);
+      setScore((prev) => prev + res.bankedDelta);
+    }
+  }, []);
+
+  const handleSpendEnergy = useCallback(
+    (energyMode) => {
+      const res = spendMemoryEnergy(mechanicsRef.current, energyMode);
+      if (!res.spent) return;
+      mechanicsRef.current = res.mechanics;
+      setMechanics(res.mechanics);
+      if (energyMode === 'survive') {
+        playClickSound();
+        if (sequence.length > 0 && phase === 'input') {
+          playSequence(sequence, mode);
+        }
+      } else {
+        playPowerSpikeSound();
+      }
+    },
+    [mode, phase, playSequence, sequence]
+  );
+
+  const handleSelectPerk = useCallback(
+    (perk) => {
+      playClickSound();
+      const next = applyMemoryPerk(mechanicsRef.current, perk);
+      mechanicsRef.current = next;
+      setMechanics(next);
+      const queuedSeq = pendingNextSeqRef.current;
+      pendingNextSeqRef.current = null;
+      if (queuedSeq && queuedSeq.length > 0) {
+        playSequence(queuedSeq, next.speedBetActive ? 'speed' : mode);
+      }
+    },
+    [mode, playSequence]
+  );
+
   const completedLevels = computeCompletedLevels(level);
   const isPlayingPhase = phase === 'showing' || phase === 'input';
 
@@ -660,28 +792,53 @@ export function GameMemoryPulsePage() {
           >
             {/* Screen 2: Chromeless Gameplay HUD + Bottom-Right Circular Yellow Pause */}
             {isFullscreen && isPlayingPhase && (
-              <ArcadeGameplayHud
-                testId="memory-pulse-hud"
-                dimmed={isPaused}
-                surface="dark"
-                leftMetric={{ label: 'Best', value: bestLevel, testId: 'pulse-hud-best' }}
-                centerMetric={{ label: 'Level', value: level, testId: 'pulse-hud-level' }}
-                rightSlot={
-                  phase === 'input' ? (
-                    <button
-                      type="button"
-                      onClick={handlePeekReplay}
-                      data-testid="pulse-peek-btn"
-                      aria-label="Peek Replay"
-                      className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-full border border-[#FFC943]/55 bg-[#091330]/90 px-3.5 py-1.5 text-xs font-bold text-[#FFE066] backdrop-blur-md shadow-[0_0_16px_rgba(255,201,67,0.2)] hover:bg-[#16224F] transition-colors"
-                    >
-                      <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>Peek</span>
-                    </button>
-                  ) : null
-                }
-              />
+              <>
+                <ArcadeGameplayHud
+                  testId="memory-pulse-hud"
+                  dimmed={isPaused}
+                  surface="dark"
+                  leftMetric={{ label: 'Best', value: bestLevel, testId: 'pulse-hud-best' }}
+                  centerMetric={{ label: 'Level', value: level, testId: 'pulse-hud-level' }}
+                  rightSlot={
+                    phase === 'input' ? (
+                      <button
+                        type="button"
+                        onClick={handlePeekReplay}
+                        data-testid="pulse-peek-btn"
+                        aria-label="Peek Replay"
+                        className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-full border border-[#FFC943]/55 bg-[#091330]/90 px-3.5 py-1.5 text-xs font-bold text-[#FFE066] backdrop-blur-md shadow-[0_0_16px_rgba(255,201,67,0.2)] hover:bg-[#16224F] transition-colors"
+                      >
+                        <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Peek</span>
+                      </button>
+                    ) : null
+                  }
+                />
+                <div className="pointer-events-none absolute inset-x-3 top-[max(4.4rem,calc(env(safe-area-inset-top)+3.9rem))] z-10 flex justify-center">
+                  <MechanicsHudStrip
+                    variant="dark"
+                    combo={mechanics.combo}
+                    pot={mechanics.pot}
+                    onBankPot={handleBankPot}
+                    energy={mechanics.energy}
+                    onSpendEnergy={handleSpendEnergy}
+                    ghostSplit={ghostSplit}
+                    powerSpike={mechanics.powerSpike}
+                    pacing={mechanics.pacing}
+                  />
+                </div>
+              </>
             )}
+
+            <PickOneOfThreeModal
+              open={Boolean(isFullscreen && isPlayingPhase && mechanics.pendingPerks?.length)}
+              options={mechanics.pendingPerks || []}
+              ownedPerks={mechanics.ownedPerks || []}
+              onSelect={handleSelectPerk}
+              title="Choose One Studio Upgrade"
+              subtitle="The other two vanish for this run"
+              variant="dark"
+            />
 
             {isFullscreen && !isPaused && isPlayingPhase && (
               <ArcadePauseButton
@@ -931,6 +1088,7 @@ export function GameMemoryPulsePage() {
                     score={completedLevels}
                     scoreUnit="lvls"
                     personalBest={Math.max(bestLevel, completedLevels)}
+                    targetGoal={Math.max(5, bestLevel)}
                     isNewBest={Boolean(isNewBest && completedLevels > 0)}
                     newBestLabel="New best"
                     xpEarned={completedLevels > 0 ? 15 : 0}

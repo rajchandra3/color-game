@@ -125,8 +125,22 @@ import {
   setShotMode,
   simulateFirstInningsTarget,
   skipBallResult,
+  CRICKET_TACTICAL_PERKS,
+  CRICKET_TOOL_UNLOCKS,
+  activateCricketComebackFreeHit,
+  bankCricketPot,
+  createInstantRematchState,
+  dismissCricketTacticalDraft,
+  evaluateCricketClosingSpace,
+  evaluateCricketHardCounter,
+  evaluateCricketHiddenShortcut,
+  evaluateCricketSystemCollision,
+  evaluateCricketTelegraph,
+  selectCricketTacticalPerk,
+  spendCricketEnergy,
   stepCricketSimulation,
   triggerBatSwing,
+  triggerCricketPowerSpike,
   triggerLeaveBall,
 } from '../services/games/worldCricketLeagueEngine.js';
 
@@ -6641,5 +6655,239 @@ describe('worldCricketLeagueEngine', () => {
     expect(sawNotOutLed).toBe(true);
     expect(drsRev.phase).toBe('ready');
     expect(drsRev.broadcastLed.active).toBe(false);
+  });
+
+  it('integrates all 20 addictive game-feel mechanics cleanly into batting gameplay (pot, combo, timing, perks/synergy/tools, hard counters, energy, telegraph, power spike, comeback, closing space, so-close, instant rematch, surprise reward, ghost, shortcut, pacing, collisions)', () => {
+    const memoryStorage = (() => {
+      const store = new Map();
+      return {
+        getItem: (k) => (store.has(k) ? store.get(k) : null),
+        setItem: (k, v) => store.set(k, String(v)),
+      };
+    })();
+    const pbGhost = { gameId: 'world-cricket-league', bestScore: 24, samples: [[0, 0], [1, 4], [2, 10], [6, 24]] };
+    const start = createCricketMatchState({
+      mode: 'blitz',
+      overs: 2,
+      pitchId: 'dusty',
+      teamId: 'ind',
+      seed: 4242,
+      personalBest: 24,
+      pbGhost,
+      storage: memoryStorage,
+    });
+
+    // Initial mechanics state sanity (#2, #3, #8, #12, #16, #18, #19)
+    expect(start.mechanics.pot.unbanked).toBe(0);
+    expect(start.mechanics.combo.count).toBe(0);
+    expect(start.mechanics.energy.current).toBe(0);
+    expect(start.mechanics.tools.lockedPreview.length).toBe(CRICKET_TOOL_UNLOCKS.length);
+    expect(start.mechanics.ghostSplit.hasGhost).toBe(true);
+    expect(start.mechanics.closingSpace.stageLabel).toBe('Death Ring Closing Next Over');
+
+    // #7 Hard Counters (3-way loop: express_pace / swing / spin vs cut_pull / drive / sweep_loft)
+    expect(evaluateCricketHardCounter('swing', { shotStyle: 'drive' }).outcome).toBe('advantage');
+    expect(evaluateCricketHardCounter('express_pace', { shotName: 'Pull Shot' }).outcome).toBe('advantage');
+    expect(evaluateCricketHardCounter('leg_spin', { shotIntent: 'loft', loft: true }).outcome).toBe('advantage');
+    expect(evaluateCricketHardCounter('express_pace', { shotStyle: 'drive' }).outcome).toBe('disadvantage');
+    expect(evaluateCricketHardCounter('swing', null).recommendedShotLabel).toBe('Drive');
+
+    // #9 Telegraphed Danger (yorker, bouncer, googly, slower + Frost Lens extension)
+    const yorkerTel = evaluateCricketTelegraph({ variation: 'yorker', pitchSpot: { length: 'yorker' } }, []);
+    expect(yorkerTel).toMatchObject({ cue: 'yorker', label: 'Yorker Wind-Up', windupSec: 0.6 });
+    const frostTel = evaluateCricketTelegraph({ variation: 'googly', pitchSpot: { length: 'good' } }, [{ id: 'hawk-eye-lens' }]);
+    expect(frostTel).toMatchObject({ cue: 'googly', windupSec: 0.8 });
+    expect(evaluateCricketTelegraph({ variation: 'bouncer' })).toMatchObject({ cue: 'bouncer' });
+    expect(evaluateCricketTelegraph({ variation: 'slower_ball' })).toMatchObject({ cue: 'slower' });
+    expect(evaluateCricketTelegraph({ variation: 'stock_ball', pitchSpot: { length: 'good' } })).toBeNull();
+
+    // #12 Closing Space (powerplay -> death announce -> death over -> final 3 balls)
+    expect(evaluateCricketClosingSpace({ ballsBowled: 0, maxBalls: 30 }).stageLabel).toBe('Powerplay Open');
+    expect(evaluateCricketClosingSpace({ ballsBowled: 18, maxBalls: 30 }).warningActive).toBe(true);
+    expect(evaluateCricketClosingSpace({ ballsBowled: 25, maxBalls: 30 }).stageLabel).toBe('Death Field Tightened');
+    expect(evaluateCricketClosingSpace({ ballsBowled: 28, maxBalls: 30 }).stageLabel).toBe('Death Lockdown Ring');
+
+    // #17 Hidden Shortcut (glint behind keeper + Ramp/Unorthodox execution)
+    const rampPreview = evaluateCricketHiddenShortcut({
+      delivery: { bowlerStyle: 'express_pace', pitchSpot: { length: 'short' } },
+      unlockedToolIds: ['shortcut-lens'],
+      ownedPerkIds: ['scoop-360-tool'],
+    });
+    expect(rampPreview.glintActive).toBe(true);
+    expect(rampPreview.enhancedByLens).toBe(true);
+    const rampHit = evaluateCricketHiddenShortcut({
+      delivery: { bowlerStyle: 'express_pace', pitchSpot: { length: 'short' } },
+      shotName: 'Upper Cut',
+      shotIntent: 'unorthodox',
+      directionDeg: 64,
+      timingGrade: 'perfect',
+      timingQuality: 0.95,
+      unlockedToolIds: ['shortcut-lens'],
+      ownedPerkIds: ['scoop-360-tool'],
+    });
+    expect(rampHit.triggered).toBe(true);
+    expect(rampHit.bonusPct).toBeGreaterThanOrEqual(12);
+
+    // #20 Systems That Collide (Pitch + Bowler + Shot + Surge + Perks)
+    expect(evaluateCricketSystemCollision({ pitchId: 'dusty', bowlerStyle: 'leg_spin' }).reactionId).toBe('sharp-turn');
+    expect(evaluateCricketSystemCollision({ pitchId: 'green', bowlerStyle: 'express_pace' }).reactionId).toBe('seam-zip');
+    expect(evaluateCricketSystemCollision({ pitchId: 'balanced', bowlerStyle: 'swing', loft: true, powerSpikeActive: true }).reactionId).toBe('supernova');
+    expect(evaluateCricketSystemCollision({
+      pitchId: 'flat',
+      bowlerStyle: 'swing',
+      ownedPerks: [CRICKET_TACTICAL_PERKS[0], CRICKET_TACTICAL_PERKS[6]],
+    }).reactionId).toBe('inferno');
+
+    // #5 Pick One of Three + #6 Synergy (End-of-Over Tactical Draft)
+    const overReady = prepareNextDelivery({ ...start, ballsBowled: 6, oversText: '1.0', overHistory: ['1', '4', '0', '6', '1', '2'] });
+    expect(overReady.overBreak?.active).toBe(true);
+    expect(overReady.mechanics.tacticalDraft.open).toBe(true);
+    expect(overReady.mechanics.tacticalDraft.options).toHaveLength(3);
+    expect(overReady.mechanics.pacing.phase).toBe('breathe');
+
+    const pick1 = selectCricketTacticalPerk(overReady, 'powerplay-blaze');
+    expect(pick1.perk.id).toBe('powerplay-blaze');
+    expect(pick1.state.mechanics.tacticalDraft.open).toBe(false);
+    expect(pick1.state.commentary).not.toContain('!');
+    const pick2 = selectCricketTacticalPerk(pick1.state, 'pitch-catalyst');
+    expect(pick2.synergy.multiplier).toBeGreaterThan(1.5); // flame + oil -> Inferno Chain synergy!
+    const pick3 = selectCricketTacticalPerk(pick2.state, 'aegis-guard');
+    expect(pick3.state.mechanics.aegisAbsorbsLeft).toBe(1);
+    const dismissed = dismissCricketTacticalDraft(overReady);
+    expect(dismissed.state.mechanics.tacticalDraft.open).toBe(false);
+
+    // #1 Risk & Reward, #2 Press Your Luck (manual bank + bust), #3 Combo, #4 Perfect Timing, #8 Energy (Survive & Overdrive), #10 Power Spike
+    let live = {
+      ...pick3.state,
+      ballsBowled: 0,
+      overBreak: null,
+      mechanics: {
+        ...pick3.state.mechanics,
+        telegraph: evaluateCricketTelegraph({ variation: 'yorker', pitchSpot: { length: 'yorker' } }, []),
+      },
+    };
+    // Step into runup to verify telegraph_warning event
+    const runupRes = stepUntil(live, (s) => s.phase === 'runup', { dt: 0.05, maxSteps: 80 });
+    expect(runupRes.events.some((e) => e.type === 'telegraph_warning' && e.cue === 'yorker')).toBe(true);
+    live = advanceToFlight(runupRes.state).state;
+
+    // Hit a Lofted SIX crossing boundary -> grows Powerplay Pot, increments Combo, earns Energy, fires perfect_timing + telegraph_counter
+    const hitSixState = {
+      ...live,
+      phase: 'ball_in_play',
+      bat: { ...live.bat, shotIntent: 'loft', swingLoft: true, timingGrade: 'perfect', timingDeltaMs: 12 },
+      activeShotContext: {
+        shotName: 'Lofted Straight Drive',
+        exactShotId: 'lofted_straight_drive',
+        timingGrade: 'perfect',
+        timingDeltaMs: 12,
+        exitSpeedKmh: 142,
+        launchAngleDeg: 32,
+        shotDirDeg: 0,
+        isEdge: false,
+      },
+      ball: { ...live.ball, x: 0, y: 6.5, z: -69, vx: 0, vy: 2, vz: -24, hasBouncedInPlay: false, bounceCountInPlay: 0, shotDistanceM: 88 },
+    };
+    const sixRes = stepCricketSimulation(hitSixState, 0.02);
+    expect(sixRes.state.phase).toBe('ball_result');
+    expect(sixRes.state.mechanics.pot.unbanked).toBeGreaterThan(0);
+    expect(sixRes.state.mechanics.combo.count).toBe(1);
+    expect(sixRes.state.mechanics.energy.current).toBeGreaterThan(0);
+    expect(sixRes.state.mechanics.lastPerfectTiming.tier).toBe('perfect');
+    expect(sixRes.events.some((e) => e.type === 'combo_step')).toBe(true);
+    expect(sixRes.events.some((e) => e.type === 'perfect_timing')).toBe(true);
+    expect(sixRes.events.some((e) => e.type === 'telegraph_counter')).toBe(true);
+
+    // Manual Bank ONLY (#2 Press Your Luck)
+    const banked = bankCricketPot(sixRes.state);
+    expect(banked.bankedDelta).toBeGreaterThan(0);
+    expect(banked.state.mechanics.pot.unbanked).toBe(0);
+    expect(banked.state.mechanics.pot.banked).toBeGreaterThan(0);
+    expect(banked.events.some((e) => e.type === 'pot_banked')).toBe(true);
+    expect(banked.state.commentary).not.toContain('!');
+    // Empty bank is no-op
+    expect(bankCricketPot(banked.state).bankedDelta).toBe(0);
+
+    // #8 One Resource, Two Uses: charge energy & test Survive (Focus Slow-Mo) and Overdrive (2x Runs)
+    const charged = {
+      ...banked.state,
+      mechanics: {
+        ...banked.state.mechanics,
+        energy: { ...banked.state.mechanics.energy, current: 100 },
+      },
+    };
+    const survSpent = spendCricketEnergy(charged, 'survive');
+    expect(survSpent.spent).toBe(true);
+    expect(survSpent.state.mechanics.surviveBallsLeft).toBe(1);
+    expect(survSpent.state.mechanics.energy.current).toBe(50);
+    // Cannot afford overdrive (cost 60) with 50 left
+    expect(spendCricketEnergy(survSpent.state, 'overdrive').spent).toBe(false);
+    // Charge to 60 and spend overdrive -> doubles runs on next clean hit!
+    const overSpent = spendCricketEnergy({
+      ...survSpent.state,
+      mechanics: { ...survSpent.state.mechanics, energy: { ...survSpent.state.mechanics.energy, current: 60 } },
+    }, 'overdrive');
+    expect(overSpent.spent).toBe(true);
+    expect(overSpent.state.mechanics.overdriveBallsLeft).toBe(1);
+    const doubledFourRes = stepCricketSimulation({
+      ...overSpent.state,
+      phase: 'ball_in_play',
+      bat: { ...overSpent.state.bat, shotIntent: 'ground', swingLoft: false, timingGrade: 'perfect', timingDeltaMs: 10 },
+      activeShotContext: {
+        shotName: 'Cover Drive',
+        exactShotId: 'cover_drive',
+        timingGrade: 'perfect',
+        timingDeltaMs: 10,
+        exitSpeedKmh: 132,
+        launchAngleDeg: 6,
+        shotDirDeg: 35,
+        isEdge: false,
+      },
+      ball: { ...overSpent.state.ball, x: 40, y: 0.1, z: -58, vx: 18, vy: 0, vz: -18, hasBouncedInPlay: true, bounceCountInPlay: 2, shotDistanceM: 71 },
+    }, 0.02);
+    expect(doubledFourRes.state.lastShot.baseRuns).toBe(4);
+    expect(doubledFourRes.state.lastShot.runs).toBe(8);
+    expect(doubledFourRes.state.lastShot.surgeMultiplier).toBe(2);
+
+    // #10 Power Spike manual trigger & end warning
+    const spiked = triggerCricketPowerSpike(doubledFourRes.state, { balls: 1 });
+    expect(spiked.state.mechanics.powerSpike.active).toBe(true);
+    expect(spiked.state.mechanics.powerSpike.isEndingSoon).toBe(true);
+    expect(spiked.events.some((e) => e.type === 'power_spike_start')).toBe(true);
+
+    // #11 Comeback Free Hit explicit activation protects wicket cleanly
+    const trailingState = {
+      ...prepareNextDelivery({ ...start, runs: 2, wickets: 3, ballsBowled: 5, targetRuns: 40 }),
+      mechanics: {
+        ...start.mechanics,
+        comeback: { deficitRatio: 0.8, boostChance: 0.28, active: true, label: 'Comeback Boost', freeHitReady: true },
+        freeHitGrantedThisMatch: false,
+      },
+    };
+    const fh = activateCricketComebackFreeHit(trailingState);
+    expect(fh.activated).toBe(true);
+    expect(fh.state.mechanics.freeHitActive).toBe(true);
+    expect(activateCricketComebackFreeHit(fh.state).activated).toBe(false);
+
+    // #13 So Close, #14 Instant Retry (<1s), #15 Surprise Reward, #16 Ghost Save on match end
+    const nearWinEnd = skipBallResult({
+      ...doubledFourRes.state,
+      phase: 'ball_result',
+      phaseTimerSec: 1.0,
+      runs: 22,
+      targetRuns: 24,
+      ballsBowled: 12,
+      maxBalls: 12,
+    });
+    expect(nearWinEnd.state.phase).toBe('innings_over');
+    expect(nearWinEnd.state.mechanics.soClose).toMatchObject({ current: 22, goal: 24, remaining: 2, isSoClose: true });
+    expect(nearWinEnd.state.mechanics.surpriseReward.xpBonus).toBeGreaterThan(0);
+
+    const rematch = createInstantRematchState(nearWinEnd.state);
+    expect(rematch.phase).toBe('ready');
+    expect(rematch.runs).toBe(0);
+    expect(rematch.ballsBowled).toBe(0);
+    expect(rematch.mechanics.personalBest).toBe(24);
+    expect(rematch.playerTeam.id).toBe(nearWinEnd.state.playerTeam.id);
   });
 });

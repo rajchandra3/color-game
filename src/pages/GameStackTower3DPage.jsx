@@ -25,15 +25,38 @@ import { StackTower3DScene, isWebGLAvailable } from '../scene/StackTower3DScene.
 import { unlockActionAds } from '../services/adsManager.js';
 import { trackGameCompleted, trackGameStarted, trackUsageAction } from '../services/analytics.js';
 import {
+  MechanicsHudStrip,
+  PickOneOfThreeModal,
+} from '../components/GameMechanicsOverlays.jsx';
+import {
   STACK_MODES,
+  applyStackPerk,
+  bankStackPot,
   createInitialStackState,
   dropCurrentSlab,
   getStackMode,
   reviveStackTowerState,
+  spendStackEnergy,
   stepStackOscillation,
 } from '../services/games/stackTower3DEngine.js';
+import {
+  createGhostRecorder,
+  loadBestGhost,
+  recordGhostSample,
+  sampleGhostDelta,
+  saveGhostIfBest,
+} from '../services/gameFeelMechanics.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
-import { playClickSound, playLossSound, playTilePressSound, playWinSound } from '../services/sound.js';
+import {
+  playBankPotSound,
+  playClickSound,
+  playComboStepSound,
+  playLossSound,
+  playPerfectTimingSound,
+  playPowerSpikeSound,
+  playTilePressSound,
+  playWinSound,
+} from '../services/sound.js';
 import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
 
 const BEST_SCORE_STORAGE_KEY = 'sb_stack_tower_3d_best';
@@ -201,6 +224,10 @@ export function GameStackTower3DPage({
   const [statusNotice, setStatusNotice] = useState('Press Space or Drop to place the first block.');
   const [burstTick, setBurstTick] = useState(0);
   const [burstVariant, setBurstVariant] = useState('milestone');
+  const [ghostSplit, setGhostSplit] = useState(null);
+
+  const ghostRecorderRef = useRef(createGhostRecorder('stack-tower-3d'));
+  const bestGhostRef = useRef(loadBestGhost('stack-tower-3d'));
 
   const stageHostRef = useRef(null);
   const canvas2dRef = useRef(null);
@@ -317,6 +344,11 @@ export function GameStackTower3DPage({
       const dt = Math.min(0.05, Math.max(0.001, (ts - lastFrameTimeRef.current) / 1000));
       lastFrameTimeRef.current = ts;
 
+      if (stateRef.current.pendingPerkChoices) {
+        rafRef.current = requestAnimationFrame(loop);
+        return;
+      }
+
       const next = stepStackOscillation(stateRef.current, dt);
       stateRef.current = next;
 
@@ -351,6 +383,9 @@ export function GameStackTower3DPage({
       setIsPaused(false);
       setEndedManually(false);
       setIsNewBest(false);
+      setGhostSplit(null);
+      ghostRecorderRef.current = createGhostRecorder('stack-tower-3d');
+      bestGhostRef.current = loadBestGhost('stack-tower-3d');
       setStatusNotice('Tap the stage or press Space to drop each block.');
       startedAtRef.current = Date.now();
       gameOverRecordedRef.current = false;
@@ -494,13 +529,30 @@ export function GameStackTower3DPage({
 
   const handleDropAction = useCallback(() => {
     const curr = stateRef.current;
-    if (curr.status !== 'playing' || curr.gameOver) return;
+    if (curr.status !== 'playing' || curr.gameOver || curr.pendingPerkChoices) return;
 
     const dropRes = dropCurrentSlab(curr);
     stateRef.current = dropRes.state;
     setGameState(dropRes.state);
 
+    recordGhostSample(
+      ghostRecorderRef.current,
+      dropRes.state.elapsedSec || 0,
+      dropRes.state.score || 0
+    );
+    if (bestGhostRef.current) {
+      const split = sampleGhostDelta(
+        bestGhostRef.current,
+        dropRes.state.elapsedSec || 0,
+        dropRes.state.score || 0,
+        { unit: 'pts' }
+      );
+      if (split?.hasGhost) setGhostSplit(split);
+    }
+
     if (dropRes.gameOver) {
+      saveGhostIfBest(ghostRecorderRef.current, dropRes.state.score || 0);
+      bestGhostRef.current = loadBestGhost('stack-tower-3d');
       playLossSound();
       setStatusNotice(`Tower settled at floor ${dropRes.state.floor}.`);
       unlockActionAds({ trigger: 'stack_tower_3d_over' });
@@ -549,6 +601,10 @@ export function GameStackTower3DPage({
 
     if (dropRes.perfect) {
       playWinSound(Math.min(dropRes.state.perfectStreak, 6));
+      playPerfectTimingSound();
+      if ((dropRes.state.combo?.pitchStep || 0) >= 2) {
+        playComboStepSound(dropRes.state.combo.pitchStep);
+      }
       if (dropRes.widened) {
         setStatusNotice(`Perfect x${dropRes.state.perfectStreak} — slab widened (+${dropRes.points} pts)`);
         setBurstVariant('win');
@@ -649,6 +705,38 @@ export function GameStackTower3DPage({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const handleBankPot = useCallback(() => {
+    const curr = stateRef.current;
+    const updated = bankStackPot(curr);
+    if (updated === curr) return;
+    playBankPotSound();
+    stateRef.current = updated;
+    setGameState(updated);
+    setStatusNotice(`Banked tower pot (+${curr.pot?.unbanked || 0} pts)`);
+  }, []);
+
+  const handleSpendEnergy = useCallback((mode) => {
+    const res = spendStackEnergy(stateRef.current, mode);
+    if (!res.spent) return;
+    if (mode === 'overdrive') {
+      playPowerSpikeSound();
+      setStatusNotice('Power Surge active — 2x score and magnetic snap');
+    } else {
+      playClickSound();
+      setStatusNotice('Stabilizer armed — next drop will not shrink');
+    }
+    stateRef.current = res.state;
+    setGameState(res.state);
+  }, []);
+
+  const handleSelectPerk = useCallback((perk) => {
+    const updated = applyStackPerk(stateRef.current, perk);
+    playPerfectTimingSound();
+    stateRef.current = updated;
+    setGameState(updated);
+    setStatusNotice(`Upgrade active: ${perk.name}`);
+  }, []);
+
   const modeCfg = getStackMode(gameState.mode);
 
   return (
@@ -745,22 +833,58 @@ export function GameStackTower3DPage({
 
               {/* Screen 2: Chromeless Floating Gameplay HUD */}
               {isFullscreen && gameState.status === 'playing' && !gameState.gameOver && (
-                <ArcadeGameplayHud
-                  testId="stack-playing-hud"
-                  dimmed={isPaused || isCountingDown}
-                  surface="dark"
-                  leftMetric={{
-                    label: 'Floor',
-                    value: gameState.floor,
-                    testId: 'stack-hud-floor',
-                  }}
-                  centerMetric={{
-                    label: 'Score',
-                    value: gameState.score,
-                    testId: 'stack-hud-score',
-                  }}
-                />
+                <>
+                  <ArcadeGameplayHud
+                    testId="stack-playing-hud"
+                    dimmed={isPaused || isCountingDown}
+                    surface="dark"
+                    leftMetric={{
+                      label: 'Floor',
+                      value: gameState.floor,
+                      testId: 'stack-hud-floor',
+                    }}
+                    centerMetric={{
+                      label: 'Score',
+                      value: gameState.score,
+                      testId: 'stack-hud-score',
+                    }}
+                  />
+                  {!isPaused && !isCountingDown && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="absolute inset-x-2 top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] z-20 flex justify-center"
+                    >
+                      <MechanicsHudStrip
+                        variant="dark"
+                        combo={gameState.combo}
+                        pot={gameState.pot}
+                        onBankPot={handleBankPot}
+                        energy={gameState.energy}
+                        onSpendEnergy={handleSpendEnergy}
+                        ghostSplit={ghostSplit}
+                        powerSpike={gameState.powerSpike}
+                        pacing={gameState.pacing}
+                      />
+                    </div>
+                  )}
+                </>
               )}
+
+              {/* Pick One of Three Perk Modal (#5 + #6 Synergy) */}
+              <PickOneOfThreeModal
+                open={Boolean(
+                  isFullscreen &&
+                    gameState.status === 'playing' &&
+                    !gameState.gameOver &&
+                    gameState.pendingPerkChoices
+                )}
+                options={gameState.pendingPerkChoices || []}
+                ownedPerks={gameState.ownedPerks || []}
+                onSelect={handleSelectPerk}
+                title="Tower Upgrade"
+                subtitle="Pick one run perk — the other two vanish"
+                variant="dark"
+              />
 
               {/* Screen 2: Bottom-Right Circular Yellow Pause Button */}
               {isFullscreen &&

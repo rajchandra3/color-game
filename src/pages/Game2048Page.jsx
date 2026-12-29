@@ -16,6 +16,7 @@ import {
   GamePauseOverlay,
 } from '../components/GameArcadeLifecycle.jsx';
 import { GameIdentityMark } from '../components/GameIdentityMark.jsx';
+import { MechanicsHudStrip, PickOneOfThreeModal } from '../components/GameMechanicsOverlays.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
@@ -30,16 +31,41 @@ import { unlockActionAds } from '../services/adsManager.js';
 import { trackEvent, trackGameCompleted, trackGameStarted } from '../services/analytics.js';
 import {
   GRID_SIZE,
+  TILE_ELEMENTS_2048,
+  bank2048Pot,
   cloneTileState,
+  create2048MechanicsState,
   createTileState,
   getBoardFromTiles,
   getHighestTile,
   getTileTier,
   hasMovesRemaining,
   moveTileState,
+  select2048Perk,
+  spend2048Energy,
+  step2048MechanicsMove,
+  tick2048Mechanics,
 } from '../services/games/game2048Engine.js';
+import {
+  createGhostRecorder,
+  loadBestGhost,
+  recordGhostSample,
+  sampleGhostDelta,
+  saveGhostIfBest,
+} from '../services/gameFeelMechanics.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
-import { isSoundMuted, playClickSound, playLossSound, playSlideSound, playWinSound } from '../services/sound.js';
+import {
+  isSoundMuted,
+  playBankPotSound,
+  playClickSound,
+  playComboStepSound,
+  playLossSound,
+  playPerfectTimingSound,
+  playPowerSpikeSound,
+  playSlideSound,
+  playTelegraphWarningSound,
+  playWinSound,
+} from '../services/sound.js';
 import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
 
 const BEST_SCORE_STORAGE_KEY = 'sb_2048_best';
@@ -153,6 +179,8 @@ export function Game2048Page() {
   const [burstTick, setBurstTick] = useState(0);
   const [burstVariant, setBurstVariant] = useState('milestone');
   const [statusNotice, setStatusNotice] = useState('');
+  const [mech, setMech] = useState(() => create2048MechanicsState());
+  const [ghostSplit, setGhostSplit] = useState(null);
 
   const touchStartRef = useRef(null);
   const pointerStartRef = useRef(null);
@@ -164,12 +192,18 @@ export function Game2048Page() {
   const celebratedMilestonesRef = useRef(new Set());
   const nudgeTimerRef = useRef(null);
   const moveRef = useRef(null);
+  const ghostRecRef = useRef(createGhostRecorder('2048'));
+  const bestGhostRef = useRef(loadBestGhost('2048'));
+  const scoreRef = useRef(score);
+  scoreRef.current = score;
   const isFullscreenRef = useRef(isFullscreen);
   isFullscreenRef.current = isFullscreen;
   const isPausedRef = useRef(isPaused);
   isPausedRef.current = isPaused;
   const hasStartedRef = useRef(hasStarted);
   hasStartedRef.current = hasStarted;
+  const pendingPerksRef = useRef(Boolean(mech.pendingPerks));
+  pendingPerksRef.current = Boolean(mech.pendingPerks);
 
   const board = getBoardFromTiles(tileState.tiles);
   const maxTile = getHighestTile(board);
@@ -179,6 +213,19 @@ export function Game2048Page() {
       if (nudgeTimerRef.current) window.clearTimeout(nudgeTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isFullscreen || !hasStarted || isPaused || gameOver || mech.pendingPerks) return undefined;
+    const id = window.setInterval(() => {
+      const elapsedSec = Math.max(0, (Date.now() - runStartRef.current) / 1000);
+      setMech((prev) => tick2048Mechanics(prev, 0.25, elapsedSec));
+      recordGhostSample(ghostRecRef.current, elapsedSec, scoreRef.current);
+      if (bestGhostRef.current) {
+        setGhostSplit(sampleGhostDelta(bestGhostRef.current, elapsedSec, scoreRef.current, { unit: '' }));
+      }
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [gameOver, hasStarted, isFullscreen, isPaused, mech.pendingPerks]);
 
   const triggerBoardNudge = useCallback((dir) => {
     if (nudgeTimerRef.current) window.clearTimeout(nudgeTimerRef.current);
@@ -203,6 +250,10 @@ export function Game2048Page() {
     setNudgeDir('');
     setDeltaBurst({ tick: 0, value: 0 });
     setStatusNotice('');
+    setMech(create2048MechanicsState());
+    setGhostSplit(null);
+    ghostRecRef.current = createGhostRecorder('2048');
+    bestGhostRef.current = loadBestGhost('2048');
     setHasStarted(true);
     setIsPaused(false);
     gameOverRecordedRef.current = false;
@@ -251,6 +302,10 @@ export function Game2048Page() {
     setNudgeDir('');
     setDeltaBurst({ tick: 0, value: 0 });
     setStatusNotice('');
+    setMech(create2048MechanicsState());
+    setGhostSplit(null);
+    ghostRecRef.current = createGhostRecorder('2048');
+    bestGhostRef.current = loadBestGhost('2048');
     gameOverRecordedRef.current = false;
     completionTrackedRef.current = false;
     xpAwardedRef.current = false;
@@ -319,7 +374,7 @@ export function Game2048Page() {
 
   const applyMove = useCallback(
     (dir) => {
-      if (!isFullscreenRef.current || !hasStartedRef.current || isPausedRef.current) return false;
+      if (!isFullscreenRef.current || !hasStartedRef.current || isPausedRef.current || pendingPerksRef.current) return false;
       if (gameOver) return false;
       if (won2048 && !keepPlaying) return false;
 
@@ -329,8 +384,24 @@ export function Game2048Page() {
         return false;
       }
 
+      const nowMs = Date.now();
+      const elapsedSec = Math.max(0, (nowMs - runStartRef.current) / 1000);
+      const mechRes = step2048MechanicsMove(mech, {
+        prevTiles: tileState.tiles,
+        nextTiles: res.state.tiles,
+        mergedCells: res.mergedCells,
+        scoreDelta: res.scoreDelta,
+        dir,
+        nowMs,
+        elapsedSec,
+        board: res.board,
+        bestScore,
+        score,
+      });
+
       const prevSnapshot = { tileState: cloneTileState(tileState), score };
-      const nextScore = score + res.scoreDelta;
+      const totalDelta = res.scoreDelta + mechRes.bonusScore;
+      const nextScore = score + totalDelta;
       const nextBoard = res.board;
       const highest = getHighestTile(nextBoard);
       const maxMergedVal = res.mergedCells.reduce((acc, cell) => Math.max(acc, cell.value), 0);
@@ -340,10 +411,15 @@ export function Game2048Page() {
       setHistory(prevSnapshot);
       setTileState(res.state);
       setScore(nextScore);
-      setStatusNotice('');
+      setMech(mechRes.mech);
+      setStatusNotice(mechRes.bustedPot ? 'Chain slipped — unbanked pot lost.' : '');
+      recordGhostSample(ghostRecRef.current, elapsedSec, nextScore);
+      if (bestGhostRef.current) {
+        setGhostSplit(sampleGhostDelta(bestGhostRef.current, elapsedSec, nextScore, { unit: '' }));
+      }
 
-      if (res.scoreDelta > 0) {
-        setDeltaBurst((prev) => ({ tick: prev.tick + 1, value: res.scoreDelta }));
+      if (totalDelta > 0) {
+        setDeltaBurst((prev) => ({ tick: prev.tick + 1, value: totalDelta }));
       }
 
       let beatBestThisMove = false;
@@ -363,6 +439,14 @@ export function Game2048Page() {
 
       if (!isSoundMuted()) {
         playSlideSound(res.mergedCells.length > 0, getTileTier(maxMergedVal));
+        if (mechRes.perfectTiming) playPerfectTimingSound();
+        else if (mechRes.mech.combo.count >= 2 && res.mergedCells.length > 0) {
+          playComboStepSound(mechRes.mech.combo.pitchStep);
+        }
+        if (mechRes.mech.powerSpike.active && !mech.powerSpike.active) playPowerSpikeSound();
+        if (mechRes.mech.closingSpace?.warningActive && !mech.closingSpace?.warningActive) {
+          playTelegraphWarningSound();
+        }
       }
 
       for (const m of MILESTONE_TILES) {
@@ -382,6 +466,7 @@ export function Game2048Page() {
       if (!hasMovesRemaining(nextBoard)) {
         setGameOver(true);
         playLossSound();
+        saveGhostIfBest(ghostRecRef.current, nextScore);
         unlockActionAds({ trigger: 'game_2048_over' });
         requestInterRunBreak();
         if (!gameOverRecordedRef.current) {
@@ -422,6 +507,7 @@ export function Game2048Page() {
       gameOver,
       isNewBest,
       keepPlaying,
+      mech,
       requestAutoFullscreen,
       score,
       tileState,
@@ -541,6 +627,44 @@ export function Game2048Page() {
   const handlePointerCancel = () => {
     pointerStartRef.current = null;
   };
+
+  const handleBankPot = useCallback(() => {
+    const res = bank2048Pot(mech);
+    if (res.bankedDelta <= 0) return;
+    playBankPotSound();
+    const nextScore = score + res.bankedDelta;
+    setMech(res.mech);
+    setScore(nextScore);
+    setDeltaBurst((prev) => ({ tick: prev.tick + 1, value: res.bankedDelta }));
+    setStatusNotice(`Banked +${res.bankedDelta} pts.`);
+    if (nextScore > bestScore) {
+      setBestScore(nextScore);
+      persistBestScore(nextScore);
+      setIsNewBest(true);
+    }
+  }, [bestScore, mech, score]);
+
+  const handleSpendEnergy = useCallback(
+    (mode) => {
+      const res = spend2048Energy(mech, mode, tileState);
+      if (!res.spent) return;
+      if (mode === 'overdrive') {
+        playPowerSpikeSound();
+      } else {
+        playClickSound();
+        setTileState(res.tileState);
+      }
+      setMech(res.mech);
+      if (res.notice) setStatusNotice(res.notice);
+    },
+    [mech, tileState]
+  );
+
+  const handleSelectPerk = useCallback((perk) => {
+    playClickSound();
+    setMech((prev) => select2048Perk(prev, perk));
+    if (perk?.name) setStatusNotice(`Equipped ${perk.name}.`);
+  }, []);
 
   const nudgeClass = nudgeDir ? `sb-nudge-${nudgeDir}` : '';
   const moves = movesCountRef.current;
@@ -667,6 +791,39 @@ export function Game2048Page() {
               />
             )}
 
+            {isFullscreen && hasStarted && !gameOver && (
+              <div className="mb-2 w-full max-w-[500px] space-y-1">
+                <MechanicsHudStrip
+                  combo={mech.combo}
+                  pot={mech.pot}
+                  onBankPot={handleBankPot}
+                  energy={mech.energy}
+                  onSpendEnergy={handleSpendEnergy}
+                  ghostSplit={ghostSplit}
+                  powerSpike={mech.powerSpike}
+                  pacing={mech.pacing}
+                  variant="adaptive"
+                />
+                {(mech.closingSpace?.warningActive || mech.telegraph || mech.lastEventLabel) && (
+                  <div
+                    data-testid="game-2048-mech-banner"
+                    className="flex items-center justify-center gap-2 text-[10px] font-semibold text-amber-800 dark:text-amber-200"
+                  >
+                    {mech.closingSpace?.warningActive && (
+                      <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5">
+                        Corner pressure in {Math.ceil(mech.closingSpace.secondsToShrink || 0)}s
+                      </span>
+                    )}
+                    {mech.lastEventLabel && (
+                      <span className="rounded-full border border-violet-500/35 bg-violet-500/15 px-2 py-0.5">
+                        {mech.lastEventLabel}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className={isFullscreen ? 'relative w-[min(92vw,62dvh)] max-w-[500px]' : 'relative w-full'}>
               {isFullscreen && deltaBurst.tick > 0 && (
                 <span
@@ -692,13 +849,21 @@ export function Game2048Page() {
                     {Array.from({ length: GRID_SIZE }).map((_, r) =>
                       Array.from({ length: GRID_SIZE }).map((__, c) => {
                         const isEmpty = board[r][c] === 0;
+                        const isShortcutCell =
+                          isFullscreen &&
+                          hasStarted &&
+                          mech.shortcutLane &&
+                          ((mech.shortcutLane.axis === 'row' && mech.shortcutLane.index === r) ||
+                            (mech.shortcutLane.axis === 'col' && mech.shortcutLane.index === c));
                         return (
                           <div key={`slot-${r}-${c}`} className="p-1 sm:p-1.5">
                             <div
                               role={isEmpty ? 'gridcell' : undefined}
                               data-testid={isEmpty ? `tile-2048-${r}-${c}` : undefined}
                               data-value={isEmpty ? 0 : undefined}
-                              className={`h-full w-full rounded-xl border ${getArcade2048TileClasses(0)}`}
+                              className={`h-full w-full rounded-xl border ${getArcade2048TileClasses(0)} ${
+                                isShortcutCell ? 'ring-1 ring-[#FFC943]/45' : ''
+                              }`}
                             />
                           </div>
                         );
@@ -720,6 +885,9 @@ export function Game2048Page() {
                         : tile.isNew
                           ? 'sb-spawn-in'
                           : '';
+                      const elementId = mech.elementTags?.[tile.id] || null;
+                      const elementMeta = elementId ? TILE_ELEMENTS_2048[elementId] : null;
+                      const isCharged = mech.chargedTile?.id === tile.id;
                       return (
                         <div
                           key={tile.id}
@@ -738,9 +906,28 @@ export function Game2048Page() {
                             role="gridcell"
                             data-testid={`tile-2048-${tile.row}-${tile.col}`}
                             data-value={tile.value}
-                            className={`h-full w-full flex items-center justify-center rounded-xl border font-display font-bold tracking-tight tabular-nums leading-none ${fontSize} ${getArcade2048TileClasses(tile.value)} ${animClass}`}
+                            data-element={elementId || undefined}
+                            data-charged={isCharged ? 'true' : undefined}
+                            className={`relative h-full w-full flex items-center justify-center rounded-xl border font-display font-bold tracking-tight tabular-nums leading-none ${fontSize} ${getArcade2048TileClasses(tile.value)} ${animClass} ${
+                              isCharged ? 'ring-2 ring-[#F97316]' : ''
+                            }`}
                           >
                             {tile.value}
+                            {elementMeta && (
+                              <span
+                                aria-hidden="true"
+                                className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full"
+                                style={{ backgroundColor: elementMeta.color }}
+                              />
+                            )}
+                            {isCharged && (
+                              <span
+                                aria-hidden="true"
+                                className="absolute bottom-1 right-1 rounded bg-[#F97316] px-1 text-[9px] font-extrabold text-white"
+                              >
+                                3x·{mech.chargedTile.turnsLeft}
+                              </span>
+                            )}
                           </div>
                         </div>
                       );
@@ -858,6 +1045,7 @@ export function Game2048Page() {
                     score={score}
                     scoreUnit="pts"
                     personalBest={Math.max(bestScore, score)}
+                    targetGoal={Math.max(bestScore, 2048)}
                     isNewBest={isNewBest}
                     xpEarned={15}
                     highlights={[
@@ -887,6 +1075,16 @@ export function Game2048Page() {
                 </div>
               );
             })()}
+            {/* Screen 5: Pick One of Three Milestone Perks */}
+            <PickOneOfThreeModal
+              open={Boolean(isFullscreen && hasStarted && !gameOver && mech.pendingPerks)}
+              options={mech.pendingPerks || []}
+              ownedPerks={mech.ownedPerks}
+              onSelect={handleSelectPerk}
+              title="Milestone Upgrade"
+              subtitle="Pick one perk to stack synergies for this run"
+              variant="adaptive"
+            />
           </div>
         </GamePlayArena>
         </section>

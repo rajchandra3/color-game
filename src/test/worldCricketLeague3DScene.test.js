@@ -4898,6 +4898,53 @@ describe('WorldCricketLeague3DScene lifecycle, rendering & simulation bindings',
     scene._update(0.02);
     expect(scene.getCameraDirectorState().bigLedActive).toBe(false);
 
+    // Wave 24 3D diegetic mechanics cues: Telegraph ring, Ramp Gap Shortcut glint (RHB/LHB), Closing Space ring & Power Spike sweet halo (still strictly 5 SkinnedMeshes!)
+    scene.syncState({
+      phase: 'runup',
+      ballsBowled: 5,
+      delivery: { ballNumber: 6, pitchSpot: { x: 0.1, z: 4.5, length: 'good' }, flightProgress: 0.85 },
+      mechanics: {
+        telegraph: { cue: 'bouncer', phase: 'windup', cueProgress: 0.5 },
+        hiddenShortcut: { glintActive: true, enhancedByLens: true },
+        closingSpace: { warningActive: true },
+        powerSpike: { active: true, isEndingSoon: true },
+      },
+    });
+    scene._update(0.03);
+    expect(scene.telegraphRingMesh.visible).toBe(true);
+    expect(scene.telegraphRingMat.color.getHex()).toBe(0xf43f5e);
+    expect(scene.shortcutGlintMesh.visible).toBe(true);
+    expect(scene.shortcutGlintMesh.position.x).toBeGreaterThan(0);
+    expect(scene.closingSpaceRingMesh.visible).toBe(true);
+
+    // LHB mirrors Ramp Gap shortcut glint cleanly to leg/behind-keeper (-X)
+    scene.syncState({
+      phase: 'flight',
+      ballsBowled: 5,
+      activeBatter: { handedness: 'LHB' },
+      delivery: { ballNumber: 6, pitchSpot: { x: 0.1, z: 4.5, length: 'good' }, flightProgress: 0.86 },
+      mechanics: {
+        telegraph: { cue: 'bouncer', phase: 'strike' },
+        hiddenShortcut: { glintActive: true, enhancedByLens: false },
+        closingSpace: { warningActive: false },
+        powerSpike: { active: true, isEndingSoon: true },
+      },
+    });
+    scene._update(0.03);
+    expect(scene.telegraphRingMesh.visible).toBe(false);
+    expect(scene.shortcutGlintMesh.position.x).toBeLessThan(0);
+    expect(scene.closingSpaceRingMesh.visible).toBe(false);
+    expect(scene.timingSweetHaloRingMat.color.getHex()).toBe(0xf97316);
+
+    let finalSkinnedCount = 0;
+    scene.scene.traverse((obj) => {
+      if (obj?.isSkinnedMesh) finalSkinnedCount += 1;
+    });
+    expect(finalSkinnedCount).toBe(5);
+
     scene.dispose();
+    expect(scene.telegraphRingMesh).toBeNull();
+    expect(scene.shortcutGlintMesh).toBeNull();
+    expect(scene.closingSpaceRingMesh).toBeNull();
   });
 });

@@ -921,6 +921,45 @@ function formatTeamCelebrationCommentary(event) {
   );
 }
 
+function formatMechanicsCueCommentary(event) {
+  const cue = cleanText(event.cue || event.subtype, '').toLowerCase();
+  const batter = cleanText(event.batterName || event.strikerName, 'The batter');
+  const bowler = cleanText(event.bowlerName, 'The bowler');
+  if (cue === 'pot_banked') {
+    const amount = Math.max(0, Math.round(toFinite(event.bankedDelta, 0)));
+    return cleanText(`Smart game awareness from ${batter}, banking ${amount} bonus points from the Powerplay Pot.`);
+  }
+  if (cue === 'pot_busted') {
+    const lost = Math.max(0, Math.round(toFinite(event.lostAmount, 0)));
+    return cleanText(`Pressure pays off for ${bowler}, wiping ${lost} unbanked points off the Powerplay Pot.`);
+  }
+  if (cue === 'power_spike') {
+    return cleanText(`Super Surge activated for ${batter}, with an expanded sweet spot and double scoring momentum.`);
+  }
+  if (cue === 'energy_survive') {
+    return cleanText(`${batter} locks into Focus Slow-Mo, slowing the read and protecting the crease.`);
+  }
+  if (cue === 'energy_overdrive') {
+    return cleanText(`${batter} unleashes Power Surge energy, lining up double runs on the next clean strike.`);
+  }
+  if (cue === 'tactical_perk') {
+    const perkName = cleanText(event.perkName, 'a tactical upgrade');
+    return cleanText(`End-of-over Tactical Draft locked in: ${perkName} joins the innings plan.`);
+  }
+  if (cue === 'hidden_shortcut') {
+    const pct = Math.max(10, Math.round(toFinite(event.bonusPct, 12)));
+    return cleanText(`Clever read from ${batter}, threading the glinting ramp gap behind the keeper for a ${pct}% pace boost.`);
+  }
+  if (cue === 'comeback_free_hit') {
+    return cleanText(`Momentum lifeline in the chase: Comeback Free Hit active on the next delivery.`);
+  }
+  if (cue === 'telegraph_counter') {
+    const label = cleanText(event.telegraphLabel, 'the special variation');
+    return cleanText(`${batter} picked ${label} early out of the hand and punished it cleanly.`);
+  }
+  return 'Tactical momentum shifts in the middle.';
+}
+
 /**
  * Generates a concise TV broadcast commentary line with zero `!`.
  */
@@ -962,6 +1001,8 @@ export function generateCricketCommentary(event = {}) {
       return formatInningsSummaryCommentary(safeEvent);
     case 'match_end':
       return formatMatchEndCommentary(safeEvent);
+    case 'mechanics_cue':
+      return formatMechanicsCueCommentary(safeEvent);
     default:
       return 'Play continues in the middle with both sides pressing for control.';
   }

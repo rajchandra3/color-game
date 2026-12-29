@@ -4,11 +4,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   PAD_COLORS,
   PULSE_MODES,
+  applyMemoryPerk,
+  bankMemoryPot,
+  bustMemoryPot,
   computeCompletedLevels,
   computePulseScore,
+  createMemoryMechanicsState,
   createSequence,
+  detectChordShortcut,
+  evaluateBeatSyncTiming,
   evaluateTap,
   extendSequence,
+  getMemoryPacingPhase,
+  spendMemoryEnergy,
+  stepMemoryMechanicsOnTap,
+  stepMemoryThreatAndTimers,
 } from '../services/games/memoryPulseEngine.js';
 import * as adsManager from '../services/adsManager.js';
 import * as analytics from '../services/analytics.js';
@@ -71,6 +81,55 @@ describe('memoryPulseEngine', () => {
     expect(computeCompletedLevels(0)).toBe(0);
     expect(computeCompletedLevels(1)).toBe(0);
     expect(computeCompletedLevels(4)).toBe(3);
+  });
+
+  it('supports all 20 game-feel mechanics primitives in memoryPulseEngine', () => {
+    // #4 Beat-sync <=100ms 3x
+    expect(evaluateBeatSyncTiming(50).tier).toBe('perfect');
+    expect(evaluateBeatSyncTiming(50).multiplier).toBe(3);
+    expect(evaluateBeatSyncTiming(200).tier).toBe('good');
+
+    // #17 Hidden Shortcut chord glint
+    expect(detectChordShortcut([2, 2], 1).isChordGlint).toBe(true);
+    expect(detectChordShortcut([0, 8], 1).isChordGlint).toBe(false);
+
+    // #18 Tension & Release breather on level 4
+    expect(getMemoryPacingPhase(4, 12).phase).toBe('breathe');
+
+    // Full tap, pot bank/bust, energy peek vs 2x score, perks, timers
+    let mech = createMemoryMechanicsState();
+    const res = stepMemoryMechanicsOnTap(mech, {
+      padId: 2,
+      offsetMs: 60,
+      seq: [2, 2],
+      inputIndex: 1,
+      completedLevel: true,
+      level: 3,
+      elapsedSec: 18,
+      bestLevel: 5,
+      score: 300,
+    });
+    expect(res.mechanics.pot.unbanked).toBeGreaterThan(0);
+    expect(res.mechanics.pendingPerks).toHaveLength(3);
+    expect(res.mechanics.lastReaction?.collided).toBe(true);
+
+    const banked = bankMemoryPot(res.mechanics);
+    expect(banked.bankedDelta).toBeGreaterThan(0);
+    expect(banked.mechanics.pot.unbanked).toBe(0);
+
+    const charged = { ...banked.mechanics, energy: { ...banked.mechanics.energy, current: 100 } };
+    const peek = spendMemoryEnergy(charged, 'survive');
+    expect(peek.spent).toBe(true);
+    const over = spendMemoryEnergy({ ...peek.mechanics, energy: { ...peek.mechanics.energy, current: 100 } }, 'overdrive');
+    expect(over.spent).toBe(true);
+    expect(over.mechanics.doubleScoreActive).toBe(true);
+    expect(over.mechanics.powerSpike.active).toBe(true);
+
+    const perked = applyMemoryPerk(over.mechanics, over.mechanics.pendingPerks[0]);
+    expect(perked.ownedPerks).toHaveLength(1);
+    const stepped = stepMemoryThreatAndTimers(perked, 1, 26, 4);
+    expect(stepped.powerSpike.remainingSec).toBeLessThan(10);
+    expect(bustMemoryPot(res.mechanics).pot.unbanked).toBe(0);
   });
 });
 

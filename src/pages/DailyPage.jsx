@@ -23,6 +23,7 @@ import {
   GamePauseOverlay,
 } from '../components/GameArcadeLifecycle.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import { MechanicsHudStrip } from '../components/GameMechanicsOverlays.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
@@ -51,20 +52,35 @@ import {
 } from '../services/api.js';
 import { isSoftBlockApiError } from '../services/softBlock.js';
 import {
+  bankColorPot,
   buildDailyShareText,
+  createColorMechanicsState,
+  evaluateColorMatchMechanics,
   generateLocalRound,
   getDailyDayNumber,
   getIstDateKey,
   normalizeDailyResults,
   requestLocalHint,
+  spendColorEnergy,
   submitLocalGuess,
 } from '../services/colorEngine.js';
 import {
+  createGhostRecorder,
+  loadBestGhost,
+  recordGhostSample,
+  sampleGhostDelta,
+  saveGhostIfBest,
+} from '../services/gameFeelMechanics.js';
+import {
   isSoundMuted,
+  playBankPotSound,
   playClickSound,
+  playComboStepSound,
   playHintSound,
   playLossSound,
   playMissSound,
+  playPerfectTimingSound,
+  playPowerSpikeSound,
   playWinSound,
   setSoundMuted,
 } from '../services/sound.js';
@@ -196,6 +212,13 @@ export function DailyPage() {
   const [vault, setVault] = useState(() => readLocalVault());
   const [burstTick, setBurstTick] = useState(0);
   const [burstVariant, setBurstVariant] = useState('win');
+  const [mechanics, setMechanics] = useState(() => createColorMechanicsState({ mode: 'daily' }));
+  const [ghostSplit, setGhostSplit] = useState(null);
+  const mechanicsRef = useRef(mechanics);
+  mechanicsRef.current = mechanics;
+  const puzzleStartedAtRef = useRef(Date.now());
+  const ghostRecorderRef = useRef(createGhostRecorder('color-tile-daily'));
+  const bestGhostRef = useRef(loadBestGhost('color-tile-daily'));
   const dailyCompletionRecordedRef = useRef(false);
   const dailyStartedAtRef = useRef(Date.now());
   const dailyStartTrackedRef = useRef(false);
@@ -245,6 +268,7 @@ export function DailyPage() {
     setSelectedTileId(null);
     setPopupBanner(null);
     setNotice('');
+    puzzleStartedAtRef.current = Date.now();
 
     try {
       const serverRound = await startColorTileRound({ mode: 'daily', dailyIndex: index });
@@ -459,7 +483,30 @@ export function DailyPage() {
         document.activeElement.blur();
       }
       if (res.correct) {
+        const elapsedMs = Math.max(0, Date.now() - puzzleStartedAtRef.current);
+        const mechEval = evaluateColorMatchMechanics(mechanicsRef.current, {
+          correct: true,
+          elapsedMs,
+          difficulty: round.difficulty,
+          streak: activeIndex + 1,
+          scoreAfter: (dailyMeta?.totalScore || 0) + (res.pointsAwarded || 0),
+        });
+        setMechanics(mechEval.state);
         playWinSound(activeIndex + 1);
+        if (mechEval.timing?.tier === 'perfect') {
+          playPerfectTimingSound();
+        } else if ((mechEval.state.combo?.pitchStep || 0) >= 2) {
+          playComboStepSound(mechEval.state.combo.pitchStep);
+        }
+        const elapsedSessionSec = Math.max(0.25, (Date.now() - dailyStartedAtRef.current) / 1000);
+        const nextTotalEstimate = (dailyMeta?.totalScore || 0) + (res.pointsAwarded || 0);
+        recordGhostSample(ghostRecorderRef.current, elapsedSessionSec, nextTotalEstimate);
+        if (bestGhostRef.current) {
+          const split = sampleGhostDelta(bestGhostRef.current, elapsedSessionSec, nextTotalEstimate, {
+            unit: 'pts',
+          });
+          if (split?.hasGhost) setGhostSplit(split);
+        }
         setBurstVariant('win');
         setBurstTick((t) => t + 1);
         setPopupBanner({
@@ -468,6 +515,11 @@ export function DailyPage() {
           text: `+${res.scoreEarned ?? res.pointsAwarded ?? 0} pts`,
         });
       } else {
+        const mechLoss = evaluateColorMatchMechanics(mechanicsRef.current, {
+          correct: false,
+          scoreAfter: dailyMeta?.totalScore || 0,
+        });
+        setMechanics(mechLoss.state);
         playLossSound();
         if (res.guessedTile) {
           setRevealedMisses((prev) => ({ ...prev, [tileId]: res.guessedTile }));
@@ -588,6 +640,8 @@ export function DailyPage() {
     if (!dailyMeta?.completed || dailyCompletionRecordedRef.current) return;
     if ((dailyMeta.completedIndices?.length || 0) < 5) return;
     dailyCompletionRecordedRef.current = true;
+    saveGhostIfBest(ghostRecorderRef.current, dailyMeta.totalScore || 0);
+    bestGhostRef.current = loadBestGhost('color-tile-daily');
     unlockActionAds({ trigger: 'daily_completed' });
     requestInterRunBreak();
     const rec = recordGameResult({
@@ -735,6 +789,35 @@ export function DailyPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [roundResult, submitting, nextUnplayed, handleNextPuzzle]);
 
+  const handleBankPot = useCallback(() => {
+    const { state: nextMech, banked } = bankColorPot(mechanicsRef.current);
+    if (banked <= 0) return;
+    playBankPotSound();
+    setMechanics(nextMech);
+    setDailyMeta((prev) =>
+      prev
+        ? {
+            ...prev,
+            totalScore: (prev.totalScore || 0) + banked,
+          }
+        : prev
+    );
+    setNotice(`Banked daily pot (+${banked} pts)`);
+  }, []);
+
+  const handleSpendEnergy = useCallback((mode) => {
+    const res = spendColorEnergy(mechanicsRef.current, mode);
+    if (!res.spent) return;
+    setMechanics(res.state);
+    if (mode === 'overdrive') {
+      playPowerSpikeSound();
+      setNotice('Daily Surge active');
+    } else {
+      playClickSound();
+      setNotice('Daily Shield armed');
+    }
+  }, []);
+
   const attemptsUsed = Object.keys(revealedMisses).length;
   const dailyOutcome = roundResult
     ? roundResult.correct
@@ -832,6 +915,20 @@ export function DailyPage() {
           : 'relative space-y-3 sb-play-surface touch-none overscroll-none'
       }
     >
+      {isFocus && !showIntro && !showSummary && (
+        <MechanicsHudStrip
+          variant="adaptive"
+          combo={mechanics.combo}
+          pot={mechanics.pot}
+          onBankPot={handleBankPot}
+          energy={mechanics.energy}
+          onSpendEnergy={handleSpendEnergy}
+          ghostSplit={ghostSplit}
+          powerSpike={mechanics.powerSpike}
+          pacing={mechanics.pacing}
+          className="mb-1.5"
+        />
+      )}
       {isFocus && round && (
         <div className="sr-only sm:not-sr-only sm:flex items-center justify-between gap-2 text-xs text-paper-muted dark:text-graphite-muted">
           <span>
@@ -1236,6 +1333,7 @@ export function DailyPage() {
                 scoreLabel="Daily Score"
                 score={dailyMeta?.totalScore || 0}
                 scoreUnit="pts"
+                targetGoal={500}
                 isNewBest={isNewBest}
                 newBestLabel="New best"
                 xpEarned={dailyMeta?.completed ? 25 : 10}

@@ -3,17 +3,23 @@ import {
   HAPTIC_COOLDOWN_MS,
   HAPTIC_PATTERNS,
   isSoundMuted,
+  playBankPotSound,
   playCardFlipSound,
   playClickSound,
+  playComboStepSound,
   playEatFruitSound,
   playHintSound,
+  playJackpotSound,
   playKeyTapSound,
   playLineClearSound,
   playLossSound,
   playMissSound,
   playNoteSound,
+  playPerfectTimingSound,
+  playPowerSpikeSound,
   playPulseHitSound,
   playSlideSound,
+  playTelegraphWarningSound,
   playTilePressSound,
   playWinSound,
   resetAudioContextForTest,
@@ -232,5 +238,55 @@ describe('sound service', () => {
     expect(triggerHaptic('tap', win, { now: 1010, force: true })).toBe(true);
     expect(triggerHaptic('confirm', win, { now: 1010 + HAPTIC_COOLDOWN_MS })).toBe(true);
     expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.confirm);
+  });
+
+  it('plays game-feel mechanics synth cues (combo step, perfect timing, bank pot, power spike, jackpot, telegraph) and respects mute', () => {
+    expect(playComboStepSound(1, null)).toBe(false);
+    expect(playPerfectTimingSound(null)).toBe(false);
+    expect(playBankPotSound(null)).toBe(false);
+    expect(playPowerSpikeSound(null)).toBe(false);
+    expect(playJackpotSound(null)).toBe(false);
+    expect(playTelegraphWarningSound(null)).toBe(false);
+
+    const { win, osc, vibrate } = createMockAudioWin();
+
+    // Rising pitch across combo steps
+    expect(playComboStepSound(1, win)).toBe(true);
+    expect(osc.frequency.setValueAtTime).toHaveBeenCalledWith(329.63, expect.any(Number));
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.tap);
+
+    resetHapticsForTest();
+    expect(playComboStepSound(5, win)).toBe(true);
+    expect(osc.frequency.setValueAtTime).toHaveBeenCalledWith(493.88, expect.any(Number));
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.confirm);
+
+    resetHapticsForTest();
+    expect(playPerfectTimingSound(win)).toBe(true);
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.perfect);
+
+    resetHapticsForTest();
+    expect(playBankPotSound(win)).toBe(true);
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.confirm);
+
+    resetHapticsForTest();
+    expect(playPowerSpikeSound(win)).toBe(true);
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.perfect);
+
+    resetHapticsForTest();
+    expect(playJackpotSound(win)).toBe(true);
+    expect(vibrate).toHaveBeenLastCalledWith(HAPTIC_PATTERNS.perfect);
+
+    const beforeTelegraph = vibrate.mock.calls.length;
+    expect(playTelegraphWarningSound(win)).toBe(true);
+    expect(vibrate).toHaveBeenCalledTimes(beforeTelegraph);
+
+    // Muted suppresses all new cues
+    setSoundMuted(true, win);
+    expect(playComboStepSound(3, win)).toBe(false);
+    expect(playPerfectTimingSound(win)).toBe(false);
+    expect(playBankPotSound(win)).toBe(false);
+    expect(playPowerSpikeSound(win)).toBe(false);
+    expect(playJackpotSound(win)).toBe(false);
+    expect(playTelegraphWarningSound(win)).toBe(false);
   });
 });

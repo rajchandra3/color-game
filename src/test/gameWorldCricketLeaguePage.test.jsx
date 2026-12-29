@@ -5810,4 +5810,132 @@ describe('Wave 12 Low-CPU Performance, Pre-Match Stepper, Challenge Persistence,
     });
     expect(baseKey).not.toBe(zoomKey);
   });
+
+  it('wires all 20 Wave 24 Cricket game-feel mechanics HUD, Tactical Draft modal, Dual-Use Energy, Bank Pot, Comeback Free Hit, and SoClose progress with zero exclamation marks', async () => {
+    const keyA = buildHudSyncKey({
+      status: 'playing',
+      phase: 'runup',
+      mechanics: {
+        pot: { unbanked: 40 },
+        combo: { count: 3, multiplier: 3 },
+        energy: { current: 70 },
+        powerSpike: { active: true, isEndingSoon: false },
+        tacticalDraft: { open: false },
+        telegraph: { cue: 'yorker', phase: 'windup' },
+        hiddenShortcut: { glintActive: true },
+        comeback: { freeHitReady: true },
+        closingSpace: { warningActive: true },
+        pacing: { phase: 'climax' },
+        ghostSplit: { delta: 12 },
+      },
+    });
+    const keyB = buildHudSyncKey({
+      status: 'playing',
+      phase: 'runup',
+      mechanics: {
+        pot: { unbanked: 0 },
+        combo: { count: 0, multiplier: 1 },
+        energy: { current: 10 },
+        powerSpike: { active: false, isEndingSoon: false },
+        tacticalDraft: { open: true },
+        telegraph: { cue: null, phase: 'done' },
+        hiddenShortcut: { glintActive: false },
+        comeback: { freeHitReady: false },
+        closingSpace: { warningActive: false },
+        pacing: { phase: 'breathe' },
+        ghostSplit: { delta: -4 },
+      },
+    });
+    expect(keyA).not.toBe(keyB);
+
+    vi.useFakeTimers();
+    const base = engineModule.createCricketMatchState({ mode: 'blitz', overs: 2, seed: 710 });
+    const stepSpy = vi.spyOn(engineModule, 'stepCricketSimulation');
+    const injectedMechanics = {
+      pot: { unbanked: 40, banked: 10, step: 2, nextStepValue: 80 },
+      combo: { count: 3, multiplier: 3, remainingSec: 1.8, ratio: 0.75, pitchStep: 3, heatLevel: 2 },
+      energy: { current: 80, max: 100, surviveCost: 50, overdriveCost: 60 },
+      powerSpike: { active: true, remainingSec: 9, isEndingSoon: false, ratio: 0.7, ballsRemaining: 2, totalBalls: 3 },
+      ghostSplit: { hasGhost: true, delta: 8, ahead: true, label: '+8 runs vs PB' },
+      pacing: { phase: 'climax', wave: 3, intensity: 1, isClimax: true },
+      telegraph: { cue: 'yorker', label: 'Yorker Tell', phase: 'windup', cueProgress: 0.5, punishable: false },
+      hiddenShortcut: { glintActive: true, enhancedByLens: true, zoneLabel: 'Ramp Gap Behind Keeper' },
+      comeback: { active: true, deficitRatio: 0.4, freeHitReady: true, label: 'Comeback Surge' },
+      closingSpace: { warningActive: true, stageLabel: 'Death Ring Next Over' },
+      hardCounter: { recommendedShotLabel: 'Pull or Cut' },
+      tacticalDraft: { open: false, overNumber: 0, options: [] },
+      ownedPerks: [],
+      synergy: { multiplier: 1, activeSynergies: [] },
+      bonusPoints: 0,
+    };
+
+    stepSpy.mockImplementation((curr) => ({
+      state: {
+        ...curr,
+        phase: 'runup',
+        ballsBowled: Math.max(1, curr.ballsBowled || 0),
+        mechanics: curr.mechanics?.pot?.banked > 10 ? curr.mechanics : injectedMechanics,
+      },
+      events: [{ type: 'combo_step', pitchStep: 3 }, { type: 'telegraph_warning', cue: 'yorker' }],
+    }));
+
+    const { container } = render(
+      <GameWorldCricketLeaguePage initialState={base} force2DFallback={true} />
+    );
+    fireEvent.click(screen.getByTestId('arena-start-fullscreen-btn'));
+    if (screen.queryByTestId('cricket-prematch-start-btn')) {
+      fireEvent.click(screen.getByTestId('cricket-prematch-start-btn'));
+    }
+
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+
+    expect(screen.getByTestId('mechanics-hud-strip')).toBeInTheDocument();
+    expect(screen.getByTestId('mechanics-combo-badge')).toHaveTextContent('x3');
+    expect(screen.getByTestId('mechanics-pot-bar')).toHaveTextContent('+40');
+    expect(screen.getByTestId('mechanics-energy-bar')).toBeInTheDocument();
+    expect(screen.getByTestId('mechanics-ghost-split')).toHaveTextContent('+8 runs vs PB');
+    expect(screen.getByTestId('mechanics-power-spike')).toBeInTheDocument();
+    expect(screen.getByTestId('cricket-telegraph-pill')).toHaveTextContent('Yorker Tell');
+    expect(screen.getByTestId('cricket-shortcut-pill')).toHaveTextContent('Ramp Gap Open');
+    expect(screen.getByTestId('cricket-closing-space-pill')).toHaveTextContent('Death Ring Next Over');
+    expect(screen.getByTestId('cricket-counter-hint')).toHaveTextContent('Counter · Pull or Cut');
+    expect(container.textContent).not.toContain('!');
+
+    // Bank Pot + Spend Energy + Comeback Free Hit actions work cleanly
+    fireEvent.click(screen.getByTestId('mechanics-bank-pot-btn'));
+    fireEvent.click(screen.getByTestId('mechanics-energy-overdrive-btn'));
+    fireEvent.click(screen.getByTestId('cricket-comeback-freehit-btn'));
+    expect(container.textContent).not.toContain('!');
+
+    // Open End-of-Over Tactical Draft (Pick One of Three) and select Perk #1
+    const perkOptions = engineModule.CRICKET_TACTICAL_PERKS.slice(0, 3);
+    stepSpy.mockImplementationOnce((curr) => ({
+      state: {
+        ...curr,
+        mechanics: {
+          ...curr.mechanics,
+          tacticalDraft: {
+            open: true,
+            overNumber: 1,
+            title: 'Over 1 Tactical Draft',
+            subtitle: 'Pick one upgrade for the rest of this innings',
+            options: perkOptions,
+          },
+        },
+      },
+      events: [],
+    }));
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(screen.getByTestId('pick-one-of-three-modal')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('pick-perk-card-1'));
+    expect(screen.queryByTestId('pick-one-of-three-modal')).not.toBeInTheDocument();
+    expect(container.textContent).not.toContain('!');
+
+    stepSpy.mockRestore();
+    vi.useRealTimers();
+  });
 });

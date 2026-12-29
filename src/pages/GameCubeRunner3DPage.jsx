@@ -35,22 +35,46 @@ import {
   trackUsageAction,
 } from '../services/analytics.js';
 import {
+  MechanicsHudStrip,
+  PickOneOfThreeModal,
+  SoCloseProgressBar,
+  SurpriseRewardReveal,
+} from '../components/GameMechanicsOverlays.jsx';
+import {
   LANE_WIDTH,
   PRISM_RUSH_STATES,
   SPAWN_Z,
+  applyRunnerPerk,
+  bankRunnerPot,
   createRunnerState,
   normalizeRunnerStatus,
   reviveRunnerState,
+  spendRunnerEnergy,
   stepRunnerSimulation,
   switchRunnerLane,
   transitionRunnerStatus,
   triggerRunnerJump,
 } from '../services/games/cubeRunner3DEngine.js';
+import {
+  bindInstantRetryKey,
+  computeSoCloseProgress,
+  createGhostRecorder,
+  loadBestGhost,
+  recordGhostSample,
+  rollSurpriseReward,
+  sampleGhostDelta,
+  saveGhostIfBest,
+} from '../services/gameFeelMechanics.js';
 import { CubeRunner3DScene, isWebGLAvailable } from '../scene/CubeRunner3DScene.js';
 import {
+  playBankPotSound,
   playClickSound,
+  playComboStepSound,
   playEatFruitSound,
   playLossSound,
+  playPerfectTimingSound,
+  playPowerSpikeSound,
+  playTelegraphWarningSound,
   playTilePressSound,
   playWinSound,
 } from '../services/sound.js';
@@ -373,6 +397,11 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
   const [profileSnapshot, setProfileSnapshot] = useState(() => readStudyBreakProfile());
   const [burstTick, setBurstTick] = useState(0);
   const [burstVariant, setBurstVariant] = useState('win');
+  const [ghostSplit, setGhostSplit] = useState(null);
+  const [surpriseReward, setSurpriseReward] = useState(null);
+
+  const ghostRecorderRef = useRef(createGhostRecorder('cube-runner-3d'));
+  const bestGhostRef = useRef(loadBestGhost('cube-runner-3d'));
 
   const stageDomRef = useRef(null);
   const distTextRef = useRef(null);
@@ -498,6 +527,14 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
     setProfileSnapshot(rec?.profile || readStudyBreakProfile());
 
     const beatPersonalBest = endedState.score > 0 && endedState.score > priorBest;
+    saveGhostIfBest(ghostRecorderRef.current, endedState.score);
+    bestGhostRef.current = loadBestGhost('cube-runner-3d');
+    setSurpriseReward(
+      rollSurpriseReward('cube-runner-3d', {
+        score: endedState.score,
+        won: endedState.score >= 100,
+      })
+    );
     if (beatPersonalBest) {
       const nextBest = Math.max(priorBest, endedState.score);
       bestScoreRef.current = nextBest;
@@ -552,17 +589,26 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
 
       const curr = stateRef.current;
       if (normalizeRunnerStatus(curr.status) !== PRISM_RUSH_STATES.PLAYING) return;
+      if (curr.pendingPerkChoices) {
+        rafRef.current = requestAnimationFrame(loop);
+        return;
+      }
 
       const { state: nextState, events } = stepRunnerSimulation(curr, dt);
       stateRef.current = nextState;
       sceneRef.current?.syncState(nextState);
       syncDomHudFast(nextState);
 
+      recordGhostSample(ghostRecorderRef.current, nextState.elapsedSec || 0, nextState.score || 0);
+
       let sawImportantEvent = false;
       for (const ev of events) {
         if (ev.type === 'prism') {
           sawImportantEvent = true;
           playEatFruitSound(false, nextState.prisms);
+          if ((ev.comboStep || 0) >= 2) {
+            playComboStepSound(ev.comboStep);
+          }
           sceneRef.current?.triggerPickupBurst(ev.x, ev.y, ev.z);
           if (!webglSupported) {
             const p = projectRunner2D(ev.x, ev.y, ev.z);
@@ -581,6 +627,14 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
             setBurstVariant('combo');
             setBurstTick((t) => t + 1);
           }
+        } else if (ev.type === 'shortcut') {
+          sawImportantEvent = true;
+          playPerfectTimingSound();
+        } else if (ev.type === 'telegraph') {
+          sawImportantEvent = true;
+          playTelegraphWarningSound();
+        } else if (ev.type === 'perk_offer' || ev.type === 'shield_save' || ev.type === 'smash') {
+          sawImportantEvent = true;
         } else if (ev.type === 'landed') {
           sceneRef.current?.triggerLandingSquash?.();
         }
@@ -609,6 +663,17 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
       // Throttle React state commits during active 60fps gameplay to avoid React re-render overhead
       if (sawImportantEvent || now - lastHudCommitTsRef.current >= HUD_REACT_SYNC_INTERVAL_MS) {
         lastHudCommitTsRef.current = now;
+        if (bestGhostRef.current) {
+          const split = sampleGhostDelta(
+            bestGhostRef.current,
+            nextState.elapsedSec || 0,
+            nextState.score || 0,
+            { unit: 'pts' }
+          );
+          if (split?.hasGhost) {
+            setGhostSplit(split);
+          }
+        }
         setGameState(nextState);
       }
 
@@ -703,6 +768,10 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
       setIsNewBest(false);
       setEndedManually(false);
       setLastXpEarned(0);
+      setGhostSplit(null);
+      setSurpriseReward(null);
+      ghostRecorderRef.current = createGhostRecorder('cube-runner-3d');
+      bestGhostRef.current = loadBestGhost('cube-runner-3d');
       stateRef.current = playingState;
       setGameState(playingState);
       syncDomHudFast(playingState);
@@ -971,6 +1040,47 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
     }
   };
 
+  const handleBankPot = useCallback(() => {
+    const curr = stateRef.current;
+    const banked = bankRunnerPot(curr);
+    if (banked === curr) return;
+    playBankPotSound();
+    stateRef.current = banked;
+    syncDomHudFast(banked);
+    setGameState(banked);
+  }, [syncDomHudFast]);
+
+  const handleSpendEnergy = useCallback(
+    (mode) => {
+      const curr = stateRef.current;
+      const res = spendRunnerEnergy(curr, mode);
+      if (!res.spent) return;
+      if (mode === 'overdrive') {
+        playPowerSpikeSound();
+      } else {
+        playClickSound();
+      }
+      stateRef.current = res.state;
+      setGameState(res.state);
+    },
+    []
+  );
+
+  const handleSelectPerk = useCallback((perk) => {
+    const updated = applyRunnerPerk(stateRef.current, perk);
+    playPerfectTimingSound();
+    stateRef.current = updated;
+    setGameState(updated);
+  }, []);
+
+  useEffect(() => {
+    if (status !== PRISM_RUSH_STATES.GAME_OVER) return undefined;
+    return bindInstantRetryKey(() => startFreshRun({ isRestart: true }), {
+      enabled: true,
+      keys: ['Enter'],
+    });
+  }, [startFreshRun, status]);
+
   const roundedDist = Math.floor(gameState.distance || 0);
   const displayBest = Math.max(Number(bestScore) || 0, Number(gameState.score) || 0);
   const levelProgress = getLevelProgress(profileSnapshot?.xp || 0);
@@ -1116,8 +1226,40 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                       </span>
                     </span>
                   </div>
+
+                  {/* Compact Game-Feel Mechanics Strip below top pills */}
+                  {status === PRISM_RUSH_STATES.PLAYING && (
+                    <div
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onTouchStart={(e) => e.stopPropagation()}
+                      className="absolute inset-x-2 top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] flex justify-center"
+                    >
+                      <MechanicsHudStrip
+                        variant="dark"
+                        combo={gameState.combo}
+                        pot={gameState.pot}
+                        onBankPot={handleBankPot}
+                        energy={gameState.energy}
+                        onSpendEnergy={handleSpendEnergy}
+                        ghostSplit={ghostSplit}
+                        powerSpike={gameState.powerSpike}
+                        pacing={gameState.pacing}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
+
+              {/* Pick One of Three Perk Modal (#5 + #6 Synergy) */}
+              <PickOneOfThreeModal
+                open={Boolean(isFullscreen && status === PRISM_RUSH_STATES.PLAYING && gameState.pendingPerkChoices)}
+                options={gameState.pendingPerkChoices || []}
+                ownedPerks={gameState.ownedPerks || []}
+                onSelect={handleSelectPerk}
+                title="Prism Upgrade"
+                subtitle="Pick one run perk — the other two vanish"
+                variant="dark"
+              />
 
               {/* SCREEN 2 Floating Bottom-Right Thumb-Zone Pause Button */}
               {isFullscreen && status === PRISM_RUSH_STATES.PLAYING && (
@@ -1446,6 +1588,22 @@ export function GameCubeRunner3DPage({ initialMode = 'zen', initialState = null 
                             />
                           </div>
                         </div>
+
+                        {/* #13 So Close Progress Bar & #15 Surprise Reward */}
+                        <SoCloseProgressBar
+                          variant="dark"
+                          progress={computeSoCloseProgress({
+                            score: gameState.score,
+                            personalBest: displayBest,
+                            unit: 'pts',
+                          })}
+                        />
+                        {surpriseReward && (
+                          <SurpriseRewardReveal
+                            variant="dark"
+                            reward={surpriseReward}
+                          />
+                        )}
 
                         {auth?.isAuthenticated === false && typeof auth?.signIn === 'function' && (
                           <p

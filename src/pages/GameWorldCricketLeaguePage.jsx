@@ -35,6 +35,11 @@ import {
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
+import {
+  MechanicsHudStrip,
+  PickOneOfThreeModal,
+  SoCloseProgressBar,
+} from '../components/GameMechanicsOverlays.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { PostGameResultCard } from '../components/PostGameResultCard.jsx';
 import { ShareScoreButton } from '../components/ShareScoreButton.jsx';
@@ -62,13 +67,16 @@ import {
   selectCommentatorSpeaker,
 } from '../services/games/worldCricketBroadcast.js';
 import {
+  bankBowlingPot,
   createBowlingInningsState,
   getDeliveriesForBowlerStyle,
   releaseBowlingDelivery,
+  selectBowlingTacticalPerk,
   selectUserBowler,
   setBowlingAim,
   setBowlingDeliveryType,
   skipBowlingBallResult,
+  spendBowlingEnergy,
   startBowlingMeter,
   stepBowlingSimulation,
 } from '../services/games/worldCricketBowlingEngine.js';
@@ -91,12 +99,15 @@ import {
   WCL_SHOT_CATALOG,
   WCL_TEAMS,
   WCL_TEST_STAGES,
+  activateCricketComebackFreeHit,
   advanceLeagueStage,
+  bankCricketPot,
   computeTeamRatings,
   createCricketMatchState,
   createGuidedPracticeState,
   createSuperOverState,
   declineDrsReview,
+  dismissCricketTacticalDraft,
   getAllowedOversForMode,
   getCricketDifficulty,
   getCricketMode,
@@ -107,22 +118,51 @@ import {
   moveBatterPosition,
   requestDrsReview,
   resolvePlayingXI,
+  selectCricketTacticalPerk,
   setAimDirection,
   setBatterPosition,
   setShotIntent,
   setShotMode,
   skipBallResult,
+  spendCricketEnergy,
   stepCricketSimulation,
   triggerBatSwing,
   triggerLeaveBall,
 } from '../services/games/worldCricketLeagueEngine.js';
+import { computeSoCloseProgress } from '../services/gameFeelMechanics.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import { AUDIO_CHANGE_EVENT } from '../services/music.js';
-import { isSoundMuted, playClickSound } from '../services/sound.js';
+import {
+  isSoundMuted,
+  playBankPotSound,
+  playClickSound,
+  playComboStepSound,
+  playJackpotSound,
+  playPerfectTimingSound,
+  playPowerSpikeSound,
+  playTelegraphWarningSound,
+} from '../services/sound.js';
 import { recordGameResult } from '../services/studyBreakProfile.js';
 
 function playCricketEventAudio(events) {
-  return cricketAudio.playCricketEventAudio(events);
+  const res = cricketAudio.playCricketEventAudio(events);
+  if (Array.isArray(events) && events.length > 0 && !isSoundMuted()) {
+    for (const ev of events) {
+      if (!ev || typeof ev !== 'object') continue;
+      if (ev.type === 'combo_step') {
+        playComboStepSound(ev.pitchStep || 1);
+      } else if (ev.type === 'perfect_timing' || ev.type === 'hidden_shortcut') {
+        playPerfectTimingSound();
+      } else if (ev.type === 'pot_banked') {
+        playBankPotSound();
+      } else if (ev.type === 'power_spike') {
+        playPowerSpikeSound();
+      } else if (ev.type === 'telegraph_warning') {
+        playTelegraphWarningSound();
+      }
+    }
+  }
+  return res;
 }
 
 function triggerSpokenCricketCommentary(text, options) {
@@ -386,6 +426,20 @@ export function buildHudSyncKey(state) {
     state.broadcastLed?.active ? 1 : 0,
     state.broadcastLed?.event ?? '',
     state.broadcastLed?.phase ?? '',
+    state.mechanics?.pot?.unbanked ?? 0,
+    state.mechanics?.combo?.count ?? 0,
+    state.mechanics?.combo?.multiplier ?? 1,
+    Math.round(Number(state.mechanics?.energy?.current) || 0),
+    state.mechanics?.powerSpike?.active ? 1 : 0,
+    state.mechanics?.powerSpike?.isEndingSoon ? 1 : 0,
+    state.mechanics?.tacticalDraft?.open ? 1 : 0,
+    state.mechanics?.telegraph?.cue ?? '',
+    state.mechanics?.telegraph?.phase ?? '',
+    state.mechanics?.hiddenShortcut?.glintActive ? 1 : 0,
+    state.mechanics?.comeback?.freeHitReady ? 1 : 0,
+    state.mechanics?.closingSpace?.warningActive ? 1 : 0,
+    state.mechanics?.pacing?.phase ?? '',
+    state.mechanics?.ghostSplit?.delta ?? '',
     state.commentaryMeta?.speakerId ?? state.commentarySpeaker?.speakerId ?? '',
     Array.isArray(state.commentaryLog) ? state.commentaryLog.length : 0,
   ].join('|');
@@ -8306,6 +8360,71 @@ export function GameWorldCricketLeaguePage({
     sceneRef.current?.syncState?.(next, events);
   }, [recordOutcomeIfNeeded]);
 
+  const handleBankCricketPot = useCallback(() => {
+    const curr = simRef.current;
+    const { state: next, events, bankedDelta } = curr.isUserBowling
+      ? bankBowlingPot(curr)
+      : bankCricketPot(curr);
+    if (!next || next === curr) return;
+    simRef.current = next;
+    setSimState(next);
+    if (events?.length > 0) playCricketEventAudio(events);
+    if (bankedDelta > 0) {
+      setShotCallout({ tone: 'milestone', headline: `Pot Banked · +${bankedDelta}` });
+    }
+    sceneRef.current?.syncState?.(next, events);
+  }, []);
+
+  const handleSpendCricketEnergy = useCallback((mode) => {
+    const curr = simRef.current;
+    const { state: next, events, spent } = curr.isUserBowling
+      ? spendBowlingEnergy(curr, mode)
+      : spendCricketEnergy(curr, mode);
+    if (!spent || !next || next === curr) return;
+    simRef.current = next;
+    setSimState(next);
+    if (events?.length > 0) {
+      playCricketEventAudio(events);
+    } else if (!isSoundMuted()) {
+      if (mode === 'overdrive') playPowerSpikeSound();
+      else playBankPotSound();
+    }
+    setShotCallout({
+      tone: mode === 'overdrive' ? 'six' : 'four',
+      headline: mode === 'overdrive' ? 'Power Surge · 2x Runs' : 'Focus Slow-Mo Active',
+    });
+    sceneRef.current?.syncState?.(next, events);
+  }, []);
+
+  const handleSelectCricketPerk = useCallback((perk) => {
+    playClickSound();
+    const curr = simRef.current;
+    const { state: next, events } = curr.isUserBowling
+      ? selectBowlingTacticalPerk(curr, perk)
+      : selectCricketTacticalPerk(curr, perk);
+    if (!next || next === curr) return;
+    simRef.current = next;
+    setSimState(next);
+    if (events?.length > 0) playCricketEventAudio(events);
+    if (perk?.name) {
+      setShotCallout({ tone: 'milestone', headline: `Drafted · ${perk.name}` });
+    }
+    sceneRef.current?.syncState?.(next, events);
+  }, []);
+
+  const handleActivateComebackFreeHit = useCallback(() => {
+    const curr = simRef.current;
+    if (curr.isUserBowling) return;
+    const { state: next, events, activated } = activateCricketComebackFreeHit(curr);
+    if (!activated || !next || next === curr) return;
+    simRef.current = next;
+    setSimState(next);
+    if (events?.length > 0) playCricketEventAudio(events);
+    else if (!isSoundMuted()) playPowerSpikeSound();
+    setShotCallout({ tone: 'milestone', headline: 'Comeback Free Hit Armed' });
+    sceneRef.current?.syncState?.(next, events);
+  }, []);
+
   const handleStartSuperOver = useCallback(() => {
     playClickSound();
     resetExitPreference();
@@ -8689,6 +8808,7 @@ export function GameWorldCricketLeaguePage({
       if (
         curr.status === 'playing' &&
         !curr.guidedPractice?.completed &&
+        !curr.mechanics?.tacticalDraft?.open &&
         isFullscreenRef.current &&
         !isPausedRef.current &&
         !isCountingDownRef.current &&
@@ -8749,6 +8869,10 @@ export function GameWorldCricketLeaguePage({
               milestoneHit = ev.type === 'milestone_100' ? 100 : 50;
               setBurstVariant('milestone');
               setBurstTick((t) => t + 1);
+            } else if (ev.type === 'hidden_shortcut') {
+              setShotCallout({ tone: 'six', headline: `Ramp Gap Shortcut · +${ev.bonusPct || 12}%` });
+            } else if (ev.type === 'surprise_reward' && ev.reward?.tier === 'jackpot' && !isSoundMuted()) {
+              playJackpotSound();
             }
           }
 
@@ -9495,6 +9619,26 @@ export function GameWorldCricketLeaguePage({
         : formatFieldReadinessBanner(simState),
     [isGuidedPracticeActive, isGuidedPracticeCompleted, simState]
   );
+  const cricketMechanics = simState.mechanics || null;
+  const activeMechanicsEnergy = useMemo(() => {
+    const en = cricketMechanics?.energy;
+    if (!en || !(en.max > 0)) return null;
+    if (en.current <= 0 && (simState.ballsBowled || 0) === 0) return null;
+    return en;
+  }, [cricketMechanics, simState.ballsBowled]);
+  const cricketSoClose = useMemo(() => {
+    if (cricketMechanics?.soClose && cricketMechanics.soClose.goal > 0) {
+      return cricketMechanics.soClose;
+    }
+    const targetGoal = Number(simState.targetRuns) || 0;
+    if (targetGoal <= 0) return null;
+    return computeSoCloseProgress({
+      score: Number(simState.runs) || 0,
+      targetGoal,
+      personalBest: 0,
+      unit: 'runs',
+    });
+  }, [cricketMechanics, simState.runs, simState.targetRuns]);
 
   useEffect(() => {
     const prevMode = prevBroadcastModeRef.current;
@@ -9876,6 +10020,28 @@ export function GameWorldCricketLeaguePage({
                       onEndGame={handleEndGame}
                     />
                   )}
+                  {!isEndedView &&
+                    !isInningsBreak &&
+                    !isSuperOverReady &&
+                    !setupOpen &&
+                    !scorecardOpen &&
+                    !prematchOpen &&
+                    !tutorialOpen &&
+                    !isGuidedPracticeActive &&
+                    cricketMechanics?.tacticalDraft?.open && (
+                      <PickOneOfThreeModal
+                        open={true}
+                        variant="dark"
+                        title={cricketMechanics.tacticalDraft.title || 'End-of-Over Tactical Draft'}
+                        subtitle={
+                          cricketMechanics.tacticalDraft.subtitle ||
+                          'Pick one upgrade for the rest of this innings'
+                        }
+                        options={cricketMechanics.tacticalDraft.options || []}
+                        ownedPerks={cricketMechanics.ownedPerks || []}
+                        onSelect={handleSelectCricketPerk}
+                      />
+                    )}
                 </>
               ) : null
             }
@@ -10399,6 +10565,64 @@ export function GameWorldCricketLeaguePage({
                                 {dramaBanner.label}
                               </div>
                             )}
+                            {cricketMechanics?.telegraph?.phase === 'windup' &&
+                              cricketMechanics.telegraph.cue && (
+                                <div
+                                  data-testid="cricket-telegraph-pill"
+                                  data-cue={cricketMechanics.telegraph.cue}
+                                  role="status"
+                                  aria-live="polite"
+                                  className="sb-tile-pop shrink-0 inline-flex items-center gap-1 rounded-full border border-rose-400/75 bg-rose-500/20 px-2 py-0.5 font-mono text-[10px] font-semibold text-rose-100"
+                                >
+                                  <span
+                                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-400 animate-pulse"
+                                    aria-hidden="true"
+                                  />
+                                  <span>{cricketMechanics.telegraph.label || 'Special Tell'}</span>
+                                </div>
+                              )}
+                            {cricketMechanics?.hiddenShortcut?.glintActive &&
+                              (simState.phase === 'ready' ||
+                                simState.phase === 'runup' ||
+                                simState.phase === 'flight') && (
+                                <div
+                                  data-testid="cricket-shortcut-pill"
+                                  className="hidden sm:inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/70 bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-200"
+                                >
+                                  <span>Ramp Gap Open</span>
+                                </div>
+                              )}
+                            {cricketMechanics?.comeback?.freeHitReady && !isUserBowling && (
+                              <button
+                                type="button"
+                                data-testid="cricket-comeback-freehit-btn"
+                                onPointerDown={(e) => e.stopPropagation()}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleActivateComebackFreeHit();
+                                }}
+                                className="touch-manipulation shrink-0 inline-flex items-center gap-1 rounded-full border border-emerald-400/75 bg-emerald-500/25 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-100 hover:bg-emerald-500/35"
+                              >
+                                <span>Free Hit Ready</span>
+                              </button>
+                            )}
+                            {cricketMechanics?.closingSpace?.warningActive && (
+                              <div
+                                data-testid="cricket-closing-space-pill"
+                                className="hidden md:inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-400/70 bg-sky-500/20 px-2 py-0.5 font-mono text-[10px] font-medium text-sky-100"
+                              >
+                                <span>{cricketMechanics.closingSpace.stageLabel || 'Death Ring Next Over'}</span>
+                              </div>
+                            )}
+                            {cricketMechanics?.hardCounter?.recommendedShotLabel &&
+                              (simState.phase === 'ready' || simState.phase === 'runup') && (
+                                <div
+                                  data-testid="cricket-counter-hint"
+                                  className="hidden xl:inline-flex shrink-0 items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2 py-0.5 font-mono text-[10px] font-medium text-slate-200"
+                                >
+                                  <span>Counter · {cricketMechanics.hardCounter.recommendedShotLabel}</span>
+                                </div>
+                              )}
                             {stripOutcomeCard && stripOutcomePillClass && (
                               <div
                                 key={`outcome-${stripOutcomeCard.kind}-${stripOutcomeCard.badge}-${simState.ballsBowled}-${simState.runs}`}
@@ -10969,6 +11193,36 @@ export function GameWorldCricketLeaguePage({
                   </div>
                 ))}
 
+              {/* Compact Top-Center Game-Feel Mechanics Strip (Combo, Press Your Luck Pot, Dual-Use Energy, Ghost Split, Power Surge) */}
+              {isFullscreen &&
+                !isEndedView &&
+                !isInningsBreak &&
+                !isSuperOverReady &&
+                !prematchOpen &&
+                !setupOpen &&
+                !scorecardOpen &&
+                !tutorialOpen &&
+                !isGuidedPracticeActive &&
+                !isGuidedPracticeCompleted &&
+                cricketMechanics && (
+                  <div
+                    onPointerDown={(e) => e.stopPropagation()}
+                    className="pointer-events-none absolute top-[max(0.5rem,env(safe-area-inset-top))] left-[84px] right-[60px] md:left-[92px] md:right-[68px] z-20 flex justify-center"
+                  >
+                    <MechanicsHudStrip
+                      variant="dark"
+                      combo={cricketMechanics.combo}
+                      pot={cricketMechanics.pot}
+                      onBankPot={handleBankCricketPot}
+                      energy={activeMechanicsEnergy}
+                      onSpendEnergy={handleSpendCricketEnergy}
+                      ghostSplit={cricketMechanics.ghostSplit}
+                      powerSpike={cricketMechanics.powerSpike}
+                      pacing={cricketMechanics.pacing}
+                    />
+                  </div>
+                )}
+
               {/* Compact Non-Blocking Wicket Replay Corner Pill (Tap to Skip) */}
               {isFullscreen &&
                 wicketReplayBadge &&
@@ -11241,7 +11495,16 @@ export function GameWorldCricketLeaguePage({
                       exitFullscreenLabel="Game Page"
                       exitFullscreenTestId="cricket-summary-end-btn"
                       showBackToGames={true}
+                      surpriseReward={cricketMechanics?.surpriseReward || null}
+                      enableInstantRetryKey={!fullScorecardOpen && !setupOpen}
                     >
+                      {cricketSoClose && (
+                        <SoCloseProgressBar
+                          progress={cricketSoClose}
+                          variant="dark"
+                          className="mb-2"
+                        />
+                      )}
                       <div
                         data-testid="cricket-result-meta-strip"
                         className="mb-2 flex flex-wrap items-center justify-center gap-1.5 font-mono text-[10px] tabular-nums text-[#D7E0F8]"

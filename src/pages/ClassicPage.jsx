@@ -23,6 +23,10 @@ import {
   GamePauseOverlay,
 } from '../components/GameArcadeLifecycle.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
+import {
+  MechanicsHudStrip,
+  PickOneOfThreeModal,
+} from '../components/GameMechanicsOverlays.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
 import { LumiCoach } from '../components/LumiCoach.jsx';
@@ -54,22 +58,38 @@ import {
 import { isSoftBlockApiError } from '../services/softBlock.js';
 import {
   DIFFICULTIES,
+  applyColorPerk,
+  bankColorPot,
   claimLocalReward,
   computeColorProximity,
+  createColorMechanicsState,
+  evaluateColorMatchMechanics,
   generateLocalRound,
   getFriendlyColorName,
   requestLocalHint,
+  spendColorEnergy,
   submitLocalGuess,
 } from '../services/colorEngine.js';
+import {
+  createGhostRecorder,
+  loadBestGhost,
+  recordGhostSample,
+  sampleGhostDelta,
+  saveGhostIfBest,
+} from '../services/gameFeelMechanics.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import { hasSeenOnboarding, markOnboardingSeen } from '../services/onboarding.js';
 import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
 import {
   isSoundMuted,
+  playBankPotSound,
   playClickSound,
+  playComboStepSound,
   playHintSound,
   playLossSound,
   playMissSound,
+  playPerfectTimingSound,
+  playPowerSpikeSound,
   playWinSound,
   setSoundMuted,
 } from '../services/sound.js';
@@ -213,6 +233,16 @@ export function ClassicPage() {
   const userExitedFocusRef = useRef(false);
   const [coachVisible, setCoachVisible] = useState(() => !hasSeenOnboarding());
   const [coachRound, setCoachRound] = useState(1);
+  const [mechanics, setMechanics] = useState(() =>
+    createColorMechanicsState({ mode: 'classic', bestScore })
+  );
+  const [perkModalOpen, setPerkModalOpen] = useState(false);
+  const [ghostSplit, setGhostSplit] = useState(null);
+  const mechanicsRef = useRef(mechanics);
+  mechanicsRef.current = mechanics;
+  const sessionStartedMsRef = useRef(Date.now());
+  const ghostRecorderRef = useRef(createGhostRecorder('color-tile-classic'));
+  const bestGhostRef = useRef(loadBestGhost('color-tile-classic'));
 
   useEffect(() => {
     const onVaultChange = (e) => {
@@ -454,10 +484,15 @@ export function ClassicPage() {
     setRoundsCompleted(0);
     setRoundsWon(0);
     setBestStreak(0);
+    setMechanics(createColorMechanicsState({ mode: 'classic', bestScore }));
+    setGhostSplit(null);
+    sessionStartedMsRef.current = Date.now();
+    ghostRecorderRef.current = createGhostRecorder('color-tile-classic');
+    bestGhostRef.current = loadBestGhost('color-tile-classic');
     newBestEmittedInSessionRef.current = false;
     sessionCompletionTrackedRef.current = false;
     startRound(difficultyRef.current, 0, { trackStart: false });
-  }, [startRound]);
+  }, [bestScore, startRound]);
 
   const handleRestartClassicInFullscreen = useCallback(() => {
     prefetchedRef.current = null;
@@ -478,10 +513,15 @@ export function ClassicPage() {
     setRoundsCompleted(0);
     setRoundsWon(0);
     setBestStreak(0);
+    setMechanics(createColorMechanicsState({ mode: 'classic', bestScore }));
+    setGhostSplit(null);
+    sessionStartedMsRef.current = Date.now();
+    ghostRecorderRef.current = createGhostRecorder('color-tile-classic');
+    bestGhostRef.current = loadBestGhost('color-tile-classic');
     newBestEmittedInSessionRef.current = false;
     sessionCompletionTrackedRef.current = false;
     startRound(difficultyRef.current, 0, { trackStart: true });
-  }, [startRound]);
+  }, [bestScore, startRound]);
 
   const handlePauseEndGame = useCallback(() => {
     if (autoNextTimerRef.current) {
@@ -677,18 +717,54 @@ export function ClassicPage() {
 
         window.dispatchEvent(new CustomEvent('ct-round-completed', { detail: { mode: 'classic' } }));
 
-        if (res.correct) {
+      if (res.correct) {
           const nextStreak = res.streak ?? streak + 1;
-          const pts = res.pointsAwarded || 0;
           const elapsedMs = Math.max(0, Date.now() - roundStartedAtRef.current);
-          const speedTag = elapsedMs < 2500 ? 'Blazing' : elapsedMs < 4500 ? 'Snap' : '';
+          const mechEval = evaluateColorMatchMechanics(mechanicsRef.current, {
+            correct: true,
+            elapsedMs,
+            difficulty: round.difficulty,
+            streak: nextStreak,
+            volatile: Boolean(mechanicsRef.current?.volatileActive),
+            scoreAfter: scoreRef.current + (res.pointsAwarded || 0),
+            bestScore,
+          });
+          setMechanics(mechEval.state);
+          const extraFromActiveModifiers =
+            mechanicsRef.current?.volatileActive ||
+            mechanicsRef.current?.powerSpike?.active ||
+            (mechanicsRef.current?.synergy?.multiplier || 1) > 1
+              ? mechEval.bonusPoints || 0
+              : 0;
+          const pts = (res.pointsAwarded || 0) + extraFromActiveModifiers;
+          const speedTag =
+            elapsedMs < 2500
+              ? 'Blazing'
+              : elapsedMs < 4500
+                ? 'Snap'
+                : '';
           const speedCallout = speedTag ? `${speedTag} +${pts}` : '';
           setLastSpeedCallout(speedCallout);
 
           playWinSound(nextStreak);
+          if (mechEval.timing?.tier === 'perfect') {
+            playPerfectTimingSound();
+          } else if ((mechEval.state.combo?.pitchStep || 0) >= 2) {
+            playComboStepSound(mechEval.state.combo.pitchStep);
+          }
           recordLocalBestStreak(nextStreak);
           const nextScore = scoreRef.current + pts;
           setScore(nextScore);
+          const elapsedSessionSec = Math.max(0.25, (Date.now() - sessionStartedMsRef.current) / 1000);
+          recordGhostSample(ghostRecorderRef.current, elapsedSessionSec, nextScore);
+          if (bestGhostRef.current) {
+            const split = sampleGhostDelta(bestGhostRef.current, elapsedSessionSec, nextScore, {
+              unit: 'pts',
+            });
+            if (split?.hasGhost) setGhostSplit(split);
+          }
+          saveGhostIfBest(ghostRecorderRef.current, nextScore);
+          bestGhostRef.current = loadBestGhost('color-tile-classic');
           setStreak(nextStreak);
           setRoundsWon((prev) => prev + 1);
           setBestStreak((prev) => Math.max(prev, nextStreak));
@@ -753,11 +829,18 @@ export function ClassicPage() {
           });
         } else {
           playLossSound();
+          const mechLoss = evaluateColorMatchMechanics(mechanicsRef.current, {
+            correct: false,
+            scoreAfter: scoreRef.current,
+            bestScore,
+          });
+          setMechanics(mechLoss.state);
           const shieldSaved =
-            streak > 0 &&
-            (vault.shields || 0) > 0 &&
-            !reviveUsedForRound &&
-            spendVaultPowerUp('shield');
+            mechLoss.shieldConsumed ||
+            (streak > 0 &&
+              (vault.shields || 0) > 0 &&
+              !reviveUsedForRound &&
+              spendVaultPowerUp('shield'));
           if (res.guessedTile) {
             setRevealedMisses((prev) => ({ ...prev, [tileId]: res.guessedTile }));
           }
@@ -1039,6 +1122,44 @@ export function ClassicPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [round, result, handleSelectTile, handleHint, handleNextRound, handleToggleFocus]);
 
+  const handleBankPot = useCallback(() => {
+    const { state: nextMech, banked } = bankColorPot(mechanicsRef.current);
+    if (banked <= 0) return;
+    playBankPotSound();
+    setMechanics(nextMech);
+    setScore((prev) => prev + banked);
+    setStatusNotice(`Banked streak pot (+${banked} pts)`);
+  }, []);
+
+  const handleSpendEnergy = useCallback((mode) => {
+    const res = spendColorEnergy(mechanicsRef.current, mode);
+    if (!res.spent) return;
+    setMechanics(res.state);
+    if (mode === 'overdrive') {
+      playPowerSpikeSound();
+      setStatusNotice('Overdrive Surge active — 2x bonus points');
+    } else {
+      playClickSound();
+      setStatusNotice('Energy Shield armed — protects your next miss');
+    }
+  }, []);
+
+  const handleSelectPerk = useCallback((perk) => {
+    const nextMech = applyColorPerk(mechanicsRef.current, perk);
+    playPerfectTimingSound();
+    setMechanics(nextMech);
+    setPerkModalOpen(false);
+    setStatusNotice(`Upgrade active: ${perk.name}`);
+  }, []);
+
+  const handleToggleVolatile = useCallback(() => {
+    playClickSound();
+    setMechanics((prev) => ({
+      ...prev,
+      volatileActive: !prev.volatileActive,
+    }));
+  }, []);
+
   const multiplier = Math.min(2.0, 1 + Math.max(0, streak) * 0.1).toFixed(1);
   const attemptsUsed = Object.keys(revealedMisses).length;
   const outcome = result
@@ -1160,6 +1281,48 @@ export function ClassicPage() {
       }
     >
       <CelebrationBurst trigger={burstTick} variant={burstVariant} />
+      {isFocus && !introOpen && !sessionSummaryOpen && (
+        <div className="flex flex-wrap items-center justify-center gap-1.5">
+          <MechanicsHudStrip
+            variant="adaptive"
+            combo={mechanics.combo}
+            pot={mechanics.pot}
+            onBankPot={handleBankPot}
+            energy={mechanics.energy}
+            onSpendEnergy={handleSpendEnergy}
+            ghostSplit={ghostSplit}
+            powerSpike={mechanics.powerSpike}
+            pacing={mechanics.pacing}
+          />
+          {mechanics.pendingPerkChoices && !perkModalOpen && (
+            <button
+              type="button"
+              data-testid="classic-open-upgrade-btn"
+              onClick={() => {
+                playClickSound();
+                setPerkModalOpen(true);
+              }}
+              className="rounded-full border border-[#FFC943] bg-[#FFC943]/20 px-2.5 py-1 text-[11px] font-semibold text-[#975A16] dark:text-[#FFE066] transition-colors"
+            >
+              Pick Upgrade (3)
+            </button>
+          )}
+          {!result && (
+            <button
+              type="button"
+              data-testid="classic-volatile-btn"
+              onClick={handleToggleVolatile}
+              className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                mechanics.volatileActive
+                  ? 'border-[#F97316] bg-[#F97316]/20 text-[#C2410C] dark:text-[#FDBA74]'
+                  : 'border-paper-border dark:border-[#333333] bg-white/80 dark:bg-[#202020]/80 text-paper-muted dark:text-[#A8B3CE]'
+              }`}
+            >
+              {mechanics.volatileActive ? 'Volatile 3x Armed' : 'Risk 3x Swatch'}
+            </button>
+          )}
+        </div>
+      )}
       {isFocus && statusNotice && (
         <div
           role="status"
@@ -1689,6 +1852,23 @@ export function ClassicPage() {
           {round && renderStageContent(true)}
         </div>
       </FocusArenaOverlay>
+
+      <PickOneOfThreeModal
+        open={Boolean(
+          focusMode &&
+            !introOpen &&
+            !sessionSummaryOpen &&
+            !isPausedInFullscreen &&
+            perkModalOpen &&
+            mechanics.pendingPerkChoices
+        )}
+        options={mechanics.pendingPerkChoices || []}
+        ownedPerks={mechanics.ownedPerks || []}
+        onSelect={handleSelectPerk}
+        title="Color Studio Upgrade"
+        subtitle="Pick one run perk — the other two vanish"
+        variant="adaptive"
+      />
 
       <RewardedVideoModal
         open={rewarded.modalState.open}

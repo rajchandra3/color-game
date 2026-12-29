@@ -1751,4 +1751,24 @@ describe('worldCricketBroadcast — Shareable Match Challenge Link Codec', () =>
       verdictLabel: 'OUT',
     });
   });
+
+  it('generates zero-exclamation broadcast commentary for all cricket game-feel mechanics cues', () => {
+    const cues = [
+      { cue: 'pot_banked', batterName: 'Rohit', bankedDelta: 120, match: 'banking 120' },
+      { cue: 'pot_busted', bowlerName: 'Starc', lostAmount: 80, match: 'wiping 80' },
+      { cue: 'power_spike', batterName: 'Kohli', match: 'Super Surge' },
+      { cue: 'energy_survive', batterName: 'Gill', match: 'Focus Slow-Mo' },
+      { cue: 'energy_overdrive', batterName: 'Surya', match: 'Power Surge' },
+      { cue: 'tactical_perk', perkName: 'Powerplay Blaze', match: 'Powerplay Blaze' },
+      { cue: 'hidden_shortcut', batterName: 'Pant', bonusPct: 14, match: '14%' },
+      { cue: 'comeback_free_hit', match: 'Comeback Free Hit' },
+      { cue: 'telegraph_counter', batterName: 'Rohit', telegraphLabel: 'Yorker Wind-Up', match: 'Yorker Wind-Up' },
+      { cue: 'unknown_cue', match: 'Tactical momentum' },
+    ];
+    for (const item of cues) {
+      const line = generateCricketCommentary({ type: 'mechanics_cue', ...item });
+      expect(line).toContain(item.match);
+      expect(line).not.toContain('!');
+    }
+  });
 });

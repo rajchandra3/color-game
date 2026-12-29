@@ -1,3 +1,34 @@
+import {
+  HARD_COUNTER_TYPES,
+  computeComebackAssist,
+  computeSynergyMultiplier,
+  createClosingSpace,
+  createComboMeter,
+  createDualUseEnergy,
+  createPowerSpike,
+  createPressYourLuckPot,
+  createTelegraphedThreat,
+  evaluateHardCounter,
+  evaluateHiddenShortcut,
+  evaluatePerfectTiming,
+  evaluateRiskReward,
+  evaluateSessionPacing,
+  evaluateToolUnlocks,
+  earnEnergy,
+  registerComboHit,
+  resolveSystemCollision,
+  rollPickOneOfThree,
+  spendEnergy,
+  stepPressYourLuck,
+  stepTelegraphedThreat,
+  bankPressYourLuck,
+  bustPressYourLuck,
+  tickClosingSpace,
+  tickComboMeter,
+  tickPowerSpike,
+  triggerPowerSpike,
+} from '../gameFeelMechanics.js';
+
 export const SNAKE_GRID_SIZE = 16;
 export const SNAKE_TARGET_CELLS = 520;
 export const SNAKE_MIN_AXIS_CELLS = 12;
@@ -276,12 +307,61 @@ export function createSnakeState(mode = 'zen', rng = Math.random, grid = SNAKE_G
     turnQueue: [],
     food,
     bonusFood: null,
+    riskApple: null,
+    hazard: null,
+    warpPortal: cols >= 12 && rows >= 12
+      ? {
+          entry: { x: 0, y: Math.max(1, Math.floor(rows / 3)) },
+          exit: { x: cols - 1, y: Math.min(rows - 2, Math.floor((rows * 2) / 3)) },
+          cooldownTicks: 0,
+        }
+      : null,
     score: 0,
     applesEaten: 0,
     bonusEaten: 0,
+    riskApplesEaten: 0,
+    hazardsEaten: 0,
+    warpsUsed: 0,
+    ticksElapsed: 0,
+    elapsedSec: 0,
     status: 'ready', // 'ready' | 'playing' | 'paused' | 'gameover' | 'won'
     reason: '',
     revivedUsed: false,
+    // 20 Game-Feel Mechanics State
+    pot: createPressYourLuckPot({ baseStep: 15, maxStepMultiplier: 16 }),
+    combo: createComboMeter({ decaySec: 4.5, maxMultiplier: 5, maxRepeatSameMove: 4 }),
+    energy: createDualUseEnergy({ max: 100, initial: 0, surviveCost: 50, overdriveCost: 60 }),
+    shieldCharges: 0,
+    powerSpike: createPowerSpike({ durationSec: 10, warningSec: 3 }),
+    closingSpaceConfig: createClosingSpace({
+      steps: [
+        { atSec: 30, radius: 0.88, penalty: 1 },
+        { atSec: 55, radius: 0.75, penalty: 2 },
+        { atSec: 80, radius: 0.62, penalty: 3 },
+      ],
+      initialRadius: 1,
+      announceLeadSec: 8,
+    }),
+    closingSpace: {
+      currentRadius: 1,
+      nextRadius: 0.88,
+      warningActive: false,
+      secondsToShrink: 30,
+      stepIndex: 0,
+      outsidePenalty: 0,
+    },
+    ownedPerks: [],
+    pendingPerks: null,
+    synergy: { multiplier: 1, activeSynergies: [], tagCounts: {} },
+    unlockedToolIds: [],
+    lastToolUnlock: null,
+    comeback: computeComebackAssist({ currentScore: 0, targetOrBest: 0, livesRemaining: 1, maxLives: 1 }),
+    pacing: evaluateSessionPacing(0),
+    counterType: HARD_COUNTER_TYPES.SWIFT,
+    lastReaction: null,
+    lastPerfectTiming: null,
+    lastShortcut: null,
+    lastTurnTick: -99,
   };
 }
 
@@ -301,6 +381,7 @@ export function queueDirection(state, nextDir) {
   return {
     ...state,
     turnQueue: [...queue, nextDir],
+    lastTurnTick: Number(state.ticksElapsed) || 0,
   };
 }
 
@@ -308,7 +389,122 @@ export function getTickIntervalMs(state) {
   const cfg = getSnakeMode(state?.mode);
   const apples = Math.max(0, Number(state?.applesEaten) || 0);
   const reduction = Math.min(cfg.speedMs - cfg.minSpeedMs, Math.floor(apples * 2.2));
-  return Math.max(cfg.minSpeedMs, cfg.speedMs - reduction);
+  const base = Math.max(cfg.minSpeedMs, cfg.speedMs - reduction);
+  return base;
+}
+
+export function bankSnakePot(state) {
+  if (!state || !state.pot || state.pot.unbanked <= 0) {
+    return { state, bankedDelta: 0 };
+  }
+  const nextPot = bankPressYourLuck(state.pot);
+  const synergyMult = Math.max(1, Number(state.synergy?.multiplier) || 1);
+  const payout = Math.round(nextPot.bankedDelta * synergyMult);
+  const nextScore = (Number(state.score) || 0) + payout;
+  const toolEval = evaluateToolUnlocks(nextScore, state.unlockedToolIds || []);
+  return {
+    state: {
+      ...state,
+      pot: nextPot,
+      score: nextScore,
+      unlockedToolIds: toolEval.unlocked.map((t) => t.id),
+      lastToolUnlock: toolEval.newlyUnlocked[0] || state.lastToolUnlock,
+    },
+    bankedDelta: payout,
+  };
+}
+
+export function spendSnakeEnergy(state, mode = 'survive') {
+  if (!state || !state.energy) {
+    return { state, spent: false, mode: null };
+  }
+  const res = spendEnergy(state.energy, mode);
+  if (!res.spent) {
+    return { state, spent: false, mode: null };
+  }
+  if (mode === 'survive') {
+    return {
+      state: {
+        ...state,
+        energy: res,
+        shieldCharges: (Number(state.shieldCharges) || 0) + 1,
+      },
+      spent: true,
+      mode: 'survive',
+    };
+  }
+  // Overdrive triggers #10 Power Spike: 10s Ghost-Phase Hunter (eat hazards for points, 3s warning)
+  const hasOverdriveCore = (state.ownedPerks || []).some((p) => p.id === 'overdrive-core');
+  const nextSpike = triggerPowerSpike(state.powerSpike || createPowerSpike(), {
+    durationSec: hasOverdriveCore ? 12 : 10,
+    warningSec: 3,
+  });
+  return {
+    state: {
+      ...state,
+      energy: res,
+      powerSpike: nextSpike,
+    },
+    spent: true,
+    mode: 'overdrive',
+  };
+}
+
+export function applySnakePerk(state, perk) {
+  if (!state || !perk) return state;
+  const owned = Array.isArray(state.ownedPerks) ? state.ownedPerks : [];
+  const nextOwned = owned.some((p) => p.id === perk.id) ? owned : [...owned, perk];
+  const synergy = computeSynergyMultiplier(nextOwned);
+  let nextShield = Number(state.shieldCharges) || 0;
+  let nextCombo = state.combo || createComboMeter({ decaySec: 4.5, maxMultiplier: 5 });
+  if (perk.id === 'aegis-buffer') {
+    nextShield += 1;
+  }
+  if (perk.id === 'metronome-edge') {
+    nextCombo = { ...nextCombo, decaySec: Math.max(nextCombo.decaySec || 4.5, 6.2) };
+  }
+  return {
+    ...state,
+    ownedPerks: nextOwned,
+    pendingPerks: null,
+    synergy,
+    shieldCharges: nextShield,
+    combo: nextCombo,
+  };
+}
+
+export function spawnRiskAppleNearDanger(snake, excludeCells, hazard, rng, gridSpec) {
+  const { cols, rows } = normalizeGridDimensions(gridSpec);
+  const occupied = new Set(snake.map((s) => `${s.x},${s.y}`));
+  for (const c of excludeCells || []) {
+    if (c) occupied.add(`${c.x},${c.y}`);
+  }
+  const candidates = [];
+  if (hazard && typeof hazard.x === 'number') {
+    const offsets = [
+      { dx: 1, dy: 0 },
+      { dx: -1, dy: 0 },
+      { dx: 0, dy: 1 },
+      { dx: 0, dy: -1 },
+    ];
+    for (const o of offsets) {
+      const x = hazard.x + o.dx;
+      const y = hazard.y + o.dy;
+      if (x >= 0 && x < cols && y >= 0 && y < rows && !occupied.has(`${x},${y}`)) {
+        candidates.push({ x, y });
+      }
+    }
+  }
+  if (candidates.length === 0) {
+    // Danger-adjacent along outer wall border
+    for (let x = 1; x < cols - 1; x += 1) {
+      if (!occupied.has(`${x},0`)) candidates.push({ x, y: 0 });
+      if (!occupied.has(`${x},${rows - 1}`)) candidates.push({ x, y: rows - 1 });
+    }
+  }
+  if (candidates.length === 0) return null;
+  const roll = Math.min(0.999999, Math.max(0, Number(rng?.()) || 0));
+  return { ...candidates[Math.floor(roll * candidates.length)], ttl: 26 };
 }
 
 export function stepSnake(state, rng = Math.random) {
@@ -324,6 +520,9 @@ export function stepSnake(state, rng = Math.random) {
     rows,
     hudExcludeCells: Array.isArray(state.hudExcludeCells) ? state.hudExcludeCells : [],
   };
+  const tickSec = getTickIntervalMs(state) / 1000;
+  const nextTicks = (Number(state.ticksElapsed) || 0) + 1;
+  const nextElapsedSec = Number(((Number(state.elapsedSec) || 0) + tickSec).toFixed(3));
   const queue = Array.isArray(state.turnQueue) ? state.turnQueue : [];
   const nextDir = queue.length > 0 && DIRECTIONS[queue[0]] ? queue[0] : state.direction;
   const restQueue = queue.length > 0 ? queue.slice(1) : [];
@@ -333,22 +532,75 @@ export function stepSnake(state, rng = Math.random) {
   let nextX = head.x + vec.dx;
   let nextY = head.y + vec.dy;
 
-  if (cfg.wrapWalls) {
+  let nextShield = Number(state.shieldCharges) || 0;
+  let nextPot = state.pot || createPressYourLuckPot({ baseStep: 15, maxStepMultiplier: 16 });
+  let nextCombo = tickComboMeter(
+    state.combo || createComboMeter({ decaySec: 4.5, maxMultiplier: 5, maxRepeatSameMove: 4 }),
+    tickSec
+  );
+  let nextEnergy = state.energy || createDualUseEnergy({ max: 100, initial: 0, surviveCost: 50, overdriveCost: 60 });
+  let nextPowerSpike = tickPowerSpike(
+    state.powerSpike || createPowerSpike({ durationSec: 10, warningSec: 3 }),
+    tickSec
+  );
+  const nextClosingSpace = tickClosingSpace(state.closingSpaceConfig, nextElapsedSec);
+  const nextPacing = evaluateSessionPacing(nextElapsedSec);
+
+  const isGhostPhase = Boolean(nextPowerSpike.active);
+
+  if (cfg.wrapWalls || isGhostPhase) {
     nextX = (nextX + cols) % cols;
     nextY = (nextY + rows) % rows;
   } else if (nextX < 0 || nextX >= cols || nextY < 0 || nextY >= rows) {
-    return {
-      state: {
-        ...state,
-        direction: nextDir,
-        turnQueue: restQueue,
-        status: 'gameover',
-        reason: 'wall',
-      },
-      ate: null,
-      gameOver: true,
-      won: false,
-    };
+    if (nextShield > 0) {
+      nextShield -= 1;
+      nextX = (nextX + cols) % cols;
+      nextY = (nextY + rows) % rows;
+    } else {
+      return {
+        state: {
+          ...state,
+          direction: nextDir,
+          turnQueue: restQueue,
+          pot: bustPressYourLuck(nextPot),
+          status: 'gameover',
+          reason: 'wall',
+        },
+        ate: null,
+        gameOver: true,
+        won: false,
+      };
+    }
+  }
+
+  // #17 Hidden Shortcut: glinting edge warp portal
+  let nextWarpPortal = state.warpPortal
+    ? { ...state.warpPortal, cooldownTicks: Math.max(0, (state.warpPortal.cooldownTicks || 0) - 1) }
+    : null;
+  let lastShortcut = state.lastShortcut || null;
+  let nextWarpsUsed = Number(state.warpsUsed) || 0;
+  let shortcutBonus = 0;
+  if (nextWarpPortal && nextWarpPortal.cooldownTicks === 0) {
+    const onEntry = nextX === nextWarpPortal.entry.x && nextY === nextWarpPortal.entry.y;
+    const onExit = nextX === nextWarpPortal.exit.x && nextY === nextWarpPortal.exit.y;
+    if (onEntry || onExit) {
+      const dest = onEntry ? nextWarpPortal.exit : nextWarpPortal.entry;
+      nextX = dest.x;
+      nextY = dest.y;
+      nextWarpPortal = { ...nextWarpPortal, cooldownTicks: 10 };
+      nextWarpsUsed += 1;
+      lastShortcut = evaluateHiddenShortcut({ spotted: true, skillScore: 0.82 });
+      shortcutBonus = lastShortcut.triggered ? 25 : 0;
+    }
+  }
+
+  // #9 Telegraphed Danger: step hazard threat lifecycle (0.6s windup -> active strike -> 0.8s recover)
+  let nextHazard = null;
+  if (state.hazard) {
+    const steppedThreat = stepTelegraphedThreat(state.hazard.threat, tickSec);
+    if (steppedThreat.phase !== 'done') {
+      nextHazard = { ...state.hazard, threat: steppedThreat };
+    }
   }
 
   const nextHead = { x: nextX, y: nextY };
@@ -356,60 +608,191 @@ export function stepSnake(state, rng = Math.random) {
   const ateBonus = Boolean(
     state.bonusFood && nextHead.x === state.bonusFood.x && nextHead.y === state.bonusFood.y
   );
-  const growing = ateRegular || ateBonus;
+  const ateRiskApple = Boolean(
+    state.riskApple && nextHead.x === state.riskApple.x && nextHead.y === state.riskApple.y
+  );
+  const hitHazard = Boolean(
+    nextHazard && nextHead.x === nextHazard.x && nextHead.y === nextHazard.y
+  );
+
+  // Ghost-Phase Hunter (#10) eats active hazards for huge points + energy
+  let ateHazard = false;
+  if (hitHazard) {
+    if (isGhostPhase || nextHazard.threat.punishable) {
+      ateHazard = true;
+      nextHazard = null;
+    } else if (nextHazard.threat.dangerActive) {
+      if (nextShield > 0) {
+        nextShield -= 1;
+        nextHazard = null;
+      } else {
+        return {
+          state: {
+            ...state,
+            direction: nextDir,
+            turnQueue: restQueue,
+            pot: bustPressYourLuck(nextPot),
+            status: 'gameover',
+            reason: 'hazard',
+          },
+          ate: null,
+          gameOver: true,
+          won: false,
+        };
+      }
+    }
+  }
+
+  const growing = ateRegular || ateBonus || ateRiskApple;
 
   // Tail vacates unless growing on this tick
   const bodyToCheck = growing ? state.snake : state.snake.slice(0, -1);
-  const hitSelf = bodyToCheck.some((seg) => seg.x === nextHead.x && seg.y === nextHead.y);
+  const hitSelf = !isGhostPhase && bodyToCheck.some((seg) => seg.x === nextHead.x && seg.y === nextHead.y);
   if (hitSelf) {
-    return {
-      state: {
-        ...state,
-        direction: nextDir,
-        turnQueue: restQueue,
-        status: 'gameover',
-        reason: 'self',
-      },
-      ate: null,
-      gameOver: true,
-      won: false,
-    };
+    if (nextShield > 0) {
+      nextShield -= 1;
+    } else {
+      return {
+        state: {
+          ...state,
+          direction: nextDir,
+          turnQueue: restQueue,
+          pot: bustPressYourLuck(nextPot),
+          status: 'gameover',
+          reason: 'self',
+        },
+        ate: null,
+        gameOver: true,
+        won: false,
+      };
+    }
   }
 
   const nextSnake = growing
     ? [nextHead, ...state.snake]
     : [nextHead, ...state.snake.slice(0, -1)];
 
-  let nextScore = state.score;
+  let nextScore = (Number(state.score) || 0) + shortcutBonus;
   let nextApples = state.applesEaten;
   let nextBonusEaten = state.bonusEaten || 0;
+  let nextRiskApplesEaten = state.riskApplesEaten || 0;
+  let nextHazardsEaten = state.hazardsEaten || 0;
   let nextFood = state.food;
   let nextBonusFood = state.bonusFood
     ? { ...state.bonusFood, ttl: state.bonusFood.ttl - 1 }
+    : null;
+  let nextRiskApple = state.riskApple
+    ? { ...state.riskApple, ttl: state.riskApple.ttl - 1 }
     : null;
 
   if (nextBonusFood && nextBonusFood.ttl <= 0) {
     nextBonusFood = null;
   }
+  if (nextRiskApple && nextRiskApple.ttl <= 0) {
+    nextRiskApple = null;
+  }
 
+  let nextPendingPerks = state.pendingPerks || null;
+  let lastReaction = state.lastReaction || null;
+  let lastPerfectTiming = null;
   let ate = null;
+
   if (ateRegular) {
     nextApples += 1;
     nextScore += cfg.applePoints;
+    nextPot = stepPressYourLuck(nextPot, cfg.applePoints);
+    nextCombo = registerComboHit(nextCombo, `dir-${nextDir}`);
+    nextEnergy = earnEnergy(nextEnergy, 18);
+
+    // #4 Perfect Timing: crisp turn right before impact
+    const ticksSinceTurn = nextTicks - (Number(state.lastTurnTick) || -99);
+    if (ticksSinceTurn >= 0 && ticksSinceTurn <= 1) {
+      lastPerfectTiming = evaluatePerfectTiming(65);
+    }
+
     ate = { type: 'apple', points: cfg.applePoints, cell: nextHead };
     if (nextApples % BONUS_FRUIT_INTERVAL === 0 && !nextBonusFood) {
       const bonusCell = spawnFoodCell(nextSnake, [], rng, gridSpec);
       if (bonusCell) {
         nextBonusFood = { ...bonusCell, ttl: BONUS_FRUIT_TTL_TICKS };
       }
+      // #5 Pick One of Three: offer 3 upgrades every 5 apples
+      nextPendingPerks = rollPickOneOfThree(
+        (state.ownedPerks || []).map((p) => p.id),
+        rng
+      );
     }
-    nextFood = spawnFoodCell(nextSnake, nextBonusFood ? [nextBonusFood] : [], rng, gridSpec);
+    // Spawn #9 Telegraphed Danger hazard + #1 Risk & Reward golden danger-adjacent apple
+    if (nextApples >= 3 && nextApples % 3 === 0 && !nextHazard) {
+      const hzCell = spawnFoodCell(nextSnake, [nextFood, nextBonusFood].filter(Boolean), rng, gridSpec);
+      if (hzCell) {
+        nextHazard = {
+          x: hzCell.x,
+          y: hzCell.y,
+          threat: createTelegraphedThreat({
+            id: `hz-${nextTicks}`,
+            kind: 'spike',
+            windupSec: 0.6,
+            strikeSec: 2.2,
+            recoverSec: 0.8,
+          }),
+        };
+      }
+    }
+    if (nextApples >= 2 && !nextRiskApple && nextApples % 2 === 0) {
+      nextRiskApple = spawnRiskAppleNearDanger(
+        nextSnake,
+        [nextFood, nextBonusFood, nextHazard].filter(Boolean),
+        nextHazard,
+        rng,
+        gridSpec
+      );
+    }
+    nextFood = spawnFoodCell(
+      nextSnake,
+      [nextBonusFood, nextRiskApple, nextHazard].filter(Boolean),
+      rng,
+      gridSpec
+    );
   } else if (ateBonus) {
     nextBonusEaten += 1;
     nextScore += cfg.bonusPoints;
+    nextPot = stepPressYourLuck(nextPot, cfg.bonusPoints);
+    nextCombo = registerComboHit(nextCombo, 'bonus');
+    nextEnergy = earnEnergy(nextEnergy, 30);
     nextBonusFood = null;
     ate = { type: 'bonus', points: cfg.bonusPoints, cell: nextHead };
+  } else if (ateRiskApple) {
+    nextRiskApplesEaten += 1;
+    const riskEval = evaluateRiskReward({ risky: true, basePoints: cfg.applePoints, riskMultiplier: 3 });
+    const reaction = isGhostPhase ? resolveSystemCollision('surge', 'risk') : null;
+    const totalPts = Math.round(riskEval.points * (reaction?.collided ? reaction.multiplier : 1));
+    nextScore += totalPts;
+    nextPot = stepPressYourLuck(nextPot, riskEval.points);
+    nextCombo = registerComboHit(nextCombo, 'risk');
+    nextEnergy = earnEnergy(nextEnergy, 35);
+    nextRiskApple = null;
+    if (reaction?.collided) lastReaction = reaction;
+    ate = { type: 'risk', points: totalPts, cell: nextHead };
+  } else if (ateHazard) {
+    nextHazardsEaten += 1;
+    const counter = evaluateHardCounter(HARD_COUNTER_TYPES.SWIFT, HARD_COUNTER_TYPES.RANGED);
+    const pts = Math.round(40 * counter.multiplier);
+    nextScore += pts;
+    nextPot = stepPressYourLuck(nextPot, pts);
+    nextCombo = registerComboHit(nextCombo, 'hunter');
+    nextEnergy = earnEnergy(nextEnergy, 25);
+    lastReaction = resolveSystemCollision('surge', 'risk');
+    ate = { type: 'hazard_eaten', points: pts, cell: nextHead };
   }
+
+  const toolEval = evaluateToolUnlocks(nextScore, state.unlockedToolIds || []);
+  const nextComeback = computeComebackAssist({
+    currentScore: nextScore,
+    targetOrBest: Math.max(100, Number(state.targetBestScore) || 0),
+    livesRemaining: nextShield > 0 ? 2 : 1,
+    maxLives: 2,
+  });
 
   const won = nextSnake.length >= cols * rows || (ateRegular && !nextFood);
   const nextStatus = won ? 'won' : state.status === 'ready' ? 'playing' : state.status;
@@ -424,9 +807,31 @@ export function stepSnake(state, rng = Math.random) {
       turnQueue: restQueue,
       food: nextFood,
       bonusFood: nextBonusFood,
+      riskApple: nextRiskApple,
+      hazard: nextHazard,
+      warpPortal: nextWarpPortal,
       score: nextScore,
       applesEaten: nextApples,
       bonusEaten: nextBonusEaten,
+      riskApplesEaten: nextRiskApplesEaten,
+      hazardsEaten: nextHazardsEaten,
+      warpsUsed: nextWarpsUsed,
+      ticksElapsed: nextTicks,
+      elapsedSec: nextElapsedSec,
+      pot: nextPot,
+      combo: nextCombo,
+      energy: nextEnergy,
+      shieldCharges: nextShield,
+      powerSpike: nextPowerSpike,
+      closingSpace: nextClosingSpace,
+      pendingPerks: nextPendingPerks,
+      unlockedToolIds: toolEval.unlocked.map((t) => t.id),
+      lastToolUnlock: toolEval.newlyUnlocked[0] || state.lastToolUnlock,
+      comeback: nextComeback,
+      pacing: nextPacing,
+      lastReaction,
+      lastPerfectTiming,
+      lastShortcut,
       status: nextStatus,
       reason: won ? 'board_full' : '',
     },

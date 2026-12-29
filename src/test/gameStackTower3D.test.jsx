@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import {
   STACK_MODES,
   STACK_PALETTE,
+  applyStackPerk,
+  bankStackPot,
   computeOverlapSlice,
   createInitialStackState,
   dropCurrentSlab,
@@ -14,6 +16,7 @@ import {
   getStackMode,
   isPerfectDrop,
   reviveStackTowerState,
+  spendStackEnergy,
   stepStackOscillation,
 } from '../services/games/stackTower3DEngine.js';
 import {
@@ -931,5 +934,47 @@ describe('GameStackTower3DPage interactive flows', () => {
       'stack_tower_revived',
       expect.objectContaining({ floor: 6, score: 85, revive_count: 1 })
     );
+  });
+
+  it('wires 20 game-feel mechanics: bankable tower pot, stabilizer shield vs power surge, gold bonus slab, and perks', () => {
+    let s = { ...createInitialStackState('zen', 200), status: 'playing' };
+    // Drop a perfect gold bonus slab with glint shortcut
+    s = {
+      ...s,
+      current: { ...s.current, x: 0, z: 0, isGoldBonus: true, hasGlintShortcut: true },
+    };
+    const res = dropCurrentSlab(s);
+    expect(res.perfect).toBe(true);
+    expect(res.state.pot.unbanked).toBeGreaterThan(0);
+    expect(res.state.energy.current).toBeGreaterThan(0);
+    expect(res.state.shortcutsTaken).toBe(1);
+
+    // Bank pot manually
+    const preScore = res.state.score;
+    const unbanked = res.state.pot.unbanked;
+    const banked = bankStackPot(res.state);
+    expect(banked.pot.unbanked).toBe(0);
+    expect(banked.score).toBe(preScore + unbanked);
+
+    // Spend energy for Stabilize shield -> catches overhang without shrinking
+    const stabilized = spendStackEnergy({ ...banked, energy: { ...banked.energy, current: 100 } }, 'survive');
+    expect(stabilized.spent).toBe(true);
+    expect(stabilized.state.stabilizeActive).toBe(true);
+    const savedDrop = dropCurrentSlab({
+      ...stabilized.state,
+      current: { ...stabilized.state.current, z: 1.1 },
+    });
+    expect(savedDrop.gameOver).toBe(false);
+    expect(savedDrop.placed.depth).toBe(stabilized.state.current.depth);
+
+    // Spend energy for Overdrive Power Spike + apply synergistic perks
+    const surging = spendStackEnergy({ ...savedDrop.state, energy: { ...savedDrop.state.energy, current: 100 } }, 'overdrive');
+    expect(surging.spent).toBe(true);
+    expect(surging.state.powerSpike.active).toBe(true);
+    const withPerks = applyStackPerk(
+      applyStackPerk(surging.state, { id: 'a', name: 'Flame', tags: ['flame'] }),
+      { id: 'b', name: 'Oil', tags: ['oil'] }
+    );
+    expect(withPerks.synergy.multiplier).toBeGreaterThan(1);
   });
 });

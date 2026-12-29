@@ -9,6 +9,7 @@ import {
   GamePauseOverlay,
 } from '../components/GameArcadeLifecycle.jsx';
 import { GamePlayArena } from '../components/GamePlayArena.jsx';
+import { MechanicsHudStrip, PickOneOfThreeModal } from '../components/GameMechanicsOverlays.jsx';
 import { GameLeaderboard } from '../components/GameLeaderboard.jsx';
 import { GamePageHeader } from '../components/GamePageHeader.jsx';
 import { HowToPlayCard } from '../components/HowToPlayCard.jsx';
@@ -22,20 +23,40 @@ import { unlockActionAds } from '../services/adsManager.js';
 import { trackGameCompleted, trackGameStarted, trackUsageAction } from '../services/analytics.js';
 import {
   BOARD_SIZE,
+  bankBlockFitPot,
   canPlacePiece,
+  canPlacePieceAnywhere,
+  createBlockFitMechanicsState,
   createEmptyGrid,
   generateRescueTray,
+  generateRiskyPiece,
   generateTray,
   getPreviewClearLines,
   hasAnyValidPlacement,
   placePiece,
+  selectBlockFitPerk,
+  spendBlockFitEnergy,
+  stepBlockFitMechanics,
+  tickBlockFitMechanics,
 } from '../services/games/blockFitEngine.js';
+import {
+  createGhostRecorder,
+  loadBestGhost,
+  recordGhostSample,
+  sampleGhostDelta,
+  saveGhostIfBest,
+} from '../services/gameFeelMechanics.js';
 import { requestInterRunBreak } from '../services/h5Ads.js';
 import {
+  playBankPotSound,
   playClickSound,
+  playComboStepSound,
   playLineClearSound,
   playLossSound,
   playMissSound,
+  playPerfectTimingSound,
+  playPowerSpikeSound,
+  playTelegraphWarningSound,
   playTilePressSound,
 } from '../services/sound.js';
 import { readStudyBreakProfile, recordGameResult } from '../services/studyBreakProfile.js';
@@ -189,6 +210,8 @@ export function GameBlockFitPage() {
   const [burstTick, setBurstTick] = useState(0);
   const [burstVariant, setBurstVariant] = useState('win');
   const [dragGhost, setDragGhost] = useState(null);
+  const [mech, setMech] = useState(() => createBlockFitMechanicsState());
+  const [ghostSplit, setGhostSplit] = useState(null);
 
   const startedAtRef = useRef(Date.now());
   const gameOverRecordedRef = useRef(false);
@@ -199,12 +222,18 @@ export function GameBlockFitPage() {
   const lastPointerTypeRef = useRef('mouse');
   const dragSessionRef = useRef(null);
   const suppressNextTrayClickRef = useRef(false);
+  const ghostRecRef = useRef(createGhostRecorder('block-fit'));
+  const bestGhostRef = useRef(loadBestGhost('block-fit'));
+  const scoreRef = useRef(score);
+  scoreRef.current = score;
   const isFullscreenRef = useRef(isFullscreen);
   isFullscreenRef.current = isFullscreen;
   const isPausedRef = useRef(isPaused);
   isPausedRef.current = isPaused;
   const hasStartedRef = useRef(hasStarted);
   hasStartedRef.current = hasStarted;
+  const pendingPerksRef = useRef(Boolean(mech.pendingPerks));
+  pendingPerksRef.current = Boolean(mech.pendingPerks);
 
   const scheduleTimer = useCallback((fn, ms) => {
     const id = window.setTimeout(fn, ms);
@@ -220,6 +249,19 @@ export function GameBlockFitPage() {
       timersRef.current = [];
     };
   }, []);
+
+  useEffect(() => {
+    if (!isFullscreen || !hasStarted || isPaused || gameOver || mech.pendingPerks) return undefined;
+    const id = window.setInterval(() => {
+      const elapsedSec = Math.max(0, (Date.now() - startedAtRef.current) / 1000);
+      setMech((prev) => tickBlockFitMechanics(prev, 0.25, elapsedSec));
+      recordGhostSample(ghostRecRef.current, elapsedSec, scoreRef.current);
+      if (bestGhostRef.current) {
+        setGhostSplit(sampleGhostDelta(bestGhostRef.current, elapsedSec, scoreRef.current, { unit: '' }));
+      }
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [gameOver, hasStarted, isFullscreen, isPaused, mech.pendingPerks]);
 
   const handleNewGame = useCallback(() => {
     playClickSound();
@@ -247,6 +289,10 @@ export function GameBlockFitPage() {
     setClearingKeys(new Set());
     setClearPopup(null);
     setShakeBoard(false);
+    setMech(createBlockFitMechanicsState());
+    setGhostSplit(null);
+    ghostRecRef.current = createGhostRecorder('block-fit');
+    bestGhostRef.current = loadBestGhost('block-fit');
     startedAtRef.current = Date.now();
     gameOverRecordedRef.current = false;
     completionTrackedRef.current = false;
@@ -297,6 +343,10 @@ export function GameBlockFitPage() {
     setClearingKeys(new Set());
     setClearPopup(null);
     setShakeBoard(false);
+    setMech(createBlockFitMechanicsState());
+    setGhostSplit(null);
+    ghostRecRef.current = createGhostRecorder('block-fit');
+    bestGhostRef.current = loadBestGhost('block-fit');
     startedAtRef.current = Date.now();
     gameOverRecordedRef.current = false;
     completionTrackedRef.current = false;
@@ -440,7 +490,7 @@ export function GameBlockFitPage() {
 
   const placePieceAt = useCallback(
     (row, col, piece = selectedPiece, trayIdx = selectedTrayIndex) => {
-      if (!isFullscreenRef.current || !hasStartedRef.current || isPausedRef.current) return;
+      if (!isFullscreenRef.current || !hasStartedRef.current || isPausedRef.current || pendingPerksRef.current) return;
       if (gameOver || !piece) return;
 
       const res = placePiece(grid, piece, row, col, combo + 1);
@@ -455,13 +505,31 @@ export function GameBlockFitPage() {
 
       playTilePressSound(trayIdx ?? 0);
 
+      const nowMs = Date.now();
+      const elapsedSec = Math.max(0, (nowMs - startedAtRef.current) / 1000);
       const nextCombo = res.linesCleared > 0 ? combo + 1 : 0;
       const nextLines = linesCleared + res.linesCleared;
       const nextMoves = moves + 1;
-      const nextScore = score + res.scoreDelta;
+      const mechRes = stepBlockFitMechanics(mech, {
+        piece,
+        row,
+        col,
+        clearedRows: res.clearedRows,
+        clearedCols: res.clearedCols,
+        linesCleared: res.linesCleared,
+        totalLinesCleared: nextLines,
+        scoreDelta: res.scoreDelta,
+        nowMs,
+        elapsedSec,
+        grid: res.grid,
+        score,
+        bestScore,
+      });
+      const nextScore = score + res.scoreDelta + mechRes.bonusScore;
 
       setGrid(res.grid);
       setScore(nextScore);
+      setMech(mechRes.mech);
       setCombo(nextCombo);
       setBestCombo((prev) => Math.max(prev, nextCombo));
       if (res.linesCleared > 0) {
@@ -469,8 +537,12 @@ export function GameBlockFitPage() {
       }
       setLinesCleared(nextLines);
       setMoves(nextMoves);
-      setStatusNotice('');
+      setStatusNotice(mechRes.bustedPot ? 'Streak cooled — unbanked pot lost.' : '');
       setPreviewAnchor(null);
+      recordGhostSample(ghostRecRef.current, elapsedSec, nextScore);
+      if (bestGhostRef.current) {
+        setGhostSplit(sampleGhostDelta(bestGhostRef.current, elapsedSec, nextScore, { unit: '' }));
+      }
 
       const nextPlaced = new Set(res.placedCells.map((p) => `${p.row}:${p.col}`));
       setPlacedKeys(nextPlaced);
@@ -478,6 +550,9 @@ export function GameBlockFitPage() {
 
       if (res.linesCleared > 0) {
         playLineClearSound(res.linesCleared, nextCombo);
+        if (mechRes.perfectTiming) playPerfectTimingSound();
+        else if (mechRes.mech.combo.count >= 2) playComboStepSound(mechRes.mech.combo.pitchStep);
+        if (mechRes.mech.powerSpike.active && !mech.powerSpike.active) playPowerSpikeSound();
         const clearedSet = new Set();
         for (const r of res.clearedRows) {
           for (let c = 0; c < BOARD_SIZE; c += 1) clearedSet.add(`${r}:${c}`);
@@ -505,6 +580,9 @@ export function GameBlockFitPage() {
           setBurstTick((t) => t + 1);
         }
       }
+      if (mechRes.mech.closingSpace?.warningActive && !mech.closingSpace?.warningActive) {
+        playTelegraphWarningSound();
+      }
 
       let beatBest = newBestInSegmentRef.current;
       if (nextScore > bestScore) {
@@ -524,7 +602,13 @@ export function GameBlockFitPage() {
 
       const remainingTray = tray.map((p, idx) => (idx === trayIdx ? null : p));
       const trayEmpty = remainingTray.every((p) => p === null);
-      const nextTray = trayEmpty ? generateTray(res.grid) : remainingTray;
+      let nextTray = trayEmpty ? generateTray(res.grid) : remainingTray;
+      if (trayEmpty && mechRes.spawnHazardNow) {
+        const riskyPiece = generateRiskyPiece();
+        if (canPlacePieceAnywhere(res.grid, riskyPiece)) {
+          nextTray = [nextTray[0], nextTray[1], riskyPiece];
+        }
+      }
       setTray(nextTray);
       const nextSelected = nextTray.findIndex((p) => Boolean(p));
       setSelectedTrayIndex(nextSelected >= 0 ? nextSelected : 0);
@@ -532,6 +616,7 @@ export function GameBlockFitPage() {
       if (!hasAnyValidPlacement(res.grid, nextTray)) {
         setGameOver(true);
         playLossSound();
+        saveGhostIfBest(ghostRecRef.current, nextScore);
         unlockActionAds({ trigger: 'block_fit_over' });
         requestInterRunBreak();
 
@@ -576,6 +661,7 @@ export function GameBlockFitPage() {
       grid,
       isNewBest,
       linesCleared,
+      mech,
       moves,
       requestAutoFullscreen,
       scheduleTimer,
@@ -585,6 +671,43 @@ export function GameBlockFitPage() {
       tray,
     ]
   );
+
+  const handleBankPot = useCallback(() => {
+    const res = bankBlockFitPot(mech);
+    if (res.bankedDelta <= 0) return;
+    playBankPotSound();
+    const nextScore = score + res.bankedDelta;
+    setMech(res.mech);
+    setScore(nextScore);
+    setStatusNotice(`Banked +${res.bankedDelta} pts.`);
+    if (nextScore > bestScore) {
+      setBestScore(nextScore);
+      persistBestScore(nextScore);
+      setIsNewBest(true);
+    }
+  }, [bestScore, mech, score]);
+
+  const handleSpendEnergy = useCallback(
+    (mode) => {
+      const res = spendBlockFitEnergy(mech, mode, grid);
+      if (!res.spent) return;
+      if (mode === 'overdrive') {
+        playPowerSpikeSound();
+      } else {
+        playLineClearSound(1, 1);
+        setGrid(res.grid);
+      }
+      setMech(res.mech);
+      if (res.notice) setStatusNotice(res.notice);
+    },
+    [grid, mech]
+  );
+
+  const handleSelectPerk = useCallback((perk) => {
+    playClickSound();
+    setMech((prev) => selectBlockFitPerk(prev, perk));
+    if (perk?.name) setStatusNotice(`Equipped ${perk.name}.`);
+  }, []);
 
   const handleCellClick = useCallback(
     (row, col) => {
@@ -793,6 +916,44 @@ export function GameBlockFitPage() {
               />
             )}
 
+            {isFullscreen && hasStarted && !gameOver && (
+              <div className="w-full max-w-[468px] space-y-1">
+                <MechanicsHudStrip
+                  combo={mech.combo}
+                  pot={mech.pot}
+                  onBankPot={handleBankPot}
+                  energy={mech.energy}
+                  onSpendEnergy={handleSpendEnergy}
+                  ghostSplit={ghostSplit}
+                  powerSpike={mech.powerSpike}
+                  pacing={mech.pacing}
+                  variant="adaptive"
+                />
+                {(mech.telegraphedHazard || mech.closingSpace?.warningActive || mech.lastEventLabel) && (
+                  <div
+                    data-testid="block-fit-mech-banner"
+                    className="flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-semibold text-amber-800 dark:text-amber-200"
+                  >
+                    {mech.telegraphedHazard && (
+                      <span className="rounded-full border border-orange-500/40 bg-orange-500/15 px-2 py-0.5">
+                        Next 3x piece: {mech.telegraphedHazard.label} in {mech.telegraphedHazard.turnsUntilSpawn}
+                      </span>
+                    )}
+                    {mech.closingSpace?.warningActive && (
+                      <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5">
+                        Border pressure in {Math.ceil(mech.closingSpace.secondsToShrink || 0)}s
+                      </span>
+                    )}
+                    {mech.lastEventLabel && (
+                      <span className="rounded-full border border-violet-500/35 bg-violet-500/15 px-2 py-0.5">
+                        {mech.lastEventLabel}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div
               className={`relative mx-auto ${
                 isFullscreen
@@ -828,6 +989,12 @@ export function GameBlockFitPage() {
                     const isLinePreview = previewMeta.clearRows.has(r) || previewMeta.clearCols.has(c);
                     const isPlaced = placedKeys.has(key);
                     const isClearing = clearingKeys.has(key);
+                    const isShortcutCross =
+                      isFullscreen &&
+                      hasStarted &&
+                      mech.shortcutCrossCell &&
+                      mech.shortcutCrossCell.row === r &&
+                      mech.shortcutCrossCell.col === c;
 
                     let style = undefined;
                     if (cellColor) {
@@ -893,7 +1060,9 @@ export function GameBlockFitPage() {
                                 : 'border-rose-500 dark:border-rose-400 ring-1 ring-rose-400/60'
                               : isLinePreview
                                 ? 'border-amber-400 bg-amber-400/25 ring-1 ring-amber-400/65'
-                                : 'border-[#D4CBB9]/85 dark:border-[#253050]/90 bg-[#FAF7F0] dark:bg-[#141C34] shadow-[inset_0_1.5px_3px_rgba(24,43,73,0.07)] dark:shadow-[inset_0_1.5px_4px_rgba(0,0,0,0.45)] hover:border-teal-500/50 dark:hover:border-teal-400/50'
+                                : isShortcutCross
+                                  ? 'border-amber-400/80 bg-[#FFF8DC] dark:bg-[#23203A] ring-1 ring-amber-400/50'
+                                  : 'border-[#D4CBB9]/85 dark:border-[#253050]/90 bg-[#FAF7F0] dark:bg-[#141C34] shadow-[inset_0_1.5px_3px_rgba(24,43,73,0.07)] dark:shadow-[inset_0_1.5px_4px_rgba(0,0,0,0.45)] hover:border-teal-500/50 dark:hover:border-teal-400/50'
                         } ${isPlaced ? 'sb-tile-pop' : ''} ${isClearing ? 'sb-row-clear-sweep' : ''}`}
                       />
                     );
@@ -1088,6 +1257,7 @@ export function GameBlockFitPage() {
                     score={score}
                     scoreUnit="pts"
                     personalBest={Math.max(bestScore, score)}
+                    targetGoal={Math.max(bestScore, 1000)}
                     isNewBest={isNewBest}
                     xpEarned={15}
                     highlights={[
@@ -1118,6 +1288,16 @@ export function GameBlockFitPage() {
                 </div>
               );
             })()}
+            {/* Screen 5: Pick One of Three Milestone Perks */}
+            <PickOneOfThreeModal
+              open={Boolean(isFullscreen && hasStarted && !gameOver && mech.pendingPerks)}
+              options={mech.pendingPerks || []}
+              ownedPerks={mech.ownedPerks}
+              onSelect={handleSelectPerk}
+              title="Line Milestone Upgrade"
+              subtitle="Pick one perk to stack synergies for this run"
+              variant="adaptive"
+            />
           </div>
         </GamePlayArena>
         </section>

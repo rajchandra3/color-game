@@ -1,5 +1,17 @@
-import { trackEvent } from './analytics.js';
+import { isAnalyticsSuppressed, trackEvent } from './analytics.js';
+import { reportRewardUsage } from './api.js';
 import { requestH5RewardedVideo } from './h5Ads.js';
+
+function emitRewardGranted({ placement, provider, win, doc }) {
+  trackEvent('rewarded_video_reward_granted', { placement, provider }, { win, doc });
+  if (
+    win &&
+    typeof win.fetch === 'function' &&
+    !isAnalyticsSuppressed({ win, doc })
+  ) {
+    reportRewardUsage({ placement, provider }, { fetchImpl: win.fetch.bind(win) }).catch(() => {});
+  }
+}
 
 export const GPT_SCRIPT_SRC = 'https://securepubads.g.doubleclick.net/tag/js/gpt.js';
 export const HOUSE_SHOWCASE_DURATION_SEC = 10;
@@ -106,7 +118,7 @@ export async function startRewardedVideoWaterfall({
   const h5Res = await requestH5RewardedVideo({ placement, streak, win, doc, env });
   if (h5Res.supported && h5Res.granted) {
     trackEvent('rewarded_video_started', { placement, provider: 'h5_adbreak', streak }, { win, doc });
-    trackEvent('rewarded_video_reward_granted', { placement, provider: 'h5_adbreak' }, { win, doc });
+    emitRewardGranted({ placement, provider: 'h5_adbreak', win, doc });
     return { granted: true, provider: 'h5_adbreak', reason: 'viewed' };
   }
   if (h5Res.supported && h5Res.reason === 'dismissed') {
@@ -121,7 +133,7 @@ export async function startRewardedVideoWaterfall({
     trackEvent('rewarded_video_started', { placement, provider: 'gam_rewarded', streak }, { win, doc });
     const gamRes = await requestGamRewardedVideo({ unitPath: gamUnit, doc, win });
     if (gamRes.granted) {
-      trackEvent('rewarded_video_reward_granted', { placement, provider: 'gam_rewarded' }, { win, doc });
+      emitRewardGranted({ placement, provider: 'gam_rewarded', win, doc });
       return { granted: true, provider: 'gam_rewarded', reason: 'viewed' };
     }
     if (gamRes.reason === 'closed') {
@@ -142,7 +154,7 @@ export async function startRewardedVideoWaterfall({
       mode: 'direct_video',
     });
     if (directRes?.granted) {
-      trackEvent('rewarded_video_reward_granted', { placement, provider: 'direct_video' }, { win, doc });
+      emitRewardGranted({ placement, provider: 'direct_video', win, doc });
       return { granted: true, provider: 'direct_video', reason: 'completed' };
     }
     if (directRes?.reason !== 'video_error') {
@@ -159,7 +171,7 @@ export async function startRewardedVideoWaterfall({
   trackEvent('rewarded_video_started', { placement, provider: 'house_showcase', streak }, { win, doc });
   const showcaseRes = await openHouseShowcase({ placement, streak, mode: 'house_showcase' });
   if (showcaseRes?.granted) {
-    trackEvent('rewarded_video_reward_granted', { placement, provider: 'house_showcase' }, { win, doc });
+    emitRewardGranted({ placement, provider: 'house_showcase', win, doc });
     return { granted: true, provider: 'house_showcase', reason: 'completed' };
   }
 

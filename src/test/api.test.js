@@ -16,6 +16,7 @@ import {
   getRewardsVault,
   logoutIdentity,
   reportGameCompletion,
+  reportRewardUsage,
   requestColorTileHint,
   resetApiRefreshStateForTest,
   startColorTileRound,
@@ -103,6 +104,7 @@ describe('api client', () => {
     await submitGameScore('snake-zen', { score: 120, label: '120 pts', won: true, xpEarned: 25 }, opts);
     await reportGameCompletion({ gameId: 'world-cricket-league', mode: 'blitz' }, opts);
     await reportGameCompletion({ gameId: '2048', mode: '' }, opts);
+    await reportRewardUsage({ placement: 'prism_revive', provider: 'house_showcase' }, opts);
     await getRewardsVault(opts);
     await claimVideoReward({ rewardType: 'mystery_crate', provider: 'direct_video' }, opts);
     await equipRewardSkin({ skinId: 'brass' }, opts);
@@ -123,6 +125,7 @@ describe('api client', () => {
       'https://api.rajchandra.me/two-minute-break/leaderboards/snake-zen/score',
       'https://api.rajchandra.me/two-minute-break/completions',
       'https://api.rajchandra.me/two-minute-break/completions',
+      'https://api.rajchandra.me/two-minute-break/reward-usage',
       'https://api.rajchandra.me/two-minute-break/rewards/vault',
       'https://api.rajchandra.me/two-minute-break/rewards/claim',
       'https://api.rajchandra.me/two-minute-break/rewards/equip-skin',

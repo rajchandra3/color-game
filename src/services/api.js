@@ -259,6 +259,17 @@ export function reportGameCompletion({ gameId, mode = 'standard' } = {}, opts = 
   });
 }
 
+export function reportRewardUsage({ placement, provider = 'house_showcase' } = {}, opts = {}) {
+  const body = { placement };
+  if (provider) body.provider = provider;
+  return apiRequest('/two-minute-break/reward-usage', {
+    method: 'POST',
+    body,
+    retryOn401: false,
+    ...opts,
+  });
+}
+
 export function getRewardsVault(opts = {}) {
   return apiRequest('/two-minute-break/rewards/vault', opts);
 }

@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Box,
+  Check,
   ChevronDown,
+  Download,
   Flame,
   Gamepad2,
   HelpCircle,
@@ -9,6 +11,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  Share2,
   Sun,
   Trophy,
   User,
@@ -29,6 +32,11 @@ import {
 } from '../services/analytics.js';
 import { configureH5Ads, initH5AdsPlacement } from '../services/h5Ads.js';
 import { PERSONAL_PROMOS_ENABLED } from '../services/promos.js';
+import {
+  getInstallInstructions,
+  isRunningAsInstalledPwa,
+  shareTwoMinuteBreak,
+} from '../services/pwaInstall.js';
 import { loadVault } from '../services/rewardsVault.js';
 import { isSoundMuted, setSoundMuted } from '../services/sound.js';
 import {
@@ -165,7 +173,12 @@ export function AppShell({
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingSource, setOnboardingSource] = useState('manual');
   const [localProfile, setLocalProfile] = useState(() => readStudyBreakProfile());
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
+  const [isInstalledPwa, setIsInstalledPwa] = useState(() => isRunningAsInstalledPwa());
+  const [installHintOpen, setInstallHintOpen] = useState(false);
+  const [shareFeedback, setShareFeedback] = useState('');
   const accountMenuRef = useRef(null);
+  const shareTimerRef = useRef(null);
 
   const isAuthenticated = Boolean(auth?.isAuthenticated);
   const userFullName =
@@ -189,6 +202,69 @@ export function AppShell({
     window.addEventListener(STUDY_BREAK_PROFILE_EVENT, syncLocal);
     return () => window.removeEventListener(STUDY_BREAK_PROFILE_EVENT, syncLocal);
   }, []);
+
+  useEffect(() => {
+    const onBeforeInstallPrompt = (e) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+      setInstallHintOpen(false);
+    };
+    const onAppInstalled = () => {
+      setDeferredInstallPrompt(null);
+      setIsInstalledPwa(true);
+      setInstallHintOpen(false);
+      trackUsageAction('pwa_installed', { route: routeKey });
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', onAppInstalled);
+      if (shareTimerRef.current) window.clearTimeout(shareTimerRef.current);
+    };
+  }, [routeKey]);
+
+  const handleInstallApp = async (source = 'drawer') => {
+    trackUsageAction('pwa_install_clicked', {
+      route: routeKey,
+      source,
+      has_prompt: Boolean(deferredInstallPrompt),
+    });
+    if (deferredInstallPrompt && typeof deferredInstallPrompt.prompt === 'function') {
+      try {
+        await deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice?.outcome === 'accepted') {
+          setDeferredInstallPrompt(null);
+          setIsInstalledPwa(true);
+          setInstallHintOpen(false);
+        }
+      } catch {
+        setInstallHintOpen(true);
+      }
+      return;
+    }
+    setInstallHintOpen((prev) => !prev);
+    if (source === 'footer' || source === 'account_menu') {
+      setAccountMenuOpen(false);
+      setMobileMenuOpen(true);
+      setInstallHintOpen(true);
+    }
+  };
+
+  const handleShareApp = async (source = 'drawer') => {
+    trackUsageAction('app_share_clicked', {
+      route: routeKey,
+      source,
+      is_pwa: isInstalledPwa,
+    });
+    const res = await shareTwoMinuteBreak({ win: window });
+    if (res?.ok && res.method === 'clipboard') {
+      setShareFeedback('copied');
+      if (shareTimerRef.current) window.clearTimeout(shareTimerRef.current);
+      shareTimerRef.current = window.setTimeout(() => setShareFeedback(''), 2200);
+    }
+  };
 
   useEffect(() => {
     if (!accountMenuOpen) return undefined;
@@ -294,8 +370,23 @@ export function AppShell({
             <StudyBreakLogo size={30} showWordmark={true} compact />
           </a>
 
-          {/* Mobile (< lg): minimal brand left, auth badge (or compact Sign In) + hamburger right */}
+          {/* Mobile (< lg): minimal brand left, auth badge (or compact Sign In) + optional PWA share + hamburger right */}
           <div className="flex lg:hidden items-center gap-2 shrink-0">
+            {isInstalledPwa && (
+              <button
+                type="button"
+                onClick={() => handleShareApp('mobile_header')}
+                data-testid="mobile-header-share-btn"
+                aria-label="Share Two Minute Break"
+                className="gh-btn-secondary h-9 w-9 !p-0 rounded-full shrink-0"
+              >
+                {shareFeedback === 'copied' ? (
+                  <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                ) : (
+                  <Share2 className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            )}
             {isAuthenticated ? (
               <>
                 <span
@@ -379,8 +470,24 @@ export function AppShell({
             </ul>
           </nav>
 
-          {/* Desktop Right Account Area (Guest: yellow Sign In ONLY; Authed: Lv + Avatar Dropdown) */}
+          {/* Desktop Right Account Area (Guest: yellow Sign In ONLY; Authed: Lv + Avatar Dropdown; PWA: Share button) */}
           <div className="hidden lg:flex items-center gap-2 shrink-0">
+            {isInstalledPwa && (
+              <button
+                type="button"
+                onClick={() => handleShareApp('desktop_header')}
+                data-testid="header-share-btn"
+                aria-label="Share Two Minute Break"
+                className="gh-btn-secondary h-9 px-3 text-xs font-semibold shrink-0 whitespace-nowrap"
+              >
+                {shareFeedback === 'copied' ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                ) : (
+                  <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>{shareFeedback === 'copied' ? 'Copied' : 'Share'}</span>
+              </button>
+            )}
             {isAuthenticated ? (
               <div ref={accountMenuRef} className="relative flex items-center gap-2">
                 <span
@@ -435,6 +542,32 @@ export function AppShell({
                       <span>Global Leaderboard</span>
                     </a>
                     <div className="my-1 border-t border-paper-border dark:border-graphite-border" />
+                    {!isInstalledPwa && (
+                      <button
+                        role="menuitem"
+                        type="button"
+                        data-testid="account-install-app-btn"
+                        onClick={() => handleInstallApp('account_menu')}
+                        className="flex w-full min-h-[38px] items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:bg-paper-surface dark:hover:bg-graphite-surface"
+                      >
+                        <Download className="h-4 w-4 text-paper-muted dark:text-graphite-muted" aria-hidden="true" />
+                        <span>Install App</span>
+                      </button>
+                    )}
+                    <button
+                      role="menuitem"
+                      type="button"
+                      data-testid="account-share-app-btn"
+                      onClick={() => handleShareApp('account_menu')}
+                      className="flex w-full min-h-[38px] items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-paper-ink dark:text-graphite-ink hover:bg-paper-surface dark:hover:bg-graphite-surface"
+                    >
+                      {shareFeedback === 'copied' ? (
+                        <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                      ) : (
+                        <Share2 className="h-4 w-4 text-paper-muted dark:text-graphite-muted" aria-hidden="true" />
+                      )}
+                      <span>{shareFeedback === 'copied' ? 'Link Copied' : 'Share App'}</span>
+                    </button>
                     <button
                       role="menuitem"
                       type="button"
@@ -538,6 +671,30 @@ export function AppShell({
           </div>
           <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
             <a href="/how-to-play/" className="font-sans hover:underline">How to Play</a>
+            {!isInstalledPwa && (
+              <button
+                type="button"
+                data-testid="footer-install-app-btn"
+                onClick={() => handleInstallApp('footer')}
+                className="inline-flex items-center gap-1 font-sans font-semibold text-paper-ink dark:text-graphite-ink hover:underline"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Install App</span>
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="footer-share-app-btn"
+              onClick={() => handleShareApp('footer')}
+              className="inline-flex items-center gap-1 font-sans font-semibold text-paper-ink dark:text-graphite-ink hover:underline"
+            >
+              {shareFeedback === 'copied' ? (
+                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              ) : (
+                <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>{shareFeedback === 'copied' ? 'Link Copied' : 'Share'}</span>
+            </button>
             <span>games.rajchandra.me</span>
             <a href="/llms.txt" className="hover:underline">llms.txt</a>
             <span>{`v${APP_VERSION}`}</span>
@@ -718,6 +875,47 @@ export function AppShell({
               })}
             </div>
           </nav>
+
+          {/* App — Install PWA & Share */}
+          <div className="space-y-2">
+            <div className="text-xs font-semibold text-paper-muted dark:text-graphite-muted">
+              App
+            </div>
+            <div className="grid grid-cols-1 gap-2">
+              {!isInstalledPwa && (
+                <button
+                  type="button"
+                  data-testid="drawer-install-app-btn"
+                  onClick={() => handleInstallApp('drawer')}
+                  className="gh-btn-secondary w-full min-h-[42px] px-4 py-2 text-xs font-semibold justify-start"
+                >
+                  <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Install App</span>
+                </button>
+              )}
+              {!isInstalledPwa && installHintOpen && (
+                <p
+                  data-testid="drawer-install-hint"
+                  className="rounded-xl border border-paper-border dark:border-graphite-border bg-paper-surface/75 dark:bg-graphite-surface/75 px-3 py-2 text-xs leading-relaxed text-paper-muted dark:text-graphite-muted"
+                >
+                  {getInstallInstructions()}
+                </p>
+              )}
+              <button
+                type="button"
+                data-testid="drawer-share-app-btn"
+                onClick={() => handleShareApp('drawer')}
+                className="gh-btn-secondary w-full min-h-[42px] px-4 py-2 text-xs font-semibold justify-start"
+              >
+                {shareFeedback === 'copied' ? (
+                  <Check className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                ) : (
+                  <Share2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>{shareFeedback === 'copied' ? 'Link Copied' : 'Share Two Minute Break'}</span>
+              </button>
+            </div>
+          </div>
 
           {/* Preferences */}
           <div className="space-y-2">

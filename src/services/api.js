@@ -86,7 +86,10 @@ export async function apiRequest(
 ) {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   const upperMethod = String(method || 'GET').toUpperCase();
-  if (upperMethod !== 'GET' && normalizedPath.startsWith('/color-tile/')) {
+  if (
+    upperMethod !== 'GET' &&
+    (normalizedPath.startsWith('/two-minute-break/') || normalizedPath.startsWith('/color-tile/'))
+  ) {
     const activeBlock = readSoftBlockState();
     if (activeBlock) {
       throw new ApiError(activeBlock.message, {
@@ -170,7 +173,7 @@ export function startColorTileRound({ mode = 'classic', difficulty, dailyIndex }
   const payload = { mode };
   if (difficulty) payload.difficulty = difficulty;
   if (typeof dailyIndex === 'number') payload.dailyIndex = dailyIndex;
-  return apiRequest('/color-tile/rounds/start', {
+  return apiRequest('/two-minute-break/rounds/start', {
     method: 'POST',
     body: payload,
     ...opts,
@@ -178,7 +181,7 @@ export function startColorTileRound({ mode = 'classic', difficulty, dailyIndex }
 }
 
 export function requestColorTileHint(roundId, { source = 'free' } = {}, opts = {}) {
-  return apiRequest(`/color-tile/rounds/${encodeURIComponent(roundId)}/hint`, {
+  return apiRequest(`/two-minute-break/rounds/${encodeURIComponent(roundId)}/hint`, {
     method: 'POST',
     body: { source },
     ...opts,
@@ -186,7 +189,7 @@ export function requestColorTileHint(roundId, { source = 'free' } = {}, opts = {
 }
 
 export function claimColorTileReward(roundId, { rewardType, provider = 'house_showcase' } = {}, opts = {}) {
-  return apiRequest(`/color-tile/rounds/${encodeURIComponent(roundId)}/reward`, {
+  return apiRequest(`/two-minute-break/rounds/${encodeURIComponent(roundId)}/reward`, {
     method: 'POST',
     body: { rewardType, provider },
     ...opts,
@@ -194,7 +197,7 @@ export function claimColorTileReward(roundId, { rewardType, provider = 'house_sh
 }
 
 export function submitColorTileGuess(roundId, { tileId }, opts = {}) {
-  return apiRequest(`/color-tile/rounds/${encodeURIComponent(roundId)}/guess`, {
+  return apiRequest(`/two-minute-break/rounds/${encodeURIComponent(roundId)}/guess`, {
     method: 'POST',
     body: { tileId },
     ...opts,
@@ -202,23 +205,23 @@ export function submitColorTileGuess(roundId, { tileId }, opts = {}) {
 }
 
 export function getDailyToday(opts = {}) {
-  return apiRequest('/color-tile/daily/today', opts);
+  return apiRequest('/two-minute-break/daily/today', opts);
 }
 
 export function getMyStats(opts = {}) {
-  return apiRequest('/color-tile/stats/me', opts);
+  return apiRequest('/two-minute-break/stats/me', opts);
 }
 
 export function getGlobalLeaderboard(opts = {}) {
-  return apiRequest('/color-tile/leaderboards/global', opts);
+  return apiRequest('/two-minute-break/leaderboards/global', opts);
 }
 
 export function getMyProfile(opts = {}) {
-  return apiRequest('/color-tile/profiles/me', opts);
+  return apiRequest('/two-minute-break/profiles/me', opts);
 }
 
 export function syncMyProfile(payload = {}, opts = {}) {
-  return apiRequest('/color-tile/profiles/me/sync', {
+  return apiRequest('/two-minute-break/profiles/me/sync', {
     method: 'POST',
     body: payload,
     ...opts,
@@ -226,11 +229,11 @@ export function syncMyProfile(payload = {}, opts = {}) {
 }
 
 export function getPublicProfile(userId, opts = {}) {
-  return apiRequest(`/color-tile/profiles/${encodeURIComponent(userId)}`, opts);
+  return apiRequest(`/two-minute-break/profiles/${encodeURIComponent(userId)}`, opts);
 }
 
 export function getGameLeaderboard(gameId, opts = {}) {
-  return apiRequest(`/color-tile/leaderboards/${encodeURIComponent(gameId)}`, opts);
+  return apiRequest(`/two-minute-break/leaderboards/${encodeURIComponent(gameId)}`, opts);
 }
 
 export function submitGameScore(gameId, { score, label = null, won, xpEarned } = {}, opts = {}) {
@@ -238,7 +241,7 @@ export function submitGameScore(gameId, { score, label = null, won, xpEarned } =
   if (label) body.label = label;
   if (typeof won === 'boolean') body.won = won;
   if (typeof xpEarned === 'number' && Number.isFinite(xpEarned)) body.xpEarned = xpEarned;
-  return apiRequest(`/color-tile/leaderboards/${encodeURIComponent(gameId)}/score`, {
+  return apiRequest(`/two-minute-break/leaderboards/${encodeURIComponent(gameId)}/score`, {
     method: 'POST',
     body,
     ...opts,
@@ -248,7 +251,7 @@ export function submitGameScore(gameId, { score, label = null, won, xpEarned } =
 export function reportGameCompletion({ gameId, mode = 'standard' } = {}, opts = {}) {
   const body = { gameId };
   if (mode) body.mode = mode;
-  return apiRequest('/color-tile/completions', {
+  return apiRequest('/two-minute-break/completions', {
     method: 'POST',
     body,
     retryOn401: false,
@@ -257,11 +260,11 @@ export function reportGameCompletion({ gameId, mode = 'standard' } = {}, opts = 
 }
 
 export function getRewardsVault(opts = {}) {
-  return apiRequest('/color-tile/rewards/vault', opts);
+  return apiRequest('/two-minute-break/rewards/vault', opts);
 }
 
 export function claimVideoReward({ rewardType, provider = 'house_showcase' } = {}, opts = {}) {
-  return apiRequest('/color-tile/rewards/claim', {
+  return apiRequest('/two-minute-break/rewards/claim', {
     method: 'POST',
     body: { rewardType, provider },
     ...opts,
@@ -269,7 +272,7 @@ export function claimVideoReward({ rewardType, provider = 'house_showcase' } = {
 }
 
 export function equipRewardSkin({ skinId }, opts = {}) {
-  return apiRequest('/color-tile/rewards/equip-skin', {
+  return apiRequest('/two-minute-break/rewards/equip-skin', {
     method: 'POST',
     body: { skinId },
     ...opts,
@@ -277,7 +280,7 @@ export function equipRewardSkin({ skinId }, opts = {}) {
 }
 
 export function getAccessStatus(opts = {}) {
-  return apiRequest('/color-tile/access/status', opts);
+  return apiRequest('/two-minute-break/access/status', opts);
 }
 
 export function resetApiRefreshStateForTest() {

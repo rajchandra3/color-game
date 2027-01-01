@@ -123,7 +123,7 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
             },
           });
         }
-        if (s.endsWith('/color-tile/profiles/me/sync')) {
+        if (s.endsWith('/two-minute-break/profiles/me/sync')) {
           syncCalls.push(JSON.parse(init.body));
           return jsonResponse(200, {
             error: false,
@@ -205,7 +205,7 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
         if (s.endsWith('/identity/auth/me')) {
           return jsonResponse(200, { error: false, data: { user: { id: 'u-empty', name: 'Asha Rao' } } });
         }
-        if (s.endsWith('/color-tile/profiles/me')) {
+        if (s.endsWith('/two-minute-break/profiles/me')) {
           return jsonResponse(404, { error: true, code: 'PROFILE_NOT_FOUND', message: 'Not found' });
         }
         throw new Error('offline');
@@ -239,7 +239,7 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
       );
     });
     expect(
-      guestFetchCalls.some((u) => u.includes('/color-tile/profiles/player_99'))
+      guestFetchCalls.some((u) => u.includes('/two-minute-break/profiles/player_99'))
     ).toBe(false);
     expect(screen.getByTestId('profile-public-signin-btn')).toBeInTheDocument();
     const consoleErrSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -265,7 +265,7 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
             data: { user: { id: 'u-viewer', name: 'Viewer User' } },
           });
         }
-        if (s.endsWith('/color-tile/profiles/player_99')) {
+        if (s.endsWith('/two-minute-break/profiles/player_99')) {
           return jsonResponse(200, {
             error: false,
             data: {
@@ -362,7 +362,7 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
             data: { user: { id: 'u-viewer', name: 'Viewer User' } },
           });
         }
-        if (s.includes('/color-tile/profiles/flaky_user')) {
+        if (s.includes('/two-minute-break/profiles/flaky_user')) {
           if (failCount === 0) {
             failCount += 1;
             throw new Error('Temporary network outage');
@@ -403,7 +403,7 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
       'fetch',
       vi.fn().mockImplementation(async (url) => {
         const s = String(url);
-        if (s.endsWith('/color-tile/leaderboards/global')) {
+        if (s.endsWith('/two-minute-break/leaderboards/global')) {
           return jsonResponse(200, {
             error: false,
             data: {
@@ -508,7 +508,7 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
             data: { user: { id: 'u-viewer', name: 'Viewer User' } },
           });
         }
-        if (s.endsWith('/color-tile/leaderboards/global')) {
+        if (s.endsWith('/two-minute-break/leaderboards/global')) {
           return boardPromise;
         }
         return jsonResponse(404, { error: true });
@@ -604,7 +604,7 @@ describe('ProfilePage, GlobalLeaderboardPage, and GameLeaderboard profile links'
       'fetch',
       vi.fn().mockImplementation(async (url) => {
         const s = String(url);
-        if (s.endsWith('/color-tile/leaderboards/global')) {
+        if (s.endsWith('/two-minute-break/leaderboards/global')) {
           if (failBoard) {
             failBoard = false;
             throw new Error('Leaderboard unavailable');

@@ -72,7 +72,7 @@ export async function heartbeatGamePresence({
   if (!safeGameId || !fetchImpl || readSoftBlockState()) return null;
 
   const sessionId = getPresenceSessionId();
-  const url = `${getApiBaseUrl()}/color-tile/presence/${encodeURIComponent(safeGameId)}`;
+  const url = `${getApiBaseUrl()}/two-minute-break/presence/${encodeURIComponent(safeGameId)}`;
 
   try {
     const res = await fetchImpl(url, {
@@ -115,7 +115,7 @@ export function sendPresenceLeaveBeacon(gameId) {
   if (!safeGameId || readSoftBlockState()) return false;
 
   const sessionId = getPresenceSessionId();
-  const url = `${getApiBaseUrl()}/color-tile/presence/${encodeURIComponent(safeGameId)}`;
+  const url = `${getApiBaseUrl()}/two-minute-break/presence/${encodeURIComponent(safeGameId)}`;
   const body = JSON.stringify({ sessionId, leave: true });
 
   try {

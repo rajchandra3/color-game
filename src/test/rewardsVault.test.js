@@ -97,7 +97,7 @@ describe('rewardsVault service & 3D tile skins', () => {
       'fetch',
       vi.fn().mockImplementation(async (url) => {
         const s = String(url);
-        if (s.includes('/color-tile/rewards/vault')) {
+        if (s.includes('/two-minute-break/rewards/vault')) {
           return {
             ok: true,
             status: 200,
@@ -130,7 +130,7 @@ describe('rewardsVault service & 3D tile skins', () => {
       'fetch',
       vi.fn().mockImplementation(async (url) => {
         const s = String(url);
-        if (s.includes('/color-tile/rewards/claim')) {
+        if (s.includes('/two-minute-break/rewards/claim')) {
           return {
             ok: true,
             status: 200,
@@ -155,7 +155,7 @@ describe('rewardsVault service & 3D tile skins', () => {
               }),
           };
         }
-        if (s.includes('/color-tile/rewards/equip-skin')) {
+        if (s.includes('/two-minute-break/rewards/equip-skin')) {
           return {
             ok: true,
             status: 200,

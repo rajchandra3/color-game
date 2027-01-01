@@ -74,13 +74,13 @@ describe('api client', () => {
   it('NEVER retries on 5xx errors or network failures', async () => {
     const fetch500 = vi.fn().mockResolvedValue(jsonResponse(503, { message: 'Unavailable' }));
     await expect(
-      apiRequest('/color-tile/daily/today', { fetchImpl: fetch500, baseUrl: 'https://api.rajchandra.me' })
+      apiRequest('/two-minute-break/daily/today', { fetchImpl: fetch500, baseUrl: 'https://api.rajchandra.me' })
     ).rejects.toBeInstanceOf(ApiError);
     expect(fetch500).toHaveBeenCalledTimes(1);
 
     const fetchNetErr = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
     await expect(
-      apiRequest('/color-tile/daily/today', { fetchImpl: fetchNetErr, baseUrl: 'https://api.rajchandra.me' })
+      apiRequest('/two-minute-break/daily/today', { fetchImpl: fetchNetErr, baseUrl: 'https://api.rajchandra.me' })
     ).rejects.toMatchObject({ code: 'NETWORK_ERROR', status: 0 });
     expect(fetchNetErr).toHaveBeenCalledTimes(1);
   });
@@ -109,23 +109,23 @@ describe('api client', () => {
     await logoutIdentity(opts);
 
     expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
-      'https://api.rajchandra.me/color-tile/rounds/start',
-      'https://api.rajchandra.me/color-tile/rounds/r1/hint',
-      'https://api.rajchandra.me/color-tile/rounds/r1/reward',
-      'https://api.rajchandra.me/color-tile/rounds/r1/guess',
-      'https://api.rajchandra.me/color-tile/daily/today',
-      'https://api.rajchandra.me/color-tile/stats/me',
-      'https://api.rajchandra.me/color-tile/leaderboards/snake-zen',
-      'https://api.rajchandra.me/color-tile/leaderboards/global',
-      'https://api.rajchandra.me/color-tile/profiles/me',
-      'https://api.rajchandra.me/color-tile/profiles/me/sync',
-      'https://api.rajchandra.me/color-tile/profiles/user%2F1',
-      'https://api.rajchandra.me/color-tile/leaderboards/snake-zen/score',
-      'https://api.rajchandra.me/color-tile/completions',
-      'https://api.rajchandra.me/color-tile/completions',
-      'https://api.rajchandra.me/color-tile/rewards/vault',
-      'https://api.rajchandra.me/color-tile/rewards/claim',
-      'https://api.rajchandra.me/color-tile/rewards/equip-skin',
+      'https://api.rajchandra.me/two-minute-break/rounds/start',
+      'https://api.rajchandra.me/two-minute-break/rounds/r1/hint',
+      'https://api.rajchandra.me/two-minute-break/rounds/r1/reward',
+      'https://api.rajchandra.me/two-minute-break/rounds/r1/guess',
+      'https://api.rajchandra.me/two-minute-break/daily/today',
+      'https://api.rajchandra.me/two-minute-break/stats/me',
+      'https://api.rajchandra.me/two-minute-break/leaderboards/snake-zen',
+      'https://api.rajchandra.me/two-minute-break/leaderboards/global',
+      'https://api.rajchandra.me/two-minute-break/profiles/me',
+      'https://api.rajchandra.me/two-minute-break/profiles/me/sync',
+      'https://api.rajchandra.me/two-minute-break/profiles/user%2F1',
+      'https://api.rajchandra.me/two-minute-break/leaderboards/snake-zen/score',
+      'https://api.rajchandra.me/two-minute-break/completions',
+      'https://api.rajchandra.me/two-minute-break/completions',
+      'https://api.rajchandra.me/two-minute-break/rewards/vault',
+      'https://api.rajchandra.me/two-minute-break/rewards/claim',
+      'https://api.rajchandra.me/two-minute-break/rewards/equip-skin',
       'https://api.rajchandra.me/identity/auth/logout',
     ]);
     const scoreCall = fetchMock.mock.calls[11][1];

@@ -741,7 +741,7 @@ describe('analytics service', () => {
     );
   });
 
-  it('reports game completions to /color-tile/completions only on unsuppressed prod host and swallows errors', async () => {
+  it('reports game completions to /two-minute-break/completions only on unsuppressed prod host and swallows errors', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
@@ -767,7 +767,7 @@ describe('analytics service', () => {
     await Promise.resolve();
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0][0]).toBe('https://api.rajchandra.me/color-tile/completions');
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.rajchandra.me/two-minute-break/completions');
     expect(fetchMock.mock.calls[0][1].method).toBe('POST');
     expect(fetchMock.mock.calls[0][1].credentials).toBe('include');
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({

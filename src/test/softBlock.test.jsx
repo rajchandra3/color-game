@@ -112,7 +112,7 @@ describe('Gaming Hub Soft Block & Broken Glass Overlay', () => {
       );
 
     await expect(
-      apiRequest('/color-tile/rounds/start', {
+      apiRequest('/two-minute-break/rounds/start', {
         method: 'POST',
         body: { mode: 'classic' },
         fetchImpl: fetchMock,
@@ -123,7 +123,7 @@ describe('Gaming Hub Soft Block & Broken Glass Overlay', () => {
 
     // Subsequent POST /color-tile/* short-circuits client-side with ZERO extra network calls
     await expect(
-      apiRequest('/color-tile/leaderboards/snake-zen/score', {
+      apiRequest('/two-minute-break/leaderboards/snake-zen/score', {
         method: 'POST',
         body: { score: 200 },
         fetchImpl: fetchMock,
@@ -136,7 +136,7 @@ describe('Gaming Hub Soft Block & Broken Glass Overlay', () => {
     expect(sendPresenceLeaveBeacon('snake-zen')).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    // GET /color-tile/access/status still goes through so the overlay can recheck unlock
+    // GET /two-minute-break/access/status still goes through so the overlay can recheck unlock
     const statusRes = await getAccessStatus({ fetchImpl: fetchMock });
     expect(statusRes.blocked).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -267,7 +267,7 @@ describe('Gaming Hub Soft Block & Broken Glass Overlay', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url) => {
-        if (String(url).includes('/color-tile/access/status')) {
+        if (String(url).includes('/two-minute-break/access/status')) {
           return Promise.resolve(
             makeJsonResponse(200, {
               error: false,

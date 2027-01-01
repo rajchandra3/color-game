@@ -44,12 +44,12 @@ describe('Multi-page routes smoke & interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('handles keyed-object results ({}) from GET /color-tile/daily/today and completes Puzzle #1 without throwing', async () => {
+  it('handles keyed-object results ({}) from GET /two-minute-break/daily/today and completes Puzzle #1 without throwing', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation(async (url) => {
         const s = String(url);
-        if (s.includes('/color-tile/daily/today')) {
+        if (s.includes('/two-minute-break/daily/today')) {
           return {
             ok: true,
             status: 200,
@@ -68,7 +68,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
               }),
           };
         }
-        if (s.includes('/color-tile/rounds/start')) {
+        if (s.includes('/two-minute-break/rounds/start')) {
           return {
             ok: true,
             status: 201,
@@ -154,7 +154,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation(async (url) => {
-        if (String(url).includes('/color-tile/daily/today')) {
+        if (String(url).includes('/two-minute-break/daily/today')) {
           return {
             ok: true,
             status: 200,
@@ -234,7 +234,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
       'fetch',
       vi.fn().mockImplementation(async (url) => {
         const s = String(url);
-        if (s.includes('/color-tile/rounds/start')) {
+        if (s.includes('/two-minute-break/rounds/start')) {
           return {
             ok: true,
             status: 201,
@@ -374,7 +374,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
       'fetch',
       vi.fn().mockImplementation(async (url) => {
         const s = String(url);
-        if (s.includes('/color-tile/rounds/start')) {
+        if (s.includes('/two-minute-break/rounds/start')) {
           startCount += 1;
           return {
             ok: true,
@@ -447,7 +447,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
       'fetch',
       vi.fn().mockImplementation(async (url) => {
         const s = String(url);
-        if (s.includes('/color-tile/rounds/start')) {
+        if (s.includes('/two-minute-break/rounds/start')) {
           return {
             ok: true,
             status: 201,
@@ -647,12 +647,12 @@ describe('Multi-page routes smoke & interactive flows', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders Two Minute Break v5.60.1 shell branding, guest header Sign In, simplified drawer, and suppresses personal promo cards across pages', async () => {
+  it('renders Two Minute Break v5.61.0 shell branding, guest header Sign In, simplified drawer, and suppresses personal promo cards across pages', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<HowToPlayPage />);
 
     expect(screen.getByLabelText('Two Minute Break Home')).toHaveAttribute('href', '/');
-    expect(screen.getByText('v5.60.1')).toBeInTheDocument();
+    expect(screen.getByText('v5.61.0')).toBeInTheDocument();
     expect(document.querySelectorAll('.ad-slot')).toHaveLength(0);
     expect(screen.queryByTestId('promo-shuffle-card')).not.toBeInTheDocument();
     expect(document.querySelectorAll('a[href*="day20.rajchandra.me"]')).toHaveLength(0);
@@ -675,7 +675,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
       'fetch',
       vi.fn().mockImplementation((url) => {
         const s = String(url);
-        if (s.includes('/color-tile/rounds/start')) {
+        if (s.includes('/two-minute-break/rounds/start')) {
           return new Promise((resolve) => {
             resolveStart = () =>
               resolve({
@@ -780,7 +780,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
       'fetch',
       vi.fn().mockImplementation((url, init) => {
         const s = String(url);
-        if (s.includes('/color-tile/daily/today')) {
+        if (s.includes('/two-minute-break/daily/today')) {
           return Promise.resolve({
             ok: true,
             status: 200,
@@ -797,7 +797,7 @@ describe('Multi-page routes smoke & interactive flows', () => {
               }),
           });
         }
-        if (s.includes('/color-tile/rounds/start')) {
+        if (s.includes('/two-minute-break/rounds/start')) {
           startCount += 1;
           const payload = {
             ok: true,

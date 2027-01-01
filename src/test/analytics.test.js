@@ -740,4 +740,80 @@ describe('analytics service', () => {
       'https://games.rajchandra.me/profile/public/?utm_source=cgpa-calculator'
     );
   });
+
+  it('reports game completions to /color-tile/completions only on unsuppressed prod host and swallows errors', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ error: false, data: { recorded: true, alerted: true } }),
+    });
+    const prodEnv = createMockEnv({ hostname: 'games.rajchandra.me', pathname: '/games/world-cricket-league/' });
+    prodEnv.win.fetch = fetchMock;
+    initAnalytics({ contentGroup: 'study_break_cricket', gameId: 'world-cricket-league', win: prodEnv.win, doc: prodEnv.doc });
+
+    expect(
+      trackGameCompleted(
+        {
+          gameId: 'world-cricket-league-world-cup',
+          mode: 'world_cup',
+          score: 142,
+          durationSec: 80,
+          won: true,
+          isNewBest: false,
+        },
+        { win: prodEnv.win, doc: prodEnv.doc }
+      )
+    ).toBe(true);
+    await Promise.resolve();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.rajchandra.me/color-tile/completions');
+    expect(fetchMock.mock.calls[0][1].method).toBe('POST');
+    expect(fetchMock.mock.calls[0][1].credentials).toBe('include');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      gameId: 'world-cricket-league-world-cup',
+      mode: 'world_cup',
+    });
+
+    // Swallows rejected fetch cleanly
+    const failFetch = vi.fn().mockRejectedValue(new Error('network down'));
+    prodEnv.win.fetch = failFetch;
+    expect(
+      trackGameCompleted(
+        { gameId: '2048', mode: 'standard', score: 64, durationSec: 12, won: false },
+        { win: prodEnv.win, doc: prodEnv.doc }
+      )
+    ).toBe(true);
+    await Promise.resolve();
+    expect(failFetch).toHaveBeenCalledTimes(1);
+
+    // Suppressed environments NEVER invoke fetch
+    for (const suppressedOpts of [
+      { hostname: 'localhost' },
+      { webdriver: true },
+      { search: '?agent_bypass=true' },
+    ]) {
+      resetAnalyticsForTest();
+      const env = createMockEnv(suppressedOpts);
+      env.win.fetch = vi.fn();
+      initAnalytics({ win: env.win, doc: env.doc });
+      expect(
+        trackGameCompleted({ gameId: '2048', score: 10 }, { win: env.win, doc: env.doc })
+      ).toBe(false);
+      expect(env.win.fetch).not.toHaveBeenCalled();
+    }
+
+    // Test user suppression NEVER invokes fetch
+    resetAnalyticsForTest();
+    const testUserEnv = createMockEnv({ hostname: 'games.rajchandra.me' });
+    testUserEnv.win.fetch = vi.fn();
+    initAnalytics({ win: testUserEnv.win, doc: testUserEnv.doc });
+    expect(
+      trackGameCompleted(
+        { gameId: 'snake-zen', score: 50 },
+        { win: testUserEnv.win, doc: testUserEnv.doc, user: { email: 'agent-test@rajchandra.me' } }
+      )
+    ).toBe(false);
+    expect(testUserEnv.win.fetch).not.toHaveBeenCalled();
+  });
 });

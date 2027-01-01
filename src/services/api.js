@@ -245,6 +245,17 @@ export function submitGameScore(gameId, { score, label = null, won, xpEarned } =
   });
 }
 
+export function reportGameCompletion({ gameId, mode = 'standard' } = {}, opts = {}) {
+  const body = { gameId };
+  if (mode) body.mode = mode;
+  return apiRequest('/color-tile/completions', {
+    method: 'POST',
+    body,
+    retryOn401: false,
+    ...opts,
+  });
+}
+
 export function getRewardsVault(opts = {}) {
   return apiRequest('/color-tile/rewards/vault', opts);
 }

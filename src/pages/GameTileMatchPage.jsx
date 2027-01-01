@@ -367,6 +367,18 @@ export function GameTileMatchPage({ initialMode = 'standard', initialDeck = null
         setIsNewBest(true);
       }
       setBestScore(res?.profile?.bestScores?.['tile-match']?.score || Math.max(bestScore, cumulativeScore));
+      if (shouldAwardXp) {
+        trackGameCompleted({
+          gameId: 'tile-match',
+          mode,
+          score: cumulativeScore,
+          durationSec: elapsedSec,
+          moves,
+          won: false,
+          isNewBest: Boolean(res?.isNewBest),
+          extra: { ended_manually: true },
+        });
+      }
     }
     setManualEnded(true);
     setIsPaused(false);

@@ -1,8 +1,9 @@
 import pkg from '../../package.json' with { type: 'json' };
+import { reportGameCompletion } from './api.js';
 
 export const DEFAULT_GA_MEASUREMENT_ID = 'G-MCNWDRV68J';
 export const PRODUCTION_HOST = 'games.rajchandra.me';
-export const APP_VERSION = pkg.version || '5.60.0';
+export const APP_VERSION = pkg.version || '5.60.1';
 export const KEY_METRIC_EVENTS = Object.freeze(['game_started', 'game_completed']);
 
 const LAUNCH_SOURCE_STORAGE_KEY = 'color_tile_launch_source';
@@ -843,6 +844,14 @@ export function trackGameCompleted(
   const sent = trackEvent('game_completed', params, env);
   if (sent) {
     trackCgpaFunnelEngaged({ game_id: normalized, mode, trigger: 'game_completed' }, env);
+    const targetWin =
+      env?.win !== undefined ? env.win : typeof window !== 'undefined' ? window : null;
+    if (typeof targetWin?.fetch === 'function') {
+      reportGameCompletion(
+        { gameId: String(gameId || '').trim(), mode },
+        { fetchImpl: targetWin.fetch.bind(targetWin) }
+      ).catch(() => {});
+    }
   }
   if (numericScore > 0) {
     trackEvent(

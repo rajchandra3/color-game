@@ -15,6 +15,7 @@ import {
   getPublicProfile,
   getRewardsVault,
   logoutIdentity,
+  reportGameCompletion,
   requestColorTileHint,
   resetApiRefreshStateForTest,
   startColorTileRound,
@@ -100,6 +101,8 @@ describe('api client', () => {
     await syncMyProfile({ xp: 150 }, opts);
     await getPublicProfile('user/1', opts);
     await submitGameScore('snake-zen', { score: 120, label: '120 pts', won: true, xpEarned: 25 }, opts);
+    await reportGameCompletion({ gameId: 'world-cricket-league', mode: 'blitz' }, opts);
+    await reportGameCompletion({ gameId: '2048', mode: '' }, opts);
     await getRewardsVault(opts);
     await claimVideoReward({ rewardType: 'mystery_crate', provider: 'direct_video' }, opts);
     await equipRewardSkin({ skinId: 'brass' }, opts);
@@ -118,6 +121,8 @@ describe('api client', () => {
       'https://api.rajchandra.me/color-tile/profiles/me/sync',
       'https://api.rajchandra.me/color-tile/profiles/user%2F1',
       'https://api.rajchandra.me/color-tile/leaderboards/snake-zen/score',
+      'https://api.rajchandra.me/color-tile/completions',
+      'https://api.rajchandra.me/color-tile/completions',
       'https://api.rajchandra.me/color-tile/rewards/vault',
       'https://api.rajchandra.me/color-tile/rewards/claim',
       'https://api.rajchandra.me/color-tile/rewards/equip-skin',
@@ -129,6 +134,16 @@ describe('api client', () => {
       label: '120 pts',
       won: true,
       xpEarned: 25,
+    });
+    const completionCall = fetchMock.mock.calls[12][1];
+    expect(completionCall.credentials).toBe('include');
+    expect(JSON.parse(completionCall.body)).toEqual({
+      gameId: 'world-cricket-league',
+      mode: 'blitz',
+    });
+    const completionNoModeCall = fetchMock.mock.calls[13][1];
+    expect(JSON.parse(completionNoModeCall.body)).toEqual({
+      gameId: '2048',
     });
   });
 });
